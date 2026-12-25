@@ -51,8 +51,8 @@ fn it_says_its_version_and_answers_anything_else_with_how_it_is_run() {
         assert_eq!(out.status.code(), Some(2), "{out:?}");
         assert_eq!(
             String::from_utf8_lossy(&out.stderr),
-            "<3>atomos-search: usage: atomos-search serve (the person's service manager runs \
-             it)\n"
+            "<3>[search-started-wrongly] usage: atomos-search serve (the person's service \
+             manager runs it)\n"
         );
     }
 }
@@ -129,7 +129,7 @@ fn what_keeps_it_from_serving_is_said_and_it_ends_with_a_failure() {
             stderr
                 .lines()
                 .last()
-                .is_some_and(|last| last.starts_with(&format!("<3>atomos-search: {said}"))),
+                .is_some_and(|last| last.starts_with(&format!("<3>[search-not-serving] {said}"))),
             "{said}: {stderr}"
         );
     }
@@ -145,7 +145,7 @@ fn what_keeps_it_from_serving_is_said_and_it_ends_with_a_failure() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(
         String::from_utf8_lossy(&out.stderr)
-            .contains("<3>atomos-search: the session bus could not be reached"),
+            .contains("<3>[search-not-serving] the session bus could not be reached"),
         "{out:?}"
     );
 }
@@ -234,10 +234,11 @@ fn it_serves_the_home_s_names_and_keeps_them_at_the_session_s_end() {
         .expect("read");
     assert_eq!(status.code(), Some(0), "{said}");
     for line in [
-        "<5>atomos-search: the index kept at",
-        "<5>atomos-search: the home is followed by the service's own marks, the feed not granted",
-        "<6>atomos-search: serving de.ts13.atomos.Search for",
-        "<6>atomos-search: walked: ",
+        "<5>[search-kept-index-unread] the index kept at",
+        "<5>[search-feed-not-granted] the home is followed by the service's own marks, the feed \
+         not granted",
+        "<6>[search-serving] serving de.ts13.atomos.Search for",
+        "<6>[search-home-walked] walked: ",
     ] {
         assert!(
             said.lines().any(|said| said.starts_with(line)),
@@ -324,13 +325,13 @@ fn the_index_kept_before_is_read_and_a_place_that_holds_none_is_said() {
     assert_eq!(code, Some(0), "{said}");
     assert!(
         said.lines()
-            .any(|line| line.starts_with("<6>atomos-search: kept the index at")),
+            .any(|line| line.starts_with("<6>[search-index-kept] kept the index at")),
         "{said}"
     );
     assert!(
         !said
             .lines()
-            .any(|line| line.starts_with("<5>atomos-search: the index kept at")),
+            .any(|line| line.starts_with("<5>[search-kept-index-unread] the index kept at")),
         "the kept index read: {said}"
     );
     fs::remove_file(&kept).expect("removed");
@@ -339,11 +340,11 @@ fn the_index_kept_before_is_read_and_a_place_that_holds_none_is_said() {
     assert_eq!(code, Some(0), "{said}");
     for line in [
         format!(
-            "<5>atomos-search: the index kept at {} is not read",
+            "<5>[search-kept-index-unread] the index kept at {} is not read",
             kept.display()
         ),
         format!(
-            "<4>atomos-search: the index could not be kept at {}",
+            "<4>[search-index-not-kept] the index could not be kept at {}",
             kept.display()
         ),
     ] {

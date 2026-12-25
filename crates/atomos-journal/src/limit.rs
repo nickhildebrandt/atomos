@@ -3,7 +3,7 @@
 //! How many entries one line of a program's source may say: at most
 //! [`BURST`] within [`INTERVAL`], the rest left out and counted, and the
 //! count said once the interval is over -- with the next entry the program
-//! says, from any line, as [`ENTRIES_LEFT_OUT`](crate::message::ENTRIES_LEFT_OUT)
+//! says, from any line, as [`ENTRIES_LEFT_OUT`](crate::message::journal::ENTRIES_LEFT_OUT)
 //! (decision 0256).
 //!
 //! The limit is the line's, not the program's: a program caught in a loop
@@ -211,6 +211,20 @@ impl Limiter {
             count.left_out += 1;
         }
         (admitted, ended)
+    }
+
+    /// How many entries the line at `file` and `line` said in the interval
+    /// that runs, at any column: what a test of a `say` reads to know its
+    /// entry was counted at its caller's line.
+    #[cfg(test)]
+    pub(crate) fn said_at(&self, file: &str, line: u32) -> u32 {
+        self.lines
+            .iter()
+            .filter(|(said, _)| {
+                matches!(said, Line::Source(at) if at.file() == file && at.line() == line)
+            })
+            .map(|(_, count)| count.said)
+            .sum()
     }
 }
 

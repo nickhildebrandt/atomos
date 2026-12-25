@@ -25,6 +25,13 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::{Dates, NtsClient, NtsServer, Uninterrupted, Validity};
+use atomos_journal::message::Message;
+use atomos_journal::message::time::{
+    NTP_DATAGRAM_DROPPED, NTS_COOKIE_KEYS_ROTATED, NTS_KEY_EXCHANGE_REFUSED,
+    NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVICE_ENDED,
+    TIME_SERVICE_NOT_STARTED, TIME_SERVING_STARTED, TIME_STATUS_UNREADABLE,
+};
+use atomos_journal::{Priority, Recorded, Recording};
 use atomos_ntp::algorithm::kalman::AlgorithmConfiguration;
 use atomos_ntp::configuration::{SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::identifiers::ReferenceId;
@@ -39,60 +46,68 @@ use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use atomos_time::key_exchange::{Agreed, exchange};
-use atomos_time::serve::{self, CERTIFICATE, Error, Journal, KEY};
+use atomos_time::serve::{self, CERTIFICATE, Error, Journal, KEY, Refused};
 use atomos_time::synchronise::timestamp;
 use atomos_time_record::{LeapSecond, Status};
 
 /// Set in the child this test binary starts as systemd would.
 const CHILD: &str = "ATOMOS_TIME_SERVE_HANDED";
 
-/// A writer whose bytes a test reads back: the server's journal, which
-/// tells a test waiting on it of every write.
+/// The server's journal as a test reads it back: a recording every thread
+/// says its entries in, which tells a test waiting on it of every entry.
 #[derive(Clone, Default)]
-struct Shared(Arc<(Mutex<Vec<u8>>, Condvar)>);
+struct Shared(Arc<(Mutex<Recording>, Condvar)>);
 
-impl Write for Shared {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let (written, told) = &*self.0;
-        written
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend_from_slice(bytes);
+impl atomos_journal::Journal for Shared {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        let (recording, told) = &*self.0;
+        let mut recording = recording.lock().unwrap_or_else(PoisonError::into_inner);
+        atomos_journal::Journal::record(&mut *recording, entry);
         told.notify_all();
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
     }
 }
 
 impl Shared {
     /// What was said so far.
-    fn said(&self) -> String {
-        String::from_utf8(
-            self.0
-                .0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone(),
-        )
-        .expect("text")
+    fn said(&self) -> Recording {
+        self.0
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
-    /// Whether `text` was said within `within`, each write waited for.
-    fn said_within(&self, text: &str, within: Duration) -> bool {
-        let (written, told) = &*self.0;
-        let unsaid = |bytes: &mut Vec<u8>| !String::from_utf8_lossy(bytes).contains(text);
+    /// Whether an entry of `message` that `holds` was said within
+    /// `within`, each entry waited for.
+    fn said_within(
+        &self,
+        message: &Message,
+        holds: &dyn Fn(&Recorded) -> bool,
+        within: Duration,
+    ) -> bool {
+        let (recording, told) = &*self.0;
+        let unsaid = |recording: &mut Recording| !recording.of(message).into_iter().any(holds);
         let (_said, waited) = told
             .wait_timeout_while(
-                written.lock().unwrap_or_else(PoisonError::into_inner),
+                recording.lock().unwrap_or_else(PoisonError::into_inner),
                 within,
                 unsaid,
             )
             .unwrap_or_else(PoisonError::into_inner);
         !waited.timed_out()
     }
+}
+
+/// Whatever entry it is.
+fn any(_: &Recorded) -> bool {
+    true
+}
+
+/// An entry whose text ends with `cause` as an error says it: the cause
+/// by its own words, not the test's.
+fn caused_by(cause: &dyn std::error::Error) -> impl Fn(&Recorded) -> bool {
+    let cause = atomos_error::said(cause);
+    move |entry| entry.text.ends_with(&cause)
 }
 
 /// The wall clock now, in nanoseconds since 1970.
@@ -219,17 +234,18 @@ impl World {
         asked_at(self.ntp, request)
     }
 
-    /// Waits until its journal says `text`.
-    fn until_said(&self, text: &str) {
+    /// Waits until its journal says an entry of `message` that `holds`.
+    fn until_said(&self, message: &Message, holds: &dyn Fn(&Recorded) -> bool) {
         assert!(
-            self.journal.said_within(text, Timeout::Answer.duration()),
-            "{}",
+            self.journal
+                .said_within(message, holds, Timeout::Answer.duration()),
+            "{:?}",
             self.journal.said()
         );
     }
 
     /// Its sockets shut down, and so it ended: how, and what it said.
-    fn ended(self) -> (ExitCode, String) {
+    fn ended(self) -> (ExitCode, Recording) {
         // An unconnected datagram socket is shut down all the same: the
         // kernel says `ENOTCONN` and marks it.
         let _ = shutdown(&self.sockets.0, Shutdown::Read);
@@ -336,13 +352,18 @@ fn our_client_agrees_keys_with_our_server_and_takes_its_time_authenticated() {
 
     let (code, said) = world.ended();
     assert_eq!(code, ExitCode::FAILURE);
-    for line in [
-        "<6>atomos-time: answering NTP at 127.0.0.1:",
-        "<6>atomos-time: agreeing NTS keys at 127.0.0.1:",
-        "<6>atomos-time: serving the time ",
-        "; serving ends\n",
+    // Answering NTP, agreeing NTS keys, serving the time; and then, its
+    // sockets shut, the end.
+    for (message, count, priority) in [
+        (&TIME_SERVING_STARTED, 3, Priority::Info),
+        (&TIME_SERVICE_ENDED, 1, Priority::Error),
     ] {
-        assert!(said.contains(line), "{line}: {said}");
+        let entries = said.of(message);
+        assert_eq!(entries.len(), count, "{said:?}");
+        assert!(
+            entries.iter().all(|entry| entry.priority == priority),
+            "{said:?}"
+        );
     }
 }
 
@@ -433,7 +454,7 @@ fn a_plain_request_is_answered_unsigned_with_its_transmit_as_the_origin() {
         assert_eq!(answer[12..16], [192, 0, 2, 1]);
     }
     let (_, said) = world.ended();
-    assert!(said.contains("dropped: a packet of mode Server"), "{said}");
+    assert!(!said.of(&NTP_DATAGRAM_DROPPED).is_empty(), "{said:?}");
 }
 
 /// [`serve::READ_EVERY`] let pass, so that the server's next request looks
@@ -477,7 +498,7 @@ fn a_clock_that_keeps_no_time_is_answered_with_the_alarm_and_a_record_read_again
     std::fs::remove_file(&world.record).expect("removed");
     read_again();
     assert_eq!(plain(&world).leap(), NtpLeapIndicator::Unsynchronised);
-    world.until_said("answering with the alarm: ");
+    world.until_said(&TIME_STATUS_UNREADABLE, &any);
     assert_eq!(world.ended().0, ExitCode::FAILURE);
 }
 
@@ -503,10 +524,7 @@ fn a_cookie_or_a_seal_that_does_not_open_is_answered_with_ntsn() {
     let refusal = packet::read_unopened(&world.asked(&bytes).0).expect("a packet");
     assert!(refusal.is_kiss_ntsn() && refusal.answers(&identifier));
     let (_, said) = world.ended();
-    assert!(
-        said.contains("refused (NTSN): a cookie under the key"),
-        "{said}"
-    );
+    assert!(!said.of(&NTS_REQUEST_REFUSED).is_empty(), "{said:?}");
 }
 
 /// `request` sent over TLS to `world`'s key exchange: what came back.
@@ -582,7 +600,7 @@ fn a_key_exchange_s_refusals_are_its_error_records() {
     let refused = key_exchange::read(&exchanged_raw(&world, &unspoken)).expect_err("none");
     assert!(matches!(refused, key_exchange::Error::Protocol { .. }));
     let (_, said) = world.ended();
-    assert!(said.contains("refused: refused with error 0"), "{said}");
+    assert!(!said.of(&NTS_KEY_EXCHANGE_REFUSED).is_empty(), "{said:?}");
 }
 
 /// Decision 0261 as amended (the coordinator's ruling of 2026-12-23
@@ -620,7 +638,7 @@ fn a_request_cut_short_by_the_client_s_closure_is_answered_with_no_closure() {
         Vec::<u8>::new(),
         "no record after the client's closure"
     );
-    world.until_said("refused: the client closed before its request ended");
+    world.until_said(&NTS_KEY_EXCHANGE_REFUSED, &caused_by(&Refused::Closed));
     assert_eq!(world.ended().0, ExitCode::FAILURE);
 }
 
@@ -640,7 +658,7 @@ fn a_client_that_closes_before_its_request_ends_agrees_nothing() {
         )
         .expect("TLS");
     tls.close();
-    world.until_said("refused: the client closed before its request ended");
+    world.until_said(&NTS_KEY_EXCHANGE_REFUSED, &caused_by(&Refused::Closed));
     assert_eq!(world.ended().0, ExitCode::FAILURE);
 }
 
@@ -658,11 +676,11 @@ fn a_key_exchange_beyond_its_address_s_share_at_once_is_closed_at_once() {
         Timeout::Answer.duration(),
     );
     assert_eq!(one_more.read(&mut [0; 1]).expect("closed"), 0);
-    world.until_said("closed at once: 4 from 127.0.0.1 run already");
+    world.until_said(&NTS_KEY_EXCHANGE_TURNED_AWAY, &any);
     drop(idle);
     // The slots come back: a refused exchange's end is said once its slot
     // is free, and keys are agreed again.
-    world.until_said(" refused");
+    world.until_said(&NTS_KEY_EXCHANGE_REFUSED, &any);
     exchange(
         &world.client(),
         "localhost",
@@ -689,10 +707,24 @@ fn a_cookie_opens_while_its_key_is_kept_and_is_refused_once_it_is_forgotten() {
             .expect("sealed");
         packet::read_unopened(&world.asked(&bytes).0).expect("a packet")
     };
-    world.until_said("from now on\n");
-    assert!(!world.journal.said().contains("forgotten"));
+    // A key made, none forgotten yet; and then one forgotten.
+    let forgetting = |entry: &Recorded| {
+        entry
+            .fields
+            .iter()
+            .any(|(name, _)| name == "ATOMOS_COOKIE_KEY_FORGOTTEN")
+    };
+    world.until_said(&NTS_COOKIE_KEYS_ROTATED, &any);
+    assert!(
+        !world
+            .journal
+            .said()
+            .of(&NTS_COOKIE_KEYS_ROTATED)
+            .into_iter()
+            .any(forgetting)
+    );
     assert!(!asked_with(&agreed.cookies[0]).is_kiss_ntsn());
-    world.until_said("forgotten, its cookies refused");
+    world.until_said(&NTS_COOKIE_KEYS_ROTATED, &forgetting);
     assert!(asked_with(&agreed.cookies[1]).is_kiss_ntsn());
     assert_eq!(world.ended().0, ExitCode::FAILURE);
 }
@@ -719,11 +751,19 @@ fn no_socket_handed_or_none_taken_ends_the_server_at_once() {
         ),
         ExitCode::FAILURE
     );
+    // Each run ends at once, saying so last: none handed, none taken --
+    // what came before is the server's start, said as it reads its record.
     let said = journal.said();
-    assert!(said.contains("<3>atomos-time: systemd handed it no socket to serve\n"));
-    assert!(said.ends_with(
-        "<3>atomos-time: it is started by its sockets alone, and systemd handed it none\n"
-    ));
+    let [.., none, unhanded] = &said.entries[..] else {
+        panic!("not two entries: {said:?}");
+    };
+    for ended in [none, unhanded] {
+        assert_eq!(ended.message, Some(&TIME_SERVICE_NOT_STARTED), "{said:?}");
+        assert_eq!(ended.priority, Priority::Error, "{said:?}");
+    }
+    assert_eq!(none.text, "systemd handed it no socket to serve");
+    assert!(caused_by(&Error::Unhanded)(unhanded), "{said:?}");
+    assert_eq!(said.of(&TIME_SERVICE_NOT_STARTED).len(), 2, "{said:?}");
 }
 
 #[test]
@@ -758,12 +798,9 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     assert!(refusal.is_kiss_ntsn() && refusal.answers(&identifier));
     let _ = shutdown(&copy, Shutdown::Read);
     assert_eq!(serving.join().expect("it ended"), ExitCode::FAILURE);
+    // Answering NTP and serving the time, and agreeing no keys.
     let said = journal.said();
-    assert!(
-        said.contains("<6>atomos-time: answering NTP at 127.0.0.1:"),
-        "{said}"
-    );
-    assert!(!said.contains("agreeing NTS keys"), "{said}");
+    assert_eq!(said.of(&TIME_SERVING_STARTED).len(), 2, "{said:?}");
 }
 
 #[test]
@@ -779,10 +816,8 @@ fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
     );
     assert_eq!(code, ExitCode::FAILURE);
     let said = journal.said();
-    assert!(
-        said.starts_with("<3>atomos-time: its certificate and key are systemd's credentials"),
-        "{said}"
-    );
+    assert_eq!(said.said(), [TIME_SERVICE_NOT_STARTED.name], "{said:?}");
+    assert_eq!(said.entries[0].priority, Priority::Error);
 }
 
 /// The child: what it is handed, served -- a file, which is no socket.
@@ -801,7 +836,10 @@ fn a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket() {
     let shared = Arc::new(Journal::new(Box::new(journal.clone())));
     let code = serve::run(handed, None, Path::new("/nonexistent"), &shared);
     println!("ended: {}", code == ExitCode::FAILURE);
-    print!("{}", journal.said());
+    for entry in journal.said().entries {
+        let name = entry.message.map_or("-", |message| message.name);
+        println!("<{}>[{name}]", entry.priority.level());
+    }
 }
 
 #[test]
@@ -834,10 +872,7 @@ fn what_systemd_hands_this_process_is_taken_and_judged() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(said.contains("handed: 1\nended: true\n"), "{said}");
-    assert!(
-        said.contains("<3>atomos-time: a socket systemd handed"),
-        "{said}"
-    );
+    assert!(said.contains("<3>[time-service-not-started]\n"), "{said}");
 }
 
 #[test]
@@ -852,7 +887,10 @@ fn the_program_serves_only_what_systemd_hands_it() {
         assert_eq!(output.status.code(), Some(1), "{words:?}");
         assert_eq!(
             String::from_utf8_lossy(&output.stderr),
-            "<3>atomos-time: it is started by its sockets alone, and systemd handed it none\n"
+            format!(
+                "<3>[time-service-not-started] {}\n",
+                atomos_error::said(&Error::Unhanded)
+            )
         );
     }
 }

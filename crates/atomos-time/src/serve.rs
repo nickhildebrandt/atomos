@@ -48,12 +48,20 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_cryptography::tls::{self, NtsServer, Stream, Uninterrupted};
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::Message;
+use atomos_journal::message::time::{
+    NTP_ANSWER_UNSENT, NTP_DATAGRAM_DROPPED, NTS_CONNECTION_NOT_ACCEPTED,
+    NTS_COOKIE_KEYS_NOT_ROTATED, NTS_COOKIE_KEYS_ROTATED, NTS_KEY_EXCHANGE_REFUSED,
+    NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVICE_ENDED,
+    TIME_SERVICE_NOT_STARTED, TIME_SERVING_STARTED, TIME_STATUS_UNREADABLE,
+};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange;
 use atomos_ntp::packet::{Answer, NtpLeapIndicator};
@@ -68,7 +76,7 @@ use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
 use atomos_syscall_process::Errno;
 use atomos_time_record::{LeapSecond, Status};
 
-use crate::program::{self, say};
+use crate::program;
 use crate::synchronise::{LAST_RETRY, timestamp};
 
 /// The certificate's file among systemd's credentials: the server's own,
@@ -136,6 +144,17 @@ pub const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
 /// How often one kind of refusal is said at most.
 pub const SAID_EVERY: Duration = Duration::from_secs(60);
+
+/// The field an entry of a flood counts those of its kind in that were
+/// passed over since the last said.
+pub const PASSED_OVER: FieldName = FieldName::new("ATOMOS_PASSED_OVER");
+
+/// The field a turn of the cookies' keys names the key made in, by its
+/// number.
+pub const COOKIE_KEY: FieldName = FieldName::new("ATOMOS_COOKIE_KEY");
+
+/// And the key forgotten, where one was.
+pub const COOKIE_KEY_FORGOTTEN: FieldName = FieldName::new("ATOMOS_COOKIE_KEY_FORGOTTEN");
 
 /// The largest datagram read: an NTS request of seven placeholders beside
 /// its cookie is some 1500 bytes. One longer is read cut short, and so
@@ -271,6 +290,22 @@ impl Kind {
             | Self::Unrotated => Priority::Warning,
         }
     }
+
+    /// The catalogue's message its lines are instances of: one each, but
+    /// for the two ways a key exchange is closed as it comes.
+    #[must_use]
+    pub fn message(self) -> &'static Message {
+        match self {
+            Self::Dropped => &NTP_DATAGRAM_DROPPED,
+            Self::Refused => &NTS_REQUEST_REFUSED,
+            Self::Unexchanged => &NTS_KEY_EXCHANGE_REFUSED,
+            Self::Busy | Self::Threadless => &NTS_KEY_EXCHANGE_TURNED_AWAY,
+            Self::Unaccepted => &NTS_CONNECTION_NOT_ACCEPTED,
+            Self::Unsent => &NTP_ANSWER_UNSENT,
+            Self::Unrecorded => &TIME_STATUS_UNREADABLE,
+            Self::Unrotated => &NTS_COOKIE_KEYS_NOT_ROTATED,
+        }
+    }
 }
 
 /// How often a kind was said, and passed over since.
@@ -282,11 +317,11 @@ struct Flood {
     passed_over: u64,
 }
 
-/// The server's journal, which every thread writes to: each line through
-/// [`say`], those of a flood at most once every [`SAID_EVERY`] a kind.
+/// The server's journal, which every thread says its entries in, those of
+/// a flood at most once every [`SAID_EVERY`] a kind.
 pub struct Journal {
-    /// Where the lines go: the standard error, which journald reads.
-    out: Mutex<Box<dyn Write + Send>>,
+    /// Where the entries go: the process's journal, on the machine.
+    out: Mutex<Box<dyn atomos_journal::Journal + Send>>,
     /// Each kind's flood.
     floods: Mutex<HashMap<Kind, Flood>>,
 }
@@ -298,24 +333,26 @@ impl std::fmt::Debug for Journal {
 }
 
 impl Journal {
-    /// A journal writing to `out`.
+    /// A journal saying its entries in `out`.
     #[must_use]
-    pub fn new(out: Box<dyn Write + Send>) -> Self {
+    pub fn new(out: Box<dyn atomos_journal::Journal + Send>) -> Self {
         Self {
             out: Mutex::new(out),
             floods: Mutex::new(HashMap::new()),
         }
     }
 
-    /// `text` said at `priority`.
-    pub fn say(&self, priority: Priority, text: impl Display) {
-        let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
-        say(&mut **out, priority, text);
+    /// The process's journal, under the lock the server's threads share:
+    /// said to by the journal's one `say`, or given an entry with fields
+    /// of its own by `record`.
+    pub fn locked(&self) -> MutexGuard<'_, Box<dyn atomos_journal::Journal + Send>> {
+        self.out.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// `text` said at its `kind`'s priority where no line of the kind was
-    /// said in the last [`SAID_EVERY`], with the count of those passed over
-    /// since; else counted.
+    /// `text` said as its `kind`'s message, at its priority, where no line
+    /// of the kind was said in the last [`SAID_EVERY`], with the count of
+    /// those passed over since; else counted.
+    #[track_caller]
     pub fn flood(&self, kind: Kind, text: impl Display) {
         let now = Instant::now();
         let passed_over = {
@@ -331,26 +368,36 @@ impl Journal {
             flood.said = Some(now);
             std::mem::take(&mut flood.passed_over)
         };
-        match passed_over {
-            0 => self.say(kind.priority(), text),
-            more => self.say(
-                kind.priority(),
-                format_args!("{text} (and {more} more like it not said since the last)"),
-            ),
+        if passed_over == 0 {
+            self.locked().say(kind.priority(), kind.message(), text);
+            return;
         }
+        let (count, text) = (
+            passed_over.to_string(),
+            format!("{text} (and {passed_over} more like it not said since the last)"),
+        );
+        self.locked().record(
+            &Entry::new(kind.priority(), kind.message(), &text)
+                .with(&[(PASSED_OVER, count.as_str())]),
+        );
     }
 
     /// `outcome`'s value, or its error said as a flood of `kind` about
     /// `about`.
+    #[track_caller]
     pub fn told<T, E: std::error::Error>(
         &self,
         kind: Kind,
         about: impl Display,
         outcome: Result<T, E>,
     ) -> Option<T> {
-        outcome
-            .map_err(|error| self.flood(kind, format_args!("{about}: {}", said(&error))))
-            .ok()
+        match outcome {
+            Ok(value) => Some(value),
+            Err(error) => {
+                self.flood(kind, format_args!("{about}: {}", said(&error)));
+                None
+            }
+        }
     }
 }
 
@@ -441,7 +488,9 @@ pub fn run(
     match ready {
         Ok((sockets, server, keys)) => serve(sockets, server, keys, record, journal),
         Err(error) => {
-            journal.say(Priority::Error, said(&error));
+            journal
+                .locked()
+                .say(Priority::Error, &TIME_SERVICE_NOT_STARTED, said(&error));
             ExitCode::FAILURE
         }
     }
@@ -476,8 +525,9 @@ pub fn serve(
     };
     for socket in sockets.datagrams {
         let address = local(socket.local_addr());
-        journal.say(
+        journal.locked().say(
             Priority::Info,
+            &TIME_SERVING_STARTED,
             format_args!("answering NTP at {address}, {how}"),
         );
         let (keys, journal, ended) = (Arc::clone(&keys), Arc::clone(journal), ended.clone());
@@ -494,8 +544,9 @@ pub fn serve(
     if let Some(exchanges) = &exchanges {
         for listener in sockets.streams {
             let address = local(listener.local_addr());
-            journal.say(
+            journal.locked().say(
                 Priority::Info,
+                &TIME_SERVING_STARTED,
                 format_args!("agreeing NTS keys at {address}"),
             );
             let exchanges = exchanges.clone();
@@ -508,8 +559,9 @@ pub fn serve(
     }
     drop(ended);
     let newest = keys.read().unwrap_or_else(PoisonError::into_inner).newest();
-    journal.say(
+    journal.locked().say(
         Priority::Info,
+        &TIME_SERVING_STARTED,
         format_args!(
             "serving the time {} records, its precision 2^{precision} s; cookies sealed under \
              key {newest}",
@@ -520,11 +572,19 @@ pub fn serve(
     loop {
         match ends.recv_timeout(due.saturating_duration_since(Instant::now())) {
             Ok(why) => {
-                journal.say(Priority::Error, format_args!("{why}; serving ends"));
+                journal.locked().say(
+                    Priority::Error,
+                    &TIME_SERVICE_ENDED,
+                    format_args!("{why}; serving ends"),
+                );
                 return ExitCode::FAILURE;
             }
             Err(RecvTimeoutError::Disconnected) => {
-                journal.say(Priority::Error, "systemd handed it no socket to serve");
+                journal.locked().say(
+                    Priority::Error,
+                    &TIME_SERVICE_NOT_STARTED,
+                    "systemd handed it no socket to serve",
+                );
                 return ExitCode::FAILURE;
             }
             Err(RecvTimeoutError::Timeout) => {
@@ -550,15 +610,20 @@ fn turned(
         return now + ROTATION_RETRY;
     };
     if let Some(cookie::Rotated { made, forgotten }) = rotated {
-        journal.say(
-            Priority::Info,
-            format_args!(
-                "cookies sealed under key {made} from now on{}",
-                forgotten.map_or_else(String::new, |forgotten| format!(
-                    "; key {forgotten} forgotten, its cookies refused"
-                ))
-            ),
+        let (made_word, forgotten_word) = (made.to_string(), forgotten.map(|key| key.to_string()));
+        let mut fields = vec![(COOKIE_KEY, made_word.as_str())];
+        if let Some(forgotten) = &forgotten_word {
+            fields.push((COOKIE_KEY_FORGOTTEN, forgotten.as_str()));
+        }
+        let text = format!(
+            "cookies sealed under key {made} from now on{}",
+            forgotten.map_or_else(String::new, |forgotten| format!(
+                "; key {forgotten} forgotten, its cookies refused"
+            ))
         );
+        journal
+            .locked()
+            .record(&Entry::new(Priority::Info, &NTS_COOKIE_KEYS_ROTATED, &text).with(&fields));
     }
     due
 }
@@ -1079,7 +1144,6 @@ fn keyed<S>(tls: &Stream<S>, asked: Request, keys: &RwLock<KeySet>) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use std::collections::VecDeque;
-    use std::io::Write;
     use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
     use std::os::fd::OwnedFd;
     use std::os::unix::net::UnixDatagram;
@@ -1087,7 +1151,12 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_cryptography::tls::NtsServer;
-    use atomos_journal::Priority;
+    use atomos_journal::message::time::{
+        NTP_ANSWER_UNSENT, NTP_DATAGRAM_DROPPED, NTS_CONNECTION_NOT_ACCEPTED,
+        NTS_COOKIE_KEYS_NOT_ROTATED, NTS_COOKIE_KEYS_ROTATED, NTS_KEY_EXCHANGE_REFUSED,
+        NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_STATUS_UNREADABLE,
+    };
+    use atomos_journal::{Priority, Recording};
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::packet::NtpLeapIndicator;
     use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, Rotated};
@@ -1103,34 +1172,24 @@ mod tests {
         precision_of, sorted, told, turned,
     };
 
-    /// A writer whose bytes a test reads back.
+    /// A recording every thread's entries reach, which a test reads back.
     #[derive(Clone, Default)]
-    struct Shared(Arc<Mutex<Vec<u8>>>);
+    struct Shared(Arc<Mutex<Recording>>);
 
-    impl Write for Shared {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
+    impl atomos_journal::Journal for Shared {
+        fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+            let mut recording = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            atomos_journal::Journal::record(&mut *recording, entry);
         }
     }
 
     impl Shared {
-        /// What was written.
-        fn said(&self) -> String {
-            String::from_utf8(
-                self.0
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone(),
-            )
-            .expect("text")
+        /// What was said.
+        fn said(&self) -> Recording {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
         }
     }
 
@@ -1268,9 +1327,18 @@ mod tests {
         journal.flood(Kind::Dropped, "a datagram dropped");
         journal.flood(Kind::Dropped, "a datagram dropped");
         journal.flood(Kind::Busy, "busy");
+        let first = said.said();
         assert_eq!(
-            said.said(),
-            "<6>atomos-time: a datagram dropped\n<4>atomos-time: busy\n"
+            first.said(),
+            ["ntp-datagram-dropped", "nts-key-exchange-turned-away"]
+        );
+        assert_eq!(
+            first
+                .entries
+                .iter()
+                .map(|entry| (entry.priority, entry.fields.len()))
+                .collect::<Vec<_>>(),
+            [(Priority::Info, 0), (Priority::Warning, 0)]
         );
         // A minute on, the next is said with the one passed over.
         journal
@@ -1281,21 +1349,38 @@ mod tests {
             .expect("said")
             .said = Instant::now().checked_sub(SAID_EVERY);
         journal.flood(Kind::Dropped, "a datagram dropped");
-        assert!(said.said().ends_with(
-            "<6>atomos-time: a datagram dropped (and 1 more like it not said since the last)\n"
-        ));
-        for (kind, priority) in [
-            (Kind::Dropped, Priority::Info),
-            (Kind::Refused, Priority::Info),
-            (Kind::Unexchanged, Priority::Info),
-            (Kind::Busy, Priority::Warning),
-            (Kind::Threadless, Priority::Warning),
-            (Kind::Unaccepted, Priority::Warning),
-            (Kind::Unsent, Priority::Warning),
-            (Kind::Unrecorded, Priority::Warning),
-            (Kind::Unrotated, Priority::Warning),
+        let after = said.said();
+        let dropped = after.of(&NTP_DATAGRAM_DROPPED);
+        assert_eq!(dropped.len(), 2, "{after:?}");
+        assert_eq!(
+            dropped[1].fields,
+            [("ATOMOS_PASSED_OVER".to_owned(), "1".to_owned())]
+        );
+        for (kind, priority, message) in [
+            (Kind::Dropped, Priority::Info, &NTP_DATAGRAM_DROPPED),
+            (Kind::Refused, Priority::Info, &NTS_REQUEST_REFUSED),
+            (Kind::Unexchanged, Priority::Info, &NTS_KEY_EXCHANGE_REFUSED),
+            (Kind::Busy, Priority::Warning, &NTS_KEY_EXCHANGE_TURNED_AWAY),
+            (
+                Kind::Threadless,
+                Priority::Warning,
+                &NTS_KEY_EXCHANGE_TURNED_AWAY,
+            ),
+            (
+                Kind::Unaccepted,
+                Priority::Warning,
+                &NTS_CONNECTION_NOT_ACCEPTED,
+            ),
+            (Kind::Unsent, Priority::Warning, &NTP_ANSWER_UNSENT),
+            (Kind::Unrecorded, Priority::Warning, &TIME_STATUS_UNREADABLE),
+            (
+                Kind::Unrotated,
+                Priority::Warning,
+                &NTS_COOKIE_KEYS_NOT_ROTATED,
+            ),
         ] {
             assert_eq!(kind.priority(), priority, "{kind:?}");
+            assert_eq!(kind.message().name, message.name, "{kind:?}");
         }
         assert_eq!(journal.told(Kind::Unsent, "x", Ok::<u8, Errno>(3)), Some(3));
         assert_eq!(format!("{journal:?}"), "Journal { .. }");
@@ -1317,11 +1402,37 @@ mod tests {
         ));
         assert_eq!(turned(&journal, failed, now, now), now + ROTATION_RETRY);
         let said = said.said();
-        assert!(said.starts_with(
-            "<6>atomos-time: cookies sealed under key 8 from now on\n\
-             <6>atomos-time: cookies sealed under key 9 from now on; key 1 forgotten, its \
-             cookies refused\n<4>atomos-time: the cookies' keys: no master key"
-        ));
+        assert_eq!(
+            said.said(),
+            [
+                "nts-cookie-keys-rotated",
+                "nts-cookie-keys-rotated",
+                "nts-cookie-keys-not-rotated"
+            ]
+        );
+        assert_eq!(
+            said.of(&NTS_COOKIE_KEYS_ROTATED)[0].priority,
+            Priority::Info
+        );
+        // The key made, and the one forgotten where one is, by field.
+        let field = |name: &str, value: &str| (name.to_owned(), value.to_owned());
+        assert_eq!(
+            said.of(&NTS_COOKIE_KEYS_ROTATED)
+                .iter()
+                .map(|entry| entry.fields.clone())
+                .collect::<Vec<_>>(),
+            [
+                vec![field("ATOMOS_COOKIE_KEY", "8")],
+                vec![
+                    field("ATOMOS_COOKIE_KEY", "9"),
+                    field("ATOMOS_COOKIE_KEY_FORGOTTEN", "1")
+                ],
+            ]
+        );
+        assert_eq!(
+            said.of(&NTS_COOKIE_KEYS_NOT_ROTATED)[0].priority,
+            Priority::Warning
+        );
     }
 
     #[test]
@@ -1393,9 +1504,10 @@ mod tests {
         let start = Instant::now();
         // Missing: none, and said.
         assert_eq!(recorded.at(start, &journal), None);
-        assert!(
-            said.said().contains("answering with the alarm: "),
-            "{}",
+        assert_eq!(
+            said.said().of(&TIME_STATUS_UNREADABLE).len(),
+            1,
+            "{:?}",
             said.said()
         );
         atomos_time_record::write(&path, &keeping()).expect("written");
@@ -1413,9 +1525,10 @@ mod tests {
         let later = at + super::READ_EVERY;
         let (fresh, heard) = self::journal();
         assert_eq!(recorded.at(later, &fresh), None);
-        assert!(
-            heard.said().contains("is no status record"),
-            "{}",
+        assert_eq!(
+            heard.said().said(),
+            [TIME_STATUS_UNREADABLE.name],
+            "{:?}",
             heard.said()
         );
     }
@@ -1525,11 +1638,13 @@ mod tests {
         assert!(
             matches!(&ended, Ended::Accepted(error) if error.raw_os_error() == Some(Errno::BADF.raw_os_error()))
         );
-        assert!(
-            said.said()
-                .starts_with("<4>atomos-time: a connection could not be accepted: "),
-            "{}",
-            said.said()
+        // The aborted connection said, the pause's within the minute passed
+        // over.
+        let told = said.said();
+        assert_eq!(told.said(), ["nts-connection-not-accepted"], "{told:?}");
+        assert_eq!(
+            told.of(&NTS_CONNECTION_NOT_ACCEPTED)[0].priority,
+            Priority::Warning
         );
     }
 
@@ -1570,15 +1685,10 @@ mod tests {
         // The one with no thread gave its slot back: four held, one closed
         // for its address's share.
         assert_eq!(held.lock().expect("the work").len(), PER_PEER);
-        let lines = said.said();
-        assert!(
-            lines.contains("closed at once: no thread could be made: "),
-            "{lines}"
-        );
-        assert!(
-            lines.contains("closed at once: 4 from 127.0.0.1 run already"),
-            "{lines}"
-        );
+        // Each way of being closed at once said: no thread, and the
+        // address's share.
+        let told = said.said();
+        assert_eq!(told.of(&NTS_KEY_EXCHANGE_TURNED_AWAY).len(), 2, "{told:?}");
     }
 
     #[test]

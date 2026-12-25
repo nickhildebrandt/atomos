@@ -51,6 +51,11 @@ use atomos_error::said;
 use atomos_ingress_definition::attachment::{Attachment, read};
 use atomos_ingress_definition::{layout, leases, protected};
 use atomos_journal::Priority;
+use atomos_journal::message::ingress::{
+    BOND_CARD_MISSING, BOND_NOT_WAITED, INGRESS_ASKED_WRONGLY, INGRESS_LOADED, INGRESS_NOT_LOADED,
+    INGRESS_NOT_UNLOADED, INGRESS_UNLOADED, NETWORK_ATTACHED, NETWORK_DETACHED,
+    NETWORK_NOT_ATTACHED, NETWORK_NOT_DETACHED,
+};
 
 use crate::joined::{self, Links};
 use crate::statement;
@@ -228,12 +233,16 @@ pub fn run<K: Kernel>(
             Ok(attachment) if *verb == "attach" => attach(&attachment, context, kernel, journal),
             Ok(attachment) => detach(&attachment, context, kernel, journal),
             Err(error) => {
-                say(journal, Priority::Error, said(&Asked::from(error)));
+                journal.say(
+                    Priority::Error,
+                    &INGRESS_ASKED_WRONGLY,
+                    said(&Asked::from(error)),
+                );
                 2
             }
         },
         _ => {
-            say(journal, Priority::Error, Asked::Usage);
+            journal.say(Priority::Error, &INGRESS_ASKED_WRONGLY, Asked::Usage);
             2
         }
     }
@@ -249,12 +258,11 @@ fn load<K: Kernel>(
     let object = match std::fs::read(&context.object) {
         Ok(object) => object,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                format!(
-                    "the ingress program at {} cannot be read, and no network is protected by \
-                     it; the firewall still holds every rule: {}",
+                &INGRESS_NOT_LOADED,
+                format_args!(
+                    "the ingress program at {} cannot be read: {}",
                     context.object.display(),
                     said(&error)
                 ),
@@ -263,10 +271,10 @@ fn load<K: Kernel>(
         }
     };
     if let Err(error) = kernel.unload() {
-        say(
-            journal,
+        journal.say(
             Priority::Error,
-            format!(
+            &INGRESS_NOT_LOADED,
+            format_args!(
                 "what an earlier load left pinned at {} cannot be taken away, and the program is \
                  not loaded again over it: {}",
                 context.pins.display(),
@@ -277,10 +285,10 @@ fn load<K: Kernel>(
     }
     match kernel.load(&object) {
         Ok(tag) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Info,
-                format!(
+                &INGRESS_LOADED,
+                format_args!(
                     "the ingress program is loaded and pinned at {}, tag {tag:016x}",
                     context.pins.display()
                 ),
@@ -288,14 +296,10 @@ fn load<K: Kernel>(
             0
         }
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                format!(
-                    "the ingress program is not loaded, and no network is protected by it; the \
-                     firewall still holds every rule: {}",
-                    said(&error)
-                ),
+                &INGRESS_NOT_LOADED,
+                format_args!("the ingress program is not loaded: {}", said(&error)),
             );
             1
         }
@@ -310,18 +314,21 @@ fn unload<K: Kernel>(
 ) -> u8 {
     match kernel.unload() {
         Ok(()) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Notice,
-                "the ingress program is unloaded, and runs on no port",
+                &INGRESS_UNLOADED,
+                format_args!(
+                    "the ingress program's pins at {} are taken away, and it runs on no port",
+                    context.pins.display()
+                ),
             );
             0
         }
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                format!(
+                &INGRESS_NOT_UNLOADED,
+                format_args!(
                     "the ingress program at {} is not unloaded whole: {}",
                     context.pins.display(),
                     said(&error)
@@ -414,10 +421,10 @@ fn join(
     match settled(attachment, context) {
         Ok(unheld) => {
             for socket in &unheld {
-                say(
-                    journal,
+                journal.say(
                     Priority::Critical,
-                    format!(
+                    &BOND_CARD_MISSING,
+                    format_args!(
                         "the card {socket}, which the machine's binding gives the bond of {}, \
                          is not the bond's after {} s -- a fault of the hardware: the network is \
                          protected on the bond's other cards, and on this one once it is the bond's",
@@ -429,10 +436,10 @@ fn join(
             0
         }
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                format!(
+                &BOND_NOT_WAITED,
+                format_args!(
                     "the cards of the bond of {} cannot be waited for, and the network is attached \
                      for on the cards there are: {}",
                     attachment.interface,
@@ -477,20 +484,21 @@ fn attach<K: Kernel>(
             } else {
                 linked.join("; ")
             };
-            say(
-                journal,
+            journal.say(
                 Priority::Notice,
-                format!("the ingress program protects {attachment} on the port {port} ({judged})"),
+                &NETWORK_ATTACHED,
+                format_args!(
+                    "the ingress program protects {attachment} on the port {port} ({judged})"
+                ),
             );
             0
         }
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                format!(
-                    "the ingress program does not protect the network of {}, and its Kea does \
-                     not serve it; the firewall still holds every rule: {}",
+                &NETWORK_NOT_ATTACHED,
+                format_args!(
+                    "the ingress program does not protect the network of {}: {}",
                     attachment.interface,
                     said(&error)
                 ),
@@ -582,10 +590,10 @@ fn detach<K: Kernel>(
 ) -> u8 {
     match detached(attachment, context, kernel) {
         Ok(()) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Notice,
-                format!(
+                &NETWORK_DETACHED,
+                format_args!(
                     "the ingress program no longer protects the network of {}",
                     attachment.interface
                 ),
@@ -593,10 +601,10 @@ fn detach<K: Kernel>(
             0
         }
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                format!(
+                &NETWORK_NOT_DETACHED,
+                format_args!(
                     "what the ingress program protected of the network of {} is not taken away \
                      whole: {}",
                     attachment.interface,
@@ -630,26 +638,21 @@ fn detached<K: Kernel>(
     unlinked(kernel, &ports, &linked)
 }
 
-/// Say `text` to the journal at `priority`.
-#[track_caller]
-pub(crate) fn say(
-    journal: &mut dyn atomos_journal::Journal,
-    priority: Priority,
-    text: impl std::fmt::Display,
-) {
-    journal.record(&atomos_journal::entry::Entry::new(
-        priority,
-        &format!("atomos-ingress: {text}"),
-    ));
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
     use std::time::{Duration, Instant};
 
-    use super::{Asked, Context, Kernel, run};
+    use atomos_journal::message::Message;
+    use atomos_journal::message::ingress::{
+        BOND_CARD_MISSING, BOND_NOT_WAITED, INGRESS_ASKED_WRONGLY, INGRESS_LOADED,
+        INGRESS_NOT_LOADED, INGRESS_NOT_UNLOADED, INGRESS_UNLOADED, NETWORK_ATTACHED,
+        NETWORK_DETACHED, NETWORK_NOT_ATTACHED, NETWORK_NOT_DETACHED,
+    };
+    use atomos_journal::{Priority, Recording};
+
+    use super::{Asked, Context, Kernel, Unprotected, run};
     use crate::joined::{self, Links, Member};
     use crate::xdp::Mode;
 
@@ -843,11 +846,19 @@ mod tests {
         context
     }
 
-    fn ran(words: &[&str], context: &Context, kernel: &mut Stand) -> (u8, String) {
+    fn ran(words: &[&str], context: &Context, kernel: &mut Stand) -> (u8, Recording) {
         let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let code = run(&words, context, kernel, &mut journal);
-        (code, String::from_utf8(journal).expect("text"))
+        (code, journal)
+    }
+
+    /// The text of the one entry `journal` holds, asserted an instance of
+    /// `message` said at `priority`: every run says one.
+    fn only(journal: &Recording, message: &Message, priority: Priority) -> String {
+        assert_eq!(journal.said(), [message.name], "{journal:?}");
+        assert_eq!(journal.entries[0].priority, priority, "{journal:?}");
+        journal.entries[0].text.clone()
     }
 
     fn stated(context: &Context, interface: &str) -> Option<String> {
@@ -870,40 +881,37 @@ mod tests {
         let context = machine(root.path());
         let mut kernel = Stand::default();
         let (code, journal) = ran(&["load"], &context, &mut kernel);
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
         assert!(kernel.loaded);
         assert_eq!(kernel.unloaded, 1);
-        assert!(
-            journal.contains("<6>atomos-ingress: the ingress program is loaded and pinned at"),
-            "{journal}"
-        );
-        assert!(journal.contains("tag 3b185187f1855c4c"), "{journal}");
+        let said = only(&journal, &INGRESS_LOADED, Priority::Info);
+        assert!(said.contains("3b185187f1855c4c"), "{said}");
+        assert!(said.contains(&context.pins.display().to_string()), "{said}");
     }
 
     #[test]
     fn a_load_that_fails_says_so_and_fails_its_unit() {
         let root = tempfile::tempdir().expect("a directory");
         let context = machine(root.path());
-        for (refusing, said) in [
-            ("unload", "cannot be taken away"),
-            ("load", "the ingress program is not loaded"),
-        ] {
+        for refusing in ["unload", "load"] {
             let mut kernel = Stand {
                 refusing: BTreeSet::from([refusing]),
                 ..Stand::default()
             };
             let (code, journal) = ran(&["load"], &context, &mut kernel);
-            assert_eq!(code, 1, "{journal}");
-            assert!(journal.contains(said), "{journal}");
-            assert!(
-                journal.contains(&format!("{refusing} refused")),
-                "{journal}"
-            );
+            assert_eq!(code, 1, "{journal:?}");
+            let said = only(&journal, &INGRESS_NOT_LOADED, Priority::Error);
+            assert!(said.ends_with(&format!(": {refusing} refused")), "{said}");
+            assert!(!kernel.loaded);
         }
         std::fs::remove_file(&context.object).expect("the object gone");
         let (code, journal) = ran(&["load"], &context, &mut Stand::default());
         assert_eq!(code, 1);
-        assert!(journal.contains("cannot be read"), "{journal}");
+        let said = only(&journal, &INGRESS_NOT_LOADED, Priority::Error);
+        assert!(
+            said.contains(&context.object.display().to_string()),
+            "{said}"
+        );
     }
 
     #[test]
@@ -915,16 +923,14 @@ mod tests {
             ..Stand::default()
         };
         let (code, journal) = ran(&["unload"], &context, &mut kernel);
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
         assert!(kernel.links.is_empty());
-        assert!(journal.contains("<5>atomos-ingress: the ingress program is unloaded"));
+        only(&journal, &INGRESS_UNLOADED, Priority::Notice);
         kernel.refusing.insert("unload");
         let (code, journal) = ran(&["unload"], &context, &mut kernel);
         assert_eq!(code, 1);
-        assert!(
-            journal.contains("is not unloaded whole: unload refused"),
-            "{journal}"
-        );
+        let said = only(&journal, &INGRESS_NOT_UNLOADED, Priority::Error);
+        assert!(said.ends_with(": unload refused"), "{said}");
     }
 
     #[test]
@@ -933,20 +939,21 @@ mod tests {
         let context = machine(root.path());
         let mut kernel = Stand::default();
         let (code, journal) = ran(&["attach", "1:lan=early,storm"], &context, &mut kernel);
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_ATTACHED, Priority::Notice);
+        assert!(said.contains("1:lan=early,storm"), "{said}");
         assert!(
-            journal.contains(
-                "protects 1:lan=early,storm on the port 3 (3, a link made there, native)"
-            ),
-            "{journal}"
+            said.ends_with(" 3 (3, a link made there, native)"),
+            "{said}"
         );
         let (code, journal) = ran(
             &["attach", "2:voice/30=early,dhcp@10.30.0.0"],
             &context,
             &mut kernel,
         );
-        assert_eq!(code, 0, "{journal}");
-        assert!(journal.contains("(3, a link there already)"), "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_ATTACHED, Priority::Notice);
+        assert!(said.ends_with(" 3 (3, a link there already)"), "{said}");
         assert_eq!(
             kernel.entries,
             BTreeMap::from([([3, 0], [5, 1]), ([3, 30], [3, 2])])
@@ -956,11 +963,9 @@ mod tests {
         assert_eq!(stated(&context, "voice").as_deref(), Some("3\n"));
         // The untagged network detached: the VLAN still needs the link.
         let (code, journal) = ran(&["detach", "1:lan=early,storm"], &context, &mut kernel);
-        assert_eq!(code, 0, "{journal}");
-        assert!(
-            journal.contains("no longer protects the network of lan"),
-            "{journal}"
-        );
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_DETACHED, Priority::Notice);
+        assert!(said.ends_with(" lan"), "{said}");
         assert_eq!(stated(&context, "lan"), None);
         assert_eq!(kernel.entries, BTreeMap::from([([3, 30], [3, 2])]));
         assert_eq!(kernel.unlinked, [] as [u32; 0]);
@@ -995,7 +1000,7 @@ mod tests {
             &context,
             &mut kernel,
         );
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
         assert_eq!(
             kernel.entries,
             BTreeMap::from([([3, 0], [1, 1]), ([3, 30], [3, 2])])
@@ -1016,10 +1021,11 @@ mod tests {
             ..Stand::default()
         };
         let (code, journal) = ran(&["attach", "1:lan=early"], &context, &mut kernel);
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_ATTACHED, Priority::Notice);
         assert!(
-            journal.contains("(3, a link made there, generic)"),
-            "{journal}"
+            said.ends_with(" 3 (3, a link made there, generic)"),
+            "{said}"
         );
         assert_eq!(kernel.unlinked, [3]);
         assert_eq!(kernel.made, [3]);
@@ -1038,20 +1044,17 @@ mod tests {
             &context,
             &mut kernel,
         );
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_ATTACHED, Priority::Notice);
         assert!(
-            journal.contains(
-                "on the port 4 (5, a link made there, native; 6, a link made there, native)"
-            ),
-            "{journal}"
+            said.ends_with(" 4 (5, a link made there, native; 6, a link made there, native)"),
+            "{said}"
         );
         // Its VLAN, told none of the bond's sockets: on the card it holds.
         let (code, journal) = ran(&["attach", "4:guests/20=early"], &context, &mut kernel);
-        assert_eq!(code, 0, "{journal}");
-        assert!(
-            journal.contains("on the port 4 (5, a link there already)"),
-            "{journal}"
-        );
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_ATTACHED, Priority::Notice);
+        assert!(said.ends_with(" 4 (5, a link there already)"), "{said}");
         assert_eq!(
             kernel.entries,
             BTreeMap::from([([5, 0], [1, 3]), ([5, 20], [1, 4]), ([6, 0], [1, 3])])
@@ -1061,11 +1064,9 @@ mod tests {
         // A bond with no card there: protected on none, and said.
         std::fs::remove_file(context.interfaces.join("bond").join("lower_eth1")).expect("let go");
         let (code, journal) = ran(&["attach", "3:bond=early"], &context, &mut Stand::default());
-        assert_eq!(code, 0, "{journal}");
-        assert!(
-            journal.contains("(none of its cards there yet)"),
-            "{journal}"
-        );
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_ATTACHED, Priority::Notice);
+        assert!(said.ends_with(" 4 (none of its cards there yet)"), "{said}");
     }
 
     #[test]
@@ -1075,17 +1076,17 @@ mod tests {
         // eth2, which the binding names, not the bond's when the wait ends:
         // a fault of the hardware, said, the run done -- and no link made,
         // which the network's `attach` makes after it, on both cards.
-        let fault = "<2>atomos-ingress: the card 52:54:00:00:00:02, which the machine's binding \
-                     gives the bond of bond, is not the bond's after 0 s -- a fault of the \
-                     hardware";
+        let fault = "the card 52:54:00:00:00:02, which the machine's binding gives the bond of \
+                     bond, is not the bond's after 0 s -- a fault of the hardware";
         let mut kernel = Stand::default();
         let (code, journal) = ran(
             &["join", "3:bond+52:54:00:00:00:02=early"],
             &context,
             &mut kernel,
         );
-        assert_eq!(code, 0, "{journal}");
-        assert!(journal.contains(fault), "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &BOND_CARD_MISSING, Priority::Critical);
+        assert!(said.starts_with(fault), "{said}");
         assert_eq!(kernel.made, Vec::<u32>::new());
         // A VLAN on the bond waits for the same cards.
         let (code, journal) = ran(
@@ -1093,12 +1094,13 @@ mod tests {
             &context,
             &mut Stand::default(),
         );
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &BOND_CARD_MISSING, Priority::Critical);
         assert!(
-            journal.contains(
+            said.contains(
                 "52:54:00:00:00:02, which the machine's binding gives the bond of guests"
             ),
-            "{journal}"
+            "{said}"
         );
         // The bond's, by the address it came with: nothing said.
         context.links = eth1_and_eth2;
@@ -1107,20 +1109,22 @@ mod tests {
             &context,
             &mut Stand::default(),
         );
-        assert_eq!((code, journal.as_str()), (0, ""));
+        assert_eq!(code, 0, "{journal:?}");
+        assert!(journal.entries.is_empty(), "{journal:?}");
         // A network on no bond, or on a bond the machine's binding gives no
         // card, asks the kernel's links nothing; nor does its `attach`.
         context.links = refused;
         for attachment in ["1:lan=early", "3:bond=early"] {
             let (code, journal) = ran(&["join", attachment], &context, &mut Stand::default());
-            assert_eq!((code, journal.as_str()), (0, ""));
+            assert_eq!(code, 0, "{journal:?}");
+            assert!(journal.entries.is_empty(), "{journal:?}");
         }
         let (code, journal) = ran(
             &["attach", "3:bond+52:54:00:00:00:02=early"],
             &context,
             &mut Stand::default(),
         );
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
         // Links that cannot be heard: said, and the run failed; the
         // network's `attach` is not held back by it.
         let (code, journal) = ran(
@@ -1129,13 +1133,12 @@ mod tests {
             &mut Stand::default(),
         );
         assert_eq!(code, 1);
-        assert!(
-            journal.contains(
-                "<3>atomos-ingress: the cards of the bond of bond cannot be waited for, and the \
-                 network is attached for on the cards there are: route netlink's socket refused \
-                 a socket: Permission denied (os error 13)"
-            ),
-            "{journal}"
+        let said = only(&journal, &BOND_NOT_WAITED, Priority::Error);
+        assert_eq!(
+            said,
+            "the cards of the bond of bond cannot be waited for, and the network is attached for \
+             on the cards there are: route netlink's socket refused a socket: Permission denied \
+             (os error 13)"
         );
     }
 
@@ -1143,16 +1146,15 @@ mod tests {
     fn a_network_not_protected_says_why_and_fails_its_unit() {
         let root = tempfile::tempdir().expect("a directory");
         let context = machine(root.path());
+        // Each says the network's interface and why, with the cause under
+        // it: the cause's own words, as its error says them.
+        let refused = |journal: &Recording, interface: &str, why: &Unprotected<Refused>| {
+            let said = only(journal, &NETWORK_NOT_ATTACHED, Priority::Error);
+            assert!(said.contains(&format!(" {interface}: {why}")), "{said}");
+        };
         let (code, journal) = ran(&["attach", "1:gone=early"], &context, &mut Stand::default());
         assert_eq!(code, 1);
-        assert!(
-            journal.contains(
-                "<3>atomos-ingress: the ingress program does not protect the network of gone, \
-                 and its Kea does not serve it; the firewall still holds every rule: its \
-                 interface gone is not there"
-            ),
-            "{journal}"
-        );
+        refused(&journal, "gone", &Unprotected::Absent("gone".to_owned()));
         // Tagged, and a port of its own: on no port.
         let (code, journal) = ran(
             &["attach", "1:lan/30=early"],
@@ -1160,10 +1162,7 @@ mod tests {
             &mut Stand::default(),
         );
         assert_eq!(code, 1);
-        assert!(
-            journal.contains("its interface lan is on no port"),
-            "{journal}"
-        );
+        refused(&journal, "lan", &Unprotected::Portless("lan".to_owned()));
         for refusing in ["entries", "enter", "remove", "linked", "link", "unlink"] {
             let mut kernel = Stand {
                 entries: BTreeMap::from([([9, 0], [1, 1])]),
@@ -1172,10 +1171,11 @@ mod tests {
                 ..Stand::default()
             };
             let (code, journal) = ran(&["attach", "1:lan=early"], &context, &mut kernel);
-            assert_eq!(code, 1, "{refusing}: {journal}");
-            assert!(
-                journal.contains(&format!("{refusing} refused")),
-                "{journal}"
+            assert_eq!(code, 1, "{refusing}: {journal:?}");
+            refused(
+                &journal,
+                "lan",
+                &Unprotected::Kernel(Refused(format!("{refusing} refused"))),
             );
             // Nothing is stated where the program does not protect.
             assert_eq!(stated(&context, "lan"), None, "{refusing}");
@@ -1189,14 +1189,22 @@ mod tests {
             &mut Stand::default(),
         );
         assert_eq!(code, 1);
-        assert!(journal.contains("cannot be locked"), "{journal}");
+        refused(
+            &journal,
+            "lan",
+            &Unprotected::Locked(
+                elsewhere.pins.display().to_string(),
+                std::io::Error::other("none"),
+            ),
+        );
         // Its statement's place not there.
         std::fs::remove_dir(context.protected.join("lan")).expect("no runtime directory");
         let (code, journal) = ran(&["attach", "1:lan=early"], &context, &mut Stand::default());
         assert_eq!(code, 1);
-        assert!(
-            journal.contains("the statement that it is protected is not written"),
-            "{journal}"
+        refused(
+            &journal,
+            "lan",
+            &Unprotected::Stated(std::io::Error::other("none")),
         );
     }
 
@@ -1212,8 +1220,9 @@ mod tests {
                 ..Stand::default()
             };
             let (code, journal) = ran(&["detach", "1:lan=early"], &context, &mut kernel);
-            assert_eq!(code, 1, "{refusing}: {journal}");
-            assert!(journal.contains("is not taken away whole"), "{journal}");
+            assert_eq!(code, 1, "{refusing}: {journal:?}");
+            let said = only(&journal, &NETWORK_NOT_DETACHED, Priority::Error);
+            assert!(said.ends_with(&format!(": {refusing} refused")), "{said}");
         }
         let mut elsewhere = context;
         elsewhere.pins = root.path().join("none");
@@ -1223,7 +1232,12 @@ mod tests {
             &mut Stand::default(),
         );
         assert_eq!(code, 1);
-        assert!(journal.contains("cannot be locked"), "{journal}");
+        let said = only(&journal, &NETWORK_NOT_DETACHED, Priority::Error);
+        let locked = Unprotected::<Refused>::Locked(
+            elsewhere.pins.display().to_string(),
+            std::io::Error::other("none"),
+        );
+        assert!(said.contains(&format!(": {locked}")), "{said}");
     }
 
     #[test]
@@ -1239,11 +1253,14 @@ mod tests {
         ] {
             let (code, journal) = ran(words, &context, &mut Stand::default());
             assert_eq!(code, 2, "{words:?}");
-            assert!(journal.contains(&Asked::Usage.to_string()), "{journal}");
+            let said = only(&journal, &INGRESS_ASKED_WRONGLY, Priority::Error);
+            assert_eq!(said, Asked::Usage.to_string());
         }
         let (code, journal) = ran(&["attach", "lan=early"], &context, &mut Stand::default());
         assert_eq!(code, 2);
-        assert!(journal.contains("is no attachment"), "{journal}");
+        let said = only(&journal, &INGRESS_ASKED_WRONGLY, Priority::Error);
+        let unread = super::read("lan=early").expect_err("no attachment");
+        assert_eq!(said, atomos_error::said(&Asked::from(unread)));
         assert_eq!(
             Asked::Twice("lan".to_owned()).to_string(),
             "`lan` is given twice"

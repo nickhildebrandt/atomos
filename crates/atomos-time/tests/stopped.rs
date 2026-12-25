@@ -64,7 +64,7 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
         std::thread::sleep(Duration::from_millis(500));
         atomos_syscall::process::getpid().and_then(|pid| kill_process(pid, Signal::TERM))
     });
-    let mut journal = Vec::new();
+    let mut journal = atomos_journal::Recording::default();
     let code = synchronise(
         &context,
         (Ok(client), stop_signal()),
@@ -73,7 +73,7 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     );
     let waited = started.elapsed();
     sender.join().map_err(|_| "the sender panicked")??;
-    let said = String::from_utf8(journal)?;
+    let said = format!("{journal:?}");
     if code != ExitCode::SUCCESS {
         return Err(format!("it ended with {code:?}: {said}").into());
     }

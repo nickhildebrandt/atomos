@@ -2834,7 +2834,7 @@ fn rates_fallen(world: &mut World) -> Vec<(String, Option<String>)> {
         .session
         .take_records()
         .into_iter()
-        .filter(|record| record.message == &atomos_journal::message::FRAME_RATE_FELL)
+        .filter(|record| record.message == &atomos_journal::message::compositor::FRAME_RATE_FELL)
         .map(|record| {
             (
                 record.field("ATOMOS_CAUSE").unwrap_or("none").to_owned(),

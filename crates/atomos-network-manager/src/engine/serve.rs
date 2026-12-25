@@ -56,8 +56,12 @@ pub const FRAMES_A_TURN: usize = 2 * MOST;
 
 /// Says `text` to `journal` at `priority`, as an engine: the one place an
 /// engine writes a line (§5d rule 27).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: &str) {
-    journal.record(&atomos_journal::entry::Entry::new(
+    journal.record(&atomos_journal::entry::Entry::unidentified(
         priority,
         &format!("atomos-network-manager engine: {text}"),
     ));

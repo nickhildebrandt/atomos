@@ -2580,6 +2580,7 @@ pub(crate) mod tests {
                 .expect("journald's socket")
                 .record(&Entry::new(
                     atomos_journal::Priority::Error,
+                    &atomos_journal::message::journal::ENTRIES_LEFT_OUT,
                     "the sensor is gone",
                 ));
             return;
@@ -2606,7 +2607,11 @@ pub(crate) mod tests {
         let datagrams = journald.datagrams();
         atomos_journal::System::to(&datagrams, ORACLE)
             .expect("journald takes entries")
-            .record(&Entry::new(atomos_journal::Priority::Info, "still there"));
+            .record(&Entry::new(
+                atomos_journal::Priority::Info,
+                &atomos_journal::message::journal::ENTRIES_LEFT_OUT,
+                "still there",
+            ));
         journald.stop();
         let sent = atomos_testkit::run::command(&program)
             .args(["--exact", HELD, "--ignored"])

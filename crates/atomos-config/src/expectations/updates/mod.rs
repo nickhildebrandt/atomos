@@ -476,7 +476,7 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
                 format!(
                     "; {RAISE} started its command at $(systemctl show -P \
                      ExecMainStartTimestampMonotonic {RAISE} 2>&1) us and said: $({raised} \
-                     2>&1 | grep -E 'atomos-(update|time): ' | tail -n 1)"
+                     2>&1 | grep -E '^\\[[a-z0-9-]+\\] |atomos-(update|time): ' | tail -n 1)"
                 ),
             )
         },
@@ -972,7 +972,7 @@ mod tests {
     /// What the unit that reads the minimum said this boot, in the tests
     /// where it stands: its journal read as the claim reads it, the last
     /// lines of it in what a failure says.
-    const FLOOR_SAID: &str = "atomos-update: the minimum version stands";
+    const FLOOR_SAID: &str = "[minimum-in-force] the minimum version stands";
 
     /// What the stand-in systemd of [`asked`] says failed, as `systemctl
     /// --failed --plain --no-legend` says a unit.
@@ -1525,8 +1525,8 @@ mod tests {
         // since, was read neither then nor now, or is above the version that
         // runs.
         use AtBoot::{Marked, Nothing, Read, Refused};
-        let never = "atomos-time: the clock is not synchronised after 0 s: no source met the \
-                     quorum yet\n";
+        let never = "[clock-not-synchronised] the clock is not synchronised after 0 s: no \
+                     source met the quorum yet\n";
         // As journalctl -u gives it: the raise's line, and systemd's after.
         let said = format!(
             "{never}Condition check resulted in atomos-update-raise.service being skipped.\n"
@@ -1641,7 +1641,7 @@ mod tests {
                  atomos-update-raise.service 2>/dev/null)\" = 0 ] && exit 0; ",
                 " read at boot ${read:-unread}; ",
                 "said: $(/usr/lib/atomos/atomos-testd read-journal -b -o cat --no-pager -u \
-                 atomos-update-raise.service 2>&1 | grep -E 'atomos-(update|time): ' | tail -n 1)",
+                 atomos-update-raise.service 2>&1 | grep -E '^\\[[a-z0-9-]+\\] |atomos-(update|time): ' | tail -n 1)",
             ] {
                 assert!(argv[4].contains(asked), "{id}: {asked}: {}", argv[4]);
             }

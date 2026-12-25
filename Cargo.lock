@@ -2323,6 +2323,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-jinja",
+ "atomos-journal",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-namespace",

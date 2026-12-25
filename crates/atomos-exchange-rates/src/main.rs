@@ -16,8 +16,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use atomos_exchange_rates::fetch::Fetcher;
-use atomos_exchange_rates::program::{self, say};
+use atomos_exchange_rates::program;
 use atomos_journal::Priority;
+use atomos_journal::message::exchange_rates::EXCHANGE_RATES_STARTED_WRONGLY;
 
 /// What the program is asked, where it is asked anything else.
 const USAGE: &str = "usage: atomos-exchange-rates fetch | answer (its units run it: the timer \
@@ -46,7 +47,7 @@ fn main() -> ExitCode {
             &mut journal,
         ),
         _ => {
-            say(&mut journal, Priority::Error, USAGE);
+            atomos_journal::say(Priority::Error, &EXCHANGE_RATES_STARTED_WRONGLY, USAGE);
             2
         }
     };

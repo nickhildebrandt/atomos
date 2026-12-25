@@ -303,8 +303,8 @@ fn the_answerer_says_only_its_own_faults_and_never_a_caller() {
     assert_eq!(status, 0);
     assert_eq!(
         said,
-        "<7>atomos-exchange-rates: the connection was ended: the peer ended the connection in the \
-         middle of a message\n"
+        "<7>[exchange-rates-connection-ended] the connection was ended: the peer ended the \
+         connection in the middle of a message\n"
     );
     std::fs::write(
         held.join(atomos_exchange_rates::cache::DOCUMENT),
@@ -316,8 +316,9 @@ fn the_answerer_says_only_its_own_faults_and_never_a_caller() {
     assert_eq!(status, 0);
     assert_eq!(said.lines().count(), 1, "{said}");
     assert!(
-        said.starts_with("<7>atomos-exchange-rates: the rates held are no day's reference rates: ")
-            && said.ends_with("; a caller was answered that none are held\n"),
+        said.starts_with(
+            "<7>[exchange-rates-held-unreadable] the rates held are no day's reference rates: "
+        ) && said.ends_with("; a caller was answered that none are held\n"),
         "{said}"
     );
     assert_eq!(
@@ -331,7 +332,7 @@ fn the_answerer_says_only_its_own_faults_and_never_a_caller() {
     assert_eq!(status, 1);
     assert_eq!(
         said,
-        "<3>atomos-exchange-rates: it reads the rates in the cache directory systemd names, and \
+        "<3>[exchange-rates-no-cache] it reads the rates in the cache directory systemd names, and \
          systemd named none (CACHE_DIRECTORY)\n"
     );
     let said = Said::default();
@@ -345,8 +346,8 @@ fn the_answerer_says_only_its_own_faults_and_never_a_caller() {
     assert_eq!(status, 1);
     assert_eq!(
         said.lines(),
-        "<3>atomos-exchange-rates: standard input, the connection, could not be taken: Bad file \
-         descriptor (os error 9)\n"
+        "<3>[exchange-rates-connection-untaken] standard input, the connection, could not be \
+         taken: Bad file descriptor (os error 9)\n"
     );
 }
 

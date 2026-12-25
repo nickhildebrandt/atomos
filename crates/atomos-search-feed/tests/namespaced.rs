@@ -470,11 +470,13 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
 
     let (said, heard) = mpsc::channel::<String>();
     let said = Mutex::new(said);
-    let say = move |_: atomos_journal::Priority, text: &str| {
+    let say = move |_: atomos_journal::Priority,
+                    message: &'static atomos_journal::message::Message,
+                    text: &str| {
         let _ = said
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .send(text.to_owned());
+            .send(format!("[{}] {text}", message.name));
     };
     let home = opened(Path::new(SCRATCH));
     let asked = requested(Path::new(SCRATCH_SOCKET), &home);
@@ -482,7 +484,7 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
     assert!(matches!(source, Some(Source::Relayed(_))), "{source:?}");
     assert_eq!(
         next_said(&heard),
-        "the feed was granted, for the home and 1 datasets beneath it"
+        "[search-feed-granted] the feed was granted, for the home and 1 datasets beneath it"
     );
     let index = Arc::new(RwLock::new(Index::new(home, Names::new(), 2)));
     let kept = PathBuf::from(format!("{PLACE}/scratch-kept/names"));
@@ -551,8 +553,8 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
 /// dataset, each found through the provider as it is now, once the index
 /// caught up with it.
 fn changes_found(heard: &mpsc::Receiver<String>, bus: &Bus) {
-    assert!(next_said(heard).starts_with("walked: "));
-    assert!(next_said(heard).starts_with("kept the index at "));
+    assert!(next_said(heard).starts_with("[search-home-walked] walked: "));
+    assert!(next_said(heard).starts_with("[search-index-kept] kept the index at "));
     let mut shell = bus.connect();
     let uri = |path: &str| format!("file://{SCRATCH}/{path}");
     assert_eq!(provided(&mut shell, "first"), [uri("data/first.txt")]);
