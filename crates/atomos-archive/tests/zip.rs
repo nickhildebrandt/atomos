@@ -1062,12 +1062,10 @@ fn two_entries_of_one_name_are_refused() {
 /// Info-ZIP's Unicode Path field (0x7075) for the header name `raw`,
 /// version 1, holding `name`.
 fn unicode_path(raw: &[u8], name: &str) -> Vec<u8> {
-    let mut crc = flate2::Crc::new();
-    crc.update(raw);
     let mut field = 0x7075u16.to_le_bytes().to_vec();
     field.extend(u16::try_from(5 + name.len()).expect("short").to_le_bytes());
     field.push(1);
-    field.extend(crc.sum().to_le_bytes());
+    field.extend(atomos_crc::IEEE.checksum(raw).to_le_bytes());
     field.extend(name.as_bytes());
     field
 }

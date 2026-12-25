@@ -797,21 +797,11 @@ impl Packages for Supplied<'_> {
     }
 }
 
-/// An address as apt prints it, its `%xx` escapes undone -- as the index
-/// names the file.
+/// An address as apt prints it, its `%xx` escapes undone by the one
+/// decoder (decision 0366) -- as the index names the file; none where an
+/// escape is malformed or the address is no UTF-8.
 fn unquoted(url: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(url.len());
-    let mut rest = url.as_bytes();
-    while let Some((&byte, after)) = rest.split_first() {
-        if byte == b'%' {
-            let hex = after.get(..2)?;
-            bytes.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
-            rest = &after[2..];
-        } else {
-            bytes.push(byte);
-            rest = after;
-        }
-    }
+    let bytes = atomos_uri::percent::read(url.as_bytes()).ok()?;
     String::from_utf8(bytes).ok()
 }
 

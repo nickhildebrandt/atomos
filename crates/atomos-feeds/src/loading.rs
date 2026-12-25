@@ -187,7 +187,7 @@ fn needed(
         .collect();
     let (lines, bytes) = settings::resolved_most(settings.passed.len());
     match kept::read_within(&context.directory.join(kept::RESOLVED), bytes) {
-        Ok(text) => match settings::needed(&text, lines) {
+        Ok(text) => match settings::needed(text.as_bytes(), lines) {
             Ok(resolved) => needed.extend(resolved.iter().map(|needed| needed.address)),
             Err(error) => say(
                 journal,

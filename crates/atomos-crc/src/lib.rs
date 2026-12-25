@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one CRC-32 of atomos (§5d rule 28).
+//! The CRCs atomos's own code computes (§5d rule 28): one CRC-32 and one
+//! CRC-16.
 //!
 //! A cyclic redundancy check divides the bytes, as a polynomial over the
 //! field of two elements, by a generator and keeps the remainder. Two
-//! generators are in use, both in their reflected form, which processes a
-//! byte's least significant bit first:
+//! generators of 32 bits are in use, both in their reflected form, which
+//! processes a byte's least significant bit first:
 //!
 //! - [`IEEE`], 0xEDB88320 (IEEE 802.3): what a GUID partition table, a PNG
 //!   chunk and a ZIP member are checked with;
@@ -19,12 +20,26 @@
 //! hash wants the register itself from a seed of its own
 //! ([`Crc32::update`]).
 //!
+//! One generator of 16 bits is in use, in its normal form, which processes
+//! a byte's most significant bit first: [`ITU_T`], ITU-T V.41's
+//! x^16 + x^12 + x^5 + 1, which ECMA-167 checks a descriptor's tag with
+//! (3/7.2.6), its register started at nought and nothing inverted
+//! ([`Crc16::checksum`]).
+//!
 //! **Slicing by eight.** The bitwise definition costs eight shifts a byte.
 //! A table of the remainders of the 256 bytes takes a byte a step; eight
 //! tables -- the remainder of a byte followed by zero to seven zero bytes
 //! -- take eight bytes a step, each looked up independently (Kounavis and
-//! Berry, 2005). The tables are made by the compiler from the polynomial,
-//! so nothing is computed at run time and no table is written by hand.
+//! Berry, 2005). The CRC-16, which checks descriptors of a few hundred
+//! bytes, takes a byte a step from the first table alone. The tables are
+//! made by the compiler from the polynomial, so nothing is computed at run
+//! time and no table is written by hand.
+//!
+//! ```
+//! // The check value of each catalogue: the CRC of the nine ASCII digits.
+//! assert_eq!(atomos_crc::IEEE.checksum(b"123456789"), 0xCBF4_3926);
+//! assert_eq!(atomos_crc::ITU_T.checksum(b"123456789"), 0x31C3);
+//! ```
 
 #![forbid(unsafe_code)]
 
@@ -110,10 +125,66 @@ impl Crc32 {
     }
 }
 
+/// A CRC-16 of one polynomial in its normal form: its table.
+#[derive(Debug)]
+pub struct Crc16 {
+    table: [u16; 256],
+}
+
+/// CRC-16 of ITU-T V.41's polynomial x^16 + x^12 + x^5 + 1, 0x1021, the
+/// most significant bit first, from nought and nothing inverted: what
+/// ECMA-167 checks a descriptor's tag with (1/7.2.6, 3/7.2.6), and the CRC
+/// catalogue's CRC-16/XMODEM.
+pub static ITU_T: Crc16 = Crc16::normal(0x1021);
+
+impl Crc16 {
+    /// The table of `polynomial` in its normal form: the remainder of each
+    /// byte, as the most significant of sixteen bits.
+    #[must_use]
+    pub const fn normal(polynomial: u16) -> Self {
+        let mut table = [0_u16; 256];
+        let mut byte: u16 = 0;
+        while byte < 256 {
+            let mut remainder = byte << 8;
+            let mut bit = 0;
+            while bit < 8 {
+                remainder = if remainder & 0x8000 == 0 {
+                    remainder << 1
+                } else {
+                    (remainder << 1) ^ polynomial
+                };
+                bit += 1;
+            }
+            table[byte as usize] = remainder;
+            byte += 1;
+        }
+        Self { table }
+    }
+
+    /// The register after `bytes`, from `register`, with nothing inverted:
+    /// a checksum carried on over bytes that come in parts.
+    #[must_use]
+    pub fn update(&self, register: u16, bytes: &[u8]) -> u16 {
+        bytes.iter().fold(register, |register, byte| {
+            (register << 8) ^ self.table[usize::from(register.to_be_bytes()[0] ^ byte)]
+        })
+    }
+
+    /// The checksum of `bytes`: the register started at nought, nothing
+    /// inverted at the end, as ECMA-167 asks.
+    #[must_use]
+    pub fn checksum(&self, bytes: &[u8]) -> u16 {
+        self.update(0, bytes)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{CASTAGNOLI, Crc32, IEEE};
+    use super::{CASTAGNOLI, Crc16, Crc32, IEEE, ITU_T};
 
+    /// Verifies: REQ-FORMAT-251 (the CRC-16's; the CRC-32s' rows are owed).
+    /// Technique: partition, one case per catalogue entry. Oracle: specification --
+    /// each catalogue's check value, the CRC of the nine ASCII digits.
     #[test]
     fn the_published_check_values_hold() {
         // The check value of each catalogue: the CRC of the nine ASCII
@@ -122,6 +193,19 @@ mod tests {
         assert_eq!(CASTAGNOLI.checksum(b"123456789"), 0xE306_9283);
         assert_eq!(IEEE.checksum(b""), 0);
         assert_eq!(CASTAGNOLI.checksum(b""), 0);
+        // CRC-16/XMODEM's: poly 0x1021, init 0, refin and refout false,
+        // xorout 0, check 0x31C3.
+        assert_eq!(ITU_T.checksum(b"123456789"), 0x31C3);
+        assert_eq!(ITU_T.checksum(b""), 0);
+    }
+
+    /// Verifies: REQ-FORMAT-251.
+    /// Technique: partition, the standard's own case. Oracle: specification --
+    /// ECMA-167 3rd edition, 1/7.2.6: "the CRC of the three bytes #70 #6A
+    /// #77 is #3299".
+    #[test]
+    fn the_crc_16_of_ecma_167_s_worked_example_is_its_value() {
+        assert_eq!(ITU_T.checksum(&[0x70, 0x6A, 0x77]), 0x3299);
     }
 
     #[test]
@@ -129,5 +213,10 @@ mod tests {
         let made = Crc32::reflected(0xEDB8_8320);
         assert_eq!(made.tables, IEEE.tables);
         assert_eq!(IEEE.tables[0][1], 0x7707_3096);
+        let made = Crc16::normal(0x1021);
+        assert_eq!(made.table, ITU_T.table);
+        // The remainder of one bit, the lowest of the first byte: the
+        // polynomial itself.
+        assert_eq!(ITU_T.table[1], 0x1021);
     }
 }

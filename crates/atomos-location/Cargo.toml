@@ -36,6 +36,9 @@ atomos-peer = { workspace = true }
 # The location service's key, read as systemd hands it (the one credential
 # reader) and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }
+# Its settings, read and written by the one reader and writer of their
+# line form (decision 0367).
+atomos-setting-lines = { workspace = true }
 # The socket systemd hands it, and the wait in poll(2) (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number the wait fails with (decision 0200).

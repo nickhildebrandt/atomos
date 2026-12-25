@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the build tells the updater, in the file it writes beside it: a line
-//! for each setting, its name, a space, its value -- the project and the
-//! machine an update must be signed for. Lines beginning with `#` are the
-//! header every file atomos writes carries.
+//! for each setting, its name, a space, its value, as
+//! [`atomos_setting_lines`] reads and writes every such file (decision
+//! 0367) -- the project and the machine an update must be signed for,
+//! written by the build with [`Settings::written`] and read by the program
+//! with [`read`]. A project's and a machine's name hold no white space: a
+//! value with any is refused, the updater's own rule -- by the writer too,
+//! which holds what it writes to [`read`] and writes nothing it refuses.
 
-/// Where the build writes it.
-pub const FILE: &str = "etc/atomos/update";
+/// Where the build writes it; the updater reads it under the machine's
+/// root.
+pub const FILE: &str = "/etc/atomos/update";
 
 /// What the settings say.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,99 +26,209 @@ pub struct Settings {
 /// Why the settings do not read.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// A line that is no setting this file has, or one twice.
-    #[error("line {line} of the update's settings, {text:?}, is {why}")]
-    Line {
+    /// A file that is no file of settings, or says a setting twice, leaves
+    /// one out, or says one an update has not.
+    #[error(transparent)]
+    Lines(#[from] atomos_setting_lines::Error),
+    /// A name with white space in it.
+    #[error("line {line} of the update's settings names its {setting} with white space in it")]
+    Spaced {
         /// Its number, from one.
         line: usize,
-        /// What it says.
-        text: String,
-        /// What about it.
-        why: &'static str,
-    },
-    /// A setting the file does not say.
-    #[error("the update's settings do not say its {setting}")]
-    Missing {
-        /// Which one.
+        /// Which setting.
         setting: &'static str,
     },
 }
 
-/// The settings `text` says.
+/// The settings `input` says.
 ///
 /// # Errors
 ///
-/// [`Error`] for a line that is neither of the two, one said twice, or a
-/// project or machine left out.
-pub fn read(text: &str) -> Result<Settings, Error> {
-    let (mut project, mut machine) = (None, None);
-    for (index, line) in text.lines().enumerate() {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
+/// [`Error`] for a file that is no file of these settings, or a name with
+/// white space in it.
+pub fn read(input: &[u8]) -> Result<Settings, Error> {
+    let mut lines = atomos_setting_lines::read(input)?;
+    let mut name = |setting: &'static str| -> Result<String, Error> {
+        let said = lines.one(setting)?;
+        if said.value.contains(char::is_whitespace) {
+            return Err(Error::Spaced {
+                line: said.line,
+                setting,
+            });
         }
-        let refused = |why| Error::Line {
-            line: index + 1,
-            text: line.to_owned(),
-            why,
-        };
-        let (name, value) = line
-            .split_once(' ')
-            .filter(|(_, value)| !value.is_empty() && !value.contains(char::is_whitespace))
-            .ok_or_else(|| refused("not a name, a space and a value"))?;
-        let slot = match name {
-            "project" => &mut project,
-            "machine" => &mut machine,
-            _ => return Err(refused("no setting of an update")),
-        };
-        if slot.replace(value.to_owned()).is_some() {
-            return Err(refused("a setting said before"));
-        }
+        Ok(said.value.to_owned())
+    };
+    let project = name("project")?;
+    let machine = name("machine")?;
+    lines.end()?;
+    Ok(Settings { project, machine })
+}
+
+/// What the writer refuses: settings [`read`] would refuse.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Unwritable {
+    /// A value no line holds.
+    #[error(transparent)]
+    Line(#[from] atomos_setting_lines::Unwritable),
+    /// Settings the updater would refuse as it reads them.
+    #[error("the updater would refuse these settings")]
+    Refused(#[source] Error),
+}
+
+impl Settings {
+    /// The file [`read`] reads back as these settings: written by the one
+    /// writer of the form and held to the updater's own reader, so that
+    /// nothing it refuses is written.
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable::Line`] for a value no line holds,
+    /// [`Unwritable::Refused`] for one the updater refuses -- a name with
+    /// white space in it.
+    pub fn written(&self) -> Result<String, Unwritable> {
+        let mut writer = atomos_setting_lines::Writer::default();
+        writer
+            .setting("project", &self.project)?
+            .setting("machine", &self.machine)?;
+        let text = writer.finish();
+        read(text.as_bytes()).map_err(Unwritable::Refused)?;
+        Ok(text)
     }
-    Ok(Settings {
-        project: project.ok_or(Error::Missing { setting: "project" })?,
-        machine: machine.ok_or(Error::Missing { setting: "machine" })?,
-    })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, Settings, read};
+    use atomos_setting_lines::Error as Lines;
+
+    use super::{Error, Settings, Unwritable, read};
 
     const WRITTEN: &str = "# Written by atomos: updates.\n\
 project office\n\
 machine gw\n";
 
+    /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
+    /// specification -- the settings the build writes are the file the
+    /// updater reads back as the same settings, a header and a blank line
+    /// saying nothing.
     #[test]
     fn the_settings_the_build_writes_read_back() {
-        let settings = read(WRITTEN).expect("read");
-        assert_eq!(
-            settings,
+        let settings = Settings {
+            project: "office".to_owned(),
+            machine: "gw".to_owned(),
+        };
+        let written = settings.written().expect("written");
+        assert_eq!(written, "project office\nmachine gw\n");
+        assert_eq!(read(written.as_bytes()), Ok(settings.clone()));
+        assert_eq!(read(WRITTEN.as_bytes()), Ok(settings.clone()));
+        // A blank line is nothing.
+        assert_eq!(read(format!("\n{WRITTEN}").as_bytes()), Ok(settings));
+        assert!(matches!(
             Settings {
-                project: "office".to_owned(),
+                project: "office\n".to_owned(),
                 machine: "gw".to_owned(),
             }
-        );
-        // A blank line is nothing.
-        assert_eq!(read(&format!("\n{WRITTEN}")).expect("read"), settings);
+            .written(),
+            Err(Unwritable::Line(_))
+        ));
     }
 
+    /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
+    /// specification -- a name with white space in it, which the updater
+    /// refuses, is refused by the writer with the updater's own refusal.
+    #[test]
+    fn the_writer_refuses_a_name_the_updater_refuses() {
+        let refused = Settings {
+            project: "office".to_owned(),
+            machine: "g w".to_owned(),
+        }
+        .written()
+        .expect_err("refused");
+        assert_eq!(
+            refused,
+            Unwritable::Refused(Error::Spaced {
+                line: 2,
+                setting: "machine"
+            })
+        );
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the updater would refuse these settings: line 2 of the update's settings names its \
+             machine with white space in it"
+        );
+    }
+
+    /// Verifies: REQ-SETTINGLINES-3, REQ-SETTINGLINES-5. Technique:
+    /// partition. Oracle: specification -- a name with a space in it, a
+    /// setting an update has not, one said twice and one left out are each
+    /// refused by what they are.
     #[test]
     fn a_line_that_is_no_setting_is_refused_where_it_is() {
-        let refused = |text: &str| read(text).expect_err("refused").to_string();
+        let refused = |text: &str| read(text.as_bytes()).expect_err("refused");
         assert_eq!(
-            refused("project office\nmachine\n"),
-            "line 2 of the update's settings, \"machine\", is not a name, a space and a value"
-        );
-        assert!(refused("project of fice\n").contains("not a name, a space and a value"));
-        assert!(refused("colour blue\n").contains("no setting of an update"));
-        assert!(refused("project a\nproject b\n").contains("a setting said before"));
-        assert_eq!(
-            read("machine gw\n"),
-            Err(Error::Missing { setting: "project" })
+            refused("project of fice\nmachine gw\n"),
+            Error::Spaced {
+                line: 1,
+                setting: "project"
+            }
         );
         assert_eq!(
-            read("project p\n").expect_err("no machine").to_string(),
-            "the update's settings do not say its machine"
+            refused("project office\nmachine g w\n").to_string(),
+            "line 2 of the update's settings names its machine with white space in it"
         );
+        assert_eq!(
+            refused("project office\nmachine gw\ncolour blue\n"),
+            Error::Lines(Lines::Unknown {
+                line: 3,
+                name: "colour".to_owned()
+            })
+        );
+        assert_eq!(
+            refused("project a\nproject b\n"),
+            Error::Lines(Lines::Repeated {
+                line: 2,
+                name: "project"
+            })
+        );
+        assert_eq!(
+            refused("machine gw\n"),
+            Error::Lines(Lines::Missing { name: "project" })
+        );
+        assert_eq!(refused("project p\n").to_string(), "machine is not said");
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-SETTINGLINES-7. Technique: property. Oracle:
+        /// relation -- any project's and machine's names without white
+        /// space, written by the build's writer, read back as themselves.
+        #[test]
+        fn any_settings_written_read_back_as_themselves(
+            project in "[^\\p{Cc}\\s]{1,30}",
+            machine in "[^\\p{Cc}\\s]{1,30}",
+        ) {
+            let settings = Settings { project, machine };
+            let written = settings.written().expect("written");
+            proptest::prop_assert_eq!(read(written.as_bytes()), Ok(settings));
+        }
+
+        /// Verifies: REQ-SETTINGLINES-7. Technique:
+        /// property. Oracle: relation -- for any names, white space, control
+        /// characters and nothing at all among them, what the writer writes
+        /// the updater reads back as the same settings, and what it refuses
+        /// is a file the updater refuses, or reads as other settings, where
+        /// the names are laid out by hand as the form says.
+        #[test]
+        fn the_writer_writes_exactly_what_the_updater_reads_back(
+            project in "[a-z \\t\\n\\r\\x00\\u{85}\\u{a0}\\u{e9}#]{0,6}",
+            machine in "[a-z \\t\\n\\r\\x00\\u{85}\\u{a0}\\u{e9}#]{0,6}",
+        ) {
+            let settings = Settings { project, machine };
+            let by_hand = format!("project {}\nmachine {}\n", settings.project, settings.machine);
+            if let Ok(written) = settings.written() {
+                proptest::prop_assert_eq!(read(written.as_bytes()), Ok(settings));
+            } else {
+                proptest::prop_assert_ne!(read(by_hand.as_bytes()), Ok(settings));
+            }
+        }
     }
 }

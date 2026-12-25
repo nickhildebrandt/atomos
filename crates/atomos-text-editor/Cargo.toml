@@ -54,6 +54,9 @@ atomos-syscall-process = { workspace = true }
 # The model: the settings a document discovers, the session, drafts and
 # recent documents, without a screen.
 atomos-text-editor-model = { workspace = true }
+# A local file's path written after `admin://` as its `file` URI writes it,
+# by the one encoder (decision 0366).
+atomos-uri = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }

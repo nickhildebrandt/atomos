@@ -206,15 +206,11 @@ impl FromStr for Uri {
         if !scheme_fits {
             return Err(Malformed::Form);
         }
-        // Section 2.1: a percent sign starts two hexadecimal digits.
-        for (offset, byte) in bytes.iter().enumerate() {
-            if *byte == b'%' {
-                let escape = bytes.get(offset + 1..offset + 3);
-                if !escape.is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit)) {
-                    return Err(Malformed::Character { offset });
-                }
-            }
-        }
+        // Section 2.1: a percent sign starts two hexadecimal digits, as the
+        // one decoder reads them (decision 0366).
+        atomos_uri::percent::read(bytes).map_err(|error| Malformed::Character {
+            offset: error.offset,
+        })?;
         Ok(Self(word.to_owned()))
     }
 }

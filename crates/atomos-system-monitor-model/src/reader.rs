@@ -65,8 +65,7 @@ use crate::file_systems::{self, FileSystem, Usage};
 use crate::open_files::{self, OpenFile};
 use crate::proc::maps::{self, Map};
 use crate::proc::{
-    self, cgroup, cmdline, cpu, diskstats, inet, io, meminfo, net_dev, stat, statm, status, unix,
-    uptime,
+    self, cgroup, cmdline, cpu, diskstats, inet, io, meminfo, net_dev, stat, statm, unix, uptime,
 };
 use crate::sample::{
     Details, Extra, Extras, FileSystems, Found, ProcessFiles, ProcessSample, Sample, Source, Wanted,
@@ -325,7 +324,10 @@ impl Reader {
         let page = page_size();
         Ok(Some(ProcessSample {
             stat: stat::read(&stat).map_err(malformed("stat"))?,
-            uid: status::read(&status).map_err(malformed("status"))?.real_uid,
+            uid: atomos_peer::status::read(&status)
+                .map_err(proc::Error::from)
+                .map_err(malformed("status"))?
+                .real,
             virtual_size: statm.size_pages.saturating_mul(page),
             resident: statm.resident_pages.saturating_mul(page),
             shared: statm.shared_pages.saturating_mul(page),

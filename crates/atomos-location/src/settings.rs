@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the build tells the service, in the file it writes beside it: a line
-//! for each setting, its name, a space, its value -- never a secret. A key
+//! for each setting, its name, a space, its value, as
+//! [`atomos_setting_lines`] reads and writes every such file (decision
+//! 0367) -- never a secret. A key
 //! the chosen service needs (Google's) comes as the credential the keyring
 //! gives the unit, [`crate::CREDENTIAL`].
 //!
@@ -30,7 +32,8 @@
 //! its room's position, or the site's timezone -- is a setting: those are
 //! the project's data for managing its machines, never a source of the
 //! position an application is given (decision 0201's amendment of
-//! 2026-12-22). A file that writes one is refused as any unknown line is.
+//! 2026-12-22). A file that writes one is refused as any unknown line is
+//! ([`atomos_setting_lines::Error::Unknown`]).
 
 use std::fmt;
 use std::str::FromStr;
@@ -136,21 +139,17 @@ pub struct Settings {
 /// A file that does not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// A line that is no setting this file has.
-    #[error("line {line}: {found:?} is no setting: service, url or caller")]
-    Unknown {
-        /// The line, from 1.
-        line: usize,
-        /// The line.
-        found: String,
-    },
-    /// A setting written twice.
-    #[error("line {line}: {setting} is written twice")]
+    /// A file that is no file of settings, or says a setting twice or one
+    /// it does not have: `service`, `url` or `caller`.
+    #[error(transparent)]
+    Lines(#[from] atomos_setting_lines::Error),
+    /// A caller written twice.
+    #[error("line {line}: {unit} is a caller already")]
     Twice {
         /// The line of the second, from 1.
         line: usize,
-        /// The setting.
-        setting: &'static str,
+        /// The unit.
+        unit: String,
     },
     /// A service that is none.
     #[error("line {line}")]
@@ -192,72 +191,83 @@ pub enum Error {
     Unpaired,
 }
 
+/// What the writer refuses: settings [`Settings::read`] would refuse, or
+/// read as other settings.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unwritable {
+    /// A value no line holds.
+    #[error(transparent)]
+    Line(#[from] atomos_setting_lines::Unwritable),
+    /// Settings the service would refuse as it reads them.
+    #[error("the location service would refuse these settings")]
+    Refused(#[source] Error),
+    /// A caller's methods out of the order the service reads them in.
+    #[error("a caller's methods are written in their order, watch before uses")]
+    Unordered,
+}
+
 impl Settings {
     /// Read the file.
     ///
     /// # Errors
     ///
-    /// [`Error`] at the first line that is not a setting, or where `service`
-    /// and `url` are not written together.
-    pub fn read(text: &str) -> Result<Self, Error> {
-        let (mut service, mut url) = (None, None);
+    /// [`Error`] for a file that is no file of these settings, a value that
+    /// is none of its setting's, or where `service` and `url` are not
+    /// written together.
+    pub fn read(input: &[u8]) -> Result<Self, Error> {
+        let mut lines = atomos_setting_lines::read(input)?;
+        let service = lines
+            .optional("service")?
+            .map(|setting| {
+                setting.value.parse().map_err(|source| Error::Service {
+                    line: setting.line,
+                    source,
+                })
+            })
+            .transpose()?;
+        let url = lines
+            .optional("url")?
+            .map(|setting| {
+                let value = setting.value;
+                if !value.starts_with("https://")
+                    || value.contains(['?', '#'])
+                    || !value.bytes().all(|byte| byte.is_ascii_graphic())
+                    || value.len() <= "https://".len()
+                {
+                    return Err(Error::Url {
+                        line: setting.line,
+                        found: value.to_owned(),
+                    });
+                }
+                Ok(value.to_owned())
+            })
+            .transpose()?;
         let mut callers: Vec<Caller> = Vec::new();
-        for (index, written) in text.lines().enumerate() {
-            let line = index + 1;
-            let (setting, value) = written.split_once(' ').unwrap_or((written, ""));
-            let twice = |setting| Error::Twice { line, setting };
-            match setting {
-                "service" => {
-                    let read = value
-                        .parse()
-                        .map_err(|source| Error::Service { line, source })?;
-                    if service.replace(read).is_some() {
-                        return Err(twice("service"));
-                    }
-                }
-                "url" => {
-                    if !value.starts_with("https://")
-                        || value.contains(['?', '#'])
-                        || !value.bytes().all(|byte| byte.is_ascii_graphic())
-                        || value.len() <= "https://".len()
-                    {
-                        return Err(Error::Url {
-                            line,
-                            found: value.to_owned(),
-                        });
-                    }
-                    if url.replace(value.to_owned()).is_some() {
-                        return Err(twice("url"));
-                    }
-                }
-                "caller" => {
-                    let (unit, methods) = value.split_once(' ').unwrap_or((value, ""));
-                    if !is_unit(unit) {
-                        return Err(Error::Caller {
-                            line,
-                            found: unit.to_owned(),
-                        });
-                    }
-                    let methods = methods_of(methods).ok_or_else(|| Error::Methods {
-                        line,
-                        found: methods.to_owned(),
-                    })?;
-                    if callers.iter().any(|caller| caller.unit == unit) {
-                        return Err(twice("caller"));
-                    }
-                    callers.push(Caller {
-                        unit: unit.to_owned(),
-                        methods,
-                    });
-                }
-                _ => {
-                    return Err(Error::Unknown {
-                        line,
-                        found: written.to_owned(),
-                    });
-                }
+        for setting in lines.each("caller") {
+            let line = setting.line;
+            let (unit, methods) = setting.value.split_once(' ').unwrap_or((setting.value, ""));
+            if !is_unit(unit) {
+                return Err(Error::Caller {
+                    line,
+                    found: unit.to_owned(),
+                });
             }
+            let methods = methods_of(methods).ok_or_else(|| Error::Methods {
+                line,
+                found: methods.to_owned(),
+            })?;
+            if callers.iter().any(|caller| caller.unit == unit) {
+                return Err(Error::Twice {
+                    line,
+                    unit: unit.to_owned(),
+                });
+            }
+            callers.push(Caller {
+                unit: unit.to_owned(),
+                methods,
+            });
         }
+        lines.end()?;
         let lookup = match (service, url) {
             (Some(service), Some(url)) => Some(Lookup { service, url }),
             (None, None) => None,
@@ -266,20 +276,33 @@ impl Settings {
         Ok(Self { lookup, callers })
     }
 
-    /// What [`Settings::read`] reads back as these settings.
-    #[must_use]
-    pub fn written(&self) -> String {
-        let lookup = self.lookup.iter().flat_map(|lookup| {
-            [
-                format!("service {}\n", lookup.service),
-                format!("url {}\n", lookup.url),
-            ]
-        });
-        let callers = self.callers.iter().map(|caller| {
+    /// What [`Settings::read`] reads back as these settings: written by the
+    /// one writer of the form and held to the service's own reader, so that
+    /// nothing it refuses or reads otherwise is written.
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable::Line`] for a value no line holds,
+    /// [`Unwritable::Refused`] for one the service refuses -- an address
+    /// that is no `https://` one, a unit that is none, no method or one
+    /// twice, a caller twice -- and [`Unwritable::Unordered`] for a
+    /// caller's methods out of their order, which it reads in theirs.
+    pub fn written(&self) -> Result<String, Unwritable> {
+        let mut writer = atomos_setting_lines::Writer::default();
+        if let Some(lookup) = &self.lookup {
+            writer
+                .setting("service", lookup.service.word())?
+                .setting("url", &lookup.url)?;
+        }
+        for caller in &self.callers {
             let methods: Vec<&str> = caller.methods.iter().map(|method| method.word()).collect();
-            format!("caller {} {}\n", caller.unit, methods.join(" "))
-        });
-        lookup.chain(callers).collect()
+            writer.setting("caller", &format!("{} {}", caller.unit, methods.join(" ")))?;
+        }
+        let text = writer.finish();
+        if Self::read(text.as_bytes()).map_err(Unwritable::Refused)? != *self {
+            return Err(Unwritable::Unordered);
+        }
+        Ok(text)
     }
 
     /// What the program says it was told, once, as it starts.
@@ -345,8 +368,9 @@ fn is_unit(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use atomos_error::said;
+    use atomos_setting_lines::Error as Lines;
 
-    use super::{Caller, Error, Lookup, Method, Service, Settings, UnknownService};
+    use super::{Caller, Error, Lookup, Method, Service, Settings, UnknownService, Unwritable};
 
     fn everything() -> Settings {
         Settings {
@@ -367,21 +391,92 @@ mod tests {
         }
     }
 
+    fn read(text: &str) -> Result<Settings, Error> {
+        Settings::read(text.as_bytes())
+    }
+
+    /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
+    /// specification -- every setting, and none, is written as the file
+    /// the service reads back as the same settings; a value no line holds is
+    /// refused.
     #[test]
     fn every_setting_written_reads_back_as_itself() {
         let settings = everything();
+        let written = settings.written().expect("written");
         assert_eq!(
-            settings.written(),
+            written,
             "service google\nurl https://geolocation.example.net/v1/geolocate\n\
              caller atomos-portal.service watch\ncaller atomos-shell@1.service watch uses\n"
         );
-        assert_eq!(Settings::read(&settings.written()), Ok(settings));
+        assert_eq!(read(&written), Ok(settings));
+        // The header every file atomos writes carries says nothing.
+        assert_eq!(
+            read(&format!("# Written by atomos.\n\n{written}")),
+            Ok(everything())
+        );
         let nothing = Settings {
             lookup: None,
             callers: Vec::new(),
         };
-        assert_eq!(nothing.written(), "");
-        assert_eq!(Settings::read(""), Ok(nothing));
+        assert_eq!(nothing.written(), Ok(String::new()));
+        assert_eq!(read(""), Ok(nothing));
+        let mut unwritable = everything();
+        unwritable.callers[0].unit = "a\n.service".to_owned();
+        assert!(matches!(unwritable.written(), Err(Unwritable::Line(_))));
+    }
+
+    /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
+    /// specification -- an address, a unit, a caller's methods and a caller
+    /// the service refuses are each refused by the writer with the
+    /// service's own refusal, and methods out of their order, which it
+    /// would read in theirs, are refused too.
+    #[test]
+    fn the_writer_refuses_what_the_service_refuses_or_reads_otherwise() {
+        let mut plain = everything();
+        plain.lookup = Some(Lookup {
+            service: Service::BeaconDb,
+            url: "http://api.beacondb.net".to_owned(),
+        });
+        assert_eq!(
+            plain.written(),
+            Err(Unwritable::Refused(Error::Url {
+                line: 2,
+                found: "http://api.beacondb.net".to_owned()
+            }))
+        );
+        assert_eq!(
+            said(&plain.written().expect_err("refused")),
+            "the location service would refuse these settings: line 2: \"http://api.beacondb.net\" \
+             is no https address without a query"
+        );
+        let mut unit = everything();
+        unit.callers[0].unit = "portal".to_owned();
+        assert!(matches!(
+            unit.written(),
+            Err(Unwritable::Refused(Error::Caller { line: 3, .. }))
+        ));
+        let mut twice = everything();
+        twice.callers[1].unit = "atomos-portal.service".to_owned();
+        assert!(matches!(
+            twice.written(),
+            Err(Unwritable::Refused(Error::Twice { line: 4, .. }))
+        ));
+        let mut doubled = everything();
+        doubled.callers[0].methods = vec![Method::Watch, Method::Watch];
+        assert!(matches!(
+            doubled.written(),
+            Err(Unwritable::Refused(Error::Methods { line: 3, .. }))
+        ));
+        let mut unordered = everything();
+        unordered.callers[1].methods = vec![Method::Uses, Method::Watch];
+        assert_eq!(unordered.written(), Err(Unwritable::Unordered));
+        assert_eq!(
+            Unwritable::Unordered.to_string(),
+            "a caller's methods are written in their order, watch before uses"
+        );
+        let mut none = everything();
+        none.callers[0].methods = Vec::new();
+        assert!(matches!(none.written(), Err(Unwritable::Line(_))));
     }
 
     #[test]
@@ -415,16 +510,19 @@ mod tests {
 
     #[test]
     fn a_caller_is_a_service_unit_s_name_written_once() {
-        let refused = |text: &str| Settings::read(text).expect_err("refused");
+        let refused = |text: &str| read(text).expect_err("refused");
         assert_eq!(
             refused("caller a.service uses\ncaller a.service watch\n"),
             Error::Twice {
                 line: 2,
-                setting: "caller"
+                unit: "a.service".to_owned()
             }
         );
+        assert_eq!(
+            said(&refused("caller a.service uses\ncaller a.service watch\n")),
+            "line 2: a.service is a caller already"
+        );
         for caller in [
-            "",
             ".service",
             "portal",
             "portal.socket",
@@ -441,6 +539,11 @@ mod tests {
                 "{caller}"
             );
         }
+        // No unit at all is no value of the form.
+        assert_eq!(
+            refused("caller  watch\n"),
+            Error::Lines(Lines::Padded { line: 1 })
+        );
         // A space ends the unit's name: what follows is no method.
         assert_eq!(
             refused("caller a.service b.service watch\n"),
@@ -453,7 +556,7 @@ mod tests {
         let longest = format!("{}.service", "a".repeat(247));
         for caller in [longest.as_str(), "x-y_z.a:b\\x2d@1.service"] {
             assert_eq!(
-                Settings::read(&format!("caller {caller} uses\n")).map(|read| read.callers),
+                read(&format!("caller {caller} uses\n")).map(|read| read.callers),
                 Ok(vec![Caller {
                     unit: caller.to_owned(),
                     methods: vec![Method::Uses]
@@ -462,7 +565,7 @@ mod tests {
         }
         // What it may call: one or both, each once, read in their order.
         assert_eq!(
-            Settings::read("caller a.service uses watch\n").map(|read| read.callers),
+            read("caller a.service uses watch\n").map(|read| read.callers),
             Ok(vec![Caller {
                 unit: "a.service".to_owned(),
                 methods: vec![Method::Watch, Method::Uses]
@@ -490,51 +593,57 @@ mod tests {
 
     #[test]
     fn a_file_that_does_not_read_is_refused_at_its_line() {
-        let refused = |text: &str| Settings::read(text).expect_err("refused");
+        let refused = |text: &str| read(text).expect_err("refused");
         assert_eq!(
             said(&refused("service mls\nurl https://x.example\n")),
             "line 1: \"mls\" is no service: beacondb or google"
         );
-        assert_eq!(
-            refused("service google\nservice google\n"),
-            Error::Twice {
-                line: 2,
-                setting: "service"
-            }
-        );
-        assert_eq!(
-            refused("url https://a.example\nurl https://a.example\n"),
-            Error::Twice {
-                line: 2,
-                setting: "url"
-            }
-        );
+        for setting in ["service", "url"] {
+            let value = if setting == "url" {
+                "https://a.example"
+            } else {
+                "google"
+            };
+            assert_eq!(
+                refused(&format!("{setting} {value}\n{setting} {value}\n")),
+                Error::Lines(Lines::Repeated {
+                    line: 2,
+                    name: setting
+                })
+            );
+        }
         for url in [
             "http://a.example",
             "https://",
             "https://a.example/?key=1",
             "https://a.example/#x",
             "https://a b",
-            "https://a\r",
-            "https://a\tb",
+            "https://a\u{e9}",
         ] {
             assert!(
-                matches!(refused(&format!("url {url}")), Error::Url { line: 1, .. }),
+                matches!(refused(&format!("url {url}\n")), Error::Url { line: 1, .. }),
                 "{url}"
+            );
+        }
+        // A control character is no character of any line.
+        for url in ["https://a\r", "https://a\tb"] {
+            assert_eq!(
+                refused(&format!("url {url}\n")),
+                Error::Lines(Lines::Control { line: 1 })
             );
         }
         assert_eq!(
             refused("colour blue\n"),
-            Error::Unknown {
+            Error::Lines(Lines::Unknown {
                 line: 1,
-                found: "colour blue".to_owned()
-            }
+                name: "colour".to_owned()
+            })
         );
         assert_eq!(refused("service beacondb\n"), Error::Unpaired);
         assert_eq!(refused("url https://a.example\n"), Error::Unpaired);
         assert_eq!(
-            refused("x\n").to_string(),
-            "line 1: \"x\" is no setting: service, url or caller"
+            said(&refused("colour blue\n")),
+            "line 1 says \"colour\", which is no setting read here"
         );
         assert_eq!(
             refused("url x\n").to_string(),
@@ -544,14 +653,6 @@ mod tests {
             Error::Unpaired.to_string(),
             "service and url are written together or not at all"
         );
-        assert_eq!(
-            Error::Twice {
-                line: 2,
-                setting: "url"
-            }
-            .to_string(),
-            "line 2: url is written twice"
-        );
     }
 
     #[test]
@@ -560,15 +661,18 @@ mod tests {
         // settings once carried them: refused as any other unknown line,
         // so that no build can hand the service a place it did not measure
         // (decision 0201's amendment).
-        for line in ["site 52.52 13.405 100", "zone 52.5 13.3667 500000"] {
+        for (line, name) in [
+            ("site 52.52 13.405 100", "site"),
+            ("zone 52.5 13.3667 500000", "zone"),
+        ] {
             let text =
                 format!("service beacondb\nurl https://api.beacondb.net/v1/geolocate\n{line}\n");
             assert_eq!(
-                Settings::read(&text),
-                Err(Error::Unknown {
+                read(&text),
+                Err(Error::Lines(Lines::Unknown {
                     line: 3,
-                    found: line.to_owned()
-                }),
+                    name: name.to_owned()
+                })),
                 "{line}"
             );
         }

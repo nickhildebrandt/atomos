@@ -6,10 +6,12 @@
 //!
 //! What the build writes for it:
 //!
-//! - **Its settings**, `/etc/atomos/dyndns`: the protocol, the server, the
-//!   account or the key's name, the domain, and where the address comes from
-//!   -- the exposed network's interface, which carries the network's name, or
-//!   `address_from` and how often to ask it. Names only, never a secret.
+//! - **Its settings**, `/etc/atomos/dyndns`, written by the type the program
+//!   reads them as ([`atomos_dyndns::settings::Settings`], decision 0367):
+//!   the protocol, the server, the account or the key's name, the domain,
+//!   and where the address comes from -- the exposed network's interface,
+//!   which carries the network's name, or `address_from` and how often to
+//!   ask it. Names only, never a secret.
 //! - **Its unit**, through the unit module and so under the baseline every unit
 //!   carries: a user systemd makes up for it, the internet to reach the
 //!   provider, netlink where it watches the interface, and the secret as the
@@ -25,10 +27,14 @@
 //! ships for the target, beside the keyring, and the build puts it into
 //! the image with the vault it needs.
 
+use std::time::Duration;
+
 use atomos_config::layers::Layer;
-use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, Protocol, SETTINGS, UNIT};
-use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
+use atomos_config::schema::dyndns::{EVERY, PROGRAM, Protocol, UNIT};
+use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
+use atomos_dyndns::CREDENTIAL;
+use atomos_dyndns::settings::{FILE as SETTINGS, Keeping, Settings, Source};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -53,7 +59,7 @@ const OPENSSL: &str = "libssl3t64";
 
 /// The program's part of the keyring's table.
 fn table() -> String {
-    format!("{CREDENTIAL_TABLES}/dyndns")
+    format!("{}/dyndns", atomos_vault::CREDENTIAL_TABLES)
 }
 
 /// The module.
@@ -105,8 +111,37 @@ impl Module for Dyndns {
         let (Some(account), Some(secret)) = (account, secret) else {
             return Ok(Vec::new());
         };
+        let source = if let Some(from) = &dyndns.address_from {
+            Source::Asked {
+                url: from.value.clone(),
+                every: Duration::from_secs(u64::from(EVERY)),
+            }
+        } else if let Some(public) = config.exposed_network() {
+            // Of several ways out the internet reaches into, the first's
+            // (Q-272): the address the machine is reached at while it is up.
+            Source::Interface(public.name.value.clone())
+        } else {
+            return Ok(Vec::new());
+        };
+        let server = dyndns.server.value.clone();
+        let settings = Settings {
+            domain: domain.value.clone(),
+            keeping: match protocol {
+                Protocol::Dyndns2 => Keeping::Dyndns2 {
+                    server,
+                    username: account.value.clone(),
+                },
+                Protocol::Rfc2136 => Keeping::Rfc2136 {
+                    server,
+                    key_name: account.value.clone(),
+                },
+            },
+            source,
+        }
+        .written()
+        .map_err(systemfile::unwritable(ID))?;
         let unit = format!("{}/{UNIT}", systemd::DIRECTORY);
-        let mut step = systemd::presets::deciding(Step::new(
+        let step = systemd::presets::deciding(Step::new(
             ID,
             format!(
                 "Keep {} pointing at this machine by {}",
@@ -124,22 +159,8 @@ impl Module for Dyndns {
             systemd::DIRECTORY
         )))
         .declared("dyndns.protocol", at(&dyndns.protocol))
-        .with("protocol", protocol.word())
-        .with("server", dyndns.server.value.as_str())
-        .with("account", account.value.as_str())
-        .with("entry", secret.value.entry())
-        .with("domain", domain.value.as_str());
-        if let Some(from) = &dyndns.address_from {
-            step = step
-                .with("address_from", from.value.as_str())
-                .with("every", atomos_config::schema::dyndns::EVERY.to_string());
-        } else if let Some(public) = config.exposed_network() {
-            // Of several ways out the internet reaches into, the first's
-            // (Q-272): the address the machine is reached at while it is up.
-            step = step.with("interface", public.name.value.as_str());
-        } else {
-            return Ok(Vec::new());
-        }
+        .with("settings", settings)
+        .with("entry", secret.value.entry());
         // The packages in a step of their own, which the plan can put first:
         // a provider changed is not a package installed again (Q-106). The
         // library the program is linked against, and the certificates every
@@ -176,43 +197,27 @@ impl Module for Dyndns {
         if !step.installs.is_empty() {
             return apt::install(build, &Request::declared(step)?);
         }
-        let protocol = input("protocol")?;
-        let account = match protocol {
-            "dyndns2" => "username",
-            "rfc2136" => "key_name",
-            other => {
+        let settings = input("settings")?;
+        // The kernel says when the interface's address changes; with
+        // `address_from` there is nothing of the kernel's to ask.
+        let netlink = match atomos_dyndns::settings::read(settings.as_bytes()) {
+            Ok(read) => matches!(read.source, Source::Interface(_)),
+            Err(error) => {
                 return Err(Error::Unsupported {
                     module: ID,
-                    problem: format!("{other:?} is no protocol the program speaks"),
+                    problem: format!(
+                        "a step whose settings do not read, which the planner does not \
+                         produce: {}",
+                        atomos_error::said(&error)
+                    ),
                 });
             }
         };
-        let source = match (
-            step.inputs.get("address_from"),
-            step.inputs.get("interface"),
-        ) {
-            (Some(from), _) => format!("address_from {from}\nevery {}\n", input("every")?),
-            (None, Some(interface)) => format!("interface {interface}\n"),
-            (None, None) => {
-                return Err(Error::Unsupported {
-                    module: ID,
-                    problem: "a step that says nowhere the address comes from, which the \
-                              planner does not produce"
-                        .to_owned(),
-                });
-            }
-        };
-
         systemfile::install(
             build.image,
             &SystemFile {
                 path: SETTINGS.to_owned(),
-                contents: format!(
-                    "protocol {protocol}\nserver {}\n{account} {}\ndomain {}\n{source}",
-                    input("server")?,
-                    input("account")?,
-                    input("domain")?
-                ),
+                contents: settings.to_owned(),
                 because: "what atomos-dyndns keeps, where and how (dyndns)".to_owned(),
             },
         )?;
@@ -238,9 +243,7 @@ impl Module for Dyndns {
             ID,
             &Service {
                 kind: Kind::Exec,
-                // The kernel says when the interface's address changes; with
-                // `address_from` there is nothing of the kernel's to ask.
-                netlink: step.inputs.contains_key("interface"),
+                netlink,
                 credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
                 // Asked once there is a way out, once the provider's name
                 // can be asked -- the machine's resolver is up before

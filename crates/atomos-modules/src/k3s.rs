@@ -55,7 +55,7 @@ use atomos_config::project::{
 };
 use atomos_config::requirements::CLUSTER_MEMORY;
 use atomos_config::schema::telemetry::PROGRAM;
-use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE, cluster_entry};
+use atomos_config::schema::vault::{GIVE, cluster_entry};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
@@ -149,7 +149,7 @@ const RECOVERY: Recovery = Recovery {
 
 /// The keyring's table of the authorities' unit.
 fn table() -> String {
-    format!("{CREDENTIAL_TABLES}/k3s")
+    format!("{}/k3s", atomos_vault::CREDENTIAL_TABLES)
 }
 
 /// The inputs of the step, by name.

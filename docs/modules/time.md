@@ -476,7 +476,7 @@ records what it was asked to install:
 | The waiter: wanting and before `time-sync.target`, after the synchronising process, `atomos-time wait 180`, `TimeoutStartSec=200s`, no default dependencies, conflicting with `shutdown.target`, `SuccessExitStatus=3`, no network | systemd.special(7) |
 | A virtual machine, serving time or not: `hypervisor: kvm`, `char-ptp r`, the driver's unit, systemd's as systemd ships it, wanted and waited for; the udev rule; a real machine none of it | Round 16: the hypervisor's clock where it is KVM, and nothing anywhere else |
 | A file the program would refuse is refused by the build; a step without its inputs is refused; a sandbox that installs nothing fails the step | A machine is never built with a file its keeper refuses at boot |
-| The places the claims read are the program's own | atomos-config reads no program, and is held to it here |
+| The places the claims read are the program's own | The file by the program's own name of it ([decision 0367](../decisions/0367-the-settings-a-program-is-handed.md)); the record, which atomos-config names again, held to it here |
 
 **Oracle.** `systemd_analyze_scores_the_time_service_s_units_under_their_ceilings`
 asks `systemd-analyze security --offline` of the units the build writes --

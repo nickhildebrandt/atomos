@@ -10,7 +10,9 @@ crates, [0007](0007-initial-dependencies.md)'s `tar` · **Paragraphs:** §4,
 [0124](../measurements/0124-the-archive-formats-against-tar-and-zip.md) ·
 **Question:** Q-537 (decided: the owner's Q6 of 2026-12-20) · **Amended
 by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: zlib and libbz2
-their Rust ports and libzstd atomos's build, not Debian's, in M24.18)
+their Rust ports and libzstd atomos's build, not Debian's, in M24.18);
+the codecowners block (2026-12-25, below: the common `ar` format read
+here, and the CRC-32 `atomos-crc`'s)
 
 ## Context
 
@@ -183,3 +185,51 @@ Some 7,000 lines of the crate and its tests, and its fixtures: going back
 means the `tar` and `zip` crates in the model, the scan and the tests again,
 oci's own reader and modules' own writer back, and five places to hold to
 one idea of a hostile archive.
+
+## Amendment of 2026-12-25 (codecowners): `ar` read here, alone
+
+The engine read a Debian package's container, the common `ar` archive,
+with a loop of its own (`atomos-engine/src/deb.rs`), which this record's
+"one crate for the container formats atomos reads itself" did not reach.
+It is `atomos_archive::ar` now, and the engine's `deb` keeps only what a
+package's layout adds (decision 0273's `atomos-debian`). The reader stays
+for good: the bootstrapper extracts Debian's packages with it (the
+owner, 2026-12-24 02:05, D-20261224-0205).
+
+- **The format** is the common one `deb(5)` names, as dpkg-deb and GNU
+  `ar` write it: the magic, each member's header of sixty bytes -- a name
+  of sixteen with GNU's optional slash, a time, an owner, a group, a mode
+  and a size, each written from its field's first byte and padded with
+  spaces, and the two bytes that end it -- its contents, and a line feed
+  after contents of an odd length.
+- **What is refused** is at least what dpkg-deb and GNU `ar` refuse
+  (CONTRIBUTING §5d rule 17): no magic, a header that does not end as one,
+  a size whose first byte after the spaces before it is no decimal digit,
+  contents past the end. Where either reads on, the reader refuses what
+  the format does not write: a header or a padding cut short, a size with
+  spaces before its digits, which both pass over, or of spaces alone,
+  which dpkg-deb reads as nought, a number of its field that is more than
+  digits and then spaces, a name that is empty or one of GNU's and BSD's
+  long-name extensions -- which `deb(5)` excludes -- or that holds a space
+  or a NUL,
+  where GNU `ar` ends a name and dpkg-deb does not, and padding that is no
+  line feed. What the two read as different members from the same bytes
+  is not read here at all. Each refusal names the byte its header begins at.
+  dpkg-deb's own verdict on the same bytes is an oracle test.
+- **No `Limits`:** the archive is read from memory and nothing of it is
+  copied -- each member's name and contents are parts of the input, at
+  most one member per sixty bytes -- so nothing expands, and the bounds
+  of the streaming readers have nothing to hold. The `data.tar` inside a
+  package is held by the tar reader's `Limits` as before; a bounded
+  decoder of its compression is the boundeddecoder block's.
+- **No writer.** The one `ar` writer, `atomos-modules`'s, makes the
+  packages atomos builds for images of Debian's packages and leaves with
+  them (decision 0300, point 13; roadmap M24.29); a writer here would be
+  work for what is on its way out. Its tests read what it writes through
+  this reader. The Python reader of `package-accounts.py` leaves with the
+  table it serves, as that record says.
+- **Fuzzed** by `read_ar`, which holds what reads to be the input whole.
+
+ZIP's CRC-32 is `atomos-crc`'s from this amendment on (decision 0234,
+amended the same day): `atomos-archive` depends on that leaf alone of the
+project.

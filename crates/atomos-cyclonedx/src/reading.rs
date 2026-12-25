@@ -566,24 +566,10 @@ fn counted(value: &Value) -> Option<u64> {
 }
 
 /// A fragment's JSON pointer with its percent-encoding taken away (RFC
-/// 6901, section 6); none where an encoding is broken.
+/// 6901, section 6) by the one decoder (decision 0366); none where an
+/// encoding is broken or what it makes is no UTF-8.
 fn decoded(fragment: &str) -> Option<String> {
-    let bytes = fragment.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            let digits = bytes.get(index + 1..index + 3)?;
-            if !digits.iter().all(u8::is_ascii_hexdigit) {
-                return None;
-            }
-            decoded.push(u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?);
-            index += 3;
-        } else {
-            decoded.push(bytes[index]);
-            index += 1;
-        }
-    }
+    let decoded = atomos_uri::percent::read(fragment.as_bytes()).ok()?;
     String::from_utf8(decoded).ok()
 }
 

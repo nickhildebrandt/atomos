@@ -144,7 +144,7 @@ fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
     host_key(at, "other");
     std::fs::write(
         at.join("revoked.krl"),
-        revocation_list(std::slice::from_ref(&key), "office"),
+        revocation_list(std::slice::from_ref(&key), "office").expect("a list"),
     )
     .expect("written");
     let queried = |file: &str| {
@@ -287,7 +287,7 @@ fn openssh_takes_a_host_by_its_certificate_and_refuses_a_foreign_or_revoked_key(
     // ssh trust` writes on an administrator's computer.
     std::fs::write(
         at.join("revoked.krl"),
-        revocation_list(std::slice::from_ref(&first), "office"),
+        revocation_list(std::slice::from_ref(&first), "office").expect("a list"),
     )
     .expect("written");
     let listed = connected(

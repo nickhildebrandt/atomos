@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200)"
+description = "A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200); and the kernel's account of the machine's memory, `/proc/meminfo`, read by its one parser, which the CI's driver, the System Monitor and the tests share (§5d rule 28)"
 
 [[test]]
 # A process of its own (§5d rule 36): its signals' handlers, its mask, the

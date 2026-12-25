@@ -2351,7 +2351,7 @@ mod tests {
             }
         );
         // Each needle a whole line of what the build writes.
-        let written = limits.text();
+        let written = limits.text().expect("written");
         for claim in &claims {
             let Check::FileContains { needle, .. } = &claim.check else {
                 panic!("{:?}", claim.check);

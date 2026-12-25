@@ -6,8 +6,13 @@
 //! every crate that meets one -- a container image's
 //! layers and a Debian package's `data.tar` (`atomos-oci`,
 //! `atomos-engine`), the packages atomos builds (`atomos-modules`), OSV's
-//! `all.zip` (`atomos-scan`) and the Archive Manager of the atomos Desktop.
+//! `all.zip` (`atomos-scan`) and the Archive Manager of the atomos Desktop;
+//! and the common `ar` format a Debian package is (`atomos-engine`).
 //!
+//! - [`ar`]: the common `ar` archive dpkg-deb and GNU `ar` write, read from
+//!   memory, no long-name extension of GNU's or BSD's among it -- `deb(5)`'s
+//!   container; read alone, as the packages atomos builds are written by
+//!   their own writer (`atomos-modules`), which leaves with them.
 //! - [`tar`]: POSIX.1-2001's ustar and pax interchange formats and GNU's
 //!   extensions -- long names and links, base-256 numbers, sparse files in
 //!   GNU's old form and pax's 0.0, 0.1 and 1.0 -- read as a stream, one
@@ -17,11 +22,10 @@
 //!   ZIP64, data descriptors, names in UTF-8 or IBM code page 437 --
 //!   read from its central directory, every entry's local header held to
 //!   it; and written deflated, in ZIP64 where a size or an offset needs it.
-//! - [`ar`]: GNU `ar`'s archive -- a Debian package's container and a
-//!   static library -- read whole from memory, member by member.
-//! - [`limits`]: the one set of bounds both readers are held to: entries,
-//!   a name's length, metadata read into memory, what an archive may
-//!   expand to, and how far one entry may expand per byte it stores.
+//! - [`limits`]: the one set of bounds both streaming readers are held to:
+//!   entries, a name's length, metadata read into memory, what an archive
+//!   may expand to, and how far one entry may expand per byte it stores.
+//!   The `ar` reader copies and expands nothing, and holds none of them.
 //!
 //! A reader believes no byte it has not checked: a header's checksum, a
 //! number's digits, a record's length, a local header against its central
@@ -33,8 +37,9 @@
 //!
 //! Compression around an archive -- gzip, xz, zstd around a tar -- is the
 //! caller's: these are containers. Inside a ZIP, deflate is Debian's zlib
-//! through `flate2`; another method's bytes are handed over raw, with the
-//! check of their size and CRC-32 for the caller's decoder.
+//! through `flate2`, and the CRC-32 the one of `atomos-crc` (decision
+//! 0234); another method's bytes are handed over raw, with the check of
+//! their size and CRC-32 for the caller's decoder.
 //! Encrypted ZIP entries are recognised and refused by name: reading them
 //! waits for the sandboxed archive reader and the cryptography's
 //! format-interoperability exception (roadmap M12.29).

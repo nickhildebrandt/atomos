@@ -50,17 +50,20 @@ fn exercise(data: &[u8]) {
         }
         (2, Some(text)) => {
             // What reads is written again as it was read.
-            if let Ok(read) = settings::read(text) {
-                assert_eq!(settings::read(&read.to_string()).ok(), Some(read));
+            if let Ok(read) = settings::read(text.as_bytes()) {
+                let written = read.written().expect("settings read are written");
+                assert_eq!(settings::read(written.as_bytes()).ok(), Some(read));
             }
             // And as what the names never refused resolve to, as the loader
             // reads it from what the fetcher kept, within the most one name
             // may resolve to: never more lines than that.
             let (most, _) = settings::resolved_most(1);
-            if let Ok(needed) = settings::needed(text, most) {
+            if let Ok(needed) = settings::needed(text.as_bytes(), most) {
                 assert!(needed.len() <= most);
+                let written =
+                    settings::written_needed(&[], &needed).expect("addresses read are written");
                 assert_eq!(
-                    settings::needed(&settings::written_needed(&[], &needed), most).ok(),
+                    settings::needed(written.as_bytes(), most).ok(),
                     Some(needed)
                 );
             }

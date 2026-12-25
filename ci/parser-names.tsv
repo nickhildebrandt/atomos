@@ -10,7 +10,7 @@
 # before its why.
 # kind: data
 # columns:	path	why
-fuzz/targets/read_ci_host.rs	the host's files the driver and the bench read are six formats, each read by its own function of atomos_ci -- dpkg's status by tools::installed, /proc/meminfo by machine::total_memory, a cgroup's limits by machine::group_limit, a program's /proc/<pid>/stat by bench::host::own_of, /proc/stat by bench::host::busy_of, /proc/loadavg by bench::host::load_of -- each fed the same input; no one read(text) is theirs
+fuzz/targets/read_ci_host.rs	the host's files the driver and the bench read are five formats, each read by its own function of atomos_ci -- dpkg's status by tools::installed, a cgroup's limits by machine::group_limit, a program's /proc/<pid>/stat by bench::host::own_of, /proc/stat by bench::host::busy_of, /proc/loadavg by bench::host::load_of -- each fed the same input; no one read(text) is theirs
 fuzz/targets/read_image.rs	an image is read through a Read + Seek, atomos_image::read::from_reader, as a file far larger than memory is; there is no read(&[u8]) for it, nor should there be
 fuzz/targets/read_tar.rs	a tar archive is read member by member through atomos_archive::tar::Reader, the streaming reader a layer, a package and an archive the Archive Manager opens are read through without holding their contents whole
 fuzz/targets/read_vault.rs	a vault's file is read as far as no key is needed, through Vault::names: what follows needs the passphrase and a gibibyte of Argon2id, which no fuzzer can afford millions of times an hour (fuzz/README.md)

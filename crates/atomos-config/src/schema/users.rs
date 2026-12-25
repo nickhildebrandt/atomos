@@ -23,6 +23,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_cryptography::ssh::wire::KeyBlob;
 use atomos_graph::{Graph, Relation};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
@@ -404,55 +405,27 @@ fn rsa_long_enough(
 }
 
 /// How many bits an RSA public key's modulus has, out of its body as a `.pub`
-/// file writes it: base64 of `ssh-rsa`, the exponent and the modulus, each
-/// after its length.
+/// file writes it: base64 of its blob, `ssh-rsa`, the exponent and the
+/// modulus (RFC 4253, section 6.6), read by SSH's one reader of a key's blob.
 fn rsa_bits(body: &str) -> Option<usize> {
     let blob = base64(body)?;
-    let mut fields = blob.as_slice();
-    if next_field(&mut fields)? != b"ssh-rsa" {
+    let KeyBlob::Rsa { modulus, .. } = KeyBlob::read(&blob).ok()? else {
         return None;
-    }
-    let _exponent = next_field(&mut fields)?;
-    let modulus = next_field(&mut fields)?;
-    let significant = modulus.iter().position(|byte| *byte != 0)?;
-    let first = modulus[significant];
-    Some((modulus.len() - significant - 1) * 8 + (8 - first.leading_zeros() as usize))
+    };
+    let first = modulus.first()?;
+    Some((modulus.len() - 1) * 8 + (8 - first.leading_zeros() as usize))
 }
 
-/// The next field of an SSH blob: four bytes of length, then that many.
-fn next_field<'a>(fields: &mut &'a [u8]) -> Option<&'a [u8]> {
-    let length = usize::try_from(u32::from_be_bytes(fields.get(..4)?.try_into().ok()?)).ok()?;
-    let value = fields.get(4..4 + length)?;
-    *fields = &fields[4 + length..];
-    Some(value)
-}
-
-/// Standard base64 with its padding, as a `.pub` file writes it; nothing for
-/// anything else.
+/// Standard base64 with its padding, as a `.pub` file and `wg` write it:
+/// the one writing of its bytes RFC 4648 allows (section 3.5), the one
+/// OpenSSH's reader and `WireGuard`'s take; nothing for anything else. The
+/// cryptography's reader takes more -- white space, padding past the last
+/// group, bits the writing leaves zero set -- so what it reads is written
+/// back and compared, as its documentation prescribes.
 pub(super) fn base64(text: &str) -> Option<Vec<u8>> {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let text = text.as_bytes();
-    if !text.len().is_multiple_of(4) {
-        return None;
-    }
-    let padding = text.iter().rev().take_while(|byte| **byte == b'=').count();
-    if padding > 2 {
-        return None;
-    }
-    let mut out = Vec::with_capacity(text.len() / 4 * 3);
-    for chunk in text.chunks(4) {
-        let mut value = 0u32;
-        for byte in chunk {
-            let digit = match byte {
-                b'=' => 0,
-                _ => u32::try_from(ALPHABET.iter().position(|letter| letter == byte)?).ok()?,
-            };
-            value = value << 6 | digit;
-        }
-        out.extend_from_slice(&value.to_be_bytes()[1..]);
-    }
-    out.truncate(out.len() - padding);
-    Some(out)
+    atomos_cryptography::base64::decode(text)
+        .ok()
+        .filter(|bytes| atomos_cryptography::base64::encode(bytes) == text)
 }
 
 fn validate_shell(path: &str, shell: &Spanned<String>) -> Result<(), Error> {

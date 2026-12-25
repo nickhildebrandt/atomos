@@ -13,18 +13,17 @@ use atomos_location::settings::Settings;
 
 /// One run: read the input as the settings.
 fn exercise(data: &[u8]) {
-    let Ok(text) = std::str::from_utf8(data) else {
+    let Ok(settings) = Settings::read(data) else {
         return;
     };
-    let Ok(settings) = Settings::read(text) else {
-        return;
-    };
+    let text = String::from_utf8_lossy(data);
     assert!(
         !text
             .lines()
             .any(|line| matches!(line.split(' ').next(), Some("site" | "zone")))
     );
-    assert_eq!(Settings::read(&settings.written()), Ok(settings));
+    let written = settings.written().expect("settings read are written");
+    assert_eq!(Settings::read(written.as_bytes()), Ok(settings));
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

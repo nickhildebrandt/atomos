@@ -304,12 +304,27 @@ pub(crate) fn processes(said: &str) -> Vec<Process> {
     all
 }
 
-/// A value of `/proc/meminfo` in a readout, in KiB.
+/// A size of `/proc/meminfo` in a readout, in KiB: the lines after its
+/// heading up to the next, read by the one parser of the file.
 pub(crate) fn meminfo(said: &str, field: &str) -> u64 {
-    said.lines()
-        .find_map(|line| line.strip_prefix(&format!("{field}:")))
-        .and_then(|value| value.split_whitespace().next()?.parse().ok())
-        .unwrap_or_else(|| panic!("/proc/meminfo's {field} unread:\n{said}"))
+    let written = said
+        .lines()
+        .skip_while(|line| *line != "== /proc/meminfo")
+        .skip(1)
+        .take_while(|line| !line.starts_with("== "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let meminfo =
+        atomos_syscall_process::meminfo::read(written.as_bytes()).unwrap_or_else(|error| {
+            panic!(
+                "/proc/meminfo unread: {}:\n{said}",
+                atomos_error::said(&error)
+            )
+        });
+    meminfo.bytes(field).map_or_else(
+        || panic!("/proc/meminfo says no size {field}:\n{said}"),
+        |bytes| bytes / 1024,
+    )
 }
 
 /// The compositor's process in a readout: the main process of the

@@ -34,6 +34,10 @@ atomos-netlink = { workspace = true }
 # A feed's key, read as systemd hands it (the one credential reader) and
 # held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }
+# Its settings and the addresses the names never refused resolve to, read
+# and written by the one reader and writer of their line form (decision
+# 0367).
+atomos-setting-lines = { workspace = true }
 # The netfilter netlink socket, which the standard library has no type
 # for: atomos-syscall's (decision 0125).
 atomos-syscall = { workspace = true }
@@ -41,6 +45,8 @@ atomos-syscall-process = { workspace = true }
 # The resolver told to read its zones again over its control socket, by
 # atomos's own client (decision 0313).
 atomos-unbound-control = { workspace = true }
+# A TAXII query's value percent-encoded by the one encoder (decision 0366).
+atomos-uri = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # DB-IP's database of countries, packed with gzip (decision 0092), unpacked

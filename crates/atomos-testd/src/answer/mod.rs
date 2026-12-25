@@ -423,7 +423,7 @@ fn about_the_room(kind: &str, fields: &[&str]) -> Option<Answer> {
             "the memory available".to_owned(),
             bytes,
             bound,
-            memory_said(&read("/proc/meminfo").unwrap_or_default(), "MemAvailable"),
+            available_memory(Path::new("/proc/meminfo")),
         ),
         ("space-available", [path, bytes, bound]) => (
             format!("the space free at {path}"),
@@ -488,16 +488,17 @@ impl Bound {
     }
 }
 
-/// The bytes `field` -- `MemAvailable`, `MemTotal` -- says in a
-/// `/proc/meminfo`, which counts in kibibytes, or why it says none.
-pub(crate) fn memory_said(meminfo: &str, field: &str) -> Result<u64, String> {
-    meminfo
-        .lines()
-        .find_map(|line| line.strip_prefix(field)?.strip_prefix(':'))
-        .and_then(|rest| rest.trim().strip_suffix("kB"))
-        .and_then(|kibibytes| kibibytes.trim().parse::<u64>().ok())
-        .map(|kibibytes| kibibytes.saturating_mul(1024))
-        .ok_or_else(|| format!("/proc/meminfo says no {field} in kB"))
+/// The bytes `MemAvailable` says in the kernel's account of the memory at
+/// `path` -- `/proc/meminfo` -- read by its one parser
+/// (`atomos_syscall_process::meminfo`), or why it says none: the file
+/// unread, a line the kernel does not write, or no `MemAvailable` size.
+fn available_memory(path: &Path) -> Result<u64, String> {
+    let shown = path.display();
+    let written = std::fs::read(path).map_err(|error| format!("{shown}: {}", said(&error)))?;
+    atomos_syscall_process::meminfo::read(&written)
+        .map_err(|error| format!("{shown}: {}", said(&error)))?
+        .bytes("MemAvailable")
+        .ok_or_else(|| format!("{shown} says no MemAvailable in kB"))
 }
 
 /// A command that is to be refused: it fails, and what it complained of --
@@ -1852,26 +1853,42 @@ mod tests {
 
     #[test]
     fn the_memory_available_is_read_in_bytes_from_the_kernel_s_kibibytes() {
-        // Technique: partition of what /proc/meminfo may say. Oracle: proc(5):
-        // `MemAvailable:` and a number of kibibytes, `kB`.
-        assert_eq!(
-            super::memory_said(
-                "MemTotal:  8 kB\nMemAvailable:    2048 kB\n",
-                "MemAvailable"
+        // Technique: partition of what /proc/meminfo may say -- a size, no
+        // such line, a count, a line the kernel does not write -- and of a
+        // file not there. Oracle: proc_meminfo(5): `MemAvailable:` and a
+        // number of kibibytes, `kB`; each refusal names the file and why.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-answer-meminfo-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let meminfo = temporary.path().join("meminfo");
+        let shown = meminfo.display().to_string();
+        std::fs::write(&meminfo, "MemTotal:  8 kB\nMemAvailable:    2048 kB\n").expect("written");
+        assert_eq!(super::available_memory(&meminfo), Ok(2_097_152));
+        for (written, why) in [
+            (
+                "MemTotal: 8 kB\n",
+                format!("{shown} says no MemAvailable in kB"),
             ),
-            Ok(2_097_152)
-        );
-        for none in [
-            "MemTotal: 8 kB\n",
-            "MemAvailable: many kB\n",
-            "MemAvailable: 2048\n",
+            (
+                "MemAvailable: 2048\n",
+                format!("{shown} says no MemAvailable in kB"),
+            ),
+            (
+                "MemTotal: 8 kB\nMemAvailable: many kB\n",
+                format!(
+                    "{shown}: line 2 is not a name, a colon and an amount as the kernel writes one"
+                ),
+            ),
         ] {
-            assert_eq!(
-                super::memory_said(none, "MemAvailable"),
-                Err("/proc/meminfo says no MemAvailable in kB".to_owned()),
-                "{none}"
-            );
+            std::fs::write(&meminfo, written).expect("written");
+            assert_eq!(super::available_memory(&meminfo), Err(why), "{written}");
         }
+        let gone = temporary.path().join("gone");
+        let Err(why) = super::available_memory(&gone) else {
+            panic!("a file not there says no memory");
+        };
+        assert!(why.starts_with(&format!("{}: ", gone.display())), "{why}");
     }
 
     #[test]

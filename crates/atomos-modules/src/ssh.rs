@@ -155,7 +155,9 @@ const MADE: &str = "/etc/ssh/ssh_host_ed25519_key";
 
 /// The table of who is given and who keeps the host key: this module's part
 /// of the keyring's.
-const TABLE: &str = "/etc/atomos/credentials.d/ssh";
+fn key_table() -> String {
+    format!("{}/ssh", atomos_vault::CREDENTIAL_TABLES)
+}
 
 /// Where a host key opened from the TPM is written before it is put in
 /// place, so that a key half written is never taken for one.
@@ -409,6 +411,21 @@ fn trusting(
     .declared("ssh.users", Some(at(users)))
 }
 
+/// A revocation list the vault could not write, as this module says it.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the conversion `map_err` hands the refusal it converts"
+)]
+fn unwritten(error: atomos_vault::ssh::Error) -> Error {
+    Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the revocation list cannot be written: {}",
+            atomos_error::said(&error)
+        ),
+    }
+}
+
 /// The machine's SSH client told to trust the project's authority `key` for
 /// the names `step` carries, and to refuse every key it carries as revoked:
 /// OpenSSH's global `known_hosts`, the key revocation list, and the client
@@ -422,13 +439,11 @@ fn trust(build: &mut Build<'_>, step: &Step, key: &str) -> Result<(), Error> {
         .lines()
         .filter_map(|line| atomos_vault::ssh::host_key(line).ok())
         .collect();
+    let list = atomos_vault::ssh::revocation_list(&revoked, "the project's SSH host keys revoked")
+        .map_err(unwritten)?;
     build
         .image
-        .write(
-            SSH_REVOKED_HOSTS,
-            &atomos_vault::ssh::revocation_list(&revoked, "the project's SSH host keys revoked"),
-            0o644,
-        )
+        .write(SSH_REVOKED_HOSTS, &list, 0o644)
         .map_err(|error| Error::tree(ID, "the revocation list", error))?;
     systemfile::install(
         build.image,
@@ -736,7 +751,7 @@ fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
          keep\t{KEYGEN}\t{ED25519}\n"
     );
     image
-        .write(TABLE, table.as_bytes(), 0o600)
+        .write(&key_table(), table.as_bytes(), 0o600)
         .map_err(|error| Error::tree(ID, "the table of the host key", error))
 }
 
@@ -958,4 +973,28 @@ fn unconfigured() -> String {
         "and the SSH host key is not sealed to it (decision 0065): it lasts until the machine \
          stops",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_cryptography::ssh::wire::TooLong;
+
+    use super::unwritten;
+
+    /// Verifies: a revocation list the vault refuses to write stops the
+    /// build, naming this module and the field. Technique: partition (the
+    /// one refusal). Oracle: specification (the vault's refusal, said
+    /// whole).
+    #[test]
+    fn a_revocation_list_the_vault_cannot_write_is_said_by_this_module() {
+        let refused = atomos_vault::ssh::Error::TooLong(TooLong {
+            field: "comment",
+            length: 1 << 32,
+        });
+        assert_eq!(
+            unwritten(refused).to_string(),
+            "ssh: the revocation list cannot be written: the comment is 4294967296 bytes, more \
+             than an SSH string holds (4294967295 bytes)"
+        );
+    }
 }

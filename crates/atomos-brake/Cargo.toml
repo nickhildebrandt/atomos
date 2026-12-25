@@ -13,6 +13,9 @@ description = "The velocity brake (decision 0097): security-critical acts counte
 # 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# The limits an image carries, read and written by the one reader and
+# writer of their line form (decision 0367).
+atomos-setting-lines = { workspace = true }
 # An approval's signatures, each an administrator's, read and checked as
 # every signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }

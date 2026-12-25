@@ -33,8 +33,8 @@ use super::{
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Role};
 use crate::schema::time::{
-    CONFIGURATION, PROGRAM, SERVER_SOCKET, SERVER_TABLE, SERVER_UNIT, STATUS, STEERER_UNIT,
-    SYNCHRONISER_UNIT, WAITER_UNIT,
+    PROGRAM, SERVER_SOCKET, SERVER_UNIT, STATUS, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
+    server_table,
 };
 
 /// That the clock is kept, and answers where it is served.
@@ -179,7 +179,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
         level: Level::One,
         origin: Origin::declared("networks.role", first.role.defined.line()),
         check: Check::FileContains {
-            path: SERVER_TABLE.to_owned(),
+            path: server_table(),
             needle: format!("\nissue\t{SERVER_UNIT}\tnts.pem\tnts.key\t"),
         },
     }));
@@ -400,7 +400,7 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
-                path: CONFIGURATION.to_owned(),
+                path: atomos_time::configuration::FILE.to_owned(),
                 needle: format!("\n  - name: {clock}\n    nearby: true\n"),
             },
         });

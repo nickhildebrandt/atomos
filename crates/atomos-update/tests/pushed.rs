@@ -562,7 +562,9 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     // machine's.
     machine.write(
         atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
-        atomos_brake::limits::Limits::default().text(),
+        atomos_brake::limits::Limits::default()
+            .text()
+            .expect("the defaults are written"),
     );
     let (status, verdict) = pushed(
         &machine,

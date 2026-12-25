@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A binary package's members, as `deb(5)` lays them out in its `ar`
-//! archive -- which the caller reads, as the container it is:
+//! archive -- which the caller reads by atomos-archive's one reader of it,
+//! as the container it is:
 //!
 //! 1. `debian-binary`, the format's version: `2.0` and a line feed; a
 //!    later minor version may add lines, which are passed over, and
@@ -13,8 +14,11 @@
 //!
 //! In that order, and those three: a member whose name starts with `_`
 //! may stand between them and is passed over, as may anything after
-//! `data.tar`; any other member is refused, as dpkg-deb refuses it. Which
-//! of the compressions a reader takes is the reader's: this names them.
+//! `data.tar`; any other member is refused, as dpkg-deb refuses it.
+//!
+//! [`DATA`] is the one list of the compressions a `data.tar` may have.
+//! Which of them a reader unpacks is the reader's to say, by the entry of
+//! the list it refuses.
 
 /// The format's version, as `debian-binary` holds it in every package
 /// written here.
@@ -74,7 +78,7 @@ impl Compression {
     }
 }
 
-/// How `control.tar` may be compressed.
+/// How `control.tar` may be compressed: every form dpkg reads it in.
 const CONTROL: [Compression; 4] = [
     Compression::None,
     Compression::Gzip,
@@ -82,8 +86,8 @@ const CONTROL: [Compression; 4] = [
     Compression::Zstd,
 ];
 
-/// How `data.tar` may be compressed.
-const DATA: [Compression; 6] = [
+/// How `data.tar` may be compressed: every form dpkg reads it in.
+pub const DATA: [Compression; 6] = [
     Compression::None,
     Compression::Gzip,
     Compression::Xz,

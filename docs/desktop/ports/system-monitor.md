@@ -44,7 +44,7 @@ kernel's files for it; the port reads them itself (section 3).
 
 | Upstream | Module | What it holds |
 |---|---|---|
-| libgtop's `procstate`, `proctime`, `procmem`, `procuid`, `procio`, `procargs` | `proc::stat`, `proc::statm`, `proc::status`, `proc::io`, `proc::cmdline` | a process's files under `/proc/<pid>/`, each read by a pure `read` |
+| libgtop's `procstate`, `proctime`, `procmem`, `procuid`, `procio`, `procargs` | `proc::stat`, `proc::statm`, `atomos_peer::status`, `proc::io`, `proc::cmdline` | a process's files under `/proc/<pid>/`, each read by a pure `read`; its users by the one reader of them, `atomos_peer::status` |
 | libgtop's `cpu`, `mem`, `swap`, `netload`, `fsusage`, `uptime` | `proc::cpu`, `proc::meminfo`, `proc::uptime`, `proc::net_dev`, `proc::diskstats` | the system's files under `/proc` |
 | libgtop's user lookup (`getpwuid`) | `accounts` | the accounts of `/etc/passwd`, a uid's name |
 | `src/proctable.cpp` `refresh_list`, `update_info` | `sample`, `reader` | one look at the kernel: every file read through atomos-syscall, relative to one descriptor of `/proc` and one of each process's directory |

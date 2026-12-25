@@ -565,7 +565,6 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     let share = atomos_hardware::memory::Share::read(&text(&image, atomos_pools::arc::SHARE))
         .expect("a share atomos-pools reads");
     assert_eq!(share.percent(), 50);
-    assert_eq!(atomos_pools::arc::SHARE, atomos_modules::storage::ARC_SHARE);
     // Written on the machine at every start, once ZFS is loaded and before
     // any pool is created or imported, by root holding no capability, who
     // may write OpenZFS's parameter and nothing else.

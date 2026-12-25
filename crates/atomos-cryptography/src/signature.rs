@@ -142,6 +142,10 @@ const PREFIX: &[u8; 32] = b"CompositeAlgorithmSignatures2025";
 /// context too.
 const LABEL: &[u8; 33] = b"COMPSIG-MLDSA87-ECDSA-P384-SHA512";
 
+/// The context field of the empty context: its length, nought, and
+/// nothing after it (RFC 10073 section 2.2).
+const EMPTY_CONTEXT: &[u8] = &[0];
+
 /// The HKDF label ML-DSA-87's seed is derived from a seed under.
 const ML_DSA_SEED: &[u8] = b"atomos composite ml-dsa-87 v1";
 
@@ -393,7 +397,21 @@ impl SigningKey {
     ///
     /// [`Unsigned`], where OpenSSL refused.
     pub fn sign(&self, namespace: Namespace, message: &[u8]) -> Result<Signature, Unsigned> {
-        let representative = representative(namespace.field(), message);
+        self.signed(namespace.field(), message)
+    }
+
+    /// `message` signed under the empty context, as a composite signature
+    /// in CMS is made (draft-ietf-lamps-cms-composite-sigs): what
+    /// [`crate::cms`] alone asks for, whose `SignerInfo` names what is
+    /// signed.
+    pub(crate) fn sign_without_context(&self, message: &[u8]) -> Result<Signature, Unsigned> {
+        self.signed(EMPTY_CONTEXT, message)
+    }
+
+    /// `message` signed under the context `field` holds -- its length,
+    /// one byte, then the context.
+    fn signed(&self, field: &[u8], message: &[u8]) -> Result<Signature, Unsigned> {
+        let representative = representative(field, message);
         let signed = (|| {
             let mut ml_dsa = Signer::new_without_digest(&self.ml_dsa)?;
             ml_dsa.set_context_string(LABEL)?;
@@ -585,6 +603,12 @@ impl PublicKey {
     #[must_use]
     pub fn verify(&self, namespace: Namespace, message: &[u8], signature: &[u8]) -> bool {
         self.verifies(namespace.field(), message, signature)
+    }
+
+    /// [`Self::verify`] under the empty context, as a composite signature
+    /// in CMS is verified: what [`crate::cms`] alone asks for.
+    pub(crate) fn verify_without_context(&self, message: &[u8], signature: &[u8]) -> bool {
+        self.verifies(EMPTY_CONTEXT, message, signature)
     }
 
     /// [`Self::verify`] under the context `field` holds -- its length, one
@@ -824,6 +848,29 @@ mod tests {
         assert!(!public.verifies(&field(b""), message, &known["sWithContext"]));
         assert!(!public.verify(Namespace::Ledger, message, &known["s"]));
         assert!(!public.verifies(&field(b""), b"The quick brown fox", &known["s"]));
+    }
+
+    /// Verifies: REQ-SIGN-199. Technique: partition. Oracle: specification.
+    /// RFC 10073's Appendix E, whose `s` is made under the empty context, the
+    /// one a composite signature in CMS is made under.
+    #[test]
+    fn the_empty_context_cms_signs_under_is_the_rfc_s_and_no_namespace_s() {
+        let known = rfc_10073();
+        let public = PublicKey::from_bytes(&known["pk"]).expect("the RFC's key");
+        assert!(public.verify_without_context(&known["m"], &known["s"]));
+        assert!(!public.verify_without_context(&known["m"], &known["sWithContext"]));
+        let signing = key(5);
+        let signature = signing
+            .sign_without_context(b"signed attributes")
+            .expect("signed");
+        let public = signing.public();
+        assert!(public.verify_without_context(b"signed attributes", signature.as_bytes()));
+        assert!(!public.verify(
+            Namespace::Ledger,
+            b"signed attributes",
+            signature.as_bytes()
+        ));
+        assert!(!public.verify_without_context(b"other attributes", signature.as_bytes()));
     }
 
     #[test]

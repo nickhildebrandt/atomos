@@ -1192,28 +1192,6 @@ mod tests {
     }
 
     #[test]
-    fn the_sockets_a_configuration_takes_are_the_settings_sockets() {
-        // Written twice, because the settings crate depends on nothing (§5):
-        // held to one rule here, where both are read.
-        for port in [
-            "a4:bb:6d:00:1f:01",
-            "A4:BB:6D:00:1F:01",
-            "a4:bb:6d:00:1f",
-            "pci-0000:03:00.0",
-            "pci-0000:03:1f.7",
-            "pci-0000:03:20.0",
-            "pci-0000:03:00.8",
-            "pci-03:00.0",
-            "0000:03:00.0",
-            "enp3s0",
-        ] {
-            let configured = atomos_config::schema::bonds::is_hardware_address(port)
-                || atomos_config::schema::bonds::is_pci_path(port);
-            assert_eq!(configured, Settings::is_a_socket(port), "{port}");
-        }
-    }
-
-    #[test]
     fn what_the_configuration_binds_is_settings_of_its_own() {
         let config = joining("", "    socket: pci-0000:03:00.0\n    tagged: false\n");
         let settings = settings_for("gw.yaml", &config, None)

@@ -13,7 +13,7 @@ fn exercise(data: &[u8]) {
     };
     let home = std::path::Path::new("/home/a person");
     if let Ok(path) = provider::read(home, id) {
-        assert_eq!(provider::identifier(home, &path), id);
+        assert_eq!(provider::identifier(home, &path).as_deref(), Ok(id));
     }
 }
 

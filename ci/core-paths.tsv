@@ -108,6 +108,7 @@ crates/atomos-modulekit/src/sources.rs	composer expansion -- The tree the config
 crates/atomos-modulekit/src/registry.rs	composer expansion -- The set of modules a build may use, in the order their steps run
 crates/atomos-modulekit/src/rootfs.rs	composer expansion -- The image a module writes into
 crates/atomos-image/src/uki.rs	the UKI's section layout -- The Unified Kernel Image
+crates/atomos-image/src/pe.rs	the UKI's section layout -- A PE image's headers, read once for the UKI and its signature
 
 # Readers of what comes from outside (M0.17): what anyone on a link
 # sends a machine before it has an address -- DHCP's messages and their
@@ -162,6 +163,11 @@ crates/atomos-engine/src/index.rs	What the archive's package indexes say about e
 # A reader of what comes from outside (M0.17): a Debian package from the
 # archive, for what each file it installs says of its owners (M15.6).
 crates/atomos-engine/src/deb.rs	A Debian package, as the archive serves it -- read from outside (M0.17)
+
+# A reader of what comes from outside (M0.17): the `ar` archive a Debian
+# package is, its container, which moved out of the engine's package
+# reader (decision 0135, amended 2026-12-25).
+crates/atomos-archive/src/ar.rs	The common ar archive, every member's header and padding -- read from outside (M0.17)
 
 # A reader of what comes from outside (M0.17): a registry's answers, the
 # whole conversation, held against a registry the tests stand up.

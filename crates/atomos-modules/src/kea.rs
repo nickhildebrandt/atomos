@@ -448,7 +448,7 @@ pub fn started(failover: &Failover) -> String {
 /// it issues that unit (decision 0128).
 #[must_use]
 pub fn failover_table(network: &str) -> String {
-    format!("/etc/atomos/credentials.d/kea-{network}")
+    format!("{}/kea-{network}", atomos_vault::CREDENTIAL_TABLES)
 }
 
 /// Where systemd puts the credential `name` of `network`'s Kea, which its

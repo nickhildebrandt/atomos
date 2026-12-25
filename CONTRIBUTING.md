@@ -778,8 +778,9 @@ The owner's rule (2026-10-18), and not one to argue with:
 standard as data (`policy`: each purpose's algorithm, parameters and
 sources, where the code stands against it, and the standing exceptions) and
 every digest, randomness, secret, seal, password and key derivation, MAC,
-base64 and TLS client of atomos's own, and the TLS server a test stands up
-for those clients to ask. What it implements it reads from that data: the
+base64, SSH's wire encoding (`ssh::wire`: the one writer and reader of every
+SSH key, signature, certificate and key file) and TLS client of atomos's
+own, and the TLS server a test stands up for those clients to ask. What it implements it reads from that data: the
 parameters are typed values (`policy::SEAL`, `PASSWORD`, `KEY_DERIVATION`,
 `MAC`, `TLS_CLIENT`, `TLS_SERVER`) the modules take their constants
 from, a row is `Held` only with the profile its code reads, and its words
@@ -1224,7 +1225,14 @@ reconciler exists, so that its contract with the world -- observations in,
 fenced effects and waits with their limits out, time and chance handed in
 -- is what the deterministic simulation drives the planner and the executor
 through, and the simulation a crate of test code of its own,
-`atomos-migrate-simulator`, which no program links.
+`atomos-migrate-simulator`, which no program links;
+and [decision 0366](docs/decisions/0366-one-percent-encoding-and-one-file-uri.md),
+which made percent-encoding and the `file` URI one leaf on nothing,
+`atomos-uri`, in place of fourteen copies written by hand with as many
+accept sets -- a proxy's credentials, a D-Bus address, a package URL, a
+Trash information file, a terminal's working directory, a search result
+-- so that a malformed escape is refused alike everywhere and one file
+has one URI.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1260,7 +1268,7 @@ can test.
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-forecasts` | The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
-| `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
+| `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer, and the one form of a socket's name, its hardware address or its PCI slot, which the configuration and the settings both hold |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
@@ -1275,7 +1283,7 @@ can test.
 | `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
-| `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
+| `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected -- and the users a process runs as, read from its status |
 | `atomos-tpm` | atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; over `atomos-cryptography`'s module `tpm`, the one binding |
 | `atomos-signer` | The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never "sign these bytes" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client |
 | `atomos-device-signer` | The one program of an image that uses a key in the TPM (roadmap M4.69), so that no networked process opens `/dev/tpmrm0`: socket-activated before `sysinit.target`, without a network, as its own user in the group `tss`; each caller judged by its pidfd and unit against the image's admissions, its typed operation done, and who asked for what said to the journal |
@@ -1361,7 +1369,7 @@ can test.
 | `atomos-image-viewer-model` | The Image Viewer's model, without a screen: a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its automatic correction and styles, its histogram, undo, draft and save plan, and the allow-listed metadata written on export |
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
-| `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
+| `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries; and the common ar format a Debian package is, read alone |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
 | `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives listed and read by a confined reader of their own, every name, size and link it answers checked again, extracted beneath their destination and written, every operation bounded and cancellable |
@@ -1382,7 +1390,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200); and the kernel's account of the machine's memory, `/proc/meminfo`, read by its one parser, which the CI's driver, the System Monitor and the tests share (§5d rule 28) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
@@ -1407,8 +1415,10 @@ can test.
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
-| `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step |
+| `atomos-crc` | The CRCs atomos's own code computes: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; and ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with |
+| `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
+| `atomos-uri` | The one percent-encoding of atomos (RFC 3986 section 2.1) -- a decoder that refuses a malformed escape at its byte and an encoder over the bytes a format leaves bare -- and the one `file:` URI (RFC 8089) on it, written as GLib writes one and read strictly |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
@@ -1471,7 +1481,9 @@ inherited from the workspace, each by the crate it is:
   of the memory the ARC's most is worked out by, on `atomos-syscall`, whose
   `sysinfo(2)` counts the memory, and on `atomos-journal`. It runs on the
   target, as the units that create and import a pool, and the ARC's unit,
-  ask it.
+  ask it. `atomos-modules` reads where it reads the ARC's share
+  (`arc::SHARE`) -- a constant, one name of the file the storage module
+  writes (decision 0367).
 - `atomos-connection-table` depends on `atomos-hardware`, whose share of
   the memory the table is sized by, as the ARC's most is, and on
   `atomos-syscall` for the memory the kernel counts, with
@@ -1479,6 +1491,9 @@ inherited from the workspace, each by the crate it is:
   ruleset's loader
   (roadmap M21.19) will reach the same arithmetic. It runs on the target,
   as its unit asks it before `systemd-sysctl` and the ruleset.
+  `atomos-modules` reads its places -- the share it reads, the size and
+  the SYN proxy's thresholds it writes -- constants, one name of each file
+  the firewall module writes (decision 0367).
 - `atomos-trial-generator` depends on `atomos-init`, whose names of
   systemd-boot's variables, of the ESP's places and of a UKI's count, whose
   one reader of a boot's state on trial, and whose reading of which unit
@@ -1504,12 +1519,25 @@ inherited from the workspace, each by the crate it is:
   variables PID 1 reads the entry it started with, and whose one reader of
   a boot's state on trial PID 1 decides its start again by, on
   `atomos-ledger`, whose
-  protocol holds the brake's ledger to its anchor in the TPM, and on
-  `atomos-journal`. It runs on the target, as the units of the `updates`
-  module ask it (decision 0067).
+  protocol holds the brake's ledger to its anchor in the TPM, on
+  `atomos-brake`, whose count and judgement of a publish's acts it
+  executes, on `atomos-hardware`, whose one comparison judges what a
+  version needs of the machine, on `atomos-setting-lines`, the one reader
+  and writer of the line form its settings are in (decision 0367), on
+  `atomos-secret`, the one reader of a credential systemd hands it, on
+  `atomos-syscall` and `atomos-syscall-process`, which drop a partition's
+  pages and read the ESP's room and the boot's clock, and on
+  `atomos-journal`, `atomos-error` and `atomos-version`, as every program
+  of atomos does. It runs on the target, as the units of the `updates`
+  module ask it (decision 0067). `atomos-modules` reads its writer of the
+  updater's settings and where they are (decision 0367) -- pure functions
+  and data -- so that what the build writes and what the updater reads are
+  one format.
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
-  chains the ledger and names a statement, and on `atomos-error`. It is
+  chains the ledger and names a statement, on `atomos-setting-lines`, the
+  one reader and writer of the line form its limits are carried in
+  (decision 0367), and on `atomos-error`. It is
   pure -- no process, no file, no clock read -- so that every executor, on
   the target or beside it, counts and decides by one function, and the
   command line signs what they check: `atomos-update` executes it on the
@@ -1535,8 +1563,10 @@ inherited from the workspace, each by the crate it is:
   generation alike (decision 0127).
 - `atomos-dbus` depends on `atomos-syscall`, whose sockets carry its
   messages and their descriptors, on `atomos-syscall-process`, whose
-  error number they fail with, and on `atomos-namespace`, whose typed
-  name is what a program asks the bus for (decision 0319). It holds no `unsafe`, starts no process
+  error number they fail with, on `atomos-namespace`, whose typed
+  name is what a program asks the bus for (decision 0319), and on
+  `atomos-uri`, the one percent-encoding an address's values are written
+  and read in (decision 0366). It holds no `unsafe`, starts no process
   and runs no executor, so that every program that links no GLib -- the
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
@@ -1575,9 +1605,11 @@ inherited from the workspace, each by the crate it is:
   whose error number they fail with, on `atomos-error`, which says
   an error whole, on `atomos-palette`, whose libadwaita accent colours it
   tells apps the person's accent in, and on `atomos-journal` and
-  `atomos-version`, as every program of atomos does; of the libraries, on
-  `hex`, which escapes a path, and `jiff`, the local time a trashed file's
-  record says (decision 0227). It runs on the target, a user service of
+  `atomos-version`, as every program of atomos does, on `atomos-namespace`,
+  whose typed name the name it asks the bus for is (decision 0319), and on
+  `atomos-uri`, the one percent-encoding a trashed file's record says its
+  path in (decision 0366); of the libraries, on `jiff`, the local time
+  that record says (decision 0227). It runs on the target, a user service of
   the person's in `session.slice`, and links no GLib: it reads dconf's
   databases and the compiled schemas itself. None of the atomos Desktop's
   GTK crates is its, and it starts no program.
@@ -1623,14 +1655,35 @@ inherited from the workspace, each by the crate it is:
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319).
+- `atomos-setting-lines` depends on nothing of this project: the one
+  reader and writer of the line form the settings a program is handed are
+  written in -- a name, a space and a value a line -- and its one rule for
+  a setting repeated, missing or unknown (decision 0367). `atomos-dyndns`,
+  `atomos-feeds`, `atomos-location`, `atomos-node`, `atomos-update` and
+  `atomos-brake` read their settings by it and write them by it through a
+  type of their own, whose writer refuses what its reader would refuse or
+  read otherwise; the build's modules write five of the files by it, and
+  the location service's, `/etc/atomos/location`, is written by no module
+  yet (roadmap M12.65), its writer the tests' alone. No program has a
+  reader of its own, and the place of each file is one constant, the
+  program's, which the build links it for: `atomos-config` links
+  `atomos-dyndns` for its file's place and its credential's name, which
+  the dyndns block's claims name, and `atomos-modules` for its type of the
+  settings and both names -- pure functions and data.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
-  `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
-  zone's answer (decision 0271), and on `atomos-unbound-control`, over
+  `atomos-journal`, `atomos-error` and `atomos-version`, as every program
+  of atomos does, on `atomos-dns`, which reads a
+  zone's answer (decision 0271), on `atomos-unbound-control`, over
   which its loader tells the resolver to read a zone again (decision
-  0313); of the libraries, on `flate2`
+  0313), on `atomos-secret`, the one reader of the credential a feed's key
+  comes as, on `atomos-setting-lines`, the one reader and writer of the
+  line form its settings and the addresses it resolves are in (decision
+  0367), and on `atomos-uri`, the one percent-encoding a TAXII query's
+  value is written in (decision 0366); of the libraries, on `flate2`
   over Debian's zlib, which unpacks DB-IP's database, and on `atomos-syscall`'s
-  netlink, which the kernel's connection tracker is asked over (decision
+  netlink, which the kernel's connection tracker is asked over, failing
+  with `atomos-syscall-process`'s error number (decision
   0092), each request framed and its answer read by `atomos-netlink`, the
   tracker's attributes walked by `netlink-packet-core`'s iterator (decision
   0312). It
@@ -1652,19 +1705,24 @@ inherited from the workspace, each by the crate it is:
 - `atomos-node` depends on `atomos-https`, which it ships over with the
   machine's certificate, on `atomos-cryptography`, whose TLS holds that
   certificate and its key, on `atomos-journal`, whose reader of journald's
-  files it reads the journal with, on `atomos-version`, on `atomos-vault`,
-  whose reader of the project's vault reads the cluster's entry, on
-  `atomos-init`'s library, whose arithmetic of the layers' bounds (decision
-  0152) the kubelet's reservation of a cluster member is worked out by, and
-  on `atomos-netlink`, with `netlink-packet-core` and `netlink-packet-route`,
-  by which the observer of the networks kept apart reads the kernel's
-  neighbour table (decision 0312, roadmap M5.74). It runs on the target, as
-  the units of the `telemetry` and `networks` modules ask it (roadmap M7.5)
-  and as k3s's units ask it on a member of a cluster (`cluster-authorities`,
-  `cluster-join`, `cluster-pods`; decision 0148). `atomos-modules` reads its
-  writers of the shipper's and the observer's settings and the name of its
-  credential -- pure functions and data -- so that what the build writes and
-  what the program reads are one format.
+  files it reads the journal with, on `atomos-secret`, the one reader of
+  the credential that key comes as, on `atomos-setting-lines`, the one
+  reader and writer of the line form its settings are in (decision 0367),
+  on `atomos-syscall` and `atomos-syscall-process`, which watch the
+  journal's directory and wait, on `atomos-error` and `atomos-version`, on
+  `atomos-vault`, whose reader of the project's vault reads the cluster's
+  entry, on `atomos-init`'s library, whose arithmetic of the layers'
+  bounds (decision 0152) the kubelet's reservation of a cluster member is
+  worked out by, and on `atomos-netlink`, with `netlink-packet-core` and
+  `netlink-packet-route`, by which the observer of the networks kept apart
+  reads the kernel's neighbour table (decision 0312, roadmap M5.74). It
+  runs on the target, as the units of the `telemetry` and `networks`
+  modules ask it (roadmap M7.5) and as k3s's units ask it on a member of a
+  cluster (`cluster-authorities`, `cluster-join`, `cluster-pods`; decision
+  0148). `atomos-modules` reads its writers of the shipper's and the
+  observer's settings and the name of its credential -- pure functions and
+  data -- so that what the build writes and what the program reads are one
+  format.
 - `atomos-hotplug` depends on `atomos-init`, whose decision of which
   interface of a USB device gets its driver and whose reading and writing
   of the kernel's switches PID 1 makes too, so that one decision holds
@@ -1722,14 +1780,17 @@ inherited from the workspace, each by the crate it is:
   databases (decision 0290), by which it names the account a caller is.
   It reads the files that say who a process is -- its
   pidfd's information, logind's record of its person and its sessions, the
-  processes of a control group, the process's own control group -- and
+  processes of a control group, the process's own control group, the
+  users its status says it runs as -- and
   decides nothing else: whoever names or judges a caller by it, the one
   way every service does, inherits no policy through it. A service that
   judges the user alone takes a `User` and opens nothing; one that judges
   the process takes a `Caller`, whose judgment closes the pidfd and leaves
   a `Judged` caller; each service's handler takes the one or the other.
   `atomos-testd` depends on it too, to place the machine's processes in
-  the units that hold them by the same reader. `atomos-modules` reads its
+  the units that hold them by the same reader, and the System Monitor's
+  and the Console's models, which read whose a process is by its reader
+  of the users in a status (§5d rule 28). `atomos-modules` reads its
   writer of an app's unit's name, `unit::app_unit` -- a pure function --
   so that the unit the image writes and the name every service reads back
   to the app are one description (decisions 0227 and 0239).
@@ -1772,7 +1833,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-modules` reads its writer of that file and the places of the
   machine its units name -- the socket, the status record, the lists it
   reads (`program::Context::of_the_machine`) -- pure functions and data,
-  so that what the build writes and what the program reads are one format.
+  so that what the build writes and what the program reads are one format;
+  `atomos-config` reads where that file is (`configuration::FILE`), which
+  its claims and the project's coherence name (decision 0367).
   `atomos-testd` links none of it, as a program's library is no other
   program's dependency (§5d rule 4): it reads the hypervisor's clock and
   sets and marks the prober's through `atomos-syscall`, and writes the
@@ -1820,7 +1883,9 @@ inherited from the workspace, each by the crate it is:
   0121): whoever reads a plan inherits nothing of the build through it. Its methods of a PPPoE session and the word that
   admits PAP (A-7, Q-547's answer) are read by the configuration and by
   the PPPoE client too, so that what the configuration admits is what the
-  profile writer writes and the client agrees to.
+  profile writer writes and the client agrees to; and its one form of a
+  socket's name -- a hardware address or a PCI slot -- is what the
+  configuration and the settings both hold one to (§5d rule 28).
 - `atomos-ruleset` depends on nothing of this project, and of the
   libraries on `thiserror` alone. It reads the text the kernel loads and
   proves it against an intent its caller says (decision 0309): what
@@ -1855,8 +1920,12 @@ inherited from the workspace, each by the crate it is:
   (decision 0216), on `atomos-syscall` and `atomos-syscall-process`, the
   socket and the loop's wait, on `atomos-https`, the one way a lookup
   leaves the machine, on `atomos-cryptography`, whose randomness draws the
-  machine's offset, and on `atomos-journal`, `atomos-error` and
-  `atomos-version`, as every program of atomos does
+  machine's offset, on `atomos-secret`, the one reader of the credential
+  a lookup's key comes as, on `atomos-namespace`, whose typed names its
+  interface and socket are named by (decision 0319), on
+  `atomos-setting-lines`, the one reader and writer of the line form its
+  settings are in (decision 0367), and on `atomos-journal`, `atomos-error`
+  and `atomos-version`, as every program of atomos does
   (decision 0201). It runs on the target, a system service and no GTK
   program: none of the atomos Desktop's crates is its, and it is none of
   theirs. The portal and the shell reach it over its socket alone, and are
@@ -2014,7 +2083,10 @@ inherited from the workspace, each by the crate it is:
   `ureq`'s own reader of a response's head, by which its transport over a
   link that never closes -- IPP over USB's interface -- knows where each
   response ends (decision 0305), on `thiserror`
-  for a proxy's address that does not read, and on `atomos-syscall`, whose
+  for a proxy's address that does not read, on `atomos-secret`, whose box
+  holds a proxy's credentials, on `atomos-uri`, the one percent-decoder
+  those credentials are read by straight into that box (decision 0366),
+  and on `atomos-syscall`, whose
   socket options watch a device's connection for its network gone
   (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on nothing else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
@@ -2143,7 +2215,8 @@ inherited from the workspace, each by the crate it is:
   pins each feed (decision 0074), on `atomos-error`, whose one form it
   says a feed's errors in (§5d rule 39), on `atomos-archive`, whose ZIP
   reader reads OSV's archive, on `atomos-output`, whose one envelope of
-  every `--json` answer its report is written in, and on
+  every `--json` answer its report is written in, on `atomos-catalogue`,
+  whose entries it names its warnings by (§5d rule 11), and on
   `atomos-security-documents`, whose readers read the image's bill and
   OSV's records; its build script on
   `atomos-epoch`, which works out the epoch of the form it keeps NVD's
@@ -2151,8 +2224,10 @@ inherited from the workspace, each by the crate it is:
   images are built, never on a device (round 16), and nothing on the target
   reaches it. `atomos-cli` runs it as `atomos scan`.
 - `atomos-security-documents` depends on nothing of this project but
-  `atomos-cryptography`, whose SHA-256 a document is held to, and
-  `atomos-error`, whose one form its errors are said in. It is formats and
+  `atomos-cryptography`, whose SHA-256 a document is held to,
+  `atomos-error`, whose one form its errors are said in, and `atomos-uri`,
+  the one percent-decoder a package URL's components are read by (decision
+  0366). It is formats and
   the evidence model, pure -- no input or output -- so that every reader of
   a security document, the scan, the engine that writes atomos's own
   namespace of a bill and the advisory step to come, reads each format the
@@ -2168,14 +2243,25 @@ inherited from the workspace, each by the crate it is:
   CI's driver builds while `atomos-syscall` does not (decision 0200); a
   crate that names one of its items depends on it and names it there (§5d
   rule 11).
-- `atomos-archive` depends on nothing of this project. It is tar and ZIP,
-  read and written ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)):
+- `atomos-archive` depends on `atomos-crc` alone of this project, the one
+  CRC-32 ([decision 0234](docs/decisions/0234-one-crc-32.md)). It is tar and ZIP,
+  read and written, and the common `ar` format a Debian package is, read
+  alone ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)
+  and its amendment of 2026-12-25):
   the layer reader (`atomos-oci`), the package reader and writer
   (`atomos-engine`, `atomos-modules`), the scan's OSV archive
   (`atomos-scan`) and the Archive Manager's reader reach the one reader of
   each under one set of bounds, and a name it hands over becomes a path
   only in the crate that writes it -- the refusal of `..` and of a link
-  that leads out stays there.
+  that leads out stays there. A `.deb`'s layout on the `ar` archive --
+  its members' order, names and compressions -- is `atomos-debian`'s.
+- `atomos-crc` depends on nothing of this project: the CRCs atomos's own
+  code computes, pure ([decision 0234](docs/decisions/0234-one-crc-32.md),
+  amended 2026-12-25). `atomos-archive` checks a ZIP's entries by it,
+  `atomos-png` a PNG's chunks, `atomos-image` a GPT and btrfs's blocks by
+  Castagnoli's, and `atomos-testd` a
+  UDF disc's descriptor tags by its CRC-16: one table of each polynomial,
+  held to the published check values once.
 - `atomos-debian` depends on nothing of this project, and of the libraries
   on `thiserror` alone. It is Debian's own formats, read once ([decision
   0273](docs/decisions/0273-debian-s-formats-read-once.md)): a control
@@ -2343,11 +2429,13 @@ inherited from the workspace, each by the crate it is:
   `atomos-engine` reads the release the image programs' toolchain is
   fetched as -- a leaf, so that both may link it and the driver still
   links nothing of the product.
-- `atomos-ipp` depends on `atomos-mdns` and `atomos-dns` alone: the
+- `atomos-ipp` depends on `atomos-mdns` and `atomos-dns`: the
   browse's instances it reads as printers, at the address `atomos-mdns`'s
   admission takes for the scan and the print services alike (roadmap
-  M12.75), their services named as DNS's one codec names them; like
-  `atomos-escl` it is handed an agent of `atomos-https` and knows no socket of its own, so that the print service
+  M12.75), their services named as DNS's one codec names them; on
+  `atomos-uri`, the one percent-decoder a resource path's segments are
+  read by (decision 0366); and on `atomos-https`, whose agent it is
+  handed, like `atomos-escl`, knowing no socket of its own, so that the print service
   and its client reach a printer one way ([decision
   0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
 - `atomos-printd` depends on `atomos-ipp`, the one encoding of IPP it
@@ -2431,14 +2519,22 @@ inherited from the workspace, each by the crate it is:
   `atomos-gettext`, by which it writes the desktop's message catalogues and
   merges them into each app's desktop entry (decision 0105), and on
   `atomos-jinja`, the template engine the website's pages are rendered with
-  (decision 0030, §8b), and on `atomos-journal`, whose catalogue of
-  messages the documentation's page of them is generated from (decision
-  0256), and on `atomos-wayland-scanner` and `atomos-archive`, by which it
-  generates the Wayland protocols' code and takes a release's XML out of
-  its tarball (roadmap M22.74); nothing depends on it. It runs in the
-  repository, never on a machine atomos builds, and nothing it links is
-  shipped.
-- `atomos-cyclonedx` depends on nothing of this project, and nothing
+  (decision 0030, §8b), on `atomos-journal`, whose catalogue of messages
+  the documentation's page of them is generated from (decision 0256), and
+  on `atomos-wayland-scanner` and `atomos-archive`, by which it generates the Wayland protocols' code and
+  takes a release's XML out of its tarball (roadmap M22.74), on
+  `atomos-config`, whose parts' needs of the hardware the requirements
+  page ends with (Q-318), on `atomos-programs`, the one table of atomos's
+  own programs (decision 0264), on `atomos-yaml`, which reads a page's
+  front matter and the terminology (decision 0126), and on
+  `atomos-syscall-process`, whose move lays a tree into its name; of the
+  libraries, on `png`, the workspace's PNG codec, which reads and writes
+  the website's pictures (decisions 0235 and 0251); nothing
+  depends on it. It runs in the repository, never on a
+  machine atomos builds, and nothing it links is shipped.
+- `atomos-cyclonedx` depends on `atomos-uri` alone of this project, the
+  one percent-decoder a reference's fragment is read by (decision 0366),
+  and nothing
   depends on it but as a development dependency: `atomos-engine`'s tests
   hold every bill of materials a build writes to CycloneDX's own schema
   through it (decision 0119). It is a check, not the product's, and the
@@ -2530,11 +2626,17 @@ inherited from the workspace, each by the crate it is:
   the Clocks' and the Weather's on `atomos-places`, the one table of
   places they both show (decision 0206), the System Monitor's and the
   polkit agent's on `atomos-accounts`, the one reader of the account
-  databases' lines, by which they name a user (decision 0290), the Clocks' on
+  databases' lines, by which they name a user (decision 0290), the System
+  Monitor's and the Console's on `atomos-peer`, the one reader of the
+  users a process runs as from its status (decision 0216), and so on the
+  `atomos-syscall` and `atomos-accounts` it links, the Clocks' on
   `atomos-label-colour`, the colours a person gives what they name
   (decision 0267), and a model that keeps a file or a directory of its own
   on `atomos-syscall-process`, whose replacement, move and temporary
-  directory are the one way (§5d rule 52) --
+  directory are the one way (§5d rule 52), and a model that reads or
+  writes a `file` URI or a percent-encoded text -- Files', the Console's,
+  the Text Editor's -- on `atomos-uri`, the one percent-encoding and
+  `file` URI (decision 0366) --
   what the app knows without a screen, tested to every line and fuzzed --
   and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
@@ -2554,7 +2656,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-label-colour`, whose colours their rows and live items carry
   (decision 0267); an app that keeps a file or a directory of its own, on
   `atomos-syscall-process`, whose replacement, move and temporary
-  directory are the one way (§5d rule 52); no app depends on another app.
+  directory are the one way (§5d rule 52); an app that names a file by
+  its URI, on `atomos-uri` (decision 0366); no app depends on another app.
   `atomos-places` depends on `atomos-matching` alone of this project, by
   which its search matches (decision 0205): the table, its reader, its
   search and the sun, without GTK, licensed GPL as libgweather's data is. The kit depends on
@@ -2627,7 +2730,10 @@ inherited from the workspace, each by the crate it is:
   file format both a test and, once the desktop module installs an app, the
   build write.
   `atomos-matching` depends on nothing of this project: a folding and a
-  score are pure.
+  score are pure. `atomos-uri` depends on nothing of this project:
+  percent-encoding and a `file` URI are pure, and Apache-2.0, so that the
+  programs that link no GLib, the build and the desktop's GPL crates reach
+  one codec (decision 0366).
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
   fingerprints its list, and on `atomos-matching`, whose folding compares a
   password with the names it must not be made of, on `atomos-secret`,
@@ -2638,7 +2744,8 @@ inherited from the workspace, each by the crate it is:
   a password, which `atomos-login`,
   `atomos-config` and `atomos-cli` ask, and every place a password is set
   asks it too (decision 0270). `atomos-search` depends on `atomos-matching`, on
-  `atomos-syscall` for the walk and the changes, and on
+  `atomos-syscall` for the walk and the changes, on `atomos-uri`, whose
+  `file` URI a result's identifier is (decision 0366), and on
   `atomos-search-feed`, whose library is the feed's protocol, the client
   side; no app depends on it -- an app is a provider the shell asks over
   the session bus (decision 0205). `atomos-search-feed` depends on
@@ -3170,7 +3277,7 @@ and a test of it to compare every row with the source (class T).
     only what `lib.rs` defines: accounts, archive, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
+    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control, uri. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
@@ -4870,6 +4977,7 @@ asking is mandatory:
 | A template's answer, as the engine gives it ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) | Jinja2 itself — Debian's `python3-jinja2` — rendering every recorded case again, each answer the same or the difference named |
 | A tar or ZIP archive atomos's own writers write, and those its readers read ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)) | GNU `tar` and libarchive's `bsdtar` extract and list what the tar writer writes -- in pax and in ustar, long names and links, owners and times past octal -- to the tree it was made from; Info-ZIP's `unzip -t` and `7z t` check every CRC-32 of what the ZIP writer writes, and `unzip`, `7z` and `bsdtar` extract it to its tree; what the pinned `zip` writes today is read back; and every format GNU tar, bsdtar, zip and 7-Zip write, as fixtures the crate's generators make again byte for byte; Debian's, pinned (decision 0077) |
 | An archive the Archive Manager writes, and one GNU tar writes for it to read ([decision 0114](docs/decisions/0114-the-archive-manager-reads-archives-in-rust.md)) | GNU `tar` and Info-ZIP's `unzip` extract what the engine writes — `unzip -t` checks every CRC-32 — to the tree it was made from, and the engine extracts GNU and pax archives `tar` writes to theirs; Debian's, pinned (decision 0077) |
+| The `ar` archive a Debian package is, as atomos's reader reads it ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md), amended 2026-12-25) | `dpkg-deb --fsys-tarfile` hands over the data member the reader reads, refuses each archive dpkg-deb's own reading refuses, which the reader refuses too, and reads on where the reader is the stricter; Debian's, pinned (decision 0077) |
 
 The same rule applies to whatever comes next: if the target tool can be asked,
 it is asked. A misplaced brace ships otherwise, and the first thing that finds

@@ -28,9 +28,9 @@
 //! Why Bech32m rather than BIP-39's words or base32 with a digest after it is
 //! argued in [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
 
+use atomos_cryptography::key::SEED;
 use atomos_secret::SecretString;
 
-use super::key::ED25519;
 use super::{ADMISSION, Administrator, Appointment, Day, Error, PrivateKey, PublicKey, Signature};
 
 /// The namespace an administrator's signature over a recovery key is made
@@ -461,7 +461,7 @@ impl Acknowledgement {
 mod bech32m {
     use atomos_secret::{SecretBox, SecretString};
 
-    use super::{ED25519, Error};
+    use super::{Error, SEED};
 
     /// The 32 characters, in the order of their values.
     const CHARSET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
@@ -612,14 +612,14 @@ mod bech32m {
 
     /// The bytes of `values`, five-bit values regrouped into the 32 of a
     /// seed: no more, no fewer, and the padding zero.
-    pub(super) fn bytes(values: &[u8]) -> Result<SecretBox<[u8; ED25519]>, Error> {
-        let mut seed = SecretBox::new(Box::new([0u8; ED25519]));
+    pub(super) fn bytes(values: &[u8]) -> Result<SecretBox<[u8; SEED]>, Error> {
+        let mut seed = SecretBox::new(Box::new([0u8; SEED]));
         let (mut accumulated, mut bits, mut filled) = (0u32, 0u32, 0usize);
         let refused = || Error::Printed {
             why: format!(
-                "it holds {} five-bit values, and a recovery key's {ED25519} bytes are {}",
+                "it holds {} five-bit values, and a recovery key's {SEED} bytes are {}",
                 values.len(),
-                ED25519 * 8 / 5 + 1
+                SEED * 8 / 5 + 1
             ),
         };
         for value in values {
@@ -635,7 +635,7 @@ mod bech32m {
                 filled += 1;
             }
         }
-        if filled != ED25519 || bits >= 5 || accumulated & ((1 << bits) - 1) != 0 {
+        if filled != SEED || bits >= 5 || accumulated & ((1 << bits) - 1) != 0 {
             return Err(refused());
         }
         Ok(seed)

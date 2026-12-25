@@ -241,13 +241,13 @@ fn the_server_binds_nothing_holds_nothing_and_is_issued_its_certificate() {
             "{line}: {serving}"
         );
     }
-    let table = text(&image, atomos_config::schema::time::SERVER_TABLE);
+    let table = text(&image, &atomos_config::schema::time::server_table());
     assert!(
         table.ends_with("\nissue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw.home.arpa\n"),
         "{table}"
     );
     let entry = image
-        .entry(atomos_config::schema::time::SERVER_TABLE)
+        .entry(&atomos_config::schema::time::server_table())
         .expect("the table");
     assert_eq!(entry.mode, 0o600);
     let passwd = text(&image, "/etc/passwd");
@@ -1037,13 +1037,13 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
 
 #[test]
 fn the_places_the_claims_read_are_the_program_s_own() {
-    // The claims (atomos-config, which reads no program) name the time
-    // service's file and its record by constants of their own: held here,
-    // where both are known, to the places the program reads and writes.
+    // The claims name the time service's record by a constant of their own:
+    // held here, where both are known, to the place the program writes; its
+    // file by the program's own name of it (decision 0367).
     let machine = atomos_time::program::Context::of_the_machine();
     assert_eq!(
         machine.configuration,
-        std::path::Path::new(atomos_config::schema::time::CONFIGURATION)
+        std::path::Path::new(atomos_time::configuration::FILE)
     );
     assert_eq!(
         machine.status,

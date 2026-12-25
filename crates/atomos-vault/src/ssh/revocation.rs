@@ -20,8 +20,10 @@
 //! the list names keys, never serials: a machine's host key revoked is the
 //! machine refused, whichever certificate it shows.
 
+use atomos_cryptography::ssh::wire::{Bounded, Writer};
+
+use super::Error;
 use crate::administrator::PublicKey;
-use crate::wire::{put_string, put_u32, put_u64};
 
 /// The list's first eight bytes.
 const MAGIC: u64 = 0x5353_484b_524c_0a00;
@@ -38,28 +40,37 @@ const EXPLICIT_KEY: u8 = 2;
 /// built again the same. Its version is the number of keys it revokes and
 /// its date none: nothing in OpenSSH compares either, and a date would make
 /// two builds of one image differ.
-#[must_use]
-pub fn revocation_list(revoked: &[PublicKey], comment: &str) -> Vec<u8> {
+///
+/// # Errors
+///
+/// [`Error::TooLong`] where the comment, or the keys together, are longer
+/// than SSH's wire encoding holds.
+pub fn revocation_list(revoked: &[PublicKey], comment: &str) -> Result<Vec<u8>, Error> {
     let mut blobs: Vec<Vec<u8>> = revoked.iter().map(PublicKey::blob).collect();
     blobs.sort();
     blobs.dedup();
     let mut out = Vec::with_capacity(64 + blobs.len() * 55);
-    put_u64(&mut out, MAGIC);
-    put_u32(&mut out, FORMAT);
-    put_u64(&mut out, u64::try_from(blobs.len()).unwrap_or(u64::MAX));
-    put_u64(&mut out, 0);
-    put_u64(&mut out, 0);
-    put_string(&mut out, &[]);
-    put_string(&mut out, comment.as_bytes());
+    let mut writer = Writer::new(&mut out);
+    writer
+        .uint64(MAGIC)
+        .uint32(FORMAT)
+        // A count of a usize, which no target of Rust's makes wider than a
+        // u64: the conversion cannot lose a bit.
+        .uint64(blobs.len() as u64)
+        .uint64(0)
+        .uint64(0)
+        .string(b"")
+        .string(Bounded::new("comment", comment.as_bytes())?);
     if !blobs.is_empty() {
         let mut section = Vec::with_capacity(blobs.len() * 55);
         for blob in &blobs {
-            put_string(&mut section, blob);
+            Writer::new(&mut section).string(Bounded::new("revoked key", blob)?);
         }
-        out.push(EXPLICIT_KEY);
-        put_string(&mut out, &section);
+        writer
+            .byte(EXPLICIT_KEY)
+            .string(Bounded::new("section of revoked keys", &section)?);
     }
-    out
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -75,7 +86,7 @@ mod tests {
 
     #[test]
     fn an_empty_list_is_the_header_alone() {
-        let list = revocation_list(&[], "office");
+        let list = revocation_list(&[], "office").expect("a list");
         let mut expected = b"SSHKRL\n\0".to_vec();
         expected.extend_from_slice(&[0, 0, 0, 1]);
         expected.extend_from_slice(&[0; 8]);
@@ -90,10 +101,11 @@ mod tests {
     #[test]
     fn each_key_is_listed_once_by_its_blob_in_one_order_whatever_the_order_given() {
         let (first, second) = (a_key(), a_key());
-        let list = revocation_list(&[first.clone(), second.clone(), first.clone()], "");
+        let list =
+            revocation_list(&[first.clone(), second.clone(), first.clone()], "").expect("a list");
         assert_eq!(
             list,
-            revocation_list(&[second.clone(), first.clone()], ""),
+            revocation_list(&[second.clone(), first.clone()], "").expect("a list"),
             "one set of keys is one list"
         );
         let header = 8 + 4 + 8 + 8 + 8 + 4 + 4;

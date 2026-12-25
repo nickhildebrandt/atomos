@@ -350,22 +350,11 @@ fn deleted(answer: &mut Answer, datagram: &[u8]) -> Result<Option<usize>, std::i
 /// One read of `socket` into `buffer`, made again where a signal broke it
 /// off: how many bytes.
 fn received(socket: &std::os::fd::OwnedFd, buffer: &mut [u8]) -> Result<usize, std::io::Error> {
-    retried(|| {
+    atomos_syscall::io::retry_on_intr(|| {
         atomos_syscall::net::recv(socket, &mut *buffer, RecvFlags::empty())
             .map(|(received, _)| received)
     })
-}
-
-/// `call`, made again for as long as a signal breaks it off.
-fn retried<T>(
-    mut call: impl FnMut() -> Result<T, atomos_syscall_process::Errno>,
-) -> Result<T, std::io::Error> {
-    loop {
-        match call() {
-            Err(atomos_syscall_process::Errno::INTR) => {}
-            done => return done.map_err(Into::into),
-        }
-    }
+    .map_err(Into::into)
 }
 
 #[cfg(test)]
@@ -379,7 +368,7 @@ mod tests {
 
     use super::{
         Asked, DELETE, ENTRY, GET, GONE, READ, Tracked, Unacknowledged, answered, chosen, deleted,
-        forget, read, retried,
+        forget, read,
     };
     use crate::networks::{Network, cover};
 
@@ -669,26 +658,6 @@ mod tests {
             atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::DONTWAIT).map(|_| ()),
             Err(atomos_syscall_process::Errno::AGAIN),
             "both datagrams read"
-        );
-    }
-
-    #[test]
-    fn a_call_a_signal_broke_off_is_made_again() {
-        let mut calls = 0;
-        let answer = retried(|| {
-            calls += 1;
-            if calls < 3 {
-                Err(atomos_syscall_process::Errno::INTR)
-            } else {
-                Ok(calls)
-            }
-        });
-        assert_eq!(answer.expect("made again"), 3);
-        let refused =
-            retried(|| Err::<(), _>(atomos_syscall_process::Errno::NOBUFS)).expect_err("refused");
-        assert_eq!(
-            refused.raw_os_error(),
-            Some(atomos_syscall_process::Errno::NOBUFS.raw_os_error())
         );
     }
 

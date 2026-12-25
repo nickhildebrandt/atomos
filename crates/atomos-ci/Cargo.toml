@@ -43,7 +43,8 @@ atomos-secret-patterns = { workspace = true }
 # the parent's end heard, the mask of permissions fixed, a file replaced
 # and a name moved the one way (§5d rule 52): the calls beneath
 # atomos-syscall, so that the driver builds while atomos-syscall does not
-# (decisions 0059 and 0200).
+# (decisions 0059 and 0200); and the machine's memory, read by the one
+# parser of /proc/meminfo (§5d rule 28).
 atomos-syscall-process = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and

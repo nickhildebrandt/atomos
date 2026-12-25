@@ -188,7 +188,7 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<Infallible, Error> {
-    let written = std::fs::read_to_string(settings::FILE).map_err(|why| Error::Unread { why })?;
+    let written = std::fs::read(settings::FILE).map_err(|why| Error::Unread { why })?;
     let settings = settings::read(&written)?;
     let keeper = Keeper::new(&settings, &secret(credential::directory().as_deref())?)?;
     say!(Priority::Info, "{}", settings.said());
@@ -954,7 +954,7 @@ mod tests {
     #[test]
     fn an_rfc2136_keeper_is_made_for_the_primary_by_its_name_at_dns_over_tls_s_port() {
         let settings = atomos_dyndns::settings::read(
-            "protocol rfc2136\nserver ns1.example.net\nkey_name office-update.example.net\n\
+            b"protocol rfc2136\nserver ns1.example.net\nkey_name office-update.example.net\n\
              domain office.example.com\ninterface uplink\n",
         )
         .expect("the settings");
@@ -1324,7 +1324,7 @@ mod tests {
         let clock = Arc::clone(&moved);
         let program = std::thread::spawn(move || {
             let settings = atomos_dyndns::settings::read(
-                "protocol dyndns2\nserver https://127.0.0.1:8053/nic/update\nusername office\n\
+                b"protocol dyndns2\nserver https://127.0.0.1:8053/nic/update\nusername office\n\
                  domain office.example.com\ninterface uplink\n",
             )
             .expect("the settings");

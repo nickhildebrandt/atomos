@@ -47,7 +47,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
-use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
+use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
 use atomos_config::threats::{ACCOUNT, FETCHER, LOADER, PROGRAM, SETS};
 use atomos_feeds::feed::Feed;
@@ -61,6 +61,7 @@ use atomos_modulekit::download::Wanted;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
+use atomos_vault::CREDENTIAL_TABLES;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
@@ -264,11 +265,12 @@ impl Module for Threats {
         let settings = settings_of(step, feeds, &protected)?;
         apt::install(build, &Request::declared(step)?)?;
         account::install(build.image, &Account::service(ACCOUNT))?;
+        let written = settings.written().map_err(systemfile::unwritable(ID))?;
         systemfile::install(
             build.image,
             &SystemFile {
                 path: FILE.to_owned(),
-                contents: settings.to_string(),
+                contents: written,
                 because: "the feeds atomos-feeds fetches (decisions 0089 and 0092)".to_owned(),
             },
         )?;

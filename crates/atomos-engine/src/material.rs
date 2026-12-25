@@ -284,17 +284,21 @@ pub fn made(comment: &str) -> Result<Pair, Error> {
     let mut check = [0u8; 4];
     let filled = random::private(&mut check).map_err(|error| error.why);
     filled.map_err(unusable("randomness for a key file"))?;
+    let private = openssh::private(seed.expose_secret(), &public, comment, check)
+        .map_err(unusable("writing OpenSSH's key file"))?;
     Ok(Pair {
         public: openssh::public(&public, comment),
-        private: openssh::private(seed.expose_secret(), &public, comment, check),
+        private,
     })
 }
 
 /// OpenSSH's own formats for an ed25519 key: the line `authorized_keys` takes,
 /// and the private key file `ssh-keygen` writes, unencrypted
 /// (`PROTOCOL.key` in OpenSSH's sources). Structure, not cryptography, held to
-/// `ssh-keygen` in the tests.
+/// `ssh-keygen` in the tests; each field in SSH's wire encoding, written and
+/// read by its one owner, `atomos_cryptography::ssh::wire`.
 mod openssh {
+    use atomos_cryptography::ssh::wire::{self, Bounded, ED25519_TEXT, Reader, TooLong, Writer};
     use atomos_secret::{SecretBox, SecretString};
 
     /// Why a private key file does not read.
@@ -309,49 +313,25 @@ mod openssh {
         /// Its body does not start as OpenSSH's format does.
         #[error("not OpenSSH's key format")]
         NotOpenSsh,
-        /// It ends before a field it announces.
-        #[error("it stops short")]
-        Short,
         /// It holds no key, or more than one.
         #[error("it holds other than one key")]
         NotOneKey,
-        /// Its private section ends before its check numbers.
-        #[error("its private section stops short")]
-        SectionShort,
-        /// A field's length does not fit this machine's addresses.
-        #[error("a length past this machine's")]
-        LengthTooLarge,
-        /// A field's length runs past the end of the file.
-        #[error("a field runs past its end")]
-        PastItsEnd,
+        /// A field is not as SSH's wire encoding writes one.
+        #[error(transparent)]
+        Malformed(#[from] wire::Error),
     }
 
     const MAGIC: &[u8] = b"openssh-key-v1\0";
-    const TYPE: &str = "ssh-ed25519";
     const BEGIN: &str = "-----BEGIN OPENSSH PRIVATE KEY-----";
     const END: &str = "-----END OPENSSH PRIVATE KEY-----";
 
-    /// A string as SSH writes one: its length, then it.
-    fn string(out: &mut Vec<u8>, bytes: &[u8]) {
-        out.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(0).to_be_bytes());
-        out.extend_from_slice(bytes);
-    }
-
-    /// The public key's blob: its type, then its point.
-    fn blob(public: &[u8; 32]) -> Vec<u8> {
-        let mut out = Vec::new();
-        string(&mut out, TYPE.as_bytes());
-        string(&mut out, public);
-        out
-    }
-
     /// The line `authorized_keys` takes.
     pub(super) fn public(public: &[u8; 32], comment: &str) -> String {
-        let encoded = atomos_cryptography::base64::encode(&blob(public));
+        let encoded = atomos_cryptography::base64::encode(&wire::ed25519_blob(public));
         if comment.is_empty() {
-            format!("{TYPE} {encoded}")
+            format!("{ED25519_TEXT} {encoded}")
         } else {
-            format!("{TYPE} {encoded} {comment}")
+            format!("{ED25519_TEXT} {encoded} {comment}")
         }
     }
 
@@ -360,27 +340,36 @@ mod openssh {
     /// padding to a block of eight. Every buffer that holds the key is made
     /// as long as all it will hold, so that none grows and leaves a copy
     /// behind unwiped.
+    ///
+    /// # Errors
+    ///
+    /// [`TooLong`] where the comment is longer than SSH's wire encoding
+    /// holds.
     pub(super) fn private(
         seed: &[u8; 32],
         public: &[u8; 32],
         comment: &str,
         check: [u8; 4],
-    ) -> SecretString {
+    ) -> Result<SecretString, TooLong> {
+        let said = Bounded::new("comment", comment.as_bytes())?;
         // The check numbers, the type, the public point, the seed and the
         // point, the comment, each string after its length, and at most
         // seven bytes of padding.
-        let section_length = 8 + (4 + TYPE.len()) + (4 + 32) + (4 + 64) + (4 + comment.len()) + 7;
+        let section_length =
+            8 + (4 + wire::ED25519.len()) + (4 + 32) + (4 + 64) + (4 + comment.len()) + 7;
         let mut section_kept = SecretBox::new(Box::new(Vec::with_capacity(section_length)));
         let section = section_kept.expose_secret_mut();
-        section.extend_from_slice(&check);
-        section.extend_from_slice(&check);
-        string(section, TYPE.as_bytes());
-        string(section, public);
-        let mut both = SecretBox::new(Box::new(Vec::with_capacity(64)));
-        both.expose_secret_mut().extend_from_slice(seed);
-        both.expose_secret_mut().extend_from_slice(public);
-        string(section, both.expose_secret());
-        string(section, comment.as_bytes());
+        let mut both = SecretBox::new(Box::new([0u8; 64]));
+        let (seed_half, public_half) = both.expose_secret_mut().split_at_mut(32);
+        seed_half.copy_from_slice(seed);
+        public_half.copy_from_slice(public);
+        Writer::new(section)
+            .bytes(&check)
+            .bytes(&check)
+            .string(wire::ED25519)
+            .string(public)
+            .string(both.expose_secret())
+            .string(said);
         let mut pad = 1u8;
         while section.len() % 8 != 0 {
             section.push(pad);
@@ -389,20 +378,22 @@ mod openssh {
 
         // The magic, the cipher, the derivation and its options, the count,
         // the public blob and the section, each string after its length.
-        let blob_length = (4 + TYPE.len()) + (4 + 32);
+        let blob = wire::ed25519_blob(public);
         let file_length =
-            MAGIC.len() + (4 + 4) * 2 + 4 + 4 + (4 + blob_length) + (4 + section_length);
+            MAGIC.len() + (4 + 4) * 2 + 4 + 4 + (4 + blob.len()) + (4 + section.len());
         let mut file_kept = SecretBox::new(Box::new(Vec::with_capacity(file_length)));
-        let file = file_kept.expose_secret_mut();
-        file.extend_from_slice(MAGIC);
-        string(file, b"none");
-        string(file, b"none");
-        string(file, b"");
-        file.extend_from_slice(&1u32.to_be_bytes());
-        string(file, &blob(public));
-        string(file, section);
+        Writer::new(file_kept.expose_secret_mut())
+            .bytes(MAGIC)
+            .string(b"none")
+            .string(b"none")
+            .string(b"")
+            .uint32(1)
+            .string(Bounded::new("public key", &blob)?)
+            .string(Bounded::new("private section", section)?);
 
-        let encoded_kept = SecretString::from(atomos_cryptography::base64::encode(file));
+        let encoded_kept = SecretString::from(atomos_cryptography::base64::encode(
+            file_kept.expose_secret(),
+        ));
         let encoded = encoded_kept.expose_secret();
         // The armour's lines, and a line break after each of 70 characters.
         let out_length = BEGIN.len() + END.len() + 2 + encoded.len() + encoded.len().div_ceil(70);
@@ -416,7 +407,7 @@ mod openssh {
         }
         out.push_str(END);
         out.push('\n');
-        SecretString::from(std::mem::take(out))
+        Ok(SecretString::from(std::mem::take(out)))
     }
 
     /// The `authorized_keys` line of the private key file `text`, of any
@@ -432,42 +423,38 @@ mod openssh {
         let file = SecretBox::new(Box::new(
             atomos_cryptography::base64::decode(&joined).map_err(|_| Error::NotBase64)?,
         ));
-        let mut at = file
-            .expose_secret()
-            .strip_prefix(MAGIC)
-            .ok_or(Error::NotOpenSsh)?;
-        let cipher = take(&mut at)?;
-        take(&mut at)?;
-        take(&mut at)?;
-        let keys = at.get(..4).ok_or(Error::Short)?;
-        if keys != 1u32.to_be_bytes() {
+        let mut reader = Reader::new(file.expose_secret());
+        if reader.bytes(MAGIC.len()) != Ok(MAGIC) {
+            return Err(Error::NotOpenSsh);
+        }
+        let cipher = reader.string()?;
+        reader.string()?;
+        reader.string()?;
+        if reader.uint32()? != 1 {
             return Err(Error::NotOneKey);
         }
-        at = &at[4..];
-        let blob = take(&mut at)?;
-        let kind = {
-            let mut inside = blob;
-            String::from_utf8_lossy(take(&mut inside)?).into_owned()
-        };
+        let blob = reader.string()?;
+        let kind = String::from_utf8_lossy(Reader::new(blob).string()?).into_owned();
         let encoded = atomos_cryptography::base64::encode(blob);
         // The comment is in the private section, which is readable only where
         // the key is not encrypted.
         let comment = if cipher == b"none" {
-            let mut section = take(&mut at)?;
-            section = section.get(8..).ok_or(Error::SectionShort)?;
-            take(&mut section)?;
+            let mut section = Reader::new(reader.string()?);
+            section.uint32()?;
+            section.uint32()?;
+            section.string()?;
             // What follows the type depends on it; the comment is the last
             // string before the padding, so the fields are walked by type.
             let fields = match kind.as_str() {
-                "ssh-ed25519" => 2,
+                ED25519_TEXT => 2,
                 "ssh-rsa" => 6,
                 "ecdsa-sha2-nistp256" | "ecdsa-sha2-nistp384" | "ecdsa-sha2-nistp521" => 3,
                 _ => return Ok(format!("{kind} {encoded}")),
             };
             for _ in 0..fields {
-                take(&mut section)?;
+                section.string()?;
             }
-            String::from_utf8_lossy(take(&mut section)?).into_owned()
+            String::from_utf8_lossy(section.string()?).into_owned()
         } else {
             String::new()
         };
@@ -476,18 +463,6 @@ mod openssh {
         } else {
             format!("{kind} {encoded} {comment}")
         })
-    }
-
-    /// The string at the front of `at`, and `at` moved past it.
-    fn take<'a>(at: &mut &'a [u8]) -> Result<&'a [u8], Error> {
-        let length = at
-            .get(..4)
-            .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
-            .ok_or(Error::Short)?;
-        let length = usize::try_from(length).map_err(|_| Error::LengthTooLarge)?;
-        let value = at.get(4..4 + length).ok_or(Error::PastItsEnd)?;
-        *at = &at[4 + length..];
-        Ok(value)
     }
 }
 
@@ -657,6 +632,7 @@ fn clamped(key: &mut [u8; 32]) {
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::key::x25519_public;
+    use atomos_cryptography::ssh::wire::{Bounded, Writer};
 
     use super::{WireGuardPair, clamped, openssh, public_half};
 
@@ -702,23 +678,10 @@ mod tests {
         assert_eq!(pair.private().len(), 44);
         assert_eq!(pair.public().len(), 44);
         let decoded = |text: &str| -> [u8; 32] {
-            let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            let mut bits: u64 = 0;
-            let mut count = 0;
-            let mut out = Vec::new();
-            for byte in text.bytes().filter(|byte| *byte != b'=') {
-                let digit = alphabet
-                    .iter()
-                    .position(|letter| *letter == byte)
-                    .expect("base64");
-                bits = bits << 6 | digit as u64;
-                count += 6;
-                if count >= 8 {
-                    count -= 8;
-                    out.push(u8::try_from(bits >> count & 0xff).expect("a byte"));
-                }
-            }
-            out.try_into().expect("32 bytes")
+            atomos_cryptography::base64::decode(text)
+                .expect("base64")
+                .try_into()
+                .expect("32 bytes")
         };
         let private = decoded(pair.private());
         let mut again = private;
@@ -795,10 +758,9 @@ mod tests {
         );
     }
 
-    /// A string as SSH writes one: its length, four bytes, and it.
-    fn string(out: &mut Vec<u8>, bytes: &[u8]) {
-        out.extend(u32::try_from(bytes.len()).expect("short").to_be_bytes());
-        out.extend_from_slice(bytes);
+    /// `bytes` as a field of a test's key file.
+    fn field(bytes: &[u8]) -> Bounded<'_> {
+        Bounded::new("field", bytes).expect("short")
     }
 
     /// An OpenSSH private key file of `count` keys of `kind`, enciphered by
@@ -811,24 +773,25 @@ mod tests {
         comment: &str,
     ) -> (String, String) {
         let mut blob = Vec::new();
-        string(&mut blob, kind.as_bytes());
-        string(&mut blob, b"the public material");
+        Writer::new(&mut blob)
+            .string(field(kind.as_bytes()))
+            .string(b"the public material");
         let mut section = vec![7; 8];
-        string(&mut section, kind.as_bytes());
+        let mut writer = Writer::new(&mut section);
+        writer.string(field(kind.as_bytes()));
         for _ in 0..fields {
-            string(&mut section, b"a field");
+            writer.string(b"a field");
         }
-        string(&mut section, comment.as_bytes());
-        let mut body = b"openssh-key-v1\0".to_vec();
-        string(&mut body, cipher.as_bytes());
-        string(
-            &mut body,
-            if cipher == "none" { b"none" } else { b"bcrypt" },
-        );
-        string(&mut body, b"");
-        body.extend(count.to_be_bytes());
-        string(&mut body, &blob);
-        string(&mut body, &section);
+        writer.string(field(comment.as_bytes()));
+        let mut body = Vec::new();
+        Writer::new(&mut body)
+            .bytes(b"openssh-key-v1\0")
+            .string(field(cipher.as_bytes()))
+            .string(field(if cipher == "none" { b"none" } else { b"bcrypt" }))
+            .string(b"")
+            .uint32(count)
+            .string(field(&blob))
+            .string(field(&section));
         (
             format!(
                 "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
@@ -875,5 +838,34 @@ mod tests {
             openssh::public_of(&two).map_err(|error| error.to_string()),
             Err("it holds other than one key".to_owned())
         );
+    }
+
+    /// Verifies: a file framed as OpenSSH's private key that is not its
+    /// format -- base64 that is not, another magic, a field that runs past
+    /// its end -- is refused saying which. Technique: partition (one body of
+    /// each refusal). Oracle: specification (`PROTOCOL.key` in OpenSSH's
+    /// sources: the magic, then each field in SSH's wire encoding).
+    #[test]
+    fn a_key_file_that_is_not_openssh_s_format_is_refused_saying_why() {
+        let armoured = |body: &str| {
+            format!(
+                "-----BEGIN OPENSSH PRIVATE KEY-----\n{body}\n-----END OPENSSH PRIVATE KEY-----\n"
+            )
+        };
+        let encoded = |bytes: &[u8]| armoured(&atomos_cryptography::base64::encode(bytes));
+        for (text, said) in [
+            (armoured("!!!!"), "its body is not base64"),
+            (encoded(b"openssh-key-v2\0"), "not OpenSSH's key format"),
+            (
+                encoded(b"openssh-key-v1\0\0\0\0\x09none"),
+                "a field runs past its end",
+            ),
+        ] {
+            assert_eq!(
+                openssh::public_of(&text).map_err(|error| error.to_string()),
+                Err(said.to_owned()),
+                "{text}"
+            );
+        }
     }
 }

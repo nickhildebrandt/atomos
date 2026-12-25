@@ -104,6 +104,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-textdomain | yes | no -- one function over two foreign calls, held by unit tests that ask the C library back what it holds; a translation read through the binding is `atomos-desktop-kit`'s test | no -- a domain and a directory, each refused before the call or bound, a case each in its unit tests | no -- it reads nothing: it hands two strings to the C library |
 | atomos-crc | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
+| atomos-uri | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |
 | atomos-graph | yes | yes | yes | yes |
 | atomos-migrate | yes | no -- the contract is held module by module in `src/`, and whole by atomos-migrate-simulator's runs, which drive a reconciler through it | yes | no -- it reads no input: what it is handed is typed, and drive_migrations fuzzes the simulation it is driven through |
@@ -148,8 +149,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | yes | yes | yes | yes |
+| atomos-setting-lines | yes | no -- one reader and one writer over a text, held by its unit tests and its documentation's example, and read through by the integration tests of the services that read their settings by it and of the build's modules that write them | yes | yes |
 | atomos-syscall | yes | yes | yes | yes |
-| atomos-syscall-process | yes | yes | yes | no -- it reads nothing: what it hands the kernel are numbers, names and contents it is given, and the replacement writes what its caller hands it |
+| atomos-syscall-process | yes | yes | yes | yes |
 | atomos-template | yes | yes | yes | yes |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-testd | yes | yes | yes | yes |

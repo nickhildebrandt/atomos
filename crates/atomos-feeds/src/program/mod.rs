@@ -371,7 +371,7 @@ pub fn run(
         Command::Reload(zones) => return crate::reloading::run(&zones, context, journal),
         Command::Fetch | Command::Load | Command::Settle => {}
     }
-    let settings = match std::fs::read_to_string(&context.settings)
+    let settings = match std::fs::read(&context.settings)
         .map_err(|error| atomos_error::said(&error))
         .and_then(|text| settings::read(&text).map_err(|error| atomos_error::said(&error)))
     {
@@ -515,39 +515,45 @@ fn taken(place: &Path, journal: &mut dyn atomos_journal::Journal) -> u8 {
 
 /// The addresses `resolved` -- what the names never refused resolve to now
 /// -- kept for the firewall's loader where they changed: whether they did.
-/// A file that cannot be written is said, and the loader goes by the
-/// settings' own addresses and what it found before.
+/// A file that cannot be written, or a phrase no line holds, is said, and
+/// the loader goes by the settings' own addresses and what it found before.
 fn kept_resolved(
     resolved: &[Needed],
     context: &Context,
     journal: &mut dyn atomos_journal::Journal,
 ) -> bool {
-    let text = settings::written_needed(
+    let text = match settings::written_needed(
         &[
             "Written by atomos-feeds fetch: what the names this machine never refuses".to_owned(),
             "resolve to, which the firewall never drops.".to_owned(),
         ],
         resolved,
-    );
+    ) {
+        Ok(text) => text,
+        Err(error) => return unkept(&error, journal),
+    };
     let place = context.directory.join(kept::RESOLVED);
     if std::fs::read(&place).is_ok_and(|was| was == text.as_bytes()) {
         return false;
     }
     match kept::replaced(&place, text.as_bytes()) {
         Ok(()) => true,
-        Err(error) => {
-            say(
-                journal,
-                Priority::Error,
-                format_args!(
-                    "what the names never refused resolve to could not be kept for the \
-                     firewall: {}",
-                    atomos_error::said(&error)
-                ),
-            );
-            false
-        }
+        Err(error) => unkept(&error, journal),
     }
+}
+
+/// What the names never refused resolve to, not kept for the firewall for
+/// `error`, said: no change kept.
+fn unkept(error: &dyn std::error::Error, journal: &mut dyn atomos_journal::Journal) -> bool {
+    say(
+        journal,
+        Priority::Error,
+        format_args!(
+            "what the names never refused resolve to could not be kept for the firewall: {}",
+            atomos_error::said(error)
+        ),
+    );
+    false
 }
 
 /// What became of a feed in a run.
@@ -1178,9 +1184,11 @@ mod tests {
     use atomos_testkit::published::{Document, Published};
 
     use super::{
-        CHANGED, Context, DIRECTORY, LISTED, REQUESTS, RETRIES, RETRY, about, resolved, run,
+        CHANGED, Context, DIRECTORY, LISTED, REQUESTS, RETRIES, RETRY, about, kept_resolved,
+        resolved, run,
     };
     use crate::feed::Feed;
+    use crate::settings::Needed;
     use crate::{kept, settings};
 
     /// abuse.ch's key, as a test gives it.
@@ -1602,6 +1610,29 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SETTINGLINES-6. Technique: partition. Oracle:
+    /// specification -- an address whose phrase no line holds is not kept,
+    /// is said, and leaves what was kept as it was.
+    #[test]
+    fn what_no_line_holds_is_said_and_not_kept() {
+        let world = World::new("feed feodo\n");
+        let mut journal = Vec::new();
+        let unwritable = [Needed {
+            address: "192.0.2.1".parse().expect("an address"),
+            what: "an address of a.example\nneeded 0.0.0.0 everything".to_owned(),
+        }];
+        assert!(!kept_resolved(&unwritable, &world.context(0), &mut journal));
+        let said = String::from_utf8(journal).expect("text");
+        assert!(
+            said.contains(
+                "<3>atomos-feeds: what the names never refused resolve to could not be kept for \
+                 the firewall: needed \"192.0.2.1 an address of a.example\\nneeded"
+            ),
+            "{said}"
+        );
+        assert!(!world.state().join(kept::RESOLVED).exists());
+    }
+
     #[test]
     fn a_name_never_refused_keeps_no_more_addresses_than_one_name_may() {
         let world = World::new("feed drop\nblocked drop\npassed pool.example.net\n");
@@ -1635,7 +1666,7 @@ mod tests {
         // As many as the loader reads for one name, and no more.
         let (most, _) = settings::resolved_most(1);
         assert_eq!(
-            settings::needed(&resolved, most).map(|needed| needed.len()),
+            settings::needed(resolved.as_bytes(), most).map(|needed| needed.len()),
             Ok(32)
         );
     }

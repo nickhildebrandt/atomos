@@ -211,14 +211,16 @@ mod tests {
     fn the_memory_is_what_meminfo_says_in_bytes() {
         // `MemTotal` of `/proc/meminfo`, in kB: the same pages the call
         // counts, times their size.
-        let meminfo = std::fs::read_to_string("/proc/meminfo").expect("/proc/meminfo");
-        let kilobytes: u64 = meminfo
-            .lines()
-            .find_map(|line| line.strip_prefix("MemTotal:"))
-            .and_then(|rest| rest.trim().strip_suffix(" kB"))
-            .and_then(|number| number.trim().parse().ok())
-            .expect("MemTotal in kB");
-        assert_eq!(super::total_memory(), Ok(kilobytes * 1024));
+        let meminfo = atomos_syscall_process::meminfo::read(
+            &std::fs::read("/proc/meminfo").expect("/proc/meminfo"),
+        )
+        .expect("the kernel's own lines");
+        assert_eq!(
+            super::total_memory(),
+            Ok(meminfo
+                .total()
+                .expect("MemTotal, which every kernel writes"))
+        );
     }
 
     #[test]

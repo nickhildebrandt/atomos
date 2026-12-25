@@ -14,11 +14,13 @@ description = "The Console's model, without a screen: GNOME Console's titles, wo
 atomos-namespace = { workspace = true }
 # A unit as its manager describes it, and the one judgement of whether it
 # is as the image installed it (R22.35), which the permission service
-# holds an app's unit by too (decision 0274).
+# holds an app's unit by too (decision 0274); and the users a process of
+# the session runs as, read from its status by the one reader of them
+# (§5d rule 28): Apache-licensed, which this GPL crate may link (§11).
 atomos-peer = { workspace = true }
-# A link's bytes escaped as RFC 3986's upper-case hexadecimal (decision
-# 0053).
-hex = { workspace = true }
+# A shell's working directory and a link to a file read as `file` URIs,
+# and a file's link written as one, by the one codec (decision 0366).
+atomos-uri = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

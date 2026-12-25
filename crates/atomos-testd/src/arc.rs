@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use crate::answer::{Answer, memory_said};
+use crate::answer::Answer;
 
 /// The kind it answers.
 pub(crate) const KIND: &str = "arc-limits";
@@ -57,9 +57,15 @@ fn limits(share: &str, meminfo: &str, arcstats: Result<String, String>) -> Answe
     else {
         return Answer::Failed(format!("{share:?} is no share from 1 to 100"));
     };
-    let memory = match memory_said(meminfo, "MemTotal") {
-        Ok(memory) => memory,
-        Err(why) => return Answer::Failed(why),
+    // The account read by its one parser (`atomos_syscall_process::meminfo`).
+    let memory = match atomos_syscall_process::meminfo::read(meminfo.as_bytes()) {
+        Ok(account) => match account.total() {
+            Some(memory) => memory,
+            None => return Answer::Failed(format!("{MEMINFO} says no MemTotal in kB")),
+        },
+        Err(error) => {
+            return Answer::Failed(format!("{MEMINFO}: {}", atomos_error::said(&error)));
+        }
     };
     let most = memory.saturating_mul(share) / 100;
     let least = least_beside(memory, most);

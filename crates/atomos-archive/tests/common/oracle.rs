@@ -57,11 +57,37 @@ pub(crate) const SEVENZIP: Program = Program {
     options: &[],
 };
 
+/// dpkg-deb, which reads a Debian package's `ar` archive.
+pub(crate) const DPKG_DEB: Program = Program {
+    name: "dpkg-deb",
+    runs: &["/usr/bin/dpkg-deb"],
+    options: &["DPKG_DEB_COMPRESSOR_TYPE", "DPKG_DEB_COMPRESSOR_LEVEL"],
+};
+
 /// What `program` says when run with `arguments` in `folder`, in
 /// namespaces of its own -- user, mount, network and process -- with the
 /// pinned environment laid over the machine's; the test fails where it
 /// fails, with how it ended and what it said.
 pub(crate) fn asked(program: &Program, arguments: &[&str], folder: &Path) -> String {
+    let output = answered(program, arguments, folder);
+    assert!(
+        output.status.success(),
+        "{} {arguments:?} ended with {} (timeout's 124: past the start's bound): {}{}",
+        program.name,
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// How `program` ended and what it said, run as [`asked`] runs it: for a
+/// test whose oracle is the program's refusal as much as its answer.
+pub(crate) fn answered(
+    program: &Program,
+    arguments: &[&str],
+    folder: &Path,
+) -> std::process::Output {
     let script = format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
         atomos_testkit::oracle::laid_over()
@@ -87,7 +113,7 @@ pub(crate) fn asked(program: &Program, arguments: &[&str], folder: &Path) -> Str
     for option in program.options {
         command.env_remove(option);
     }
-    let output = command
+    command
         .args([
             "--user",
             "--map-root-user",
@@ -114,14 +140,5 @@ pub(crate) fn asked(program: &Program, arguments: &[&str], folder: &Path) -> Str
                 "unshare runs: util-linux's, which every Debian machine has: {}",
                 atomos_error::said(&error)
             )
-        });
-    assert!(
-        output.status.success(),
-        "{} {arguments:?} ended with {} (timeout's 124: past {bound} s): {}{}",
-        program.name,
-        output.status,
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8_lossy(&output.stdout).into_owned()
+        })
 }

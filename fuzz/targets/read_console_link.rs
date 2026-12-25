@@ -28,7 +28,8 @@ fn exercise(data: &[u8]) {
     match Link::read(text, flavour, directory.as_ref(), "machine") {
         Ok(Link::File(path)) => {
             assert!(path.is_absolute(), "{path:?}");
-            assert!(Link::File(path).address().starts_with("file:///"));
+            let address = Link::File(path).address().expect("an absolute path");
+            assert!(address.starts_with("file:///"), "{address}");
         }
         Ok(Link::Address(address)) => {
             assert!(!address.is_empty());

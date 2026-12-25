@@ -603,6 +603,97 @@ pub const QUIC_PACKETS: QuicPacketProfile = QuicPacketProfile {
     link: crate::quic::Suite::Aes256GcmSha384,
 };
 
+/// A signature a CMS `SignerInfo` is made with (RFC 5652 section 5.3): the
+/// algorithm its `signatureAlgorithm` names and the digests its
+/// `digestAlgorithm` may name with it -- what [`crate::cms`] verifies and
+/// writes, each one a row here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CmsSignature {
+    /// RSA with PKCS #1 v1.5 over SHA-256 (RFC 3370 section 3.2):
+    /// Authenticode's and the kernel's module signatures (EX-1).
+    RsaPkcs1Sha256,
+    /// ECDSA over P-384 with SHA-384 (RFC 5753 section 2.1.1): a PDF
+    /// signature's under a certificate atomos made (decision 0254 section
+    /// 7, the owner on 2026-12-22 at 23:56).
+    EcdsaP384Sha384,
+    /// ML-DSA-44, pure, its context empty (RFC 9882).
+    MlDsa44,
+    /// ML-DSA-65, pure, its context empty (RFC 9882).
+    MlDsa65,
+    /// ML-DSA-87, pure, its context empty (RFC 9882).
+    MlDsa87,
+    /// RFC 10073's `COMPSIG-MLDSA87-ECDSA-P384-SHA512`, its context empty,
+    /// as draft-ietf-lamps-cms-composite-sigs puts it in CMS: the
+    /// signature every other signature of atomos's is.
+    CompositeMlDsa87EcdsaP384,
+}
+
+impl CmsSignature {
+    /// Its name, as a row says it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::RsaPkcs1Sha256 => "RSA PKCS#1 v1.5 over SHA-256",
+            Self::EcdsaP384Sha384 => "ECDSA P-384 with SHA-384",
+            Self::MlDsa44 => "ML-DSA-44",
+            Self::MlDsa65 => "ML-DSA-65",
+            Self::MlDsa87 => "ML-DSA-87",
+            Self::CompositeMlDsa87EcdsaP384 => "COMPSIG-MLDSA87-ECDSA-P384-SHA512",
+        }
+    }
+
+    /// The digests a `SignerInfo` of it may name, the one written first:
+    /// the one its scheme hashes with, for RSA, ECDSA and the composite,
+    /// whose pre-hash the CMS digest must be; for ML-DSA, SHA-512, which
+    /// RFC 9882 has every implementation support, and those of at least
+    /// its parameter set's strength.
+    #[must_use]
+    pub const fn digests(self) -> &'static [Digest] {
+        match self {
+            Self::RsaPkcs1Sha256 => &[Digest::Sha256],
+            Self::EcdsaP384Sha384 => &[Digest::Sha384],
+            Self::MlDsa44 => &[Digest::Sha512, Digest::Sha384, Digest::Sha256],
+            Self::MlDsa65 => &[Digest::Sha512, Digest::Sha384],
+            Self::MlDsa87 | Self::CompositeMlDsa87EcdsaP384 => &[Digest::Sha512],
+        }
+    }
+}
+
+/// What atomos's CMS verifies and writes: the signatures a `SignerInfo`
+/// may be made with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CmsProfile {
+    /// What a `SignerInfo` read is verified in; any other is refused.
+    pub verified: &'static [CmsSignature],
+    /// What a `SignerInfo` is written in; any other is refused before
+    /// anything is signed.
+    pub written: &'static [CmsSignature],
+}
+
+/// atomos's CMS (decision 0368): it verifies today's two signatures and
+/// the post-quantum ones from their first day -- ML-DSA as RFC 9882 puts
+/// it in CMS, and the composite as draft-ietf-lamps-cms-composite-sigs
+/// does -- and writes RSA, which Secure Boot dictates (EX-1), and ECDSA
+/// P-384, which a PDF signature under a certificate atomos made is
+/// (decision 0254 section 7).
+///
+/// `written` is the switch the owner named on 2026-12-22 at 23:56
+/// (D-20261222-2356): a PDF signature carries a post-quantum co-signature
+/// once the PDF standard publishes it. That day
+/// [`CmsSignature::CompositeMlDsa87EcdsaP384`] is added here, and nothing
+/// else changes: the writer writes it already, and its tests prove it.
+pub const CMS: CmsProfile = CmsProfile {
+    verified: &[
+        CmsSignature::RsaPkcs1Sha256,
+        CmsSignature::EcdsaP384Sha384,
+        CmsSignature::MlDsa44,
+        CmsSignature::MlDsa65,
+        CmsSignature::MlDsa87,
+        CmsSignature::CompositeMlDsa87EcdsaP384,
+    ],
+    written: &[CmsSignature::RsaPkcs1Sha256, CmsSignature::EcdsaP384Sha384],
+};
+
 /// A standing exception: a constraint outside atomos dictates the algorithm
 /// for every machine alike, and the exception ends when the constraint does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

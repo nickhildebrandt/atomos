@@ -55,7 +55,7 @@ entered by the block that adds it.
 | [0034](../decisions/0034-apt-reaches-no-network.md) | amended by [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | in force in part; superseded in part by [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | owed: BUILD |
 | [0035](../decisions/0035-x25519-dalek.md) | - | superseded by [0040](../decisions/0040-openssl-everywhere.md) | owed: CRYPTO, NET |
 | [0036](../decisions/0036-rcgen.md) | - | superseded by [0040](../decisions/0040-openssl-everywhere.md) | owed: IDENTITY, CRYPTO |
-| [0037](../decisions/0037-authenticode.md) | amended by [0040](../decisions/0040-openssl-everywhere.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md) | REQ-SIGN-49, REQ-SIGN-50, REQ-SIGN-54 |
+| [0037](../decisions/0037-authenticode.md) | amended by [0368](../decisions/0368-one-cms-atomos-cryptography-cms.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md) | REQ-SIGN-49, REQ-SIGN-50, REQ-SIGN-54 |
 | [0038](../decisions/0038-the-dyndns-program.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md), [0125](../decisions/0125-atomos-syscall.md) | owed: NET, CRYPTO |
 | [0039](../decisions/0039-linked-against-debian.md) | amended by [0150](../decisions/0150-atomos-dbus.md) | in force | REQ-BOOT-23, REQ-CI-528, REQ-DEP-6, REQ-VAULT-259; owed: DEP, BUILD |
 | [0040](../decisions/0040-openssl-everywhere.md) | amended 2026-12-20 | in force | REQ-SIGN-49, REQ-SIGN-50, REQ-SIGN-54, REQ-SIGN-61, REQ-SIGN-83, REQ-SIGN-138, REQ-VAULT-22, REQ-VAULT-52; owed: CRYPTO, DEP |
@@ -92,7 +92,7 @@ entered by the block that adds it.
 | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | owed: DOCS, CLI |
 | [0072](../decisions/0072-snapbox-for-the-manuals-transcripts.md) | amended 2026-12-20 | in force | owed: DOCS, TEST |
 | [0073](../decisions/0073-vale-for-the-manuals-prose.md) | - | in force | REQ-CI-371, REQ-CI-379, REQ-CI-568, REQ-CI-569; owed: DOCS |
-| [0074](../decisions/0074-the-cryptography-crate.md) | amended 2026-12-23 | in force | REQ-LOGIN-51, REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-93, REQ-SIGN-94, REQ-TPM-11, REQ-VAULT-19, REQ-VAULT-42, REQ-VAULT-242, REQ-VAULT-247; owed: CRYPTO |
+| [0074](../decisions/0074-the-cryptography-crate.md) | amended 2026-12-25 | in force | REQ-LOGIN-51, REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-93, REQ-SIGN-94, REQ-TPM-11, REQ-VAULT-19, REQ-VAULT-42, REQ-VAULT-242, REQ-VAULT-247; owed: CRYPTO |
 | [0075](../decisions/0075-the-vulnerability-scan.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force in part; superseded in part by [0162](../decisions/0162-one-software-advisory-step.md) | owed: SCAN, DEP |
 | [0076](../decisions/0076-lease-names-read-from-kea-s-leases.md) | amended by [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | in force | owed: NET, SEC |
 | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | amended 2026-12-18 | in force | REQ-CI-555, REQ-CI-570; owed: TEST |
@@ -147,7 +147,7 @@ entered by the block that adds it.
 | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | - | in force | REQ-NUM-1, REQ-NUM-2, REQ-NUM-3, REQ-NUM-4, REQ-NUM-5, REQ-NUM-6, REQ-NUM-7; owed: DESKTOP, DEP |
 | [0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md) | - | in force | owed: TEST |
 | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force | REQ-SIGN-62, REQ-SIGN-63, REQ-SIGN-68, REQ-UPDATE-16; owed: INSTALL, IMAGE, CLI |
-| [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | - | in force | owed: FORMAT |
+| [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | amended 2026-12-25 | in force | REQ-FORMAT-249, REQ-FORMAT-250; owed: FORMAT |
 | [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | - | in force | REQ-NAMESPACE-4, REQ-PERM-66; owed: NET, BUS |
 | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | - | in force | owed: NET |
 | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | - | in force | REQ-PERM-67, REQ-PERM-68, REQ-PERM-69; owed: DESKTOP |
@@ -173,7 +173,7 @@ entered by the block that adds it.
 | [0202](../decisions/0202-atomos-s-own-power-service.md) | - | in force | REQ-PERM-149; owed: DESKTOP |
 | [0203](../decisions/0203-udf-mounted-read-only.md) | - | in force | owed: SEC, PERIPHERAL |
 | [0204](../decisions/0204-giac-through-caseval-in-a-helper-process.md) | - | in force | owed: DESKTOP, SEC |
-| [0205](../decisions/0205-the-central-search-s-names-index.md) | amended 2026-12-22 | in force | REQ-PERM-70, REQ-PERM-71, REQ-PERM-72, REQ-PERM-73, REQ-PERM-74, REQ-PERM-75; owed: DESKTOP |
+| [0205](../decisions/0205-the-central-search-s-names-index.md) | amended by [0366](../decisions/0366-one-percent-encoding-and-one-file-uri.md) | in force | REQ-PERM-70, REQ-PERM-71, REQ-PERM-72, REQ-PERM-73, REQ-PERM-74, REQ-PERM-75; owed: DESKTOP |
 | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | amended 2026-12-22 | in force | owed: DESKTOP |
 | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | - | in force | owed: DESKTOP |
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | - | in force | owed: DESKTOP |
@@ -192,8 +192,8 @@ entered by the block that adds it.
 | [0231](../decisions/0231-the-lock-screen-gets-no-selection.md) | - | in force | owed: DESKTOP |
 | [0232](../decisions/0232-the-compositor-draws-the-overview.md) | - | in force | owed: DESKTOP |
 | [0233](../decisions/0233-one-metadata-reader.md) | - | in force | owed: DESKTOP, FORMAT |
-| [0234](../decisions/0234-one-crc-32.md) | - | in force | owed: FORMAT |
-| [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md) | - | in force | owed: DESKTOP, SEC |
+| [0234](../decisions/0234-one-crc-32.md) | amended 2026-12-25 | in force | REQ-FORMAT-251; owed: FORMAT |
+| [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md) | amended 2026-12-25 | in force | owed: DESKTOP, SEC |
 | [0237](../decisions/0237-the-website-precompressed-with-brotli.md) | - | in force | owed: DOCS |
 | [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md) | amended 2026-12-21 | in force | REQ-PERM-93; owed: DESKTOP |
 | [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | - | in force | REQ-PERM-110, REQ-PERM-111, REQ-PERM-112, REQ-PERM-113, REQ-PERM-114; owed: BUS |
@@ -206,7 +206,7 @@ entered by the block that adds it.
 | [0247](../decisions/0247-the-decode-helper.md) | amended 2026-12-22 | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126; owed: DESKTOP, SEC |
 | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | - | in force | owed: FORMAT, DESKTOP |
 | [0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md) | - | in force | owed: OBSERVE |
-| [0251](../decisions/0251-one-reader-of-a-png-s-framing.md) | - | in force | owed: FORMAT |
+| [0251](../decisions/0251-one-reader-of-a-png-s-framing.md) | amended 2026-12-25 | in force | owed: FORMAT |
 | [0252](../decisions/0252-folding-a-batch-three-way.md) | amended 2026-12-22 | in force | REQ-CI-29, REQ-CI-348, REQ-CI-505, REQ-CI-506, REQ-CI-507, REQ-CI-508, REQ-CI-509, REQ-CI-510, REQ-CI-511, REQ-CI-512, REQ-CI-513, REQ-CI-514, REQ-CI-515, REQ-CI-516 |
 | [0257](../decisions/0257-the-desktop-s-one-motion.md) | - | in force | REQ-PERM-98; owed: DESKTOP |
 | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | amended 2026-12-23 | in force | REQ-CI-69, REQ-CI-70, REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-436, REQ-CI-437, REQ-CI-438, REQ-CI-441, REQ-CI-445, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-460, REQ-CI-461, REQ-CI-468, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-602, REQ-CI-603, REQ-CI-605, REQ-CI-622, REQ-CI-789, REQ-CI-790, REQ-CI-791, REQ-CI-792, REQ-SIMULATION-1; owed: TEST |
@@ -231,6 +231,9 @@ entered by the block that adds it.
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
+| [0366](../decisions/0366-one-percent-encoding-and-one-file-uri.md) | - | in force | REQ-FORMAT-244, REQ-FORMAT-245, REQ-FORMAT-246, REQ-FORMAT-247, REQ-FORMAT-248 |
+| [0367](../decisions/0367-the-settings-a-program-is-handed.md) | - | in force | REQ-SETTINGLINES-1, REQ-SETTINGLINES-2, REQ-SETTINGLINES-3, REQ-SETTINGLINES-4, REQ-SETTINGLINES-5, REQ-SETTINGLINES-6, REQ-SETTINGLINES-7 |
+| [0368](../decisions/0368-one-cms-atomos-cryptography-cms.md) | - | in force | REQ-SIGN-195, REQ-SIGN-196, REQ-SIGN-197, REQ-SIGN-198, REQ-SIGN-199 |
 
 ## Settled questions
 

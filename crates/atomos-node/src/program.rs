@@ -769,11 +769,10 @@ pub struct Started {
 /// [`Error`], naming what is missing or not as it must be.
 pub fn started(context: &Context) -> Result<Started, Error> {
     let text = read(&context.settings)?;
-    let settings =
-        Settings::read(&String::from_utf8_lossy(&text)).map_err(|source| Error::Unsettled {
-            path: context.settings.clone(),
-            source,
-        })?;
+    let settings = Settings::read(&text).map_err(|source| Error::Unsettled {
+        path: context.settings.clone(),
+        source,
+    })?;
     let credentials = context
         .credentials
         .as_ref()

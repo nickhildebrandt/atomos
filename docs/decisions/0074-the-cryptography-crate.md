@@ -15,7 +15,11 @@ aliases moved to the leaf crate `atomos-secret`; `secret::equal` stays),
 [0261](0261-atomos-openssl-the-one-openssl-boundary.md) (the checker's
 handshake, and who may link OpenSSL),
 [0254](0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md)
-(one standing exception for PDF signatures, written by M22.207)
+(one standing exception for PDF signatures, written by M22.207),
+[0368](0368-one-cms-atomos-cryptography-cms.md) (a module, `cms`, and the
+crate's private `der`),
+and the block codecowners (2026-12-25, archreview-r2, r25 and r56: SSH's wire
+encoding, the key formats' one owner, `ssh::wire`)
 
 The standard's section 3.0 cites "decision 0067" for the one-policy rule;
 its section 3 says that number stands for the next free one. This is that
@@ -88,6 +92,9 @@ RSA public key's fingerprint as systemd reads `.pcrpkey`.
 | `tls` | the client's groups (`GROUPS`), TLS 1.2 suites and floor, the one `Client` and its `Stream`; the machine's trust store (`trust`); the hello reader (`hello`); and (2026-12-14) `Server`, a TLS server of `TLS_SERVER` under a certificate of its own, which a test stands up for atomos's clients to ask -- the testkit's HTTPS publisher takes it, so that no test fixture chooses TLS itself | `atomos-https`; `Server` new; *since 2026-12-23* `atomos-dyndns`'s DNS over TLS, and the test world's zone server (`Server`) ([0038](0038-the-dyndns-program.md) amended) |
 | `Refused` | what OpenSSL said, as words: the one form an error of the library's leaves the crate in | new |
 | `key`, `certificate`, `kem`, `tls::audit` | *added 2026-12-22 by [0261](0261-atomos-openssl-the-one-openssl-boundary.md):* keys of the policy's kinds, each signing in its one scheme; certificates read, said, issued and verified; ML-KEM-1024; the TLS checker's handshake | engine, vault, testd, modules, oci, keyring and cli |
+| `ssh::wire` | *added 2026-12-25 by block codecowners:* SSH's wire encoding (RFC 4251, section 5), the one `Writer` and the one `Reader` every SSH structure of atomos's is written and read with -- a `string`'s bytes taken only as `Bounded`, an array or bytes held to what its `uint32` counts, refused by the field's name beyond it, so that no length that does not match what follows is written -- and a public key's blob (RFC 4253, section 6.6; RFC 8709, section 4), read as `KeyBlob` and written for Ed25519 | `atomos-vault/src/wire.rs` (administrators' keys and signatures, host certificates, revocation lists), the engine's OpenSSH key file (`material.rs`), the Ed25519 blob of `age`, and the RSA key reader of the configuration's `users` |
+| `cms` | *added 2026-12-25 by [0368](0368-one-cms-atomos-cryptography-cms.md):* RFC 5652's `SignedData` read, verified and written, its algorithms `policy::CMS`'s rows -- RSA, ECDSA P-384, ML-DSA and the composite read, RSA and ECDSA P-384 written until the owner's switch | `atomos-engine/src/secure_boot.rs`'s writers |
+| `der` (private) | *added 2026-12-25 by [0368](0368-one-cms-atomos-cryptography-cms.md):* the DER the crate writes and reads itself, strict, for `cms` and a key's PKCS #1 form | `atomos-engine/src/der.rs` |
 
 **Moved, not rewritten.** Each function keeps its calls and their order, so
 every byte is what it was. A vault, a runtime vault and an early key written

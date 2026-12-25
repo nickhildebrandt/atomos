@@ -8,7 +8,8 @@ search folds through `atomos-matching`), [decision
 the records' "no indexer" (decided.md, roadmap M22.23) is reversed by the
 owner · **Measurement:** [0151](../measurements/0151-the-names-index-s-memory-and-speed.md)
 · **Paragraphs:** §4, §5, §7, §13a · **Amended by:**
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
+[0366](0366-one-percent-encoding-and-one-file-uri.md)
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -357,6 +358,14 @@ depends on -- a model crate may (R3.1 amended).
    and its folder as `~/...`; at most 64 results, a narrower query searched
    again, exact, not filtered.
 
+   > **Amended 2026-12-25** by [decision
+   > 0366](0366-one-percent-encoding-and-one-file-uri.md): the identifier is
+   > written and read by atomos's one `file` URI codec, `atomos-uri`, its
+   > path escaped as GLib's `g_filename_to_uri` escapes it -- `=` and
+   > `!$&'()*+,:@` bare among the unreserved characters and `/` -- so that
+   > Files and the search name one file by one URI; read back strictly, in
+   > the one spelling the provider writes, as before.
+
 ### `atomos-syscall` and `atomos-mounts`
 
 `atomos-syscall` gains `fanotify_init`, `fanotify_mark`, a strict reader
@@ -395,6 +404,10 @@ names a mount by, and the part of its file system it shows.
   decision 0053): the two digits of a percent-encoded byte, written and
   read. The alternative is digits written by hand, which the contract
   forbids beside a crate that has them.
+
+  > **Amended 2026-12-25** by [decision
+  > 0366](0366-one-percent-encoding-and-one-file-uri.md): no longer a
+  > dependency of the search; a percent-encoded byte is `atomos-uri`'s.
 
 ## Alternatives
 

@@ -22,6 +22,9 @@ atomos-accounts = { workspace = true }
 # the kernel speaks it holds the kernel to: the confinement crate's one
 # value (decision 0139).
 atomos-confinement = { workspace = true }
+# The CRC-16 a UDF disc's descriptor tags carry, ECMA-167's: the one of
+# atomos's own code (decision 0234).
+atomos-crc = { workspace = true }
 # The groups every client of atomos's offers, the server's hello read for
 # the group agreed, a test server's TSIG and randomness: the policy's
 # (decision 0074). libssl3t64, which it links, is in every image:

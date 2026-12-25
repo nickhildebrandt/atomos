@@ -187,6 +187,10 @@ pub enum Error {
         /// What it could not do.
         what: String,
     },
+
+    /// A field longer than SSH's wire encoding holds.
+    #[error(transparent)]
+    TooLong(#[from] atomos_cryptography::ssh::wire::TooLong),
 }
 
 /// What the cryptography could not do, said as what it was asked:

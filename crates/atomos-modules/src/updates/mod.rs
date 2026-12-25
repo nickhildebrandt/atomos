@@ -54,8 +54,8 @@
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMINISTRATORS, BRAKE, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVE_ACCOUNT, RECEIVER,
-    RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_LINKS, SLOT_RULES,
-    TRIAL_GENERATOR, TRIAL_WINDOW,
+    RECEIVER_KEY, RECOVERY, RESCUED_ON_TRIAL, SLOT_LINKS, SLOT_RULES, TRIAL_GENERATOR,
+    TRIAL_WINDOW, receiver_table,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -65,6 +65,7 @@ use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
+use atomos_update::settings::{FILE as SETTINGS, Settings};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
@@ -167,11 +168,19 @@ impl Module for Updates {
             systemd::BOOT_CHECK
         )));
         if let Some(published) = published {
+            // What the build tells `atomos-update` of the machine: its
+            // project and its name as the project names it.
+            let settings = Settings {
+                project: published.project.clone(),
+                machine: config.name.value.clone(),
+            };
+            let settings = settings.written().map_err(systemfile::unwritable(ID))?;
+            let brake = published.brake.text().map_err(systemfile::unwritable(ID))?;
             step = step
                 .declared("administrators", published.at)
-                .with("settings", settings(config, published))
+                .with("settings", settings)
                 .with("administrators", administrators(published))
-                .with("brake", published.brake.text())
+                .with("brake", brake)
                 .writes(Place::path(SETTINGS))
                 .writes(Place::path(ADMINISTRATORS))
                 .writes(Place::path(BRAKE));
@@ -186,7 +195,7 @@ impl Module for Updates {
         if config.receives_pushes() {
             step = step
                 .with("receiver", receiver_entry(&config.name.value))
-                .writes(Place::path(RECEIVER_TABLE));
+                .writes(Place::path(receiver_table()));
         }
         let mut steps = vec![Failed::carried(step, config)];
         if let Some(published) = published {
@@ -382,15 +391,6 @@ fn slot_rules() -> String {
     )
 }
 
-/// What the build tells `atomos-update` of the machine: its project and its
-/// name as the project names it.
-fn settings(config: &Config, published: &Published) -> String {
-    format!(
-        "project {}\nmachine {}\n",
-        published.project, config.name.value
-    )
-}
-
 /// The keyring's table of the receiver's key: this module's part of the
 /// keyring's. The receiver -- each instance of its template, one for each
 /// connection -- is given the key the project made for the machine, the
@@ -402,7 +402,7 @@ fn give_the_key(image: &mut atomos_modulekit::rootfs::Rootfs, entry: &str) -> Re
          give\t{RECEIVER}\t{RECEIVER_KEY}\t{entry}\n"
     );
     image
-        .write(RECEIVER_TABLE, table.as_bytes(), 0o600)
+        .write(&receiver_table(), table.as_bytes(), 0o600)
         .map_err(|error| Error::tree(ID, "the table of the receiver's key", error))
 }
 

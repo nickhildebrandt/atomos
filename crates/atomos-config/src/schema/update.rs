@@ -52,9 +52,6 @@ pub const PROGRAM: &str = atomos_programs::UPDATE.path;
 /// units on a boot systemd-boot counts (decision 0067).
 pub const TRIAL_GENERATOR: &str = atomos_programs::TRIAL_GENERATOR.path;
 
-/// Where the build tells it the project and the machine.
-pub const SETTINGS: &str = "/etc/atomos/update";
-
 /// Where the build lists the administrators whose signature it takes.
 pub const ADMINISTRATORS: &str = "/etc/atomos/administrators";
 
@@ -157,7 +154,10 @@ pub const RECEIVER_KEY: &str = "receiver.key";
 
 /// The keyring's table of the receiver's key: the `updates` module's part
 /// of the keyring's.
-pub const RECEIVER_TABLE: &str = "/etc/atomos/credentials.d/updates";
+#[must_use]
+pub fn receiver_table() -> String {
+    format!("{}/updates", atomos_vault::CREDENTIAL_TABLES)
+}
 
 /// The account the receiver runs as (decision 0098): a service account,
 /// no password, no home, no shell, and no capability -- the one that may

@@ -129,7 +129,7 @@ pub enum Contamination {
     /// A static library that cannot be read member by member, of which
     /// nothing can be said.
     #[error("it is an ar archive that cannot be read")]
-    Archive(#[source] ar::Error),
+    Archive(#[source] ar::library::Error),
     /// A member of a static library that names the environment.
     #[error("its member {name}: {why}")]
     Member {
@@ -145,7 +145,7 @@ pub enum Contamination {
 /// own. Every file is held to [`ENVIRONMENT`] by its bytes; a program or a
 /// library to all the rest; an object file -- a start file, `crt1.o` -- to
 /// what made it, as every program later linked with it carries it; a static
-/// library member by member, as an object file each ([`ar::members`]) --
+/// library member by member, as an object file each ([`ar::library::members`]) --
 /// a thin one, whose members lie outside it, is refused; a file of no ELF
 /// to its bytes alone.
 #[must_use]
@@ -155,11 +155,11 @@ pub fn contaminations(bytes: &[u8], own: &Own) -> Vec<Contamination> {
         .filter(|path| bytes.windows(path.len()).any(|at| at == path.as_bytes()))
         .map(|path| Contamination::Path(path))
         .collect();
-    if !(bytes.starts_with(ar::MAGIC) || bytes.starts_with(ar::THIN)) {
+    if !(bytes.starts_with(ar::library::MAGIC) || bytes.starts_with(ar::library::THIN)) {
         found.extend(made(bytes, own));
         return found;
     }
-    match ar::members(bytes) {
+    match ar::library::members(bytes) {
         Ok(members) => found.extend(members.into_iter().flat_map(|(name, member)| {
             made(member, own)
                 .into_iter()

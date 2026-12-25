@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A Debian package, as the archive serves it: an `ar` archive whose
-//! members `deb(5)` lays out -- read by atomos-debian (decision 0273) --
-//! and whose `data.tar` holds what it installs, compressed by xz, as
-//! Debian's archive builds every package, or by gzip, or not at all, the
-//! other forms dpkg reads that are read here. A form that is not (zstd,
-//! bzip2, lzma) is refused by name.
+//! A Debian package, as the archive serves it: an `ar` archive -- read by
+//! atomos-archive's one reader of it (decision 0135) -- whose members
+//! `deb(5)` lays out -- read by atomos-debian (decision 0273) -- and whose
+//! `data.tar` holds what it installs. Of the compressions atomos-debian's
+//! one list allows a `data.tar` ([`layout::DATA`]), xz, as Debian's archive
+//! builds every package, gzip and none are unpacked here; the others are
+//! refused by their entry of that list ([`Error::Compression`]).
 //!
 //! Read for what it says of each file -- its kind, its mode, its owner and
 //! group by name and by id -- which is what dpkg gives the file when it
@@ -23,9 +24,13 @@ use atomos_debian::deb::{self as layout, Compression};
 /// Why a package does not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It is no `ar` archive that reads whole, as a package is.
-    #[error("not a Debian package: {0}")]
-    Archive(ar::Error),
+    /// It is not an `ar` archive that reads.
+    #[error("not a Debian package: its ar archive does not read")]
+    Archive {
+        /// How it does not.
+        #[source]
+        why: ar::Error,
+    },
     /// Its members are not those `deb(5)` lays out, in their order.
     #[error("its members are not a Debian package's")]
     Layout {
@@ -33,14 +38,16 @@ pub enum Error {
         #[source]
         why: layout::Error,
     },
-    /// Its `data.tar` is compressed in a form that is not read here.
+    /// Its `data.tar` is compressed in a form `deb(5)` allows that is not
+    /// unpacked here.
     #[error(
-        "its {name} is compressed in a form atomos does not read: Debian's archive builds \
-         data.tar.xz, and dpkg-deb also writes data.tar.gz and an uncompressed data.tar"
+        "its data.tar{} is compressed in a form dpkg reads and atomos does not unpack: Debian's \
+         archive builds data.tar.xz",
+        .compression.word()
     )]
     Compression {
-        /// The member's name, as the archive gives it.
-        name: String,
+        /// The form, atomos-debian's entry of it.
+        compression: Compression,
     },
     /// Its `data.tar` is not a tar that reads.
     #[error("its contents do not read")]
@@ -51,31 +58,28 @@ pub enum Error {
     },
 }
 
-/// Every member of the package's `ar` archive, in order, by the one reader
-/// of the format ([`ar::members`]).
-fn members(archive: &[u8]) -> Result<Vec<ar::Member<'_>>, Error> {
-    ar::members(archive).map_err(Error::Archive)
-}
-
 /// The tar of what `deb` installs, uncompressed as it is read.
 ///
 /// # Errors
 ///
-/// Why there is none to read: not a package, a member that does not read,
-/// members not laid out as a package's, or a `data.tar` compressed in a
-/// form that is not read here.
+/// Why there is none to read: not an `ar` archive that reads, members not
+/// laid out as a package's, or a `data.tar` compressed in a form that is
+/// not unpacked here.
 pub fn contents(deb: &[u8]) -> Result<Reader<Box<dyn Read + '_>>, Error> {
-    let data = layout::read(&members(deb)?)
+    let members: Vec<(&[u8], &[u8])> = ar::read(deb)
+        .map_err(|why| Error::Archive { why })?
+        .iter()
+        .map(|member| (member.name, member.contents))
+        .collect();
+    let data = layout::read(&members)
         .map_err(|why| Error::Layout { why })?
         .data;
     let contents: Box<dyn Read + '_> = match data.compression {
         Compression::Xz => Box::new(liblzma::read::XzDecoder::new(data.contents)),
         Compression::Gzip => Box::new(flate2::read::GzDecoder::new(data.contents)),
         Compression::None => Box::new(data.contents),
-        Compression::Zstd | Compression::Bzip2 | Compression::Lzma => {
-            return Err(Error::Compression {
-                name: format!("data.tar{}", data.compression.word()),
-            });
+        compression @ (Compression::Zstd | Compression::Bzip2 | Compression::Lzma) => {
+            return Err(Error::Compression { compression });
         }
     };
     Ok(Reader::new(contents))
@@ -135,10 +139,11 @@ pub fn read(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use atomos_archive::ar;
     use atomos_archive::tar::Kind;
-    use atomos_debian::deb::Error as Layout;
+    use atomos_debian::deb::{self as layout, Compression, Error as Layout};
 
-    use super::{Error, Shipped, members, read};
+    use super::{Error, Shipped, read};
 
     /// An `ar` member's header, as `dpkg-deb` writes one.
     pub(crate) fn ar_header(name: &str, size: usize) -> String {
@@ -245,35 +250,29 @@ pub(crate) mod tests {
         ]
     }
 
+    /// Technique: partition, an archive that does not read. Oracle:
+    /// specification -- the `ar` container is atomos-archive's to read,
+    /// its refusal handed on as the package's cause.
     #[test]
-    fn each_member_is_read_by_its_name_and_nothing_past_the_end() {
-        let header = ar_header;
-        let mut archive = b"!<arch>\n".to_vec();
-        archive.extend_from_slice(header("debian-binary", 4).as_bytes());
-        archive.extend_from_slice(b"2.0\n");
-        archive.extend_from_slice(header("data.tar.xz/", 3).as_bytes());
-        archive.extend_from_slice(b"abc\n");
-        assert_eq!(
-            members(&archive).ok(),
-            Some(vec![
-                (&b"debian-binary"[..], &b"2.0\n"[..]),
-                (&b"data.tar.xz"[..], &b"abc"[..])
-            ]),
-            "the odd member padded, GNU ar's slash taken off"
-        );
-        assert!(
-            members(b"not an archive")
-                .is_err_and(|error| error.to_string().contains("not a Debian"))
-        );
-        let mut short = b"!<arch>\n".to_vec();
-        short.extend_from_slice(header("data.tar.xz", 30).as_bytes());
-        short.extend_from_slice(b"abc");
-        assert!(members(&short).is_err_and(|error| error.to_string().contains("past the end")));
-        let mut unreadable = b"!<arch>\n".to_vec();
-        let mut bad = header("data.tar.xz", 3);
-        bad.replace_range(48..58, "three     ");
-        unreadable.extend_from_slice(bad.as_bytes());
-        assert!(members(&unreadable).is_err_and(|error| error.to_string().contains("size")));
+    fn a_package_whose_ar_archive_does_not_read_is_refused_with_its_cause() {
+        assert!(read(b"not an archive").is_err_and(|error| matches!(
+            error,
+            Error::Archive {
+                why: ar::Error::Magic
+            }
+        )));
+        let mut cut = deb("data.tar", b"abc");
+        cut.pop();
+        let Err(error) = read(&cut) else {
+            panic!("a package cut inside its padding read");
+        };
+        assert!(error.to_string().contains("not a Debian package"));
+        assert!(matches!(
+            error,
+            Error::Archive {
+                why: ar::Error::Padding { .. }
+            }
+        ));
     }
 
     #[test]
@@ -372,17 +371,35 @@ pub(crate) mod tests {
         )));
     }
 
+    /// Technique: partition, every entry of atomos-debian's one list of a
+    /// `data.tar`'s compressions. Oracle: specification -- `deb(5)`'s
+    /// forms, each unpacked here or refused by its entry and its name
+    /// (archreview-r64 (a)).
     #[test]
-    fn a_form_that_is_not_read_is_refused_by_its_name() {
-        for name in ["data.tar.zst", "data.tar.bz2", "data.tar.lzma"] {
-            let Err(error) = read(&deb(name, b"anything")) else {
-                panic!("{name} read");
-            };
-            let why = error.to_string();
-            assert!(
-                why.contains(name) && why.contains("does not read"),
-                "{name}: {why}"
-            );
+    fn every_form_deb5_allows_is_unpacked_or_refused_by_its_entry() {
+        for compression in layout::DATA {
+            let name = format!("data.tar{}", compression.word());
+            let read = read(&deb(&name, b"anything"));
+            match compression {
+                // Unpacked: what is no stream of its form, or no tar, does
+                // not read as one.
+                Compression::Xz | Compression::Gzip | Compression::None => {
+                    assert!(matches!(read, Err(Error::Contents { .. })), "{name}");
+                }
+                Compression::Zstd | Compression::Bzip2 | Compression::Lzma => {
+                    let Err(error) = read else {
+                        panic!("{name} read");
+                    };
+                    assert!(
+                        matches!(error, Error::Compression { compression: refused } if refused == compression)
+                    );
+                    let why = error.to_string();
+                    assert!(
+                        why.contains(&name) && why.contains("does not unpack"),
+                        "{name}: {why}"
+                    );
+                }
+            }
         }
     }
 }

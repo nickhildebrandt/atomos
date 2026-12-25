@@ -14,6 +14,9 @@ description = "What software's suppliers and tools say about it, read (decision 
 atomos-cryptography = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A package URL's components percent-decoded by the one decoder (decision
+# 0366).
+atomos-uri = { workspace = true }
 # A digest written as hexadecimal (decision 0053).
 hex = { workspace = true }
 # The moment a document says it was made, RFC 3339 at any offset and to any

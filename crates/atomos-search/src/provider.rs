@@ -10,19 +10,24 @@
 //! A result's identifier is its file's URI (RFC 8089), as GNOME's Files
 //! names its results: the identifier says the file itself, so a result
 //! asked about after the index changed is still the file it was, and the
-//! shell hands an activated result to whatever opens a URI. Its path is
-//! percent-encoded (RFC 3986): every byte but the unreserved characters
-//! and `/` -- a name that is no UTF-8 among them. An identifier the shell
-//! hands back is read strictly ([`read`]): the scheme, the home's own path,
-//! a path of names beneath it, and nothing else.
+//! shell hands an activated result to whatever opens a URI. It is written
+//! and read by atomos's one `file` URI codec (`atomos_uri::file`, decision
+//! 0366, amending 0205): its path escaped as GLib's `g_filename_to_uri`
+//! escapes one -- a name that is no UTF-8 among them -- so that Files and
+//! the search name one file by one URI. An identifier the shell hands back
+//! is read strictly ([`read`]): the scheme, the home's own path, a path of
+//! names beneath it, and only the spelling this provider writes.
 //!
 //! The shell asks every provider at every keystroke; this one answers from
 //! memory, in a few milliseconds for a million names (measurement 0151),
 //! so a narrower result set is the search made again, exact, not a filter
 //! of the last.
 
+use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
+
+use atomos_uri::file::{self, Host};
 
 use crate::index::Index;
 use crate::names::{Kind, is_name};
@@ -49,9 +54,8 @@ pub enum Malformed {
     /// It is no URI of a file in the home.
     #[error("the identifier is no file URI beneath the home")]
     Outside,
-    /// A percent sign is not followed by two hexadecimal digits, a
-    /// character is one an encoded path does not hold, or the path is
-    /// spelt otherwise than this provider spells it.
+    /// It is no `file` URI the one reader reads, or its path is spelt
+    /// otherwise than this provider spells it.
     #[error("the identifier is not percent-encoded as a result's is")]
     Encoding,
     /// A part of its path is no name a directory holds.
@@ -61,8 +65,16 @@ pub enum Malformed {
 
 /// The identifiers of the results for `terms`, best first, at most
 /// [`RESULTS`]: `GetInitialResultSet`, and `GetSubsearchResultSet` alike.
-#[must_use]
-pub fn result_set(index: &Index, home: &Path, terms: &[String]) -> Vec<String> {
+///
+/// # Errors
+///
+/// [`file::NotAbsolute`] for a home that is not absolute, whose files no
+/// URI names ([`identifier`]).
+pub fn result_set(
+    index: &Index,
+    home: &Path,
+    terms: &[String],
+) -> Result<Vec<String>, file::NotAbsolute> {
     index
         .search(&terms.join(" "), RESULTS)
         .into_iter()
@@ -106,16 +118,18 @@ pub const fn icon(kind: Kind) -> &'static str {
 }
 
 /// The identifier of the file at `path` beneath `home`: its URI.
-#[must_use]
-pub fn identifier(home: &Path, path: &[u8]) -> String {
-    let home = trimmed(home);
-    let mut uri = String::from("file://");
-    encode(home, &mut uri);
-    if !path.is_empty() || home.is_empty() {
-        uri.push('/');
-        encode(path, &mut uri);
+///
+/// # Errors
+///
+/// [`file::NotAbsolute`] for a home that is not absolute: which files it
+/// holds depends on the folder it is taken in, and no URI names them.
+pub fn identifier(home: &Path, path: &[u8]) -> Result<String, file::NotAbsolute> {
+    let mut whole = trimmed(home).to_vec();
+    if !path.is_empty() || whole.is_empty() {
+        whole.push(b'/');
+        whole.extend_from_slice(path);
     }
-    uri
+    file::write(Path::new(OsStr::from_bytes(&whole)))
 }
 
 /// The home's path without a trailing `/`: one spelling of each home, so
@@ -128,24 +142,6 @@ fn trimmed(home: &Path) -> &[u8] {
     bytes
 }
 
-/// `bytes` percent-encoded into `uri`: every byte but an unreserved
-/// character and `/`, its two digits in upper case (RFC 3986 2.1).
-fn encode(bytes: &[u8], uri: &mut String) {
-    for &byte in bytes {
-        if is_unreserved(byte) {
-            uri.push(char::from(byte));
-        } else {
-            uri.push('%');
-            uri.push_str(&hex::encode_upper([byte]));
-        }
-    }
-}
-
-/// Whether `byte` stands for itself in a result's identifier.
-const fn is_unreserved(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/')
-}
-
 /// The path beneath `home` a result's identifier names, its names parted
 /// by `/`: empty for the home itself.
 ///
@@ -153,9 +149,17 @@ const fn is_unreserved(byte: u8) -> bool {
 ///
 /// [`Malformed`] for an identifier that is not one this provider gives.
 pub fn read(home: &Path, id: &str) -> Result<Vec<u8>, Malformed> {
-    let encoded = id.strip_prefix("file://").ok_or(Malformed::Outside)?;
-    let decoded = decode(encoded)?;
-    let rest = decoded
+    let uri = file::read(id).map_err(|error| match error {
+        file::Error::Scheme { .. } => Malformed::Outside,
+        _ => Malformed::Encoding,
+    })?;
+    if uri.host != Host::Local {
+        return Err(Malformed::Outside);
+    }
+    let rest = uri
+        .path
+        .as_os_str()
+        .as_bytes()
         .strip_prefix(trimmed(home))
         .ok_or(Malformed::Outside)?;
     let path = match rest {
@@ -167,32 +171,10 @@ pub fn read(home: &Path, id: &str) -> Result<Vec<u8>, Malformed> {
         return Err(Malformed::Name);
     }
     // One spelling of each path: the one this provider writes.
-    if identifier(home, path) != id {
+    if identifier(home, path).as_deref() != Ok(id) {
         return Err(Malformed::Encoding);
     }
     Ok(path.to_vec())
-}
-
-/// A percent-encoded path's bytes.
-fn decode(encoded: &str) -> Result<Vec<u8>, Malformed> {
-    let bytes = encoded.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte == b'%' {
-            let digits = bytes.get(at + 1..at + 3).ok_or(Malformed::Encoding)?;
-            let mut one = [0_u8; 1];
-            hex::decode_to_slice(digits, &mut one).map_err(|_| Malformed::Encoding)?;
-            decoded.push(one[0]);
-            at += 3;
-        } else if is_unreserved(byte) {
-            decoded.push(byte);
-            at += 1;
-        } else {
-            return Err(Malformed::Encoding);
-        }
-    }
-    Ok(decoded)
 }
 
 #[cfg(test)]
@@ -207,26 +189,39 @@ mod tests {
     #[test]
     fn an_identifier_is_the_file_s_uri_and_reads_back_to_its_path() {
         let home = Path::new("/home/ada");
-        let id = identifier(home, b"Documents/Stra\xc3\x9fe 1.odt");
+        let id = identifier(home, b"Documents/Stra\xc3\x9fe 1.odt").expect("an absolute home");
         assert_eq!(id, "file:///home/ada/Documents/Stra%C3%9Fe%201.odt");
         assert_eq!(
             read(home, &id).expect("read"),
             b"Documents/Stra\xc3\x9fe 1.odt"
         );
-        assert_eq!(identifier(home, b""), "file:///home/ada");
+        assert_eq!(identifier(home, b"").as_deref(), Ok("file:///home/ada"));
         assert_eq!(read(home, "file:///home/ada").expect("read"), b"");
         assert_eq!(read(home, "file:///home/ada/%FF").expect("read"), b"\xff");
+        // Spelt as Files spells it: `g_filename_to_uri`'s bare bytes.
+        let id = identifier(home, b"a=b!$&'()*+,:@;.txt").expect("an absolute home");
+        assert_eq!(id, "file:///home/ada/a=b!$&'()*+,:@%3B.txt");
+        assert_eq!(read(home, &id).expect("read"), b"a=b!$&'()*+,:@;.txt");
         // A home spelt with a trailing `/` names its files alike.
         let slashed = Path::new("/home/ada//");
-        assert_eq!(identifier(slashed, b"x"), "file:///home/ada/x");
-        assert_eq!(identifier(slashed, b""), "file:///home/ada");
+        assert_eq!(
+            identifier(slashed, b"x").as_deref(),
+            Ok("file:///home/ada/x")
+        );
+        assert_eq!(identifier(slashed, b"").as_deref(), Ok("file:///home/ada"));
         assert_eq!(read(slashed, "file:///home/ada/x").expect("read"), b"x");
         // The root as a home.
         let root = Path::new("/");
-        assert_eq!(identifier(root, b""), "file:///");
-        assert_eq!(identifier(root, b"etc"), "file:///etc");
+        assert_eq!(identifier(root, b"").as_deref(), Ok("file:///"));
+        assert_eq!(identifier(root, b"etc").as_deref(), Ok("file:///etc"));
         assert_eq!(read(root, "file:///").expect("read"), b"");
         assert_eq!(read(root, "file:///etc").expect("read"), b"etc");
+        // A home that is not absolute names no file: GLib's
+        // `g_filename_to_uri` refuses its paths alike.
+        assert_eq!(
+            identifier(Path::new("home/ada"), b"x"),
+            Err(atomos_uri::file::NotAbsolute)
+        );
     }
 
     #[test]
@@ -249,7 +244,11 @@ mod tests {
             ("file:///home/ada/a//b", Malformed::Name),
             ("file:///home/ada/a/", Malformed::Name),
             ("file:///home/ada/", Malformed::Encoding),
-            ("file:///home/ada/%00", Malformed::Name),
+            // An escaped zero is refused by the one reader, as no path's.
+            ("file:///home/ada/%00", Malformed::Encoding),
+            ("file://elsewhere/home/ada/x", Malformed::Outside),
+            // Bare where the one writer leaves it so, as Files writes it.
+            ("file:///home/ada/a%3Db", Malformed::Encoding),
         ] {
             assert_eq!(read(home, id).map(drop), Err(refused.clone()), "{id}");
             assert_ne!(refused.to_string(), "");
@@ -260,10 +259,10 @@ mod tests {
     fn a_result_is_shown_by_its_name_and_its_directory() {
         let home = Path::new("/home/ada");
         let ids = [
-            identifier(home, b"Documents/Report.odt"),
-            identifier(home, b"notes.txt"),
+            identifier(home, b"Documents/Report.odt").expect("an absolute home"),
+            identifier(home, b"notes.txt").expect("an absolute home"),
             "file:///elsewhere".to_owned(),
-            identifier(home, b"\xff.bin"),
+            identifier(home, b"\xff.bin").expect("an absolute home"),
         ];
         assert_eq!(
             metas(home, &ids),
@@ -308,13 +307,21 @@ mod tests {
         let uri = |path: &str| format!("file://{}/{path}", home.path().display());
         assert_eq!(
             ids,
-            [uri("cafe.txt"), uri("Music/Caf%C3%A9%20del%20mar.flac")]
+            Ok(vec![
+                uri("cafe.txt"),
+                uri("Music/Caf%C3%A9%20del%20mar.flac")
+            ])
         );
         assert_eq!(
             result_set(&index, home.path(), &["caf".to_owned(), "mar".to_owned()]),
-            [uri("Music/Caf%C3%A9%20del%20mar.flac")]
+            Ok(vec![uri("Music/Caf%C3%A9%20del%20mar.flac")])
         );
-        assert_eq!(result_set(&index, home.path(), &[]), [] as [String; 0]);
+        assert_eq!(result_set(&index, home.path(), &[]), Ok(Vec::new()));
+        // A home that is not absolute: its results have no URI.
+        assert_eq!(
+            result_set(&index, Path::new("home"), &["CAFE".to_owned()]),
+            Err(atomos_uri::file::NotAbsolute)
+        );
     }
 
     proptest! {
@@ -326,7 +333,8 @@ mod tests {
             let home = Path::new("/home/ada");
             if names.iter().all(|name| super::is_name(name)) {
                 let path = names.join(&b'/');
-                assert_eq!(read(home, &identifier(home, &path)).expect("read"), path);
+                let id = identifier(home, &path).expect("an absolute home");
+                assert_eq!(read(home, &id).expect("read"), path);
             }
         }
 

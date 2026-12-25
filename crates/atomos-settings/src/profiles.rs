@@ -606,7 +606,7 @@ fn bonded(machine: &str, network: &str, bond: &Bond, socket: &str) -> File {
     // Found by its hardware address, or by the slot it is in, which udev
     // calls the device's path -- a list to NetworkManager, written the way it
     // writes one back.
-    let found = if crate::check::pci_path(socket) {
+    let found = if atomos_network_plan::is_pci_path(socket) {
         format!("[match]\npath={socket};\n")
     } else {
         format!("[ethernet]\nmac-address={}\n", socket.to_ascii_uppercase())
@@ -692,7 +692,7 @@ fn quiet(machine: &str, device: &str, section: &str) -> File {
 /// a match on the current one would leave it nameless at the next udev
 /// `add` event (systemd.link(5), `PermanentMACAddress=`).
 fn link(name: &str, socket: &str) -> File {
-    let (which, matched) = if crate::check::pci_path(socket) {
+    let (which, matched) = if atomos_network_plan::is_pci_path(socket) {
         ("in this PCI slot", format!("Path={socket}"))
     } else {
         (

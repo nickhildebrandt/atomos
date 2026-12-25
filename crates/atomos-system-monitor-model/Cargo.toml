@@ -21,12 +21,16 @@ atomos-matching = { workspace = true }
 # The kernel's mount table, read by the one parser of the workspace (§5d
 # rule 28): the file systems the File Systems page lists.
 atomos-mounts = { workspace = true }
+# The users a process runs as, read from its status by the one reader of
+# them (§5d rule 28): whose process a row is.
+atomos-peer = { workspace = true }
 # The system calls: the files under /proc read through one descriptor of
 # the process's directory, a file system's usage, and a signal sent through
 # a pidfd, so that a process ID reused meanwhile is never signalled.
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's id and signals
-# (decision 0200).
+# (decision 0200); and the machine's memory, read by the one reader of
+# /proc/meminfo (§5d rule 28).
 atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 

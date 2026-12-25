@@ -5,7 +5,9 @@
 is written here, without `ring`, `yasna` and `pem`
 ([0040](0040-openssl-everywhere.md)) · **Paragraphs:** §3, §4 · [decision
 0036](0036-rcgen.md), [Q-137](../planning/decided.md#q-137--secure-boot) ·
-**Superseded in part by:** [0040](0040-openssl-everywhere.md)
+**Superseded in part by:** [0040](0040-openssl-everywhere.md) · **Amended
+by:** [0368](0368-one-cms-atomos-cryptography-cms.md) (the `SignedData`
+written by `atomos-cryptography::cms`)
 
 ## Context
 
@@ -41,3 +43,10 @@ the build writes.
 *To drop it:* the format half is one function and one method, the signature
 one module (`secure_boot`); `sbverify` and the firmware are what a replacement
 would be held to.
+
+*Amended 2026-12-25 by [0368](0368-one-cms-atomos-cryptography-cms.md):*
+the `SignedData` and its DER are written by `atomos-cryptography::cms`, the
+one CMS of atomos; `secure_boot` hands it the image's hash, the db
+certificate and the key, and keeps the ranges, the vouching and its errors.
+The bytes are the ones written before the move, and `sbverify` and OVMF hold
+them as before.

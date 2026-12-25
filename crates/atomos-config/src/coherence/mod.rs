@@ -1038,7 +1038,7 @@ pub(super) fn generated_by(config: &Config, path: &str) -> Option<(&'static str,
         // before this, with the rest of those places (Q-099).
         "/etc/nftables.conf" => Some(("firewall", None)),
         // The time service's file, which every image carries (decision 0207).
-        crate::schema::time::CONFIGURATION => Some(("time", None)),
+        atomos_time::configuration::FILE => Some(("time", None)),
         _ => None,
     }
 }

@@ -6,7 +6,8 @@
 //! receiver's own authority, as the project names it, where it is outside the
 //! project's domain -- and where the machine's journal is. Written by the build with
 //! [`Settings::written`] and read by the program with [`Settings::read`] --
-//! one format, both sides.
+//! one format, both sides, and the writer writing nothing the reader
+//! refuses.
 //!
 //! ```text
 //! # Written by atomos: ...
@@ -15,18 +16,14 @@
 //! journal /var/log/journal
 //! ```
 //!
-//! A line that is empty or begins with `#` is no setting: the build's
-//! header, as every file it writes into `/etc` carries one. A line ends at
-//! its line feed alone, as [`Settings::written`] ends it, and holds no
-//! control character: a carriage return is a character of the line, not
-//! part of its end, so that no value reads back other than it was written
-//! -- and a line that holds one is refused there, as the build refuses
-//! such an address at its line of the configuration. Names only,
-//! never a secret: the certificate the machine shows the
-//! receiver, and its key, are a credential the keyring gives the unit
-//! ([`CREDENTIAL`]).
-
-use std::fmt::Write as _;
+//! Each a line of [`atomos_setting_lines`]' form (decision 0367): a line
+//! that is empty or begins with `#` is no setting -- the build's header,
+//! as every file it writes into `/etc` carries one; a line ends at its line
+//! feed alone and holds no control character, a carriage return a
+//! character of its line refused there, as the build refuses such an
+//! address at its line of the configuration. Names only, never a secret:
+//! the certificate the machine shows the receiver, and its key, are a
+//! credential the keyring gives the unit ([`CREDENTIAL`]).
 
 /// Where the settings are.
 pub const FILE: &str = "/etc/atomos/telemetry";
@@ -75,41 +72,10 @@ pub struct Settings {
 /// Why a settings file is not one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
-    /// A line that is no key and value.
-    #[error("line {line}: not a key and a value")]
-    Unpaired {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A key the shipper is never told.
-    #[error("line {line}: {key:?} is no setting of the shipper's")]
-    Unknown {
-        /// Its number, from one.
-        line: usize,
-        /// The key.
-        key: String,
-    },
-    /// A key said twice.
-    #[error("line {line}: {key} is said twice")]
-    Twice {
-        /// Its number, from one.
-        line: usize,
-        /// The key.
-        key: String,
-    },
-    /// A line that holds a control character: a carriage return, a tab,
-    /// or any other, which no setting has.
-    #[error("line {line}: a control character, which no setting has")]
-    Control {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A setting left out.
-    #[error("{key} is not said")]
-    Missing {
-        /// The key.
-        key: &'static str,
-    },
+    /// A file that is no file of settings, or says a setting twice, or
+    /// leaves one out, or says one the shipper is never told.
+    #[error(transparent)]
+    Lines(#[from] atomos_setting_lines::Error),
     /// A receiver's address that is no `https://` address: another scheme,
     /// no host, or white space in it.
     #[error("{to:?} is no https:// address")]
@@ -131,50 +97,30 @@ pub enum Malformed {
     },
 }
 
+/// What the writer refuses: settings [`Settings::read`] would refuse.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unwritable {
+    /// A value no line holds.
+    #[error(transparent)]
+    Line(#[from] atomos_setting_lines::Unwritable),
+    /// Settings the shipper would refuse as it reads them.
+    #[error("the shipper would refuse these settings")]
+    Refused(#[source] Malformed),
+}
+
 impl Settings {
-    /// The settings `text` says.
+    /// The settings `input` says.
     ///
     /// # Errors
     ///
     /// [`Malformed`], at the first line that is not one, or naming what is
     /// missing or not as it must be.
-    pub fn read(text: &str) -> Result<Self, Malformed> {
-        let (mut to, mut root, mut journal) = (None, None, None);
-        // Lines end at a line feed alone, as `written` ends them: `lines`
-        // would take a carriage return before it for part of the end.
-        for (number, line) in text.split_terminator('\n').enumerate() {
-            let line_number = number + 1;
-            if line.chars().any(char::is_control) {
-                return Err(Malformed::Control { line: line_number });
-            }
-            // What atomos writes above the settings, and room between them.
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let (key, value) = line
-                .split_once(' ')
-                .ok_or(Malformed::Unpaired { line: line_number })?;
-            let place = match key {
-                "to" => &mut to,
-                "root" => &mut root,
-                "journal" => &mut journal,
-                other => {
-                    return Err(Malformed::Unknown {
-                        line: line_number,
-                        key: other.to_owned(),
-                    });
-                }
-            };
-            if place.replace(value.to_owned()).is_some() {
-                return Err(Malformed::Twice {
-                    line: line_number,
-                    key: key.to_owned(),
-                });
-            }
-        }
-        let to = to.ok_or(Malformed::Missing { key: "to" })?;
-        let root = root.ok_or(Malformed::Missing { key: "root" })?;
-        let journal = journal.ok_or(Malformed::Missing { key: "journal" })?;
+    pub fn read(input: &[u8]) -> Result<Self, Malformed> {
+        let mut lines = atomos_setting_lines::read(input)?;
+        let to = lines.one("to")?.value.to_owned();
+        let root = lines.one("root")?.value.to_owned();
+        let journal = lines.one("journal")?.value.to_owned();
+        lines.end()?;
         if !to.starts_with("https://")
             || to.len() == "https://".len()
             || to.chars().any(char::is_whitespace)
@@ -190,14 +136,24 @@ impl Settings {
         Ok(Self { to, root, journal })
     }
 
-    /// The settings as their file holds them.
-    #[must_use]
-    pub fn written(&self) -> String {
-        let mut text = String::new();
-        let _ = writeln!(text, "to {}", self.to);
-        let _ = writeln!(text, "root {}", self.root);
-        let _ = writeln!(text, "journal {}", self.journal);
-        text
+    /// The settings as their file holds them: written by the one writer of
+    /// the form and held to the shipper's own reader, so that nothing it
+    /// refuses is written.
+    ///
+    /// # Errors
+    ///
+    /// [`Unwritable::Line`] for a value no line holds,
+    /// [`Unwritable::Refused`] for one the shipper refuses -- an address,
+    /// a root or a journal that is none of its kind.
+    pub fn written(&self) -> Result<String, Unwritable> {
+        let mut writer = atomos_setting_lines::Writer::default();
+        writer
+            .setting("to", &self.to)?
+            .setting("root", &self.root)?
+            .setting("journal", &self.journal)?;
+        let text = writer.finish();
+        Self::read(text.as_bytes()).map_err(Unwritable::Refused)?;
+        Ok(text)
     }
 
     /// Where OTLP/HTTP's logs are sent: the receiver's address, its path
@@ -210,12 +166,17 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
-    use super::{Malformed, PERSISTENT, Settings, VOLATILE};
+    use atomos_setting_lines::Error as Lines;
+
+    use super::{Malformed, PERSISTENT, Settings, Unwritable, VOLATILE};
 
     /// Where a machine of a project keeps the project's root (the `trust`
     /// module), as the build names it.
     const ROOT: &str = "/usr/local/share/ca-certificates/atomos-instance.crt";
 
+    /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
+    /// specification -- both journals' settings, as the build writes them,
+    /// read back as written, whatever order the file says them in.
     #[test]
     fn settings_written_are_read_back_as_they_were() {
         for journal in [PERSISTENT, VOLATILE] {
@@ -224,14 +185,15 @@ mod tests {
                 root: ROOT.to_owned(),
                 journal: journal.to_owned(),
             };
-            assert_eq!(Settings::read(&settings.written()), Ok(settings.clone()));
+            let written = settings.written().expect("written");
+            assert_eq!(Settings::read(written.as_bytes()), Ok(settings.clone()));
             assert_eq!(
                 settings.logs(),
                 "https://telemetry.example.org:4318/insert/opentelemetry/v1/logs"
             );
         }
         let read = Settings::read(
-            "# Written by atomos: where atomos-node ships the journal to.\n\n\
+            b"# Written by atomos: where atomos-node ships the journal to.\n\n\
              journal /run/log/journal\nto https://receiver\nroot /etc/root.pem\n",
         );
         assert_eq!(
@@ -240,151 +202,218 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SETTINGLINES-1, REQ-SETTINGLINES-6. Technique:
+    /// partition. Oracle: specification -- an address that ends in carriage
+    /// returns is refused at its line rather than read otherwise, and is
+    /// never written.
     #[test]
     fn what_the_fuzzer_found_is_refused_at_its_line_rather_than_read_otherwise() {
         // read_shipper_state's three crashes (2026-12-20): an address that
         // ends in carriage returns, which `lines` read with one fewer than
         // `written` wrote back -- refused now at the address's line, as the
         // build refuses such an address at its line of the configuration.
-        for (text, line) in [
-            (
-                &b"to https://t.exa\x13\x0c\0\x13\x0c\x1b\x01904\r\r\r\r\r\r\r\r\r\
+        for text in [
+            &b"to https://t.exa\x13\x0c\0\x13\x0c\x1b\x01904\r\r\r\r\r\r\r\r\r\
                   \r\r\r\r\r\r\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\njournal /var/log/jou\
                   rnal\n"[..],
-                1,
-            ),
-            (
-                b"to https://t.exampla,pvy<6202\r\r\r\r\r\r\r\r\r\r\n\n\n\n\n#\n\n\
+            b"to https://t.exampla,pvy<6202\r\r\r\r\r\r\r\r\r\r\n\n\n\n\n#\n\n\
                   \n\n\n\n\n\n\njournal /var/log/journal\n",
-                1,
-            ),
-            (
-                b"to https://w-awfyakb,utz@F90/\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\
+            b"to https://w-awfyakb,utz@F90/\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\
                   \njournal /var/log/journal\n",
-                1,
-            ),
         ] {
-            let text = String::from_utf8_lossy(text);
             assert_eq!(
-                Settings::read(&text),
-                Err(Malformed::Control { line }),
+                Settings::read(text),
+                Err(Malformed::Lines(Lines::Control { line: 1 })),
                 "{text:?}"
             );
         }
-        // And what is read is written back as it was: a carriage return
-        // written within an address is refused as it is read again, never
-        // read as one fewer.
-        let written = Settings {
+        // A carriage return within an address is never written.
+        let unwritable = Settings {
             to: "https://t.example\r\r".to_owned(),
             root: ROOT.to_owned(),
             journal: PERSISTENT.to_owned(),
+        };
+        assert!(matches!(unwritable.written(), Err(Unwritable::Line(_))));
+    }
+
+    /// Verifies: REQ-SETTINGLINES-7. Technique: partition. Oracle:
+    /// specification -- an address, a root and a journal the shipper
+    /// refuses are each refused by the writer with the shipper's own
+    /// refusal.
+    #[test]
+    fn the_writer_refuses_what_the_shipper_refuses() {
+        let settings = |to: &str, root: &str, journal: &str| Settings {
+            to: to.to_owned(),
+            root: root.to_owned(),
+            journal: journal.to_owned(),
+        };
+        for (unwritable, refused) in [
+            (
+                settings("http://receiver", ROOT, PERSISTENT),
+                Malformed::Unaddressed {
+                    to: "http://receiver".to_owned(),
+                },
+            ),
+            (
+                settings("https://receiver", "root.pem", VOLATILE),
+                Malformed::Unrooted {
+                    root: "root.pem".to_owned(),
+                },
+            ),
+            (
+                settings("https://receiver", ROOT, "/var/log"),
+                Malformed::Elsewhere {
+                    journal: "/var/log".to_owned(),
+                },
+            ),
+        ] {
+            assert_eq!(unwritable.written(), Err(Unwritable::Refused(refused)));
         }
-        .written();
         assert_eq!(
-            Settings::read(&written),
-            Err(Malformed::Control { line: 1 })
+            atomos_error::said(
+                &settings("http://receiver", ROOT, PERSISTENT)
+                    .written()
+                    .expect_err("refused")
+            ),
+            "the shipper would refuse these settings: \"http://receiver\" is no https:// address"
         );
     }
 
+    /// Verifies: REQ-SETTINGLINES-3, REQ-SETTINGLINES-5. Technique:
+    /// partition. Oracle: specification -- a setting missing, said twice or
+    /// unknown, and an address, a root or a journal that is none of its
+    /// kind, each refused with what is wrong.
     #[test]
     fn settings_that_are_not_are_refused_with_what_is_wrong() {
         for (text, refused, said) in [
             (
-                "to",
-                Malformed::Unpaired { line: 1 },
-                "line 1: not a key and a value",
-            ),
-            (
-                "to https://a\nfrom b",
-                Malformed::Unknown {
+                "to https://a\nfrom b\nroot /r\njournal /var/log/journal\n",
+                Malformed::Lines(Lines::Unknown {
                     line: 2,
-                    key: "from".to_owned(),
-                },
-                "line 2: \"from\" is no setting of the shipper's",
+                    name: "from".to_owned(),
+                }),
+                "line 2 says \"from\", which is no setting read here",
             ),
             (
-                "to https://a\nto https://b",
-                Malformed::Twice {
+                "to https://a\nto https://b\n",
+                Malformed::Lines(Lines::Repeated {
                     line: 2,
-                    key: "to".to_owned(),
-                },
-                "line 2: to is said twice",
+                    name: "to",
+                }),
+                "line 2 says to again",
             ),
             (
-                "journal /var/log/journal",
-                Malformed::Missing { key: "to" },
+                "journal /var/log/journal\n",
+                Malformed::Lines(Lines::Missing { name: "to" }),
                 "to is not said",
             ),
             (
-                "to https://a\njournal /var/log/journal",
-                Malformed::Missing { key: "root" },
+                "to https://a\njournal /var/log/journal\n",
+                Malformed::Lines(Lines::Missing { name: "root" }),
                 "root is not said",
             ),
             (
-                "to https://a\nroot /r",
-                Malformed::Missing { key: "journal" },
+                "to https://a\nroot /r\n",
+                Malformed::Lines(Lines::Missing { name: "journal" }),
                 "journal is not said",
             ),
             (
-                "to https://a\nroot r.pem\njournal /var/log/journal",
+                "to https://a\nroot r.pem\njournal /var/log/journal\n",
                 Malformed::Unrooted {
                     root: "r.pem".to_owned(),
                 },
                 "\"r.pem\" is no absolute path",
             ),
             (
-                "to http://a\nroot /r\njournal /var/log/journal",
+                "to http://a\nroot /r\njournal /var/log/journal\n",
                 Malformed::Unaddressed {
                     to: "http://a".to_owned(),
                 },
                 "\"http://a\" is no https:// address",
             ),
             (
-                "to https://\nroot /r\njournal /var/log/journal",
+                "to https://\nroot /r\njournal /var/log/journal\n",
                 Malformed::Unaddressed {
                     to: "https://".to_owned(),
                 },
                 "\"https://\" is no https:// address",
             ),
             (
-                "to https://a b\nroot /r\njournal /var/log/journal",
+                "to https://a b\nroot /r\njournal /var/log/journal\n",
                 Malformed::Unaddressed {
                     to: "https://a b".to_owned(),
                 },
                 "\"https://a b\" is no https:// address",
             ),
             (
-                "to https://a\u{a0}\nroot /r\njournal /var/log/journal",
+                "to https://a\u{a0}\nroot /r\njournal /var/log/journal\n",
                 Malformed::Unaddressed {
                     to: "https://a\u{a0}".to_owned(),
                 },
                 "\"https://a\\u{a0}\" is no https:// address",
             ),
             (
-                "to https://a\r\njournal /var/log/journal",
-                Malformed::Control { line: 1 },
-                "line 1: a control character, which no setting has",
-            ),
-            (
-                "# Written by atomos\u{85}\nto https://a\njournal /var/log/journal",
-                Malformed::Control { line: 1 },
-                "line 1: a control character, which no setting has",
-            ),
-            (
-                "to https://a\njournal\t/var/log/journal",
-                Malformed::Control { line: 2 },
-                "line 2: a control character, which no setting has",
-            ),
-            (
-                "to https://a\nroot /r\njournal /var/log",
+                "to https://a\nroot /r\njournal /var/log\n",
                 Malformed::Elsewhere {
                     journal: "/var/log".to_owned(),
                 },
                 "\"/var/log\" is neither /var/log/journal nor /run/log/journal",
             ),
         ] {
-            assert_eq!(Settings::read(text), Err(refused.clone()), "{text:?}");
+            assert_eq!(
+                Settings::read(text.as_bytes()),
+                Err(refused.clone()),
+                "{text:?}"
+            );
             assert_eq!(atomos_error::said(&refused), said);
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-SETTINGLINES-7. Technique: property. Oracle:
+        /// relation -- any receiver's address, any root's path and either
+        /// journal, written as the build writes them, read back as
+        /// themselves.
+        #[test]
+        fn any_settings_written_read_back_as_themselves(
+            host in "[a-z0-9][-a-z0-9.:/@%]{0,40}",
+            root in "/[^\\p{Cc} ]{0,40}",
+            persistent in proptest::bool::ANY,
+        ) {
+            let settings = Settings {
+                to: format!("https://{host}"),
+                root,
+                journal: if persistent { PERSISTENT } else { VOLATILE }.to_owned(),
+            };
+            let written = settings.written().expect("written");
+            proptest::prop_assert_eq!(Settings::read(written.as_bytes()), Ok(settings));
+        }
+
+        /// Verifies: REQ-SETTINGLINES-7. Technique:
+        /// property. Oracle: relation -- for any address, root and journal,
+        /// of the shipper's kinds or not, control characters and white space
+        /// among them, what the writer writes the shipper reads back as the
+        /// same settings, and what it refuses is a file the shipper refuses
+        /// where the values are laid out by hand as the form says.
+        #[test]
+        fn the_writer_writes_exactly_what_the_shipper_reads_back(
+            to in "(https?://)?[a-z. \\t\\r\\n\\u{a0}]{0,6}",
+            root in "/?[a-z \\t\\r\\n]{0,6}",
+            journal in proptest::sample::select(vec![
+                PERSISTENT, VOLATILE, "/var/log", "", "/run/log/journal ",
+            ]),
+        ) {
+            let settings = Settings { to, root, journal: journal.to_owned() };
+            let by_hand = format!(
+                "to {}\nroot {}\njournal {}\n",
+                settings.to, settings.root, settings.journal
+            );
+            if let Ok(written) = settings.written() {
+                proptest::prop_assert_eq!(Settings::read(written.as_bytes()), Ok(settings));
+            } else {
+                proptest::prop_assert_ne!(Settings::read(by_hand.as_bytes()), Ok(settings));
+            }
         }
     }
 }

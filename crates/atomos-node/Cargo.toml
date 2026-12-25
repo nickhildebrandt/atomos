@@ -41,6 +41,9 @@ atomos-netlink = { workspace = true }
 # into the box every secret is held in, wiped and never printed (decision
 # 0156).
 atomos-secret = { workspace = true }
+# Its settings, read and written by the one reader and writer of their
+# line form (decision 0367).
+atomos-setting-lines = { workspace = true }
 # The journal's directory watched by inotify(7), the wait for it, the
 # machine's name, and the route netlink sockets the neighbour table is read
 # and its changes heard on, which the standard library has no call for

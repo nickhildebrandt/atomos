@@ -112,6 +112,9 @@ atomos-test-world = { workspace = true }
 # toolchain is fetched as, read by the one reader of the pin, which the CI's
 # deps stage holds the index's to.
 atomos-toolchain-file = { workspace = true }
+# An address apt prints percent-decoded, and a package URL's components
+# percent-encoded, by the one codec (decision 0366).
+atomos-uri = { workspace = true }
 # Where a value of the configuration was written, which a refusal names
 # (decision 0126).
 atomos-yaml = { workspace = true }

@@ -75,3 +75,16 @@ sidebar's drives current (`GUnixMountMonitor`).
 - **Reading desktop entries and polling `/proc/self/mountinfo` ourselves**
   instead of `gio-unix`: GIO's own reading of both written again, and a
   poll where GIO is told.
+
+## Amended 2026-12-25: the manual builder takes `png` too
+
+The website's pictures -- a screenshot or a window's reference picture
+read, each width written again, the preview card and the icon -- are read
+and written by `png` in `atomos-manual-build`, in place of the builder's
+own filters, inflate and encoder (the architecture review of 2026-12-22,
+round 3): the same decoder as the thumbnailer's, and its encoder at
+`Compression::High`, zlib's best with its adaptive filter, the least-sum
+choice of a row's filter PNG's specification suggests (section 12.8). The
+builder is never shipped (decision 0070), so no image gains a decoder by
+it.
+

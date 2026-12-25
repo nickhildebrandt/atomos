@@ -460,24 +460,43 @@ mod tests {
             ["usr", "usr/sbin", "usr/sbin/zed"]
         );
         // Each member of the archive starts at an even offset, as `ar` has
-        // it, with nothing between them.
-        let mut at = 8;
-        while at < deb.len() {
-            let size: usize = std::str::from_utf8(&deb[at + 48..at + 58])
-                .expect("text")
-                .trim()
-                .parse()
-                .expect("a size");
-            at += 60 + size + size % 2;
-            assert_eq!(at % 2, 0);
-        }
-        assert_eq!(at, deb.len(), "the last member ends the archive");
+        // it, with nothing between them and nothing after the last: the one
+        // reader of the common format refuses any other.
+        let read = atomos_archive::ar::read(&deb).expect("an ar archive");
+        assert_eq!(read.len(), 3);
         for absent in ["./postinst", "./triggers", "./conffiles"] {
             assert!(
                 !deb.windows(absent.len())
                     .any(|window| window == absent.as_bytes()),
                 "{absent}"
             );
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Technique: property. Oracle: reference -- atomos-archive's reader
+        /// of the common `ar` format, which refuses a member out of its even
+        /// place, a header that does not end as one does and contents past
+        /// the end: every package this writes, of files of any length, reads
+        /// as `deb(5)`'s three members in their order, the last ending it.
+        #[test]
+        fn every_package_written_reads_as_an_ar_archive_of_deb5_s_three_members(
+            files in proptest::collection::btree_map(
+                "[a-z]{1,12}",
+                proptest::collection::vec(proptest::prelude::any::<u8>(), 0..40),
+                0..5,
+            ),
+        ) {
+            let mut tree = Rootfs::new();
+            for (name, contents) in &files {
+                tree.write(&format!("/usr/share/example/{name}"), contents, 0o644)
+                    .expect("a file");
+            }
+            let deb = written(&control(), &Scripts::default(), &tree, 0).expect("written");
+            let read = atomos_archive::ar::read(&deb).expect("an ar archive");
+            let names: Vec<&[u8]> = read.iter().map(|member| member.name).collect();
+            proptest::prop_assert_eq!(names, [&b"debian-binary"[..], b"control.tar", b"data.tar"]);
         }
     }
 

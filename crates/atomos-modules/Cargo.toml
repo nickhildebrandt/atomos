@@ -77,11 +77,19 @@ atomos-archive = { workspace = true }
 # between the units and the program.
 atomos-brake = { workspace = true }
 atomos-config = { workspace = true }
+# Where the program that sizes the connection table reads the share the
+# firewall module writes, and where it writes the size and the SYN proxy's
+# thresholds: the program's own places, one name each (decision 0367).
+atomos-connection-table = { workspace = true }
 # The key a recipe's result is kept under: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 # Debian's own formats (decision 0273): a package's control file written
 # as a paragraph, and its members as deb(5) lays them out.
 atomos-debian = { workspace = true }
+# The settings the dyndns module writes, by the type the program reads them
+# as, where it reads them, and the credential its unit is given: one format
+# and one name each between the module and the program (decision 0367).
+atomos-dyndns = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39); and,
 # in the tests, a failure to accept a connection, waited out, in the page
 # the kiosk's oracle serves.
@@ -124,6 +132,9 @@ atomos-node = { workspace = true }
 # An app's unit's name, written by the one function every service that
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
+# Where the program that writes the ARC's most reads the share the storage
+# module writes: the program's own place, one name (decision 0367).
+atomos-pools = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
@@ -156,6 +167,10 @@ atomos-time = { workspace = true }
 # threat feeds' loader tells it over: one place, as the ingress module's
 # names are with its loader (decision 0313).
 atomos-unbound-control = { workspace = true }
+# The updater's settings, written by the type it reads them as, and where
+# (decision 0367); and the program whose readers read the administrators
+# the updates module writes, and whose socket and generator its units name.
+atomos-update = { workspace = true }
 # The project's SSH host certificates and revocation list (decision 0268):
 # the host authority's key and the keys it revoked, written as
 # atomos-vault's `ssh` module reads them.
@@ -184,13 +199,6 @@ tracing = { workspace = true }
 atomos-catalogue = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
-# The program that sizes the connection table of the share the firewall
-# module carries, whose own reader and places are what the module writes:
-# the two held together, as the dyndns module's are.
-atomos-connection-table = { workspace = true }
-# The program the dyndns module writes for, whose own reader reads what the
-# module writes: the two are held together without the build linking it.
-atomos-dyndns = { workspace = true }
 atomos-engine = { workspace = true }
 # PID 1 and the generator's names for the drop-ins of a version on trial and
 # the ESP's places, which the updates and keyring modules write for: the two
@@ -202,24 +210,19 @@ atomos-keyring = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }
-# The program that writes the ARC's most of the share the storage module
-# carries, whose own reader and parameter are what the module writes: the
-# two held together, as the dyndns module's are.
-atomos-pools = { workspace = true }
 # The line's systemd recipe, whose build's sysusers.d(5) files layer zero
 # lays the accounts from that the account module takes over (decision 0026
 # as amended).
 atomos-recipe = { workspace = true }
+# The machine's memory, read by the one parser of /proc/meminfo, which the
+# bounds a unit's memory takes are shares of (§5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); a server an oracle starts, on a port proven its own; and
 # whether the run compares with its golden files or blesses them, the one
 # reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
-# The program the updates module writes for, whose own readers read the
-# settings and the administrators the module writes, and whose socket and
-# generator the module's units name.
-atomos-update = { workspace = true }
 # The OpenZFS recipe's key held to changing with every input, over inputs
 # no list of cases would think of.
 # Property tests of what the package facility takes back after an install,

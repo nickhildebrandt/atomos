@@ -1822,7 +1822,7 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
                 .iter()
                 .flat_map(|bond| bond.sockets.iter().map(|port| (port, "bonds.sockets"))),
         )
-        .find(|(port, _)| crate::schema::bonds::is_hardware_address(&port.value));
+        .find(|(port, _)| atomos_network_plan::is_hardware_address(&port.value));
     if let Some((port, field)) = card {
         return Err(refused(
             path,

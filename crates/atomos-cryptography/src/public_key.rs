@@ -206,10 +206,17 @@ pub fn rsa_public(pem: &[u8]) -> Result<RsaPublic, Refused> {
 /// and the exponent, each an unsigned INTEGER, both given big-endian.
 #[must_use]
 pub fn rsa_fingerprint(modulus: &[u8], exponent: &[u8]) -> [u8; 32] {
-    atomos_openssl::sha::sha256(&der::sequence(&[
-        &der::unsigned(modulus),
-        &der::unsigned(exponent),
-    ]))
+    atomos_openssl::sha::sha256(&rsa_pkcs1(modulus, exponent))
+}
+
+/// An RSA public key as PKCS #1 writes it (`RSAPublicKey`, RFC 8017
+/// appendix A.1.1): the DER of a SEQUENCE of the modulus and the exponent,
+/// each an unsigned INTEGER, both given big-endian -- the crate's one
+/// writer of the form, which [`rsa_fingerprint`] hashes and
+/// [`crate::key::PublicKey::rsa_pkcs1`] writes.
+#[must_use]
+pub fn rsa_pkcs1(modulus: &[u8], exponent: &[u8]) -> Vec<u8> {
+    der::sequence(&[&der::unsigned(modulus), &der::unsigned(exponent)])
 }
 
 #[cfg(test)]

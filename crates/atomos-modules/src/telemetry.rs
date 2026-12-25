@@ -49,7 +49,7 @@ use atomos_config::layers::Layer;
 use atomos_config::project::Trust;
 use atomos_config::schema::journal::GROUP;
 use atomos_config::schema::telemetry::{AUTHORITY, PROGRAM, UNIT, entry};
-use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
+use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
 use atomos_config::state::CURSOR;
 use atomos_modulekit::build::Build;
@@ -59,6 +59,7 @@ use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_node::program::MEMORY;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
+use atomos_vault::CREDENTIAL_TABLES;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
@@ -270,16 +271,18 @@ impl Module for Telemetry {
             }
             None => Trust::FILE,
         };
+        let settings = Settings {
+            to: to.clone(),
+            root: root.to_owned(),
+            journal: journal.clone(),
+        }
+        .written()
+        .map_err(systemfile::unwritable(ID))?;
         systemfile::install(
             build.image,
             &SystemFile {
                 path: FILE.to_owned(),
-                contents: Settings {
-                    to: to.clone(),
-                    root: root.to_owned(),
-                    journal: journal.clone(),
-                }
-                .written(),
+                contents: settings,
                 because:
                     "where atomos-node ships the journal to, and where it reads it (telemetry)"
                         .to_owned(),

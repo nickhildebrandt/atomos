@@ -129,26 +129,11 @@ fn qualified(text: &str) -> Result<BTreeMap<String, String>, Error> {
     Ok(qualifiers)
 }
 
-/// `text` with each `%XX` made the byte it stands for.
+/// `text` with each `%XX` made the byte it stands for, by the one decoder
+/// (decision 0366), and the bytes held to UTF-8, as a component is.
 fn decoded(text: &str) -> Result<String, Error> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte == b'%' {
-            let pair = bytes
-                .get(at + 1..at + 3)
-                .and_then(|pair| std::str::from_utf8(pair).ok())
-                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
-                .ok_or(Error::Escape)?;
-            out.push(pair);
-            at += 3;
-        } else {
-            out.push(byte);
-            at += 1;
-        }
-    }
-    String::from_utf8(out).map_err(|_| Error::Escape)
+    let bytes = atomos_uri::percent::read(text.as_bytes()).map_err(|_| Error::Escape)?;
+    String::from_utf8(bytes).map_err(|_| Error::Escape)
 }
 
 #[cfg(test)]

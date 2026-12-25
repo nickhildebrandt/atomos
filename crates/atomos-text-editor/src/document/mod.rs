@@ -17,6 +17,7 @@
 mod imp;
 
 use std::cell::Cell;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -556,11 +557,15 @@ impl Document {
     /// [`Self::failure`]).
     pub async fn load_as_administrator(&self) -> Result<Loaded, glib::Error> {
         self.idle()?;
-        let Some(file) = self.file().filter(|file| file.has_uri_scheme("file")) else {
+        let Some(path) = self
+            .file()
+            .filter(|file| file.has_uri_scheme("file"))
+            .and_then(|file| file.path())
+        else {
             return Ok(Loaded::default());
         };
         // Set only once no other read or save runs, which it would redirect.
-        self.imp().source.set_location(Some(&administrator(&file)));
+        self.imp().source.set_location(Some(&administrator(&path)));
         self.load(None).await
     }
 
@@ -998,15 +1003,15 @@ impl Document {
                 "the file was changed by another program",
             ))
         } else {
-            match self.write_to(&target).await {
-                Err(error)
+            let local = target.path().filter(|_| target.has_uri_scheme("file"));
+            match (self.write_to(&target).await, local) {
+                (Err(error), Some(path))
                     if error.matches(gio::IOErrorEnum::PermissionDenied)
-                        && target.has_uri_scheme("file")
                         && saving == Saving::ByHand =>
                 {
-                    self.write_to(&administrator(&target)).await
+                    self.write_to(&administrator(&path)).await
                 }
-                written => written,
+                (written, _) => written,
             }
         };
         if let Ok(file) = &written {
@@ -1618,11 +1623,14 @@ impl Drop for Watch<'_> {
     }
 }
 
-/// `file`, local, as the administrator reaches it.
-fn administrator(file: &gio::File) -> gio::File {
+/// The local file at `path` -- a `file` location's -- as the administrator
+/// reaches it: its path after `admin://`, escaped as its `file` URI's path
+/// is, by the one encoder of one (`atomos_uri::file`, decision 0366) --
+/// what upstream makes of the URI's text after `file://`.
+fn administrator(path: &Path) -> gio::File {
     gio::File::for_uri(&format!(
         "{ADMINISTRATOR}://{}",
-        file.uri().trim_start_matches("file://")
+        atomos_uri::percent::write(path.as_os_str().as_bytes(), atomos_uri::file::PATH)
     ))
 }
 

@@ -11,15 +11,19 @@
 //! and uses the result as the next tab's directory and the subtitle
 //! (`kgx-tab.c`, `kgx-pages.c`). Here it is read before anything uses it,
 //! because what a program prints is not to be trusted: a program on a
-//! remote host, a file `cat` shows, can write the sequence. A text is
-//! refused unless it is one absolute, normalised path:
+//! remote host, a file `cat` shows, can write the sequence. The URI is
+//! read by atomos's one reader of a `file` URI (`atomos_uri::file`,
+//! decision 0366), which refuses a query or a fragment (`?`, `#`) no
+//! directory has, a malformed escape, an escaped slash and a zero byte;
+//! on top of it, a text is refused unless it is one absolute, normalised
+//! path:
 //!
 //! - the scheme is `file`, in any case, and an authority follows (`//`);
 //! - the host is empty, `localhost` or a host name or address -- letters,
-//!   digits, `.`, `-`, `_`, `:` and brackets, at most [`MAX_HOST`] bytes;
+//!   digits, `.`, `-` and `_`, or an IPv6 address in brackets, at most
+//!   [`MAX_HOST`] bytes -- whatever machine it names;
 //! - the path is absolute, percent-decoded to bytes as RFC 3986 section
-//!   2.1 has it, with no NUL, no `?` or `#` (a query or fragment no
-//!   directory has), no `..` and no control character before decoding;
+//!   2.1 has it, with no `..` and no control character before decoding;
 //! - `.` segments and repeated slashes are removed, so that what a new tab
 //!   starts in is the normalised path systemd's `WorkingDirectory=`
 //!   requires;
@@ -33,6 +37,8 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
+
+use atomos_uri::file::{self, Host};
 
 /// The longest text read as a location, in bytes.
 pub const MAX_LENGTH: usize = 4096;
@@ -58,7 +64,8 @@ pub enum Refusal {
     #[error("the location's path is not absolute")]
     Relative,
     /// It holds a control character, a query or a fragment, an escape
-    /// that is not two hexadecimal digits, or one that decodes to NUL.
+    /// that is not two hexadecimal digits, or one that decodes to NUL or
+    /// to a slash.
     #[error("the location holds what no path may")]
     Character,
     /// Its path climbs out of a directory (`..`).
@@ -87,29 +94,35 @@ impl Location {
         if text.chars().any(char::is_control) {
             return Err(Refusal::Character);
         }
-        let rest = text
-            .split_once("://")
-            .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("file"))
-            .map(|(_, rest)| rest)
-            .ok_or(Refusal::NotFile)?;
-        let (host, path) = rest.find('/').map_or((rest, ""), |at| rest.split_at(at));
-        if host.len() > MAX_HOST || !host.chars().all(is_host_character) {
-            return Err(Refusal::Host);
+        let uri = file::read(text).map_err(|error| match error {
+            file::Error::Scheme { .. } => Refusal::NotFile,
+            file::Error::Host { .. } => Refusal::Host,
+            file::Error::Relative { .. } => Refusal::Relative,
+            file::Error::Delimiter { .. }
+            | file::Error::Escape { .. }
+            | file::Error::Slash { .. }
+            | file::Error::Zero { .. } => Refusal::Character,
+        })?;
+        // OSC 7 names the host: `file://`, never RFC 8089's `file:/path`.
+        if !text
+            .get("file:".len()..)
+            .is_some_and(|rest| rest.starts_with("//"))
+        {
+            return Err(Refusal::NotFile);
         }
-        if path.is_empty() {
-            return Err(Refusal::Relative);
-        }
-        if path.contains(['?', '#']) {
-            return Err(Refusal::Character);
-        }
-        let path = normalised(&decoded(path)?)?;
-        Ok(Self {
-            host: host.to_ascii_lowercase(),
-            path,
-        })
+        let host = match uri.host {
+            Host::Local => String::new(),
+            Host::Named(host) if host.len() <= MAX_HOST && host.chars().all(is_host_character) => {
+                host.to_ascii_lowercase()
+            }
+            Host::Named(_) => return Err(Refusal::Host),
+        };
+        let path = normalised(uri.path.as_os_str().as_bytes())?;
+        Ok(Self { host, path })
     }
 
-    /// The host the shell named, in lower case; empty where it named none.
+    /// The host the shell named, in lower case; empty where it named none
+    /// or `localhost`.
     #[must_use]
     pub fn host(&self) -> &str {
         &self.host
@@ -126,7 +139,7 @@ impl Location {
     /// without regard to case.
     #[must_use]
     pub fn is_local(&self, hostname: &str) -> bool {
-        self.host.is_empty() || self.host == "localhost" || self.host.eq_ignore_ascii_case(hostname)
+        self.host.is_empty() || self.host.eq_ignore_ascii_case(hostname)
     }
 
     /// The directory as the subtitle shows it: `~` for `home` and `~/...`
@@ -143,31 +156,10 @@ impl Location {
 }
 
 /// Whether `character` may stand in a host: a DNS name's, an IPv4
-/// address's, or an IPv6 address's in brackets.
+/// address's, or an IPv6 address's in brackets (whose form the reader of
+/// the URI holds).
 fn is_host_character(character: char) -> bool {
     character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | ':' | '[' | ']')
-}
-
-/// `path` with every `%XX` escape decoded to its byte.
-fn decoded(path: &str) -> Result<Vec<u8>, Refusal> {
-    let mut bytes = Vec::with_capacity(path.len());
-    let mut rest = path.as_bytes();
-    while let Some((&first, after)) = rest.split_first() {
-        if first == b'%' {
-            let byte = after
-                .get(..2)
-                .and_then(|digits| std::str::from_utf8(digits).ok())
-                .and_then(|digits| u8::from_str_radix(digits, 16).ok())
-                .filter(|byte| *byte != 0)
-                .ok_or(Refusal::Character)?;
-            bytes.push(byte);
-            rest = after.get(2..).unwrap_or_default();
-        } else {
-            bytes.push(first);
-            rest = after;
-        }
-    }
-    Ok(bytes)
 }
 
 /// The absolute path `bytes` name, its repeated slashes and `.` segments

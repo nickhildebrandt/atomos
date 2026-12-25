@@ -2240,7 +2240,8 @@ fn a_certified_machine_shows_its_certificate_and_trusts_the_authority_refusing_t
         .collect();
     assert_eq!(
         list,
-        atomos_vault::ssh::revocation_list(&revoked, "the project's SSH host keys revoked"),
+        atomos_vault::ssh::revocation_list(&revoked, "the project's SSH host keys revoked")
+            .expect("a list"),
         "both keys, as the list writes them"
     );
 }
@@ -2284,7 +2285,10 @@ fn a_machine_whose_key_is_not_certified_yet_trusts_the_authority_and_shows_no_ce
     );
     assert_eq!(
         image.read("/etc/atomos/ssh-revoked-hosts.krl"),
-        Some(&atomos_vault::ssh::revocation_list(&[], "the project's SSH host keys revoked")[..]),
+        Some(
+            &atomos_vault::ssh::revocation_list(&[], "the project's SSH host keys revoked")
+                .expect("a list")[..]
+        ),
         "an empty list: the client's setting names a list that is there"
     );
 }

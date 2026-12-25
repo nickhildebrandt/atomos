@@ -13,8 +13,8 @@ license = "Apache-2.0 AND GPL-3.0-or-later"
 
 [dependencies]
 afl = "0.18.2"
-# tar and ZIP, read as everything of atomos's reads them (`read_tar`,
-# `read_zip`, and OSV's archive in `read_vulnerability_feeds`).
+# tar, ZIP and ar, read as everything of atomos's reads them (`read_tar`,
+# `read_zip`, `read_ar`, and OSV's archive in `read_vulnerability_feeds`).
 atomos-archive = { path = "../crates/atomos-archive" }
 # BlueZ's objects followed as Settings follows them
 # (`follow_bluez_objects`, decision 0226).
@@ -231,8 +231,9 @@ atomos-oci = { path = "../crates/atomos-oci" }
 # The files a peer is judged by: a control group's processes, a pidfd's
 # information and logind's record of a person (`read_wake_request`);
 # where a process runs in a person's service manager, read from its group
-# file (`read_portal_input`, decision 0227); and logind's records of a
-# session and of a person's seats (`read_realtime_files`).
+# file (`read_portal_input`, decision 0227); logind's records of a
+# session and of a person's seats (`read_realtime_files`); and the users a
+# process runs as, read from its status (`read_proc_status`, `read_proc`).
 atomos-peer = { path = "../crates/atomos-peer" }
 # A table of grants, the project's or a person's, and a person's access
 # history (`read_permissions_table`, `read_permissions_history`, decision
@@ -294,6 +295,9 @@ atomos-secret = { path = "../crates/atomos-secret" }
 # A file as the secrets stage reads it, and the list of findings a test
 # holds on purpose (`scan_secrets`, decision 0059).
 atomos-secret-patterns = { path = "../crates/atomos-secret-patterns" }
+# The settings a program is handed, a line each, read and written by the
+# one reader and writer of that form (`read_setting_lines`, decision 0367).
+atomos-setting-lines = { path = "../crates/atomos-setting-lines" }
 atomos-settings = { path = "../crates/atomos-settings" }
 # The settings daemon's readers: a backlight's files, the power service's
 # reply, logind's inhibitor words and a call on the session bus
@@ -306,6 +310,9 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # of its devices (`read_kernel_uevent`); and the memory files and sends of
 # the client `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
+# The kernel's account of the machine's memory, read by its one parser
+# (`read_meminfo`).
+atomos-syscall-process = { path = "../crates/atomos-syscall-process" }
 atomos-template = { path = "../crates/atomos-template" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`), the world's clock as a line (`read_world_clock`), and a
@@ -404,6 +411,9 @@ atomos-image-viewer-model = { path = "../crates/atomos-image-viewer-model" }
 # A PNG's framing, its chunks walked and framed again by the one reader of
 # it (`read_png`).
 atomos-png = { path = "../crates/atomos-png" }
+# Percent-encoding and a `file` URI, read and written by their one codec
+# (`read_percent`, `read_file_uri`, decision 0366).
+atomos-uri = { path = "../crates/atomos-uri" }
 # The image editor's project file: an OpenRaster file whole, its layer
 # stack, a layer's PNG framing and a drawing's subset of SVG
 # (`read_openraster`, `read_openraster_stack`, `read_openraster_png`,
@@ -628,6 +638,10 @@ name = "read_zip"
 path = "targets/read_zip.rs"
 
 [[bin]]
+name = "read_ar"
+path = "targets/read_ar.rs"
+
+[[bin]]
 name = "read_deb"
 path = "targets/read_deb.rs"
 
@@ -797,6 +811,14 @@ path = "targets/render_template.rs"
 [[bin]]
 name = "read_image"
 path = "targets/read_image.rs"
+
+[[bin]]
+name = "read_pe"
+path = "targets/read_pe.rs"
+
+[[bin]]
+name = "read_authenticode"
+path = "targets/read_authenticode.rs"
 
 [[bin]]
 name = "read_pppoe_frame"
@@ -1809,6 +1831,10 @@ name = "read_ssh_host_certificate"
 path = "targets/read_ssh_host_certificate.rs"
 
 [[bin]]
+name = "read_ssh_wire"
+path = "targets/read_ssh_wire.rs"
+
+[[bin]]
 name = "read_verity_parameters"
 path = "targets/read_verity_parameters.rs"
 
@@ -1943,6 +1969,10 @@ path = "targets/read_iregexp.rs"
 [[bin]]
 name = "decode_certificate"
 path = "targets/decode_certificate.rs"
+
+[[bin]]
+name = "read_cms"
+path = "targets/read_cms.rs"
 
 [[bin]]
 name = "decode_encrypted_key"
@@ -2155,3 +2185,23 @@ path = "targets/read_s3_bodies.rs"
 [[bin]]
 name = "read_isolation_settings"
 path = "targets/read_isolation_settings.rs"
+
+[[bin]]
+name = "read_percent"
+path = "targets/read_percent.rs"
+
+[[bin]]
+name = "read_file_uri"
+path = "targets/read_file_uri.rs"
+
+[[bin]]
+name = "read_proc_status"
+path = "targets/read_proc_status.rs"
+
+[[bin]]
+name = "read_meminfo"
+path = "targets/read_meminfo.rs"
+
+[[bin]]
+name = "read_setting_lines"
+path = "targets/read_setting_lines.rs"

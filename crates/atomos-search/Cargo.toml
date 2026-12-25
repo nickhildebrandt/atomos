@@ -26,9 +26,9 @@ atomos-search-feed = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
-# A result's identifier percent-encoded, its digits the hex crate's, the
-# one place bytes are written as hexadecimal (decision 0053).
-hex = { workspace = true }
+# A result's identifier, its file's URI, written and read by the one
+# `file` URI codec, as Files writes one (decision 0366).
+atomos-uri = { workspace = true }
 # The scan of every folded name for a query's longest word, vectorised
 # (decision 0205).
 memchr = { workspace = true }

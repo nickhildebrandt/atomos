@@ -1,8 +1,10 @@
 # 0251 -- One reader of a PNG's framing: `atomos-png`
 
 **Date:** 2026-12-22 · **Status:** accepted 2026-12-22 by the coordinator
-(the editor2 block, after the openraster block's review) · **Paragraphs:**
-§4, §5, §5d rule 28, §7
+(the editor2 block, after the openraster block's review); amended
+2026-12-25 (below: the manual builder's pixels through `png`, and so
+"atomos's own code") · **Paragraphs:** §4, §5, §5d
+rule 28, §7
 
 ## Context
 
@@ -70,3 +72,31 @@ or cut either read as exactly its bytes or refused) and the fuzz target
 `read_png`. A stricter framing anywhere is stricter everywhere: a type that
 is not four letters is now refused by the viewer and the manual builder
 too.
+
+## Amendment of 2026-12-25 (codecowners): the manual builder's pixels through `png`, and so every PNG atomos's own code reads or writes
+
+The architecture review of 2026-12-22 (round 3) found the manual builder
+undoing PNG's five filters, inflating and encoding pictures by code of its
+own beside the workspace's `png` (decision 0235), the decoder and encoder
+the thumbnailer, the decode helper, the Document Scanner and OpenRaster
+already take. The builder now reads and writes a picture's pixels through
+`png` alone, whose own reader holds each chunk to its length, its type and
+its CRC-32 as `read` does; a second walk of the same file by `read` would
+check nothing more. Its tests frame their broken files with `framed` and
+walk its card and icon with `read`, so `atomos-png` is a development
+dependency of the builder now.
+
+So "every PNG atomos reads or writes" said more than it can hold: `png`
+decodes the pixels of a picture in the decode helper, the Document
+Scanner's model, Files's thumbnailer and now the manual builder, and
+walks the chunks it decodes and frames those it encodes itself, by its own
+framing and `crc32fast`'s CRC-32 (decision 0235). What this record
+decides, and what holds, is **every PNG atomos's own code reads or
+writes**: no crate of the workspace walks or frames a chunk but through
+`atomos-png` -- the viewer model's metadata, OpenRaster's layers --, while
+a codec atomos depends on frames what it decodes and encodes. The reason
+for the one function is unchanged -- one idea of a chunk's bounds, held by
+one set of tests and one fuzz target, so that a stricter framing anywhere
+is stricter everywhere. The test pictures of the Document Scanner and the
+decode helper, which framed their chunks by hand, take `framed` from this
+amendment on (the codecowners block).

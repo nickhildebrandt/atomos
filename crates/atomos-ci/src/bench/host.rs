@@ -164,8 +164,13 @@ pub fn shared(before: Moment, after: Moment, took: Duration, cpu: f64) -> Shared
 
 /// The machine, as a result names it: its processor's model, how many
 /// processors the kernel runs, and its memory.
-#[must_use]
-pub fn machine() -> String {
+///
+/// # Errors
+///
+/// The kernel's account of the memory unread or not as the kernel writes
+/// it (`crate::machine::total_memory`): a result names the machine it was
+/// measured on, or it is not given.
+pub fn machine() -> Result<String, crate::machine::Error> {
     let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
     let model = cpuinfo
         .lines()
@@ -176,13 +181,11 @@ pub fn machine() -> String {
         .lines()
         .filter(|line| line.starts_with("processor"))
         .count();
-    let memory = std::fs::read_to_string("/proc/meminfo")
-        .ok()
-        .and_then(|text| crate::machine::total_memory(&text))
-        .map_or(String::from("memory unknown"), |bytes| {
-            format!("{} GiB", bytes >> 30)
-        });
-    format!("{model}, {processors} processors, {memory}")
+    let memory = crate::machine::total_memory(&crate::machine::Kernel::this().meminfo)?;
+    Ok(format!(
+        "{model}, {processors} processors, {} GiB",
+        memory >> 30
+    ))
 }
 
 #[cfg(test)]
@@ -257,6 +260,10 @@ mod tests {
         let idle = shared(after, after, Duration::ZERO, 0.0);
         assert!(idle.cpu.abs() < 1e-9 && idle.others.abs() < 1e-9);
         assert!(super::now().is_some(), "this machine's proc(5)");
-        assert!(super::machine().contains("processors"));
+        assert!(
+            super::machine()
+                .expect("the kernel's account of the memory")
+                .contains("processors")
+        );
     }
 }

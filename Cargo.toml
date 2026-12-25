@@ -154,6 +154,8 @@ members = [
     "crates/atomos-picture-loader",
     "crates/atomos-crc",
     "crates/atomos-png",
+    "crates/atomos-uri",
+    "crates/atomos-setting-lines",
     "crates/atomos-accounts",
     "crates/atomos-debian",
     "crates/atomos-camera-model",
@@ -336,7 +338,8 @@ memchr = { version = "2.8.3", default-features = false, features = ["std"] }
 # its SIMD paths, the one glycin uses.
 moxcms = "0.9.3"
 # PNG decoded in Rust, the decoder glycin uses: the thumbnailer's (decisions
-# 0139 and 0235). It has no default features to drop.
+# 0139 and 0235), and the manual builder's pictures' decoder and encoder
+# (0235's amendment of 2026-12-25). It has no default features to drop.
 png = "0.18.1"
 # The generated Wayland protocol code formatted as a library, not by a
 # program (atomos-wayland-scanner, roadmap M22.74).
@@ -485,6 +488,8 @@ atomos-migrate = { path = "crates/atomos-migrate", version = "0.1.0" }
 atomos-crc = { path = "crates/atomos-crc", version = "0.1.0" }
 atomos-connection-table = { path = "crates/atomos-connection-table", version = "0.1.0" }
 atomos-png = { path = "crates/atomos-png", version = "0.1.0" }
+atomos-uri = { path = "crates/atomos-uri", version = "0.1.0" }
+atomos-setting-lines = { path = "crates/atomos-setting-lines", version = "0.1.0" }
 atomos-xml = { path = "crates/atomos-xml", version = "0.1.0" }
 atomos-pulseaudio = { path = "crates/atomos-pulseaudio", version = "0.1.0" }
 atomos-accounts = { path = "crates/atomos-accounts", version = "0.1.0" }

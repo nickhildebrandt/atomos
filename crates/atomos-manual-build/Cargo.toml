@@ -55,9 +55,6 @@ atomos-namespace = { workspace = true }
 atomos-oci = { workspace = true }
 # How the task shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
-# A PNG's chunks, walked and framed by the one reader of its framing
-# (decision 0251).
-atomos-png = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
@@ -80,8 +77,8 @@ atomos-yaml = { workspace = true }
 # (decision 0237).
 brotli = { workspace = true }
 clap = { features = ["derive"], workspace = true }
-# The website's preview card and icon, written as PNG: zlib's stream and its
-# CRC, as the format asks them.
+# gzip: the website's compressed copy of each text file, a QEMU test's
+# reference picture of a screen, and a Wayland release's tarball.
 flate2 = { workspace = true }
 # The digest a laid-out environment is named by, written in hexadecimal.
 hex = { workspace = true }
@@ -100,16 +97,23 @@ liblzma = { workspace = true }
 mdbook-driver = { workspace = true }
 mdbook-markdown = { workspace = true }
 mdbook-preprocessor = { workspace = true }
+# The website's pictures read and written as PNG -- a screenshot, the
+# preview card, the icon -- by the workspace's PNG codec (decision 0235).
+png = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 # A Wayland project's releases, as freedesktop.org's GitLab lists them.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A PNG file's chunks framed by hand, a CRC broken on purpose, and walked
+# by the one reader of a PNG's framing (decision 0251).
+atomos-png = { workspace = true }
 # The packages laid out by the program as a person runs it, served on the
 # loopback.
 atomos-testkit = { workspace = true }
-# Every front matter, page and terminology the reader is given, arbitrary.
+# Every front matter, page and terminology the reader is given, and any
+# picture written as PNG, arbitrary.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
