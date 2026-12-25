@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Follows ntp-proto 1.9.0's src/packet/mod.rs and src/packet/error.rs by the
-// ntpd-rs contributors (Trifecta Tech Foundation, Tweede Golf), under
-// Apache-2.0 OR MIT (ATTRIBUTION.md).
+// Follows statime-ntp 2.0.0's src/packet/mod.rs and src/packet/error.rs
+// (ntp-proto 1.9.0's, before its upstream, ntpd-rs, was renamed Statime), by
+// the ntpd-rs and Statime contributors (Trifecta Tech Foundation, Tweede
+// Golf), under Apache-2.0 OR MIT (ATTRIBUTION.md).
 
 //! NTP version 4's packet (RFC 5905 section 7.3) with NTS's extension fields (RFC
 //! 8915 section 5), as a client of atomos's writes its request and reads
@@ -18,9 +19,10 @@ mod extension;
 use atomos_cryptography::nts::Key;
 
 use crate::identifiers::ReferenceId;
-use crate::time::{NtpDuration, NtpTimestamp, PollInterval};
+use crate::time::{PollInterval, SignedDuration, Timestamp};
+use extension::Seal;
 
-pub use extension::{ExtensionField, Fields};
+pub(crate) use extension::{ExtensionField, Fields};
 
 /// How long the header is, in bytes.
 const HEADER: usize = 48;
@@ -28,6 +30,12 @@ const HEADER: usize = 48;
 /// How long a request's unique identifier is: 32 random bytes, RFC 8915
 /// section 5.3's least.
 const UNIQUE_IDENTIFIER: usize = 32;
+
+/// The least room a client's authenticator gives its nonce, the nonce's
+/// padded length and the additional padding together: RFC 8915 section
+/// 5.6's `N_REQ`, the lesser of 16 and the AEAD's longest nonce rounded up to
+/// a word -- 16 for AES-SIV-CMAC, whose nonce RFC 5297 does not bound.
+const NONCE_ROOM: usize = 16;
 
 /// Why a packet was not read or not written.
 #[derive(Debug, thiserror::Error)]
@@ -39,9 +47,6 @@ pub enum Error {
     /// Shorter than its header, or a field framed past what is there.
     #[error("an NTP packet cut short, or a field framed past its end")]
     Length,
-    /// A cookie placeholder that holds more than zeros.
-    #[error("an NTS cookie placeholder that holds more than zeros")]
-    Placeholder,
     /// An authenticator inside an authenticator (RFC 8915 section 5.6).
     #[error("an NTS authenticator inside another")]
     Nested,
@@ -50,6 +55,17 @@ pub enum Error {
     /// 8915 section 5.7) carries none, and is read.
     #[error("an NTP packet whose NTS authenticator did not open with this session's key")]
     Unauthenticated,
+    /// No authenticator at all: nothing vouches for the packet. A negative
+    /// acknowledgement carries none (RFC 8915 section 5.7), and is read
+    /// unopened.
+    #[error("an NTP packet that carries no NTS authenticator")]
+    Unsealed,
+    /// A client's authenticator whose nonce and additional padding take
+    /// fewer than 16 octets: a request RFC 8915 section 5.6 bids a server
+    /// discard, since its answer could not choose a nonce long enough
+    /// without growing longer than the request.
+    #[error("an NTS request whose nonce and its padding take fewer than {NONCE_ROOM} octets")]
+    Unpadded,
     /// A field longer than its length field can say.
     #[error("an extension field of {length} bytes, more than its length field holds")]
     Oversized {
@@ -70,7 +86,7 @@ pub enum Error {
 /// The leap indicator (RFC 5905 section 7.3): whether the last minute of
 /// the day has a second more or less, or whether the server keeps no time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NtpLeapIndicator {
+pub enum LeapIndicator {
     /// No leap second.
     NoWarning,
     /// The last minute of the day has 61 seconds.
@@ -78,13 +94,13 @@ pub enum NtpLeapIndicator {
     /// The last minute of the day has 59 seconds.
     Leap59,
     /// Not known yet: what the clock says before any source has voted.
-    /// The wire writes it as [`NtpLeapIndicator::Unsynchronised`].
+    /// The wire writes it as [`LeapIndicator::Unsynchronised`].
     Unknown,
     /// The server keeps no time.
     Unsynchronised,
 }
 
-impl NtpLeapIndicator {
+impl LeapIndicator {
     /// The indicator the two bits say.
     const fn from_bits(bits: u8) -> Self {
         match bits & 0b11 {
@@ -107,7 +123,7 @@ impl NtpLeapIndicator {
 
     /// Whether the server that sent it keeps time.
     #[must_use]
-    pub const fn is_synchronised(self) -> bool {
+    pub(crate) const fn is_synchronised(self) -> bool {
         !matches!(self, Self::Unsynchronised)
     }
 }
@@ -115,7 +131,7 @@ impl NtpLeapIndicator {
 /// The association mode (RFC 5905 section 7.3), of which a client asks
 /// with `Client` and is answered with `Server`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NtpAssociationMode {
+pub enum AssociationMode {
     /// 0.
     Reserved,
     /// 1.
@@ -134,7 +150,7 @@ pub enum NtpAssociationMode {
     Private,
 }
 
-impl NtpAssociationMode {
+impl AssociationMode {
     /// The mode the three bits say.
     const fn from_bits(bits: u8) -> Self {
         match bits & 0b111 {
@@ -170,9 +186,9 @@ struct Header {
     /// The version: 4, or a plain request's 3 and its answer.
     version: u8,
     /// The leap indicator.
-    leap: NtpLeapIndicator,
+    leap: LeapIndicator,
     /// The association mode.
-    mode: NtpAssociationMode,
+    mode: AssociationMode,
     /// The stratum: one for a server with a reference clock, nought for a
     /// kiss code.
     stratum: u8,
@@ -181,38 +197,38 @@ struct Header {
     /// The precision of the sender's clock, 2^precision seconds.
     precision: i8,
     /// The round trip to the sender's reference.
-    root_delay: NtpDuration,
+    root_delay: SignedDuration,
     /// The sender's uncertainty about its reference's time.
-    root_dispersion: NtpDuration,
+    root_dispersion: SignedDuration,
     /// The sender's reference, or a kiss code.
     reference_id: ReferenceId,
     /// When the sender's clock was last set.
-    reference_timestamp: NtpTimestamp,
+    reference_timestamp: Timestamp,
     /// When the request left the client, as the answer carries it back.
-    origin_timestamp: NtpTimestamp,
+    origin_timestamp: Timestamp,
     /// When the request reached the server.
-    receive_timestamp: NtpTimestamp,
+    receive_timestamp: Timestamp,
     /// When the packet left its sender.
-    transmit_timestamp: NtpTimestamp,
+    transmit_timestamp: Timestamp,
 }
 
 impl Header {
     /// A header of a client's request: everything nought but the mode,
     /// the poll interval and `transmit`.
-    fn request(poll: PollInterval, transmit: NtpTimestamp) -> Self {
+    fn request(poll: PollInterval, transmit: Timestamp) -> Self {
         Self {
             version: 4,
-            leap: NtpLeapIndicator::NoWarning,
-            mode: NtpAssociationMode::Client,
+            leap: LeapIndicator::NoWarning,
+            mode: AssociationMode::Client,
             stratum: 0,
             poll,
             precision: 0,
-            root_delay: NtpDuration::ZERO,
-            root_dispersion: NtpDuration::ZERO,
+            root_delay: SignedDuration::ZERO,
+            root_dispersion: SignedDuration::ZERO,
             reference_id: ReferenceId::from_bytes([0; 4]),
-            reference_timestamp: NtpTimestamp::default(),
-            origin_timestamp: NtpTimestamp::default(),
-            receive_timestamp: NtpTimestamp::default(),
+            reference_timestamp: Timestamp::default(),
+            origin_timestamp: Timestamp::default(),
+            receive_timestamp: Timestamp::default(),
             transmit_timestamp: transmit,
         }
     }
@@ -228,18 +244,18 @@ impl Header {
         };
         Self {
             version: (bytes[0] >> 3) & 0b111,
-            leap: NtpLeapIndicator::from_bits(bytes[0] >> 6),
-            mode: NtpAssociationMode::from_bits(bytes[0]),
+            leap: LeapIndicator::from_bits(bytes[0] >> 6),
+            mode: AssociationMode::from_bits(bytes[0]),
             stratum: bytes[1],
             poll: PollInterval::from_byte(bytes[2]),
             precision: bytes[3].cast_signed(),
-            root_delay: NtpDuration::from_bits_short(four(4)),
-            root_dispersion: NtpDuration::from_bits_short(four(8)),
+            root_delay: SignedDuration::from_bits_short(four(4)),
+            root_dispersion: SignedDuration::from_bits_short(four(8)),
             reference_id: ReferenceId::from_bytes(four(12)),
-            reference_timestamp: NtpTimestamp::from_bits(eight(16)),
-            origin_timestamp: NtpTimestamp::from_bits(eight(24)),
-            receive_timestamp: NtpTimestamp::from_bits(eight(32)),
-            transmit_timestamp: NtpTimestamp::from_bits(eight(40)),
+            reference_timestamp: Timestamp::from_bits(eight(16)),
+            origin_timestamp: Timestamp::from_bits(eight(24)),
+            receive_timestamp: Timestamp::from_bits(eight(32)),
+            transmit_timestamp: Timestamp::from_bits(eight(40)),
         }
     }
 
@@ -267,28 +283,30 @@ impl Header {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RequestIdentifier {
     /// The origin timestamp the answer must carry.
-    expected_origin_timestamp: NtpTimestamp,
+    expected_origin_timestamp: Timestamp,
     /// The unique identifier the answer must carry, authenticated.
     unique_identifier: [u8; UNIQUE_IDENTIFIER],
 }
 
 /// One NTP packet: its header and its extension fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NtpPacket {
+pub struct Packet {
     /// The header.
     header: Header,
     /// The extension fields.
     fields: Fields,
 }
 
-/// The packet `input` is, its NTS authenticator opened with `key` (RFC
-/// 8915 section 5.6).
+/// The packet `input` is, authentic: its NTS authenticator opened with
+/// `key` (RFC 8915 section 5.6). Only a packet sealed under the key is one;
+/// a packet with no authenticator is no authentic packet, whatever it says.
 ///
 /// # Errors
 ///
-/// [`Error::Unauthenticated`] where its authenticator did not open;
-/// otherwise why it is not one.
-pub fn read(input: &[u8], key: &Key) -> Result<NtpPacket, Error> {
+/// [`Error::Unauthenticated`] where an authenticator did not open,
+/// [`Error::Unsealed`] where there is none, [`Error::Unpadded`] for a
+/// client's whose nonce has too little room; otherwise why it is not one.
+pub fn read(input: &[u8], key: &Key) -> Result<Packet, Error> {
     let header = input
         .first_chunk::<HEADER>()
         .map(Header::read)
@@ -296,16 +314,22 @@ pub fn read(input: &[u8], key: &Key) -> Result<NtpPacket, Error> {
     if header.version != 4 {
         return Err(Error::Version(header.version));
     }
-    let (fields, authentic) = Fields::read(input, HEADER, Some(key))?;
-    if authentic {
-        Ok(NtpPacket { header, fields })
-    } else {
-        Err(Error::Unauthenticated)
+    let (fields, seal) = Fields::read(input, HEADER, Some(key))?;
+    match seal {
+        Seal::Absent => Err(Error::Unsealed),
+        Seal::Unopened => Err(Error::Unauthenticated),
+        Seal::Opened { nonce_room }
+            if header.mode == AssociationMode::Client && nonce_room < NONCE_ROOM =>
+        {
+            Err(Error::Unpadded)
+        }
+        Seal::Opened { .. } => Ok(Packet { header, fields }),
     }
 }
 
 /// The packet `input` is, its NTS authenticator left shut: every field
-/// untrusted and none inside the authenticator said. A server reads a
+/// untrusted, the authenticator among them as it came, and none inside it
+/// said. A server reads a
 /// request so for its cookie, before it has the key the cookie holds, and
 /// for the unique identifier a negative acknowledgement returns. Version 3
 /// (RFC 1305) is read too, as its header alone: it has no extension
@@ -317,7 +341,7 @@ pub fn read(input: &[u8], key: &Key) -> Result<NtpPacket, Error> {
 /// [`Error::Version`] for a version other than 4 or 3, [`Error::Length`]
 /// for a packet of version 3 longer than its header; otherwise why it is
 /// no packet.
-pub fn read_unopened(input: &[u8]) -> Result<NtpPacket, Error> {
+pub fn read_unopened(input: &[u8]) -> Result<Packet, Error> {
     let header = input
         .first_chunk::<HEADER>()
         .map(Header::read)
@@ -329,33 +353,33 @@ pub fn read_unopened(input: &[u8]) -> Result<NtpPacket, Error> {
         version => return Err(Error::Version(version)),
     }
     let (fields, _) = Fields::read(input, HEADER, None)?;
-    Ok(NtpPacket { header, fields })
+    Ok(Packet { header, fields })
 }
 
 /// What a server says of its clock in an answer (RFC 5905 section 7.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Answer {
     /// The leap second it announces.
-    pub leap: NtpLeapIndicator,
+    pub leap: LeapIndicator,
     /// Its stratum.
     pub stratum: u8,
     /// Its clock's precision, 2^precision seconds.
     pub precision: i8,
     /// Its round trip to its reference.
-    pub root_delay: NtpDuration,
+    pub root_delay: SignedDuration,
     /// Its uncertainty about its reference's time.
-    pub root_dispersion: NtpDuration,
+    pub root_dispersion: SignedDuration,
     /// Its reference.
     pub reference_id: ReferenceId,
     /// When its clock was last set.
-    pub reference_timestamp: NtpTimestamp,
+    pub reference_timestamp: Timestamp,
     /// When the request reached it.
-    pub receive: NtpTimestamp,
+    pub receive: Timestamp,
     /// When the answer leaves it.
-    pub transmit: NtpTimestamp,
+    pub transmit: Timestamp,
 }
 
-impl NtpPacket {
+impl Packet {
     /// A request over NTS (RFC 8915 section 5.7): a random transmit
     /// timestamp and unique identifier, `cookie`, and `placeholders`
     /// placeholders as long as it, each room for one more cookie.
@@ -368,9 +392,9 @@ impl NtpPacket {
         placeholders: u8,
         poll: PollInterval,
     ) -> Result<(Self, RequestIdentifier), atomos_cryptography::random::Unavailable> {
-        let transmit = NtpTimestamp::random()?;
+        let transmit = Timestamp::random()?;
         let unique_identifier = atomos_cryptography::random::public_array::<UNIQUE_IDENTIFIER>()?;
-        let length = u16::try_from(cookie.len()).unwrap_or(u16::MAX);
+        let length = cookie.len();
         let mut authenticated = vec![
             ExtensionField::UniqueIdentifier(unique_identifier.to_vec()),
             ExtensionField::Cookie(cookie),
@@ -422,14 +446,14 @@ impl NtpPacket {
     /// carry no extension field (NTS is version 4's alone); otherwise why
     /// the cipher, the randomness or the framing refused.
     pub fn answer(&self, said: &Answer, cookies: &[Vec<u8>], key: &Key) -> Result<Vec<u8>, Error> {
-        self.answer_as(said, NtpAssociationMode::Server, cookies, key)
+        self.answer_as(said, AssociationMode::Server, cookies, key)
     }
 
     /// [`Self::answer`] in `mode`, which the tests set to others.
     fn answer_as(
         &self,
         said: &Answer,
-        mode: NtpAssociationMode,
+        mode: AssociationMode,
         cookies: &[Vec<u8>],
         key: &Key,
     ) -> Result<Vec<u8>, Error> {
@@ -455,7 +479,7 @@ impl NtpPacket {
     /// `cookie` bytes each: counted, not sealed -- so that a server knows
     /// before it seals a cookie how many its answer has room for.
     #[must_use]
-    pub fn answer_length(&self, cookies: usize, cookie: usize) -> usize {
+    pub(crate) fn answer_length(&self, cookies: usize, cookie: usize) -> usize {
         let identifier: Vec<ExtensionField> = self.unique_identifier().into_iter().collect();
         HEADER + Fields::sealed_length(&identifier, cookies * extension::written(cookie, 0))
     }
@@ -466,9 +490,9 @@ impl NtpPacket {
     /// version, its transmit timestamp as the origin and its poll interval
     /// -- 48 bytes, never more than the request, which is no shorter.
     #[must_use]
-    pub fn plain_answer(&self, said: &Answer) -> Vec<u8> {
+    pub(crate) fn plain_answer(&self, said: &Answer) -> Vec<u8> {
         let mut out = Vec::with_capacity(HEADER);
-        self.answering(said, NtpAssociationMode::Server)
+        self.answering(said, AssociationMode::Server)
             .write(&mut out);
         out
     }
@@ -476,7 +500,7 @@ impl NtpPacket {
     /// The header of an answer to this request in `mode`, saying what
     /// `said` says: the request's version and poll interval, and its
     /// transmit timestamp as the origin (RFC 5905 section 8).
-    const fn answering(&self, said: &Answer, mode: NtpAssociationMode) -> Header {
+    const fn answering(&self, said: &Answer, mode: AssociationMode) -> Header {
         Header {
             version: self.header.version,
             leap: said.leap,
@@ -506,10 +530,10 @@ impl NtpPacket {
     pub fn negative_acknowledgement(&self) -> Result<Vec<u8>, Error> {
         Self {
             header: Header {
-                mode: NtpAssociationMode::Server,
+                mode: AssociationMode::Server,
                 reference_id: ReferenceId::KISS_NTSN,
                 origin_timestamp: self.header.transmit_timestamp,
-                ..Header::request(self.header.poll, NtpTimestamp::default())
+                ..Header::request(self.header.poll, Timestamp::default())
             },
             fields: Fields {
                 untrusted: self.unique_identifier().into_iter().collect(),
@@ -547,7 +571,7 @@ impl NtpPacket {
 
     /// The extension fields.
     #[must_use]
-    pub const fn fields(&self) -> &Fields {
+    pub(crate) const fn fields(&self) -> &Fields {
         &self.fields
     }
 
@@ -560,13 +584,13 @@ impl NtpPacket {
 
     /// The leap indicator.
     #[must_use]
-    pub const fn leap(&self) -> NtpLeapIndicator {
+    pub const fn leap(&self) -> LeapIndicator {
         self.header.leap
     }
 
     /// The association mode.
     #[must_use]
-    pub const fn mode(&self) -> NtpAssociationMode {
+    pub const fn mode(&self) -> AssociationMode {
         self.header.mode
     }
 
@@ -590,13 +614,13 @@ impl NtpPacket {
 
     /// The root delay.
     #[must_use]
-    pub const fn root_delay(&self) -> NtpDuration {
+    pub const fn root_delay(&self) -> SignedDuration {
         self.header.root_delay
     }
 
     /// The root dispersion.
     #[must_use]
-    pub const fn root_dispersion(&self) -> NtpDuration {
+    pub const fn root_dispersion(&self) -> SignedDuration {
         self.header.root_dispersion
     }
 
@@ -608,37 +632,37 @@ impl NtpPacket {
 
     /// When the request reached the server.
     #[must_use]
-    pub const fn receive_timestamp(&self) -> NtpTimestamp {
+    pub const fn receive_timestamp(&self) -> Timestamp {
         self.header.receive_timestamp
     }
 
     /// When the packet left its sender.
     #[must_use]
-    pub const fn transmit_timestamp(&self) -> NtpTimestamp {
+    pub const fn transmit_timestamp(&self) -> Timestamp {
         self.header.transmit_timestamp
     }
 
     /// Whether it is a kiss code, not the time: stratum nought.
     #[must_use]
-    pub fn is_kiss(&self) -> bool {
+    pub(crate) fn is_kiss(&self) -> bool {
         self.header.stratum == 0
     }
 
     /// Whether it is the kiss `DENY`.
     #[must_use]
-    pub fn is_kiss_deny(&self) -> bool {
+    pub(crate) fn is_kiss_deny(&self) -> bool {
         self.is_kiss() && self.header.reference_id == ReferenceId::KISS_DENY
     }
 
     /// Whether it is the kiss `RATE`.
     #[must_use]
-    pub fn is_kiss_rate(&self) -> bool {
+    pub(crate) fn is_kiss_rate(&self) -> bool {
         self.is_kiss() && self.header.reference_id == ReferenceId::KISS_RATE
     }
 
     /// Whether it is the kiss `RSTR`.
     #[must_use]
-    pub fn is_kiss_rstr(&self) -> bool {
+    pub(crate) fn is_kiss_rstr(&self) -> bool {
         self.is_kiss() && self.header.reference_id == ReferenceId::KISS_RSTR
     }
 
@@ -690,12 +714,12 @@ pub(crate) mod tests {
     use proptest::prelude::{Strategy, any, prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Answer, Error, ExtensionField, Fields, NtpAssociationMode, NtpLeapIndicator, NtpPacket,
+        Answer, AssociationMode, Error, ExtensionField, Fields, LeapIndicator, Packet,
         RequestIdentifier, read, read_unopened,
     };
     use crate::identifiers::ReferenceId;
     use crate::time::tests::{duration, timestamp};
-    use crate::time::{NtpDuration, NtpTimestamp, PollInterval};
+    use crate::time::{PollInterval, SignedDuration, Timestamp};
 
     /// The key both ends of the tests' sessions seal with.
     pub(crate) fn key() -> Key {
@@ -707,21 +731,21 @@ pub(crate) mod tests {
     /// root delay and dispersion.
     pub(crate) fn said() -> Answer {
         Answer {
-            leap: NtpLeapIndicator::NoWarning,
+            leap: LeapIndicator::NoWarning,
             stratum: 1,
             precision: -20,
             root_delay: duration(1 << 20),
             root_dispersion: duration(1 << 20),
             reference_id: ReferenceId::from_bytes(*b"PTB\0"),
-            reference_timestamp: NtpTimestamp::default(),
-            receive: NtpTimestamp::default(),
-            transmit: NtpTimestamp::default(),
+            reference_timestamp: Timestamp::default(),
+            receive: Timestamp::default(),
+            transmit: Timestamp::default(),
         }
     }
 
     /// The answer to `request`, sealed under `key`.
     pub(crate) fn answer(
-        request: &NtpPacket,
+        request: &Packet,
         said: Answer,
         cookies: &[Vec<u8>],
         key: &Key,
@@ -730,30 +754,26 @@ pub(crate) mod tests {
     }
 
     /// The answer to `request` in `mode`, sealed under the tests' key.
-    pub(crate) fn answer_in(
-        request: &NtpPacket,
-        said: Answer,
-        mode: NtpAssociationMode,
-    ) -> Vec<u8> {
+    pub(crate) fn answer_in(request: &Packet, said: Answer, mode: AssociationMode) -> Vec<u8> {
         request
             .answer_as(&said, mode, &[], &key())
             .expect("written")
     }
 
     /// The request `bytes` are, read as a server reads it.
-    pub(crate) fn request(bytes: &[u8]) -> NtpPacket {
+    pub(crate) fn request(bytes: &[u8]) -> Packet {
         read(bytes, &key()).expect("a request")
     }
 
     /// The negative acknowledgement of `request`.
-    pub(crate) fn negative_acknowledgement(request: &NtpPacket) -> Vec<u8> {
+    pub(crate) fn negative_acknowledgement(request: &Packet) -> Vec<u8> {
         request.negative_acknowledgement().expect("written")
     }
 
     /// `packet` with `fields` in place of its own: a request no client of
     /// atomos's writes, for a server's tests.
-    pub(crate) fn with_fields(packet: &NtpPacket, fields: Fields) -> NtpPacket {
-        NtpPacket {
+    pub(crate) fn with_fields(packet: &Packet, fields: Fields) -> Packet {
+        Packet {
             fields,
             ..packet.clone()
         }
@@ -762,12 +782,12 @@ pub(crate) mod tests {
     #[test]
     fn a_request_carries_its_identifier_cookie_and_placeholders_sealed() {
         let (packet, identifier) =
-            NtpPacket::nts_request(vec![1; 100], 3, PollInterval::from_exponent(6))
+            Packet::nts_request(vec![1; 100], 3, PollInterval::from_exponent(6))
                 .expect("randomness");
         let bytes = packet.write(Some(&key())).expect("written");
         let back = read(&bytes, &key()).expect("read");
         assert_eq!(back, packet);
-        assert_eq!(back.mode(), NtpAssociationMode::Client);
+        assert_eq!(back.mode(), AssociationMode::Client);
         assert_eq!(back.poll(), PollInterval::from_exponent(6));
         let placeholders = back
             .fields()
@@ -785,7 +805,7 @@ pub(crate) mod tests {
     #[test]
     fn an_answer_with_the_request_s_identifier_and_origin_answers_it() {
         let (request, identifier) =
-            NtpPacket::nts_request(vec![1; 8], 1, PollInterval::default()).expect("randomness");
+            Packet::nts_request(vec![1; 8], 1, PollInterval::default()).expect("randomness");
         let told = Answer {
             reference_timestamp: timestamp(9 << 32),
             receive: timestamp(10 << 32),
@@ -801,11 +821,11 @@ pub(crate) mod tests {
         );
         assert_eq!(packet.stratum(), 1);
         assert_eq!(packet.precision(), -20);
-        assert_eq!(packet.leap(), NtpLeapIndicator::NoWarning);
+        assert_eq!(packet.leap(), LeapIndicator::NoWarning);
         assert_eq!(packet.receive_timestamp(), told.receive);
         assert_eq!(packet.transmit_timestamp(), told.transmit);
         assert_eq!(packet.header.reference_timestamp, told.reference_timestamp);
-        assert_eq!(packet.mode(), NtpAssociationMode::Server);
+        assert_eq!(packet.mode(), AssociationMode::Server);
         assert_eq!(packet.poll(), request.poll());
         assert_eq!(packet.reference_id(), ReferenceId::from_bytes(*b"PTB\0"));
         assert_eq!(packet.root_delay(), duration(1 << 20));
@@ -819,7 +839,7 @@ pub(crate) mod tests {
         assert_eq!(packet.new_cookies().count(), 2);
         // Another request's identifier, and another origin, answer nothing.
         let (_, other) =
-            NtpPacket::nts_request(vec![1; 8], 1, PollInterval::default()).expect("randomness");
+            Packet::nts_request(vec![1; 8], 1, PollInterval::default()).expect("randomness");
         assert!(!packet.answers(&other));
         let shifted = RequestIdentifier {
             expected_origin_timestamp: timestamp(1),
@@ -831,11 +851,13 @@ pub(crate) mod tests {
     #[test]
     fn an_answer_whose_identifier_is_only_untrusted_answers_nothing_but_a_negative_one() {
         let (request, identifier) =
-            NtpPacket::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
-        // Unsealed, it carries no authenticator to fail: its fields are
-        // all untrusted, and the identifier among them counts for the kiss
-        // NTSN alone.
-        let packet = read(&negative_acknowledgement(&request), &key()).expect("read");
+            Packet::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
+        // Unsealed, it carries no authenticator: no authentic packet, so it
+        // is read unopened, its fields all untrusted, and the identifier
+        // among them counts for the kiss NTSN alone.
+        let bytes = negative_acknowledgement(&request);
+        assert!(matches!(read(&bytes, &key()), Err(Error::Unsealed)));
+        let packet = read_unopened(&bytes).expect("read");
         assert!(packet.is_kiss_ntsn());
         assert!(packet.answers(&identifier));
         assert!(!packet.is_kiss_deny() && !packet.is_kiss_rate() && !packet.is_kiss_rstr());
@@ -844,7 +866,7 @@ pub(crate) mod tests {
     #[test]
     fn a_time_answer_with_its_identifier_untrusted_answers_nothing() {
         let (request, identifier) =
-            NtpPacket::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
+            Packet::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
         let mut packet = read(&answer(&request, said(), &[], &key()), &key()).expect("read");
         let moved = std::mem::take(&mut packet.fields.authenticated);
         packet.fields.untrusted = moved;
@@ -862,7 +884,7 @@ pub(crate) mod tests {
         // RFC 8915 section 5.7: the answer's unique identifier is the
         // request's; one more, or one inside the seal, is never echoed.
         let (mut request, identifier) =
-            NtpPacket::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
+            Packet::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
         let sent = ExtensionField::UniqueIdentifier(identifier.unique_identifier.to_vec());
         request
             .fields
@@ -886,7 +908,7 @@ pub(crate) mod tests {
     #[test]
     fn kiss_codes_are_told_apart() {
         let (request, _) =
-            NtpPacket::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
+            Packet::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
         for (code, deny, rate, rstr) in [
             (ReferenceId::KISS_DENY, true, false, false),
             (ReferenceId::KISS_RATE, false, true, false),
@@ -913,11 +935,11 @@ pub(crate) mod tests {
     #[test]
     fn a_server_reads_a_request_unopened_and_answers_under_the_other_key() {
         let (request, identifier) =
-            NtpPacket::nts_request(vec![1; 100], 2, PollInterval::default()).expect("randomness");
+            Packet::nts_request(vec![1; 100], 2, PollInterval::default()).expect("randomness");
         let bytes = request.write(Some(&key())).expect("written");
         // Before it has a key: the cookie and the identifier, untrusted.
         let unopened = read_unopened(&bytes).expect("read");
-        assert_eq!(unopened.mode(), NtpAssociationMode::Client);
+        assert_eq!(unopened.mode(), AssociationMode::Client);
         assert_eq!(unopened.fields().authenticated, Vec::new());
         assert_eq!(unopened.fields().encrypted, Vec::new());
         assert!(
@@ -926,8 +948,18 @@ pub(crate) mod tests {
                 .untrusted
                 .contains(&ExtensionField::Cookie(vec![1; 100]))
         );
+        // The authenticator left shut is among them, and the packet writes
+        // back as it came.
+        assert!(
+            unopened
+                .fields()
+                .untrusted
+                .iter()
+                .any(|field| matches!(field, ExtensionField::Authenticator(_)))
+        );
+        assert_eq!(unopened.write(None).expect("written"), bytes);
         // A negative acknowledgement from what it could read answers.
-        let refused = read(&negative_acknowledgement(&unopened), &key()).expect("read");
+        let refused = read_unopened(&negative_acknowledgement(&unopened)).expect("read");
         assert!(refused.answers(&identifier) && refused.is_kiss_ntsn());
         // With the cookie's keys: read under one, answered under the other.
         let server_to_client =
@@ -947,7 +979,7 @@ pub(crate) mod tests {
     #[test]
     fn a_packet_under_another_key_is_refused_as_unauthenticated() {
         let (request, _) =
-            NtpPacket::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
+            Packet::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
         let other = Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[1; 32])).expect("a key");
         let bytes = answer(&request, said(), &[vec![9]], &other);
         let error = read(&bytes, &key()).expect_err("another key");
@@ -977,7 +1009,7 @@ pub(crate) mod tests {
             let answer = request.plain_answer(&said());
             let back = read_unopened(&answer).expect("read");
             assert_eq!(back.version(), version);
-            assert_eq!(back.mode(), NtpAssociationMode::Server);
+            assert_eq!(back.mode(), AssociationMode::Server);
             assert_eq!(
                 back.header.origin_timestamp,
                 timestamp(u64::from_be_bytes([9; 8]))
@@ -1014,14 +1046,14 @@ pub(crate) mod tests {
     #[test]
     fn every_mode_and_leap_reads_back_as_written() {
         for bits in 0..8u8 {
-            assert_eq!(NtpAssociationMode::from_bits(bits).to_bits(), bits);
+            assert_eq!(AssociationMode::from_bits(bits).to_bits(), bits);
         }
         for bits in 0..4u8 {
-            assert_eq!(NtpLeapIndicator::from_bits(bits).to_bits(), bits);
+            assert_eq!(LeapIndicator::from_bits(bits).to_bits(), bits);
         }
-        assert_eq!(NtpLeapIndicator::Unknown.to_bits(), 3);
-        assert!(NtpLeapIndicator::Unknown.is_synchronised());
-        assert!(!NtpLeapIndicator::Unsynchronised.is_synchronised());
+        assert_eq!(LeapIndicator::Unknown.to_bits(), 3);
+        assert!(LeapIndicator::Unknown.is_synchronised());
+        assert!(!LeapIndicator::Unsynchronised.is_synchronised());
     }
 
     #[test]
@@ -1029,13 +1061,302 @@ pub(crate) mod tests {
         for (error, said) in [
             (Error::Version(2), "version 2"),
             (Error::Length, "cut short"),
-            (Error::Placeholder, "more than zeros"),
+            (Error::Unsealed, "no NTS authenticator"),
+            (Error::Unpadded, "fewer than 16 octets"),
             (Error::Nested, "inside another"),
             (Error::Oversized { length: 70_000 }, "70000 bytes"),
             (Error::Keyless, "no NTS key"),
         ] {
             assert!(error.to_string().contains(said), "{said}");
         }
+    }
+
+    /// A client's request of version 4 a real client sent, as ntp-proto
+    /// 1.9.0's `test_captured_client` carries it.
+    const CAPTURED_CLIENT: [u8; 48] = [
+        35, 2, 6, 232, 0, 0, 3, 255, 0, 0, 3, 125, 94, 198, 159, 15, 229, 246, 98, 152, 123, 97,
+        185, 175, 229, 246, 99, 102, 123, 100, 153, 93, 229, 246, 99, 102, 129, 64, 85, 144, 229,
+        246, 99, 168, 118, 29, 222, 72,
+    ];
+
+    /// The same request of version 3.
+    const CAPTURED_CLIENT_VERSION_3: [u8; 48] = [
+        27, 2, 6, 232, 0, 0, 3, 255, 0, 0, 3, 125, 94, 198, 159, 15, 229, 246, 98, 152, 123, 97,
+        185, 175, 229, 246, 99, 102, 123, 100, 153, 93, 229, 246, 99, 102, 129, 64, 85, 144, 229,
+        246, 99, 168, 118, 29, 222, 72,
+    ];
+
+    /// A real server's answer, as `test_captured_server` carries it.
+    const CAPTURED_SERVER: [u8; 48] = [
+        36, 2, 6, 233, 0, 0, 2, 54, 0, 0, 3, 183, 192, 53, 103, 108, 229, 246, 97, 253, 111, 22,
+        95, 3, 229, 246, 99, 168, 118, 25, 239, 64, 229, 246, 99, 168, 121, 140, 101, 129, 229,
+        246, 99, 168, 121, 142, 174, 43,
+    ];
+
+    /// The server-to-client key of a real NTS session (AES-SIV-CMAC-512),
+    /// as `test_nts_captured_server` carries it.
+    const NTS_SERVER_TO_CLIENT: [u8; 64] = [
+        244, 6, 63, 13, 47, 226, 180, 25, 104, 212, 47, 14, 186, 70, 187, 93, 134, 140, 2, 82, 238,
+        254, 113, 79, 90, 31, 135, 138, 123, 210, 121, 47, 228, 208, 243, 76, 126, 213, 196, 233,
+        65, 15, 33, 163, 196, 30, 6, 197, 222, 105, 40, 14, 73, 138, 200, 45, 235, 127, 48, 248,
+        171, 8, 141, 180,
+    ];
+
+    /// That session's server's answer.
+    const NTS_ANSWER: [u8; 296] = [
+        36, 1, 4, 232, 0, 0, 0, 0, 0, 0, 0, 96, 84, 77, 78, 76, 232, 73, 72, 146, 249, 41, 87, 158,
+        98, 135, 219, 71, 63, 247, 95, 88, 232, 73, 72, 178, 182, 64, 215, 1, 232, 73, 72, 178,
+        182, 68, 191, 248, 1, 4, 0, 36, 228, 131, 58, 141, 96, 14, 19, 66, 67, 92, 178, 157, 229,
+        80, 172, 192, 248, 216, 250, 22, 229, 197, 55, 10, 98, 11, 21, 95, 88, 106, 218, 214, 4, 4,
+        0, 212, 0, 16, 0, 188, 106, 29, 227, 194, 110, 19, 235, 16, 199, 57, 215, 11, 132, 31, 173,
+        27, 134, 226, 48, 198, 62, 158, 165, 247, 27, 98, 168, 167, 152, 129, 206, 124, 107, 23,
+        203, 49, 50, 73, 15, 222, 207, 33, 16, 86, 78, 54, 136, 146, 221, 238, 241, 244, 35, 246,
+        85, 83, 65, 194, 201, 23, 97, 32, 165, 24, 220, 26, 126, 220, 94, 227, 200, 59, 5, 8, 123,
+        115, 3, 247, 171, 134, 213, 44, 199, 73, 12, 232, 41, 57, 114, 35, 220, 239, 45, 148, 250,
+        248, 215, 29, 18, 128, 218, 3, 45, 215, 4, 105, 233, 172, 95, 130, 239, 87, 129, 210, 7,
+        251, 172, 180, 168, 182, 49, 145, 20, 213, 245, 111, 178, 42, 12, 182, 215, 220, 247, 125,
+        240, 33, 70, 246, 126, 70, 1, 181, 59, 33, 124, 168, 172, 26, 77, 151, 213, 155, 206, 235,
+        152, 51, 153, 127, 16, 14, 212, 105, 133, 139, 205, 115, 82, 1, 173, 236, 56, 207, 140,
+        178, 198, 208, 84, 26, 151, 103, 221, 179, 234, 9, 29, 99, 217, 141, 3, 221, 110, 72, 21,
+        61, 201, 182, 31, 229, 217, 29, 116, 174, 53, 72,
+    ];
+
+    /// That session's client-to-server key, as `test_nts_captured_client`
+    /// carries it.
+    const NTS_CLIENT_TO_SERVER: [u8; 64] = [
+        170, 111, 161, 118, 7, 200, 232, 128, 145, 250, 170, 186, 87, 143, 171, 252, 110, 241, 170,
+        179, 13, 150, 134, 147, 211, 248, 62, 207, 122, 155, 198, 109, 167, 15, 18, 118, 146, 63,
+        186, 146, 212, 188, 175, 27, 89, 3, 237, 212, 52, 113, 28, 21, 203, 200, 230, 17, 8, 186,
+        126, 1, 52, 230, 86, 40,
+    ];
+
+    /// That session's client's request, which [`NTS_ANSWER`] answers.
+    const NTS_REQUEST: [u8; 296] = [
+        35, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 98, 135, 219, 71, 63, 247, 95, 88, 1, 4, 0, 36, 228, 131, 58,
+        141, 96, 14, 19, 66, 67, 92, 178, 157, 229, 80, 172, 192, 248, 216, 250, 22, 229, 197, 55,
+        10, 98, 11, 21, 95, 88, 106, 218, 214, 2, 4, 0, 172, 28, 196, 10, 148, 218, 63, 148, 164,
+        209, 42, 194, 214, 9, 241, 111, 114, 17, 89, 106, 10, 206, 252, 98, 209, 31, 40, 58, 209,
+        8, 216, 1, 181, 145, 56, 93, 155, 245, 7, 249, 13, 33, 130, 230, 129, 42, 88, 167, 53, 220,
+        73, 196, 211, 233, 183, 156, 114, 183, 246, 68, 100, 248, 252, 13, 237, 37, 234, 31, 124,
+        155, 49, 92, 216, 96, 134, 253, 103, 116, 144, 245, 14, 97, 230, 104, 14, 41, 13, 73, 119,
+        12, 237, 68, 212, 47, 45, 155, 168, 159, 77, 93, 206, 79, 221, 87, 73, 81, 73, 90, 31, 56,
+        219, 199, 236, 27, 134, 91, 165, 143, 35, 30, 221, 118, 238, 29, 175, 221, 102, 178, 178,
+        100, 31, 3, 198, 71, 155, 66, 156, 127, 246, 89, 107, 130, 68, 207, 103, 181, 162, 205, 32,
+        157, 57, 187, 230, 64, 43, 246, 32, 69, 223, 149, 80, 240, 56, 119, 6, 137, 121, 18, 24, 4,
+        4, 0, 40, 0, 16, 0, 16, 206, 137, 238, 151, 52, 66, 188, 15, 67, 170, 206, 73, 153, 189,
+        245, 142, 143, 238, 123, 26, 45, 88, 175, 109, 233, 162, 14, 86, 31, 127, 240, 106,
+    ];
+
+    /// The unique identifier the NTS request carries and its answer returns:
+    /// bytes 52 to 84 of either.
+    const NTS_IDENTIFIER: [u8; 32] = [
+        228, 131, 58, 141, 96, 14, 19, 66, 67, 92, 178, 157, 229, 80, 172, 192, 248, 216, 250, 22,
+        229, 197, 55, 10, 98, 11, 21, 95, 88, 106, 218, 214,
+    ];
+
+    /// Upstream's fuzz regressions, `test_undersized_ef`,
+    /// `test_undersized_nonce`, `test_undersized_encryption_ef` and
+    /// `test_undersized_ef_in_encrypted_data`.
+    const UNDERSIZED_FIELD: [u8; 50] = [
+        35, 2, 6, 232, 0, 0, 3, 255, 0, 0, 3, 125, 94, 198, 159, 15, 229, 246, 98, 152, 123, 97,
+        185, 175, 229, 246, 99, 102, 123, 100, 153, 93, 229, 246, 99, 102, 129, 64, 85, 144, 229,
+        246, 99, 168, 118, 29, 222, 72, 4, 4,
+    ];
+    /// See [`UNDERSIZED_FIELD`].
+    const UNDERSIZED_NONCE: [u8; 77] = [
+        32, 206, 206, 206, 77, 206, 206, 255, 216, 216, 216, 127, 0, 0, 0, 0, 0, 0, 0, 216, 216,
+        216, 216, 206, 217, 216, 216, 216, 216, 216, 216, 206, 206, 206, 1, 0, 0, 0, 206, 206, 206,
+        4, 44, 4, 4, 4, 4, 4, 4, 4, 0, 4, 206, 206, 222, 206, 206, 206, 206, 0, 0, 0, 206, 206,
+        206, 0, 0, 0, 206, 206, 206, 206, 206, 206, 131, 206, 206,
+    ];
+    /// See [`UNDERSIZED_FIELD`].
+    const UNDERSIZED_AUTHENTICATOR: [u8; 80] = [
+        32, 206, 206, 206, 77, 206, 216, 216, 127, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0, 216, 216, 216,
+        216, 206, 217, 216, 216, 216, 216, 216, 216, 206, 206, 206, 1, 0, 0, 0, 206, 206, 206, 4,
+        44, 4, 4, 4, 4, 4, 4, 4, 0, 4, 4, 0, 12, 206, 206, 222, 206, 206, 206, 206, 0, 0, 0, 12,
+        206, 206, 222, 206, 206, 206, 206, 206, 206, 206, 206, 131, 206, 206,
+    ];
+    /// See [`UNDERSIZED_FIELD`], sealed under a key of zeros.
+    const UNDERSIZED_SEALED_FIELD: [u8; 92] = [
+        35, 2, 6, 232, 0, 0, 3, 255, 0, 0, 3, 125, 94, 198, 159, 15, 229, 246, 98, 152, 123, 97,
+        185, 175, 229, 246, 99, 102, 123, 100, 153, 93, 229, 246, 99, 102, 129, 64, 85, 144, 229,
+        246, 99, 168, 118, 29, 222, 72, 4, 4, 0, 44, 0, 16, 0, 18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 39, 24, 181, 156, 166, 35, 154, 207, 38, 150, 15, 190, 152, 87, 142, 206,
+        254, 105, 0, 0,
+    ];
+
+    /// The moment the 64 bits of NTP's timestamp format at `at` in `bytes`
+    /// say, read as RFC 5905 section 6 lays them: seconds since 1900, then
+    /// the fraction, both big-endian -- the oracle the reader's timestamps
+    /// are held to.
+    fn stamped(bytes: &[u8], at: usize) -> (u32, u32) {
+        let word = |at: usize| {
+            u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+        };
+        (word(at), word(at + 4))
+    }
+
+    #[test]
+    fn captured_plain_packets_read_field_by_field_as_rfc_5905_lays_them_out() {
+        // Verifies: RFC 5905 section 7.3 (the header's layout) on packets
+        // of independent implementations. Technique: known answers --
+        // ntp-proto 1.9.0's captured client and server packets. Oracle: the
+        // section's layout, each field read from its offset by hand, never
+        // atomos's writer; and a packet written again is its own bytes.
+        for (bytes, version, mode) in [
+            (&CAPTURED_CLIENT[..], 4, AssociationMode::Client),
+            (&CAPTURED_CLIENT_VERSION_3, 3, AssociationMode::Client),
+            (&CAPTURED_SERVER, 4, AssociationMode::Server),
+        ] {
+            let packet = read_unopened(bytes).expect("a captured packet reads");
+            let header = packet.header;
+            assert_eq!(header.leap, LeapIndicator::NoWarning);
+            assert_eq!(header.version, version);
+            assert_eq!(header.mode, mode);
+            assert_eq!(header.stratum, bytes[1]);
+            assert_eq!(header.poll, PollInterval::from_exponent(6));
+            assert_eq!(header.precision, i8::from_be_bytes([bytes[3]]));
+            assert_eq!(
+                header.root_delay.to_bits_short(),
+                [bytes[4], bytes[5], bytes[6], bytes[7]]
+            );
+            assert_eq!(header.reference_id.to_bytes(), bytes[12..16]);
+            for (timestamp, at) in [
+                (header.reference_timestamp, 16),
+                (header.origin_timestamp, 24),
+                (header.receive_timestamp, 32),
+                (header.transmit_timestamp, 40),
+            ] {
+                let (seconds, fraction) = stamped(bytes, at);
+                assert_eq!(
+                    timestamp.to_bits(),
+                    (u64::from(seconds) << 32 | u64::from(fraction)).to_be_bytes()
+                );
+            }
+            assert_eq!(packet.fields, Fields::default());
+            assert_eq!(packet.write(None).expect("written"), bytes);
+        }
+        // The client's: stratum 2, a precision of 2^-24 s, a root delay of
+        // 1023/65536 s, its reference 94.198.159.15, and its transmit time
+        // 2022-04-05 06:43:52 UTC, 1,649,141,032 seconds after 1970.
+        let client = read_unopened(&CAPTURED_CLIENT).expect("read");
+        assert_eq!(client.precision(), -24);
+        assert!((client.root_delay().to_seconds() - 1023.0 / 65536.0).abs() < 1e-9);
+        assert_eq!(
+            client.reference_id(),
+            ReferenceId::from_bytes([94, 198, 159, 15])
+        );
+        assert_eq!(client.transmit_timestamp().unix_seconds(), 1_649_141_032);
+        // The server's: its reference 192.53.103.108, the PTB's.
+        let server = read_unopened(&CAPTURED_SERVER).expect("read");
+        assert_eq!(
+            server.reference_id(),
+            ReferenceId::from_bytes([192, 53, 103, 108])
+        );
+        assert_eq!(server.precision(), -23);
+    }
+
+    #[test]
+    fn a_captured_nts_answer_opens_under_its_session_s_key_and_answers_its_request() {
+        // Verifies: RFC 8915 sections 5.6 and 5.7 on an exchange of
+        // independent implementations: the answer authenticated under S2C,
+        // its identifier the request's, sealed in the clear, its origin the
+        // request's transmit time, one new cookie inside the seal. Technique:
+        // known answers -- ntp-proto 1.9.0's captured NTS answer and request
+        // of one session. Oracle: the RFCs' layout, read by hand: the
+        // authenticator's 212 bytes hold a 16-byte nonce and 188 of
+        // ciphertext, 16 of them the tag, so one cookie field of 172 bytes,
+        // a cookie of 168.
+        let opening = Key::new(
+            Algorithm::SivCmac512,
+            atomos_secret::bytes(&NTS_SERVER_TO_CLIENT),
+        )
+        .expect("a key");
+        let answer = read(&NTS_ANSWER, &opening).expect("authentic");
+        assert_eq!(answer.mode(), AssociationMode::Server);
+        assert_eq!(answer.stratum(), 1);
+        assert_eq!(answer.poll(), PollInterval::from_exponent(4));
+        assert_eq!(answer.reference_id(), ReferenceId::from_bytes(*b"TMNL"));
+        assert_eq!(
+            answer.fields().authenticated,
+            [ExtensionField::UniqueIdentifier(NTS_IDENTIFIER.to_vec())]
+        );
+        let cookies: Vec<&[u8]> = answer.new_cookies().collect();
+        assert_eq!(cookies.len(), 1);
+        assert_eq!(cookies[0].len(), 168);
+        let (seconds, fraction) = stamped(&NTS_REQUEST, 40);
+        let request = RequestIdentifier {
+            expected_origin_timestamp: Timestamp::from_bits(
+                (u64::from(seconds) << 32 | u64::from(fraction)).to_be_bytes(),
+            ),
+            unique_identifier: NTS_IDENTIFIER,
+        };
+        assert!(answer.answers(&request));
+        // Under the other key of the session, it does not open.
+        let sealing = Key::new(
+            Algorithm::SivCmac512,
+            atomos_secret::bytes(&NTS_CLIENT_TO_SERVER),
+        )
+        .expect("a key");
+        assert!(matches!(
+            read(&NTS_ANSWER, &sealing),
+            Err(Error::Unauthenticated)
+        ));
+    }
+
+    #[test]
+    fn a_captured_nts_request_opens_under_its_session_s_key_and_reads_as_a_server_s_request() {
+        // Verifies: RFC 8915 section 5.7 (a request's unique identifier and
+        // cookie authenticated, not encrypted; its authenticator's nonce of
+        // 16 octets, section 5.6's room). Technique: known answers. Oracle:
+        // the RFC's layout read by hand: a cookie field of 172 bytes, an
+        // authenticator of 40 -- a nonce of 16 and the tag alone.
+        let sealing = Key::new(
+            Algorithm::SivCmac512,
+            atomos_secret::bytes(&NTS_CLIENT_TO_SERVER),
+        )
+        .expect("a key");
+        let request = read(&NTS_REQUEST, &sealing).expect("authentic");
+        assert_eq!(request.mode(), AssociationMode::Client);
+        assert_eq!(request.stratum(), 0);
+        let authenticated = &request.fields().authenticated;
+        assert_eq!(authenticated.len(), 2);
+        assert_eq!(
+            authenticated[0],
+            ExtensionField::UniqueIdentifier(NTS_IDENTIFIER.to_vec())
+        );
+        assert!(matches!(&authenticated[1], ExtensionField::Cookie(cookie) if cookie.len() == 168));
+        assert_eq!(request.fields().encrypted, []);
+        assert_eq!(request.fields().untrusted, []);
+        assert!(matches!(
+            crate::server::request::read(&NTS_REQUEST),
+            Ok(crate::server::request::Request::Nts { cookie, .. }) if cookie.len() == 168
+        ));
+    }
+
+    #[test]
+    fn upstream_s_fuzz_regressions_are_refused_as_cut_short() {
+        // Verifies: RFC 7822 section 3 and RFC 8915 section 5.6 -- a field
+        // framed past its packet, a nonce past its authenticator, sealed
+        // fields cut short. Technique: known answers, ntp-proto 1.9.0's
+        // fuzz regressions carried as inputs. Oracle: the two sections'
+        // framing rules, each input's layout read against them by hand.
+        for bytes in [
+            &UNDERSIZED_FIELD[..],
+            &UNDERSIZED_NONCE,
+            &UNDERSIZED_AUTHENTICATOR,
+        ] {
+            assert!(
+                matches!(read_unopened(bytes), Err(Error::Length)),
+                "{bytes:?}"
+            );
+        }
+        let zeros = Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[0; 32])).expect("a key");
+        assert!(matches!(
+            read(&UNDERSIZED_SEALED_FIELD, &zeros),
+            Err(Error::Length)
+        ));
     }
 
     proptest! {
@@ -1052,12 +1373,12 @@ pub(crate) mod tests {
             placeholders in 0..7u8,
             secret_cookies in vec((0..30usize).prop_flat_map(|words| vec(any::<u8>(), words * 4)), 0..4),
         ) {
-            let (mut packet, _) = NtpPacket::nts_request(
+            let (mut packet, _) = Packet::nts_request(
                 cookie, placeholders, PollInterval::from_exponent(poll)).expect("randomness");
             packet.header.stratum = stratum;
             packet.header.precision = precision;
             packet.header.transmit_timestamp = timestamp(transmit);
-            packet.header.root_delay = NtpDuration::from_bits_short([0, 1, 2, 3]);
+            packet.header.root_delay = SignedDuration::from_bits_short([0, 1, 2, 3]);
             packet.fields.encrypted =
                 secret_cookies.into_iter().map(ExtensionField::Cookie).collect();
             let bytes = packet.write(Some(&key())).expect("written");
@@ -1070,7 +1391,7 @@ pub(crate) mod tests {
             flip in 1..=255u8,
         ) {
             let (request, identifier) =
-                NtpPacket::nts_request(vec![4; 100], 1, PollInterval::default()).expect("randomness");
+                Packet::nts_request(vec![4; 100], 1, PollInterval::default()).expect("randomness");
             let mut bytes = answer(&request, said(), &[vec![6; 100]], &key());
             let at = at % bytes.len();
             bytes[at] ^= flip;
@@ -1088,7 +1409,7 @@ pub(crate) mod tests {
             // The oracle is the writer itself: counted without sealing, the
             // answer is as long as the one sealed.
             let (mut request, _) =
-                NtpPacket::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
+                Packet::nts_request(vec![1; 8], 0, PollInterval::default()).expect("randomness");
             request.fields.authenticated = vec![ExtensionField::UniqueIdentifier(identifier)];
             let written = request
                 .answer(&said(), &vec![vec![7; cookie]; cookies], &key())

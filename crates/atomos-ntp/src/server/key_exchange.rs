@@ -25,7 +25,7 @@ use crate::key_exchange::{self, NTPV4};
 /// names a server takes a name of at most 255 bytes more: 1024 holds any
 /// honest request many times over, and keeps what one connection may make
 /// the server hold small.
-pub const LONGEST: usize = 1024;
+pub(crate) const LONGEST: usize = 1024;
 
 /// How many cookies an answer carries: RFC 8915 section 4.1.6's eight.
 pub const COOKIES: usize = 8;
@@ -44,7 +44,7 @@ pub enum Error {
         /// Its type.
         record_type: u16,
     },
-    /// Longer than [`LONGEST`] without its end.
+    /// Longer than 1024 bytes without its end.
     #[error("a request longer than {LONGEST} bytes")]
     Oversized,
     /// A record whose body is not the shape its type has.
@@ -125,6 +125,8 @@ impl From<key_exchange::Error> for Error {
         match error {
             key_exchange::Error::Oversized => Self::Oversized,
             key_exchange::Error::Body { record_type } => Self::Malformed { record_type },
+            // Port 0, which no server answers on (section 4.1.8).
+            key_exchange::Error::Port => Self::Malformed { record_type: 7 },
             // A server name that is not ASCII (section 4.1.7); the reader
             // of records says no other.
             _ => Self::Malformed { record_type: 6 },
@@ -172,7 +174,7 @@ impl Request {
 /// # Errors
 ///
 /// [`Error::Malformed`] where a record's body is malformed, and
-/// [`Error::Oversized`] where [`LONGEST`] bytes have come without the end.
+/// [`Error::Oversized`] where 1024 bytes have come without the end.
 pub fn complete(bytes: &[u8]) -> Result<Option<usize>, Error> {
     Ok(key_exchange::ended(bytes, LONGEST)?)
 }
@@ -467,6 +469,12 @@ mod tests {
         assert_eq!(
             read(&[0x80, 6, 0, 2, 0xC3, 0xA4]),
             Err(Error::Malformed { record_type: 6 })
+        );
+        // Verifies: RFC 8915 section 4.1.8 -- a port of 0 names no port a
+        // server answers on: a bad request, of the port's record.
+        assert_eq!(
+            read(&[0x80, 7, 0, 2, 0, 0]),
+            Err(Error::Malformed { record_type: 7 })
         );
         // Records that run past the longest without their end: each a
         // server name of one label as long as a label is (RFC 1035 section

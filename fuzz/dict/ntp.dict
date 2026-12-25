@@ -1,0 +1,35 @@
+# NTP's packets with NTS's extension fields and NTS's key exchange, as the
+# four targets of atomos-ntp read them (read_ntp_packet, read_ntp_request,
+# read_nts_key_exchange, read_nts_key_exchange_request): a campaign gives
+# them to AFL with -x fuzz/dict/ntp.dict.
+#
+# A packet's first byte: version 4 client and server, version 3 client.
+mode_v4_client="\x23"
+mode_v4_server="\x24"
+mode_v3_client="\x1b"
+# RFC 8915 section 5: the extension fields' types, and a header of each as
+# long as a client writes it.
+field_unique_identifier="\x01\x04"
+field_cookie="\x02\x04"
+field_cookie_placeholder="\x03\x04"
+field_authenticator="\x04\x04"
+unique_identifier_header="\x01\x04\x00\x24"
+cookie_header="\x02\x04\x00\x6c"
+nonce_lengths="\x00\x10\x00\x10"
+# RFC 5905 section 7.4 and RFC 8915 section 5.7: the kiss codes.
+kiss_ntsn="NTSN"
+kiss_rate="RATE"
+kiss_deny="DENY"
+kiss_rstr="RSTR"
+# RFC 8915 section 4: the key exchange's records, critical and not.
+record_end="\x80\x00\x00\x00"
+record_next_protocol="\x80\x01"
+record_error="\x80\x02"
+record_warning="\x80\x03"
+record_algorithm="\x80\x04"
+record_new_cookie="\x00\x05"
+record_server="\x80\x06"
+record_port="\x80\x07"
+algorithm_siv_cmac_256="\x00\x0f"
+algorithm_siv_cmac_512="\x00\x11"
+alpn="ntske/1"

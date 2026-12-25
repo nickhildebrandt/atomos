@@ -362,7 +362,7 @@ pub(crate) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
     }
     for (index, server) in time.servers.iter().enumerate() {
         let name = server.value.as_str();
-        if !super::dns_name(name) && super::networks::parse_octets(name).is_none() {
+        if !atomos_dns::name::is_host_name(name) && super::networks::parse_octets(name).is_none() {
             return refuse(
                 at(server),
                 format!("{name:?}"),

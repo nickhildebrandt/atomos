@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Follows ntp-proto 1.9.0's src/source.rs by the ntpd-rs contributors
-// (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT
-// (ATTRIBUTION.md).
+// Follows statime-ntp 2.0.0's src/source.rs (ntp-proto 1.9.0's, before its
+// upstream, ntpd-rs, was renamed Statime), by the ntpd-rs and Statime
+// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR
+// MIT (ATTRIBUTION.md).
 
-//! A source: an NTS server asked at its poll interval ([`NtpSource`]), or
+//! A source: an NTS server asked at its poll interval ([`Source`]), or
 //! the hypervisor's clock read directly ([`OneWaySource`]). Neither has a
 //! socket or a clock of its own: the caller sends what a source says to,
 //! hands in what came back with the moments it left and arrived, and sets
@@ -17,14 +18,14 @@ use atomos_cryptography::nts::Key;
 
 use crate::algorithm::ObservableSourceTimedata;
 use crate::algorithm::kalman::{
-    KalmanControllerMessage, KalmanSourceMessage, OneWayKalmanSourceController,
-    TwoWayKalmanSourceController,
+    ControllerMessage, OneWaySourceController, SourceMessage, TwoWaySourceController,
 };
 use crate::configuration::SourceConfiguration;
 use crate::cookies::CookieStash;
 use crate::identifiers::ReferenceId;
-use crate::packet::{self, NtpAssociationMode, NtpLeapIndicator, NtpPacket, RequestIdentifier};
-use crate::time::{NtpDuration, NtpInstant, NtpTimestamp, PollInterval};
+use crate::packet::{self, AssociationMode, LeapIndicator, Packet, RequestIdentifier};
+use crate::system::ROOT_DISPERSION_DEVIATIONS;
+use crate::time::{MonotonicInstant, PollInterval, SignedDuration, Timestamp};
 
 /// The highest stratum a server keeping time has (RFC 5905 section 7.3).
 const MAX_STRATUM: u8 = 16;
@@ -88,32 +89,34 @@ pub struct Measurement<D: std::fmt::Debug + Copy> {
     /// The round trip.
     pub delay: D,
     /// How far the source's clock is ahead of this one.
-    pub offset: NtpDuration,
+    pub offset: SignedDuration,
     /// When, on this clock.
-    pub localtime: NtpTimestamp,
+    pub localtime: Timestamp,
     /// When, on the monotonic clock.
-    pub monotime: NtpInstant,
+    pub monotime: MonotonicInstant,
     /// The source's stratum.
     pub stratum: u8,
     /// The source's round trip to its reference.
-    pub root_delay: NtpDuration,
-    /// The source's uncertainty about its reference.
-    pub root_dispersion: NtpDuration,
+    pub root_delay: SignedDuration,
+    /// The source's uncertainty about its reference, one standard
+    /// deviation: of an answer, its root dispersion -- a bound of
+    /// [`ROOT_DISPERSION_DEVIATIONS`] deviations -- divided by them.
+    pub root_uncertainty: SignedDuration,
     /// The leap second it announces.
-    pub leap: NtpLeapIndicator,
+    pub leap: LeapIndicator,
     /// Its clock's precision, 2^precision seconds.
     pub precision: i8,
 }
 
-impl Measurement<NtpDuration> {
+impl Measurement<SignedDuration> {
     /// The measurement an answer makes (RFC 5905 section 8): sent at
     /// `send`, received at `receive` on this clock, `monotime` on the
     /// monotonic one.
     fn of(
-        packet: &NtpPacket,
-        send: NtpTimestamp,
-        receive: NtpTimestamp,
-        monotime: NtpInstant,
+        packet: &Packet,
+        send: Timestamp,
+        receive: Timestamp,
+        monotime: MonotonicInstant,
     ) -> Self {
         Self {
             delay: (receive - send) - (packet.transmit_timestamp() - packet.receive_timestamp()),
@@ -123,7 +126,9 @@ impl Measurement<NtpDuration> {
             monotime,
             stratum: packet.stratum(),
             root_delay: packet.root_delay(),
-            root_dispersion: packet.root_dispersion(),
+            root_uncertainty: SignedDuration::from_seconds(
+                packet.root_dispersion().to_seconds() / ROOT_DISPERSION_DEVIATIONS,
+            ),
             leap: packet.leap(),
             precision: packet.precision(),
         }
@@ -139,7 +144,7 @@ pub struct Reach(u8);
 impl Reach {
     /// Whether any of the last eight requests was answered.
     #[must_use]
-    pub const fn is_reachable(self) -> bool {
+    pub(crate) const fn is_reachable(self) -> bool {
         self.0 != 0
     }
 
@@ -163,7 +168,7 @@ impl Reach {
 /// What a server's source is, as the system judges whether it may be
 /// selected and the status record says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NtpSourceSnapshot {
+pub struct ServerSnapshot {
     /// Where it is asked.
     pub address: SocketAddr,
     /// How often.
@@ -194,7 +199,7 @@ pub enum Unselectable {
     Loop,
 }
 
-impl NtpSourceSnapshot {
+impl ServerSnapshot {
     /// Whether it may be selected: it answers, keeps time, and not this
     /// machine's.
     ///
@@ -217,21 +222,21 @@ impl NtpSourceSnapshot {
 
 /// What a source tells the system.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct NtpSourceUpdate {
+pub struct SourceUpdate {
     /// What it is now.
-    pub snapshot: NtpSourceSnapshot,
+    pub snapshot: ServerSnapshot,
     /// Its filter's word to the controller, where it took a measurement.
-    pub message: Option<KalmanSourceMessage>,
+    pub message: Option<SourceMessage>,
 }
 
 /// What a server's source asks the caller to do.
 #[derive(Debug, Clone, PartialEq)]
-pub enum NtpSourceAction {
+pub enum SourceAction {
     /// Send these bytes to the server.
     Send(Vec<u8>),
     /// Hand this to the system.
-    UpdateSystem(NtpSourceUpdate),
-    /// Call [`NtpSource::handle_timer`] after this long.
+    UpdateSystem(SourceUpdate),
+    /// Call [`Source::handle_timer`] after this long.
     SetTimer(Duration),
     /// Start again from the key exchange: no cookie is left, the server
     /// stopped answering, or it no longer opens the cookies.
@@ -255,7 +260,7 @@ pub struct ObservableSourceState {
 
 /// A server, asked over NTS.
 #[derive(Debug)]
-pub struct NtpSource {
+pub struct Source {
     /// The session the key exchange agreed.
     nts: NtsSession,
     /// The poll interval of the last request.
@@ -264,7 +269,7 @@ pub struct NtpSource {
     /// `RATE` kiss.
     remote_min_poll_interval: PollInterval,
     /// The request an answer is waited for, and until when.
-    current_request: Option<(RequestIdentifier, NtpInstant)>,
+    current_request: Option<(RequestIdentifier, MonotonicInstant)>,
     /// Whether the last answer was a negative acknowledgement.
     negatively_acknowledged: bool,
     /// The server's stratum.
@@ -283,26 +288,26 @@ pub struct NtpSource {
     /// How many requests have gone.
     tries: usize,
     /// Its filter.
-    controller: TwoWayKalmanSourceController,
+    controller: TwoWaySourceController,
     /// How it is asked.
-    source: SourceConfiguration,
+    configuration: SourceConfiguration,
 }
 
-impl NtpSource {
+impl Source {
     /// A source of the server at `address`, asked from `local`, filtered
     /// by `controller`, its session `nts`; and its first action, a timer
     /// of nought.
     pub(crate) fn new(
         (local, address): (IpAddr, SocketAddr),
-        source: SourceConfiguration,
-        controller: TwoWayKalmanSourceController,
+        configuration: SourceConfiguration,
+        controller: TwoWaySourceController,
         nts: NtsSession,
-    ) -> (Self, Vec<NtpSourceAction>) {
+    ) -> (Self, Vec<SourceAction>) {
         (
             Self {
                 nts,
-                last_poll_interval: source.initial_poll_interval,
-                remote_min_poll_interval: source.poll_interval_limits.min,
+                last_poll_interval: configuration.initial_poll_interval,
+                remote_min_poll_interval: configuration.poll_interval_limits.min,
                 current_request: None,
                 negatively_acknowledged: false,
                 stratum: MAX_STRATUM,
@@ -313,16 +318,16 @@ impl NtpSource {
                 reach: Reach::default(),
                 tries: 0,
                 controller,
-                source,
+                configuration,
             },
-            vec![NtpSourceAction::SetTimer(Duration::ZERO)],
+            vec![SourceAction::SetTimer(Duration::ZERO)],
         )
     }
 
     /// What it is now.
     #[must_use]
-    pub const fn snapshot(&self) -> NtpSourceSnapshot {
-        NtpSourceSnapshot {
+    pub const fn snapshot(&self) -> ServerSnapshot {
+        ServerSnapshot {
             address: self.address,
             poll_interval: self.last_poll_interval,
             reach: self.reach,
@@ -346,7 +351,7 @@ impl NtpSource {
     /// The interval it is asked at now: what its filter wants, no
     /// shorter than what the server allows.
     #[must_use]
-    pub fn current_poll_interval(&self) -> PollInterval {
+    pub(crate) fn current_poll_interval(&self) -> PollInterval {
         self.controller
             .desired_poll_interval()
             .max(self.remote_min_poll_interval)
@@ -359,15 +364,18 @@ impl NtpSource {
     /// # Errors
     ///
     /// Where the request could not be sealed or no randomness was there.
-    pub fn handle_timer(&mut self, now: NtpInstant) -> Result<Vec<NtpSourceAction>, packet::Error> {
+    pub fn handle_timer(
+        &mut self,
+        now: MonotonicInstant,
+    ) -> Result<Vec<SourceAction>, packet::Error> {
         if !self.reach.is_reachable() && self.tries >= STARTUP_TRIES_THRESHOLD {
-            return Ok(vec![NtpSourceAction::Reset]);
+            return Ok(vec![SourceAction::Reset]);
         }
         self.reach.poll();
         self.tries = self.tries.saturating_add(1);
         let poll_interval = self.current_poll_interval();
         let Some(cookie) = self.nts.cookies.get() else {
-            return Ok(vec![NtpSourceAction::Reset]);
+            return Ok(vec![SourceAction::Reset]);
         };
         // Ask for the cookies missing, as many as the request has room
         // for; at least the one this request uses up comes back.
@@ -379,21 +387,21 @@ impl NtpSource {
         else {
             // A cookie too large to ask for another with: the server's
             // fault, and a new session is the remedy.
-            return Ok(vec![NtpSourceAction::Reset]);
+            return Ok(vec![SourceAction::Reset]);
         };
-        let (packet, identifier) = NtpPacket::nts_request(cookie, placeholders, poll_interval)?;
+        let (packet, identifier) = Packet::nts_request(cookie, placeholders, poll_interval)?;
         let bytes = packet.write(Some(&self.nts.client_to_server))?;
         self.current_request = Some((identifier, now + POLL_WINDOW));
         self.last_poll_interval = poll_interval;
         let [jitter] = atomos_cryptography::random::public_array::<1>()?;
         let factor = 1.01 + 0.04 * f64::from(jitter) / 255.0;
         Ok(vec![
-            NtpSourceAction::Send(bytes),
-            NtpSourceAction::UpdateSystem(NtpSourceUpdate {
+            SourceAction::Send(bytes),
+            SourceAction::UpdateSystem(SourceUpdate {
                 snapshot: self.snapshot(),
                 message: None,
             }),
-            NtpSourceAction::SetTimer(poll_interval.as_system_duration().mul_f64(factor)),
+            SourceAction::SetTimer(poll_interval.as_system_duration().mul_f64(factor)),
         ])
     }
 
@@ -401,10 +409,10 @@ impl NtpSource {
     /// request out is waited for no more: its answer -- in flight, or
     /// already queued with a time read before the step -- measures the
     /// clock as it was, which the filter has moved past.
-    pub fn handle_system_update(&mut self, message: &KalmanControllerMessage) {
+    pub fn handle_system_update(&mut self, message: &ControllerMessage) {
         if matches!(
             message,
-            KalmanControllerMessage::Step { .. } | KalmanControllerMessage::Restart
+            ControllerMessage::Step { .. } | ControllerMessage::Restart
         ) {
             self.current_request = None;
         }
@@ -416,13 +424,21 @@ impl NtpSource {
     pub fn handle_incoming(
         &mut self,
         bytes: &[u8],
-        now: NtpInstant,
-        send: NtpTimestamp,
-        receive: NtpTimestamp,
-    ) -> Vec<NtpSourceAction> {
-        // A packet whose authenticator does not open is nobody's word.
-        let Ok(packet) = packet::read(bytes, &self.nts.server_to_client) else {
-            return Vec::new();
+        now: MonotonicInstant,
+        send: Timestamp,
+        receive: Timestamp,
+    ) -> Vec<SourceAction> {
+        // A packet whose authenticator does not open is nobody's word. One
+        // with none is the server's only where it is the negative
+        // acknowledgement, which carries none (RFC 8915 section 5.7): read
+        // unopened, it is believed only as far as such a kiss is below.
+        let packet = match packet::read(bytes, &self.nts.server_to_client) {
+            Ok(packet) => packet,
+            Err(packet::Error::Unsealed) => match packet::read_unopened(bytes) {
+                Ok(packet) if packet.is_kiss_ntsn() => packet,
+                _ => return Vec::new(),
+            },
+            Err(_) => return Vec::new(),
         };
         let identifier = match self.current_request {
             Some((identifier, until)) if until >= now => identifier,
@@ -440,7 +456,7 @@ impl NtpSource {
             // cookie; twice in a row, the server has new keys -- a router
             // pair failed over -- and a new key exchange is the remedy.
             if self.negatively_acknowledged {
-                return vec![NtpSourceAction::Reset];
+                return vec![SourceAction::Reset];
             }
             self.negatively_acknowledged = true;
             return Vec::new();
@@ -449,15 +465,15 @@ impl NtpSource {
         if packet.is_kiss_rate() {
             self.remote_min_poll_interval = self
                 .remote_min_poll_interval
-                .inc(self.source.poll_interval_limits)
+                .doubled(self.configuration.poll_interval_limits)
                 .max(self.last_poll_interval);
             Vec::new()
         } else if packet.is_kiss_rstr() || packet.is_kiss_deny() {
             // Sealed under the session's key: the server's own word.
-            vec![NtpSourceAction::Demobilise]
+            vec![SourceAction::Demobilise]
         } else if packet.is_kiss()
             || packet.stratum() > MAX_STRATUM
-            || packet.mode() != NtpAssociationMode::Server
+            || packet.mode() != AssociationMode::Server
         {
             Vec::new()
         } else if packet.stratum() > 1 && packet.reference_id() == self.following {
@@ -472,7 +488,7 @@ impl NtpSource {
     /// stratum 2 or more names (RFC 5905 section 7.3) -- not measured:
     /// the server reached, its cookies kept, and the source not to be
     /// selected until it follows another.
-    fn followed(&mut self, packet: &NtpPacket) -> Vec<NtpSourceAction> {
+    fn followed(&mut self, packet: &Packet) -> Vec<SourceAction> {
         self.reach.received_packet();
         self.current_request = None;
         self.stratum = packet.stratum();
@@ -481,7 +497,7 @@ impl NtpSource {
         for cookie in packet.new_cookies() {
             self.nts.cookies.store(cookie.to_vec());
         }
-        vec![NtpSourceAction::UpdateSystem(NtpSourceUpdate {
+        vec![SourceAction::UpdateSystem(SourceUpdate {
             snapshot: self.snapshot(),
             message: None,
         })]
@@ -491,11 +507,11 @@ impl NtpSource {
     /// cookies kept.
     fn process_message(
         &mut self,
-        packet: &NtpPacket,
-        now: NtpInstant,
-        send: NtpTimestamp,
-        receive: NtpTimestamp,
-    ) -> Vec<NtpSourceAction> {
+        packet: &Packet,
+        now: MonotonicInstant,
+        send: Timestamp,
+        receive: Timestamp,
+    ) -> Vec<SourceAction> {
         self.reach.received_packet();
         self.current_request = None;
         self.stratum = packet.stratum();
@@ -507,7 +523,7 @@ impl NtpSource {
         for cookie in packet.new_cookies() {
             self.nts.cookies.store(cookie.to_vec());
         }
-        vec![NtpSourceAction::UpdateSystem(NtpSourceUpdate {
+        vec![SourceAction::UpdateSystem(SourceUpdate {
             snapshot: self.snapshot(),
             message,
         })]
@@ -520,7 +536,7 @@ pub struct OneWaySourceUpdate {
     /// Its stratum: nought, a reference clock.
     pub stratum: u8,
     /// Its filter's word to the controller.
-    pub message: Option<KalmanSourceMessage>,
+    pub message: Option<SourceMessage>,
 }
 
 /// A clock read directly: the hypervisor's, which the caller reads and
@@ -528,12 +544,12 @@ pub struct OneWaySourceUpdate {
 #[derive(Debug)]
 pub struct OneWaySource {
     /// Its filter.
-    controller: OneWayKalmanSourceController,
+    controller: OneWaySourceController,
 }
 
 impl OneWaySource {
     /// The source filtered by `controller`.
-    pub(crate) const fn new(controller: OneWayKalmanSourceController) -> Self {
+    pub(crate) const fn new(controller: OneWaySourceController) -> Self {
         Self { controller }
     }
 
@@ -546,7 +562,7 @@ impl OneWaySource {
     }
 
     /// The controller's word taken in.
-    pub fn handle_system_update(&mut self, message: &KalmanControllerMessage) {
+    pub fn handle_system_update(&mut self, message: &ControllerMessage) {
         self.controller.handle_message(message);
     }
 
@@ -565,17 +581,16 @@ pub(crate) mod tests {
     use atomos_cryptography::tls::Validity;
 
     use super::{
-        Measurement, NtpSource, NtpSourceAction, NtsSession, OneWaySourceUpdate, Reach,
-        Unselectable,
+        Measurement, NtsSession, OneWaySourceUpdate, Reach, Source, SourceAction, Unselectable,
     };
-    use crate::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
+    use crate::algorithm::kalman::{AlgorithmConfiguration, ControllerMessage};
     use crate::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
     use crate::identifiers::ReferenceId;
     use crate::packet::Answer;
     use crate::packet::tests::{answer, answer_in, key, negative_acknowledgement, request, said};
-    use crate::packet::{NtpAssociationMode, NtpLeapIndicator};
+    use crate::packet::{AssociationMode, LeapIndicator};
     use crate::system::System;
-    use crate::time::{NtpDuration, NtpInstant, NtpTimestamp, PollInterval};
+    use crate::time::{MonotonicInstant, PollInterval, SignedDuration, Timestamp};
 
     /// A session of the tests' key both ways, and `count` cookies of
     /// `length` bytes.
@@ -598,13 +613,13 @@ pub(crate) mod tests {
     }
 
     /// A source of operator nought in a system of its own.
-    fn mobilised(nts: NtsSession) -> (System, NtpSource) {
+    fn mobilised(nts: NtsSession) -> (System, Source) {
         mobilised_from(local(), nts)
     }
 
     /// A source of operator nought in a system of its own, asked from
     /// `from`.
-    fn mobilised_from(from: IpAddr, nts: NtsSession) -> (System, NtpSource) {
+    fn mobilised_from(from: IpAddr, nts: NtsSession) -> (System, Source) {
         let mut system = System::new(
             Synchronisation::default(),
             AlgorithmConfiguration::default(),
@@ -617,17 +632,17 @@ pub(crate) mod tests {
             (from, address()),
             nts,
         );
-        assert_eq!(actions, [NtpSourceAction::SetTimer(Duration::ZERO)]);
+        assert_eq!(actions, [SourceAction::SetTimer(Duration::ZERO)]);
         (system, source)
     }
 
     /// The request a timer at `now` makes, its bytes.
-    pub(crate) fn polled(source: &mut NtpSource, now: NtpInstant) -> Vec<u8> {
+    pub(crate) fn polled(source: &mut Source, now: MonotonicInstant) -> Vec<u8> {
         let actions = source.handle_timer(now).expect("a request");
         let [
-            NtpSourceAction::Send(bytes),
-            NtpSourceAction::UpdateSystem(_),
-            NtpSourceAction::SetTimer(timer),
+            SourceAction::Send(bytes),
+            SourceAction::UpdateSystem(_),
+            SourceAction::SetTimer(timer),
         ] = actions.as_slice()
         else {
             panic!("a request, an update and a timer: {actions:?}");
@@ -640,8 +655,8 @@ pub(crate) mod tests {
     /// The answer of a server `ahead` seconds ahead, to `bytes`, sent at
     /// `send` and received 10 ms later, saying what `told` says, with one
     /// new cookie.
-    pub(crate) fn answered(bytes: &[u8], send: NtpTimestamp, ahead: f64, told: Answer) -> Vec<u8> {
-        let arrival = send + NtpDuration::from_seconds(ahead + 0.005);
+    pub(crate) fn answered(bytes: &[u8], send: Timestamp, ahead: f64, told: Answer) -> Vec<u8> {
+        let arrival = send + SignedDuration::from_seconds(ahead + 0.005);
         answer(
             &request(bytes),
             Answer {
@@ -654,34 +669,34 @@ pub(crate) mod tests {
         )
     }
 
-    fn send() -> NtpTimestamp {
-        NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0)
+    fn send() -> Timestamp {
+        Timestamp::from_seconds_nanoseconds(4_000_000_000, 0)
     }
 
-    fn receive() -> NtpTimestamp {
-        send() + NtpDuration::from_seconds(0.010)
+    fn receive() -> Timestamp {
+        send() + SignedDuration::from_seconds(0.010)
     }
 
     #[test]
     fn a_source_asks_with_its_oldest_cookie_sealed_and_room_for_the_missing_ones() {
         let (_, mut source) = mobilised(session(8, 100));
-        let bytes = polled(&mut source, NtpInstant::now());
+        let bytes = polled(&mut source, MonotonicInstant::now());
         let packet = request(&bytes);
-        assert_eq!(packet.mode(), NtpAssociationMode::Client);
+        assert_eq!(packet.mode(), AssociationMode::Client);
         // Seven left after this one: room for the one it uses up.
         let fields = &packet.fields().authenticated;
         assert_eq!(fields.len(), 2, "{fields:?}");
         assert_eq!(source.observe().nts_cookies, 7);
         // With three left, room for six asked.
         let (_, mut short) = mobilised(session(3, 100));
-        let packet = request(&polled(&mut short, NtpInstant::now()));
+        let packet = request(&polled(&mut short, MonotonicInstant::now()));
         assert_eq!(packet.fields().authenticated.len(), 2 + 5);
     }
 
     #[test]
     fn an_answer_is_measured_and_its_cookies_kept() {
         let (_, mut source) = mobilised(session(8, 100));
-        let now = NtpInstant::now();
+        let now = MonotonicInstant::now();
         let bytes = polled(&mut source, now);
         let actions = source.handle_incoming(
             &answered(&bytes, send(), 2.0, said()),
@@ -689,7 +704,7 @@ pub(crate) mod tests {
             send(),
             receive(),
         );
-        let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+        let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
             panic!("an update: {actions:?}");
         };
         assert!(update.message.is_some());
@@ -714,7 +729,7 @@ pub(crate) mod tests {
         // bytes of its SHA-256 (identifiers.rs): either is told.
         for from in [local(), IpAddr::from([0x2001, 0xdb8, 0, 0, 0, 0, 0, 0x64])] {
             let (_, mut source) = mobilised_from(from, session(8, 100));
-            let now = NtpInstant::now();
+            let now = MonotonicInstant::now();
             let following = Answer {
                 stratum: 2,
                 reference_id: ReferenceId::of_address(from),
@@ -729,7 +744,7 @@ pub(crate) mod tests {
             );
             // Not measured, and not to be selected -- but reached, its
             // cookie replaced.
-            let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+            let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
                 panic!("an update: {actions:?}");
             };
             assert_eq!(update.message, None);
@@ -761,7 +776,7 @@ pub(crate) mod tests {
                 send(),
                 receive(),
             );
-            let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+            let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
                 panic!("an update: {actions:?}");
             };
             assert!(update.message.is_some());
@@ -776,7 +791,7 @@ pub(crate) mod tests {
         // 71.80.83.0.
         let from = IpAddr::from(*b"GPS\0");
         let (_, mut source) = mobilised_from(from, session(8, 100));
-        let now = NtpInstant::now();
+        let now = MonotonicInstant::now();
         let bytes = polled(&mut source, now);
         let primary = Answer {
             stratum: 1,
@@ -789,7 +804,7 @@ pub(crate) mod tests {
             send(),
             receive(),
         );
-        let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+        let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
             panic!("an update: {actions:?}");
         };
         assert!(update.message.is_some());
@@ -799,11 +814,11 @@ pub(crate) mod tests {
     #[test]
     fn an_answer_to_a_request_sent_before_a_step_is_not_measured() {
         for message in [
-            KalmanControllerMessage::Step { steer: 3.0 },
-            KalmanControllerMessage::Restart,
+            ControllerMessage::Step { steer: 3.0 },
+            ControllerMessage::Restart,
         ] {
             let (_, mut source) = mobilised(session(8, 100));
-            let now = NtpInstant::now();
+            let now = MonotonicInstant::now();
             let bytes = polled(&mut source, now);
             source.handle_system_update(&message);
             let answer = answered(&bytes, send(), 2.0, said());
@@ -811,9 +826,9 @@ pub(crate) mod tests {
         }
         // A change of the frequency leaves the request waited for.
         let (_, mut source) = mobilised(session(8, 100));
-        let now = NtpInstant::now();
+        let now = MonotonicInstant::now();
         let bytes = polled(&mut source, now);
-        source.handle_system_update(&KalmanControllerMessage::FrequencyChange {
+        source.handle_system_update(&ControllerMessage::FrequencyChange {
             steer: 1e-6,
             time: send(),
         });
@@ -824,7 +839,7 @@ pub(crate) mod tests {
     #[test]
     fn late_unsealed_and_foreign_answers_are_ignored() {
         let (_, mut source) = mobilised(session(8, 100));
-        let now = NtpInstant::now();
+        let now = MonotonicInstant::now();
         let bytes = polled(&mut source, now);
         let good = answered(&bytes, send(), 0.0, said());
         // After the window.
@@ -846,7 +861,7 @@ pub(crate) mod tests {
 
     #[test]
     fn kiss_codes_slow_stop_or_are_passed_over() {
-        let now = NtpInstant::now();
+        let now = MonotonicInstant::now();
         let kiss = |code: ReferenceId| Answer {
             stratum: 0,
             reference_id: code,
@@ -864,7 +879,7 @@ pub(crate) mod tests {
             let back = answered(&bytes, send(), 0.0, kiss(code));
             assert_eq!(
                 denied.handle_incoming(&back, now, send(), receive()),
-                [NtpSourceAction::Demobilise]
+                [SourceAction::Demobilise]
             );
         }
         // An unknown kiss code, a server that keeps no time, and a mode
@@ -879,7 +894,7 @@ pub(crate) mod tests {
             let back = match case {
                 0 => answered(&bytes, send(), 0.0, kiss(ReferenceId::from_bytes(*b"STEP"))),
                 1 => answered(&bytes, send(), 0.0, unsynchronised),
-                _ => answer_in(&request(&bytes), said(), NtpAssociationMode::Broadcast),
+                _ => answer_in(&request(&bytes), said(), AssociationMode::Broadcast),
             };
             assert_eq!(passed.handle_incoming(&back, now, send(), receive()), []);
             assert!(!passed.snapshot().reach.is_reachable());
@@ -887,9 +902,63 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_server_s_root_dispersion_is_read_as_five_of_its_deviations() {
+        // Verifies: RFC 5905 sections 4 and 7.3 -- a root dispersion is a
+        // bound -- read as statime-ntp 2.0.0 reads it, five standard
+        // deviations (decision 0153). Technique: known answer at the
+        // field's boundary of exactness. Oracle: the short format's bits,
+        // 0x00000140 = 320 / 65536 s, whose fifth is 2^-10 s exactly.
+        let mut bytes = [0_u8; 48];
+        bytes[0] = (4 << 3) | 4;
+        bytes[1] = 2;
+        bytes[8..12].copy_from_slice(&[0, 0, 0x01, 0x40]);
+        let packet = crate::packet::read_unopened(&bytes).expect("a packet");
+        assert_eq!(
+            packet.root_dispersion(),
+            SignedDuration::from_bits_short([0, 0, 0x01, 0x40])
+        );
+        let measured = Measurement::of(&packet, send(), send(), MonotonicInstant::now());
+        assert_eq!(
+            measured.root_uncertainty,
+            SignedDuration::from_seconds(1.0 / 1024.0)
+        );
+        // A server's bound of nought is no deviation at all.
+        bytes[8..12].copy_from_slice(&[0; 4]);
+        let packet = crate::packet::read_unopened(&bytes).expect("a packet");
+        let measured = Measurement::of(&packet, send(), send(), MonotonicInstant::now());
+        assert_eq!(measured.root_uncertainty, SignedDuration::ZERO);
+    }
+
+    #[test]
+    fn an_answer_with_no_authenticator_is_believed_only_as_a_negative_acknowledgement() {
+        // Verifies: RFC 8915 section 5.7 -- a client reads an answer only
+        // where it is sealed under the session's key, but for NTS's negative
+        // acknowledgement, which carries no authenticator. Technique:
+        // partition of the unsealed answers -- the time, plain, and the kiss
+        // NTSN. Oracle: the section's text: the time unsealed is nobody's
+        // word, and moves nothing.
+        let (_, mut source) = mobilised(session(8, 100));
+        let now = MonotonicInstant::now();
+        let bytes = polled(&mut source, now);
+        let plain = request(&bytes).plain_answer(&Answer {
+            receive: receive(),
+            transmit: receive(),
+            ..said()
+        });
+        assert_eq!(source.handle_incoming(&plain, now, send(), receive()), []);
+        // Nor does it end the request's wait: the sealed answer that follows
+        // is taken.
+        let good = answered(&bytes, send(), 0.0, said());
+        assert_eq!(
+            source.handle_incoming(&good, now, send(), receive()).len(),
+            1
+        );
+    }
+
+    #[test]
     fn two_negative_acknowledgements_in_a_row_start_a_new_key_exchange() {
         let (_, mut source) = mobilised(session(8, 100));
-        let now = NtpInstant::now();
+        let now = MonotonicInstant::now();
         let bytes = polled(&mut source, now);
         let nak = negative_acknowledgement(&request(&bytes));
         assert_eq!(source.handle_incoming(&nak, now, send(), receive()), []);
@@ -906,32 +975,26 @@ pub(crate) mod tests {
         let nak = negative_acknowledgement(&request(&bytes));
         assert_eq!(
             source.handle_incoming(&nak, now, send(), receive()),
-            [NtpSourceAction::Reset]
+            [SourceAction::Reset]
         );
     }
 
     #[test]
     fn a_source_with_no_cookie_or_no_answer_or_no_room_starts_again() {
-        let now = NtpInstant::now();
+        let now = MonotonicInstant::now();
         let (_, mut empty) = mobilised(session(0, 100));
-        assert_eq!(
-            empty.handle_timer(now).expect("ran"),
-            [NtpSourceAction::Reset]
-        );
+        assert_eq!(empty.handle_timer(now).expect("ran"), [SourceAction::Reset]);
         let (_, mut silent) = mobilised(session(8, 100));
         for _ in 0..3 {
             polled(&mut silent, now);
         }
         assert_eq!(
             silent.handle_timer(now).expect("ran"),
-            [NtpSourceAction::Reset]
+            [SourceAction::Reset]
         );
         // A cookie so large that no other fits beside it.
         let (_, mut huge) = mobilised(session(8, 800));
-        assert_eq!(
-            huge.handle_timer(now).expect("ran"),
-            [NtpSourceAction::Reset]
-        );
+        assert_eq!(huge.handle_timer(now).expect("ran"), [SourceAction::Reset]);
     }
 
     #[test]
@@ -955,7 +1018,7 @@ pub(crate) mod tests {
         assert!(Unselectable::Stratum.to_string().contains("keeps no time"));
         assert_eq!(snapshot.poll_interval, PollInterval::from_exponent(4));
         assert_eq!(snapshot.address, address());
-        assert_eq!(source.observe().timedata.uncertainty, NtpDuration::MAX);
+        assert_eq!(source.observe().timedata.uncertainty, SignedDuration::MAX);
         let mut reach = Reach::default();
         reach.received_packet();
         reach.poll();
@@ -979,19 +1042,19 @@ pub(crate) mod tests {
         );
         let update = hypervisor.handle_measurement(Measurement {
             delay: (),
-            offset: NtpDuration::from_seconds(0.5),
+            offset: SignedDuration::from_seconds(0.5),
             localtime: send(),
-            monotime: NtpInstant::now(),
+            monotime: MonotonicInstant::now(),
             stratum: 0,
-            root_delay: NtpDuration::ZERO,
-            root_dispersion: NtpDuration::ZERO,
-            leap: NtpLeapIndicator::NoWarning,
+            root_delay: SignedDuration::ZERO,
+            root_uncertainty: SignedDuration::ZERO,
+            leap: LeapIndicator::NoWarning,
             precision: -30,
         });
         let OneWaySourceUpdate { stratum, message } = update;
         assert_eq!(stratum, 0);
         assert!(message.is_some());
-        hypervisor.handle_system_update(&KalmanControllerMessage::Step { steer: 0.5 });
+        hypervisor.handle_system_update(&ControllerMessage::Step { steer: 0.5 });
         assert!(hypervisor.observe().offset.to_seconds().abs() < 1e-6);
     }
 }

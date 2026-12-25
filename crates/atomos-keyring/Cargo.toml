@@ -22,6 +22,9 @@ atomos-cryptography = { workspace = true }
 # systemd is asked to restart a unit: atomos's own client, synchronous, on
 # the keyring's own thread (decision 0150, amending decision 0041).
 atomos-dbus = { workspace = true }
+# The one rule of a host's name, which the names a certificate is issued
+# for are held to: DNS's leaf (decision 0271).
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # Its identifier as NetworkManager's secret agent, built from atomos's

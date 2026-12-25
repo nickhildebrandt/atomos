@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Follows ntp-proto 1.9.0's src/lib.rs by the ntpd-rs contributors (Trifecta
-// Tech Foundation, Tweede Golf), under Apache-2.0 OR MIT (ATTRIBUTION.md).
+// Follows statime-ntp 2.0.0's src/lib.rs (ntp-proto 1.9.0's, before its
+// upstream, ntpd-rs, was renamed Statime), by the ntpd-rs and Statime
+// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0 OR
+// MIT (ATTRIBUTION.md).
 
 //! The Network Time Protocol as atomos keeps time by it (decision 0153):
-//! ntp-proto 1.9.0, the audited core of ntpd-rs, adopted as atomos code and
-//! trimmed to an NTS client of NTP version 4, and a server of atomos's own
-//! beside it.
+//! adopted from ntp-proto 1.9.0, the protocol core of ntpd-rs (now
+//! Statime, whose statime-ntp 2.0.0 its protocol half follows), as atomos
+//! code, trimmed to an NTS client of NTP version 4, and a server of atomos's
+//! own beside it.
 //!
 //! - [`packet`]: NTP version 4's packet with NTS's extension fields, its request
 //!   written and its answer read and authenticated;
