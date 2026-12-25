@@ -1,0 +1,40 @@
+# The last measured processor time of each app of the kit from its spawn
+# to its first frame's presentation, started alone in the desktop
+# machine's session by D-Bus activation: warm, and with the page cache
+# dropped (roadmap M22.32; desktop-quality SP-5 as CONTRIBUTING §5d rule
+# 45 counts it). Figures, not limits: the start suites are a measurement,
+# ignored by the stages, which says each new median against its row
+# (tests/acceptance/starts.rs). A gate of these figures would need a quiet
+# machine of its own, reserved for it, and a verdict that may stay
+# undecided -- neither green nor red -- where the host left too few quiet
+# runs; until both exist, a speed bound judged in QEMU is liveness only.
+#
+# Each row is the largest median of quiet runs among measurement 0380's
+# three runs that had six quiet runs of the row or more -- run 1 on
+# atomos-build18 at 10:07, run 2 on atomos-build19 at 11:26, run 3 on
+# atomos-build18 at 16:26 -- the slowest machine's, so that the figure is
+# no lower than any VM measured gives; quiet_runs and vm say which run, the
+# reason gives the others.
+# The QEMU machine draws in software: SP-5's 220 ms warm and 320 ms cold
+# are the hardware's, claimed on the test laptop (M0.142).
+program	cache	median_us	quiet_runs	vm	measurement	reason
+atomos-archive-manager	cold	533395	14	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 1, build18 at 10:07 (run 2, build19 at 11:26: 409711 us of 15 quiet; run 3, build18 at 16:26: 421892 us of 15 quiet)
+atomos-archive-manager	warm	272186	8	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 1, build18 at 10:07 (run 2, build19 at 11:26: 228473 us of 15 quiet; run 3, build18 at 16:26: 213861 us of 15 quiet)
+atomos-calculator	cold	578177	15	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 1, build18 at 10:07 (run 2, build19 at 11:26: 507961 us of 15 quiet; run 3, build18 at 16:26: 469505 us of 12 quiet)
+atomos-calculator	warm	351826	13	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 1, build18 at 10:07 (run 2, build19 at 11:26: 281591 us of 15 quiet; run 3, build18 at 16:26: 283634 us of 15 quiet)
+atomos-camera	cold	542809	7	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 1, build18 at 10:07 (run 2, build19 at 11:26: 477921 us of 11 quiet; run 3, build18 at 16:26: 448985 us of 15 quiet)
+atomos-camera	warm	284533	13	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 1, build18 at 10:07 (run 2, build19 at 11:26: 4 quiet, too few; run 3, build18 at 16:26: 239199 us of 15 quiet)
+atomos-clocks	cold	497093	13	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 1, build18 at 10:07 (run 2, build19 at 11:26: 426694 us of 15 quiet; run 3, build18 at 16:26: 438668 us of 8 quiet)
+atomos-clocks	warm	291269	9	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 3, build18 at 16:26 (run 1, build18 at 10:07: 263945 us of 14 quiet; run 2, build19 at 11:26: 234567 us of 15 quiet)
+atomos-console	cold	535230	6	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 1, build18 at 10:07 (run 2, build19 at 11:26: 457893 us of 15 quiet; run 3, build18 at 16:26: 510453 us of 15 quiet)
+atomos-console	warm	273016	14	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 1, build18 at 10:07 (run 2, build19 at 11:26: 228181 us of 15 quiet; run 3, build18 at 16:26: 240477 us of 15 quiet)
+atomos-files	cold	561209	15	atomos-build19	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 2, build19 at 11:26 (run 1, build18 at 10:07: 1 quiet, too few; run 3, build18 at 16:26: 497971 us of 15 quiet)
+atomos-files	warm	353453	14	atomos-build19	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 2, build19 at 11:26 (run 1, build18 at 10:07: 2 quiet, too few; run 3, build18 at 16:26: 318318 us of 15 quiet)
+atomos-sound-recorder	cold	465413	15	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 3, build18 at 16:26 (run 1, build18 at 10:07: 0 quiet, too few; run 2, build19 at 11:26: 427592 us of 15 quiet)
+atomos-sound-recorder	warm	213499	15	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 3, build18 at 16:26 (run 1, build18 at 10:07: 0 quiet, too few; run 2, build19 at 11:26: 2 quiet, too few)
+atomos-system-monitor	cold	446293	15	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 3, build18 at 16:26 (run 1, build18 at 10:07: 3 quiet, too few; run 2, build19 at 11:26: 442784 us of 15 quiet)
+atomos-system-monitor	warm	262583	15	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 3, build18 at 16:26 (run 1, build18 at 10:07: 0 quiet, too few; run 2, build19 at 11:26: 246729 us of 15 quiet)
+atomos-system-settings	cold	441916	15	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 3, build18 at 16:26 (run 1, build18 at 10:07: 2 quiet, too few; run 2, build19 at 11:26: 433951 us of 15 quiet)
+atomos-system-settings	warm	233173	15	atomos-build19	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 2, build19 at 11:26 (run 1, build18 at 10:07: 2 quiet, too few; run 3, build18 at 16:26: 224262 us of 15 quiet)
+atomos-text-editor	cold	583602	14	atomos-build18	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 1, build18 at 10:07 (run 2, build19 at 11:26: 473386 us of 15 quiet; run 3, build18 at 16:26: 513202 us of 15 quiet)
+atomos-text-editor	warm	250552	15	atomos-build19	docs/measurements/0380-the-desktop-apps-starts.md	the largest median of the runs with six quiet or more, run 2, build19 at 11:26 (run 1, build18 at 10:07: 0 quiet, too few; run 3, build18 at 16:26: 249490 us of 15 quiet)

@@ -2105,6 +2105,7 @@ fn said_across(said: &str, all: &[&Boot]) {
                     .iter()
                     .filter_map(|boot| phase(boot))
                     .collect::<Vec<_>>(),
+                "boots",
             )
         };
         println!(
