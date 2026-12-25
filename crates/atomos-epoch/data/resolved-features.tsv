@@ -33,6 +33,7 @@ workspace	atomos-archive-reader 0.1.0	-
 workspace	atomos-arguments 0.1.0	-
 workspace	atomos-attestation 0.1.0	-
 workspace	atomos-authority-model 0.1.0	-
+workspace	atomos-backup-moment 0.1.0	-
 workspace	atomos-bluetooth 0.1.0	-
 workspace	atomos-brake 0.1.0	-
 workspace	atomos-budget 0.1.0	-
@@ -584,6 +585,7 @@ workspace-tests	atomos-archive-reader 0.1.0	-
 workspace-tests	atomos-arguments 0.1.0	-
 workspace-tests	atomos-attestation 0.1.0	-
 workspace-tests	atomos-authority-model 0.1.0	-
+workspace-tests	atomos-backup-moment 0.1.0	-
 workspace-tests	atomos-bluetooth 0.1.0	-
 workspace-tests	atomos-brake 0.1.0	-
 workspace-tests	atomos-budget 0.1.0	-
@@ -1120,6 +1122,7 @@ atomos-cli	atomos-accounts 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-archive-decoder 0.1.0	-
 atomos-cli	atomos-archive-read 0.1.0	-
+atomos-cli	atomos-backup-moment 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
@@ -1310,6 +1313,7 @@ atomos-manual-build	atomos-accounts 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-archive-decoder 0.1.0	-
 atomos-manual-build	atomos-archive-read 0.1.0	-
+atomos-manual-build	atomos-backup-moment 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-

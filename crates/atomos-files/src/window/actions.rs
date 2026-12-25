@@ -7,14 +7,18 @@
 //! rulebook, R7.2). Their keys are the application's table
 //! ([`crate::keys`]).
 
+use std::path::{Path, PathBuf};
+
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_files_model::location::Location;
 use atomos_files_model::starred::starrable;
+use atomos_files_model::versions::{self, Present};
 use glib::translate::IntoGlib;
 
 use super::{Window, imp};
 use crate::browser::State;
+use crate::messages::{self, filled};
 use crate::name_dialog;
 use crate::settings::{SortColumn, View, keys, set_enumerated};
 
@@ -29,7 +33,12 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
         let browser = window.browser();
         browser.go(Location::Folder(browser.home()));
     });
-    class.install_action("win.reload", None, |window, _, _| window.browser().reload());
+    class.install_action("win.reload", None, |window, _, _| {
+        // Read again, the folder may have become or stopped being a
+        // version: a snapshot thinned, a dataset mounted over it.
+        window.imp().versions_seen.take();
+        window.browser().reload();
+    });
     class.install_action("win.search", None, |window, _, _| {
         window.imp().path_bar.search();
     });
@@ -58,6 +67,7 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
     class.install_action("win.paste", None, |window, _, _| window.paste());
     class.install_action("win.star", None, |window, _, _| window.star(true));
     class.install_action("win.unstar", None, |window, _, _| window.star(false));
+    install_versions(class);
     // Enabled while the history offers one.
     class.install_action("win.undo", None, |window, _, _| {
         if let Some(record) = window.history().take_undo() {
@@ -105,6 +115,34 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
         },
     );
     class.install_property_action("win.show-sidebar", "sidebar-shown");
+}
+
+/// Installs the actions of earlier versions on the window's class: a file's
+/// versions, the folder's, and in a version the selection copied back and
+/// the folder as it is now shown.
+fn install_versions(class: &mut <imp::Window as ObjectSubclass>::Class) {
+    class.install_action("win.versions", None, |window, _, _| {
+        if let [item] = window.selected().as_slice() {
+            crate::versions_dialog::show(window, item.path());
+        }
+    });
+    class.install_action("win.folder-versions", None, |window, _, _| {
+        if let Some(folder) = window.browser().folder() {
+            crate::versions_dialog::show(window, folder);
+        }
+    });
+    class.install_action("win.restore-version", None, |window, _, _| {
+        if let Some(present) = window.version_shown() {
+            window.transfer(window.selected_paths(), present.path, false);
+        }
+    });
+    class.install_action("win.current-folder", None, |window, _, _| {
+        if let Some(present) = window.version_shown() {
+            window
+                .browser()
+                .go(Location::Folder(nearest(&present.path)));
+        }
+    });
 }
 
 /// Adds the actions that follow a setting or the browser, and keeps the
@@ -162,7 +200,6 @@ pub(super) fn follow(window: &Window) {
         ("win.back", "can-go-back"),
         ("win.forward", "can-go-forward"),
         ("win.up", "can-go-up"),
-        ("win.new-folder", "folder-shown"),
     ] {
         window.action_set_enabled(action, browser.property::<bool>(property));
         browser.connect_notify_local(
@@ -189,6 +226,12 @@ pub(super) fn follow(window: &Window) {
         );
         window.hold(&history, handler);
     }
+    keeps_enabled(window);
+}
+
+/// Keeps what is enabled as the selection, the items, the browser's state
+/// and whether it shows a folder change.
+fn keeps_enabled(window: &Window) {
     let selection = &window.imp().selection.0;
     selection.connect_selection_changed(glib::clone!(
         #[weak]
@@ -200,11 +243,20 @@ pub(super) fn follow(window: &Window) {
         window,
         move |_, _, _, _| enabled(&window)
     ));
+    let browser = window.browser();
     browser.connect_state_notify(glib::clone!(
         #[weak]
         window,
         move |_| enabled(&window)
     ));
+    browser.connect_notify_local(
+        Some("folder-shown"),
+        glib::clone!(
+            #[weak]
+            window,
+            move |_, _| enabled(&window)
+        ),
+    );
     enabled(window);
 }
 
@@ -215,11 +267,43 @@ pub(super) fn enabled(window: &Window) {
     let place = browser.place();
     let in_trash = matches!(place, Location::Trash);
     let some = !selected.is_empty();
+    // An earlier version is read-only, and so is the directory of
+    // snapshots that holds it: what would write in either is not offered,
+    // and a version's items are copied back where the folder is now, while
+    // that folder is there.
+    let Seen {
+        present: version,
+        offered,
+        kept,
+        ..
+    } = window.versions_of_folder();
+    let in_version = version.is_some();
+    let written = !in_trash && !kept;
+    let folder_shown = browser.property::<bool>("folder-shown");
+    window.action_set_enabled("win.new-folder", folder_shown && written);
+    window.action_set_enabled("win.paste", !kept);
     window.action_set_enabled("win.open", some);
     window.action_set_enabled("win.copy", some && !in_trash);
-    window.action_set_enabled("win.cut", some && !in_trash);
-    window.action_set_enabled("win.rename", selected.len() == 1 && !in_trash);
-    window.action_set_enabled("win.trash", some && !in_trash);
+    window.action_set_enabled("win.cut", some && written);
+    window.action_set_enabled("win.rename", selected.len() == 1 && written);
+    window.action_set_enabled("win.trash", some && written);
+    window.action_set_enabled("win.versions", selected.len() == 1 && offered);
+    window.action_set_enabled("win.folder-versions", offered);
+    let back_to = version
+        .as_ref()
+        .is_some_and(|present| present.path.is_dir());
+    window.action_set_enabled("win.restore-version", some && back_to);
+    window.action_set_enabled("win.current-folder", in_version);
+    let banner = &window.imp().version_banner;
+    if let Some(present) = &version {
+        banner.set_title(&filled(
+            messages::AS_IT_WAS,
+            &[&crate::versions_dialog::day_and_time(
+                present.moment.seconds(),
+            )],
+        ));
+    }
+    banner.set_revealed(in_version);
     window.action_set_enabled("win.restore", some && in_trash);
     window.action_set_enabled("win.delete", some && in_trash);
     let trash_holds = in_trash && browser.state() == State::Items;
@@ -230,12 +314,72 @@ pub(super) fn enabled(window: &Window) {
     // its list so.
     let home = glib::home_dir();
     let below_home = selected.iter().all(|item| starrable(&item.path(), &home));
-    window.action_set_enabled("win.star", some && !in_trash && !starred && below_home);
+    window.action_set_enabled("win.star", some && written && !starred && below_home);
     window.action_set_enabled("win.unstar", some && starred);
     window.action_set_enabled("win.select-all", browser.state() == State::Items);
 }
 
+/// The nearest of `path` and the folders above it that is there: where a
+/// version's folder is now, or the folder above it where it is gone.
+fn nearest(path: &Path) -> PathBuf {
+    path.ancestors()
+        .find(|folder| folder.is_dir())
+        .unwrap_or(path)
+        .to_path_buf()
+}
+
+/// What a folder is to earlier versions, read once for it.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Seen {
+    /// The folder it was read of; none for a place that is no folder.
+    folder: Option<PathBuf>,
+    /// Where it is now, and when it was kept, where it is a version.
+    present: Option<Present>,
+    /// Whether versions are offered of it and its items: it lies on a
+    /// dataset of the person's own shown whole, outside its snapshots.
+    offered: bool,
+    /// Whether it lies in a dataset's directory of snapshots, a version or
+    /// the directory itself: read-only.
+    kept: bool,
+}
+
 impl Window {
+    /// Where the earlier version shown is now, and when it was kept: none
+    /// where the folder shown is no version.
+    pub(crate) fn version_shown(&self) -> Option<Present> {
+        self.versions_of_folder().present
+    }
+
+    /// What the folder shown is to earlier versions, by one reading of the
+    /// mount table a folder, kept until another is shown: nothing in
+    /// Recent, Starred and the trash, or where the table cannot be read.
+    fn versions_of_folder(&self) -> Seen {
+        let folder = self.browser().folder();
+        let seen = &self.imp().versions_seen;
+        if let Some(known) = seen.borrow().as_ref()
+            && known.folder == folder
+        {
+            return known.clone();
+        }
+        let read = folder.as_ref().map_or_else(Seen::default, |place| {
+            // A table that cannot be read -- none given yet, as the window
+            // is made -- is kept under no folder, so that it is read again.
+            let Ok(mounts) = atomos_mounts::table_at(&self.mount_table()) else {
+                return Seen::default();
+            };
+            let uid = atomos_syscall::process::getuid().as_raw();
+            let kept = versions::in_snapshots(place, &mounts);
+            Seen {
+                folder: Some(place.clone()),
+                present: versions::present(place, &mounts),
+                offered: !kept && versions::offered(place, uid, &mounts).is_ok(),
+                kept,
+            }
+        });
+        seen.replace(Some(read.clone()));
+        read
+    }
+
     /// Shows the items in `view`, and keeps it.
     fn chosen_view(&self, view: View) {
         set_enumerated(&self.settings(), keys::VIEW, view.into_glib());

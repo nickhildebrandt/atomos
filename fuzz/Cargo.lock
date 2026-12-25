@@ -221,6 +221,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-backup-moment"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-bluetooth"
 version = "0.1.0"
 dependencies = [
@@ -418,6 +425,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
  "atomos-composition",
@@ -627,6 +635,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
+ "atomos-backup-moment",
  "atomos-cache",
  "atomos-cargo",
  "atomos-catalogue",
@@ -733,6 +742,7 @@ dependencies = [
 name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-backup-moment",
  "atomos-confinement",
  "atomos-desktop-entry",
  "atomos-gettext",

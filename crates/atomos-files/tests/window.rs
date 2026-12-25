@@ -47,6 +47,8 @@ mod file_actions;
 mod grid;
 #[path = "window/operations.rs"]
 mod operations;
+#[path = "window/versions.rs"]
+mod versions;
 
 /// The thumbnailer's name: this program, started under it, is the
 /// thumbnailer.
@@ -65,6 +67,7 @@ fn main() -> ExitCode {
     tests.extend(operations::operation_tests());
     tests.extend(application::application_tests());
     tests.extend(file_actions::file_action_tests());
+    tests.extend(versions::version_tests());
     // After the command line's one run, whose settings a window an action
     // opens is made with.
     tests.extend(actions::action_tests());
