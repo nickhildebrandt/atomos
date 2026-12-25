@@ -202,11 +202,15 @@ pub(super) const HOLD_THE_CONSOLE: &str = "hold-the-console";
 /// controlling terminal it is, for as long as the session lives: it holds
 /// the console's descriptor and nothing else -- no device of the seat, no
 /// input, no socket, no answer to anyone. The session's unit is bound to
-/// it (`BindsTo=`): the holder gone, the session ends; and it stops with
-/// the session (`StopPropagatedFrom=`), which it outlives by its order --
-/// a restart of the session's unit, asked for, stops and starts it too,
-/// but a crash the session's own restart answers leaves it holding the
-/// console (measured on the desktop machine, block consolekept). Its unit
+/// it (`BindsTo=`): the holder gone, the session ends; and it follows a
+/// stop or restart of the session's unit asked for (`PartOf=`), which it
+/// outlives by its order. An end of the session's own -- a logout, which
+/// the compositor says to systemd (`STOPPING=1`), or a crash -- that the
+/// session's restart answers leaves it holding the console:
+/// `StopPropagatedFrom=` stopped it at such an end as well, and its stop,
+/// through `BindsTo=`, put a stop job on the session's unit, which no
+/// restart then answers (the desktop session's QEMU test, logged out and
+/// never in again). Its unit
 /// resets and hangs up the console, which the session's unit leaves
 /// alone.
 pub(super) fn console_holder(service: &Service) -> Option<Service> {
@@ -230,7 +234,7 @@ pub(super) fn console_holder(service: &Service) -> Option<Service> {
     // console that was some other session's for a while.
     holder.restart = Restart::Never;
     holder.console = Some(session.console);
-    holder.stopped_with = vec![format!("{}.service", service.name)];
+    holder.part_of = vec![format!("{}.service", service.name)];
     holder.on_failure.clone_from(&service.on_failure);
     Some(holder)
 }
