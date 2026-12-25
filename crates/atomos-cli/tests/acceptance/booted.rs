@@ -196,6 +196,7 @@ pub(crate) fn every_claim_it_makes_about_itself(
         .iter()
         .find_map(|line| line.strip_prefix("TESTD summary "))
         .unwrap_or_else(|| panic!("the daemon did not report:\n{}", tail(said)));
+    every_failure_read(said);
 
     let failures: Vec<&str> = reported
         .iter()
@@ -281,6 +282,62 @@ pub(crate) fn failed_as_told(said: &str, failing: &[&str]) {
         );
     }
 }
+
+/// That every claim the daemon's first summary in `said` counts as failed
+/// was read: at least as many of its `TESTD failed` lines before that
+/// summary as the summary says. The serial console loses lines -- the
+/// serial getty's start resets the terminal and flushes what journald had
+/// queued for it -- and a failed line lost is a failure no test sees. The
+/// lines said ok are not counted: one of those lost fails no claim, and is
+/// the daemon's own line's to carry (roadmap M0.404).
+pub(crate) fn every_failure_read(said: &str) {
+    let mut read = 0_usize;
+    let summary = reported(said)
+        .into_iter()
+        .find_map(|line| {
+            read += usize::from(line.starts_with("TESTD failed "));
+            line.strip_prefix("TESTD summary ")
+        })
+        .unwrap_or_else(|| panic!("the daemon did not report:\n{}", tail(said)));
+    let failed: usize = summary
+        .split(", ")
+        .find_map(|part| part.strip_suffix(" failed"))
+        .and_then(|count| count.parse().ok())
+        .unwrap_or_else(|| panic!("the daemon's summary counts no failures: {summary}"));
+    assert!(
+        read >= failed,
+        "the daemon's summary says {failed} claim(s) failed, and {read} failed line(s) were \
+         read before it: the console lost lines, and a failure among them is unseen:\n{}",
+        tail(said)
+    );
+}
+
+#[test]
+fn every_failure_the_summary_counts_is_read() {
+    every_failure_read(FAILED_ONCE);
+}
+
+#[test]
+#[should_panic(
+    expected = "the daemon's summary says 1 claim(s) failed, and 0 failed line(s) were read \
+                before it: the console lost lines"
+)]
+fn a_failed_line_the_console_lost_is_a_failure() {
+    // The breaker: the one failed line taken out, as a flush of the
+    // console's queue takes it.
+    let lost = FAILED_ONCE
+        .lines()
+        .filter(|line| !line.contains("TESTD failed "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    every_failure_read(&lost);
+}
+
+/// A round the daemon said whole: one claim held, one failed, and its
+/// summary.
+const FAILED_ONCE: &str = "[    9.1] atomos-testd[664]: TESTD ok nss:installed [nss:-]\t\ttook=2\n\
+     [    9.2] atomos-testd[664]: TESTD failed nss:asked [nss:-]\tno answer\ttook=2\n\
+     [    9.3] atomos-testd[664]: TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt\n";
 
 /// Nothing the machine starts fails to: Unbound included, which serves a
 /// network whose socket nothing names here -- the gateway is built without
