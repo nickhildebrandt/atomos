@@ -23,7 +23,7 @@ use atomos_calculator_model::functions::user::Definition;
 use atomos_calculator_model::workspace::worksheet::{KeptWindow, Worksheet};
 use atomos_desktop_testkit::picture;
 
-use super::{descendants, drained, keyed, on, part, solved, window};
+use super::{descendants, drained, keyed, on, part, shown_exactly, solved, window};
 
 /// The menu button `id` of the window's panel, and its popover.
 fn popover<T: IsA<gtk::Popover>>(window: &Window, id: &str) -> T {
@@ -384,7 +384,7 @@ pub(crate) fn stray_rows() {
     assert_eq!(equation.display(), "7");
     on(&window)
         .history()
-        .add(&HistoryItem::saved("6\u{d7}7", "42"));
+        .add(&HistoryItem::saved(&shown_exactly("6\u{d7}7", "42")));
     window
         .settings()
         .set_boolean(atomos_calculator::settings::keys::SHOW_THOUSANDS, true)
