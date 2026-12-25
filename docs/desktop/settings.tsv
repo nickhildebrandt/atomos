@@ -50,6 +50,10 @@ de.ts13.atomos.Camera	mirror-viewfinder	work	none: 0266
 de.ts13.atomos.Camera	enable-audio-recording	privacy	org.gnome.Snapshot enable-audio-recording
 de.ts13.atomos.Camera	microphone	hardware	none: 0266
 de.ts13.atomos.Camera	picture-format	work	org.gnome.Snapshot picture-format
+de.ts13.atomos.Camera	picture-quality	work	none: 0330
+de.ts13.atomos.Camera	video-format	work	none: 0330
+de.ts13.atomos.Camera	video-quality	work	none: 0330
+de.ts13.atomos.Camera	sound-quality	work	none: 0330
 de.ts13.atomos.Camera	window-width	state	org.gnome.Snapshot window-width
 de.ts13.atomos.Camera	window-height	state	org.gnome.Snapshot window-height
 de.ts13.atomos.Camera	window-maximized	state	org.gnome.Snapshot is-maximized

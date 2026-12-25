@@ -7,12 +7,48 @@
 	_Frame Rate	new in the port's preferences (decision 0266): the camera's frame rate, as it offers them
 	Pictures	new in the port's preferences (decision 0266): the group of the picture format, which upstream's preferences do not show
 	_Picture Format	new in the port's preferences (decision 0266): the picture format, which upstream's preferences do not show
-	PNG	new in the port's preferences (decision 0266): the picture format PNG, upstream's enumeration's, which its interface does not show
+	Picture _Quality	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): the quality step a picture is saved at
+	_Video Format	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): the video format a recording is made in
+	Video Q_uality	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): the quality step a video's picture is recorded at
+	S_ound Quality	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): the quality step a video's sound is recorded at
 	_Microphone	new in the port's preferences (decision 0266): the microphone a video records from
 	No Camera Portal	new in the port: the title of the page where the session bus has no Camera portal, which upstream never shows (it ran without the portal where it was missing, which the rulebook forbids, R22.22)
 	This system has no service that gives apps access to cameras	new in the port: the description of the page where the session bus has no Camera portal, saying what is missing
 	Viewfinder	new in the port: the viewfinder's accessible name, which upstream's viewfinder lacked
 	Open Last Capture	new in the port: the gallery's button, one name for a picture and a video, where upstream names the app ("Open in Image Viewer", "Open in Video Player") and eight of its languages lack the second
+	Automatic (recommended)	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): the choice, first in every row, that leaves a setting to the computer
+quality step	Smallest	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): a quality step's name
+quality step	Small	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): a quality step's name
+quality step	Standard	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): a quality step's name
+quality step	High	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): a quality step's name
+quality step	Best	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): a quality step's name
+	Plays on every phone, computer and TV.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Plays on most newer devices; older ones cannot play it.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	A modern free format; older devices cannot play it.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	A free format most computers and browsers play.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	The smallest files; fine detail and fast movement look blocky.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Small files that still look good on a phone.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Good quality at a moderate size, right for most videos.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Finer detail for large screens; larger files.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	As close to the original as the format allows; the largest files.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Enough for speech; music sounds dull.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Clear speech and acceptable music.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Good for speech and music.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Music with every detail most ears hear.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Hardly told apart from the original; the largest sound.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	The smallest files; edges and skies show blocks.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Small files for sending; details soften when you look closely.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Good quality at a moderate size, right for most pictures.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Fine detail kept; larger files.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Hardly any loss; the largest files.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	Opens everywhere; small files with a slight loss of detail.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	No loss of detail at all; much larger files.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): what a choice does, said beside it in the row
+	About %s a minute	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): the size a minute of video takes
+	About %s a picture	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): the size a picture takes
+	The graphics card does the work, which saves battery	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): who does a recording's work, and the load it puts on the processor
+	Little work for the processor	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): who does a recording's work, and the load it puts on the processor
+	The processor does the work: a moderate load	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): who does a recording's work, and the load it puts on the processor
+	The processor does the work: a heavy load that drains the battery faster	new in the catalogue of encodings, atomos-encoding (roadmap M22.213): who does a recording's work, and the load it puts on the processor
 	Keyboard Shortcuts	the kit's title of the shortcuts dialog, without a context; upstream's catalogues translate it only as its menu item "_Keyboard Shortcuts"
 	_Help	the primary menu's standard group, new in the atomos Desktop's kit (the rulebook, R23): upstream has no help
 	Part of the atomos Desktop.	new in the atomos Desktop's kit: what the about dialog says of every app (the rulebook, R23.12)
@@ -48,7 +84,12 @@
 	Part %1$s of %2$s	new in the port: which part a QR code read is of a message cut into several (structured append), which upstream did not read
 	The camera is shown	new in the port: why the screen is held on, as the session's inhibitor shows it (decision 0209)
 	A video is being recorded	new in the port: why the session's end and sleep wait, as the session's inhibitor shows it (decision 0209)
-	Automatic	new in the port's preferences (decision 0266): the automatic choice of the camera's resolution and frame rate
+	The largest size up to Full HD at a smooth frame rate.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what the automatic resolution chooses
+	The sharpest picture; the largest files.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what the largest resolution does
+	Less sharp than the largest; smaller files.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what a smaller resolution does
+	The fastest rate the size allows, up to 30 frames a second.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what the automatic frame rate chooses
+	The smoothest movement; the largest files.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what the fastest frame rate does
+	Less smooth movement; smaller files.	new in the port's preferences (roadmap M22.213; the owner, D-20261224-0145-3): what a slower frame rate does
 	Default Microphone	new in the port's preferences (decision 0266): the sound server's default microphone
 	%s fps	new in the port's preferences (decision 0266): a frame rate
 	%s (not connected)	new in the port's preferences (decision 0266): a chosen microphone that is unplugged, as the Sound Recorder shows it
@@ -62,6 +103,14 @@ shortcut window	Open Last Capture	new in the port: the shortcuts dialog's row of
 	Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees.	the settings schema's key new in the port (decision 0266)
 	Microphone	the settings schema's key new in the port (decision 0266)
 	The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone.	the settings schema's key new in the port (decision 0266), as the Sound Recorder's
+	Picture quality	the settings schema's key new in the port (roadmap M22.213)
+	The quality step a JPEG picture is saved at, or automatic for the recommended one.	the settings schema's key new in the port (roadmap M22.213)
+	Video format	the settings schema's key new in the port (roadmap M22.213)
+	The video codec to record in where this computer records and plays it, or automatic for the best one it does.	the settings schema's key new in the port (roadmap M22.213)
+	Video quality	the settings schema's key new in the port (roadmap M22.213)
+	The quality step a video's picture is recorded at, or automatic for the recommended one.	the settings schema's key new in the port (roadmap M22.213)
+	Sound quality	the settings schema's key new in the port (roadmap M22.213)
+	The quality step a video's sound is recorded at, or automatic for the recommended one.	the settings schema's key new in the port (roadmap M22.213)
 	Window width	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
 	The width of the main window when it was last closed, not maximised; -1 where it was never closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things
 	Window height	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream's window-width, window-height and window-maximized say other things

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A camera's modes, and the one the viewfinder and every capture use
-//! (Aperture's `utils::caps`: `best_mode`, `filter_caps`, `limit_fps` and
-//! `recording_bitrate`, `aperture/src/utils.rs:28-189`; its
+//! (Aperture's `utils::caps`: `best_mode`, `filter_caps` and `limit_fps`,
+//! `aperture/src/utils.rs:28-157`; its
 //! `SUPPORTED_ENCODINGS`, `PREFERRED_FORMATS` and `MAXIMUM_RATE`,
 //! `aperture/src/lib.rs:39-42`).
 //!
@@ -15,8 +15,10 @@
 //! sizes, those from 640 by 480 up to 1080 lines and no wider than 16:9,
 //! an exact 16:9 first, the largest first; a size outside those bounds
 //! only where nothing is inside them; raw frames in the formats I420,
-//! `BGRx`, `RGBx`, `xBGR` and `xRGB` before others, so that no decoder runs; and a
-//! video's bit rate of a tenth of a bit per pixel.
+//! `BGRx`, `RGBx`, `xBGR` and `xRGB` before others, so that no decoder runs.
+//! A video's bit rate, upstream's tenth of a bit per pixel, is the
+//! catalogue of encodings' step table's (`atomos_encoding::step`), which
+//! the person's quality step chooses in.
 //!
 //! Where the port departs from it (**F**, fixed without asking):
 //!
@@ -36,10 +38,7 @@
 //!   size, and may choose a size the camera streams at five frames a
 //!   second over a smaller one at thirty. Here every offered rate is a
 //!   candidate, and a fluent rate -- 24 frames a second or more -- comes
-//!   before any size: a viewfinder at five frames is no viewfinder;
-//! - upstream's bit rate is in kibibits (`/ 1024.0`, `utils.rs:172`) for an
-//!   encoder property in kilobits; here it is bits a second, which the
-//!   encoder the port uses takes.
+//!   before any size: a viewfinder at five frames is no viewfinder.
 //!
 //! The person may choose a camera's size and rate in the preferences
 //! (roadmap M22.91, the owner's 2026-12-22 "resolution and frame rate, by
@@ -53,6 +52,8 @@ use std::cmp::{Ordering, Reverse};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::str::FromStr;
+
+use atomos_encoding::recording::Frames;
 
 /// How a mode's frames are encoded (Aperture's `SUPPORTED_ENCODINGS`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -126,22 +127,6 @@ impl Rate {
                 denominator,
             })
         }
-    }
-
-    /// The frames in `seconds` seconds, rounded up; nothing where the
-    /// rate's denominator is zero.
-    #[must_use]
-    pub fn frames_in(self, seconds: u32) -> Option<u64> {
-        let frames = u64::from(self.numerator) * u64::from(seconds);
-        frames
-            .checked_div(u64::from(self.denominator))
-            .map(|whole| {
-                if frames % u64::from(self.denominator) == 0 {
-                    whole
-                } else {
-                    whole + 1
-                }
-            })
     }
 
     /// The fraction in lowest terms: the same for every spelling of one
@@ -252,6 +237,20 @@ pub struct Choice {
     pub rate: Rate,
 }
 
+impl Choice {
+    /// The frames a recording of it is fed, for the catalogue of encodings
+    /// to reckon its bit rate and its key frames by.
+    #[must_use]
+    pub const fn frames(&self) -> Frames {
+        Frames {
+            width: self.width,
+            height: self.height,
+            frames: self.rate.numerator,
+            seconds: self.rate.denominator,
+        }
+    }
+}
+
 /// Where a size stands against the bounds upstream prefers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Fit {
@@ -346,28 +345,6 @@ pub fn chosen(offers: &[Offer]) -> Option<Choice> {
             height: offer.height,
             rate,
         })
-}
-
-/// The bit rate a video of `choice` is encoded at, in bits a second: a
-/// tenth of a bit per pixel of every frame (upstream's
-/// `recording_bitrate`, `utils.rs:159-174`), rounded, at most
-/// [`u32::MAX`]; zero for a rate of zero seconds.
-#[must_use]
-pub fn bitrate(choice: &Choice) -> u32 {
-    let pixels = u128::from(choice.width) * u128::from(choice.height);
-    let tenths = pixels * u128::from(choice.rate.numerator);
-    let per = u128::from(choice.rate.denominator) * 10;
-    match tenths.checked_div(per) {
-        None => 0,
-        Some(whole) => {
-            let rounded = if (tenths % per) * 2 >= per {
-                whole + 1
-            } else {
-                whole
-            };
-            u32::try_from(rounded).unwrap_or(u32::MAX)
-        }
-    }
 }
 
 /// A size and rate a person chose for a camera.
