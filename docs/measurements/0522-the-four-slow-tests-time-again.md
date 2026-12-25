@@ -182,7 +182,7 @@ seven seconds a keeper's start, and the boot.
    stands (`a_raise_counts_every_day_in_one_session_and_stops_at_the_day_asked`,
    `setup_waits_out_a_tpm_that_limits_its_nv_writes_by_the_time_it_names`).
 2. **The hypervisor's clock taken at its first reading wherever nothing
-   waits for it** (`atomos-ntp`'s `KalmanClockController::taken`,
+   waits for it** (`atomos-ntp`'s `ClockController::taken`,
    decision 0153 as amended 2026-12-29): once the clock is set -- a
    keeper started again in the boot, after which nothing is stepped --
    and where no server is written. Until the clock is set where servers
