@@ -762,7 +762,6 @@ acknowledge:
   serves, a route through it), and whether it keeps data (a database, a
   pool); `atomos validate` shows it as its own section. Redundancy and a
   backup are findings only where it requires them: a pool without a mirror
-  on a machine others depend on (Q-337), data no hub of the site pulls.
   Every written weakening is a finding on every machine. The analysis also
   gives every held finding its severity -- low, medium, high or critical,
   from its own impact, the machine's exposure and the project's scale --
@@ -791,6 +790,15 @@ acknowledge:
   project's `acknowledge` answers a finding raised at a line of the
   project's file, for every machine of it, and a machine's file what its
   build raises.
+  on a machine others depend on (Q-337), data no hub of the site pulls; a
+  test of an application's behaviour only where the machine is rated
+  elevated (said `medium`) or above -- a service of the project's own that
+  no test of the machine's asks anything of (`application-without-tests`,
+  decision 0277 §9). Every written weakening is a finding on every
+  machine.
+  the entry raises more than one -- one for each pool, network, account,
+  port or service --, its `subject`, which is required there and refused
+  elsewhere.
 
 ## Derived, and said
 
