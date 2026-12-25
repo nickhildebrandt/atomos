@@ -51,6 +51,10 @@ thiserror = { workspace = true }
 tss-esapi = { optional = true, workspace = true }
 
 [dev-dependencies]
+# The published vectors of the seal, Project Wycheproof's in JSON
+# (tests/fixtures/vectors; archreview-r35 R35-9 (1)), read by atomos's one
+# JSON (decision 0007).
+atomos-json = { workspace = true }
 # The median a measurement's runs are said by, the one definition of a
 # quantile (decision 0343).
 atomos-statistics = { workspace = true }
