@@ -7,10 +7,11 @@
 //! (§5.3, §5.5: a stream without `stream.finished` is incomplete).
 //!
 //! The run opens it (`stream.started`); each claim is said as it is
-//! answered, an attempt (`attempt.finished`), and again, a further attempt,
-//! where a later answer or the record's last word on it says otherwise --
-//! the last attempt is the record's -- and once the record took it in, the
-//! evidence kept of it where any was and its execution's end
+//! answered, an attempt (`attempt.finished`, with what that answer was
+//! asked, its raw answer and when, under `extra`), and again, a further
+//! attempt, where a later answer or the record's last word on it says
+//! otherwise -- the last attempt is the record's -- and once the record
+//! took it in, the evidence kept of it where any was and its execution's end
 //! (`attempt.attachment`, `execution.finished`), its ids made of the run's
 //! and the test's; what stopped a machine's test is a `run.error`; the
 //! run's end closes it (`stream.finished`). The test objects' fields are
@@ -91,6 +92,9 @@ impl Stream {
             ("duration", field("duration")),
             ("message", field("message")),
             ("assertionFailures", field("assertionFailures")),
+            // The attempt's own evidence (roadmap M0.268): what was asked,
+            // the raw answer and when, as this answer said them.
+            ("extra", field("extra")),
         ] {
             if let Some(value) = value {
                 finished.insert(key.to_owned(), value);

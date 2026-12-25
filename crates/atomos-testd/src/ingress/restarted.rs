@@ -144,13 +144,14 @@ struct Made {
 }
 
 /// The state made, the port beside held throughout and let go, and both
-/// put back; each Kea on its own interface alone before and after.
+/// put back; each Kea on its own interface alone before and after -- and,
+/// where it held, what was observed.
 fn restarted(
     interface: &str,
     scripts: &Scripts<'_>,
     units: &mut dyn Units,
     pace: &Pace,
-) -> Result<(), String> {
+) -> Result<String, String> {
     let beside = scripts.beside.network;
     let (before, indices) = settled(units, pace, &[interface, beside], |_| None)
         .map_err(|why| format!("before the Kea of {beside} is kept trying: {why}"))?;
@@ -193,6 +194,12 @@ fn restarted(
             None => why,
         })
         .and(put)
+        .map(|()| {
+            format!(
+                "{interface} made again with the port of {beside} held throughout and let go, \
+                 the Kea of each on its own interface alone before and after"
+            )
+        })
 }
 
 /// The state made with the port beside held, `made` kept up with it: the
@@ -492,7 +499,7 @@ mod tests {
 
     fn asked(machine: &mut Machine, pace: &Pace) -> String {
         match restarted("guests", &SCRIPTS, machine, pace) {
-            Ok(()) => "restarted".to_owned(),
+            Ok(_) => "restarted".to_owned(),
             Err(why) => why,
         }
     }
