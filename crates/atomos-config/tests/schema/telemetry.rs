@@ -334,8 +334,8 @@ fn a_machine_ships_its_journal_where_its_vault_opens_at_boot() {
     let pooled = shipping(POOLED);
     let said: Vec<String> = atomos_config::unbuilt::derive(&pooled)
         .into_iter()
-        .filter(|part| part.entry.id == "unbuilt-journal-sealing")
-        .map(|part| part.warning().text)
+        .filter(|unbuilt| unbuilt.part.entry.id == "unbuilt-journal-sealing")
+        .map(|unbuilt| unbuilt.warning().text)
         .collect();
     let [warned] = said.as_slice() else {
         panic!("one warning: {said:?}");

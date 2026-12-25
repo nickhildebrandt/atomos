@@ -13,7 +13,9 @@ const TODAY: &str = "2026-12-22";
 
 /// The roadmap of the cases: a row planned, rows built -- one past an
 /// escaped bar, one past an unescaped one -- a row at the last share short
-/// of built, and one without a share.
+/// of built, one without a share, one the plan dropped, one it merged into
+/// another, one planned whose text names the dropping mark without a day,
+/// and one another superseded.
 const ROADMAP: (&str, &str) = (
     "docs/planning/roadmap.md",
     "| ID | Item | Days | Done | Source |\n|----|------|------|------|--------|\n\
@@ -21,17 +23,40 @@ const ROADMAP: (&str, &str) = (
      | M0.8 | planned | 1 | 0 | case |\n\
      | M0.9 | built, `a | b` unescaped | 1 | 90 | case |\n\
      | M0.10 | without a share | 1 | soon | case |\n\
-     | M0.11 | nearly built | 1 | 89 | case |\n",
+     | M0.11 | nearly built | 1 | 89 | case |\n\
+     | M0.12 | gone **Dropped 2026-12-20** (owner): its reason | 0 | 0 | case |\n\
+     | M0.13 | moved **Merged 2026-12-21** into M0.8 (case): one block | 0 | 0 | case |\n\
+     | M0.14 | planned, a row the **Dropped** mark may close | 1 | 0 | case |\n\
+     | M0.15 | **Superseded 2026-12-19** by M0.8 (case): its successor | 0 | 0 | case |\n",
 );
 
-/// The owner's questions of the cases: three settled -- one granting
-/// `a.tsv`, one `a.tsv`, `b.tsv` and the gaps, one another list -- and one
-/// open.
+/// The owner's questions of the cases: four settled -- one granting
+/// `a.tsv`, one `a.tsv`, `b.tsv` and the gaps, one another list, one the
+/// two registers' lists -- and one open.
 const QUESTIONS: (&str, &str) = (
     "docs/QUESTIONS.md",
     "| ID | Answer |\n|---|---|\n| Q-1 | granted for `ci/a.tsv` |\n\
      | Q-2 | granted for `ci/a.tsv`, `ci/b.tsv` and `ci/coverage-gaps.tsv` |\n\
-     | Q-3 | **Open -- not answered for `ci/a.tsv`** |\n| Q-5 | granted for `ci/z.tsv` |\n",
+     | Q-3 | **Open -- not answered for `ci/a.tsv`** |\n| Q-5 | granted for `ci/z.tsv` |\n\
+     | Q-6 | granted for `ci/cryptography-planned.tsv` and `ci/configuration-unbuilt.tsv` |\n",
+);
+
+/// The cryptography standard's rows the code does not meet yet, as
+/// `atomos-cryptography`'s register writes them and the base has them.
+const PLANNED: (&str, &str) = (
+    "ci/cryptography-planned.tsv",
+    "# @generated\n# kind: exceptions\n# columns:\tpurpose\twhy\n\
+     Signature\tuntil: 2027-01-31\trow: M0.8\tnot yet as the row says\n\
+     WireGuard\tuntil: 2027-01-31\trow: M0.11\tnot yet as the row says\n",
+);
+
+/// The parts of a configuration nothing builds yet, as `atomos-config`'s
+/// register writes them and the base has them.
+const UNBUILT: (&str, &str) = (
+    "ci/configuration-unbuilt.tsv",
+    "# @generated\n# kind: exceptions\n# columns:\twarning\twhy\n\
+     unbuilt-receiver\tuntil: 2027-01-31\trow: M0.8\tnot built yet\n\
+     unbuilt-telemetry\tuntil: 2027-01-31\trow: M0.14\tnot built yet\n",
 );
 
 /// The owner's questions as a change writes them: the base's, and one more
@@ -437,10 +462,90 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
+    Pair {
+        name: "an unbuilt part whose row the roadmap dropped",
+        says: "unbuilt-receiver is ended by M0.12, which the roadmap dropped on 2026-12-20",
+        base: &[],
+        tree: &[
+            (
+                "ci/configuration-unbuilt.tsv",
+                "# kind: exceptions\n# columns:\twarning\twhy\n\
+                 unbuilt-receiver\tuntil: 2027-01-31\trow: M0.12\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a planned row of the cryptography standard whose row the roadmap merged into another",
+        says: "Mac is ended by M0.13, which the roadmap merged into M0.8 on 2026-12-21",
+        base: &[],
+        tree: &[
+            (
+                "ci/cryptography-planned.tsv",
+                "# kind: exceptions\n# columns:\tpurpose\twhy\nMac\tuntil: 2027-01-31\trow: M0.13\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a debt whose row the roadmap superseded by another",
+        says: "a.rs is ended by M0.15, which the roadmap superseded by M0.8 on 2026-12-19",
+        base: &[],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.15\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a planned row of the cryptography standard whose row is built",
+        says: "Signature outlived M0.7",
+        base: &[],
+        tree: &[
+            (
+                "ci/cryptography-planned.tsv",
+                "# kind: exceptions\n# columns:\tpurpose\twhy\n\
+                 Signature\tuntil: 2027-01-31\trow: M0.7\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "an unbuilt part past its day",
+        says: "unbuilt-telemetry expired on 2026-12-21",
+        base: &[],
+        tree: &[
+            (
+                "ci/configuration-unbuilt.tsv",
+                "# kind: exceptions\n# columns:\twarning\twhy\n\
+                 unbuilt-telemetry\tuntil: 2026-12-21\trow: M0.8\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
 ];
 
 /// The passers of [`super::ROWS`].
 pub(super) const ROWS_PASSERS: &[Pair] = &[
+    Pair {
+        name: "the registers' lists, each row a debt on an open row of the roadmap",
+        says: "",
+        base: &[],
+        tree: &[PLANNED, UNBUILT, ROADMAP, QUESTIONS],
+        today: TODAY,
+    },
     Pair {
         name: "a quarantine at its seven days, by its standing grant",
         says: "",
@@ -552,6 +657,52 @@ const WHOLE: (&str, &str) = (
 
 /// The breakers of [`super::BASE`].
 pub(super) const BASE_BREAKERS: &[Pair] = &[
+    Pair {
+        name: "a planned row of the cryptography standard added without a grant",
+        says: "Mac is a breach the base's list had not",
+        base: &[PLANNED, QUESTIONS],
+        tree: &[
+            (
+                "ci/cryptography-planned.tsv",
+                "# @generated\n# kind: exceptions\n# columns:\tpurpose\twhy\n\
+                 Signature\tuntil: 2027-01-31\trow: M0.8\tnot yet as the row says\n\
+                 WireGuard\tuntil: 2027-01-31\trow: M0.11\tnot yet as the row says\n\
+                 Mac\tuntil: 2027-01-31\trow: M0.8\tnot yet as the row says\n",
+            ),
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "an unbuilt part's last day moved later without a grant",
+        says: "moves the last day of unbuilt-receiver from 2027-01-31 to 2027-03-01",
+        base: &[UNBUILT, QUESTIONS],
+        tree: &[
+            (
+                "ci/configuration-unbuilt.tsv",
+                "# @generated\n# kind: exceptions\n# columns:\twarning\twhy\n\
+                 unbuilt-receiver\tuntil: 2027-03-01\trow: M0.8\tnot built yet\n\
+                 unbuilt-telemetry\tuntil: 2027-01-31\trow: M0.14\tnot built yet\n",
+            ),
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "an unbuilt part tied to another row without a grant",
+        says: "ties unbuilt-telemetry to M0.8 where the base ends it by M0.14",
+        base: &[UNBUILT, QUESTIONS],
+        tree: &[
+            (
+                "ci/configuration-unbuilt.tsv",
+                "# @generated\n# kind: exceptions\n# columns:\twarning\twhy\n\
+                 unbuilt-receiver\tuntil: 2027-01-31\trow: M0.8\tnot built yet\n\
+                 unbuilt-telemetry\tuntil: 2027-01-31\trow: M0.8\tnot built yet\n",
+            ),
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "a quarantine's last day moved later on its standing grant",
         says: "moves the last day of a from 2026-12-29 to 2026-12-30 against the base",
@@ -978,6 +1129,34 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
 
 /// The passers of [`super::BASE`].
 pub(super) const BASE_PASSERS: &[Pair] = &[
+    Pair {
+        name: "the registers' lists unchanged",
+        says: "",
+        base: &[PLANNED, UNBUILT, QUESTIONS],
+        tree: &[PLANNED, UNBUILT, QUESTIONS],
+        today: TODAY,
+    },
+    Pair {
+        name: "a planned row added by the owner's grant that names its list, and an unbuilt part built and taken off",
+        says: "",
+        base: &[PLANNED, UNBUILT, QUESTIONS],
+        tree: &[
+            (
+                "ci/cryptography-planned.tsv",
+                "# @generated\n# kind: exceptions\n# columns:\tpurpose\twhy\n\
+                 Signature\tuntil: 2027-01-31\trow: M0.8\tnot yet as the row says\n\
+                 WireGuard\tuntil: 2027-01-31\trow: M0.11\tnot yet as the row says\n\
+                 Mac\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-6\tnot yet as the row says\n",
+            ),
+            (
+                "ci/configuration-unbuilt.tsv",
+                "# @generated\n# kind: exceptions\n# columns:\twarning\twhy\n\
+                 unbuilt-telemetry\tuntil: 2027-01-31\trow: M0.14\tnot built yet\n",
+            ),
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "the quarantine grown by its standing grant, which its base cites",
         says: "",

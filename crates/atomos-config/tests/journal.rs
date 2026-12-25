@@ -517,11 +517,11 @@ fn a_journal_kept_on_a_pool_is_said_not_tamper_evident_and_the_receiver_s_copy_t
     let said = |config: &atomos_config::schema::Config| -> Vec<String> {
         atomos_config::unbuilt::derive(config)
             .into_iter()
-            .filter(|part| part.entry.id == "unbuilt-journal-sealing")
-            .map(|part| {
-                assert_eq!(part.entry.kind, Kind::Operational);
-                assert_eq!(part.about, "the journal's seal");
-                part.warning().text
+            .filter(|unbuilt| unbuilt.part.entry.id == "unbuilt-journal-sealing")
+            .map(|unbuilt| {
+                assert_eq!(unbuilt.part.entry.kind, Kind::Operational);
+                assert_eq!(unbuilt.about, "the journal's seal");
+                unbuilt.warning().text
             })
             .collect()
     };
