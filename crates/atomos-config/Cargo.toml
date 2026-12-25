@@ -13,6 +13,9 @@ description = "Configuration schema, parsing and validation"
 # base-passwd's master files read as passwd(5) and group(5) by the one
 # reader of them (decision 0290).
 atomos-accounts = { workspace = true }
+# A moment of the backup's, the name its snapshots and bookmarks have,
+# read by the one reader both sides share (Q-454).
+atomos-backup-moment = { workspace = true }
 # The velocity brake's catalogue of classes and its limits (decision
 # 0097): what a project's `brake` block writes, read into the limits every
 # machine carries.

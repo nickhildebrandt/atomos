@@ -130,6 +130,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-modules | yes | yes | yes | no -- what it reads at a boundary, a kernel module's `.modinfo` and the modules built in, is atomos-kernel-modules' reader, fuzzed as `read_modinfo` and `read_module_tree` |
 | atomos-kernel-modules | yes | yes | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
+| atomos-backup-moment | yes | no -- one reader of one grammar, held by its unit tests and by its callers' integration tests, the configuration's and Files's | yes | no -- no target under fuzz/targets/ names its library: a moment is read within a restore order, which `read_restore_order` fuzzes through atomos-config, and from the names of snapshots root makes; its property test holds the reader against jiff over every second it reads |
 | atomos-recipe | yes | yes | yes | yes |
 | atomos-release-index | yes | yes | yes | yes |
 | atomos-oci | yes | yes | yes | yes |

@@ -18,6 +18,8 @@
 //! of the type's other apps that is ([`activation::for_content_type`]).
 //! An app reached by no other way is not started.
 
+use std::path::Path;
+
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
 
@@ -27,17 +29,56 @@ use crate::window::Window;
 
 /// Opens `item` in its type's app, or says why it could not.
 pub fn open(window: &Window, item: &Item) {
-    let content_type = item.content_type();
-    let Some((app, bus_name)) = activation::for_content_type(&content_type) else {
-        let message = if gio::AppInfo::default_for_type(&content_type, false).is_some() {
-            filled(messages::COULD_NOT_OPEN, &[&item.name()])
+    open_at(
+        window,
+        &item.path(),
+        (&item.name(), &item.content_type(), &item.kind()),
+        true,
+    );
+}
+
+/// Opens the file at `path` in its type's app, its type and name as GIO
+/// reads them -- an earlier version of a file, which no view lists and
+/// Recent does not keep -- or says why it could not.
+pub fn open_path(window: &Window, path: &Path) {
+    let file = gio::File::for_path(path);
+    let read = file.query_info(
+        "standard::content-type,standard::display-name",
+        gio::FileQueryInfoFlags::NONE,
+        gio::Cancellable::NONE,
+    );
+    let (name, content_type) = read.map_or_else(
+        |_| (path.to_string_lossy().into_owned(), String::new()),
+        |info| {
+            (
+                info.display_name().to_string(),
+                info.content_type().map_or_default(|kind| kind.to_string()),
+            )
+        },
+    );
+    let kind = gio::content_type_get_description(&content_type).to_string();
+    open_at(window, path, (&name, &content_type, &kind), false);
+}
+
+/// Opens the file at `path` -- its name, its content type and that type in
+/// words -- in its type's app, kept in Recent where `recent` says, or says
+/// why it could not.
+fn open_at(
+    window: &Window,
+    path: &Path,
+    (name, content_type, kind): (&str, &str, &str),
+    recent: bool,
+) {
+    let Some((app, bus_name)) = activation::for_content_type(content_type) else {
+        let message = if gio::AppInfo::default_for_type(content_type, false).is_some() {
+            filled(messages::COULD_NOT_OPEN, &[name])
         } else {
-            filled(messages::NO_APP, &[&item.kind()])
+            filled(messages::NO_APP, &[kind])
         };
         window.toast(&message, None);
         return;
     };
-    let file = gio::File::for_path(item.path());
+    let file = gio::File::for_path(path);
     let uri = file.uri();
     let context = WidgetExt::display(window).app_launch_context();
     let token = gio::prelude::AppLaunchContextExt::startup_notify_id(
@@ -45,8 +86,10 @@ pub fn open(window: &Window, item: &Item) {
         Some(&app),
         std::slice::from_ref(&file),
     );
-    gtk::RecentManager::default().add_item(&uri);
-    let name = item.name();
+    if recent {
+        gtk::RecentManager::default().add_item(&uri);
+    }
+    let name = name.to_owned();
     let uris = vec![uri.to_string()];
     glib::spawn_future_local(glib::clone!(
         #[weak]
