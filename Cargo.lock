@@ -2884,6 +2884,45 @@ dependencies = [
 ]
 
 [[package]]
+<<<<<<< HEAD
+||||||| parent of 4a20553232 (fix: the train's lower blocks meet the base's rules)
+name = "atomos-project-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-secret",
+ "atomos-statement",
+ "atomos-syscall-process",
+ "atomos-vault",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+=======
+name = "atomos-project-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-secret",
+ "atomos-statement",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-vault",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+>>>>>>> 4a20553232 (fix: the train's lower blocks meet the base's rules)
 name = "atomos-provider-simulator"
 version = "0.1.0"
 dependencies = [
@@ -3515,6 +3554,7 @@ dependencies = [
 ]
 
 [[package]]
+<<<<<<< HEAD
 name = "atomos-status"
 version = "0.1.0"
 dependencies = [
@@ -3532,6 +3572,45 @@ dependencies = [
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
+||||||| parent of 4a20553232 (fix: the train's lower blocks meet the base's rules)
+name = "atomos-synthetic"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
+name = "atomos-statement"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-vault",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+=======
+name = "atomos-statement"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-vault",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-synthetic"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+>>>>>>> 4a20553232 (fix: the train's lower blocks meet the base's rules)
  "proptest",
 ]
 
