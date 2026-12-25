@@ -1,0 +1,7 @@
+error[schema-mismatch]: unknown field `domian`, expected one of name, description, variables, domain, sites, networks, machines, plane, acknowledge, tests, links, backup, administrators, recovery, host_keys, revoked_host_keys, passwords, brake, dns, time, threats, proprietary, location, cache, telemetry, retention, workloads, database_clusters, key_value_stores, buckets, volumes
+ --> ./atomos.project.yaml:9:1
+  |
+9 | domian: ********
+  | ^^^^^^
+  = help: did you mean `domain`?
+error: refused: 1 refusal above
