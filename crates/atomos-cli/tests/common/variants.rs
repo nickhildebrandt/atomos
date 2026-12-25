@@ -131,10 +131,26 @@ fn choices_written(variant: &Variant, configuration: &Path) -> Result<(), String
     Ok(())
 }
 
-/// What refused `variant`, named so that it can be booted again alone.
-fn refused(variant: &Variant, said: &str) -> String {
+/// The name of the test that boots `variant` (`tests/variants_booted.rs`),
+/// by which a run asks for it alone.
+pub(crate) fn booted_by(variant: &Variant) -> String {
     format!(
-        "{} ({}) -- ATOMOS_VARIANT={} boots it again: {said}",
-        variant.name, variant.levels, variant.name
+        "the_pairwise_variant_{}_holds_every_claim_it_makes",
+        variant.name
     )
+}
+
+/// The command that boots `variant` again alone, by its test's name, in
+/// the tier the run is told (`ATOMOS_TIER`).
+pub(crate) fn booted_again(variant: &Variant) -> String {
+    format!(
+        "cargo test -p atomos-cli --features qemu --test variants_booted -- --exact {}",
+        booted_by(variant)
+    )
+}
+
+/// What refused `variant`, named with its levels: the target that asked
+/// says how it is asked again.
+fn refused(variant: &Variant, said: &str) -> String {
+    format!("{} ({}): {said}", variant.name, variant.levels)
 }

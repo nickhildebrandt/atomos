@@ -103,6 +103,52 @@ pub fn rows() -> Vec<Variant> {
         .collect()
 }
 
+/// Which of the [`rows`] a run boots (round 14's A1, Q-189).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Booting {
+    /// Every row: the release tier's, which leaves nothing out.
+    Every,
+    /// The row of the day `n` days after the epoch: the days counted
+    /// through the rows, so that as many days in a row as there are rows
+    /// boot each row once -- a merge's, which boots one.
+    OfTheDay(usize),
+}
+
+/// The [`rows`] a run boots, in their order: those `booting` takes, and
+/// beside them each that `asked` names -- a variant asked for again by its
+/// test's name, or the day's, listed before midnight and run by its name
+/// after it, which the next day's choice would leave out.
+#[must_use]
+pub fn booted(booting: Booting, asked: impl Fn(&Variant) -> bool) -> Vec<Variant> {
+    let rows = rows();
+    let of_the_day = match booting {
+        Booting::Every => None,
+        Booting::OfTheDay(day) => day.checked_rem(rows.len()),
+    };
+    rows.into_iter()
+        .enumerate()
+        .filter(|(index, variant)| {
+            booting == Booting::Every || of_the_day == Some(*index) || asked(variant)
+        })
+        .map(|(_, variant)| variant)
+        .collect()
+}
+
+/// Whether a run's filter asks for the test `name` by name, as libtest
+/// selects a test: its whole name where the run asks for exact names
+/// (`--exact`), a part of it where it does not, and none where the run
+/// gives no filter -- what [`booted`]'s `asked` is told of a variant's test.
+#[must_use]
+pub fn asked_by(filter: Option<&str>, exact: bool, name: &str) -> bool {
+    filter.is_some_and(|filter| {
+        if exact {
+            name == filter
+        } else {
+            name.contains(filter)
+        }
+    })
+}
+
 /// Every two levels apart, each in its variant, named `apart`.
 ///
 /// # Panics
@@ -949,10 +995,124 @@ fn drafted(row: &[usize], name: &str) -> Variant {
 mod tests {
     use std::collections::BTreeSet;
 
+    use proptest::prelude::*;
+
     use super::{
-        Draft, FACTORS, LAN, NOT_VARIED, PROJECT_FILE, Variant, apart_by_index, level_of, pairwise,
-        rows,
+        Booting, Draft, FACTORS, LAN, NOT_VARIED, PROJECT_FILE, Variant, apart_by_index, asked_by,
+        booted, level_of, pairwise, rows,
     };
+
+    /// The names of `variants`, in their order.
+    fn names(variants: &[Variant]) -> Vec<&str> {
+        variants
+            .iter()
+            .map(|variant| variant.name.as_str())
+            .collect()
+    }
+
+    /// Verifies: Q-189. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_release_tier_boots_every_row_in_the_rows_order() {
+        let every = rows();
+        assert_eq!(booted(Booting::Every, |_| false), every);
+    }
+
+    /// Verifies: Q-189. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_merge_boots_the_row_of_its_day_and_the_next_day_the_next_row() {
+        let every = rows();
+        let today = every.len() * 1000 + 3;
+        assert_eq!(names(&booted(Booting::OfTheDay(today), |_| false)), ["v3"]);
+        assert_eq!(
+            names(&booted(Booting::OfTheDay(today + 1), |_| false)),
+            ["v4"]
+        );
+        // The last row's day is followed by the first's.
+        let last = every.len() - 1;
+        assert_eq!(
+            names(&booted(Booting::OfTheDay(last), |_| false)),
+            [every[last].name.as_str()]
+        );
+        assert_eq!(
+            names(&booted(Booting::OfTheDay(last + 1), |_| false)),
+            ["v0"]
+        );
+    }
+
+    /// Verifies: Q-188, Q-189. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_row_asked_for_by_name_is_booted_beside_the_day_s_and_once_where_it_is_the_day_s() {
+        let asked = |variant: &Variant| variant.name == "v5";
+        assert_eq!(
+            names(&booted(Booting::OfTheDay(1), asked)),
+            ["v1", "v5"],
+            "the day's row and the one asked for, in the rows' order"
+        );
+        assert_eq!(names(&booted(Booting::OfTheDay(5), asked)), ["v5"]);
+        assert_eq!(booted(Booting::Every, asked), rows());
+    }
+
+    /// Verifies: Q-188. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_filter_asks_for_a_test_by_its_whole_name_with_exact_and_by_a_part_without() {
+        let name = "the_pairwise_variant_v7_holds_every_claim_it_makes";
+        // Every rule of the table: the filter given or not, exact or not,
+        // the whole name or a part of it.
+        for (filter, exact, asked) in [
+            (Some(name), true, true),
+            (Some("v7_holds"), true, false),
+            (Some(name), false, true),
+            (Some("v7_holds"), false, true),
+            (Some("v8_holds"), false, false),
+            (Some("v8_holds"), true, false),
+            (None, true, false),
+            (None, false, false),
+        ] {
+            assert_eq!(
+                asked_by(filter, exact, name),
+                asked,
+                "{filter:?}, exact {exact}"
+            );
+        }
+    }
+
+    /// Verifies: Q-188. Technique: scenario. Oracle: specification.
+    #[test]
+    fn a_variant_listed_one_day_and_run_by_its_exact_name_the_next_is_still_booted() {
+        // Listed on the day of v3, with no filter: v3 alone.
+        let test = |variant: &Variant| format!("the_{}_test", variant.name);
+        let listed = booted(Booting::OfTheDay(3), |variant| {
+            asked_by(None, false, &test(variant))
+        });
+        assert_eq!(names(&listed), ["v3"]);
+        // Run after midnight, the day of v4, by the name it was listed by.
+        let run = booted(Booting::OfTheDay(4), |variant| {
+            asked_by(Some("the_v3_test"), true, &test(variant))
+        });
+        assert_eq!(names(&run), ["v3", "v4"]);
+    }
+
+    proptest! {
+        // Each case drafts every row once for each of as many days as there
+        // are rows, some 440 drafts of a whole configuration; 32 starting
+        // days keep the test within seconds, and the invariant holds from
+        // any day, which a case draws.
+        #![proptest_config(crate::properties::with_cases(32))]
+
+        /// Verifies: Q-189. Technique: property. Oracle: invariant.
+        #[test]
+        fn as_many_days_in_a_row_as_there_are_rows_boot_every_row_once(first in 0usize..1 << 40) {
+            let every = rows();
+            let mut seen: Vec<String> = (first..first + every.len())
+                .flat_map(|day| booted(Booting::OfTheDay(day), |_| false))
+                .map(|variant| variant.name)
+                .collect();
+            seen.sort();
+            let mut expected: Vec<String> = every.into_iter().map(|variant| variant.name).collect();
+            expected.sort();
+            prop_assert_eq!(seen, expected);
+        }
+    }
 
     #[test]
     fn the_last_row_is_a_machine_that_provides_nothing_and_writes_its_sleep() {

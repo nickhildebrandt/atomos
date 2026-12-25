@@ -168,13 +168,21 @@ A block added to the schema is a factor, or a line in `NOT_VARIED` that says
 why it is none — a name, a text, something another factor brings; a test
 holds the two lists to the schema's blocks.
 
-**Booted, too.** The acceptance test
-`a_pairwise_variant_holds_every_claim_it_makes` boots the variants as
-`atomos test` boots a configuration, beside a vault that holds what each
-references, every claim asked from inside and from every network: one a merge,
-a different one each day, left undisturbed; every one in the release tier, two at
-a time and disturbed besides. `ATOMOS_VARIANT=v7` boots that one again, a
-variant whose vault a TPM opens with the test's stand-in for atomos Setup
+**Booted, too.** The acceptance target `variants_booted` of atomos-cli
+boots the variants as `atomos test` boots a configuration, beside a vault that
+holds what each references, every claim asked from inside and from every
+network. Each variant is a test of its own,
+`the_pairwise_variant_v7_holds_every_claim_it_makes`, made from the rows as
+the program runs (`atomos_testkit::variants::booted`), so that a variant added
+or gone changes the listing by itself: the effect stage runs them as it runs
+every acceptance test, as many at once as the machine has room for, each
+timed against its own runs, and a red names its variant. The release tier
+lists every one, disturbed and broken besides; any other tier one, a
+different one each day, left undisturbed. A test the run's filter selects is
+listed in any tier — `cargo test -p atomos-cli --features qemu --test
+variants_booted -- --exact the_pairwise_variant_v7_holds_every_claim_it_makes`
+boots v7 again, a variant
+whose vault a TPM opens with the test's stand-in for atomos Setup
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
 The first boots found what building in process cannot: an app whose
 program no package brought, which the build now refuses, a domain kept by a
