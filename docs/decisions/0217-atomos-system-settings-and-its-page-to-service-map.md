@@ -9,7 +9,9 @@ for Sound, Users, the clock's synchronisation and the layouts' names) · roadmap
 M22.18, M22.20, M22.75, M22.76, M22.77, M22.78, M22.124, M22.125,
 M22.128, M22.129, M21.35 · Q-043 · port record: [`docs/desktop/ports/settings.md`](../desktop/ports/settings.md) ·
 **Amended by:** [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md),
-[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
+[0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
+the owner's answers D-20261225-0414-6 and D-20261225-0425-2 (2026-12-25:
+HDR is out altogether, so the Displays page has no HDR setting)
 
 **Amended 2026-12-23** by [decision
 0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
@@ -124,6 +126,14 @@ Three facts of atomos shape the port:
    switch of person never sets a mode; the page changes it as it changes
    the machine's other settings. Scale, cursor size, colour, brightness
    and a seamless refresh rate stay each person's.
+   **Amended 2026-12-25** (the owner, voice, 04:14 and 04:25;
+   D-20261225-0414-6, D-20261225-0425-2): HDR is out altogether, with no
+   HDR support and no code for it kept (D-20261225-0414-6); on screens,
+   in programs and in the desktop it stays out, converting HDR videos
+   aside (D-20261225-0425-2). So the Displays page offers no HDR setting,
+   the machine's or a person's. "HDR" in the list above stands as the
+   amendment of 2026-12-22, which counted it among the machine's
+   settings because switching it blanks the screen.
 3. **The model decides, the program draws.** Every page is a function from
    its owner's state to a view -- groups of rows, each row a value, a
    choice, a toggle group, a link, a notice or a level -- tested without a
