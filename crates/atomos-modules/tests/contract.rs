@@ -350,7 +350,10 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "updates",
-        claims: Claimed::Ids(&["updates:"]),
+        // And the receiver's interfaces, under the id roadmap M9.61 gives
+        // it: a claim of the image as a whole, which the updater's units
+        // make.
+        claims: Claimed::Ids(&["updates:", "image:receiver_only_on_named_networks"]),
         oracle: Not(
             "systemd, systemd-boot and atomos-update read what it writes on the running \
              machine alone, which the scenarios update and start again",

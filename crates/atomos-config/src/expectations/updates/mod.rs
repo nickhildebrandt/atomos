@@ -250,14 +250,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // by stick alone, and the vault gives the receiver its key at boot
     // (decision 0098).
     let pushed = config.receives_pushes();
+    // What says where a push may arrive from: the line of
+    // `updates.reachable_from`, where it is written, and else what admits
+    // the administrators.
+    let reachable = config.reachable_from().map_or_else(
+        || origin.clone(),
+        |written| Origin::declared("updates.reachable_from", written.defined.line()),
+    );
     // Nothing listens for a push wherever no receiver runs: versions by
     // stick alone, said or derived, a class, or no vault opened at boot.
     if !pushed {
-        let written = config.reachable_from();
-        claims.push(pushed::by_stick_alone(written.map_or_else(
-            || origin.clone(),
-            |written| Origin::declared("updates.reachable_from", written.defined.line()),
-        )));
+        claims.push(pushed::by_stick_alone(reachable.clone()));
     }
     // Whether anything can set the machine's clock: where nothing can, the
     // claims hold it to what it does without one (decision 0078).
@@ -271,8 +274,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // asks the kernel itself whether the clock is set, as `updates:units`
     // saw it set -- or, where nothing can set it, not.
     if pushed {
+        // Where it listens is what `updates.reachable_from` names.
+        let listened = crate::openings::received_on(config);
         claims.extend(pushed::receiver_claims(&origin));
-        claims.push(pushed::units(origin.clone(), settable));
+        claims.extend(pushed::on_named_networks(reachable, &listened));
+        claims.push(pushed::units(origin.clone(), settable, &listened));
         claims.extend(pushed::writer_claims(&origin, settable));
     }
     claims.extend(hardware_claims(&origin));
@@ -2440,7 +2446,7 @@ mod tests {
             "{}",
             argv[2]
         );
-        assert_eq!(claims.len(), 25 + Class::ALL.len());
+        assert_eq!(claims.len(), 26 + Class::ALL.len());
     }
 
     #[test]
@@ -2480,7 +2486,7 @@ mod tests {
         // by what it held written back (the review of 2026-12-16, finding
         // 5).
         // And a claim for each class of the velocity brake after it.
-        assert_eq!(claims.len(), 25 + Class::ALL.len());
+        assert_eq!(claims.len(), 26 + Class::ALL.len());
         let recorded = claimed(&claims, "updates:recorded");
         assert_eq!(recorded.id, "updates:recorded");
         let Check::CommandSucceeds { argv } = &recorded.check else {

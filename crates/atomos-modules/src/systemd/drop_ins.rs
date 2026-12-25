@@ -818,6 +818,24 @@ pub fn upholding(by: &str) -> Place {
 /// [`Error::Unsupported`] for a name that is no unit's or a reason that is
 /// not one line; [`Error::Tree`], naming the drop-in.
 pub fn upheld(rootfs: &mut Rootfs, by: &str, unit: &str, because: &str) -> Result<(), Error> {
+    upheld_in(rootfs, (by, UPHOLDS), unit, because)
+}
+
+/// The drop-in of the services' sockets the device of an interface
+/// upholds ([`super::SocketUnit::upheld_by`]): one for each service, named
+/// after it, beside another's and [`UPHOLDS`] -- `Upholds=` is a list, and
+/// each drop-in adds to it.
+pub(super) fn upholds_sockets_of(service: &str) -> String {
+    format!("10-atomos-upholds-{service}.conf")
+}
+
+/// [`upheld`], in the drop-in `drop_in` of `by`.
+pub(super) fn upheld_in(
+    rootfs: &mut Rootfs,
+    (by, drop_in): (&str, &str),
+    unit: &str,
+    because: &str,
+) -> Result<(), Error> {
     if !unit_name(by) || !unit_name(unit) || because.contains(['\n', '\r']) {
         return Err(Error::Unsupported {
             module: ID,
@@ -830,7 +848,7 @@ pub fn upheld(rootfs: &mut Rootfs, by: &str, unit: &str, because: &str) -> Resul
     super::write_unit(
         rootfs,
         &SystemFile {
-            path: format!("{DIRECTORY}/{by}.d/{UPHOLDS}"),
+            path: format!("{DIRECTORY}/{by}.d/{drop_in}"),
             contents: format!("[Unit]\nUpholds={unit}\n"),
             because: because.to_owned(),
         },

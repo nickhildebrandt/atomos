@@ -2588,8 +2588,9 @@ A single binary, linked dynamically against Debian's libraries (§3).
 **atomos's own programs are one table**, `atomos-programs`, derived from
 what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 `data`, `needs`, `identifier`, `desktop` (taken by the atomos Desktop
-root whatever app is chosen), `carried`, `tested_on_machines`, `profile`,
-or `host`
+root whatever app is chosen), `carried`, `tested_on_machines`, `plane` (a
+component of the atomos Management Plane, which the build lays on the
+plane's machine alone, Q-511, roadmap M9.61), `profile`, or `host`
 for a program of the build host (the command line, `command-line`; the
 workspace's tools, `tool`) -- and never typed by hand: a binary crate that
 declares neither is refused by the table's test, and so is an installed
@@ -8212,7 +8213,9 @@ A lower layer ordered after, or requiring, a higher one is a defect: the
 network waits for nothing a person has to type.
 
 **Enforcement:** the type: the unit builder writes `Slice=` from a
-`Layer` and from nothing else; and
+`Layer` and from nothing else -- for a template whose instances are held
+together to one bound, a slice of their own below the layer's, named from
+the layer and the template (`systemd::accepting::instances_slice`); and
 `every_service_says_the_slice_of_the_layer_decision_0152_assigns_it` holds
 every service of every golden case to the slice of the layer the decision
 assigns it, by an oracle written from the decision; the claims `layers:floor`,

@@ -594,22 +594,6 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-== /etc/systemd/system/atomos-update-receive.socket  file, 0644, 0:0
-# Written by atomos: the socket of the atomos-update-receive service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=The socket of: Receive what an administrator's atomos publish sends, over mutual TLS
-
-[Socket]
-ListenStream=7443
-Accept=yes
-MaxConnections=16
-MaxConnectionsPerSource=4
-NoDelay=yes
-KeepAlive=yes
-
-[Install]
-WantedBy=sockets.target
 == /etc/systemd/system/atomos-update-receive@.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-receive service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -619,7 +603,7 @@ After=atomos-keyring.service
 
 [Service]
 Type=simple
-Slice=base-agent.slice
+Slice=base-agent-atomos\x2dupdate\x2dreceive.slice
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -664,6 +648,20 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+== /etc/systemd/system/atomos-update-receive@lan.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-update-receive service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Receive what an administrator's atomos publish sends, over mutual TLS, on lan
+
+[Socket]
+ListenStream=7443
+BindToDevice=lan
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=4
+NoDelay=yes
+KeepAlive=yes
 == /etc/systemd/system/atomos-update-report.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-report service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -733,6 +731,12 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+== /etc/systemd/system/base-agent-atomos\x2dupdate\x2dreceive.slice.d/10-atomos-together.conf  file, 0644, 0:0
+# Written by atomos: all the atomos-update-receive service's instances at once, whichever socket accepted them.
+# Changes here are replaced on the next build; change the configuration instead.
+[Slice]
+MemoryMax=1024M
+TasksMax=64
 == /etc/systemd/system/boot-complete.target.requires/atomos-update-floor.service  link to ../atomos-update-floor.service, 0777, 0:0
 == /etc/systemd/system/boot-complete.target.requires/systemd-boot-check-no-failures.service  link to /usr/lib/systemd/system/systemd-boot-check-no-failures.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-update-fallback.timer  link to ../atomos-update-fallback.timer, 0777, 0:0
@@ -741,8 +745,12 @@ DevicePolicy=closed
 == /etc/systemd/system/multi-user.target.wants/atomos-update-raise.service  link to ../atomos-update-raise.service, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-push-a.socket  link to ../atomos-update-push-a.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-push-b.socket  link to ../atomos-update-push-b.socket, 0777, 0:0
-== /etc/systemd/system/sockets.target.wants/atomos-update-receive.socket  link to ../atomos-update-receive.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-report.socket  link to ../atomos-update-report.socket, 0777, 0:0
+== /etc/systemd/system/sys-subsystem-net-devices-lan.device.d/10-atomos-upholds-atomos-update-receive.conf  file, 0644, 0:0
+# Written by atomos: the atomos-update-receive service listens on this interface whenever it is there.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Upholds=atomos-update-receive@lan.socket
 == /etc/systemd/system/systemd-boot-check-no-failures.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: systemd-boot-check-no-failures.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -843,7 +851,6 @@ enable atomos-update-hardware.service
 enable atomos-update-push-a.socket
 enable atomos-update-push-b.socket
 enable atomos-update-raise.service
-enable atomos-update-receive.socket
 enable atomos-update-report.socket
 enable systemd-boot-check-no-failures.service
 

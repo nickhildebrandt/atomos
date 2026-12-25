@@ -79,8 +79,10 @@ use escaping::{command_line, listed, quoted};
 use reaching::families;
 use sayable::{left_behind, unsayable};
 use session::{SESSION_UNSET, session_and_bus_confined};
+use sockets::SocketUnit;
 
-pub use accepting::{Accepting, Address, Answers};
+pub(crate) use accepting::interface_name;
+pub use accepting::{Accepting, Address, Answers, Together};
 pub use clock::ClockAccess;
 pub use commands::Command;
 pub use drop_ins::{
@@ -1921,13 +1923,26 @@ fn restarts(out: &mut String, service: &Service) {
     }
 }
 
-/// The part of `[Service]` the caller described, and its layer's slice,
-/// which protects the base or bounds it (decision 0152).
+/// The slice `service` runs in (`Slice=`): the one it names, else its
+/// layer's, which protects the base or bounds it (decision 0152) -- and for
+/// a template whose instances are held together ([`Together`]), a slice of
+/// their own below that one, which the bound is written on.
+fn slice_of(service: &Service) -> String {
+    let within = service.slice.as_deref().unwrap_or(service.layer.slice());
+    match &service.accepting {
+        Some(accepting) if accepting.together.is_some() => {
+            accepting::instances_slice(within, &service.name)
+        }
+        _ => within.to_owned(),
+    }
+}
+
+/// The part of `[Service]` the caller described, and the slice it runs in
+/// ([`slice_of`]).
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
-    let slice = service.slice.as_deref().unwrap_or(service.layer.slice());
-    let _ = writeln!(out, "Slice={slice}");
+    let _ = writeln!(out, "Slice={}", slice_of(service));
     streams(out, service);
     if matches!(service.kind, Kind::Standing | Kind::Held) {
         let _ = writeln!(out, "RemainAfterExit=yes");
@@ -2323,8 +2338,13 @@ fn excepted(out: &mut String, exception: Exception) {
 /// runs no program says it writes (Q-106).
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
     let file = file_of(service);
-    let enabled =
-        !service.wanted_by.is_empty() || service.listening.is_some() || service.accepting.is_some();
+    // Enabled where a target wants it or one of its sockets: a socket a
+    // device upholds is started by its interface, never by the preset.
+    let enabled = !service.wanted_by.is_empty()
+        || service
+            .socket_units()
+            .iter()
+            .any(|socket| socket.upheld_by.is_none());
     std::iter::once(Place::path(format!("{DIRECTORY}/{file}")))
         .chain(
             service
@@ -2334,20 +2354,32 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
         )
         .chain(
             service
-                .socket_unit()
-                .map(|_| {
-                    let socket = format!("{}.socket", service.name);
-                    [
-                        Place::path(format!("{DIRECTORY}/{socket}")),
-                        Place::path(format!(
-                            "{DIRECTORY}/{}.wants/{socket}",
-                            socket_target(service)
-                        )),
-                    ]
-                })
-                .into_iter()
-                .flatten(),
+                .accepting
+                .as_ref()
+                .and_then(|accepting| accepting.together(&slice_of(service)))
+                .map(|(drop_in, _)| Place::path(format!("{DIRECTORY}/{drop_in}"))),
         )
+        .chain(service.socket_units().into_iter().flat_map(|socket| {
+            let started = socket.upheld_by.map_or_else(
+                || {
+                    format!(
+                        "{DIRECTORY}/{}.wants/{}",
+                        socket_target(service),
+                        socket.name
+                    )
+                },
+                |device| {
+                    format!(
+                        "{DIRECTORY}/{device}.d/{}",
+                        drop_ins::upholds_sockets_of(&service.name)
+                    )
+                },
+            );
+            [
+                Place::path(format!("{DIRECTORY}/{}", socket.name)),
+                Place::path(started),
+            ]
+        }))
         .chain(enabled.then(|| Place::path(presets::PRESET)))
         .collect()
 }
@@ -2510,26 +2542,58 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
             format!("enabling {file} for {target}"),
         )?;
     }
-    if let Some(contents) = service.socket_unit() {
-        let socket = format!("{}.socket", service.name);
+    // All the instances at once, whichever socket accepted them.
+    if let Some((drop_in, contents)) = service
+        .accepting
+        .as_ref()
+        .and_then(|accepting| accepting.together(&slice_of(service)))
+    {
         write_unit(
             rootfs,
             &SystemFile {
-                path: format!("{DIRECTORY}/{socket}"),
+                path: format!("{DIRECTORY}/{drop_in}"),
                 contents,
+                because: format!(
+                    "all the {} service's instances at once, whichever socket accepted them",
+                    service.name
+                ),
+            },
+        )?;
+    }
+    for socket in service.socket_units() {
+        let name = &socket.name;
+        write_unit(
+            rootfs,
+            &SystemFile {
+                path: format!("{DIRECTORY}/{name}"),
+                contents: socket.contents,
                 because: format!("the socket of the {} service", service.name),
             },
         )?;
-        let target = socket_target(service);
-        enable_own(
-            rootfs,
-            module,
-            (
-                &format!("{DIRECTORY}/{target}.wants/{socket}"),
-                &format!("../{socket}"),
-            ),
-            format!("enabling {socket} for {target}"),
-        )?;
+        if let Some(device) = &socket.upheld_by {
+            // Listening whenever its interface is there: bound to it, a
+            // socket cannot be before it is.
+            drop_ins::upheld_in(
+                rootfs,
+                (device, &drop_ins::upholds_sockets_of(&service.name)),
+                name,
+                &format!(
+                    "the {} service listens on this interface whenever it is there",
+                    service.name
+                ),
+            )?;
+        } else {
+            let target = socket_target(service);
+            enable_own(
+                rootfs,
+                module,
+                (
+                    &format!("{DIRECTORY}/{target}.wants/{name}"),
+                    &format!("../{name}"),
+                ),
+                format!("enabling {name} for {target}"),
+            )?;
+        }
     }
     Ok(())
 }

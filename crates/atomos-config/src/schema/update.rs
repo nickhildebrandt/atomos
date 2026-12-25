@@ -131,13 +131,18 @@ pub const REBOOT: &str = "atomos-update-reboot.service";
 pub const RESTART: &str = "/run/atomos-update-restart";
 
 /// The socket an administrator's `atomos publish` reaches the machine on
-/// (decision 0098): systemd accepts each connection on [`RECEIVE_PORT`],
-/// so many at a time and from one address at a time, and starts an
-/// instance of [`RECEIVER`] for it.
-pub const RECEIVER_SOCKET: &str = "atomos-update-receive.socket";
+/// over the interface `interface` (decision 0098, roadmap M9.61): bound to
+/// it, systemd accepts each connection on [`RECEIVE_PORT`] there, so many
+/// at a time and from one address at a time, and starts an instance of
+/// [`RECEIVER`] for it. One on each interface the receiver listens on
+/// (`crate::openings::received_on`), and on no other.
+#[must_use]
+pub fn receiver_socket(interface: &str) -> String {
+    format!("atomos-update-receive@{interface}.socket")
+}
 
 /// The receiver: a template whose instance systemd starts for each
-/// connection [`RECEIVER_SOCKET`] accepts, the connection its standard
+/// connection a [`receiver_socket`] accepts, the connection its standard
 /// input -- `atomos-update receive`, as [`RECEIVE_ACCOUNT`], with no
 /// capability. It completes mutual TLS before it reads anything of the
 /// connection's, admits an administrator's certificate for one of the

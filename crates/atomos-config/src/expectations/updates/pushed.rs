@@ -44,10 +44,11 @@
 //!   not have started by then, and its drop-in taken away all the same.
 //! - `updates:by_stick_alone`, for a machine of a project with an
 //!   administrator that runs no receiver -- `updates.reachable_from: []`,
-//!   no network derived, a class, no vault (decision 0098): nothing listens for a push -- neither the receiver's
-//!   socket, nor either slot's, nor the report's is a unit of the
-//!   machine's -- and the account the receiver runs as is none of its
-//!   accounts. Broken by a push socket of the moment under `/run`.
+//!   no network derived, a class, no vault (decision 0098): nothing
+//!   listens for a push -- neither the receiver, the template each of its
+//!   sockets starts, nor either slot's socket, nor the report's is a unit
+//!   of the machine's -- and the account the receiver runs as is none of
+//!   its accounts. Broken by a push socket of the moment under `/run`.
 //! - `updates:units`: every unit of the updater's is loaded, and so is
 //!   every unit each requires or wants -- one the image does not carry
 //!   fails each start of the unit that requires it -- and the kernel says
@@ -75,12 +76,26 @@
 //!   the receiver's alone to reach -- each push socket and the report's are
 //!   its account's, read and written by it and nobody else. Broken by a
 //!   drop-in that gives the report's socket to root.
+//! - `image:receiver_only_on_named_networks` (roadmap M9.61; project-core
+//!   §4.6.1, Q-511): the receiver listens on the interfaces of the networks
+//!   `updates.reachable_from` names alone
+//!   ([`crate::openings::received_on`]) -- exactly those, as the kernel
+//!   lists its listening sockets on the receiver's port, each bound to its
+//!   interface -- and so never on a network a person joins, a hotel's or a
+//!   cafe's, whatever the firewall says. Asked of the kernel, not of the
+//!   units: `ss` lists each socket with the interface it is bound to --
+//!   that the kernel took the binding (level 2); that it refuses what
+//!   arrives on another interface is the kernel's `SO_BINDTODEVICE`,
+//!   measured once (roadmap M9.61). Broken by the others moved off the
+//!   port and the first bound to no interface, each by a drop-in: alone on
+//!   the port, it listens on every one -- the unit's own binding is what
+//!   the claim holds, on one network as on three.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::update::{
     BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE, REBOOT, RECEIVE_ACCOUNT,
-    RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS, SLOTS, TAKE_REFUSED,
-    push_socket, pushed_at, writer,
+    RECEIVE_PORT, RECEIVER, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS, SLOTS, TAKE_REFUSED,
+    push_socket, pushed_at, receiver_socket, writer,
 };
 
 /// And the writer's: its slot's devices alone -- not the real-time clock's,
@@ -146,24 +161,27 @@ const ASKED_DROP_IN: &str = "atomos-asked";
 /// `systemctl show` says are read back by the shell (`eval`), as systemd
 /// quotes them for it: a name with a backslash in it, as a template's slice
 /// has, is said in double quotes.
-fn resolved(waited: &str, settable: bool) -> String {
-    let units: Vec<String> = [
-        RECEIVER_SOCKET,
-        REPORT_SOCKET,
-        FALLBACK_TIMER,
-        FALLBACK,
-        FLOOR,
-        RAISE,
-        HARDWARE,
-        BRAKE_CLOCK,
-        REBOOT,
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .chain([RECEIVER.replace("@.", "@claim.")])
-    .chain(SLOTS.map(push_socket))
-    .chain(SLOTS.map(|slot| writer(slot).replace("@.", "@claim.")))
-    .collect();
+fn resolved(waited: &str, settable: bool, listened: &[String]) -> String {
+    let units: Vec<String> = listened
+        .iter()
+        .map(|interface| receiver_socket(interface))
+        .chain(
+            [
+                REPORT_SOCKET,
+                FALLBACK_TIMER,
+                FALLBACK,
+                FLOOR,
+                RAISE,
+                HARDWARE,
+                BRAKE_CLOCK,
+                REBOOT,
+            ]
+            .map(str::to_owned),
+        )
+        .chain([RECEIVER.replace("@.", "@claim.")])
+        .chain(SLOTS.map(push_socket))
+        .chain(SLOTS.map(|slot| writer(slot).replace("@.", "@claim.")))
+        .collect();
     // Where nothing the machine reaches can set its clock, nothing is
     // asked: the claims of the minimum hold it to what it does without a
     // clock.
@@ -190,7 +208,7 @@ fn resolved(waited: &str, settable: bool) -> String {
 /// The claim `updates:units` ([`resolved`]), under a timeout the daemon
 /// waits out: broken by a drop-in on the report's socket requiring a unit
 /// there is none of.
-pub(super) fn units(origin: Origin, settable: bool) -> Expectation {
+pub(super) fn units(origin: Origin, settable: bool, listened: &[String]) -> Expectation {
     Expectation {
         breaker: crate::expectations::dropped_in(
             REPORT_SOCKET,
@@ -206,7 +224,7 @@ pub(super) fn units(origin: Origin, settable: bool) -> Expectation {
                 "150".to_owned(),
                 "bash".to_owned(),
                 "-c".to_owned(),
-                resolved(&crate::schema::time::waited(120), settable),
+                resolved(&crate::schema::time::waited(120), settable, listened),
             ],
         },
     }
@@ -321,6 +339,109 @@ fn sees_its_sockets(sockets: &[String]) -> String {
     )
 }
 
+/// What `image:receiver_only_on_named_networks` asks: the interfaces the
+/// sockets listening on the receiver's port are bound to, as `ss` lists
+/// them (`0.0.0.0%lan:7443`, `*%lan:7443`), are `listened` -- each once,
+/// in the C locale's order, which is Rust's for these names -- and none
+/// listens on every interface (`0.0.0.0:7443`, `*:7443`), which is said as
+/// such.
+fn on_named_interfaces(listened: &[String]) -> String {
+    let mut wanted = listened.to_vec();
+    wanted.sort();
+    format!(
+        "said=$(ss -Hltn 'sport = :{RECEIVE_PORT}') || exit 1; \
+         found=$(printf '%s\\n' \"$said\" | while read -r _ _ _ at _; do \
+         [ -n \"$at\" ] || continue; case $at in \
+         *%*) on=${{at#*%}}; echo \"${{on%:*}}\";; \
+         *) echo \"$at,every-interface\";; esac; done | LC_ALL=C sort | tr '\\n' ' '); \
+         [ \"$found\" = \"{} \" ] || \
+         {{ echo \"the receiver listens on $found\" >&2; exit 1; }}",
+        wanted.join(" ")
+    )
+}
+
+/// The breaker of `image:receiver_only_on_named_networks`: the receiver on
+/// every interface, by its own unit. The sockets on the rest of `listened`
+/// are moved off the receiver's port to the one after it by a drop-in
+/// each (`ListenStream=` emptied, then that port) and started again over
+/// it -- not stopped: each interface's device upholds its socket
+/// (`Upholds=`), which started a stopped one again at once, a mask for the
+/// moment notwithstanding (the router's breaking run, 2026-12-26), and a
+/// drop-in cannot take a dependency away. Then the one on the first is
+/// bound to no interface by a drop-in (`BindToDevice=` empty) and started
+/// again over it: alone on the port, it listens on every interface. Beside
+/// a socket bound to a device on the same port the kernel would refuse it
+/// the port (EADDRINUSE, seen on that router), which breaks nothing the
+/// claim says. A machine on one network takes the same path, with no
+/// socket to move.
+///
+/// The mend takes every drop-in away and has systemd read the units
+/// again, then -- in its EXIT trap, whichever step before it failed --
+/// starts every socket again, the first first, since a device's socket is
+/// refused the port while the first listens unbound, and holds that each
+/// is active. It fails where any step did, or one is not. None where
+/// `listened` is empty.
+fn unbound_alone(listened: &[String]) -> Option<Breaker> {
+    let (first, rest) = listened.split_first()?;
+    let unbound = receiver_socket(first);
+    let moved: Vec<String> = rest
+        .iter()
+        .map(String::as_str)
+        .map(receiver_socket)
+        .collect();
+    let quoted = |unit: &String| crate::expectations::quoted(unit);
+    let every: Vec<String> = std::iter::once(&unbound)
+        .chain(&moved)
+        .map(quoted)
+        .collect();
+    let every = every.join(" ");
+    let elsewhere = format!("ListenStream=\nListenStream={}\n", RECEIVE_PORT + 1);
+    let broken = |unit: &String, lines: &str| {
+        format!(
+            "{} && systemctl restart {}",
+            crate::expectations::DropIn::new(unit, crate::expectations::BROKEN_DROP_IN)
+                .laid(&[(crate::expectations::Section::Socket, lines)]),
+            quoted(unit)
+        )
+    };
+    let breaks: Vec<String> = moved
+        .iter()
+        .map(|unit| broken(unit, &elsewhere))
+        .chain([broken(&unbound, "BindToDevice=\n")])
+        .collect();
+    let files: Vec<String> = std::iter::once(&unbound)
+        .chain(&moved)
+        .map(|unit| {
+            crate::expectations::DropIn::new(unit, crate::expectations::BROKEN_DROP_IN).file()
+        })
+        .collect();
+    Some(Breaker::Commands {
+        breaks: breaks.join(" && "),
+        mends: format!(
+            "failed=0; restarted() {{ for unit in {every}; do systemctl restart \"$unit\" || \
+             failed=1; done; for unit in {every}; do systemctl -q is-active \"$unit\" || {{ echo \
+             \"$unit is not active\" >&2; failed=1; }}; done; exit $failed; }}; trap restarted \
+             EXIT; rm -f {} || failed=1; systemctl daemon-reload || failed=1",
+            files.join(" ")
+        ),
+    })
+}
+
+/// The claim `image:receiver_only_on_named_networks`
+/// ([`on_named_interfaces`]): broken by the receiver bound to no interface
+/// alone on the port ([`unbound_alone`]). Level 2: the kernel lists the
+/// binding it took. REQ-UPDATE-223, class P (positive): what the receiver
+/// listens on, stated whole as the kernel lists it.
+pub(super) fn on_named_networks(origin: Origin, listened: &[String]) -> Option<Expectation> {
+    Some(Expectation {
+        breaker: unbound_alone(listened)?,
+        id: "image:receiver_only_on_named_networks".to_owned(),
+        level: Level::Two,
+        origin,
+        check: super::bash(&on_named_interfaces(listened)),
+    })
+}
+
 /// The claims of the receiver ([`RECEIVER`]): its confinement as its unit
 /// says it; what a shell in its sandbox finds -- no capability in effect,
 /// no network, no socket but a Unix one, and of `/run` the sockets it hands
@@ -398,14 +519,14 @@ pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
     out
 }
 
-/// What `updates:by_stick_alone` asks: no receiver's socket, no push
-/// socket, no report's, and no account the receiver runs as -- the first
-/// that is there, said.
+/// What `updates:by_stick_alone` asks: no receiver -- the template every
+/// socket of its starts an instance of --, no push socket, no report's,
+/// and no account the receiver runs as -- the first that is there, said.
 fn listening_for_nothing() -> String {
     let sockets: Vec<String> = SLOTS
         .into_iter()
         .map(push_socket)
-        .chain([RECEIVER_SOCKET.to_owned(), REPORT_SOCKET.to_owned()])
+        .chain([RECEIVER.replace("@.", "@claim."), REPORT_SOCKET.to_owned()])
         .collect();
     format!(
         "for unit in {}; do \
@@ -593,7 +714,7 @@ mod tests {
     use atomos_brake::class::Class;
 
     use super::super::tests::{claimed, receiving, unclocked};
-    use super::{Breaker, Check};
+    use super::{Breaker, Check, Level};
 
     /// What `updates:by_stick_alone` decides where `systemctl` says each
     /// unit's load state as `loaded` names it and `getent` finds the account
@@ -717,7 +838,7 @@ mod tests {
             claims
                 .iter()
                 .map(|claim| claim.id.as_str())
-                .take(19)
+                .take(20)
                 .collect::<Vec<_>>(),
             [
                 "updates:slot",
@@ -733,6 +854,7 @@ mod tests {
                 "updates:receiver_unnetworked",
                 "updates:receiver_unix_alone",
                 "updates:receiver_sees_its_sockets",
+                "image:receiver_only_on_named_networks",
                 "updates:units",
                 "updates:writer",
                 "updates:writer_unreached",
@@ -740,6 +862,321 @@ mod tests {
                 "updates:writer_dev_read_only",
                 "updates:writer_clock",
             ]
+        );
+    }
+
+    /// What `image:receiver_only_on_named_networks` decides where `ss`
+    /// lists `listening` -- its lines as `ss -Hltn` writes them, or its
+    /// failure where none -- for the interfaces `named`: whether it holds,
+    /// and what it said.
+    fn listening_asked(listening: Option<&str>, named: &[&str]) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let said = match listening {
+            Some(lines) => format!(
+                "#!/bin/sh
+                 [ \"$1 $2\" = \"-Hltn sport = :7443\" ] || exit 2
+                 printf %s '{lines}'
+"
+            ),
+            None => "#!/bin/sh
+echo 'Cannot open netlink socket' >&2
+exit 1
+"
+            .to_owned(),
+        };
+        atomos_testkit::executable::write(at.join("ss"), said, 0o755);
+        let named: Vec<String> = named.iter().map(|name| (*name).to_owned()).collect();
+        let out = atomos_testkit::run::command("bash")
+            .args(["-c", &super::on_named_interfaces(&named)])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    at.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+
+    /// Verifies: REQ-UPDATE-223.
+    ///
+    /// Requirement: the receiver listens on the interfaces of the networks
+    /// `updates.reachable_from` names alone -- each once, none on every
+    /// interface, none on another (roadmap M9.61). Technique: equivalence
+    /// partitioning of what the kernel lists -- exactly the named, in
+    /// either family's spelling and either order; one on every interface;
+    /// one on an interface nobody named; one named not listening; one
+    /// listened on twice; nothing; `ss` failing. Oracle: the row's text
+    /// and ss(8)'s spelling of a socket bound to an interface,
+    /// `<address>%<interface>:<port>` (measured on atomos-build10,
+    /// 2026-12-25: `0.0.0.0%eth0:47443`, `*%eth0:47444`, `0.0.0.0:47445`).
+    #[test]
+    #[ignore = "an oracle: needs bash, sh, sort and tr, and the mechanism stage runs it"]
+    fn the_receiver_is_claimed_on_the_named_networks_interfaces_alone() {
+        let line = |at: &str| format!("LISTEN 0      4096   {at} *:*\n");
+        let both = format!("{}{}", line("*%lan-wg:7443"), line("0.0.0.0%lan:7443"));
+        assert_eq!(
+            listening_asked(Some(&both), &["lan", "lan-wg"]),
+            (true, String::new())
+        );
+        for (listening, said) in [
+            (
+                format!("{}{}", line("*:7443"), line("0.0.0.0%lan-wg:7443")),
+                "the receiver listens on *:7443,every-interface lan-wg \n",
+            ),
+            (
+                format!("{}{}", line("0.0.0.0:7443"), line("*%lan:7443")),
+                "the receiver listens on 0.0.0.0:7443,every-interface lan \n",
+            ),
+            (
+                format!("{both}{}", line("*%hotel:7443")),
+                "the receiver listens on hotel lan lan-wg \n",
+            ),
+            (line("*%lan:7443"), "the receiver listens on lan \n"),
+            (
+                format!("{both}{}", line("*%lan:7443")),
+                "the receiver listens on lan lan lan-wg \n",
+            ),
+            (String::new(), "the receiver listens on \n"),
+        ] {
+            assert_eq!(
+                listening_asked(Some(&listening), &["lan-wg", "lan"]),
+                (false, said.to_owned()),
+                "{listening}"
+            );
+        }
+        assert_eq!(
+            listening_asked(None, &["lan"]),
+            (false, "Cannot open netlink socket\n".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-223.
+    ///
+    /// Requirement: a machine pushed to claims its receiver on the named
+    /// networks' interfaces, the line of `updates.reachable_from` its
+    /// origin, broken by the receiver on every interface by its own unit,
+    /// which the row names as the claim's breaker (roadmap M9.61).
+    /// Technique: one case of the derivation, its breaker that of one
+    /// network; no breaker where nothing is listened on. Oracle: the row's
+    /// text.
+    #[test]
+    fn a_machine_pushed_to_claims_its_receiver_on_the_named_networks_alone() {
+        let claims = super::super::derive(&receiving());
+        let claim = claimed(&claims, "image:receiver_only_on_named_networks");
+        assert_eq!(
+            (claim.origin.field.as_str(), claim.origin.line),
+            ("updates.reachable_from", Some(2))
+        );
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{:?}", claim.check);
+        };
+        assert_eq!(claim.level, Level::Two);
+        assert!(
+            argv[2].ends_with(
+                "[ \"$found\" = \"lan \" ] || { echo \"the receiver listens \
+                                   on $found\" >&2; exit 1; }"
+            ),
+            "{}",
+            argv[2]
+        );
+        // The breaker of a machine on one network: no other socket to
+        // stop, its own bound to no interface.
+        assert_eq!(
+            claim.breaker,
+            super::unbound_alone(&["lan".to_owned()]).expect("a breaker")
+        );
+        assert_eq!(super::unbound_alone(&[]), None);
+        // On two, the other's socket moved to the next port before the
+        // first is bound to none, and started again after it.
+        let Some(Breaker::Commands { breaks, mends }) =
+            super::unbound_alone(&["lan".to_owned(), "dmz".to_owned()])
+        else {
+            panic!("a breaker of commands");
+        };
+        assert!(
+            breaks.starts_with(
+                "mkdir -p '/run/systemd/system/atomos-update-receive@dmz.socket.d' && printf %s \
+                 '[Socket]\nListenStream=\nListenStream=7444\n'"
+            ),
+            "{breaks}"
+        );
+        assert!(
+            mends.contains(
+                "for unit in 'atomos-update-receive@lan.socket' \
+                 'atomos-update-receive@dmz.socket'; do systemctl restart"
+            ),
+            "{mends}"
+        );
+    }
+
+    /// What a script of a breaker's came to: how it ended, what it said,
+    /// what it asked `systemctl`, and each socket's drop-in after it, if
+    /// there.
+    type Ran = (Option<i32>, String, String, Vec<Option<String>>);
+
+    /// What the breaker of `image:receiver_only_on_named_networks` does on
+    /// a machine whose receiver listens on `listened`, its `systemctl` a
+    /// stand-in that fails where it is asked `refused`, and its drop-ins
+    /// under a directory of the test's own in place of systemd's: for the
+    /// breaking script and then the mending one, how it ended, what it said
+    /// and what it asked `systemctl`; and each socket's drop-in after it,
+    /// in the order of `listened`, if there.
+    fn broken_and_mended(listened: &[&str], refused: &str) -> [Ran; 2] {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let asked = at.join("asked");
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!(
+                "#!/bin/sh\necho \"$*\" >> {}\n[ \"$*\" != '{refused}' ]\n",
+                asked.display()
+            ),
+            0o755,
+        );
+        let names: Vec<String> = listened.iter().map(|name| (*name).to_owned()).collect();
+        let Some(Breaker::Commands { breaks, mends }) = super::unbound_alone(&names) else {
+            panic!("a breaker of commands");
+        };
+        let units = at.join("units");
+        [breaks, mends].map(|script| {
+            let script = script.replace("/run/systemd/system", &units.display().to_string());
+            let out = atomos_testkit::run::command("sh")
+                .args(["-c", &script])
+                .env(
+                    "PATH",
+                    format!(
+                        "{}:{}",
+                        at.display(),
+                        std::env::var("PATH").unwrap_or_default()
+                    ),
+                )
+                .output()
+                .expect("sh runs");
+            let said = std::fs::read_to_string(&asked).unwrap_or_default();
+            std::fs::remove_file(&asked).expect("the stand-in was asked");
+            let laid = listened
+                .iter()
+                .map(|interface| {
+                    std::fs::read_to_string(units.join(format!(
+                        "atomos-update-receive@{interface}.socket.d/atomos-broken.conf"
+                    )))
+                    .ok()
+                })
+                .collect();
+            (
+                out.status.code(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+                said,
+                laid,
+            )
+        })
+    }
+
+    /// Verifies: REQ-UPDATE-223.
+    ///
+    /// Requirement: the claim's breaker makes the receiver listen on every
+    /// interface by its own unit -- the other sockets moved off the port,
+    /// still active as their devices' `Upholds=` keeps them, the first
+    /// bound to none -- on one network as on three, and its mend takes
+    /// every drop-in away, starts every socket again, the first first,
+    /// whichever step failed, and holds that each is active, failing where
+    /// any of it did not hold (roadmap M9.61). Technique: equivalence
+    /// partitioning -- one network, three, a restart refused at the first
+    /// step and at the last, a socket not active after the mend. Oracle:
+    /// systemd.socket(5) (`ListenStream=` emptied resets the list,
+    /// `BindToDevice=` empty binds to no interface), systemd.unit(5)
+    /// (`Upholds=`; a dependency cannot be reset in a drop-in) and the
+    /// router's breaking runs of 2026-12-26: a socket bound to none beside
+    /// the bound ones was refused the port, and the bound ones, stopped
+    /// and masked for the moment, were started again within 20 ms.
+    #[test]
+    #[ignore = "an oracle: needs sh, mkdir, printf and rm, and the mechanism stage runs it"]
+    fn the_receiver_is_broken_onto_every_interface_by_its_own_unit_and_mended_whatever_failed() {
+        let unbound = Some("[Socket]\nBindToDevice=\n".to_owned());
+        let moved = Some("[Socket]\nListenStream=\nListenStream=7444\n".to_owned());
+        let socket = |interface: &str| format!("atomos-update-receive@{interface}.socket");
+        let (lan, dmz, voice) = (socket("lan"), socket("dmz"), socket("voice"));
+        // One network: nothing to move.
+        assert_eq!(
+            broken_and_mended(&["lan"], ""),
+            [
+                (
+                    Some(0),
+                    String::new(),
+                    format!("daemon-reload\nrestart {lan}\n"),
+                    vec![unbound.clone()]
+                ),
+                (
+                    Some(0),
+                    String::new(),
+                    format!("daemon-reload\nrestart {lan}\n-q is-active {lan}\n"),
+                    vec![None]
+                ),
+            ]
+        );
+        // Three: the others moved first, started again after the first.
+        let three = ["lan", "dmz", "voice"];
+        let gone = vec![None, None, None];
+        let broken = format!(
+            "daemon-reload\nrestart {dmz}\ndaemon-reload\nrestart {voice}\ndaemon-reload\n\
+             restart {lan}\n"
+        );
+        let mended = format!(
+            "daemon-reload\nrestart {lan}\nrestart {dmz}\nrestart {voice}\n-q is-active {lan}\n\
+             -q is-active {dmz}\n-q is-active {voice}\n"
+        );
+        assert_eq!(
+            broken_and_mended(&three, ""),
+            [
+                (
+                    Some(0),
+                    String::new(),
+                    broken.clone(),
+                    vec![unbound.clone(), moved.clone(), moved.clone()]
+                ),
+                (Some(0), String::new(), mended.clone(), gone.clone()),
+            ]
+        );
+        // The first's restart refused, the last step: the breaking fails,
+        // and the mend still starts every one, failing.
+        assert_eq!(
+            broken_and_mended(&three, &format!("restart {lan}")),
+            [
+                (
+                    Some(1),
+                    String::new(),
+                    broken,
+                    vec![unbound, moved.clone(), moved.clone()]
+                ),
+                (Some(1), String::new(), mended.clone(), gone.clone()),
+            ]
+        );
+        // Refused at the first step, one drop-in laid: the mend takes it
+        // away and does all the rest all the same.
+        assert_eq!(
+            broken_and_mended(&three, &format!("restart {dmz}")),
+            [
+                (
+                    Some(1),
+                    String::new(),
+                    format!("daemon-reload\nrestart {dmz}\n"),
+                    vec![None, moved, None]
+                ),
+                (Some(1), String::new(), mended.clone(), gone.clone()),
+            ]
+        );
+        // A socket not active after the mend: said, and the mend fails.
+        assert_eq!(
+            broken_and_mended(&three, &format!("-q is-active {voice}"))[1],
+            (Some(1), format!("{voice} is not active\n"), mended, gone)
         );
     }
 
@@ -839,7 +1276,11 @@ mod tests {
         let out = atomos_testkit::run::command("bash")
             .args([
                 "-c",
-                &super::resolved(&format!("{} wait 120", waiter.display()), true),
+                &super::resolved(
+                    &format!("{} wait 120", waiter.display()),
+                    true,
+                    &["lan".to_owned()],
+                ),
             ])
             .env("PATH", path)
             .output()
@@ -856,7 +1297,7 @@ mod tests {
         // holds -- read word by word, its quotes and doubled backslashes
         // were taken for the name, which no unit has (stage 3 at 0ee0371e).
         let mut loaded = vec![
-            "atomos-update-receive.socket",
+            "atomos-update-receive@lan.socket",
             "atomos-update-receive@claim.service",
             "atomos-update-report.socket",
             "atomos-update-fallback.timer",
@@ -1085,7 +1526,7 @@ mod tests {
         assert_eq!(argv[..4], ["timeout", "150", "bash", "-c"]);
         assert!(
             argv[4].starts_with(
-                "for unit in atomos-update-receive.socket atomos-update-report.socket \
+                "for unit in atomos-update-receive@lan.socket atomos-update-report.socket \
                  atomos-update-fallback.timer atomos-update-fallback.service \
                  atomos-update-floor.service atomos-update-raise.service \
                  atomos-update-hardware.service atomos-update-brake-clock.service \

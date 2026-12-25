@@ -7,9 +7,10 @@
 //!
 //! **Declared with the crate, derived, never typed by hand.** What a
 //! program is -- the [`Role`] that starts it, the [`Datum`] kinds of data it carries, the
-//! programs it [`needs`](Program::needs), whether an image carries it yet
-//! -- is written once, in its crate's manifest, as `[package.metadata.atomos]`
-//! (Cargo's place for what a tool knows of a package). The table in this
+//! programs it [`needs`](Program::needs), whether an image carries it yet,
+//! whether it is the Management Plane's -- is written once, in its crate's
+//! manifest, as `[package.metadata.atomos]` (Cargo's place for what a tool
+//! knows of a package). The table in this
 //! crate is derived from those manifests: every binary target of the
 //! workspace's members, but the host's own programs, which declare
 //! themselves so. The derivation is this crate's test (`tests/table.rs`),
@@ -40,7 +41,10 @@
 //! built, not yet carried, its absence stated rather than implied; one of
 //! them a machine's test runs says that too
 //! ([`Program::tested_on_machines`]), and the effect stage builds it as it
-//! would ship ([`Program::built_for_machines`]).
+//! would ship ([`Program::built_for_machines`]). A component of the atomos
+//! Management Plane says so too ([`Program::plane`]): the plane's machine
+//! carries it alone, and the build refuses to lay it anywhere else (Q-511,
+//! roadmap M9.61).
 //!
 //! The crate depends on nothing, so that every program may link it -- the
 //! atomos Desktop's GPL crates too (CONTRIBUTING §11: an Apache crate may be
@@ -155,6 +159,11 @@ impl Datum {
 /// A program of atomos's own: one binary target of the workspace, as its
 /// crate's manifest declares it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one fact its crate declares, read from its manifest apart from the others: \
+              a record of them"
+)]
 pub struct Program {
     /// Its name, as it is installed: the binary target's.
     pub name: &'static str,
@@ -185,6 +194,11 @@ pub struct Program {
     /// effect stage builds it as it would ship ([`Self::built_for_machines`]). Only a
     /// program not carried declares it; one carried is built anyway.
     pub tested_on_machines: bool,
+    /// Whether it is a component of the atomos Management Plane, which
+    /// the plane's machine carries alone (Q-511): never a consumer's, nor a
+    /// machine's of an image project, which has no plane -- the build lays
+    /// it nowhere else (roadmap M9.61, `plane:consumers-lean`).
+    pub plane: bool,
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
@@ -426,6 +440,7 @@ mod tests {
         needs: &[],
         carried: true,
         tested_on_machines: false,
+        plane: false,
         profile: "release",
     };
 
