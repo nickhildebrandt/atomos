@@ -1750,6 +1750,8 @@ mod tests {
             resolver: "192.168.1.1".to_owned(),
             entered: atomos_config::error::Location { line: 1, column: 1 },
             also: Vec::new(),
+
+            hardware: None,
             domain: None,
             clock: None,
         });

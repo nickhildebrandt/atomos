@@ -83,9 +83,9 @@ pub use hardening::{
     Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_EXPOSURE, GREETER_SESSION_CLASS,
     GREETER_SESSION_EXPOSURE, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
     HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CARDS_EXPOSURE, INGRESS_CLIENTS_EXPOSURE,
-    INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE,
-    MASKED_GENERATORS, MASKED_UNITS, NAMING, NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS,
-    POLKIT_PACKAGE, POWER_EXPOSURE, POWER_UNIT, REALTIME_EXPOSURE, REALTIME_UNIT,
+    INGRESS_EXPOSURE, ISOLATION_EXPOSURE, K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE,
+    KEYRING_EXPOSURE, MASKED_GENERATORS, MASKED_UNITS, NAMING, NAMING_EXPOSURE, NOTHING_DENIED,
+    PERSON_UNITS, POLKIT_PACKAGE, POWER_EXPOSURE, POWER_UNIT, REALTIME_EXPOSURE, REALTIME_UNIT,
     REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE,
     RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE, SERIAL_PASSWORD_AGENT,
     SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE,
@@ -1037,6 +1037,26 @@ pub enum Check {
         network: String,
         /// The TCP port this machine opens there.
         port: Port,
+    },
+    /// This machine, a client of `network`, whose provider keeps its
+    /// clients apart, says a device that reaches it directly there as an
+    /// isolation leak (research network-isolation §6.5, roadmap M5.74):
+    /// the journal catalogue's `isolation-leak`, said by the observer's
+    /// present run.
+    ///
+    /// Asked of the machine itself, with a neighbour written where a
+    /// device that reaches it directly leaves one -- in its neighbour table,
+    /// under a hardware address of its own -- and the provider's address
+    /// resolved, which the rule judges every other neighbour by: no device
+    /// on a test's wire is bound to reach the machine before the claim is
+    /// asked, and the claim is about what the machine says of one that
+    /// does. Whether a switch keeps its ports apart is the wiring's, which
+    /// a test's switch does not.
+    IsolationLeakSaid {
+        /// The network.
+        network: String,
+        /// The provider's address on it.
+        provider: String,
     },
     /// Traffic sent from one network does **not** reach the other.
     ///
