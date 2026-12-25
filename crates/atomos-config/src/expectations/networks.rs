@@ -195,9 +195,9 @@ const REFUSED_HANDSHAKE: &str = "HTTP_CONNECTION_HANDSHAKE_FAILED";
 
 /// That NetworkManager was given the network's secret by the keyring
 /// (decision 0032), as the keyring says each time it gives one -- by network
-/// and setting, never with the secret. Only where there is a vault.
+/// and setting, never with the secret. Only where the vault opens at boot.
 fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> {
-    config.vault.as_ref()?;
+    config.vault_opened_at_boot()?;
     let (field, line, setting) = match (&network.pppoe, &network.wifi) {
         (Some(pppoe), _) => (
             "networks.pppoe.password",

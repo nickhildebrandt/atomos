@@ -293,7 +293,7 @@ impl Module for Keyring {
     }
 
     fn runs(&self, config: &atomos_config::schema::Config, _: &atomos_programs::Program) -> bool {
-        config.vault.is_some()
+        config.vault_opened_at_boot().is_some()
     }
 
     fn steps(
@@ -1368,6 +1368,11 @@ fn a_vault_carried(work: &Path) {
         matches!(error, build::Error::Vaulting(false)),
         "{}",
         atomos_error::said(&error)
+    );
+    assert_eq!(
+        error.to_string(),
+        "the configuration has no vault that opens at boot, and the build was handed a vault \
+         for it"
     );
 }
 
