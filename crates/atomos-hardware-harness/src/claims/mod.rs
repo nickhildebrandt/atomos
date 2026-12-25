@@ -9,6 +9,7 @@
 
 pub mod animation;
 pub mod camera;
+pub mod cursor;
 pub mod gpu;
 pub mod latency;
 pub mod lid;
@@ -40,6 +41,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Thermal => thermal::run(machine, settings),
         Claim::Gpu => gpu::run(machine, settings),
         Claim::Renderer => renderer::run(machine, settings),
+        Claim::CursorPlane => cursor::run(machine, settings),
         Claim::PointerLatency => latency::run(crate::injection::Device::Pointer, machine, settings),
         Claim::TouchpadLatency => {
             latency::run(crate::injection::Device::Touchpad, machine, settings)
@@ -74,6 +76,7 @@ mod tests {
             (Claim::Thermal, include_str!("thermal.rs")),
             (Claim::Gpu, include_str!("gpu.rs")),
             (Claim::Renderer, include_str!("renderer.rs")),
+            (Claim::CursorPlane, include_str!("cursor.rs")),
             (Claim::PointerLatency, include_str!("latency.rs")),
             (Claim::TouchpadLatency, include_str!("latency.rs")),
             (Claim::Overview, include_str!("animation.rs")),

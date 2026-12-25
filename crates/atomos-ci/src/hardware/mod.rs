@@ -101,9 +101,10 @@ commands:
                      of mode 0600, and taken away on the machine
   help               this
 
-claims: suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency,
-        overview, window-switcher, lid, camera, sound, wifi, and rollback, which judges
-        a trial reboot --rollback left on the machine and takes it away
+claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
+        touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, and
+        rollback, which judges a trial reboot --rollback left on the machine and
+        takes it away
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
         --seconds: the suspend claim's), gestures (--seconds recorded while a
@@ -125,12 +126,13 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 14] = [
+pub const CLAIMS: [&str; 15] = [
     "suspend",
     "power",
     "thermal",
     "gpu",
     "renderer",
+    "cursor-plane",
     "pointer-latency",
     "touchpad-latency",
     "overview",
@@ -355,7 +357,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi or rollback)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi or rollback)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
