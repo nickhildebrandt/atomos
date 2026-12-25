@@ -5,29 +5,25 @@
 //! nothing that failed to start.
 
 /// The handover, which is `atomos-init`'s whole job -- started by the
-/// kernel, or in a measured run by the measurement's first program, which
-/// the kernel starts, which mounts the machine's share and which becomes
-/// `atomos-init` (M0.101): a measured run whose share was not mounted would
-/// count nothing of this machine, and fails here rather than as a gap.
+/// kernel; in a measured run it mounts the machine's share first and
+/// starts itself again on it (M0.101): a measured run whose share was not
+/// mounted would count nothing of this machine, and fails here rather than
+/// as a gap.
 pub(crate) fn it_handed_over(said: &str) {
-    let started = match atomos_testkit::measured::measurement() {
-        Some(_) => {
-            assert!(
-                said.contains(atomos_engine::measured::KEPT),
-                "the measured machine kept no counters:\n{}",
-                tail(said)
-            );
-            format!("Run /{} as init process", atomos_engine::measured::INIT)
-        }
-        None => "Run /init as init process".to_owned(),
-    };
+    if atomos_testkit::measured::measurement().is_some() {
+        assert!(
+            said.contains(atomos_init::measurement::KEPT),
+            "the measured machine kept no counters:\n{}",
+            tail(said)
+        );
+    }
     assert!(
-        said.contains(&started),
+        said.contains("Run /init as init process"),
         "the kernel did not reach our init:\n{}",
         tail(said)
     );
     assert!(
-        !said.contains("cannot start this system"),
+        !said.contains("cannot start: "),
         "atomos-init refused to hand over:\n{}",
         tail(said)
     );
