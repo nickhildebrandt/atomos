@@ -13,8 +13,9 @@ msgstr ""
 msgid "Inverse Modifier [Shift]"
 msgstr "მოდიფიკატორის ინვერსია [Shift]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier"
-msgstr ""
+msgstr "მოდიფიკატორის ინვერსია"
 
 msgid "Sine"
 msgstr "სინუსიოდი"
@@ -68,8 +69,9 @@ msgstr "კვადრატული ფესვი"
 msgid "Exponent [^ or **]"
 msgstr "ექსპონენტი [^ ან **]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent"
-msgstr ""
+msgstr "ექსპონენტი"
 
 msgid "Nth Root"
 msgstr "მე-N-ე ფესვი"
@@ -123,8 +125,9 @@ msgstr "აბსოლუტური მნიშვნელობა"
 msgid "Factorial [!]"
 msgstr "ფაქტორიალი [!]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial"
-msgstr ""
+msgstr "ფაქტორიალი"
 
 msgid "Pi [Ctrl+P]"
 msgstr "პი [Ctrl+P]"
@@ -353,26 +356,33 @@ msgstr "აირჩიეთ არგუმენტების რაოდ�
 msgid "Add function"
 msgstr "ახალი ფუნქცია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Result"
-msgstr ""
+msgstr "_შედეგის კოპირება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Calculation"
-msgstr ""
+msgstr "_გამოთვლის კოპირება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search History"
-msgstr ""
+msgstr "ისტორიაში ძებნა"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "History"
-msgstr ""
+msgstr "ისტორია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No History"
-msgstr ""
+msgstr "ისტორიის გარეშე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Solved calculations appear here"
-msgstr ""
+msgstr "ამოხსნილი გამოთვლები აქ გამოჩნდება"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "No Results"
-msgstr ""
+msgstr "შედეგების გარეშე"
 
 msgid "Superscript Mode [Ctrl]"
 msgstr "ზედა ინდექსის რეჟიმი [Ctrl]"
@@ -415,14 +425,16 @@ msgstr "გამრავლება (×)"
 msgid "Subtract [-]"
 msgstr "გამოლება [-]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subtract"
-msgstr ""
+msgstr "გამოკლება"
 
 msgid "Add [+]"
 msgstr "მიმატება [+]"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Add"
-msgstr ""
+msgstr "დამატება"
 
 msgid "Modulus Divide"
 msgstr "მოდულის გაყოფა"
@@ -430,14 +442,16 @@ msgstr "მოდულის გაყოფა"
 msgid "Percentage [%]"
 msgstr "პროცენტულობა [%]"
 
+# Taken from GNOME's gnome-power-manager catalogue (main, 43c9a5977a60).
 msgid "Percentage"
-msgstr ""
+msgstr "პროცენტი"
 
 msgid "Group [()]"
 msgstr "ჯგუფი [()]"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Group"
-msgstr ""
+msgstr "ჯგუფი"
 
 #. Translators: Label on the solve button (clicking this solves the displayed calculation)
 msgid "="
@@ -501,20 +515,23 @@ msgstr "ბიტური ექსკლუზიური არა-ან"
 msgid "Left Shift [<<]"
 msgstr "წანაცვლება მარცხნივ [<<]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift"
-msgstr ""
+msgstr "წანაცვლება მარცხნივ"
 
 msgid "Right Shift [>>]"
 msgstr "წანაცვლება მარჯვნივ [>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift"
-msgstr ""
+msgstr "წანაცვლება მარჯვნივ"
 
 msgid "Unsigned Right Shift [>>>]"
 msgstr "უნიშნო წანაცვლება მარცხნივ [>>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift"
-msgstr ""
+msgstr "უნიშნო წანაცვლება მარჯვნივ"
 
 msgid "Binary Logarithm"
 msgstr "ბინარული ალგორითმი"
@@ -612,29 +629,35 @@ msgstr "მნიშვნელობის არსებულ ან ახ
 msgid "_New Window"
 msgstr "_ახალი ფანჯარა"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "ახალი _ჩანართი"
 
 msgid "_Clear History"
 msgstr "ისტორიის _გასუფთავება"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_ახალ ფანჯარაში გადატანა"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Close"
-msgstr ""
+msgstr "_დახურვა"
 
 msgid "Calculator"
 msgstr "კალკულატორი"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "View"
-msgstr ""
+msgstr "ხედი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculate"
-msgstr ""
+msgstr "გამოთვლა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keypad"
-msgstr ""
+msgstr "_ღილაკების პანელი"
 
 msgid "Undo"
 msgstr "დაბრუნება"
@@ -648,8 +671,9 @@ msgstr "მთავარი მენიუ"
 msgid "%s"
 msgstr "%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
-msgstr ""
+msgstr "სამუშაო ფურცელი მაქსიმუმ %s ფუნქციას შეიცავს: ჯერ ერთ-ერთი წაშალეთ"
 
 msgid "Acres"
 msgstr "აკრი"
@@ -804,11 +828,13 @@ msgstr "ერგი"
 msgid "Error: the number of periods must be positive"
 msgstr "შეცდომა: პერიოდების რაოდენობა დადებითი უნდა იყოს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation requires too many steps"
-msgstr ""
+msgstr "გამოთვლას მეტისმეტად ბევრი ნაბიჯი სჭირდება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation timed out"
-msgstr ""
+msgstr "გამოთვლის მოლოდინის ვადა ამოიწურა"
 
 msgid "Exabits"
 msgstr "ექსაბიტი"
@@ -825,11 +851,13 @@ msgstr "ექსიბაიტი"
 msgid "Exponent is too large"
 msgstr "ხარისხი მეტისმეტად დიდია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too complex"
-msgstr ""
+msgstr "გამოსახულება მეტისმეტად რთულია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too long"
-msgstr ""
+msgstr "გამოსახულება მეტისმეტად გრძელია"
 
 msgid "Factorial is too large"
 msgstr "ფაქტორიალი ძალიან დიდია"
@@ -870,8 +898,9 @@ msgstr "ფუნქციას '%s' არგუმენტები აკ�
 msgid "Function “%s” is not defined"
 msgstr "ფუნქცია '%s' აღწერილი არაა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” recursion is too deep"
-msgstr ""
+msgstr "ფუნქციის '%s' რეკურსია მეტისმეტად ღრმაა"
 
 msgid "Function “%s” takes %d argument"
 msgid_plural "Function “%s” takes %d arguments"
@@ -887,8 +916,9 @@ msgstr "ფუნქცია '%s' 1 ან 2 არგუმენტს იღ
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "ფუნქცია '%s' სულ ცოტა 2 არგუმენტს იღებს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” would call itself: %s"
-msgstr ""
+msgstr "ფუნქცია '%s' საკუთარ თავს გამოიძახებდა: %s"
 
 msgid "Gibibits"
 msgstr "გიბიბიტი"
@@ -1034,8 +1064,9 @@ msgstr "ნულის ან ერთის ფუძით ლოგარ�
 msgid "Malformed expression"
 msgstr "არასწორი გამოსახულება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Malformed number “%s”"
-msgstr ""
+msgstr "არასწორი რიცხვი '%s'"
 
 msgid "Mass"
 msgstr "მასა"
@@ -1178,8 +1209,9 @@ msgstr "დაბრუნების ისტორიის გარეშ�
 msgid "Number Base"
 msgstr "ათვლის სისტემა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operand is too large"
-msgstr ""
+msgstr "ოპერანდი მეტისმეტად დიდია"
 
 msgid "Ounces"
 msgstr "უნცია"
@@ -1259,8 +1291,9 @@ msgstr "რადიანები"
 msgid "Rankine"
 msgstr "რანკინი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result is too large"
-msgstr ""
+msgstr "შედეგი მეტისმეტად დიდია"
 
 msgid "Root is too large"
 msgstr "ფესვი ძალიან დიდია"
@@ -1355,8 +1388,9 @@ msgstr "ტერაბაიტი"
 msgid "Terahertz"
 msgstr "ტერაჰერცი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The base has no inverse modulo the modulus"
-msgstr ""
+msgstr "ფუძეს მოდულის მიხედვით შებრუნებული არ გააჩნია"
 
 msgid "The power of zero is undefined for a negative exponent"
 msgstr "უარყოფითი ექსპონენტისთვის ნულოვანი ხარისხი განუსაზღვრელია"
@@ -1364,11 +1398,13 @@ msgstr "უარყოფითი ექსპონენტისთვი�
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "ფიქსირებულ ფორმატში შედეგი საჩვენებლად ძალიან გრძელია. სცადეთ შედეგის სხვა ფორმატები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is not a number"
-msgstr ""
+msgstr "გადასაყვანი მნიშვნელობა რიცხვი არაა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is too long"
-msgstr ""
+msgstr "გადასაყვანი მნიშვნელობა მეტისმეტად გრძელია"
 
 msgid "The zeroth root of a number is undefined"
 msgstr "რიცხვის ნულოვანი ფესვი აღწერილი არაა"
@@ -1454,8 +1490,9 @@ msgstr "სად"
 msgid "to"
 msgstr "სადამდე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "“%s” is a function and cannot be assigned"
-msgstr ""
+msgstr "'%s' ფუნქციაა და მისთვის მნიშვნელობის მინიჭება შეუძლებელია"
 
 msgctxt "unit-symbols"
 msgid "Bar,bar"
@@ -1965,8 +2002,9 @@ msgctxt "unit-symbols"
 msgid "zettabyte,zettabytes,ZB"
 msgstr "ზეტაბაიტი,ზეტაბაიტი,ზბ"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "კლავიატურის მალსახმობები"
 
 msgid "translator-credits"
 msgstr "თემური დოღონაძე"
@@ -1974,105 +2012,133 @@ msgstr "თემური დოღონაძე"
 msgid "_Preferences"
 msgstr "_მორგება"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Keyboard Shortcuts"
-msgstr "კლავიატურის მალსახმობები"
+msgstr "_კლავიატურის მალსახმობები"
 
 msgid "_Help"
 msgstr "_დახმარება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos Desktop-ის ნაწილი."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "ეს პროგრამა ყოველგვარი გარანტიის გარეშე მოგეწოდებათ. შეგიძლიათ, გააზიაროთ და შეცვალოთ ის <a href=\"%1$s\">%2$s</a>-ის პირობებით."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "ლიცენზია: <a href=\"%1$s\">%2$s</a>. atomos Desktop-მა ის %3$s წელს შეცვალა და შეცვლილი ვერსიის ლიცენზიაა <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "მისი ლიცენზიები და ავტორები ჩამოთვლილია <a href=\"%s\">მის საავტორო უფლებების ფაილში</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s-ის ავტორები"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 2"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 3"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, ვერსია 2 ან უფრო ახალი"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 2.1"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 3"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, Version 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "სახელმძღვანელო დაყენებული არაა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "სახელმძღვანელოს გახსნა შეუძლებელია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "ოპერაციები"
 
+# Taken from GNOME's gnome-connections catalogue (main, f8bf36681b7e).
 msgid "Cancel"
-msgstr ""
+msgstr "გაუქმება"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "დასრულებულია"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "გაუქმებულია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d ოპერაცია დასრულდა"
+msgstr[1] "%d ოპერაცია დასრულდა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "ოპერაციები მიმდინარეობს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "ოპერაცია ჯერ კიდევ მიმდინარეობს"
+msgstr[1] "ოპერაციები ჯერ კიდევ მიმდინარეობს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "მას შეუძლია, ფანჯრის დახურვის შემდეგაც გააგრძელოს მუშაობა, და დასრულებისას შეტყობინება გაცნობებთ."
+msgstr[1] "მათ შეუძლიათ, ფანჯრის დახურვის შემდეგაც გააგრძელონ მუშაობა, და დასრულებისას შეტყობინება გაცნობებთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_მუშაობის გაგრძელება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_ოპერაციის გაუქმება"
+msgstr[1] "_ოპერაციების გაუქმება"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "უკან"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "ძებნა"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "მდებარეობა"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "პარამეტრების ნახვა"
 
 msgid "A_bout Calculator"
 msgstr "კალკულატორის შესახე_ბ"
@@ -2083,8 +2149,9 @@ msgstr "არითმეტიკული, სამეცნიერო დ
 msgid "Basic"
 msgstr "საწყისი"
 
+# Taken from GNOME's gtksourceview catalogue (main, 1a330d36c680).
 msgid "Scientific"
-msgstr ""
+msgstr "სამეცნიერო"
 
 msgid "Financial"
 msgstr "ფინანსური"
@@ -2092,27 +2159,34 @@ msgstr "ფინანსური"
 msgid "Conversion"
 msgstr "გადაყვანა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Arithmetic and percentages"
-msgstr ""
+msgstr "არითმეტიკა და პროცენტები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Functions, powers, logarithms and complex numbers"
-msgstr ""
+msgstr "ფუნქციები, ხარისხები, ლოგარითმები და კომპლექსური რიცხვები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bases, bitwise operations and word sizes"
-msgstr ""
+msgstr "ათვლის სისტემები, ბიტური ოპერაციები და სიტყვის ზომები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Interest, depreciation and payments"
-msgstr ""
+msgstr "საპროცენტო განაკვეთები, ცვეთა და გადახდები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Units of length, area, mass, time and more"
-msgstr ""
+msgstr "სიგრძის, ფართობის, მასის, დროის და სხვა ერთეულები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of the tab in its window, such as 2.
 msgid "Worksheet %d"
-msgstr ""
+msgstr "სამუშაო ფურცელი %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Start in given view (basic, scientific, programming, financial, conversion)"
-msgstr ""
+msgstr "მითითებულ ხედში გაშვება (basic, scientific, programming, financial, conversion)"
 
 msgid "Solve given equation"
 msgstr "მითითებული განტოლების ამოხსნა"
@@ -2136,29 +2210,36 @@ msgid_plural "%d-bit"
 msgstr[0] "%d-ბიტიანი"
 msgstr[1] "%d-ბიტიანი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the place of the bit in the word, from 0 to 63.
 msgid "Bit %d"
-msgstr ""
+msgstr "ბიტი %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The calculation failed"
-msgstr ""
+msgstr "გამოთვლა ჩავარდა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
 msgid "The windows of the last session could not be read and were kept as “%s”"
-msgstr ""
+msgstr "ბოლო სესიის ფანჯრების წაკითხვა შეუძლებელია და ისინი შენახულია, როგორც '%s'"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows of the last session could not be read, and these windows will not be kept"
-msgstr ""
+msgstr "ბოლო სესიის ფანჯრების წაკითხვა შეუძლებელია და ეს ფანჯრები არ შეინახება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows could not be kept"
-msgstr ""
+msgstr "ფანჯრების შენახვა შეუძლებელია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the most tabs the windows hold, such as 256.
 msgid "The windows hold at most %s tabs: close one first"
-msgstr ""
+msgstr "ფანჯრები მაქსიმუმ %s ჩანართს შეიცავს: ჯერ ერთ-ერთი დახურეთ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The clipboard holds no text to paste"
-msgstr ""
+msgstr "ბუფერში ჩასასმელი ტექსტი არაა"
 
 msgid "Edit"
 msgstr "ჩასწორება"
@@ -2207,25 +2288,30 @@ msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "ახალ ფანჯრის გახსნა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
+msgstr "ახალი ჩანართის გახსნა"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgctxt "shortcuts dialog"
 msgid "Close Current Tab"
-msgstr ""
+msgstr "მიმდინარე ჩანართის დახურვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Reopen the Closed Tab"
-msgstr ""
+msgstr "დახურული ჩანართის თავიდან გახსნა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Next Tab"
-msgstr ""
+msgstr "შემდეგ ჩანართზე გადართვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
+msgstr "წინა ჩანართზე გადართვა"
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2247,41 +2333,49 @@ msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "კლავიატურის მალსახმობები"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show History"
-msgstr ""
+msgstr "ისტორიის ჩვენება"
 
 msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "ისტორიის გაწმენდა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
-msgstr ""
+msgstr "ხედების გადართვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Basic View"
-msgstr ""
+msgstr "საწყის ხედზე გადართვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Scientific View"
-msgstr ""
+msgstr "სამეცნიერო ხედზე გადართვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Programming View"
-msgstr ""
+msgstr "პროგრამირების ხედზე გადართვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Financial View"
-msgstr ""
+msgstr "ფინანსურ ხედზე გადართვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Conversion View"
-msgstr ""
+msgstr "გადაყვანის ხედზე გადართვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show or Hide the Keypad"
-msgstr ""
+msgstr "ღილაკების პანელის ჩვენება ან დამალვა"
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2375,14 +2469,17 @@ msgstr "ფინანსურ რეჟიმს რამდენიმე 
 msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
 msgstr "პროგრამირების რეჟიმს აქვს გამოთვლების მხარდაჭერა გავრცელებული (ბინარული, რვაობითი, ათობითი და თექვსმეტობითი) ბაზის მქონე რიცხვებისთვის, ბიტური ოპერაციები, ორის დამატება, სიმბოლოების ნაკრებებს შორის გადაყვანა და სხვ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion mode supports conversions between common units and number bases."
-msgstr ""
+msgstr "გადაყვანის რეჟიმს ხშირად გამოყენებულ ერთეულებსა და ათვლის სისტემებს შორის გადაყვანა შეუძლია."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the history"
-msgstr ""
+msgstr "ისტორიის ჩვენება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
-msgstr ""
+msgstr "ნაჩვენებია თუ არა ისტორიის პანელი ღილაკების გვერდით, როცა ფანჯარა ორივესთვის საკმარისად განიერია. ჩაიწერება, როცა ისტორია ასეთ ფანჯარაში ჩნდება ან იმალება; ვიწრო ფანჯარაში ისტორია ღილაკებს ზემოდან ეფარება და არაფერი ჩაიწერება."
 
 msgid "Accuracy value"
 msgstr "სიზუსტის მნიშვნელობა"

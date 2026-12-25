@@ -10,7 +10,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n != 1)\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "X-DamnedLies-Scope: partial\n"
 "X-Generator: Gtranslator 3.38.0\n"
 
@@ -33,11 +33,13 @@ msgstr "পাসওয়ার্ড"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "দুঃখিত, এটি কার্যকর হয়নি। অনুগ্রহপূর্বক আবার চেষ্টা করুন।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "প্রমাণীকরণ উপলব্ধ নেই: প্রমাণীকরণ পরিষেবার সাথে সংযোগ স্থাপন করা যাচ্ছে না।"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "এই উত্তরটি দেওয়া সম্ভব নয়: এটি অত্যধিক দীর্ঘ অথবা এতে একটি লাইন বিভাজন রয়েছে।"
 
 msgid "Identity"
 msgstr "পরিচয়"

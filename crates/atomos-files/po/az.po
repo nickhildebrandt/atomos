@@ -19,11 +19,13 @@ msgstr "_Geri qaytar"
 msgid "_Redo"
 msgstr "_Təkrarla"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
-msgstr ""
+msgstr "_Siyahı görünüşü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Grid View"
-msgstr ""
+msgstr "_Cədvəl görünüşü"
 
 #. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
 msgctxt "menu item"
@@ -58,32 +60,41 @@ msgstr "_Gizli faylları göstər"
 msgid "_Open"
 msgstr "_Aç"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Cu_t"
-msgstr "Kəs"
+msgstr "K_əs"
 
 msgid "_Copy"
 msgstr "_Kopyala"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Rena_me…"
-msgstr "Adını Dəyiş…"
+msgstr "Adını _Dəyiş…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Mo_ve to Trash"
-msgstr "Zibil qutusuna _köçür"
+msgstr "_Zibil qutusuna köçür"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Restore From Trash"
-msgstr "Zibil Qutusundan Bərpa Et"
+msgstr "Zibil _Qutusundan Bərpa Et"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Delete Permanently…"
-msgstr "Daimi sil…"
+msgstr "Daimi _sil…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
-msgstr ""
+msgstr "_Ulduzla"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "Ulduzsuz _et"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "New _Folder…"
-msgstr "Yeni Qovluq…"
+msgstr "Yeni _Qovluq…"
 
 msgid "_Paste"
 msgstr "_Yapışdır"
@@ -91,8 +102,9 @@ msgstr "_Yapışdır"
 msgid "Select _All"
 msgstr "_Hamısını Seç"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "Empty _Trash…"
-msgstr "Zibili Boşalt…"
+msgstr "_Zibili Boşalt…"
 
 msgid "Files"
 msgstr "Fayllar"
@@ -115,8 +127,9 @@ msgstr "Yeni qovluq"
 msgid "List View"
 msgstr "Siyahı görünüşü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
+msgstr "Yalnız ilk nəticələr göstərilir. Bütün uyğunluqları görmək üçün daha kiçik qovluqda axtarın."
 
 msgid "_Empty Trash…"
 msgstr "_Zibili boşalt…"
@@ -130,14 +143,16 @@ msgstr "Ad"
 msgid "Size"
 msgstr "Ölçü"
 
+# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
 msgid "Location"
-msgstr ""
+msgstr "Məkan"
 
 msgid "Modified"
 msgstr "Dəyişdirilib"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klaviatura qısayolları"
 
 msgid "translator-credits"
 msgstr ""
@@ -160,90 +175,112 @@ msgstr "_Klaviatura qısayolları"
 msgid "_Help"
 msgstr "_Yardım"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos Desktop-un bir hissəsidir."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Bu proqram heç bir zəmanət olmadan təqdim olunur. Onu <a href=\"%1$s\">%2$s</a> şərtləri əsasında paylaşa və dəyişdirə bilərsiniz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> ilə lisenziyalaşdırılıb. atomos Desktop onu %3$s ilində dəyişib və dəyişdirilmiş versiya <a href=\"%4$s\">%5$s</a> ilə lisenziyalaşdırılıb."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Onun lisenziyaları və müəllifləri <a href=\"%s\">müəllif hüquqları faylında</a> göstərilib."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s müəllifləri"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, 2-ci versiya və ya sonrası"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, 3-cü və ya sonrakı versiya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, 2-ci və ya sonrakı versiya"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, 2.1 və ya sonrakı versiya"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, 3-cü və ya sonrakı versiya"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, 2.0-cı versiya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Təlimat quraşdırılmayıb"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Təlimatı açmaq mümkün olmadı"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Əməliyyatlar"
 
 msgid "Cancel"
 msgstr "Ləğv et"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Tamamlandı"
 
 msgid "Cancelled"
 msgstr "Ləğv edildi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d əməliyyat başa çatdı"
+msgstr[1] "%d əməliyyat başa çatdı"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Əməliyyatlar icra olunur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Əməliyyat hələ də icra olunur"
+msgstr[1] "Əməliyyatlar hələ də icra olunur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "O, pəncərə bağlandıqdan sonra da işləməyə davam edə bilər və başa çatdıqda bildiriş bu barədə xəbər verəcək."
+msgstr[1] "Onlar pəncərə bağlandıqdan sonra da işləməyə davam edə bilər və başa çatdıqda bildiriş bu barədə xəbər verəcək."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "İşləməyə _davam etsin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Əməliyyatı _ləğv et"
+msgstr[1] "Əməliyyatları _ləğv et"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Geri"
 
 msgid "Search"
 msgstr "Axtarış"
@@ -403,18 +440,21 @@ msgstr "Faylları Sonuncular qovluğuna yapışdırmaq olmaz"
 msgid "Cannot paste files into Trash"
 msgstr "Faylları Zibil qutusuna yapışdırmaq olmaz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"
-msgstr ""
+msgstr "\"%s\" bərpa olunur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files.
 msgid "Restoring %'d file"
 msgid_plural "Restoring %'d files"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%'d fayl bərpa olunur"
+msgstr[1] "%'d fayl bərpa olunur"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The operation could not be finished."
-msgstr ""
+msgstr "Əməliyyatı başa çatdırmaq mümkün olmadı."
 
 #. Translators: %s is the name of a file or folder.
 msgid "Permanently Delete “%s”?"
@@ -457,12 +497,15 @@ msgid_plural "Deleting %'d files"
 msgstr[0] "%'d fayl silinir"
 msgstr[1] "%'d fayl silinir"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "More Actio_ns"
-msgstr ""
+msgstr "D_igər əməliyyatlar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "\"%s\" icra edilə bilmədi"
 
 msgctxt "shortcuts dialog"
 msgid "App"
@@ -608,9 +651,10 @@ msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "Çıx"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Main Menu"
-msgstr ""
+msgstr "Əsas menyu"
 
 msgid "File names cannot contain “/”"
 msgstr "Fayl adlarında \"/\" ola bilməz"
@@ -698,8 +742,9 @@ msgstr "Faylı %s-ə köçürərkən xəta baş verdi."
 msgid "Error while deleting."
 msgstr "Silinərkən xəta baş verdi."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "%s"
-msgstr ""
+msgstr "%s"
 
 msgid "The item could not be renamed."
 msgstr "Obyektin adı dəyişdirilə bilmədi."
@@ -806,15 +851,17 @@ msgstr "_Qovluq yaratmanı geri al"
 msgid "_Redo Create Folder"
 msgstr "_Qovluq yaratmanı təkrarla"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "folder;manager;explore;disk;filesystem;"
-msgstr ""
+msgstr "folder;manager;explore;disk;filesystem;qovluq;fayl;menecer;bələdçi;fayl sistemi;"
 
 msgid "New Window"
 msgstr "Yeni pəncərə"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
-msgstr ""
+msgstr "Fayllar atomos Desktop-un fayl meneceridir. O, fayllarınızı idarə etmək və fayl sisteminizə baxmaq üçün sadə və inteqrasiya olunmuş üsul təqdim edir."
 
 msgid "Default folder viewer"
 msgstr "Varsayılan qovluq nümayişçisi"
@@ -834,17 +881,21 @@ msgstr "Yeni pəncərələrdə tərs sıralama ardıcıllığı"
 msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
 msgstr "Əgər true seçilərsə, yeni pəncərələrdə fayllar tərs qaydada sıralanacaq. Məsələn, ada görə sıralama \"a\"-dan \"z\"-yə deyil, \"z\"-dən \"a\"-ya olacaq; ölçüyə görə sıralama isə artan deyil, azalan olacaq."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show hidden files"
-msgstr ""
+msgstr "Gizli faylları göstər"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
-msgstr ""
+msgstr "Adı nöqtə ilə başlayan və ya qovluğun \".hidden\" faylında adı çəkilən fayl və qovluqların göstərilib-göstərilməməsi."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show thumbnails"
-msgstr ""
+msgstr "Miniatürləri göstər"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
-msgstr ""
+msgstr "Təsvirin öz növünün nişanı əvəzinə öz miniatürü ilə göstərilib-göstərilməməsi. Təsvirlər məhdudlaşdırılmış köməkçi proses tərəfindən dekodlaşdırılır."
 
 msgid "Maximum image size for thumbnailing"
 msgstr "Önizləmə (thumbnail) üçün maksimum şəkil ölçüsü"
@@ -852,23 +903,29 @@ msgstr "Önizləmə (thumbnail) üçün maksimum şəkil ölçüsü"
 msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
 msgstr "Bu ölçüdən (meqabaytlarla) böyük olan şəkillərə miniatür yaradılmayacaq. Bu parametrin məqsədi çox vaxt və yaddaş tələb edən iri şəkillərin miniatürlərinin yaradılmasının qarşısını almaqdır."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the sidebar"
-msgstr ""
+msgstr "Yan paneli göstər"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
-msgstr ""
+msgstr "Əgər true seçilibsə, yan panel yeni pəncərələrdə göstərilir."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Pəncərənin eni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window, kept when it closes."
-msgstr ""
+msgstr "Əsas pəncərənin bağlanarkən yadda saxlanılan eni."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Pəncərənin hündürlüyü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window, kept when it closes."
-msgstr ""
+msgstr "Əsas pəncərənin bağlanarkən yadda saxlanılan hündürlüyü."
 
 msgid "Whether the navigation window should be maximized"
 msgstr "Naviqasiya pəncərəsinin tam ekran açılıb-açılmaması"

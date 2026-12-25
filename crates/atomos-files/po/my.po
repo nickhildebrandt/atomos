@@ -79,7 +79,7 @@ msgstr "အပြီး_ဖျက်မည်…"
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "New _Folder…"

@@ -31,11 +31,13 @@ msgstr "ລະຫັດຜ່ານ"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "ຂໍອະໄພ, ບໍ່ສຳເລັດ. ກະລຸນາລອງໃໝ່ອີກຄັ້ງ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "ການຢືນຢັນຕົວຕົນບໍ່ພ້ອມໃຊ້ງານ: ບໍ່ສາມາດເຊື່ອມຕໍ່ກັບບໍລິການຢືນຢັນຕົວຕົນໄດ້."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "ບໍ່ສາມາດໃຫ້ຄຳຕອບນີ້ໄດ້: ມັນຍາວເກີນໄປ ຫຼື ມີການຂຶ້ນແຖວໃໝ່."
 
 msgid "Identity"
 msgstr "ຕົວຕົນ"

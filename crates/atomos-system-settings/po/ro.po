@@ -64,11 +64,13 @@ msgstr "share;sharing;bluetooth;obex;partajează;partajare;împărtășire;distr
 msgid "Displays"
 msgstr "Ecrane"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "Alege cum să fie folosite monitoarele și proiectoarele conectate"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;Panou;Proiector;Ecran;Rezoluție;Reîmprospătare;"
 
 msgid "Sound"
 msgstr "Sunet"
@@ -202,11 +204,13 @@ msgstr "Modul Performanță a fost activat de „%s”."
 msgid "Wired"
 msgstr "Prin cablu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "Aceste rețele fac parte din configurația sistemului și se schimbă odată cu o nouă versiune a acesteia."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "Nu este configurată nicio rețea prin cablu."
 
 msgid "Connected"
 msgstr "Conectat"
@@ -253,8 +257,9 @@ msgstr "Da_ta și Ora"
 msgid "Time Z_one"
 msgstr "Fus _orar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "Stabilit de configurația sistemului"
 
 msgid "Time _Format"
 msgstr "_Format oră"
@@ -276,14 +281,17 @@ msgstr "%e %B %Y, %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "_Data și Ora automate"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "Menținut de serviciul de timp, de la servere de timp prin NTS"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "Sincronizat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "Nesincronizat"
 
 msgid "Unknown"
 msgstr "Necunoscut"
@@ -291,8 +299,9 @@ msgstr "Necunoscut"
 msgid "Input Sources"
 msgstr "Surse de introducere"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "Aranjamentele tastaturii fac parte din configurația sistemului."
 
 msgid "Output"
 msgstr "Ieșire"
@@ -336,8 +345,9 @@ msgstr "Volum"
 msgid "_Name"
 msgstr "_Nume"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "Stabilit de configurația sistemului sau de serviciul de identitate al organizației"
 
 msgid "No Bluetooth Found"
 msgstr "Niciun adaptor Bluetooth"
@@ -348,31 +358,38 @@ msgstr "Trebuie introdus un dispozitiv pentru a folosi Bluetooth-ul"
 msgid "Bluetooth Turned Off"
 msgstr "Bluetooth oprit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "Bluetooth-ul trebuie activat pentru a conecta aparate"
 
 msgid "Devices"
 msgstr "Dispozitive"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Searching for devices…"
-msgstr ""
+msgstr "Se caută aparate…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "Deconectat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "Neconfigurat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "Această opțiune nu este încă disponibilă."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "Serviciul care gestionează această opțiune nu răspunde."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "Serviciul care gestionează această opțiune nu permite acestui cont să o citească."
 
 msgid "Keyboard Shortcuts"
 msgstr "Scurtături"
@@ -382,8 +399,9 @@ msgstr ""
 "Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\n"
 "Antonio Marin <gnmer.6qxyg@slmail.me>"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Preferințe"
 
 msgid "_Keyboard Shortcuts"
 msgstr "Scur_tături"
@@ -391,103 +409,128 @@ msgstr "Scur_tături"
 msgid "_Help"
 msgstr "A_jutor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Parte din atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Acest program vine fără absolut nicio garanție. Poate fi distribuit și modificat în condițiile <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Distribuit în condițiile <a href=\"%1$s\">%2$s</a>. atomos Desktop l-a modificat în %3$s, iar versiunea modificată este distribuită în condițiile <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licențele și autorii săi sunt menționați în <a href=\"%s\">fișierul său de drepturi de autor</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autorii %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Licența Publică Generală GNU, versiunea 2 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Licența Publică Generală GNU, versiunea 3 sau ulterioară"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, versiunea 2 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versiunea 2.1 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, versiunea 3 sau ulterioară"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Licență Apache, versiunea 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Manualul nu este instalat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Manualul nu a putut fi deschis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operațiuni"
 
 msgid "Cancel"
 msgstr "Renunță"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Terminată"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Anulat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d operațiune s-a încheiat"
+msgstr[1] "%d operațiuni s-au încheiat"
+msgstr[2] "%d de operațiuni s-au încheiat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Operațiuni în desfășurare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operațiunea este încă în desfășurare"
+msgstr[1] "Operațiunile sunt încă în desfășurare"
+msgstr[2] "Operațiunile sunt încă în desfășurare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Poate continua după închiderea ferestrei, iar o notificare va anunța când s-a încheiat."
+msgstr[1] "Pot continua după închiderea ferestrei, iar o notificare va anunța când s-au încheiat."
+msgstr[2] "Pot continua după închiderea ferestrei, iar o notificare va anunța când s-au încheiat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Lasă să continue"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Anulează operațiunea"
+msgstr[1] "_Anulează operațiunile"
+msgstr[2] "_Anulează operațiunile"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "Îna_poi"
 
 msgid "Location"
 msgstr "Localizare"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opțiuni de afișare"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "Configurează sistemul"
 
 msgid "_About Settings"
 msgstr "_Despre Preferințe"
@@ -504,12 +547,14 @@ msgstr "Caută un șir"
 msgid "Panel to display"
 msgstr "Panou de afișat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "Nu există niciun panou numit „%s”."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "Opțiunea nu a putut fi schimbată"
 
 msgctxt "shortcuts dialog"
 msgid "General"
@@ -543,9 +588,10 @@ msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Anulează căutarea"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Close window"
-msgstr ""
+msgstr "Închide fereastra"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -557,23 +603,30 @@ msgstr "„Preferințe” este interfața principală pentru reglarea sistemului
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "Identificatorul ultimului panou de preferințe de deschis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "Identificatorul ultimului panou deschis din Preferințe. Valorile nerecunoscute vor fi ignorate și va fi selectat panoul Rețea."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Lățimea ferestrei"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Lățimea ferestrei principale la ultima închidere, nemaximizată; -1 dacă nu a fost închisă niciodată."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Înălțimea ferestrei"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Înălțimea ferestrei principale la ultima închidere, nemaximizată; -1 dacă nu a fost închisă niciodată."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Fereastră maximizată"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Dacă fereastra principală era maximizată la ultima închidere."

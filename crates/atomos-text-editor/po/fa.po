@@ -22,26 +22,33 @@ msgstr "هیچ نتیجه‌ای پیدا نشد"
 msgid "Try a different search"
 msgstr "جست‌وجویی دیگر را بیازمایید"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Menu"
-msgstr ""
+msgstr "فهرست شاخه"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Contents"
-msgstr ""
+msgstr "محتویات شاخه"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Folder Could Not Be Read"
-msgstr ""
+msgstr "نمی‌توان شاخه را خواند"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "نمایش پرونده‌های _مخفی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show _Ignored Files"
-msgstr ""
+msgstr "نمایش پرونده‌های _نادیده گرفته شده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Open in Files"
-msgstr ""
+msgstr "_گشودن در پرونده‌ها"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Close Folder"
-msgstr ""
+msgstr "_بستن شاخه"
 
 msgid "Document Type"
 msgstr "گونهٔ سند"
@@ -55,8 +62,9 @@ msgstr "جست‌وجوی سندها"
 msgid "Open New Document"
 msgstr "گشودن سند جدید"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Open Folder"
-msgstr ""
+msgstr "گشودن شاخه"
 
 msgid "No Recent Documents"
 msgstr "بدون سندهای اخیر"
@@ -100,8 +108,9 @@ msgstr "سند ذخیره نشده بازیابی شد."
 msgid "Save _As…"
 msgstr "ذخیره به _شکل…"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Close"
-msgstr ""
+msgstr "بستن"
 
 msgid "Draft Changes Restored"
 msgstr "تغییرات پیش‌نویس بازیابی شد"
@@ -115,8 +124,9 @@ msgstr "_دور انداختن…"
 msgid "_Save…"
 msgstr "_ذخیره…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Loading"
-msgstr ""
+msgstr "در حال بار کردن"
 
 msgid "Go to Line"
 msgstr "رفتن به خط"
@@ -183,17 +193,21 @@ msgstr "_کشف تنظیمات سند"
 msgid "Apply settings using modelines, editorconfig, or sensible defaults"
 msgstr "اعمال تغییرات با استفاده از modelines، editorconfig یا پیش‌گزیده‌های معقول"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on _Save"
-msgstr ""
+msgstr "پیرایش فاصله‌های انتهایی هنگام _ذخیره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Remove spaces and tabs at the ends of lines; an editorconfig file decides for its files"
-msgstr ""
+msgstr "برداشتن فاصله‌ها و جهش‌ها از انتهای خط‌ها؛ پروندهٔ editorconfig برای پرونده‌های خودش تصمیم می‌گیرد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save _Automatically"
-msgstr ""
+msgstr "ذخیرهٔ _خودکار"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr ""
+msgstr "ذخیرهٔ سندهایی که پرونده دارند، دو ثانیه پس از هر تغییر و هنگامی که پنجره تمرکز را از دست می‌دهد"
 
 msgid "_Restore Session"
 msgstr "_بازگردانی نشست"
@@ -288,11 +302,13 @@ msgstr "ایجاد سند جدید (مهار+n) یا گشودن سندی موج�
 msgid "_New Empty File"
 msgstr "_پروندهٔ خالی جدید"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Document Modified"
-msgstr ""
+msgstr "سند تغییر کرده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
-msgstr ""
+msgstr "نمایش شاخه"
 
 msgid "_Open"
 msgstr "_گشودن"
@@ -312,23 +328,28 @@ msgstr "ویژگی‌های سند"
 msgid "_New Window"
 msgstr "پنجرهٔ _جدید"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "_‌زبانهٔ جدید"
 
 msgid "_Save"
 msgstr "_ذخیره"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Discard Changes…"
-msgstr "_دور انداختن تغییرات…"
+msgstr "دور _انداختن تغییرات…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Find/Replace…"
-msgstr "_جست‌وجو و جایگزینی…"
+msgstr "جست‌_وجو و جایگزینی…"
 
-msgid "_Print…"
+msgid "P_rint…"
 msgstr "_چاپ…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "F_ullscreen"
-msgstr ""
+msgstr "تمام‌_صفحه"
 
 msgid "_Move to New Window"
 msgstr "_جابه‌جایی به پنجرهٔ جدید"
@@ -339,14 +360,16 @@ msgstr "بستن _دیگر زبانه‌ها"
 msgid "_Close"
 msgstr "_بستن"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "میان‌برهای صفحه‌کلید"
 
 msgid "translator-credits"
 msgstr "دانیال بهزادی <dani.behzi@ubuntu.com>"
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "_Preferences"
-msgstr ""
+msgstr "_ترجیحات"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_میان‌برهای صفحه‌کلید"
@@ -354,93 +377,118 @@ msgstr "_میان‌برهای صفحه‌کلید"
 msgid "_Help"
 msgstr "_راهنما"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "بخشی از میزکار atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "این برنامه مطلقاً بدون هیچ ضمانتی ارائه می‌شود. می‌توانید آن را تحت شرایط <a href=\"%1$s\">%2$s</a> هم‌رسانی و تغییر دهید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "منتشر شده تحت <a href=\"%1$s\">%2$s</a>. میزکار atomos آن را در %3$s تغییر داده است و نگارش تغییریافته تحت <a href=\"%4$s\">%5$s</a> منتشر می‌شود."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "پروانه‌ها و نویسندگانش در <a href=\"%s\">پروندهٔ حق رونوشتش</a> نام برده شده‌اند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "نویسندگان %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "نگارش ۲ یا بالاتر پروانهٔ جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "نگارش ۳ یا بالاتر پروانهٔ جامع همگانی گنو"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "نگارش ۲ یا بالاتر پروانهٔ جامع همگانی کتابخانه‌ای گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "نگارش ۲٫۱ یا بالاتر پروانهٔ کم‌تر جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "نگارش ۳ یا بالاتر پروانهٔ کم‌تر جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "نگارش ۲٫۰ پروانهٔ آپاچی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "راهنما نصب نشده است"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "نمی‌توان راهنما را گشود"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "عملیات‌ها"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "لغو"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "پایان یافت"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "لغو شده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d عملیات پایان یافت"
+msgstr[1] "%d عملیات پایان یافت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "عملیات‌هایی در حال اجرایند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "عملیات هنوز در حال اجراست"
+msgstr[1] "عملیات‌ها هنوز در حال اجرایند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "پس از بسته شدن پنجره می‌تواند به اجرا ادامه دهد و اعلانی پایانش را خبر می‌دهد."
+msgstr[1] "پس از بسته شدن پنجره می‌توانند به اجرا ادامه دهند و اعلانی پایانشان را خبر می‌دهد."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_ادامهٔ اجرا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_لغو عملیات"
+msgstr[1] "_لغو عملیات‌ها"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_بازگشت"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "گزینه‌های نمایش"
 
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
@@ -458,8 +506,9 @@ msgstr "%s (جدید)"
 msgid "%u of %u"
 msgstr "%Iu از %Iu"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "A_bout Text Editor"
-msgstr "دربارهٔ ویرایشگر متن"
+msgstr "_دربارهٔ ویرایشگر متن"
 
 #. translators: %u is the number of years
 msgid "About %u year ago"
@@ -479,9 +528,10 @@ msgstr "پاک‌سازی تاریخچهٔ پرونده؟"
 msgid "Could be read only in part and is gone: only the part that was read is saved"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is what an app offers to do with a file, such as Open in Console
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "نمی‌توان «%s» را اجرا کرد"
 
 #. translators: %s is replaced with the document title
 msgid "Discard Changes to “%s”?"
@@ -507,14 +557,17 @@ msgstr "پرونده: %s"
 msgid "Fullscreen"
 msgstr "تمام‌صفحه"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlight Anyway"
-msgstr ""
+msgstr "برجسته‌سازی در هر صورت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this document’s very long lines"
-msgstr ""
+msgstr "برجسته‌سازی برای خط‌های بسیار بلند این سند خاموش است"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
-msgstr ""
+msgstr "برجسته‌سازی برای این سند بزرگ خاموش است"
 
 msgid "Just now"
 msgstr "هم‌اکنون"
@@ -526,14 +579,12 @@ msgstr "خ %Iu، س %Iu"
 msgid "Mac OS Classic (CR)"
 msgstr "مک کلاسیک (CR)"
 
-msgid "More Actio_ns"
-msgstr ""
-
 msgid "New Document"
 msgstr "سند جدید"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Next Page"
-msgstr ""
+msgstr "صفحهٔ بعد"
 
 msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
 msgstr "سندهای گشوده، تغییراتی ذخیره نشده دارند. تغییراتی که ذخیره نشده‌اند از دست خواهند رفت."
@@ -549,21 +600,25 @@ msgstr "دیگر گونه‌های سند"
 msgid "Page %N of %Q"
 msgstr "صفحهٔ %N از %Q"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the place of the page shown among the pages to be printed, the second %u their number
 msgid "Page %u of %u"
-msgstr ""
+msgstr "صفحهٔ %u از %u"
 
 msgid "Plain Text"
 msgstr "متن خام"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Previous Page"
-msgstr ""
+msgstr "صفحهٔ پیش"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Print Preview"
-msgstr ""
+msgstr "پیش‌نمایش چاپ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Print settings not kept"
-msgstr ""
+msgstr "تنظیمات چاپ نگه داشته نشد"
 
 msgid "Print version information and exit"
 msgstr "چاپ اطّلاعات نگارش و خروج"
@@ -593,32 +648,40 @@ msgstr "جهش"
 msgid "Text Editor"
 msgstr "ویرایشگر متن"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document could not be printed"
-msgstr ""
+msgstr "نمی‌توان سند را چاپ کرد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: %s is replaced with why the settings could not be written
 msgid "The document was printed, but its print settings could not be kept: %s"
-msgstr ""
+msgstr "سند چاپ شد، ولی نمی‌توان تنظیمات چاپش را نگه داشت: %s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as “1.1 GB”
 msgid "The file is %s, larger than the %s the Text Editor opens"
-msgstr ""
+msgstr "پرونده %s است، بزرگ‌تر از %s که ویرایشگر متن می‌گشاید"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened"
-msgstr ""
+msgstr "نمی‌توان شاخه را گشود"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The folder could not be opened in Files"
-msgstr ""
+msgstr "نمی‌توان شاخه را در پرونده‌ها گشود"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The printing system gave no reason"
-msgstr ""
+msgstr "سامانهٔ چاپ دلیلی ارائه نداد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be saved"
-msgstr ""
+msgstr "نمی‌توان نشست را ذخیره کرد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
 msgid "The unsaved changes of “%s” could not be kept: %s"
-msgstr ""
+msgstr "نمی‌توان تغییرات ذخیره نشدهٔ «%s» را نگه داشت: %s"
 
 msgid "There are unsaved documents"
 msgstr "سندهای ذخیره نشده‌ای وجود دارند"
@@ -626,8 +689,13 @@ msgstr "سندهای ذخیره نشده‌ای وجود دارند"
 msgid "This action cannot be undone"
 msgstr "این کنش بازگشت‌پذیر نیست"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Today"
-msgstr ""
+msgstr "امروز"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Trim Trailing Whitespace"
+msgstr "پیرایش فاصله‌های انتهایی"
 
 msgid "Unix/Linux (LF)"
 msgstr "یونیکس/گنو (LF)"
@@ -671,28 +739,32 @@ msgstr "_دور انداختن"
 msgid "_Discard All"
 msgstr "_دور انداختن همه"
 
-msgid "_Trim Trailing Whitespace"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_More Actions"
+msgstr "_کنش‌های بیش‌تر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
 msgid "the list of drafts is full; save or discard other unsaved documents"
-msgstr ""
+msgstr "فهرست پیش‌نویس‌ها پر است؛ دیگر سندهای ذخیره نشده را ذخیره کنید یا دور بیندازید"
 
 #. translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title
 msgid "“%s” could be read only in part and is gone: this is the part that was read"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %s is replaced with the document title, the second %s with why it could not be saved
 msgid "“%s” could not be saved automatically, and is saved automatically again once it is saved by hand: %s"
-msgstr ""
+msgstr "نمی‌توان «%s» را به طور خودکار ذخیره کرد و پس از آن که دستی ذخیره شود، دوباره به طور خودکار ذخیره می‌شود: %s"
 
 msgctxt "shortcut window"
 msgid "Browse to open document"
 msgstr "مرور به سند گشوده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Browse to open folder"
-msgstr ""
+msgstr "مرور برای گشودن شاخه"
 
 msgctxt "shortcut window"
 msgid "Close document"
@@ -746,9 +818,10 @@ msgctxt "shortcut window"
 msgid "Documents"
 msgstr "سندها"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Duplicate current or selected lines"
-msgstr ""
+msgstr "تکثیر خط‌های گزیده یا کنونی"
 
 msgctxt "shortcut window"
 msgid "Editing"
@@ -814,9 +887,10 @@ msgctxt "shortcut window"
 msgid "Move to start of previous paragraph"
 msgstr "رفتن به آغاز بند پیشین"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Move to tab by its number"
-msgstr ""
+msgstr "رفتن به زبانه با شماره‌اش"
 
 msgctxt "shortcut window"
 msgid "Movements"
@@ -838,13 +912,15 @@ msgctxt "shortcut window"
 msgid "Paste text from clipboard"
 msgstr "جای‌گذاری متن از تخته‌گیره"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Print"
-msgstr ""
+msgstr "چاپ"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "خروج"
 
 msgctxt "shortcut window"
 msgid "Redo previous command"
@@ -906,9 +982,10 @@ msgctxt "shortcut window"
 msgid "Show preferences"
 msgstr "نمایش ترجیحات"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Toggle folder pane"
-msgstr ""
+msgstr "تغییر وضعیت قاب شاخه"
 
 msgctxt "shortcut window"
 msgid "Toggle overwrite"
@@ -956,8 +1033,9 @@ msgstr "پنجرهٔ جدید"
 msgid "Edit text files"
 msgstr "ویرایش پرونده‌های متنی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text Editor is a simple text editor focused on a pleasing default experience."
-msgstr ""
+msgstr "ویرایشگر متن، ویرایشگر متنی ساده است که بر تجربهٔ پیش‌گزیدهٔ دلپذیر تمرکز دارد."
 
 msgid "Auto Save Delay"
 msgstr "تأخیر ذخیرهٔ خودکار"
@@ -1085,26 +1163,34 @@ msgstr "برجسته سازی براکت‌های مطابق"
 msgid "Highlight matching brackets and braces."
 msgstr "برجسته سازی آکولادها و براکت‌های مطابق."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace on Save"
-msgstr ""
+msgstr "پیرایش فاصله‌های انتهایی هنگام ذخیره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the spaces and tabs at the end of each line are removed when a document is saved. Off by default, for Markdown's hard line break is two trailing spaces; an .editorconfig file's trim_trailing_whitespace decides for its files."
-msgstr ""
+msgstr "این که فاصله‌ها و جهش‌های انتهای هر خط هنگام ذخیرهٔ سند برداشته شوند یا نه. به طور پیش‌گزیده خاموش است، چرا که شکست خط سخت در Markdown دو فاصلهٔ انتهایی است؛ trim_trailing_whitespace در پروندهٔ ‎.editorconfig برای پرونده‌های خودش تصمیم می‌گیرد."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Save Automatically"
-msgstr ""
+msgstr "ذخیرهٔ خودکار"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr ""
+msgstr "این که سندی که پرونده دارد، هنگام نوشته شدن پیش‌نویسش پس از آخرین تغییر (auto-save-delay) و هنگامی که پنجره‌اش تمرکز را از دست می‌دهد، در آن پرونده ذخیره شود یا نه. پیش‌نویس‌ها در هر حال نگه داشته می‌شوند."
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
-msgstr ""
+msgstr "نمایش پرونده‌های مخفی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows hidden files."
-msgstr ""
+msgstr "این که قاب شاخه پرونده‌های نهفته را نشان دهد یا نه."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Ignored Files"
-msgstr ""
+msgstr "نمایش پرونده‌های نادیده گرفته شده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the folder pane shows the files that .gitignore files ignore."
-msgstr ""
+msgstr "این که قاب شاخه پرونده‌هایی را که پرونده‌های ‎.gitignore نادیده می‌گیرند نشان دهد یا نه."

@@ -79,7 +79,7 @@ msgstr "Hiện Tất cả Các Thẻ"
 msgid "_Fullscreen"
 msgstr ""
 
-msgid "Leave _Fullscreen"
+msgid "_Leave Fullscreen"
 msgstr ""
 
 msgid "Shrink Text"

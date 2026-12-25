@@ -18,13 +18,15 @@ msgstr "სკანირება"
 msgid "Scan _Sides"
 msgstr "_მხარეების სკანირება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "წინა მხარე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "ორივე მხარე"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -113,8 +115,9 @@ msgstr "_ტექსტი"
 msgid "_Image"
 msgstr "_ასლი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "_ახალი დოკუმენტი"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +146,16 @@ msgstr "მთავარი მენიუ"
 msgid "Export"
 msgstr "გატანa"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "სკანერი"
 
 msgid "Refresh Device List"
 msgstr "მოწყობილობების სიის განახლება"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "გვერდები"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "მობრუნება მარცხნივ (საათის საწინააღმდეგოდ)"
@@ -186,208 +191,268 @@ msgstr "ფაილის შენახვა ჩავარდა"
 msgid "Unable to encode page %i"
 msgstr "გვერდის %i კოდირება შეუძლებელია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "სკანირების სერვისი გაშვებული არაა. გადატვირთეთ კომპიუტერი; თუ სკანირება მაინც ვერ ხერხდება, სთხოვეთ თქვენს ადმინისტრატორს, სკანირების სერვისი შეამოწმოს."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "სკანირების სერვისმა ისე უპასუხა, რომ დოკუმენტების სკანერი მას ვერ იგებს. დახურეთ დოკუმენტების სკანერი და კიდევ სცადეთ; თუ ისევ ჩავარდება, სთხოვეთ თქვენს ადმინისტრატორს, კომპიუტერი განაახლოს."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "სკანერი თავიდან ვერ მოიძებნა. შეამოწმეთ, ჩართულია თუ არა ის და მიერთებულია თუ არა ამ ქსელთან, შემდეგ კი განაახლეთ სკანერების სია."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "ამ კომპიუტერზე სხვა ადამიანი ამ სკანერით ასკანერებს. კიდევ სცადეთ, როცა მისი სკანირება დასრულდება."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "ეს სკანერი ჯერ დადასტურებული არაა. შეადარეთ ნაჩვენები ანაბეჭდი სკანერის პანელზე ან მის საკუთარ ვებგვერდზე ნაჩვენებს და დაადასტურეთ ის, მხოლოდ, თუ ისინი ერთნაირია."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "ეს სკანერი ადრე დადასტურებულისგან განსხვავებულ გასაღებს აჩვენებს. თუ ის ჩამოიყარა ან შეიცვალა, შეადარეთ და დაადასტურეთ მისი ახალი ანაბეჭდი; წინააღმდეგ შემთხვევაში, მისი საშუალებით ნუ დაასკანერებთ, რადგან მის ნაცვლად, შეიძლება, სხვა მოწყობილობა პასუხობდეს."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "ეს სკანერი დაშიფრულ კავშირს არ გთავაზობთ. ჩართეთ HTTPS სკანერის საკუთარ პარამეტრებში, ან სთხოვეთ თქვენს ადმინისტრატორს, ის გამონაკლისის სახით დაუშვას."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "სკანერთან დაკავშირება შეუძლებელია. შეამოწმეთ, ჩართულია თუ არა ის და მიერთებულია თუ არა ქსელთან, შემდეგ კი კიდევ სცადეთ. სკანერს, რომელიც მხოლოდ ძველ დაშიფვრას გთავაზობთ, თქვენი ადმინისტრატორისგან გამონაკლისი სჭირდება."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "სკანერმა ისე უპასუხა, როგორც არცერთმა სკანერმა არ უნდა უპასუხოს. გამორთეთ და თავიდან ჩართეთ ის, შემდეგ კი კიდევ სცადეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "ამ სკანერს იქიდან სკანირება არ შეუძლია. მინიდან დასასკანერებლად აირჩიეთ \"ერთი გვერდი\", ან დოკუმენტის მომწოდებლიდან დასასკანერებლად – \"ყველა გვერდი მომწოდებლიდან\"."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "ამ სკანერს გვერდის ორივე მხარის სკანირება არ შეუძლია. გამართვაში აირჩიეთ მხოლოდ წინა მხარე."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "ეს სკანერი მოთხოვნილ ფერს ან გარჩევადობას არ გთავაზობთ. აირჩიეთ სხვა გარჩევადობა გამართვაში, ან დაასკანერეთ, როგორც \"ტექსტი\" ან \"ასლი\"."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "ამ სკანერს არჩეული ქაღალდის ზომის სკანირება არ შეუძლია. გამართვაში აირჩიეთ \"ავტომატური\" ან უფრო პატარა ზომა."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "ეს სკანერი გვერდებს მხოლოდ ისეთ ფორმატში გთავაზობთ, რომლის გამოყენებაც შეუძლებელია. გამოიყენეთ სხვა სკანერი."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "სკანერი სხვა სამუშაოთია დაკავებული. დაელოდეთ, სანამ ის დაასრულებს, შემდეგ კი თავიდან დაასკანერეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "ჩადეთ გვერდები დოკუმენტის მომწოდებელში და თავიდან დაასკანერეთ; ან მინიდან დასასკანერებლად აირჩიეთ \"ერთი გვერდი\"."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "დოკუმენტის მომწოდებელში ქაღალდი გაიჭედა. გახსენით მომწოდებელი, ამოიღეთ ქაღალდი და თავიდან დაასკანერეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "დოკუმენტის მომწოდებლის სახურავი ღიაა. დახურეთ ის და თავიდან დაასკანერეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "დოკუმენტის მომწოდებელმა გვერდები სათითაოდ ვერ აიღო. გაასწორეთ დასტა, ისევ ჩადეთ ის მომწოდებელში და თავიდან დაასკანერეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "სკანერი თავის თავს აკალიბრებს. ცოტა ხანს დაელოდეთ და თავიდან დაასკანერეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "სკანერი გაჩერდა. შეამოწმეთ, მის პანელზე შეტყობინება ხომ არაა, და თავიდან დაასკანერეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "სკანერი გაუმართაობას აცნობებს. შეამოწმეთ, მის პანელზე შეტყობინება ხომ არაა, ან გამორთეთ და თავიდან ჩართეთ ის, შემდეგ კი თავიდან დაასკანერეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "სკანირება შეწყდა, რადგან ეს კომპიუტერი ვერ ასწრებდა. დახურეთ სხვა პროგრამები და თავიდან დაასკანერეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "დადასტურებული სკანერების წაკითხვა ამ კომპიუტერზე შეუძლებელია, ამიტომ არცერთი სკანერი არ გამოიყენება. სთხოვეთ თქვენს ადმინისტრატორს, სკანირების სერვისი შეამოწმოს."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "გვერდის სრულად მიღება შეუძლებელია. თავიდან დაასკანერეთ ის, თუ ის ძალიან დიდია, უფრო დაბალი გარჩევადობით."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "სკანერმა გვერდი გამოგზავნა, როგორც %s, რომლის ჩვენებაც დოკუმენტების სკანერს ჯერ არ შეუძლია. გამოიყენეთ სხვა სკანერი."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "სკანერმა დაზიანებული გვერდი გამოგზავნა. თავიდან დაასკანერეთ ის; თუ ის ისევ დაზიანებულია, გამორთეთ და ჩართეთ სკანერი."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "გვერდი შესანახად მეტისმეტად დიდია. თავიდან დაასკანერეთ ის უფრო დაბალი გარჩევადობით, რომელსაც გამართვაში აირჩევთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "ფაილის ჩაწერა შეუძლებელია. აირჩიეთ სხვა საქაღალდე ან გაათავისუფლეთ ადგილი და თავიდან შეინახეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "გვერდის არჩეულ ფორმატში კოდირება შეუძლებელია. აირჩიეთ სხვა ფორმატი, მაგალითად, PNG, და თავიდან შეინახეთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "დოკუმენტის შენახვამდე დაასკანერეთ გვერდი."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "კლავიატურის მალსახმობები"
 
 msgid "translator-credits"
 msgstr "თემური დოღონაძე"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Preferences"
-msgstr "გამართვა"
+msgstr "გა_მართვა"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Keyboard Shortcuts"
-msgstr "კლავიატურის მალსახმობები"
+msgstr "_კლავიატურის მალსახმობები"
 
 msgid "_Help"
 msgstr "_დახმარება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos Desktop-ის ნაწილი."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "ეს პროგრამა ყოველგვარი გარანტიის გარეშე მოგეწოდებათ. შეგიძლიათ, გააზიაროთ და შეცვალოთ ის <a href=\"%1$s\">%2$s</a>-ის პირობებით."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "ლიცენზია: <a href=\"%1$s\">%2$s</a>. atomos Desktop-მა ის %3$s წელს შეცვალა და შეცვლილი ვერსიის ლიცენზიაა <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "მისი ლიცენზიები და ავტორები ჩამოთვლილია <a href=\"%s\">მის საავტორო უფლებების ფაილში</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s-ის ავტორები"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 2"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 3"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, ვერსია 2 ან უფრო ახალი"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 2.1"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License Version 3"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, Version 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "სახელმძღვანელო დაყენებული არაა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "სახელმძღვანელოს გახსნა შეუძლებელია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "ოპერაციები"
 
 msgid "Cancel"
 msgstr "შეწყვეტა"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "დასრულებულია"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "გაუქმებულია"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d ოპერაცია დასრულდა"
+msgstr[1] "%d ოპერაცია დასრულდა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "ოპერაციები მიმდინარეობს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "ოპერაცია ჯერ კიდევ მიმდინარეობს"
+msgstr[1] "ოპერაციები ჯერ კიდევ მიმდინარეობს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "მას შეუძლია, ფანჯრის დახურვის შემდეგაც გააგრძელოს მუშაობა, და დასრულებისას შეტყობინება გაცნობებთ."
+msgstr[1] "მათ შეუძლიათ, ფანჯრის დახურვის შემდეგაც გააგრძელონ მუშაობა, და დასრულებისას შეტყობინება გაცნობებთ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_მუშაობის გაგრძელება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_ოპერაციის გაუქმება"
+msgstr[1] "_ოპერაციების გაუქმება"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "უკან"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "ძებნა"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "მდებარეობა"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "პარამეტრების ნახვა"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "შექმენით თქვენი სურათებისა და დოკუმენტების ციფრული ასლები"
@@ -465,8 +530,9 @@ msgstr "_გაუქმება"
 msgid "_Close"
 msgstr "_დახურვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "სკანირებული დოკუმენტი შენახული არაა"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -509,12 +575,15 @@ msgstr "ლუწი გვერდების ამობრუნება"
 msgid "Reverse"
 msgstr "პირიქით"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "ეს სკანერი მხოლოდ შეკუმშულ გვერდებს აგზავნის: წვრილი დეტალები, შეიძლება, დაიკარგოს"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "სკანერის დადასტურება"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -523,9 +592,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"შეადარეთ ეს ანაბეჭდები მათ, რომლებსაც \"%1$s\" თავის პანელზე ან საკუთარ ვებგვერდზე აჩვენებს. დაადასტურეთ, მხოლოდ, თუ ერთ-ერთი მათგანი ემთხვევა.\n"
+"\n"
+"სერტიფიკატი (SHA-256): %2$s\n"
+"\n"
+"საჯარო გასაღები (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "_დასტური"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -607,31 +682,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "სკანირებული დოკუმენტის შენახვა"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "ფანჯრის დახურვა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "scan;scanner;flatbed;adf;სკანირება;სკანერი;პლანშეტი;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "ტექსტისა და გამოსახულებების სკანირების მართლაც მარტივი გზა. შეგიძლიათ, გამოსახულების ცუდი ნაწილები ამოჭრათ და მოაბრუნოთ ის, თუ ის არასწორადაა მიმართული. დასკანერებულის შენახვა შეგიძლიათ PDF დოკუმენტის ან JPEG ან PNG გამოსახულებების სახით."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "ეს აპი atomos-ის სკანირების სერვისით ასკანერებს, ქსელური სკანერებიდან, რომლებსაც eSCL (AirScan) ესმით."
 
 msgid "Device to scan from"
 msgstr "სკანერის მოწყობილობა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "სკანერის, საიდანაც ბოლოს მოხდა სკანირება, ID სკანირების სერვისში."
 
 msgid "Type of document being scanned"
 msgstr "დასასკანერებელი დოკუმენტის ტიპი"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "დასასკანერებელი დოკუმენტის ტიპი. ეს პარამეტრი სკანირების გარჩევადობასა და ფერებს განსაზღვრავს."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "ფურცლის სიგანე მილიმეტრის მეათედებში"
@@ -666,8 +747,9 @@ msgstr "დასასკანერებელი გვერდის მ�
 msgid "Delay in millisecond between pages"
 msgstr "დაყოვნება მილიწამებში გვერდებს შორის"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "ერთზე მეტი გვერდის სკანირებისას დაყოვნება გვერდებს შორის, მილიწამებში."
 
 msgid "Directory to save files to"
 msgstr "საქაღალდე ფაილების შესანახად"
@@ -678,8 +760,9 @@ msgstr "საქაღალდე ფაილების შესანა�
 msgid "File format that is used for saving image files"
 msgstr "ფაილის ფორმატი გამოსახულების ფაილების შესანახად"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "ფორმატის MIME ტიპი, რომელიც გამოსახულების ფაილების შენახვისას ნაგულისხმევად უნდა იყოს გამოყენებული."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "JPEG შეკუმშვის ხარისხი"
@@ -687,20 +770,26 @@ msgstr "JPEG შეკუმშვის ხარისხი"
 msgid "Quality value to use for JPEG compression."
 msgstr "JPEG შეკუმშვის ხარისხი."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "ფანჯრის სიგანე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "მთავარი ფანჯრის სიგანე, როცა ის ბოლოს დაიხურა, გადიდების გარეშე; -1, თუ ის არასდროს დახურულა."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "ფანჯრის სიმაღლე"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "მთავარი ფანჯრის სიმაღლე, როცა ის ბოლოს დაიხურა, გადიდების გარეშე; -1, თუ ის არასდროს დახურულა."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "გადიდებული ფანჯარა"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "იყო თუ არა მთავარი ფანჯარა გადიდებული, როცა ის ბოლოს დაიხურა."

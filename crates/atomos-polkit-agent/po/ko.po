@@ -31,11 +31,13 @@ msgstr "비밀번호"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "죄송합니다. 동작하지 않았습니다. 다시 시도하십시오."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "인증을 사용할 수 없습니다: 인증 서비스에 연결할 수 없습니다."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "이 응답은 입력할 수 없습니다: 너무 길거나 줄 바꿈이 들어 있습니다."
 
 msgid "Identity"
 msgstr "신원"
