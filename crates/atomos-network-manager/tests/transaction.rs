@@ -1134,7 +1134,7 @@ fn step() -> impl Strategy<Value = Step> {
 }
 
 /// The change `which` of the runs' profiles.
-fn change(which: u8) -> Change {
+fn profile_change(which: u8) -> Change {
     match which {
         0 => Change::Keep(wireless_cafe()),
         1 => Change::Forget(wireless_cafe().key()),
@@ -1600,7 +1600,7 @@ fn run(steps: &[Step]) -> Vec<String> {
             Step::Profiles(which, rollback) => {
                 changed = false;
                 let asking = Asking::Profiles {
-                    changes: vec![change(*which)],
+                    changes: vec![profile_change(*which)],
                     rollback: rollback.map(|seconds| Duration::from_secs(u64::from(seconds))),
                 };
                 // What the checkpoint rolls back to: what the layer had made
