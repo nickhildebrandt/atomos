@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Follows ntp-proto 1.9.0's src/algorithm/kalman/select.rs by the ntpd-rs
-// contributors (Trifecta Tech Foundation, Tweede Golf), under Apache-2.0
-// OR MIT (ATTRIBUTION.md).
+// Adopted from ntp-proto 1.9.0's src/algorithm/kalman/select.rs by the
+// ntpd-rs contributors (Trifecta Tech Foundation, Tweede Golf), under
+// Apache-2.0 OR MIT (ATTRIBUTION.md); it follows no upstream since Statime
+// replaced that algorithm by statime-algo's.
 
 //! The selection: which sources agree on the time, counted by operator.
 //!
@@ -240,7 +241,7 @@ mod tests {
     use crate::algorithm::kalman::tests::{server, snapshot};
     use crate::algorithm::kalman::{AlgorithmConfiguration, SourceSnapshot};
     use crate::configuration::{Origin, SourceId, Synchronisation};
-    use crate::packet::NtpLeapIndicator;
+    use crate::packet::LeapIndicator;
 
     /// The server of source `index`, of no known operator.
     fn unattributed(index: u32) -> Origin {
@@ -412,7 +413,7 @@ mod tests {
     fn unsynchronised_and_uncertain_sources_take_no_part() {
         let algorithm = AlgorithmConfiguration::default();
         let mut unsynchronised = snapshot(0, server(1), 0.0, 0.01);
-        unsynchronised.leap_indicator = NtpLeapIndicator::Unsynchronised;
+        unsynchronised.leap_indicator = LeapIndicator::Unsynchronised;
         let candidates = [
             unsynchronised,
             snapshot(1, server(2), 0.0, 1.0),

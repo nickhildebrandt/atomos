@@ -11,9 +11,9 @@ use std::io::{ErrorKind, Write};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_ntp::configuration::SourceId;
-use atomos_ntp::packet::NtpLeapIndicator;
+use atomos_ntp::packet::LeapIndicator;
 use atomos_ntp::source::OneWaySource;
-use atomos_ntp::time::NtpTimestamp;
+use atomos_ntp::time::Timestamp;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_time_interface::server::Server;
 use atomos_time_interface::{LeapSecond, Standing as Clock, State, Synchronisation};
@@ -85,20 +85,24 @@ impl Synchroniser {
         // One reading of the clock: the moment the synchronisation is of,
         // and the root dispersion's at it.
         let read = clock_gettime(ClockId::Realtime).ok();
-        let now = read.map_or_else(NtpTimestamp::default, timestamp);
-        let dispersion =
-            synchronised.then(|| nanoseconds(snapshot.time_snapshot.root_dispersion(now)));
-        // The root dispersion a server of this clock says: the estimate's,
-        // and the offset still to be slewed away, which the clock is off by
-        // until it is -- RFC 5905's clock_update adds the offset's absolute
-        // value to the root dispersion (Appendix A.5.5), as ntpd does. A
-        // clock slewing back an hour after a pause is so no clock to follow.
-        let root_dispersion = dispersion
-            .map(|dispersion| dispersion.saturating_add(first.map_or(0, i64::saturating_abs)));
+        let now = read.map_or_else(Timestamp::default, timestamp);
+        let uncertainty =
+            synchronised.then(|| nanoseconds(snapshot.time_snapshot.uncertainty(now)));
+        // The root dispersion a server of this clock says: the estimate's
+        // bound -- `atomos_ntp::system::ROOT_DISPERSION_DEVIATIONS` of its
+        // deviations, RFC 5905's dispersion a bound -- and the offset still
+        // to be slewed away, which the clock is off by until it is -- RFC
+        // 5905's clock_update adds the offset's absolute value to the root
+        // dispersion (Appendix A.5.5), as ntpd does. A clock slewing back an
+        // hour after a pause is so no clock to follow.
+        let root_dispersion = synchronised.then(|| {
+            nanoseconds(snapshot.time_snapshot.root_dispersion(now))
+                .saturating_add(first.map_or(0, i64::saturating_abs))
+        });
         Synchronisation {
             standing: self.standing(synchronised),
             offset: first,
-            uncertainty: dispersion,
+            uncertainty,
             quorum: self.quorum,
             stratum: if synchronised { snapshot.stratum } else { 16 },
             reference: u32::from_be_bytes(snapshot.reference_id.to_bytes()),
@@ -229,13 +233,13 @@ const fn standing(unanswered: u32, looped: bool, used: bool) -> State {
 /// 5905 section 7.3): none where it announces none, or is not known, or
 /// the clock is not synchronised -- which the interface says by its
 /// standing.
-const fn leap_second(indicator: NtpLeapIndicator) -> LeapSecond {
+const fn leap_second(indicator: LeapIndicator) -> LeapSecond {
     match indicator {
-        NtpLeapIndicator::Leap61 => LeapSecond::Insert,
-        NtpLeapIndicator::Leap59 => LeapSecond::Delete,
-        NtpLeapIndicator::NoWarning
-        | NtpLeapIndicator::Unknown
-        | NtpLeapIndicator::Unsynchronised => LeapSecond::None,
+        LeapIndicator::Leap61 => LeapSecond::Insert,
+        LeapIndicator::Leap59 => LeapSecond::Delete,
+        LeapIndicator::NoWarning | LeapIndicator::Unknown | LeapIndicator::Unsynchronised => {
+            LeapSecond::None
+        }
     }
 }
 
@@ -245,7 +249,7 @@ mod tests {
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::sync::{Arc, Mutex};
 
-    use atomos_ntp::packet::NtpLeapIndicator;
+    use atomos_ntp::packet::LeapIndicator;
     use atomos_testkit::timeout::Timeout;
     use atomos_time_interface::client::Client;
     use atomos_time_interface::server::{Product, Server};
@@ -303,7 +307,14 @@ mod tests {
         let offset = status.offset.expect("an offset");
         assert!(offset.abs() > NANOSECONDS / 100, "{offset} ns");
         let uncertainty = status.uncertainty.expect("an uncertainty");
-        assert_eq!(status.root_dispersion, Some(uncertainty + offset.abs()));
+        // The bound besides the offset: five of the estimate's deviations
+        // and PHI's growth, where the uncertainty is one deviation and the
+        // same growth -- more than the uncertainty, at most five times it.
+        let bound = status.root_dispersion.expect("a root dispersion") - offset.abs();
+        assert!(
+            bound > uncertainty && bound <= 5 * uncertainty,
+            "{bound} ns beside an uncertainty of {uncertainty} ns"
+        );
     }
 
     #[test]
@@ -446,11 +457,11 @@ mod tests {
         // RFC 5905 section 7.3: LI 1 a minute of 61 seconds, LI 2 of 59;
         // no warning, an unknown one and the alarm record none.
         for (indicator, leap) in [
-            (NtpLeapIndicator::NoWarning, LeapSecond::None),
-            (NtpLeapIndicator::Leap61, LeapSecond::Insert),
-            (NtpLeapIndicator::Leap59, LeapSecond::Delete),
-            (NtpLeapIndicator::Unknown, LeapSecond::None),
-            (NtpLeapIndicator::Unsynchronised, LeapSecond::None),
+            (LeapIndicator::NoWarning, LeapSecond::None),
+            (LeapIndicator::Leap61, LeapSecond::Insert),
+            (LeapIndicator::Leap59, LeapSecond::Delete),
+            (LeapIndicator::Unknown, LeapSecond::None),
+            (LeapIndicator::Unsynchronised, LeapSecond::None),
         ] {
             assert_eq!(leap_second(indicator), leap, "{indicator:?}");
         }

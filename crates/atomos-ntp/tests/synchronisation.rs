@@ -24,10 +24,10 @@ use atomos_ntp::algorithm::kalman::AlgorithmConfiguration;
 use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange::{self, Direction};
-use atomos_ntp::packet::{Answer, NtpLeapIndicator, read};
-use atomos_ntp::source::{NtpSource, NtpSourceAction, NtsSession};
+use atomos_ntp::packet::{Answer, LeapIndicator, read};
+use atomos_ntp::source::{NtsSession, Source, SourceAction};
 use atomos_ntp::system::{System, SystemAction};
-use atomos_ntp::time::{NtpDuration, NtpInstant, NtpTimestamp};
+use atomos_ntp::time::{MonotonicInstant, SignedDuration, Timestamp};
 use atomos_testkit::floats;
 use proptest::prelude::{prop_assert, prop_assert_eq, prop_oneof, proptest};
 
@@ -90,14 +90,14 @@ impl Travel {
 
 /// What a stratum-one server says to a request sent at `sent`, its answer
 /// travelling as `travel` says.
-fn said(sent: NtpTimestamp, travel: Travel) -> Answer {
-    let arrival = sent + NtpDuration::from_seconds(travel.ahead + travel.there);
+fn said(sent: Timestamp, travel: Travel) -> Answer {
+    let arrival = sent + SignedDuration::from_seconds(travel.ahead + travel.there);
     Answer {
-        leap: NtpLeapIndicator::NoWarning,
+        leap: LeapIndicator::NoWarning,
         stratum: 1,
         precision: -20,
-        root_delay: NtpDuration::from_seconds(0.001),
-        root_dispersion: NtpDuration::from_seconds(0.001),
+        root_delay: SignedDuration::from_seconds(0.001),
+        root_dispersion: SignedDuration::from_seconds(0.001),
         reference_id: ReferenceId::from_bytes(*b"PTB\0"),
         reference_timestamp: arrival,
         receive: arrival,
@@ -111,16 +111,16 @@ fn said(sent: NtpTimestamp, travel: Travel) -> Answer {
 /// moment and the answer comes half of it after, so that every source's
 /// measurement is of that moment alone, whatever its round trip.
 fn poll(
-    source: &mut NtpSource,
+    source: &mut Source,
     keys: &(Key, Key),
-    (read_at, now): (NtpTimestamp, NtpInstant),
+    (read_at, now): (Timestamp, MonotonicInstant),
     travel: Travel,
-) -> Vec<NtpSourceAction> {
+) -> Vec<SourceAction> {
     let actions = source.handle_timer(now).expect("a request");
-    let Some(NtpSourceAction::Send(request)) = actions.first() else {
+    let Some(SourceAction::Send(request)) = actions.first() else {
         panic!("a request first: {actions:?}");
     };
-    let half = NtpDuration::from_seconds(travel.round_trip() / 2.0);
+    let half = SignedDuration::from_seconds(travel.round_trip() / 2.0);
     let sent = read_at - half;
     // The server: the request read under the client-to-server key, the
     // answer sealed under the other, with a fresh cookie.
@@ -145,7 +145,7 @@ fn first_answers(servers: &[(u32, Travel)]) -> (Vec<ClockAction>, System) {
     );
     // The server's keys: the same exporter's, at the other end.
     let server = keys(response.algorithm);
-    let read_at = NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0);
+    let read_at = Timestamp::from_seconds_nanoseconds(4_000_000_000, 0);
     let mut clock = Vec::new();
     for (index, &(operator, travel)) in servers.iter().enumerate() {
         let id = SourceId(u32::try_from(index + 1).expect("small"));
@@ -162,9 +162,14 @@ fn first_answers(servers: &[(u32, Travel)]) -> (Vec<ClockAction>, System) {
                 NtsSession::new(client_to_server, server_to_client, response.cookies.clone())
             },
         );
-        assert!(matches!(actions.as_slice(), [NtpSourceAction::SetTimer(_)]));
-        let actions = poll(&mut source, &server, (read_at, NtpInstant::now()), travel);
-        let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+        assert!(matches!(actions.as_slice(), [SourceAction::SetTimer(_)]));
+        let actions = poll(
+            &mut source,
+            &server,
+            (read_at, MonotonicInstant::now()),
+            travel,
+        );
+        let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
             panic!("an update: {actions:?}");
         };
         // Each source took the cookie it was handed.
@@ -330,9 +335,9 @@ fn an_answer_measured_before_the_one_handed_over_first_counts_at_once() {
                 0.0,
             );
             let server = keys(response.algorithm);
-            let base = NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0);
-            let start = NtpInstant::now();
-            let mut sources: Vec<(SourceId, NtpSource)> = (1..=2)
+            let base = Timestamp::from_seconds_nanoseconds(4_000_000_000, 0);
+            let start = MonotonicInstant::now();
+            let mut sources: Vec<(SourceId, Source)> = (1..=2)
                 .map(|index| {
                     let id = SourceId(index);
                     let (client_to_server, server_to_client) = keys(response.algorithm);
@@ -359,15 +364,17 @@ fn an_answer_measured_before_the_one_handed_over_first_counts_at_once() {
                 let elapsed = round * interval;
                 let now = start + std::time::Duration::from_secs(elapsed);
                 let read_at = base
-                    + NtpDuration::from_seconds(f64::from(u32::try_from(elapsed).expect("small")));
+                    + SignedDuration::from_seconds(f64::from(
+                        u32::try_from(elapsed).expect("small"),
+                    ));
                 for (position, (id, source)) in sources.iter_mut().enumerate() {
                     let at = if position == 0 {
                         read_at
                     } else {
-                        read_at - NtpDuration::from_seconds(earlier)
+                        read_at - SignedDuration::from_seconds(earlier)
                     };
                     let actions = poll(source, &server, (at, now), Travel::even(2.0, 0.001));
-                    let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+                    let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
                         panic!("an update: {actions:?}");
                     };
                     let clock: Vec<ClockAction> = system
@@ -414,9 +421,9 @@ fn handed(servers: &[Asked], order: &[usize]) -> (Vec<f64>, Vec<SourceId>, bool)
         0.0,
     );
     let server = keys(response.algorithm);
-    let base = NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0);
-    let now = NtpInstant::now();
-    let mut sources: Vec<NtpSource> = servers
+    let base = Timestamp::from_seconds_nanoseconds(4_000_000_000, 0);
+    let now = MonotonicInstant::now();
+    let mut sources: Vec<Source> = servers
         .iter()
         .enumerate()
         .map(|(index, asked)| {
@@ -438,9 +445,9 @@ fn handed(servers: &[Asked], order: &[usize]) -> (Vec<f64>, Vec<SourceId>, bool)
     let mut steps = Vec::new();
     for &index in order {
         let asked = servers[index];
-        let at = base + NtpDuration::from_seconds(asked.moment);
+        let at = base + SignedDuration::from_seconds(asked.moment);
         let actions = poll(&mut sources[index], &server, (at, now), asked.travel);
-        let [NtpSourceAction::UpdateSystem(update)] = actions.as_slice() else {
+        let [SourceAction::UpdateSystem(update)] = actions.as_slice() else {
             panic!("an update: {actions:?}");
         };
         let id = SourceId(u32::try_from(index + 1).expect("small"));
@@ -545,12 +552,12 @@ fn an_answer_handed_over_again_is_refused_by_its_source() {
         ),
         NtsSession::new(client_to_server, server_to_client, response.cookies.clone()),
     );
-    let now = NtpInstant::now();
+    let now = MonotonicInstant::now();
     let actions = source.handle_timer(now).expect("a request");
-    let Some(NtpSourceAction::Send(request)) = actions.first() else {
+    let Some(SourceAction::Send(request)) = actions.first() else {
         panic!("a request first: {actions:?}");
     };
-    let sent = NtpTimestamp::from_seconds_nanoseconds(4_000_000_000, 0);
+    let sent = Timestamp::from_seconds_nanoseconds(4_000_000_000, 0);
     let back = read(request, &server.0)
         .expect("a request the server reads")
         .answer(
@@ -559,26 +566,26 @@ fn an_answer_handed_over_again_is_refused_by_its_source() {
             &server.1,
         )
         .expect("an answer");
-    let received = sent + NtpDuration::from_seconds(0.001);
+    let received = sent + SignedDuration::from_seconds(0.001);
     let first = source.handle_incoming(&back, now, sent, received);
     assert!(
-        matches!(first.as_slice(), [NtpSourceAction::UpdateSystem(_)]),
+        matches!(first.as_slice(), [SourceAction::UpdateSystem(_)]),
         "{first:?}"
     );
     // The next request outstanding, the first answer again is refused as
     // answering none of it; a fresh answer to it is taken.
     let later = now + std::time::Duration::from_secs(16);
     let actions = source.handle_timer(later).expect("a request");
-    let Some(NtpSourceAction::Send(request)) = actions.first() else {
+    let Some(SourceAction::Send(request)) = actions.first() else {
         panic!("a second request: {actions:?}");
     };
-    let sent_again = sent + NtpDuration::from_seconds(16.0);
-    let received_again = sent_again + NtpDuration::from_seconds(0.001);
+    let sent_again = sent + SignedDuration::from_seconds(16.0);
+    let received_again = sent_again + SignedDuration::from_seconds(0.001);
     let again = source.handle_incoming(&back, later, sent_again, received_again);
     assert!(
         again
             .iter()
-            .all(|action| !matches!(action, NtpSourceAction::UpdateSystem(_))),
+            .all(|action| !matches!(action, SourceAction::UpdateSystem(_))),
         "{again:?}"
     );
     let fresh = read(request, &server.0)
@@ -591,7 +598,7 @@ fn an_answer_handed_over_again_is_refused_by_its_source() {
         .expect("an answer");
     let taken = source.handle_incoming(&fresh, later, sent_again, received_again);
     assert!(
-        matches!(taken.as_slice(), [NtpSourceAction::UpdateSystem(_)]),
+        matches!(taken.as_slice(), [SourceAction::UpdateSystem(_)]),
         "{taken:?}"
     );
 }
