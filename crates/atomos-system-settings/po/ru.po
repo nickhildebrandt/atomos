@@ -297,6 +297,9 @@ msgstr "Синхронизировано"
 msgid "Not synchronised"
 msgstr "Не синхронизировано"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Неизвестно"
 

@@ -297,6 +297,9 @@ msgstr "ᱥᱤᱝᱠ ᱟᱠᱟᱱᱟ"
 msgid "Not synchronised"
 msgstr "ᱥᱤᱝᱠ ᱵᱟᱝ ᱦᱩᱭ ᱟᱠᱟᱱᱟ"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "ᱵᱟᱝ ᱵᱟᱰᱟᱭᱟᱜ"
 

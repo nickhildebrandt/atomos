@@ -297,6 +297,9 @@ msgstr "동기화됨"
 msgid "Not synchronised"
 msgstr "동기화 안 됨"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "알 수 없음"
 

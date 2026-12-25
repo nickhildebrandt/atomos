@@ -297,6 +297,9 @@ msgstr "Szinkronizálva"
 msgid "Not synchronised"
 msgstr "Nincs szinkronizálva"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Ismeretlen"
 
