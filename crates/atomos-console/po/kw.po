@@ -79,7 +79,7 @@ msgstr "Diskwedhes Oll _Tabbys"
 msgid "_Fullscreen"
 msgstr "_Leun-skrin"
 
-msgid "Leave _Fullscreen"
+msgid "_Leave Fullscreen"
 msgstr "Diberth _Leun-skrin"
 
 msgid "Shrink Text"
