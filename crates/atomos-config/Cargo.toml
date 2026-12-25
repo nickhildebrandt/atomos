@@ -75,11 +75,6 @@ atomos-hardware = { workspace = true }
 # (roadmap M5.53): data of the one client, which the feeds' fetcher links
 # already.
 atomos-https = { workspace = true }
-# The floor's directory, whose mark the brake's provider reads its clock
-# by (decision 0324); and the layout of a boot disk the installer writes --
-# its partitions' names and sizes (decisions 0061, 0067) -- that a claim
-# about the disk is held to: one truth, not a fixture's copy of it.
-atomos-image = { workspace = true }
 # The XDP ingress program's protections, how an interface is attached and
 # the names its units share (decision 0086), which the attachments and the
 # expectations are derived as: its definition, a leaf that links none of
@@ -179,6 +174,10 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The tests' projects, every choice they leave out written as recommended.
 atomos-config = { features = ["recommended"], workspace = true }
+# The layout of a boot disk the installer writes -- its partitions' names
+# and sizes (decisions 0061, 0067) -- that a test's claim about the disk is
+# held to: one truth, not a fixture's copy of it.
+atomos-image = { workspace = true }
 # The language a test's project recovery key is written in, as the vault
 # makes one by the recovery engine (decision 0060, amended 2026-12-24).
 atomos-recovery = { workspace = true }
