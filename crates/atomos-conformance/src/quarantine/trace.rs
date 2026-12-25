@@ -9,8 +9,9 @@ use std::collections::BTreeMap;
 
 use syn::visit::Visit;
 
-use super::{Entry, SECURITY_ID, SPECIFICATION};
+use super::{SECURITY_ID, SPECIFICATION};
 use crate::Tree;
+use crate::lists::identity::{Target, TargetKind, TestIdentity};
 use crate::preconditions::holds;
 use crate::syntax::{self, is_rust};
 
@@ -65,22 +66,22 @@ fn is_security(characteristic: &str) -> bool {
         .is_some_and(|said| said.trim().eq_ignore_ascii_case("security"))
 }
 
-/// Why the test of `entry` may not be in quarantine, read in `tree`
+/// Why the test `test` may not be in quarantine, read in `tree`
 /// against the specification's `requirements`; none where its trace admits
 /// it: its function found, and every one found traced to one requirement
 /// or more, none of security's ids, each a requirement the specification
 /// holds outside the security characteristic.
 pub(super) fn refused(
     tree: &Tree,
-    entry: &Entry,
+    test: &TestIdentity,
     requirements: &BTreeMap<String, bool>,
 ) -> Option<String> {
-    let traces = traces(tree, &entry.krate, &entry.target, &entry.test);
+    let traces = traces(tree, &test.crate_name, &test.target, &test.test);
     if traces.is_empty() {
         return Some(format!(
             "its function is found in no file of the test program {} of {}, whose trace would say \
              what it verifies",
-            entry.target, entry.krate
+            test.target, test.crate_name
         ));
     }
     traces.iter().find_map(|ids| {
@@ -121,38 +122,34 @@ struct Program {
     directory: String,
 }
 
-/// The programs of `krate` that cargo builds as `target`: its library's
-/// and its main binary's where `target` is the crate's name with
-/// underscores, and each test or binary of `tests/` and `src/bin/` -- a
-/// file of its own, or a directory with its `main.rs` -- of that name.
-fn programs(tree: &Tree, krate: &str, target: &str) -> Vec<Program> {
-    let mut programs = Vec::new();
-    if krate.replace('-', "_") == target {
-        programs.push(Program {
-            root: None,
-            directory: format!("crates/{krate}/src/"),
-        });
-    }
-    for kind in ["tests/", "src/bin/"] {
-        let place = format!("crates/{krate}/{kind}");
-        for (path, _) in tree.under(&[place.as_str()]) {
-            let rest = &path[place.len()..];
-            let name = match rest.split_once('/') {
-                Some((name, "main.rs")) => name,
-                None => rest.strip_suffix(".rs").unwrap_or_default(),
-                Some(_) => continue,
-            };
-            let program = Program {
-                root: Some(format!("{place}{name}.rs")),
-                directory: format!("{place}{name}/"),
-            };
-            if !name.is_empty() && name.replace('-', "_") == target && !programs.contains(&program)
-            {
-                programs.push(program);
-            }
+/// The program of `krate` that cargo builds from `target`, by its kind:
+/// the library's -- its name the crate's with underscores -- and the main
+/// binary's -- its name the crate's -- under `src/`; another binary's under
+/// `src/bin/` and a test's under `tests/`, a file of its own or a
+/// directory with its `main.rs`. None for a name its kind does not give a
+/// program of these places.
+fn program(krate: &str, target: &Target) -> Option<Program> {
+    let place = match target.kind {
+        TargetKind::Lib if target.name == krate.replace('-', "_") => {
+            return Some(Program {
+                root: None,
+                directory: format!("crates/{krate}/src/"),
+            });
         }
-    }
-    programs
+        TargetKind::Bin if target.name == krate => {
+            return Some(Program {
+                root: None,
+                directory: format!("crates/{krate}/src/"),
+            });
+        }
+        TargetKind::Lib => return None,
+        TargetKind::Bin => format!("crates/{krate}/src/bin/"),
+        TargetKind::Test => format!("crates/{krate}/tests/"),
+    };
+    Some(Program {
+        root: Some(format!("{place}{}.rs", target.name)),
+        directory: format!("{place}{}/", target.name),
+    })
 }
 
 /// The module path a file at `below`, below its program's directory, is
@@ -176,33 +173,34 @@ fn module_of(below: &str) -> Vec<&str> {
 /// The traces of every function of the program `target` of `krate` whose
 /// path is `test`, as libtest names it: for each, the ids its `Verifies:`
 /// lines name. A file that does not read as Rust is no function's.
-fn traces(tree: &Tree, krate: &str, target: &str, test: &str) -> Vec<Option<Vec<String>>> {
+fn traces(tree: &Tree, krate: &str, target: &Target, test: &str) -> Vec<Option<Vec<String>>> {
     let wanted: Vec<&str> = test.split("::").collect();
     let mut found = Vec::new();
-    for program in programs(tree, krate, target) {
-        let places = [program.directory.as_str()];
-        let files = tree
-            .under(&places)
-            .map(|(path, bytes)| (path, bytes, module_of(&path[program.directory.len()..])))
-            .chain(program.root.as_deref().and_then(|root| {
-                tree.file(root)
-                    .map(|bytes| (root, bytes, Vec::<&str>::new()))
-            }));
-        for (path, bytes, module) in files {
-            if !is_rust(path) {
-                continue;
-            }
-            let Ok(file) = syntax::read(path, bytes, SECURITY_ID) else {
-                continue;
-            };
-            let mut functions = Functions {
-                wanted: &wanted,
-                modules: module.iter().map(|part| (*part).to_owned()).collect(),
-                found: Vec::new(),
-            };
-            functions.visit_file(&file);
-            found.append(&mut functions.found);
+    let Some(program) = program(krate, target) else {
+        return found;
+    };
+    let places = [program.directory.as_str()];
+    let files = tree
+        .under(&places)
+        .map(|(path, bytes)| (path, bytes, module_of(&path[program.directory.len()..])))
+        .chain(program.root.as_deref().and_then(|root| {
+            tree.file(root)
+                .map(|bytes| (root, bytes, Vec::<&str>::new()))
+        }));
+    for (path, bytes, module) in files {
+        if !is_rust(path) {
+            continue;
         }
+        let Ok(file) = syntax::read(path, bytes, SECURITY_ID) else {
+            continue;
+        };
+        let mut functions = Functions {
+            wanted: &wanted,
+            modules: module.iter().map(|part| (*part).to_owned()).collect(),
+            found: Vec::new(),
+        };
+        functions.visit_file(&file);
+        found.append(&mut functions.found);
     }
     found
 }

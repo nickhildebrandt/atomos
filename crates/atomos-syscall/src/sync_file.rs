@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn a_dmabuf_s_sync_file_of_no_writer_has_signalled_before_now() {
         let buffer = crate::dmabuf::tests::udmabuf(4096);
-        let fences = crate::dmabuf::export_write_fences(&buffer).expect("its sync file");
+        let fences = crate::dmabuf::tests::write_fences(&buffer);
         let now = clock_gettime(ClockId::Monotonic).expect("the clock");
         let now_ns = u64::try_from(now.tv_sec).expect("after boot") * 1_000_000_000
             + u64::try_from(now.tv_nsec).expect("nanoseconds");

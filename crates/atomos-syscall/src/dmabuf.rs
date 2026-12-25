@@ -113,6 +113,24 @@ pub(crate) mod tests {
         super::udmabuf_create(device(), pages(size), 0, size).expect("a DMA-BUF")
     }
 
+    /// The writers' fences of `buffer`, a DMA-BUF, as a sync file. On a
+    /// kernel without sync files -- the build VMs' cloud kernel answers
+    /// `ENOTTY` -- the test fails saying where it runs: a test runs or
+    /// fails, saying what installs what it lacks, and prints no skip of its
+    /// own (CONTRIBUTING, "The allowed skips are held both ways").
+    #[cfg(feature = "kms")]
+    pub(crate) fn write_fences(buffer: impl std::os::fd::AsFd) -> OwnedFd {
+        super::export_write_fences(buffer).unwrap_or_else(|errno| {
+            panic!(
+                "no sync file of a DMA-BUF ({}): the kms feature's tests run in a guest \
+                 whose kernel has sync files (CONFIG_SYNC_FILE) -- Debian's own, as decision \
+                 0157 and measurement 0143 run them -- never on a build machine, whose cloud \
+                 kernel has none",
+                atomos_error::said(&errno)
+            )
+        })
+    }
+
     /// `/dev/udmabuf`, which the build machines give the group `kvm` the
     /// tests run in (udev's default rule).
     fn device() -> File {
@@ -141,7 +159,7 @@ pub(crate) mod tests {
     #[cfg(feature = "kms")]
     #[test]
     fn a_dmabuf_hands_its_writers_fences_close_on_exec() {
-        let fences = super::export_write_fences(udmabuf(4096)).expect("its sync file");
+        let fences = write_fences(udmabuf(4096));
         // The kernel makes it close-on-exec.
         assert!(
             crate::io::fcntl_getfd(&fences)

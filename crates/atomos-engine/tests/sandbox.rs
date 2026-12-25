@@ -1274,8 +1274,11 @@ fn seen_while_held(work: &Path, carried: &str) -> Seen {
     let sandbox = sandbox_in(work);
     let directory = work.display().to_string();
     let running = std::sync::atomic::AtomicBool::new(true);
+    // The sandbox's processes are started by this thread, which reaps none
+    // of them while the watcher reads its list.
+    let this = atomos_syscall::thread::gettid().expect("this thread's ID");
     std::thread::scope(|scope| {
-        let watching = scope.spawn(|| hold(&directory, carried, &running));
+        let watching = scope.spawn(|| hold(this, &directory, carried, &running));
         let ran = sandbox.ran(
             with_a_shell(),
             &[vec![
@@ -1310,7 +1313,12 @@ fn seen_while_held(work: &Path, carried: &str) -> Seen {
 /// clock. A watcher that fails lets the program go too, as its end of the
 /// pipe closes. A run that ends without the program having been held is a
 /// failure, said by the run or by the missing pipe's having been read.
-fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool) -> Seen {
+fn hold(
+    thread: atomos_syscall_process::process::Pid,
+    directory: &str,
+    carried: &str,
+    running: &std::sync::atomic::AtomicBool,
+) -> Seen {
     use std::io::Write as _;
 
     let mut carrying = Vec::new();
@@ -1331,7 +1339,7 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
         (parts, program)
     };
     while running.load(std::sync::atomic::Ordering::Acquire) {
-        if let (_, Some(program)) = read(processes()) {
+        if let (_, Some(program)) = read(processes(thread)) {
             match atomos_syscall::fs::open(
                 format!("/proc/{program}/root{HELD}"),
                 atomos_syscall::fs::OFlags::WRONLY
@@ -1340,7 +1348,7 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
                 atomos_syscall::fs::Mode::empty(),
             ) {
                 Ok(pipe) => {
-                    let (parts, still) = read(processes());
+                    let (parts, still) = read(processes(thread));
                     assert_eq!(still, Some(program), "the program, held, is running");
                     std::fs::File::from(pipe)
                         .write_all(b"go\n")
@@ -1365,11 +1373,12 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
     panic!("the run ended without its program having been held");
 }
 
-/// Every process this test started, and theirs, and its command line, a
-/// word each: the sandbox it runs and nothing of any other run's. Tests
-/// here run one at a time, so no other test's sandbox is among them.
-fn processes() -> Vec<(u32, Vec<String>)> {
-    atomos_testkit::processes::descendants(std::process::id())
+/// Every process the test's thread `thread` started, and theirs, and its
+/// command line, a word each: the sandbox it runs and nothing of any other
+/// run's. Read from that thread's own list, which no other thread's end
+/// cuts short ([`atomos_testkit::processes::started_by_thread`]).
+fn processes(thread: atomos_syscall_process::process::Pid) -> Vec<(u32, Vec<String>)> {
+    atomos_testkit::processes::started_by_thread(thread)
         .into_iter()
         .filter_map(|process| {
             let line = std::fs::read(format!("/proc/{process}/cmdline")).ok()?;
@@ -2697,7 +2706,8 @@ fn its_warden_killed(work: &Path) {
     // Its warden, found by descent: the one process of this test's started
     // to ward the sandbox's directory, a child that waits until it is told.
     let kept_said = kept.to_string_lossy().into_owned();
-    let wardens: Vec<u32> = processes()
+    let this = atomos_syscall::thread::gettid().expect("this thread's ID");
+    let wardens: Vec<u32> = processes(this)
         .into_iter()
         .filter(|(_, words)| words.ends_with(&[kept_said.clone(), "ward".to_owned()]))
         .map(|(process, _)| process)

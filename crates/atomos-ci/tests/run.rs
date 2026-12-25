@@ -267,11 +267,14 @@ fn the_route_shows_each_job_as_it_ended() {
     assert!(failed.contains(" failed after "), "{failed}");
 }
 
-/// Whether the process `pid` still runs: neither gone nor a zombie.
+/// Whether the process `pid` still runs: neither gone nor a zombie, one
+/// not yet reaped (`Z`) or being reaped (`X`, until the kernel lets its ID
+/// go) -- which a reaper that waits for its orphans as they end, the
+/// runner's stage, does at any moment.
 fn alive(pid: &str) -> bool {
     std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
         stat.rsplit_once(") ")
-            .is_some_and(|(_, rest)| !rest.starts_with('Z'))
+            .is_some_and(|(_, rest)| !rest.starts_with(['Z', 'X']))
     })
 }
 

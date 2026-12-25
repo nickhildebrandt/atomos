@@ -2093,6 +2093,55 @@ mod tests {
         }
     }
 
+    /// The name of the vkms card among the DRM devices of the sysfs at
+    /// `sysfs`: the `card<N>` -- not a connector of a card, `card<N>-<name>`
+    /// -- whose device is the platform device vkms registers, `vkms`, which
+    /// no driver of sysfs's is bound to. None where there is no such card,
+    /// or no DRM at all, as on the build VMs' cloud kernel.
+    fn vkms_card(sysfs: &std::path::Path) -> Option<String> {
+        let devices = std::fs::read_dir(sysfs.join("class/drm")).ok()?;
+        devices.filter_map(Result::ok).find_map(|device| {
+            let name = device.file_name().into_string().ok()?;
+            if !name.starts_with("card") || name.contains('-') {
+                return None;
+            }
+            let platform = std::fs::read_link(device.path().join("device")).ok()?;
+            platform
+                .file_name()
+                .is_some_and(|platform| platform == "vkms")
+                .then_some(name)
+        })
+    }
+
+    /// No DRM at all, as on the build VMs' cloud kernel; a card of another
+    /// driver, its connector and a render node; the vkms card's connector,
+    /// which is no card; and the vkms card beside them, which alone is it.
+    #[test]
+    fn the_vkms_card_is_the_card_of_the_platform_device_vkms_and_none_without_one() {
+        use std::os::unix::ffi::OsStrExt as _;
+        use std::os::unix::fs::symlink;
+
+        let sysfs = tempfile::tempdir().expect("a sysfs of the test's own");
+        assert_eq!(vkms_card(sysfs.path()), None, "no DRM at all");
+        let drm = sysfs.path().join("class/drm");
+        let device = |name: &str, linked: &str| {
+            let directory = drm.join(name);
+            std::fs::create_dir_all(&directory).expect("a DRM device");
+            symlink(linked, directory.join("device")).expect("its device");
+        };
+        device("card0", "../../../0000:00:02.0");
+        device("card0-Virtual-1", "../../card0");
+        std::fs::create_dir_all(drm.join("version")).expect("an entry of no device");
+        std::fs::create_dir_all(drm.join("card2")).expect("a card whose device cannot be read");
+        std::fs::create_dir_all(drm.join(std::ffi::OsStr::from_bytes(b"card\xff")))
+            .expect("a name that is no text");
+        assert_eq!(vkms_card(sysfs.path()), None, "a card of another driver");
+        device("card1-Virtual-1", "../../../vkms");
+        assert_eq!(vkms_card(sysfs.path()), None, "a connector is no card");
+        device("card1", "../../../vkms");
+        assert_eq!(vkms_card(sysfs.path()), Some("card1".to_owned()));
+    }
+
     /// The requests made of a vkms card, the kernel's virtual KMS driver:
     /// an atomic mode set tested and made, page flips committed and their
     /// events, and what the kernel refuses. They run where the vkms driver
@@ -2125,32 +2174,29 @@ mod tests {
         /// `DRM_FORMAT_XRGB8888`, the format every scanout plane has.
         const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 
-        /// The vkms device's card node, opened for reading and writing and
-        /// told it is spoken to atomically: the card of the platform device
-        /// vkms registers, `vkms`, which no driver of sysfs's is bound to.
+        /// The vkms device's card node ([`super::vkms_card`]), opened for
+        /// reading and writing and told it is spoken to atomically. On a
+        /// machine without one -- a build machine, a person's own -- the test
+        /// fails saying where it runs: a test runs or fails, saying what
+        /// installs what it lacks, and prints no skip of its own
+        /// (CONTRIBUTING, "The allowed skips are held both ways").
         fn card() -> File {
-            let devices = std::fs::read_dir("/sys/class/drm").expect("sysfs's DRM devices");
-            for device in devices {
-                let name = device.expect("a DRM device").file_name();
-                let name = name.to_str().expect("an ASCII name");
-                if !name.starts_with("card") || name.contains('-') {
-                    continue;
-                }
-                let device = std::fs::read_link(format!("/sys/class/drm/{name}/device"))
-                    .expect("the card's device");
-                if device.file_name().is_some_and(|device| device == "vkms") {
-                    let card = File::options()
-                        .read(true)
-                        .write(true)
-                        .open(format!("/dev/dri/{name}"))
-                        .expect("the vkms card");
-                    set_client_capability(&card, ClientCapability::UniversalPlanes)
-                        .expect("universal planes");
-                    set_client_capability(&card, ClientCapability::Atomic).expect("atomic");
-                    return card;
-                }
-            }
-            panic!("no vkms card: the kms tests run where the vkms driver is loaded");
+            let Some(name) = super::vkms_card(std::path::Path::new("/sys")) else {
+                panic!(
+                    "no vkms card: the kms feature's tests run in a guest whose kernel has the \
+                     vkms driver loaded (decision 0157, measurement 0143), never on a build \
+                     machine, whose cloud kernel has no DRM"
+                );
+            };
+            let card = File::options()
+                .read(true)
+                .write(true)
+                .open(format!("/dev/dri/{name}"))
+                .expect("the vkms card");
+            set_client_capability(&card, ClientCapability::UniversalPlanes)
+                .expect("universal planes");
+            set_client_capability(&card, ClientCapability::Atomic).expect("atomic");
+            card
         }
 
         /// The IDs of `object`'s properties by their names.

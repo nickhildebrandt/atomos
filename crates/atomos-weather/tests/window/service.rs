@@ -7,10 +7,18 @@
 //! that a test sees what the program asked. It speaks Varlink by hand,
 //! a call and its reply each a JSON object ended by a NUL, so that the
 //! program's client is held to the protocol, not to itself.
+//!
+//! Every window and the application's own entries ask the one fake of the
+//! process ([`fake`]). A program asks the service on a thread of GIO's pool
+//! (`gio::spawn_blocking`), which a window's end does not stop: an ask a
+//! test's window began may reach that fake after the next test has set its
+//! answers. What a test judges of one party's asking is therefore judged
+//! on a fake of its own ([`own`]), which that party alone is handed.
 
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::{Value, json};
@@ -79,14 +87,22 @@ pub(crate) struct Fake {
     path: PathBuf,
     /// What it answers and was asked.
     state: Arc<Mutex<State>>,
-    /// The socket's directory, removed when the process ends.
+    /// Whether it has ended: its listener's thread, woken, ends.
+    ended: Arc<AtomicBool>,
+    /// The socket's directory, removed when it ends.
     _directory: tempfile::TempDir,
 }
 
-/// The fake, started the first time it is asked for.
+/// The fake of the process, started the first time it is asked for.
 pub(crate) fn fake() -> &'static Fake {
     static FAKE: OnceLock<Fake> = OnceLock::new();
     FAKE.get_or_init(start)
+}
+
+/// A fake of the test's own, on a socket of its own: what is judged of it
+/// is the asking of what the test handed it alone. It ends when dropped.
+pub(crate) fn own() -> Fake {
+    start()
 }
 
 /// Starts the fake on a socket of its own.
@@ -104,8 +120,13 @@ fn start() -> Fake {
         positions: Vec::new(),
     }));
     let served = state.clone();
+    let ended = Arc::new(AtomicBool::new(false));
+    let ending = ended.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
+            if ending.load(Ordering::Acquire) {
+                return;
+            }
             let state = served.clone();
             std::thread::spawn(move || serve(stream, &state));
         }
@@ -113,7 +134,17 @@ fn start() -> Fake {
     Fake {
         path,
         state,
+        ended,
         _directory: directory,
+    }
+}
+
+impl Drop for Fake {
+    /// Its listener's thread woken by a connection of its own, which finds
+    /// it ended, before its socket is removed.
+    fn drop(&mut self) {
+        self.ended.store(true, Ordering::Release);
+        let _ = UnixStream::connect(&self.path);
     }
 }
 

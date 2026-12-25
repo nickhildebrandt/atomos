@@ -114,6 +114,7 @@ pub mod listing;
 pub mod machine;
 pub mod model;
 pub mod obsolete;
+pub mod orphans;
 pub mod plan;
 pub mod process;
 pub mod programs;

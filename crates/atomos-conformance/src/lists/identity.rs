@@ -4,7 +4,11 @@
 //! reads (archreview-r48, R48-6): its crate, its program's target -- the
 //! target's kind and the name cargo gives it -- and its full name as
 //! libtest lists it, written `<crate>/<lib|bin|test>/<target>/<full name>`.
-//! One form, read by one reader, never a pattern.
+//! One form, read by one reader, never a pattern: `ci/obsolete.tsv`'s and
+//! `ci/quarantine.tsv`'s rows name a test by it, and the driver's judging
+//! knows a failed test by it, the target's kind as cargo's artifact
+//! messages said it when the test programs' runner recorded the program
+//! (archreview-r50 R50-9(a)).
 
 /// What kind of target cargo builds a test program from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -48,6 +52,17 @@ pub struct Target {
     /// Its name, as cargo names it: the library's the crate's with `_` for
     /// `-`, a binary's or a test's its file's.
     pub name: String,
+}
+
+impl Target {
+    /// The target `written` names as [`Target`]'s display writes it,
+    /// `<lib|bin|test>/<name>`, and none for any other text.
+    #[must_use]
+    pub fn of(written: &str) -> Option<Self> {
+        let mut parts = written.split('/');
+        let target = named(parts.next()?, parts.next()?)?;
+        parts.next().is_none().then_some(target)
+    }
 }
 
 impl std::fmt::Display for Target {
@@ -104,20 +119,21 @@ pub(crate) fn program<'a>(parts: &mut impl Iterator<Item = &'a str>) -> Option<(
                 .bytes()
                 .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
     })?;
-    let kind = TargetKind::of(parts.next()?)?;
-    let name = parts.next().filter(|name| {
-        !name.is_empty()
-            && name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
-    })?;
-    Some((
-        crate_name.to_owned(),
-        Target {
-            kind,
-            name: name.to_owned(),
-        },
-    ))
+    Some((crate_name.to_owned(), named(parts.next()?, parts.next()?)?))
+}
+
+/// The target of the kind `kind` names and the name `name`: letters,
+/// digits, `_` and `-`, one or more.
+fn named(kind: &str, name: &str) -> Option<Target> {
+    let kind = TargetKind::of(kind)?;
+    (!name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'))
+    .then(|| Target {
+        kind,
+        name: name.to_owned(),
+    })
 }
 
 /// Whether `text` is a test's full name: identifiers, `::` between.
@@ -128,4 +144,41 @@ fn is_path(text: &str) -> bool {
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Target, TargetKind, TestIdentity};
+
+    /// Verifies: REQ-CI-615, REQ-CI-674. Technique: equivalence partitioning
+    /// over a target's two parts. Oracle: relation -- a target read back as
+    /// [`Target`]'s display writes it, for each kind, and every other text
+    /// refused.
+    #[test]
+    fn a_target_is_read_back_as_it_is_written_and_nothing_else() {
+        for (kind, name) in [
+            (TargetKind::Lib, "atomos_files"),
+            (TargetKind::Bin, "atomos-files"),
+            (TargetKind::Test, "window"),
+        ] {
+            let target = Target {
+                kind,
+                name: name.to_owned(),
+            };
+            assert_eq!(Target::of(&target.to_string()), Some(target));
+        }
+        for refused in [
+            "",
+            "lib",
+            "lib/",
+            "bench/window",
+            "test/win dow",
+            "test/window/closes",
+            "/window",
+        ] {
+            assert_eq!(Target::of(refused), None, "{refused:?}");
+        }
+        // The same reader of a target within a test's identity.
+        assert_eq!(TestIdentity::of("atomos-files/bench/window/closes"), None);
+    }
 }

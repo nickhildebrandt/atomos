@@ -24,17 +24,14 @@ use std::collections::BTreeMap;
 /// a few screens.
 const PANIC_WITHIN: usize = 400;
 
-/// A test program the log names: its file and what it is called.
+/// A test program the log names, by its file: what it is -- its package
+/// and its target -- is its recorded start's to say
+/// ([`crate::programs::recorded::Recorded::identity`]), never guessed from
+/// the file's name, which a crate's library and its main binary share.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Program {
     /// The program's file, as the log names it.
     pub path: String,
-    /// The package it is of, where the log says it: on its failure's line,
-    /// or the build directory it lies in (`build/<crate>/<hash>/out/`).
-    pub krate: Option<String>,
-    /// Its name as cargo builds it, its `-<hash>` taken off: a library's
-    /// crate name, a test target's name.
-    pub target: String,
 }
 
 /// How a test came out, as the log says it.
@@ -107,41 +104,13 @@ impl Read {
     }
 }
 
-/// A program's name as cargo builds it, from its file: the file's name,
-/// a trailing `-<hash>` of hexadecimal digits taken off.
-#[must_use]
-pub fn target_of(path: &str) -> String {
-    let file = path.rsplit('/').next().unwrap_or(path);
-    match file.rsplit_once('-') {
-        Some((name, hash))
-            if !name.is_empty()
-                && !hash.is_empty()
-                && hash.bytes().all(|byte| byte.is_ascii_hexdigit()) =>
-        {
-            name.to_owned()
-        }
-        _ => file.to_owned(),
-    }
-}
-
-/// The package a program's file lies in the build directory of: the
-/// part after `build/` where the path reads `build/<crate>/<hash>/out/`.
-fn crate_of(path: &str) -> Option<String> {
-    let parts: Vec<&str> = path.split('/').collect();
-    parts.windows(4).find_map(|window| match window {
-        ["build", krate, _, "out"] if !krate.is_empty() => Some((*krate).to_owned()),
-        _ => None,
-    })
-}
-
 /// The program named by a failure's line, `error: test failed: <program>
-/// of <crate> ended with status <n>`: its file, its package and how it
-/// ended.
-fn failure_line(line: &str) -> Option<(&str, &str, &str)> {
+/// of <crate> ended with status <n>`: its file and how it ended.
+fn failure_line(line: &str) -> Option<(&str, &str)> {
     let rest = line.strip_prefix("error: test failed: ")?;
     let (program, rest) = rest.split_once(" of ")?;
     let (krate, how) = rest.split_once(' ')?;
-    (!program.is_empty() && !krate.is_empty()).then_some((program, krate, how))
+    (!program.is_empty() && !krate.is_empty()).then_some((program, how))
 }
 
 /// A libtest result line, `test <name> ... <result>`: the name and how it
@@ -196,10 +165,10 @@ pub fn read(text: &str) -> Read {
             if line.starts_with(' ') {
                 // What the program before said of its tests is all it said.
                 reading.flush();
-                reading.current = Some(reading.program(program.trim(), None));
+                reading.current = Some(reading.program(program.trim()));
             }
-        } else if let Some((program, krate, how)) = failure_line(line) {
-            let at = reading.program(program, Some(krate));
+        } else if let Some((program, how)) = failure_line(line) {
+            let at = reading.program(program);
             // What failed since the program's heading was its.
             reading.claim(at);
             reading.read.failed.push((at, how.to_owned()));
@@ -294,26 +263,19 @@ struct Reading {
 }
 
 impl Reading {
-    /// The index of the program of file `path`, named now or before, and
-    /// its package where `krate` says it.
-    fn program(&mut self, path: &str, krate: Option<&str>) -> usize {
+    /// The index of the program of file `path`, named now or before.
+    fn program(&mut self, path: &str) -> usize {
         let found = self
             .read
             .programs
             .iter()
             .position(|program| program.path == path);
-        let index = found.unwrap_or_else(|| {
+        found.unwrap_or_else(|| {
             self.read.programs.push(Program {
                 path: path.to_owned(),
-                krate: crate_of(path),
-                target: target_of(path),
             });
             self.read.programs.len() - 1
-        });
-        if let Some(krate) = krate {
-            self.read.programs[index].krate = Some(krate.to_owned());
-        }
-        index
+        })
     }
 
     /// The test `name` said to have come out so: a failure's heading and
@@ -387,7 +349,7 @@ impl Reading {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Came, Program, Ran, read, target_of};
+    use super::{Came, Program, Ran, read};
 
     /// A step's log as the test programs' runner writes it: one program that
     /// passed, one whose test failed with its panic, one that ended by a
@@ -419,7 +381,7 @@ test result: FAILED. 1 passed; 1 failed\n\
 error: test failed: /w/debug/build/atomos-b/0123abcd/out/window-fedcba9876543210 of atomos-b ended with status 101\n\
 \x20    Running /w/debug/deps/aborts-00ff00ff00ff00ff\n\
 running 1 test\n\
-error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with status -11\n";
+error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with status 139\n";
 
     /// Verifies: REQ-CI-602.
     /// Technique: equivalence partitioning over libtest's outcomes --
@@ -435,18 +397,12 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
                 Program {
                     path: "/w/debug/build/atomos-a/0123abcd/out/atomos_a-0123456789abcdef"
                         .to_owned(),
-                    krate: Some("atomos-a".to_owned()),
-                    target: "atomos_a".to_owned(),
                 },
                 Program {
                     path: "/w/debug/build/atomos-b/0123abcd/out/window-fedcba9876543210".to_owned(),
-                    krate: Some("atomos-b".to_owned()),
-                    target: "window".to_owned(),
                 },
                 Program {
                     path: "/w/debug/deps/aborts-00ff00ff00ff00ff".to_owned(),
-                    krate: Some("atomos-c".to_owned()),
-                    target: "aborts".to_owned(),
                 },
             ]
         );
@@ -488,10 +444,10 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
             read.failed,
             [
                 (1, "ended with status 101".to_owned()),
-                (2, "ended with status -11".to_owned())
+                (2, "ended with status 139".to_owned())
             ]
         );
-        assert_eq!(read.unnamed(), [(2, "ended with status -11")]);
+        assert_eq!(read.unnamed(), [(2, "ended with status 139")]);
     }
 
     /// Verifies: REQ-CI-602. Technique: equivalence partitioning -- the
@@ -506,7 +462,7 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
              error: test failed: /w/out/released-0123456789abcdef of atomos-cli ended with status 101\n\
              FAILED: a check\n",
         );
-        assert_eq!(read.programs[0].krate.as_deref(), Some("atomos-cli"));
+        assert_eq!(read.programs[0].path, "/w/out/released-0123456789abcdef");
         assert_eq!(
             read.tests,
             [Ran {
@@ -549,19 +505,6 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
                 libtest: true,
             }]
         );
-    }
-
-    /// Verifies: REQ-CI-602. Technique: boundary values of a program's file
-    /// name -- a hash, no hash, a name ending in a word that is no hash,
-    /// a dash alone. Oracle: cargo's naming of test programs,
-    /// `<name>-<metadata hash>`.
-    #[test]
-    fn a_program_s_name_is_its_file_s_without_its_hash() {
-        assert_eq!(target_of("/x/deps/window-0123456789abcdef"), "window");
-        assert_eq!(target_of("/x/deps/atomos_a-ab12"), "atomos_a");
-        assert_eq!(target_of("/x/deps/first-frame"), "first-frame");
-        assert_eq!(target_of("/x/deps/-ab"), "-ab");
-        assert_eq!(target_of("plain"), "plain");
     }
 
     /// Verifies: REQ-CI-602. Technique: equivalence partitioning of the

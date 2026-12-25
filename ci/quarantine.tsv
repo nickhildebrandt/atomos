@@ -9,9 +9,13 @@
 # security is never here. The driver runs a failed test held here five times
 # in all; failing sometimes, its job comes out quarantined and the run exits
 # 2, never 0. A row may cite granted: Q-643, the owner's standing grant for
-# this list alone. Its target is the test program as cargo builds it, its hash
-# taken off; its signature the failure's cause in normal form, as the driver
-# says it (atomos_conformance::quarantine::signature). Every row has a row of
+# this list alone. Its test is named by the lists' one identity,
+# <crate>/<lib|bin|test>/<target>/<full name> -- its program's target as
+# cargo names it, the kind and the name its artifact message says
+# (atomos_conformance::lists::identity::TestIdentity) -- and its debt read by
+# the lists' one core (lists::debt); its signature the failure's cause in
+# normal form, as the driver says it
+# (atomos_conformance::quarantine::signature). Every row has a row of
 # ci/quarantine-entries.tsv, which keeps it once it has left.
 # kind: exceptions
-# columns:	crate	target	test	signature	[failed:]	[runs:]	[condition:]	[captured:]	[owner:]	[entered:]	why
+# columns:	test	signature	[failed:]	[runs:]	[condition:]	[captured:]	[owner:]	[entered:]	why

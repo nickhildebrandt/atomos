@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask rerun <run> <test> [--program <name>] [--times <n>]`: a
+//! `cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]`: a
 //! test of a run's record run again as its stage ran it -- its program
 //! whole, as cargo started it in that run, its arguments, its directory,
 //! its whole environment and so its thread count, zone and seed
@@ -15,8 +15,11 @@
 //! The run is named by its directory, `target/ci/<run>`, or by a path to
 //! it; the test by its name as libtest says it, as the run's jobs' logs
 //! name it -- a coverage stage's by the run it keeps whole -- and where
-//! they name it in more than one program, by `--program`. Its program's
-//! start is the one the run kept (`programs/`).
+//! they name it in more than one program, by `--program`, the program's
+//! target as the runner recorded it from cargo, `<kind>/<name>`
+//! (`test/window`, `lib/atomos_files`; its file where the run kept no
+//! target of it). Its program's start is the one the run kept
+//! (`programs/`).
 //!
 //! The word `replay` is the fuzz corpora's stage's (`cargo xtask ci
 //! replay`, [`crate::replay`]): one word, one sense.
@@ -58,11 +61,11 @@ pub struct Asked {
 pub enum Misused {
     /// No run, or no test, named.
     #[error(
-        "name the run and the test: cargo xtask rerun <run> <test> [--program <name>] [--times <n>]"
+        "name the run and the test: cargo xtask rerun <run> <test> [--program <kind>/<name>] [--times <n>]"
     )]
     Unnamed,
     /// An option without its value, or with one that does not read.
-    #[error("{0} wants a value: --program <name>, --times <a whole number of at least 1>")]
+    #[error("{0} wants a value: --program <kind>/<name>, --times <a whole number of at least 1>")]
     Value(String),
     /// A word the command does not take.
     #[error("rerun does not take {0}")]
@@ -179,7 +182,7 @@ pub fn start_of(
     test: &str,
     program: Option<&str>,
 ) -> Result<Recorded, Unfound> {
-    let mut files: Vec<(String, String)> = logs(run, root)?
+    let mut files: Vec<String> = logs(run, root)?
         .iter()
         .map(|said| super::log::read(said))
         .flat_map(|read| {
@@ -187,14 +190,28 @@ pub fn start_of(
                 .iter()
                 .filter(|ran| ran.name == test)
                 .filter_map(|ran| read.programs.get(ran.program))
-                .map(|named| (named.target.clone(), named.path.clone()))
+                .map(|named| named.path.clone())
                 .collect::<Vec<_>>()
         })
-        .filter(|(name, _)| program.is_none_or(|program| program == name))
         .collect();
     files.sort();
     files.dedup();
-    let file = match files.as_slice() {
+    let mut starts = starts(run);
+    // Each program by its target as the runner recorded it from cargo,
+    // `<kind>/<name>`; by its file where the run kept no target of it.
+    let named = |file: &str| {
+        starts
+            .get(file)
+            .and_then(|start| start.target.as_ref())
+            .map_or_else(|| file.to_owned(), ToString::to_string)
+    };
+    let mut chosen: Vec<(String, String)> = files
+        .into_iter()
+        .map(|file| (named(&file), file))
+        .filter(|(name, _)| program.is_none_or(|program| program == name))
+        .collect();
+    chosen.sort();
+    let file = match chosen.as_slice() {
         [] => {
             return Err(Unfound::NoTest {
                 test: test.to_owned(),
@@ -209,7 +226,7 @@ pub fn start_of(
             });
         }
     };
-    starts(run).remove(&file).ok_or_else(|| Unfound::NoStart {
+    starts.remove(&file).ok_or_else(|| Unfound::NoStart {
         file,
         test: test.to_owned(),
     })
@@ -368,13 +385,13 @@ mod tests {
                 "300",
                 "r1",
                 "--program",
-                "window",
+                "test/window",
                 "a::b"
             ])),
             Ok(Asked {
                 run: "r1".to_owned(),
                 test: "a::b".to_owned(),
-                program: Some("window".to_owned()),
+                program: Some("test/window".to_owned()),
                 times: 300
             })
         );
@@ -475,8 +492,10 @@ mod tests {
         std::fs::create_dir(run.path().join("programs")).expect("made");
         std::fs::write(
             run.path().join("programs/1-a-0.recorded"),
-            "{\"program\":\"/w/window-01\",\"arguments\":[],\"directory\":\"/w\",\"environment\":{}}\n\
-             {\"program\":\"/w/other-02\",\"arguments\":[],\"directory\":\"/w\",\"environment\":{}}\n",
+            "{\"program\":\"/w/window-01\",\"arguments\":[],\"directory\":\"/w\",\"environment\":{},\
+             \"target\":\"test/window\"}\n\
+             {\"program\":\"/w/other-02\",\"arguments\":[],\"directory\":\"/w\",\"environment\":{},\
+             \"target\":\"lib/other\"}\n",
         )
         .expect("written");
         let found = start_of(run.path(), "opens", None).expect("found");
@@ -485,16 +504,26 @@ mod tests {
         assert_eq!(kept.program, "/w/window-01");
         let said = atomos_error::said(&start_of(run.path(), "both", None).expect_err("ambiguous"));
         assert!(said.contains("in 2 programs"), "{said}");
+        assert!(said.contains("lib/other, test/window"), "{said}");
+        // A program is chosen by the target the runner recorded of it,
+        // never by its file's name.
         assert_eq!(
-            start_of(run.path(), "both", Some("other"))
+            start_of(run.path(), "both", Some("lib/other"))
                 .expect("chosen")
                 .program,
             "/w/other-02"
         );
         let said =
-            atomos_error::said(&start_of(run.path(), "none", Some("window")).expect_err("none"));
-        assert!(said.contains("name no test none in window"), "{said}");
-        let said = atomos_error::said(&start_of(run.path(), "lost", None).expect_err("not kept"));
+            atomos_error::said(&start_of(run.path(), "both", Some("other")).expect_err("a stem"));
+        assert!(said.contains("name no test both in other"), "{said}");
+        let said = atomos_error::said(
+            &start_of(run.path(), "none", Some("test/window")).expect_err("none"),
+        );
+        assert!(said.contains("name no test none in test/window"), "{said}");
+        // A program the run kept no start of is named by its file.
+        let said = atomos_error::said(
+            &start_of(run.path(), "lost", Some("/w/gone-03")).expect_err("not kept"),
+        );
         assert!(said.contains("kept no start of /w/gone-03"), "{said}");
         let said = atomos_error::said(
             &start_of(&run.path().join("absent"), "x", None).expect_err("no record"),
