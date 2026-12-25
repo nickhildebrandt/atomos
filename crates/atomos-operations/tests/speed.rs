@@ -28,7 +28,7 @@ use atomos_operations::copying::{Control, End, Settings};
 use atomos_operations::executor;
 use atomos_operations::journal::{Boot, Outcome, Owner, Record};
 use atomos_operations::journal_store::Journals;
-use atomos_operations::running::{Handed, Helpers, Ran, Request, Runner};
+use atomos_operations::running::{Handed, Helpers, Operation, Ran, Request, Runner};
 use atomos_operations::work::{Conflict, Copy, Kind, Words, Work};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -201,8 +201,10 @@ fn by_the_service(place: &Path, source: &Path, to: &Path, round: usize) -> Durat
             journal: journal.as_fd(),
             destination: destination.as_fd(),
             folders: &folders,
+            proven: Operation::Copy.destination(),
         },
         &Request {
+            operation: Operation::Copy,
             resumed: None,
             settings: Settings {
                 streams: executor::streams(

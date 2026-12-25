@@ -24,7 +24,7 @@ use atomos_syscall_process::process::Signal;
 
 use crate::interface::{NAME, PATH};
 use crate::running::{Runner, TICK};
-use crate::service::{self, Caller, Service};
+use crate::service::{self, Caller, Judged, Service};
 
 /// How long a call to the bus may take.
 pub const CALL: Duration = Duration::from_secs(5);
@@ -110,8 +110,9 @@ enum Unjudged {
 
 /// Where a caller runs, as its control group says.
 enum Placed {
-    /// In a logind session's scope: a login's own processes.
-    Session,
+    /// In a logind session's scope -- a login's own processes --: the
+    /// scope.
+    Session(String),
     /// In the person's service manager, in this unit; or outside it: the
     /// group.
     Manager(Result<Placement, String>),
@@ -215,7 +216,7 @@ fn judged(
     call: &Message,
     uid: u32,
     processes: &Path,
-) -> Result<Caller, Unjudged> {
+) -> Result<Judged, Unjudged> {
     let sender = call.sender().map(|sender| sender.as_ref().to_owned());
     let sender = sender.unwrap_or_default();
     let credentials = match bus.credentials(&sender, CALL) {
@@ -229,8 +230,8 @@ fn judged(
         });
     }
     let placed = unit::grouped(&credentials.process, processes, |group| {
-        if group.session(uid).is_some() {
-            return Ok(Placed::Session);
+        if let Some(session) = group.session(uid) {
+            return Ok(Placed::Session(format!("session-{session}.scope")));
         }
         let placement = group.manager(uid).map_err(Refusal::Unplaced)?;
         Ok(Placed::Manager(
@@ -238,12 +239,22 @@ fn judged(
         ))
     });
     let placement = match placed {
-        Ok(Placed::Session) => return Ok(Caller::Person),
+        Ok(Placed::Session(scope)) => {
+            return Ok(Judged {
+                caller: Caller::Person,
+                unit: scope,
+            });
+        }
         Ok(Placed::Manager(placement)) => placement,
         Err(source) => return Err(Unjudged::Unplaced { sender, source }),
     };
     let placement = match placement {
-        Ok(placement) if unit::is_terminal(&placement.unit) => return Ok(Caller::Person),
+        Ok(placement) if unit::is_terminal(&placement.unit) => {
+            return Ok(Judged {
+                caller: Caller::Person,
+                unit: placement.unit,
+            });
+        }
         Ok(placement) => placement,
         Err(group) => return Err(Unjudged::Elsewhere { sender, group }),
     };
@@ -251,7 +262,10 @@ fn judged(
     // as the image installs it, never an instance or a scope another
     // program made under its name (decision 0274).
     match placement.granted() {
-        Ok(Some(installed)) => Ok(Caller::App(installed.app().to_string())),
+        Ok(Some(installed)) => Ok(Judged {
+            caller: Caller::App(installed.app().to_string()),
+            unit: placement.unit.clone(),
+        }),
         Ok(None) => {
             let mut group = placement.slices.clone();
             group.push(placement.unit.clone());
