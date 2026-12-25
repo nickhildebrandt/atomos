@@ -360,6 +360,20 @@ impl Press {
     }
 }
 
+/// A window's client committed new pixels: when, which window, and where
+/// it is -- what the frame record counts of a window's frames
+/// ([`crate::frame_record`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Commit {
+    /// When, in microseconds of `CLOCK_MONOTONIC`: the dispatch that read
+    /// it.
+    pub at_us: i64,
+    /// The window, the topmost placed window of the committing client.
+    pub window: WindowNumber,
+    /// Its window geometry in the logical space.
+    pub area: Rectangle<Logical>,
+}
+
 /// The compositor's Wayland state: the globals, the windows and the pixels
 /// of every surface, the seat and its foci.
 #[derive(Debug)]
@@ -453,6 +467,9 @@ pub struct Desktop {
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
+    /// The commits of new pixels since they were last taken
+    /// ([`Desktop::take_commits`]).
+    commits: Vec<Commit>,
     /// `zwp_linux_dmabuf_v1`, once served, and the importer of clients'
     /// DMA-BUFs it is served with: the one never without the other, so a
     /// client's buffer is only ever made while the importer is held.
@@ -653,6 +670,7 @@ impl Desktop {
             handover: handover::Screen::default(),
             bar: bar::Room::default(),
             dispatched_us: 0,
+            commits: Vec::new(),
             dmabuf: None,
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
@@ -736,6 +754,91 @@ impl Desktop {
     #[must_use]
     pub fn windows(&self) -> &[Window] {
         &self.windows
+    }
+
+    /// The commits of new pixels by the clients of placed windows since
+    /// the last call, taken.
+    pub fn take_commits(&mut self) -> Vec<Commit> {
+        mem::take(&mut self.commits)
+    }
+
+    /// The application's id of the window numbered `number`, where it is
+    /// there and set one.
+    #[must_use]
+    pub fn app_id_of(&self, number: WindowNumber) -> Option<String> {
+        self.windows
+            .iter()
+            .find(|window| window.number == number)
+            .and_then(|window| window.toplevel.app_id())
+            .map(|app_id| app_id.as_str().to_owned())
+            .filter(|app_id| !app_id.is_empty())
+    }
+
+    /// The toplevel `surface` of window `index` committed -- `unmapping`
+    /// where the commit took away the buffer of a window shown, a buffer
+    /// where it `drew` --: a new window configured, one mapped placed, one
+    /// unmapped gone, one shown laid out anew.
+    fn toplevel_committed(
+        &mut self,
+        index: usize,
+        surface: &WlSurface,
+        unmapping: bool,
+        drew: bool,
+    ) {
+        let toplevel = &self.windows[index].toplevel;
+        let mapped = toplevel.is_mapped();
+        if !toplevel.is_configure_sent() && !unmapping {
+            // A new window, or one that unmapped and starts again with
+            // the commit after the one that took its buffer away.
+            self.configure_first(index);
+        }
+        let placed = self.windows[index].location.is_some();
+        if mapped && !placed {
+            self.window_mapped(index, &surface.id());
+        } else if !mapped && placed {
+            self.changed = Changed::Places;
+            let parent = self.windows[index].toplevel.parent();
+            let gone = focus::Gone::of(&mut self.windows[index]);
+            self.window_gone(&gone, parent.as_ref());
+        } else if mapped {
+            self.window_committed(index, drew);
+        }
+    }
+
+    /// Counts a commit of new pixels on `surface`, a window's frame: on a
+    /// placed toplevel, its own window's; on a subsurface or a popup, the
+    /// window of its client shown on top. A pointer's or a dragged icon's
+    /// pixels are no window's frames.
+    fn count_commit(&mut self, surface: &WlSurface) {
+        if matches!(role(surface), Some(Role::Cursor | Role::DragIcon)) {
+            return;
+        }
+        let client = surface.client().map(|client| client.id());
+        let counted = self.window_of(surface).map_or_else(
+            || {
+                self.windows.iter().rposition(|window| {
+                    window.location.is_some()
+                        && window.toplevel.wl_surface().client().map(|of| of.id()) == client
+                })
+            },
+            Some,
+        );
+        let Some((number, Some(location), toplevel)) = counted.map(|index| {
+            let window = &self.windows[index];
+            (
+                window.number,
+                window.location,
+                window.toplevel.wl_surface().clone(),
+            )
+        }) else {
+            return;
+        };
+        let area = Rectangle::new(location, self.geometry(&toplevel).size);
+        self.commits.push(Commit {
+            at_us: self.dispatched_us,
+            window: number,
+            area,
+        });
     }
 
     /// Whether something on the screen changed since the last frame.
@@ -2041,6 +2144,7 @@ impl CompositorHandler for Desktop {
                 // New pixels where they were: nothing moved, unless the
                 // layout said so above.
                 self.changed = self.changed.max(Changed::Pixels);
+                self.count_commit(surface);
             }
             Some(BufferAssignment::Removed) => {
                 for done in [content.pending.take(), content.shown.take()]
@@ -2059,24 +2163,7 @@ impl CompositorHandler for Desktop {
         if role(surface) == Some(Role::XdgToplevel)
             && let Some(index) = self.window_of(surface)
         {
-            let toplevel = &self.windows[index].toplevel;
-            let mapped = toplevel.is_mapped();
-            if !toplevel.is_configure_sent() && !unmapping {
-                // A new window, or one that unmapped and starts again with
-                // the commit after the one that took its buffer away.
-                self.configure_first(index);
-            }
-            let placed = self.windows[index].location.is_some();
-            if mapped && !placed {
-                self.window_mapped(index, &surface.id());
-            } else if !mapped && placed {
-                self.changed = Changed::Places;
-                let parent = self.windows[index].toplevel.parent();
-                let gone = focus::Gone::of(&mut self.windows[index]);
-                self.window_gone(&gone, parent.as_ref());
-            } else if mapped {
-                self.window_committed(index, drew);
-            }
+            self.toplevel_committed(index, surface, unmapping, drew);
         }
         match role(surface) {
             Some(Role::XdgPopup) => self.popup_committed(surface),

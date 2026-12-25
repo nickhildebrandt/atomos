@@ -566,6 +566,7 @@ fn serve<S: session::Screen + 'static>(
         &mut session,
         &mut event_loop,
         say,
+        &mut atomos_journal::Process,
         &mut atomos_journal::notify::Systemd::of_the_process(),
     )?;
     // Asked to stop, its content concealed: systemd is told it stops, so

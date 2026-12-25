@@ -1886,6 +1886,8 @@ fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_b
         [(Priority::Notice, "the session left the front".to_owned())]
     );
     assert!(!world.session.is_in_front());
+    // Away, nothing the session shows is judged (roadmap M7.75).
+    assert!(!world.session.frame_record().is_active());
     world.pump();
     let surface = id(&window.surface);
     assert_eq!(
@@ -1922,6 +1924,7 @@ fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_b
         ]
     );
     assert!(world.session.is_in_front());
+    assert!(world.session.frame_record().is_active());
     assert_eq!(
         played.borrow().calls[..],
         ["read", "suspend", "read", "resume", "read", "set touchpad"]
