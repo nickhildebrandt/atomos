@@ -45,7 +45,7 @@ status, quality, level and verification beside them.
 | CRYPTO | Cryptography: the policy, the primitives, TLS, randomness | `REQ-CRYPTO-<n>` | [cryptography.md](cryptography.md) | `atomos-cryptography`, `atomos-https`, `atomos-secret` |
 | TPM | The TPM and its signer: the storage parent, the moment's policy, the journal's anchor key, the device signer, its protocol and its unit | `REQ-TPM-<n>` | [tpm.md](tpm.md) | `atomos-tpm`, `atomos-signer`, `atomos-device-signer`; `crates/atomos-cryptography/src/tpm/`, `crates/atomos-modules/src/signer.rs` |
 | SECRETS | A person's Secret Service, its keyring, passwords and passkeys | `REQ-SECRETS-<n>` | [secrets.md](secrets.md) | `atomos-secret-service` |
-| CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | [configuration.md](configuration.md) | `atomos-config`, `atomos-yaml`, `atomos-template`, `atomos-settings` |
+| CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | [configuration.md](configuration.md) | `atomos-config`, `atomos-yaml`, `atomos-yaml-edit`, `atomos-jinja`, `atomos-template`, `atomos-settings` |
 | TEMPLATE | The template engine: Jinja2's language as atomos renders it, its scopes, folding, escaping and bounds | `REQ-TEMPLATE-<n>` | [template.md](template.md) | `atomos-jinja` |
 | CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | [command-line.md](command-line.md) | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-error`, `atomos-version` |
 | ARG | The one reader of command lines: getopt_long beneath a command tree declared as data, its help, completion and surface | `REQ-ARG-<n>` | [arguments.md](arguments.md) | `atomos-arguments` |
@@ -671,8 +671,6 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/coverage/ | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the surface a configuration declares and how its tests reach it; a fault is a wrong report |
 | crates/atomos-config/src/debian.rs | major | [0044](../decisions/0044-one-debian-trixie.md) | the one Debian built on, another refused |
 | crates/atomos-config/src/decisions.rs | critical | [0100](../decisions/0100-no-implicit-choices.md); REQ-CONFIG-111 | what follows from a configuration without being written; it implements critical requirements |
-| crates/atomos-config/src/edit/ | critical | [0101](../decisions/0101-the-configuration-editor.md) | edits a file a person also edits, every untouched byte kept and each change proved by reading it again; a fault silently corrupts the person's configuration |
-| crates/atomos-config/src/edit/key.rs | critical | REQ-PERM-157 | the journal key that seals every write of the editor |
 | crates/atomos-config/src/error.rs | major | CONTRIBUTING §6 | errors and their source locations |
 | crates/atomos-config/src/expectations/ | critical | [0100](../decisions/0100-no-implicit-choices.md); Q-144; REQ-CRYPTO-29 | the claims a configuration implies about the finished system, which atomos test asks; a missing claim is found by review and the test plan; it implements critical requirements |
 | crates/atomos-config/src/expectations/blocklist.rs | critical | CONTRIBUTING §12 | the kernel modules no machine loads and no image carries; a module left out of the list is attack surface shipped |
@@ -2355,6 +2353,16 @@ at the rates that measurement assumes.
 | crates/atomos-xml/ | major | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | the one XML reader, of documents from anyone under the caller's bounds; a misread refuses the document |
 | crates/atomos-xtask/ | minor | [0200](../decisions/0200-the-ci-in-rust.md) | the entry to the workspace's own tasks, never shipped |
 | crates/atomos-xtask/src/main.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §10; REQ-CI-343; REQ-CI-370 | hands the command line to atomos-ci and returns its exit code, so an error lets every gate pass that should fail |
+| crates/atomos-yaml-edit/ | major | [0101](../decisions/0101-the-configuration-editor.md) | the configuration editor; its critical modules are named one by one below |
+| crates/atomos-yaml-edit/src/journal.rs | critical | [0101](../decisions/0101-the-configuration-editor.md) | the journal of a write of several files, which the next command finishes after a crash, sealed and bound to its directory; a fault leaves a person's files half written or honours a planted journal |
+| crates/atomos-yaml-edit/src/key.rs | critical | REQ-PERM-157 | the journal key that seals every write of the editor |
+| crates/atomos-yaml-edit/src/layout.rs | critical | [0101](../decisions/0101-the-configuration-editor.md) | each node's place, style and indentation, laid out from the reader's events; a fault edits another place than the one named |
+| crates/atomos-yaml-edit/src/lib.rs | critical | [0101](../decisions/0101-the-configuration-editor.md) | the document and its operations, each edit read again and held to its intended meaning; a fault silently corrupts the person's configuration |
+| crates/atomos-yaml-edit/src/meaning.rs | critical | [0101](../decisions/0101-the-configuration-editor.md) | what a file means as the reader reads it, against which every edit is proved; a fault lets a wrong edit pass as proved |
+| crates/atomos-yaml-edit/src/operations.rs | critical | [0101](../decisions/0101-the-configuration-editor.md) | each operation planned as one replacement of a range of the text; a fault changes bytes the change does not touch |
+| crates/atomos-yaml-edit/src/preservation.rs | critical | [0101](../decisions/0101-the-configuration-editor.md) | the comments and lines an operation may take or must keep; a fault takes away what a person wrote |
+| crates/atomos-yaml-edit/src/render.rs | critical | [0101](../decisions/0101-the-configuration-editor.md) | a value written in the file's own style, quoted wherever the reader could take it for another type; a fault writes a value the reader reads otherwise |
+| crates/atomos-yaml-edit/src/replace.rs | critical | [0101](../decisions/0101-the-configuration-editor.md) | every file of a change put in place together or none, each held to what it was; a fault leaves a person's files half written |
 | crates/atomos-yaml/ | major | [0126](../decisions/0126-atomos-yaml.md) | the one YAML reader of every configuration, settings file and template; a refusal is said at its line and column |
 | crates/atomos-yaml/src/de.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a module of a crate with critical code, at its crate's level |
 | crates/atomos-yaml/src/document.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a module of a crate with critical code, at its crate's level |
