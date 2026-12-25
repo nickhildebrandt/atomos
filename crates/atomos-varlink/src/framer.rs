@@ -293,6 +293,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         /// Metamorphic: a stream of messages within the limit, pushed in
         /// pieces cut anywhere, pops the same messages at the same places
         /// as the stream pushed whole -- each message as it was sent, and

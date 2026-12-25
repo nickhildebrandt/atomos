@@ -121,6 +121,8 @@ fn bytes(start: &'static [u8]) -> impl Strategy<Value = Vec<u8>> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     #[test]
     fn a_request_this_reader_takes_httparse_takes_alike(
         input in prop_oneof![bytes(b"GET /"), bytes(b"POST /a HTTP/1.1\r\n"), bytes(b"")],

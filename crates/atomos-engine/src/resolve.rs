@@ -1011,6 +1011,8 @@ Priority: optional",
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         #[test]
         fn what_is_resolved_satisfies_every_relationship_in_dpkg_s_order_and_the_same_every_time(
             stanzas in universe_strategy(),

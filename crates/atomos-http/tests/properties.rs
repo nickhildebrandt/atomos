@@ -119,6 +119,8 @@ fn ended_otherwise(written: &[u8], which: usize, end: &[u8]) -> Vec<u8> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     #[test]
     fn a_written_request_reads_back_whole_and_each_beginning_is_waited_for(
         request in request(),

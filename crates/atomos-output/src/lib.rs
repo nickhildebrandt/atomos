@@ -1441,6 +1441,8 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         /// Verifies: REQ-OUT-1. Technique: property (any text, handed to
         /// every way into the display, in colour). Oracle: invariant (only
         /// the display's own select graphic renditions act; ECMA-48, UAX #9).

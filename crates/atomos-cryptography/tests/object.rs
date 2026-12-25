@@ -680,6 +680,8 @@ fn the_sealer_s_errors_and_the_frame_s_constants_are_the_policy_s() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     /// Verifies: REQ-CRYPTO-1. Technique: property (any object up to three
     /// segments, half of them at a segment's edge, written and read in any
     /// pieces). Oracle: relation (open(seal(x)) = x).

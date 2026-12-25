@@ -1057,6 +1057,8 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         /// Verifies: REQ-PPPOE-5, REQ-PPPOE-2. Technique: property. Oracle: specification.
         /// Whichever method a concentrator asks for first and whichever of CHAP
         /// and PAP it verifies, the client and the concentrator open LCP on the

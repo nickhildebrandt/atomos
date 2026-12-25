@@ -572,6 +572,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         /// A field's boundary cannot move into the next: two lists that
         /// spell the same characters apart differently are two keys.
         #[test]

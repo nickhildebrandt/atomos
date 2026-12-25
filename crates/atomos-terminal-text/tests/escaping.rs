@@ -169,6 +169,8 @@ fn texts() -> impl Strategy<Value = Vec<u8>> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     /// Verifies: REQ-OUT-1. Technique: property. Oracle: invariant (no
     /// character ECMA-48 or UAX #9 says acts, but the line feed).
     #[test]
