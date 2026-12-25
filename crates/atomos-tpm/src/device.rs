@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A device's own unlock key, as its installation makes it
+//! (D-20261224-0120; decision 0258 as amended by devicekey): random, made
+//! on the device, its escrow and the vault's master key wrapped under it put
+//! on every ESP of the boot set, and sealed by the TPM last.
+//!
+//! The one way atomos Setup installs a device's vault, and the one way
+//! `atomos test`'s stand-in for it does (`atomos-test-setup`): there is no
+//! second.
+//!
+//! **Begun** ([`begin`]): the image's vault opened once with what opens it
+//! -- the image's unlock key, which the administrators hand the
+//! installation (Q-484) and which the device never keeps --; the device's
+//! key made from the kernel's generator and the TPM's
+//! ([`UnlockKey::combined`]); every seal of an installation before taken
+//! away from every ESP, before anything is written, so that a cut leaves
+//! no seal of another key anywhere; and, beside the place of the seal on each
+//! ESP, the vault's master key wrapped under it ([`MASTER`]) and the key
+//! escrowed to the project's recovery key ([`ESCROW`]), each put whole
+//! before the next ([`vault::put`]). What the installation does with the
+//! device's keys before it is sealed -- the pools Setup creates with them --
+//! it reads from the device's open vault ([`Begun::vault`]).
+//!
+//! **Sealed** ([`Begun::seal`]): the key sealed through the vault's one
+//! seal function ([`vault::seal`]) for the moment of the next start, on
+//! those ESPs alone whose master wrap and escrow are whole. The seal is the
+//! installation's last act and what makes it one: a start finds a seal only
+//! beside a master wrap and an escrow of the same key, and an installation
+//! cut short before it leaves no seal -- nothing opens, and Setup installs
+//! again, with a new key. A device sealed again -- a new Secure Boot state,
+//! a recovery -- keeps its key: [`vault::seal`] of the same key, never a
+//! new one.
+
+use std::path::{Path, PathBuf};
+
+use atomos_cryptography::tpm::Tpm;
+use atomos_secret::SecretBox;
+use atomos_vault::administrator::PublicKey;
+use atomos_vault::{Escrow, SOURCE, UnlockKey, Vault};
+
+use crate::parent::StorageParent;
+use crate::policy::Moment;
+use crate::vault;
+
+/// The name of the master wrap's file, beside the seal on each ESP.
+pub const MASTER: &str = "master";
+
+/// The name of the escrow's file, beside the seal on each ESP.
+pub const ESCROW: &str = "escrow";
+
+/// Why a device's key was not made, kept or sealed.
+#[derive(Debug, thiserror::Error)]
+pub enum Failure {
+    /// The image's vault did not open with what the installation was
+    /// handed, or the master wrap or the escrow could not be made.
+    #[error(transparent)]
+    Vault(#[from] atomos_vault::Error),
+    /// The TPM refused, or the seal did not hold.
+    #[error(transparent)]
+    Tpm(#[from] crate::Error),
+    /// The kernel's generator gave nothing.
+    #[error("the kernel's random number generator gave nothing: {0}")]
+    Kernel(String),
+    /// The seal of an installation before could not be taken away from a
+    /// place: nothing is written, so that no seal is ever left beside the
+    /// files of another key.
+    #[error(
+        "the seal of an installation before could not be taken away from {}: {why} -- nothing \
+         is installed, so that no seal of another key is left on the boot set",
+        place.display()
+    )]
+    Unremoved {
+        /// The seal's place.
+        place: PathBuf,
+        /// What the file system said.
+        why: std::io::Error,
+    },
+    /// No ESP kept the master wrap and the escrow whole: nothing is sealed.
+    #[error(
+        "the vault's master wrap and the key's escrow were written whole on none of the {0} ESPs \
+         they were to be: nothing is sealed"
+    )]
+    Nowhere(usize),
+    /// The seal was written on none of the ESPs whose master wrap and
+    /// escrow were whole: the installation is not whole, and no start
+    /// opens it.
+    #[error(
+        "the device's key was sealed on none of the {0} ESPs it was to be: the installation is \
+         not whole"
+    )]
+    SealedNowhere(usize),
+}
+
+/// The files of a device's key on the ESP whose seal is at `seal`: its
+/// master wrap and its escrow, beside it.
+#[must_use]
+pub fn beside(seal: &Path) -> (PathBuf, PathBuf) {
+    (seal.with_file_name(MASTER), seal.with_file_name(ESCROW))
+}
+
+/// An installation begun: the device's key made, its master wrap and escrow
+/// put, nothing sealed yet.
+pub struct Begun {
+    /// The image's vault, open on the device with the device's key.
+    vault: Vault,
+    /// The places of the seal whose master wrap and escrow are whole.
+    whole: Vec<PathBuf>,
+    /// The places that could not be written, and what the file system said.
+    lacking: Vec<(PathBuf, std::io::Error)>,
+    /// Whether the key is escrowed.
+    escrowed: bool,
+}
+
+impl std::fmt::Debug for Begun {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Begun")
+            .field("whole", &self.whole)
+            .field("lacking", &self.lacking)
+            .field("escrowed", &self.escrowed)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What came of an installation sealed.
+#[derive(Debug)]
+pub struct Installed {
+    /// The fingerprint of the device's key: what names its escrow.
+    pub fingerprint: String,
+    /// Whether the key is escrowed: not where the image carries no
+    /// recovery key.
+    pub escrowed: bool,
+    /// Each place of the seal, and what the file system said where it, or
+    /// the master wrap and escrow beside it, were not written.
+    pub places: Vec<(PathBuf, Result<(), std::io::Error>)>,
+}
+
+/// The device's key made on `tpm` under `parent`, the image's vault
+/// `written` opened with `image`, and beside each of `places` -- the seal's
+/// place on each ESP of the boot set -- the vault's master key wrapped
+/// under the device's key and the key escrowed to `recipients` -- the
+/// project's recovery key the image carries; none where it carries none --,
+/// each place whole before the next, once every seal of an installation
+/// before is taken away from all of them.
+///
+/// # Errors
+///
+/// [`Failure::Vault`] where `image` does not open `written` or nothing can
+/// be wrapped; [`Failure::Kernel`] and [`Failure::Tpm`] where a generator
+/// gave nothing; [`Failure::Unremoved`] where a seal before stays;
+/// [`Failure::Nowhere`] where no place was written whole.
+pub fn begin(
+    tpm: &mut Tpm,
+    parent: &StorageParent,
+    (written, image): (&str, UnlockKey),
+    recipients: &[PublicKey],
+    places: &[PathBuf],
+) -> Result<Begun, Failure> {
+    let opened = Vault::open_with(written, image)?;
+    let device = made(tpm, parent)?;
+    let master = opened.wrapped_for(&device)?.written();
+    // No recipient is a project that gave its recovery key up, said so and
+    // acknowledged by its validation: the key is escrowed nowhere then.
+    let escrow = if recipients.is_empty() {
+        None
+    } else {
+        Some(Escrow::sealed(&device, recipients)?.written())
+    };
+    // The image's key goes with the image's vault: the device keeps only
+    // its own.
+    drop(opened);
+    let master_wrap = atomos_vault::MasterWrap::read(&master)?;
+    let vault = Vault::open_on_device(written, &master_wrap, device)?;
+    // Every seal of an installation before taken away before anything is
+    // written: a cut from here on leaves no seal on any ESP, and a seal
+    // that stays refuses the whole.
+    for place in places {
+        removed(place).map_err(|why| Failure::Unremoved {
+            place: place.clone(),
+            why,
+        })?;
+    }
+    let mut whole = Vec::new();
+    let mut lacking = Vec::new();
+    for place in places {
+        match kept(place, escrow.as_deref(), &master) {
+            Ok(()) => whole.push(place.clone()),
+            Err(why) => lacking.push((place.clone(), why)),
+        }
+    }
+    if whole.is_empty() {
+        return Err(Failure::Nowhere(places.len()));
+    }
+    Ok(Begun {
+        vault,
+        whole,
+        lacking,
+        escrowed: escrow.is_some(),
+    })
+}
+
+/// On the ESP whose seal is at `seal`, its seal taken away already: the
+/// key's `escrow`, or none where there is none, then the vault's `master`
+/// wrap, each whole before the next.
+fn kept(seal: &Path, escrow: Option<&str>, master: &str) -> Result<(), std::io::Error> {
+    let (master_at, escrow_at) = beside(seal);
+    match escrow {
+        Some(escrow) => vault::put(&escrow_at, escrow.as_bytes())?,
+        None => removed(&escrow_at)?,
+    }
+    vault::put(&master_at, master.as_bytes())
+}
+
+/// The file at `place` taken away, where it is there, and its directory
+/// synced. No file is there where nothing is, where its directory is none,
+/// or where a directory is in its place, which no reader takes for one.
+fn removed(place: &Path) -> Result<(), std::io::Error> {
+    use std::io::ErrorKind::{IsADirectory, NotADirectory, NotFound};
+    match std::fs::remove_file(place) {
+        Ok(()) => {
+            let directory = place.parent().unwrap_or(Path::new("."));
+            std::fs::File::open(directory)?.sync_all()
+        }
+        Err(why) if matches!(why.kind(), NotFound | NotADirectory | IsADirectory) => Ok(()),
+        Err(why) => Err(why),
+    }
+}
+
+/// The device's key, from the kernel's generator and `tpm`'s, combined.
+fn made(tpm: &mut Tpm, parent: &StorageParent) -> Result<UnlockKey, Failure> {
+    let mut drawn = Ok(());
+    let kernel = SecretBox::init_with_mut(|kernel: &mut [u8; SOURCE]| {
+        drawn = atomos_cryptography::random::private(kernel);
+    });
+    drawn.map_err(|why| Failure::Kernel(atomos_error::said(&why)))?;
+    let ours = tpm.random(parent.handle()).map_err(crate::Error::from)?;
+    Ok(UnlockKey::combined(&kernel, ours.expose_secret())?)
+}
+
+impl Begun {
+    /// The image's vault, open on the device with the device's key: what
+    /// the pools the installation creates are keyed by.
+    #[must_use]
+    pub fn vault(&self) -> &Vault {
+        &self.vault
+    }
+
+    /// The device's key sealed by `tpm` under `parent` for `moment` -- the
+    /// moment of the start after -- on each place whose master wrap and
+    /// escrow are whole: the installation's last act.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Tpm`] where the TPM refused or the seal did not hold;
+    /// [`Failure::Vault`] where the key's fingerprint could not be derived;
+    /// [`Failure::SealedNowhere`] where the seal was written on no place.
+    pub fn seal(
+        self,
+        tpm: &mut Tpm,
+        parent: &StorageParent,
+        moment: &Moment,
+    ) -> Result<Installed, Failure> {
+        let key = self.vault.unlock_key();
+        let fingerprint = key.fingerprint()?;
+        let written = vault::seal(tpm, parent, moment, key.expose_secret(), &self.whole)?;
+        if !written.places.iter().any(|(_, result)| result.is_ok()) {
+            return Err(Failure::SealedNowhere(self.whole.len()));
+        }
+        let places = self
+            .lacking
+            .into_iter()
+            .map(|(place, why)| (place, Err(why)))
+            .chain(written.places)
+            .collect();
+        Ok(Installed {
+            fingerprint,
+            escrowed: self.escrowed,
+            places,
+        })
+    }
+}

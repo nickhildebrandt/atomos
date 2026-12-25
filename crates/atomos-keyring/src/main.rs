@@ -68,11 +68,11 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_journal::message::keyring::{
-    KEYRING_DEVICE_VAULT_IN_MEMORY, KEYRING_EARLY_KEY_FAILED, KEYRING_EARLY_KEY_NOT_OPENED,
-    KEYRING_GATE_OPEN, KEYRING_GATE_SHUT, KEYRING_GATE_SHUT_BY_THE_MACHINE,
-    KEYRING_HANDED_KEY_OPENS_NO_VAULT, KEYRING_HANDED_OVER, KEYRING_HANDED_OVER_LEFT_BEHIND,
-    KEYRING_NOT_HANDED_OVER, KEYRING_PASSPHRASE_REFUSED, KEYRING_SEAL_LACKING, KEYRING_STOPPED,
-    KEYRING_VAULT_NOT_OPENED, KEYRING_VAULT_OPENED_BY_TPM,
+    KEYRING_DEVICE_KEY, KEYRING_DEVICE_VAULT_IN_MEMORY, KEYRING_EARLY_KEY_FAILED,
+    KEYRING_EARLY_KEY_NOT_OPENED, KEYRING_GATE_OPEN, KEYRING_GATE_SHUT,
+    KEYRING_GATE_SHUT_BY_THE_MACHINE, KEYRING_HANDED_KEY_OPENS_NO_VAULT, KEYRING_HANDED_OVER,
+    KEYRING_HANDED_OVER_LEFT_BEHIND, KEYRING_NOT_HANDED_OVER, KEYRING_PASSPHRASE_REFUSED,
+    KEYRING_SEAL_LACKING, KEYRING_STOPPED, KEYRING_VAULT_NOT_OPENED, KEYRING_VAULT_OPENED_BY_TPM,
 };
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
@@ -173,7 +173,7 @@ impl Failure {
     /// failed once it was open, or in an image built wrong, which ends the
     /// keyring.
     fn cause(&self) -> Option<Cause> {
-        use atomos_vault::Error::{Passphrase, Unlock};
+        use atomos_vault::Error::{AnotherMaster, DeviceMaster, Passphrase, Unlock};
         Some(match self {
             Self::Unsealed(unopened) if unopened.is_measured_state_changed() => {
                 Cause::MeasuredStateChanged(atomos_error::said(unopened))
@@ -181,8 +181,14 @@ impl Failure {
             Self::Unsealed(unopened) => Cause::Unsealed(atomos_error::said(unopened)),
             // An unlock key opened from a seal that does not open the vault
             // carried: a seal of another vault.
-            Self::Vault(Unlock) | Self::Early(early::Unopened::Vault(Unlock)) => {
+            Self::Vault(Unlock | DeviceMaster)
+            | Self::Early(early::Unopened::Vault(Unlock | DeviceMaster)) => {
                 Cause::Unsealed(atomos_error::said(self))
+            }
+            // A version whose vault was made anew: the version before
+            // opens it (D-20261224-0120).
+            Self::Vault(AnotherMaster) | Self::Early(early::Unopened::Vault(AnotherMaster)) => {
+                Cause::AnotherMaster
             }
             Self::Credential(hypervisor::Missing::NoDirectory | hypervisor::Missing::NotPassed) => {
                 Cause::NoCredential
@@ -535,7 +541,7 @@ fn opened_by(
 /// The unlock key `tpm` opens from the vault's seal, each place of the
 /// boot set that keeps no seal said at the warning level in `journal` --
 /// nothing else opens a vault the TPM opens (Q-484).
-fn from_the_tpm(tpm: FromTheTpm<'_>, journal: &mut dyn Journal) -> Result<UnlockKey, Failure> {
+fn from_the_tpm(tpm: FromTheTpm<'_>, journal: &mut dyn Journal) -> Result<sealed::Opened, Failure> {
     let opened = tpm().map_err(Failure::Unsealed)?;
     for (place, lack) in &opened.lacking {
         journal.say(
@@ -555,7 +561,27 @@ fn from_the_tpm(tpm: FromTheTpm<'_>, journal: &mut dyn Journal) -> Result<Unlock
             opened.from.display()
         ),
     );
-    Ok(opened.unlock)
+    Ok(opened)
+}
+
+/// The vault `written`, opened on this device with what `tpm` opened: the
+/// device's own unlock key, and the vault's master key wrapped under it
+/// beside the seal (D-20261224-0120) -- the key's fingerprint said, which
+/// names this installation and nothing of the key, in `journal`.
+fn on_this_device(
+    written: &str,
+    tpm: FromTheTpm<'_>,
+    journal: &mut dyn Journal,
+) -> Result<Vault, Failure> {
+    let opened = from_the_tpm(tpm, journal)?;
+    let fingerprint = opened.unlock.fingerprint()?;
+    let vault = Vault::open_on_device(written, &opened.master, opened.unlock)?;
+    journal.say(
+        Priority::Info,
+        &KEYRING_DEVICE_KEY,
+        format_args!("{}{fingerprint}", sealed::DEVICE_KEY),
+    );
+    Ok(vault)
 }
 
 /// Asks the password agents watching `questions` for the passphrase, its
@@ -579,8 +605,7 @@ fn by_the_tpm(
     tpm: FromTheTpm<'_>,
     journal: &mut dyn Journal,
 ) -> Result<Vault, Failure> {
-    let unlock = from_the_tpm(tpm, journal)?;
-    Ok(Vault::open_with(written, unlock)?)
+    on_this_device(written, tpm, journal)
 }
 
 /// The vault `written`, opened with the unlock key the early unit `handed`
@@ -732,8 +757,9 @@ fn early_giving(
         // Opened by the TPM here, by this unit itself, as the keyring opens
         // it.
         "tpm" => {
-            let unlock = from_the_tpm(tpm, journal)?;
-            Vault::open_with(&written()?, unlock).map_err(early::Unopened::Vault)?
+            let opened = from_the_tpm(tpm, journal)?;
+            Vault::open_on_device(&written()?, &opened.master, opened.unlock)
+                .map_err(early::Unopened::Vault)?
         }
         // Handed over once, and never asked again: a credential that does
         // not open it leaves the key shut (Q-499).
@@ -1178,18 +1204,37 @@ mod tests {
         unlock.expose_secret().to_vec()
     }
 
-    /// The TPM's opener of a test: the unlock key `kept` opened from
-    /// `/esp/vault.tpm`, `/other/vault.tpm` lacking -- or, for none, no seal
-    /// anywhere.
+    /// The vault `written`, which `unlock` opens, installed on a device as
+    /// its installation does it (D-20261224-0120): the device's own key --
+    /// of two sources of the test's -- and the vault's master key wrapped
+    /// under it.
+    fn installed(written: &str, unlock: &UnlockKey) -> (Vec<u8>, atomos_vault::MasterWrap) {
+        let device = UnlockKey::combined(
+            &SecretBox::new(Box::new([5; atomos_vault::SOURCE])),
+            &[6; atomos_vault::SOURCE],
+        )
+        .expect("derived");
+        let vault = Vault::open_with(
+            written,
+            UnlockKey::unsealed(&bytes(unlock)).expect("32 bytes"),
+        )
+        .expect("it opens");
+        (bytes(&device), vault.wrapped_for(&device).expect("wrapped"))
+    }
+
+    /// The TPM's opener of a test: the device's key `kept` opened from
+    /// `/esp/vault.tpm`, with the master wrap beside it, `/other/vault.tpm`
+    /// lacking -- or, for none, no seal anywhere.
     fn tpm_opening(
-        kept: Option<Vec<u8>>,
+        kept: Option<(Vec<u8>, atomos_vault::MasterWrap)>,
     ) -> impl Fn() -> Result<atomos_keyring::sealed::Opened, atomos_keyring::sealed::Unopened> {
         use atomos_tpm::vault::Lack;
         move || {
             let lacking = vec![(PathBuf::from("/other/vault.tpm"), Lack::Absent)];
             kept.as_ref()
-                .map(|kept| atomos_keyring::sealed::Opened {
+                .map(|(kept, master)| atomos_keyring::sealed::Opened {
                     unlock: UnlockKey::unsealed(kept).expect("32 bytes"),
+                    master: master.clone(),
                     from: PathBuf::from("/esp/vault.tpm"),
                     lacking: lacking.clone(),
                 })
@@ -1305,7 +1350,7 @@ mod tests {
             early: &early,
             tpm,
         };
-        let right = tpm_opening(Some(bytes(&unlock)));
+        let right = tpm_opening(Some(installed(&written, &unlock)));
         opened_by(
             Some("tpm"),
             &written,
@@ -1335,8 +1380,12 @@ mod tests {
                 && said.contains("/other/vault.tpm it keeps no seal"),
             "{said}"
         );
-        // Another vault's key: the vault refuses it, and nobody is asked.
-        let other = tpm_opening(Some(vec![1; atomos_vault::UNLOCK_KEY]));
+        // Another device's key: the master wrap beside the seal refuses
+        // it, and nobody is asked.
+        let other = tpm_opening(Some((
+            vec![1; atomos_vault::UNLOCK_KEY],
+            installed(&written, &unlock).1,
+        )));
         assert!(matches!(
             opened_by(
                 Some("tpm"),
@@ -1346,7 +1395,19 @@ mod tests {
                 &status,
                 &mut heard
             ),
-            Err(Failure::Vault(atomos_vault::Error::Unlock))
+            Err(Failure::Vault(atomos_vault::Error::DeviceMaster))
+        ));
+        // A vault made anew since the device was installed: said as one.
+        let (anew, _) = written_with("right");
+        assert!(matches!(
+            opened_by(
+                Some("tpm"),
+                &anew,
+                &ways(&right),
+                || panic!("asked"),
+                &status
+            ),
+            Err(Failure::Vault(atomos_vault::Error::AnotherMaster))
         ));
         // Said, in turn: the place that lacks a seal and the unlock key
         // opened, for the right one and the other vault's; nothing where none
@@ -1615,8 +1676,22 @@ mod tests {
         std::fs::create_dir(&credentials).expect("made");
         std::fs::write(credentials.join("atomos.vault"), "right\n").expect("written");
         // The TPM opening the unlock key, and opening none.
-        let (opened, none) = (tpm_opening(Some(bytes(&unlock))), tpm_opening(None));
+        let (opened, none) = (
+            tpm_opening(Some(installed(&written, &unlock))),
+            tpm_opening(None),
+        );
 
+        // The device's own early key where the TPM opens it: its own key's,
+        // never the image's (D-20261224-0120).
+        let (device, master) = installed(&written, &unlock);
+        let own = Vault::open_on_device(
+            &written,
+            &master,
+            UnlockKey::unsealed(&device).expect("32 bytes"),
+        )
+        .and_then(|opened| opened.early_key())
+        .expect("derived");
+        assert_ne!(own.expose_secret(), expected.expose_secret());
         for (way, answered, handed) in [
             ("hypervisor", answers(&[]), true),
             ("passphrase", answers(&["wrong", "right"]), true),
@@ -1631,7 +1706,7 @@ mod tests {
             .expect("derived");
             assert_eq!(
                 giving.key.as_ref().map(EarlyKey::expose_secret),
-                Some(expected.expose_secret()),
+                Some(if way == "tpm" { &own } else { &expected }.expose_secret()),
                 "{way}"
             );
             // A passphrase is derived once: its unlock key is handed to the
@@ -1690,11 +1765,14 @@ mod tests {
             ),
             Err(Failure::Unsealed(_))
         ));
-        let other = tpm_opening(Some(vec![1; atomos_vault::UNLOCK_KEY]));
+        let other = tpm_opening(Some((
+            vec![1; atomos_vault::UNLOCK_KEY],
+            installed(&written, &unlock).1,
+        )));
         assert!(matches!(
             early_giving(("tpm", &vault), (None, &other), answers(&[]), &mut heard),
             Err(Failure::Early(early::Unopened::Vault(
-                atomos_vault::Error::Unlock
+                atomos_vault::Error::DeviceMaster
             )))
         ));
         // A way it does not know, and no vault carried.
@@ -1758,7 +1836,10 @@ mod tests {
         let credentials = at.path().join("credentials");
         std::fs::create_dir(&credentials).expect("made");
         std::fs::write(credentials.join("atomos.vault"), "right").expect("written");
-        let (opened, none) = (tpm_opening(Some(bytes(&unlock))), tpm_opening(None));
+        let (opened, none) = (
+            tpm_opening(Some(installed(&written, &unlock))),
+            tpm_opening(None),
+        );
         // Derived and offered; nobody asks before its time is up, which is
         // said, and the unit that loads it fails without it.
         let socket = at.path().join("give");
@@ -2026,7 +2107,7 @@ mod tests {
     /// filled in by who reads it.
     fn every_failure() -> Vec<(Failure, Option<Cause>)> {
         use atomos_keyring::sealed::Unopened;
-        use atomos_vault::Error::{Damaged, Passphrase, Unlock};
+        use atomos_vault::Error::{AnotherMaster, Damaged, DeviceMaster, Passphrase, Unlock};
         let io = || std::io::Error::other("refused");
         let damaged = || Damaged {
             what: "broken".to_owned(),
@@ -2065,6 +2146,16 @@ mod tests {
             ),
             (Failure::Vault(Unlock), unsealed()),
             (Failure::Early(early::Unopened::Vault(Unlock)), unsealed()),
+            (Failure::Vault(DeviceMaster), unsealed()),
+            (
+                Failure::Early(early::Unopened::Vault(DeviceMaster)),
+                unsealed(),
+            ),
+            (Failure::Vault(AnotherMaster), Some(Cause::AnotherMaster)),
+            (
+                Failure::Early(early::Unopened::Vault(AnotherMaster)),
+                Some(Cause::AnotherMaster),
+            ),
             (
                 Failure::Credential(super::hypervisor::Missing::NotPassed),
                 Some(Cause::NoCredential),
