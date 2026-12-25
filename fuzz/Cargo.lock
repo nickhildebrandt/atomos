@@ -1687,6 +1687,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-netlink",
  "atomos-network-plan",
+ "atomos-network-pppoe",
  "atomos-peer",
  "atomos-secret",
  "atomos-syscall",

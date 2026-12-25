@@ -349,7 +349,7 @@ table inet atomos {
 # wrote them (decision 0148); none before its first start.
 include "/run/atomos-k3s-pods/*.nft"
 == /etc/sysctl.d/80-atomos-connections.conf  file, 0644, 0:0
-# Written by atomos: the connection table's size, which every client's ceiling is a share of, and how the SYN proxy has it track (measurements 0051 and 0097).
+# Written by atomos: the connection table's size, which every client's ceiling is a share of, how the SYN proxy has it track (measurements 0051 and 0097), and what it counts of each connection for a PPPoE session's renewal (roadmap M21.33).
 # Changes here are replaced on the next build; change the configuration instead.
 net.netfilter.nf_conntrack_max = 131072
 net.netfilter.nf_conntrack_buckets = 131072

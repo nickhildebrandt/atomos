@@ -454,7 +454,7 @@ const CLOSED: &str = "closed";
 /// package that depends on it is not seen here: its image's audit refuses
 /// Debian's file by name.
 fn brought_without_a_block(config: &Config) -> Option<&'static str> {
-    if crate::backup::served(config).is_some() {
+    if config.backup_carried().is_some() {
         Some("the backup's endpoint")
     } else if config
         .packages

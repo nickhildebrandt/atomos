@@ -19,6 +19,9 @@
 //! - [`route`]: the route family's links, addresses, routes, rules and
 //!   neighbours, as the kernel says them, and bridge ports' flags and
 //!   VLANs.
+//! - [`conntrack`]: the connection tracker's requests and the entries of
+//!   its dump -- each connection's ends, protocol, status, TCP state,
+//!   counters and start, and the bytes that name it for its deletion.
 //! - [`generic`]: the generic families, each by the number its controller
 //!   says ([`generic::controller::Families`]); of them [`ethtool`] -- a
 //!   card's features, link modes, link state, channels and rings -- and
@@ -81,6 +84,7 @@
 #![forbid(unsafe_code)]
 
 pub mod attributes;
+pub mod conntrack;
 pub mod ethtool;
 pub mod generic;
 pub mod nftables;

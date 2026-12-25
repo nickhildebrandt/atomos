@@ -121,6 +121,15 @@ and for the framing all families share.
    and writes it again gives back only as far as it knows every
    protocol's fields. Its nf_tables half is 40-firewallowner's to weigh
    (M21.19), against this record.
+
+   *Amended (2026-12-25):* the messages moved from `atomos-feeds` into
+   the leaf, `atomos_netlink::conntrack`, when a second reader came: the
+   Network Manager reads the tracker's entries every minute for a line's
+   quiet time (M21.33), and two readers of one dump would be two rule
+   sets. An entry is read for its number, status, protocol, TCP state,
+   counters and start beside its ends (REQ-NETLINK-29), a reader of nine
+   attributes, which still weighs `netlink-packet-netfilter`'s five crates
+   as above; `atomos-feeds` keeps which entries it deletes and its socket.
 6. **dyndns reads its addresses through the leaf**, over
    `netlink-packet-route` (M21.22 removes the code once the switch,
    M21.27, carries the address of a way out; until then this is the one

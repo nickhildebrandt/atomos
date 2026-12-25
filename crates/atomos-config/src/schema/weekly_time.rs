@@ -362,9 +362,9 @@ fn time(text: &str, ends: bool) -> Result<u32, Error> {
     if ends && text == "24:00" {
         return Ok(DAY);
     }
-    text.parse::<super::units::TimeOfDay>()
-        .map(|time| u32::from(time.hour()) * 60 + u32::from(time.minute()))
-        .map_err(|_| {
+    atomos_network_plan::minute_of_day(text)
+        .map(u32::from)
+        .ok_or_else(|| {
             refused(format!(
                 "{text:?} is no time of day: HH:MM on 24 hours{}",
                 if ends {

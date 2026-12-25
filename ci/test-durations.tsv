@@ -251,6 +251,17 @@ crates/atomos-ingress/src/joined.rs	Duration::from_millis(50)	the deadline the w
 crates/atomos-ingress/tests/bond.rs	Duration::from_millis(200)	the deadline the wait for a bond's cards is given, its running out the test's subject: a card never enslaved, named once it ran out
 crates/atomos-journal/src/notify.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it
 crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
+crates/atomos-network-manager/src/renewal/deadline.rs	Duration::from_secs(1)	a session's age a second past the longest deadline, which teaches nothing
+crates/atomos-network-manager/src/renewal/ending.rs	Duration::from_secs(1)	an outage's first redial wait, research section 4.4's, which the class is held to
+crates/atomos-network-manager/src/renewal/ending.rs	Duration::from_mins(1)	an outage's last redial wait, research section 4.4's, which the class is held to
+crates/atomos-network-manager/src/renewal/ending.rs	Duration::from_mins(5)	how long an outage keeps the line down before its finding becomes an alarm, and a refused login's last redial wait, research section 4.4's, which the classes are held to
+crates/atomos-network-manager/src/renewal/ending.rs	Duration::from_secs(30)	a refused login's first redial wait, research section 4.4's, which the class is held to
+crates/atomos-network-manager/src/renewal/ending.rs	Duration::from_mins(30)	a DS-Lite line's redial wait, research section 4.4's, which the class is held to
+crates/atomos-network-manager/src/renewal/kept.rs	Duration::from_hours(24)	a session's age at its provider's ending, from which the kept deadline is learnt
+crates/atomos-network-manager/src/renewal/kept.rs	Duration::from_secs(86_000)	the shortest of three sessions' ages at their provider's ending, the deadline learnt and read back
+crates/atomos-network-manager/src/renewal/mod.rs	Duration::from_secs(100)	the session's age when its concentrator said its Time-Remaining, which with the seconds said is the deadline
+crates/atomos-network-manager/src/renewal/schedule.rs	Duration::from_secs(3_599)	a deadline a second shorter than the shortest renewed, which is never renewed
+crates/atomos-network-manager/src/renewal/schedule.rs	Duration::from_hours(1)	the shortest deadline that is renewed, by which a day-old session is renewed at once
 crates/atomos-network-manager/tests/checkpoint.rs	Duration::from_secs(30)	a checkpoint's time to be confirmed, on the model's clock, which the test moves on itself: nothing waits for it
 crates/atomos-network-manager/tests/common/supplicant.rs	Duration::from_millis(10)	the simulated supplicant's turn: how long it listens on the bus before it looks at its orders again; its end fails nothing
 crates/atomos-network-manager/tests/engine.rs	Duration::from_secs(1)	a neighbour's time to live, before which the engine is not to tell it gone
