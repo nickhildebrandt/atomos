@@ -138,6 +138,13 @@ keys:
     source: english
     not: [aggregates, statistics, metrics]
 
+  - word: applications
+    sense: The applications of the atomos Desktop a desktop session takes, these alone, each by its program's one word in atomos's one table of programs, written in `snake_case` as every value is -- `files`, `text_editor`.
+    form: plural
+    shape: values
+    source: english
+    not: [apps, software]
+
   - word: at_start
     sense: Whether a workload's application migrates its database itself when it starts, rather than by the migrator's `command`.
     form: preposition
@@ -1905,6 +1912,13 @@ keys:
     shape: value
     source: english
     not: [max, limit]
+
+  - word: without
+    sense: "What a block leaves out of what it takes whole, as in \"every application without the Console\": the applications a desktop session leaves out, every other one coming, an application atomos adds later too."
+    form: preposition
+    shape: values
+    source: english
+    not: [except, exclude, skip]
 
   - word: working_directory
     sense: The directory a variable's command runs in, the configuration's own directory unless written, which may lie outside it.
