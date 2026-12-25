@@ -46,6 +46,45 @@ pub const HOST_SETUP: &str = "ci/host-setup.sh";
 /// The page written from the list, from the repository's root.
 pub const PAGE: &str = "docs/host-tools.md";
 
+/// A program of the list Debian packages none of, built by the setup from
+/// its pinned source release with what Debian packages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Built {
+    /// The row's name: the program it makes.
+    pub name: &'static str,
+    /// Where its source release is fetched from.
+    pub source: &'static str,
+    /// The release's SHA-256, in hexadecimal.
+    pub digest: &'static str,
+    /// The directory the release unpacks into.
+    pub unpacked: &'static str,
+    /// The program, in that directory, that builds the program there.
+    pub build: &'static str,
+    /// What it is handed.
+    pub arguments: &'static [&'static str],
+}
+
+/// The programs the setup builds from source. `ProVerif` 2.05, the models
+/// stage's (CONTRIBUTING §7): its archive's SHA-256 is the one read from
+/// what was downloaded on 2026-12-24 and the one opam-repository's entry
+/// `packages/proverif/proverif.2.05/opam` gives, the same; GPL-2.0-or-later,
+/// a tool of the checks that no release ships; built natively with
+/// Debian's OCaml, without its interactive simulator, whose GTK binding
+/// Debian does not package for it.
+pub const BUILT: [Built; 1] = [Built {
+    name: "proverif",
+    source: "https://bblanche.gitlabpages.inria.fr/proverif/proverif2.05.tar.gz",
+    digest: "4871f53c32ab4a04669a060c4886ba5d9080496963fb980a9a62d2c429ceabc4",
+    unpacked: "proverif2.05",
+    build: "build",
+    arguments: &["-nointeract"],
+}];
+
+/// Where the setup builds a program of [`BUILT`], from the repository's
+/// root: a directory of its own below the repository's `target/`, whatever
+/// `CARGO_TARGET_DIR` says, emptied before each build.
+pub const BUILDS: &str = "target/setup";
+
 /// What a row is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
@@ -53,8 +92,9 @@ pub enum Kind {
     Package,
     /// A program cargo installs, at the version pinned.
     Cargo,
-    /// A program a script of the repository installs, at the version
-    /// pinned: Vale.
+    /// A program the setup installs at the version pinned: Vale by a
+    /// script of the repository, a program of [`BUILT`] built from its
+    /// source release.
     Program,
     /// A device the person must be able to read and write.
     Device,
@@ -98,6 +138,12 @@ pub const STATICALLY_LINKED: [(&str, &str); 1] = [("busybox-static", "/usr/bin/b
 /// The cargo packages whose program is named otherwise, each with that
 /// program: `cargo install bindgen-cli` installs `bindgen`.
 pub const PROGRAMS: [(&str, &str); 1] = [("bindgen-cli", "bindgen")];
+
+/// The programs that are asked their version otherwise than by
+/// `--version`, each with what they are asked: `ProVerif` knows no
+/// `--version`, and names its version in the first line of its help,
+/// "Proverif 2.05. Cryptographic protocol verifier, ...".
+pub const VERSION_ASKED: [(&str, &str); 1] = [("proverif", "-help")];
 
 /// How a program is linked, as its ELF header says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,6 +233,9 @@ impl Tool {
                 self.name,
                 self.version.as_deref().unwrap_or_default()
             ),
+            Kind::Program if BUILT.iter().any(|built| built.name == self.name) => {
+                "cargo xtask setup".to_owned()
+            }
             Kind::Package | Kind::Program | Kind::Setting => format!("sudo bash {HOST_SETUP}"),
             Kind::Device => "the machine has to offer it: no setup can".to_owned(),
         }
@@ -376,6 +425,16 @@ pub enum Error {
     /// A program the setup runs could not be started or waited for.
     #[error(transparent)]
     Program(#[from] crate::process::Error),
+    /// A file or directory of a program the setup builds could not be
+    /// made, removed or copied.
+    #[error("{} could not be made for the setup's build", path.display())]
+    Built {
+        /// The path.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 /// The list in `path`, read.
@@ -553,7 +612,12 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
             // header to read.
             let asked = match tool.program().strip_prefix("cargo-") {
                 Some(subcommand) if tool.kind == Kind::Cargo => vec![subcommand, "--version"],
-                _ => vec!["--version"],
+                _ => vec![
+                    VERSION_ASKED
+                        .iter()
+                        .find(|(program, _)| *program == tool.program())
+                        .map_or("--version", |(_, asked)| asked),
+                ],
             };
             let said = Program::new(&program)
                 .args(asked)
@@ -561,7 +625,15 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
                 .output(Duration::from_secs(30))
                 .map(|said| String::from_utf8_lossy(&said.output).trim().to_owned());
             match said {
-                Ok(said) if said.split_whitespace().any(|word| word == version) => None,
+                // A sentence's full stop after the version is not part of
+                // it: "Proverif 2.05.".
+                Ok(said)
+                    if said
+                        .split_whitespace()
+                        .any(|word| word == version || word.strip_suffix('.') == Some(version)) =>
+                {
+                    None
+                }
                 Ok(said) => Some(format!(
                     "{} says {said:?}, not {version}",
                     program.display()
@@ -660,6 +732,121 @@ fn parted(tools: &[Tool], stages: &[Stage], host: &Host) -> (Vec<Missing>, Vec<M
         .partition(|lacked| lacked.tool.kind != Kind::Device)
 }
 
+/// Whether `tool` is no program of [`BUILT`], which `ci/host-setup.sh`
+/// does not set up.
+fn unbuilt(tool: &Tool) -> bool {
+    !(tool.kind == Kind::Program && BUILT.iter().any(|built| built.name == tool.name))
+}
+
+/// `step` run where the person sees it, said first: whether it ended
+/// with status 0, a failure said.
+fn ran(step: &Program, output: &Output) -> Result<bool, Error> {
+    output.note(&format!("running {}", step.said()));
+    let exit = step.run_in_place()?;
+    if !exit.success() {
+        output.error(&format!(
+            "{} ended with status {}",
+            step.said(),
+            exit.status()
+        ));
+    }
+    Ok(exit.success())
+}
+
+/// The directory cargo installs programs into: `$CARGO_HOME/bin`, or
+/// `~/.cargo/bin`.
+fn cargo_bin() -> PathBuf {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    std::env::var_os("CARGO_HOME")
+        .map_or_else(|| home.join(".cargo"), PathBuf::from)
+        .join("bin")
+}
+
+/// `built` built in `builds/<name>`, a directory emptied first, and its
+/// program put into `bin`: the release fetched with curl, held to its
+/// SHA-256 by `sha256sum` -- the setup chooses no cryptography of its own
+/// (CONTRIBUTING §4) -- and refused where a byte differs, unpacked by tar
+/// and built by its own command with what the machine has; each program
+/// found along `PATH` by `found`. Whether it was put there, a failed step
+/// said.
+///
+/// # Errors
+///
+/// A directory or file could not be made or copied, or a program not
+/// found or started.
+pub fn built(
+    built: &Built,
+    builds: &Path,
+    bin: &Path,
+    found: &dyn Fn(&'static str) -> Result<PathBuf, Error>,
+    output: &Output,
+) -> Result<bool, Error> {
+    let made = |path: &Path| {
+        let path = path.to_owned();
+        move |source| Error::Built { path, source }
+    };
+    let directory = builds.join(built.name);
+    if directory.exists() {
+        std::fs::remove_dir_all(&directory).map_err(made(&directory))?;
+    }
+    let unpacked = directory.join("unpacked");
+    std::fs::create_dir_all(&unpacked).map_err(made(&unpacked))?;
+    let archive = directory.join("release.tar.gz");
+    let digests = directory.join("release.sha256");
+    std::fs::write(
+        &digests,
+        format!("{}  {}\n", built.digest, archive.display()),
+    )
+    .map_err(made(&digests))?;
+    let fetched = Program::new(found("curl")?)
+        .args([
+            "--fail",
+            "--silent",
+            "--show-error",
+            "--location",
+            "--proto",
+            "=https",
+            "--tlsv1.2",
+            "--output",
+        ])
+        .arg(&archive)
+        .arg(built.source);
+    let held = Program::new(found("sha256sum")?)
+        .args(["--check", "--status"])
+        .arg(&digests);
+    let unpacking = Program::new(found("tar")?)
+        .args(["--extract", "--gzip", "--file"])
+        .arg(&archive)
+        .arg("--directory")
+        .arg(&unpacked);
+    let source = unpacked.join(built.unpacked);
+    let building = Program::new(source.join(built.build))
+        .args(built.arguments.iter().copied())
+        .current_dir(&source);
+    let refused = format!(
+        "the archive at {} is not the one pinned (SHA-256 {}): nothing is built",
+        built.source, built.digest
+    );
+    for (step, why) in [
+        (&fetched, None),
+        (&held, Some(refused)),
+        (&unpacking, None),
+        (&building, None),
+    ] {
+        if !ran(step, output)? {
+            if let Some(why) = why {
+                output.error(&why);
+            }
+            return Ok(false);
+        }
+    }
+    std::fs::create_dir_all(bin).map_err(made(bin))?;
+    let program = bin.join(built.name);
+    std::fs::copy(source.join(built.name), &program).map_err(made(&program))?;
+    output.note(&format!("{} put into {}", built.name, bin.display()));
+    Ok(true)
+}
+
 /// `cargo xtask setup`: what this machine lacks of the rows of the list
 /// one of `stages` needs installed -- or, `check`, only said. Whether
 /// nothing a setup can give is lacking at the end: a device the machine
@@ -668,7 +855,9 @@ fn parted(tools: &[Tool], stages: &[Stage], host: &Host) -> (Vec<Missing>, Vec<M
 /// The machine is looked at through `look`, before and again after; the
 /// installers, `sudo` and `cargo`, are the ones it finds along its `PATH`,
 /// started by their whole path, and `ci/host-setup.sh` is handed the names
-/// of the rows it is to set up, and no others.
+/// of the rows it is to set up, and no others; a program of [`BUILT`] is
+/// built after it, as the person, and put beside the programs cargo
+/// installs ([`built`]).
 ///
 /// # Errors
 ///
@@ -705,14 +894,17 @@ pub fn setup(
     }
     let found = |program: &'static str| host.find(program).ok_or(Error::Uninstalled { program });
     let mut steps: Vec<Program> = Vec::new();
-    if lacked.iter().any(|lacked| lacked.tool.kind != Kind::Cargo) {
-        // The rows it sets up: what is lacking, and the devices, whose
-        // access it gives where it can.
-        let names = lacked
-            .iter()
-            .chain(&offered)
-            .filter(|lacked| lacked.tool.kind != Kind::Cargo)
-            .map(|lacked| lacked.tool.name.as_str());
+    // The rows the script sets up: what is lacking, and the devices, whose
+    // access it gives where it can; a program the setup builds is none of
+    // them. Where none is left the script is not started: handed no name,
+    // it would set up every row.
+    let mut names: Vec<&str> = lacked
+        .iter()
+        .filter(|lacked| lacked.tool.kind != Kind::Cargo && unbuilt(&lacked.tool))
+        .map(|lacked| lacked.tool.name.as_str())
+        .collect();
+    if !names.is_empty() {
+        names.extend(offered.iter().map(|offered| offered.tool.name.as_str()));
         steps.push(
             Program::new(found("sudo")?)
                 .arg("bash")
@@ -733,14 +925,15 @@ pub fn setup(
         );
     }
     for step in steps {
-        output.note(&format!("running {}", step.said()));
-        let exit = step.run_in_place()?;
-        if !exit.success() {
-            output.error(&format!(
-                "{} ended with status {}",
-                step.said(),
-                exit.status()
-            ));
+        if !ran(&step, output)? {
+            return Ok(false);
+        }
+    }
+    for built in BUILT
+        .iter()
+        .filter(|built| lacked.iter().any(|lacked| lacked.tool.name == built.name))
+    {
+        if !self::built(built, &root.join(BUILDS), &cargo_bin(), &found, output)? {
             return Ok(false);
         }
     }
@@ -800,7 +993,7 @@ pub fn page(tools: &[Tool]) -> String {
         let heading = match kind {
             Kind::Package => "Debian's packages",
             Kind::Cargo => "Programs cargo installs",
-            Kind::Program => "Programs a script installs",
+            Kind::Program => "Programs the setup installs",
             Kind::Device => "Devices",
             Kind::Setting => "Settings",
         };
@@ -833,8 +1026,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Host, Kind, Linked, Malformed, Tool, installed, lacking, linking, missing, page, read,
-        said_missing, setup,
+        BUILT, Built, Host, Kind, Linked, Malformed, Tool, built, installed, lacking, linking,
+        missing, page, read, said_missing, setup,
     };
     use crate::model::Stage;
 
@@ -1352,6 +1545,167 @@ mod tests {
         assert_eq!(package[0].program(), "bindgen-cli");
     }
 
+    /// Each program the setup builds is a program row of the repository's
+    /// list, its release that row's version, and is set up by the setup.
+    #[test]
+    fn a_program_built_from_source_is_a_row_of_the_list_at_its_version() {
+        let list =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/tools.tsv"))
+                .expect("the list");
+        let tools = read(&list).expect("read");
+        for built in BUILT {
+            let row = tools
+                .iter()
+                .find(|tool| tool.name == built.name)
+                .expect("its row");
+            assert_eq!(row.kind, Kind::Program);
+            let version = row.version.as_deref().expect("a version");
+            assert!(
+                built
+                    .source
+                    .ends_with(&format!("{}{version}.tar.gz", built.name))
+            );
+            assert_eq!(built.unpacked, format!("{}{version}", built.name));
+            assert_eq!(built.digest.len(), 64);
+            assert_ne!(built.build, "");
+            assert_eq!(row.install(), "cargo xtask setup");
+        }
+    }
+
+    /// Verifies: REQ-CI-676. Technique:
+    /// fault injection, a release whose digest differs. Oracle:
+    /// specification -- the release held to its SHA-256, unpacked, built by
+    /// its own command and its program put into the directory; an archive
+    /// whose digest differs builds nothing and puts nothing there.
+    #[test]
+    fn a_program_is_built_from_its_release_only_where_the_release_is_the_one_pinned() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        // A release of the test's own: its build writes the program.
+        let release = root.join("release");
+        std::fs::create_dir_all(release.join("tool1.0")).expect("made");
+        atomos_testkit::executable::write(
+            release.join("tool1.0/build"),
+            "#!/bin/sh\n[ \"$1\" = -quiet ] && printf '#!/bin/sh\\necho tool 1.0\\n' > tool && chmod 755 tool\n",
+            0o755,
+        );
+        let archive = root.join("tool1.0.tar.gz");
+        let run = |program: &str, arguments: &[&std::ffi::OsStr]| {
+            atomos_testkit::run::Run::new(program)
+                .args(arguments)
+                .timeout(atomos_testkit::timeout::Timeout::Start)
+                .output()
+                .expect("run")
+        };
+        let tarred = run(
+            "tar",
+            &[
+                "--create".as_ref(),
+                "--gzip".as_ref(),
+                "--file".as_ref(),
+                archive.as_os_str(),
+                "--directory".as_ref(),
+                release.as_os_str(),
+                "tool1.0".as_ref(),
+            ],
+        );
+        assert!(tarred.status.success());
+        let digest = run("sha256sum", &[archive.as_os_str()]);
+        let digest = String::from_utf8_lossy(&digest.stdout)[..64].to_owned();
+        // A curl of the test's own: it hands over the release, whatever
+        // it is asked for.
+        let programs = root.join("programs");
+        std::fs::create_dir_all(&programs).expect("made");
+        atomos_testkit::executable::write(
+            programs.join("curl"),
+            format!(
+                "#!/bin/sh\nwhile [ \"$1\" != --output ]; do shift; done\ncp '{}' \"$2\"\n",
+                archive.display()
+            ),
+            0o755,
+        );
+        let found = |program: &'static str| -> Result<std::path::PathBuf, super::Error> {
+            if program == "curl" {
+                Ok(programs.join("curl"))
+            } else {
+                Ok(std::path::PathBuf::from(program))
+            }
+        };
+        let pinned = |digest: String| Built {
+            name: "tool",
+            source: "the release",
+            digest: Box::leak(digest.into_boxed_str()),
+            unpacked: "tool1.0",
+            build: "build",
+            arguments: &["-quiet"],
+        };
+        let output = atomos_output::Output::new(false);
+        let bin = root.join("bin");
+        let builds = root.join("builds");
+        let differing = pinned("0".repeat(64));
+        assert!(!built(&differing, &builds, &bin, &found, &output).expect("ran"));
+        assert!(!bin.join("tool").exists(), "nothing is put there");
+        assert!(built(&pinned(digest), &builds, &bin, &found, &output).expect("ran"));
+        let said = run(&bin.join("tool").to_string_lossy(), &[]);
+        assert_eq!(String::from_utf8_lossy(&said.stdout), "tool 1.0\n");
+        // Where its directory cannot be made, nothing is fetched.
+        let file = root.join("file");
+        std::fs::write(&file, "x").expect("written");
+        let unmade = built(&differing, &file.join("builds"), &bin, &found, &output);
+        assert!(
+            matches!(&unmade, Err(super::Error::Built { path, .. }) if path.starts_with(&file)),
+            "{unmade:?}"
+        );
+    }
+
+    /// Verifies: REQ-CI-676. Technique: fault injection. Oracle:
+    /// specification -- a program the setup builds is built after the root's
+    /// part, which is not started for it alone, and a build that fails stops
+    /// the setup.
+    #[test]
+    fn a_setup_lacking_a_built_program_builds_it_and_starts_no_script_for_it() {
+        let (directory, look) = checkout("program\tproverif\t2.05\tmodels\tthe models\n", 0);
+        let root = directory.path();
+        // A curl that fails: the release cannot be fetched.
+        for (program, status) in [("curl", 1), ("sha256sum", 0), ("tar", 0)] {
+            atomos_testkit::executable::write(
+                root.join("bin").join(program),
+                format!("#!/bin/sh\nexit {status}\n"),
+                0o755,
+            );
+        }
+        let output = atomos_output::Output::new(false);
+        assert!(!setup(root, false, &[Stage::Models], &output, &look).expect("ran"));
+        assert!(!root.join("asked").exists(), "no script started for it");
+        assert!(root.join("target/setup/proverif/unpacked").is_dir());
+    }
+
+    /// `ProVerif` knows no `--version`: it is asked `-help`, whose first
+    /// line names its version before a full stop, which is not part of it.
+    #[test]
+    fn a_program_that_names_its_version_in_its_help_is_asked_for_its_help() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        atomos_testkit::executable::write(
+            directory.path().join("proverif"),
+            "#!/bin/sh\n[ \"$#:$1\" = '1:-help' ] && echo 'Proverif 2.05. Cryptographic protocol verifier'\n",
+            0o755,
+        );
+        let host = Host {
+            path: vec![directory.path().to_owned()],
+            ..Host::default()
+        };
+        let tools = read("program\tproverif\t2.05\tmodels\tthe models\n").expect("a row");
+        assert_eq!(lacking(&tools, &[Stage::Models], &host), []);
+        let older = read("program\tproverif\t2.04\tmodels\tthe models\n").expect("a row");
+        let lacked = lacking(&older, &[Stage::Models], &host);
+        assert!(
+            lacked[0]
+                .found
+                .ends_with("says \"Proverif 2.05. Cryptographic protocol verifier\", not 2.04"),
+            "{lacked:?}"
+        );
+    }
+
     #[test]
     fn the_preflight_names_what_the_stages_need_and_the_machine_lacks() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1362,6 +1716,11 @@ mod tests {
             0o755,
         );
         program(directory.path(), "vale", "vale version 3.12.0");
+        program(
+            directory.path(),
+            "proverif",
+            "Proverif 2.05. Cryptographic protocol verifier",
+        );
         let tools = read(LIST).expect("read");
         let host = Host {
             packages: BTreeSet::from(["git".to_owned()]),
