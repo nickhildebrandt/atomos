@@ -577,6 +577,24 @@ impl Program {
         self.spawned(&mut self.command())
     }
 
+    /// This process become the program (`execve(2)`), in its place: its
+    /// ID, its process group and its control group stay what they were,
+    /// with the fixed environment every program is started in. A program a
+    /// control group is to hold from its first instruction is started so:
+    /// the driver, started for it, moves itself into the group and becomes
+    /// the program (`cargo xtask control-groups exec`).
+    ///
+    /// # Errors
+    ///
+    /// Why it could not become the program; where it could, nothing returns.
+    #[must_use]
+    pub fn replace(&self) -> Error {
+        Error::Start {
+            program: self.said(),
+            source: self.command().exec(),
+        }
+    }
+
     /// Started as the leader of a process group of its own, its standard
     /// streams the caller's, and left to the caller to wait for: the
     /// driver, as its reaper starts it ([`crate::reaper`]), which a signal
@@ -722,6 +740,24 @@ impl Started {
         self.exited = true;
         self.reaped = true;
         Ok(exit)
+    }
+
+    /// What waits for its end on a thread of the caller's: it returns once
+    /// the program has ended, without reaping it (`waitid(2)` with
+    /// `WNOWAIT`), so that [`Started::waited`] reaps it afterwards and its
+    /// group is still its own to signal until then -- the event of its end,
+    /// rather than a look at it now and then.
+    pub fn end_waiter(&self) -> impl FnOnce() + Send + 'static {
+        let group = self.group;
+        let options = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+        let interrupted = Some(&atomos_syscall_process::Errno::INTR);
+        move || {
+            // Asked again where a signal interrupted the wait.
+            let _ = group.and_then(|pid| {
+                std::iter::repeat_with(|| waitid(WaitId::Pid(pid), options))
+                    .find(|answer| answer.as_ref().err() != interrupted)
+            });
+        }
     }
 
     /// The kernel's account of it as it ended -- its `/proc/<pid>/stat`,
