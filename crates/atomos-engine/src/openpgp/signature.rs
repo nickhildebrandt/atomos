@@ -415,10 +415,16 @@ impl Signature {
         }
     }
 
+    /// Whether it was made by `now`, give or take the tolerance for two
+    /// clocks, whether or not it has ended since.
+    pub(super) fn made_by_then(&self, now: u32) -> bool {
+        u64::from(self.created) <= u64::from(now) + u64::from(super::SKEW)
+    }
+
     /// Whether it still holds at `now`: made by then -- give or take the
     /// tolerance for two clocks -- and not past its own end.
     pub(super) fn holds_at(&self, now: u32) -> bool {
-        if u64::from(self.created) > u64::from(now) + u64::from(super::SKEW) {
+        if !self.made_by_then(now) {
             return false;
         }
         match self.expires {
@@ -772,13 +778,38 @@ pub(super) mod tests {
         mpi(&key.sign(message).expect("signed"))
     }
 
-    fn ed25519() -> (PublicKey, PrivateKey) {
+    /// A new Ed25519 key, its public half as a key packet holds it.
+    pub(in crate::openpgp) fn ed25519() -> (PublicKey, PrivateKey) {
         let key = PrivateKey::generate(KeyKind::Ed25519).expect("a key");
         let point = key
             .public()
             .and_then(|public| public.raw())
             .expect("its point");
         (PublicKey::Ed25519(point.try_into().expect("32 bytes")), key)
+    }
+
+    /// The body of a version-4 signature of `kind` over `data` by the
+    /// Ed25519 `key`, over SHA-256, with `hashed` as its hashed fields: one
+    /// a test makes as a key's holder makes it.
+    pub(in crate::openpgp) fn ed25519_signed(
+        kind: u8,
+        hashed: &[u8],
+        key: &PrivateKey,
+        data: &[&[u8]],
+    ) -> Vec<u8> {
+        let mut body = vec![4, kind, 22, 8];
+        body.extend_from_slice(&u16::try_from(hashed.len()).expect("short").to_be_bytes());
+        body.extend_from_slice(hashed);
+        let mut message = data.concat();
+        message.extend_from_slice(&body);
+        message.extend_from_slice(&[0x04, 0xff]);
+        message.extend_from_slice(&u32::try_from(body.len()).expect("short").to_be_bytes());
+        let digest = Sha2::Sha256.of(&message);
+        body.extend_from_slice(&[0, 0]);
+        body.extend_from_slice(&digest[..2]);
+        let (r, s) = ed25519_signs(key, &digest);
+        body.extend([mpi(&r), mpi(&s)].concat());
+        body
     }
 
     /// `r` and `s` of an Ed25519 signature over `digest`.

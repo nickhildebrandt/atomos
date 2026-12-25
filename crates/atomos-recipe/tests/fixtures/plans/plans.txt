@@ -1,6 +1,6 @@
-== brotli 1.2.1 (v1.2.1, cmake build, check: none: the release's ctest suite (CMakeLists.txt:208-301) is defined only where BROTLI_BUILD_TOOLS builds the brotli program (CMakeLists.txt:210,231), which no consumer needs and this recipe leaves out; the evidence build ran it with the tools on: 14 of 14 tests with the release's files, 49 of 49 with its testdata.txz)
+== brotli 1.2.1 (v1.2.1, cmake build, check: ctest --output-on-failure)
 switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:39@v1.2.1 CMakeLists.txt:110-117@v1.2.1 -- row M24.18 -- held: BUILD_SHARED_LIBS ON
-switch -DBROTLI_BUILD_TOOLS=OFF -- CMakeLists.txt:40@v1.2.1 CMakeLists.txt:180-192@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_TOOLS OFF
+switch -DBROTLI_BUILD_TOOLS=ON -- CMakeLists.txt:40@v1.2.1 CMakeLists.txt:180-192@v1.2.1 CMakeLists.txt:210-231@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_TOOLS ON
 switch -DBROTLI_BUILD_FOR_PACKAGE=OFF -- CMakeLists.txt:41-45@v1.2.1 CMakeLists.txt:106-109@v1.2.1 CMakeLists.txt:136-140@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_FOR_PACKAGE OFF
 environment SOURCE_DATE_EPOCH=1792610854
 environment CC=clang
@@ -9,12 +9,13 @@ environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERT
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment DESTDIR=/destination
-run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -DBUILD_SHARED_LIBS=ON -DBROTLI_BUILD_TOOLS=OFF -DBROTLI_BUILD_FOR_PACKAGE=OFF
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -DBUILD_SHARED_LIBS=ON -DBROTLI_BUILD_TOOLS=ON -DBROTLI_BUILD_FOR_PACKAGE=OFF
 hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
     BUILD_SHARED_LIBS ON
-    BROTLI_BUILD_TOOLS OFF
+    BROTLI_BUILD_TOOLS ON
     BROTLI_BUILD_FOR_PACKAGE OFF
 run in /source: cmake --build /build
+run in /build: ctest --output-on-failure
 run in /source: cmake --install /build
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libbrotlicommon.so.1.2.1 0644
@@ -30,6 +31,8 @@ output development link /usr/lib/libbrotlienc.so -> libbrotlienc.so.1
 output development file /usr/lib/pkgconfig/libbrotlicommon.pc 0644
 output development file /usr/lib/pkgconfig/libbrotlidec.pc 0644
 output development file /usr/lib/pkgconfig/libbrotlienc.pc 0644
+output development file /usr/bin/brotli 0755
+output development file /usr/share/man/man1/brotli.1 0644
 output development file /usr/share/man/man3/constants.h.3 0644
 output development file /usr/share/man/man3/decode.h.3 0644
 output development file /usr/share/man/man3/encode.h.3 0644
@@ -297,6 +300,28 @@ output development file /usr/share/man/man3/rpcbind.3t 0644
 output development file /usr/share/man/man3/rtime.3t 0644
 output development file /usr/share/man/man5/netconfig.5 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+== mpc 1.4.1 (mpc-1.4.1, autotools build, check: make check)
+environment SOURCE_DATE_EPOCH=1776343261
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+run in /source: make
+run in /source: make check
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libmpc.so.3.4.1 0644
+output runtime link /usr/lib/libmpc.so.3 -> libmpc.so.3.4.1
+output development file /usr/include/mpc.h 0644
+output development link /usr/lib/libmpc.so -> libmpc.so.3.4.1
+output development file /usr/lib/pkgconfig/mpc.pc 0644
+output development file /usr/lib/libmpc.a 0644
+output development file /usr/lib/libmpc.la 0644
+output development file /usr/share/info/mpc.info 0644 licence GFDL-1.3-or-later
+effective /effective/switches read from /source/config.log, autoconf's config.log
 == mpfr 4.2.2 (mpfr-4.2.2, autotools build, check: make check)
 switch --enable-thread-safe -- configure.ac:206-214@mpfr-4.2.2 acinclude.m4:583-640@mpfr-4.2.2 -- decision 0131 -- held: define MPFR_USE_THREAD_SAFE 1
 switch --disable-shared-cache -- configure.ac:216-225@mpfr-4.2.2 -- decision 0131 -- held: define MPFR_WANT_SHARED_CACHE not defined
@@ -328,6 +353,42 @@ output development file /usr/lib/libmpfr.a 0644
 output development file /usr/lib/libmpfr.la 0644
 output development file /usr/share/info/mpfr.info 0644 licence GFDL-1.3-or-later
 output development directory /usr/share/doc/mpfr
+effective /effective/switches read from /source/config.log, autoconf's config.log
+== nghttp2 1.72.0 (v1.72.0, autotools build, check: make check)
+switch --disable-app -- configure.ac:75-78,871-887@v1.72.0 -- decision D-20261223-0556-4 -- held: conditional ENABLE_APP false
+switch --disable-hpack-tools -- configure.ac:80-83,910-922@v1.72.0 -- decision D-20261223-0556-4 -- held: conditional ENABLE_HPACK_TOOLS false
+switch --disable-examples -- configure.ac:85-88,924-937@v1.72.0 -- decision D-20261223-0556-4 -- held: conditional ENABLE_EXAMPLES false
+switch --disable-http3 -- configure.ac:100-103,889-908@v1.72.0 -- decision D-20261223-0556-4 -- held: conditional ENABLE_HTTP3 false
+switch --disable-static -- configure.ac:35,1227@v1.72.0 -- row M24.18 -- held: conditional ENABLE_STATIC false
+environment SOURCE_DATE_EPOCH=1797856047
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-app --disable-hpack-tools --disable-examples --disable-http3 --disable-static
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional ENABLE_APP false
+    conditional ENABLE_HPACK_TOOLS false
+    conditional ENABLE_EXAMPLES false
+    conditional ENABLE_HTTP3 false
+    conditional ENABLE_STATIC false
+run in /source: make
+run in /source: make check
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libnghttp2.so.14.31.0 0644
+output runtime link /usr/lib/libnghttp2.so.14 -> libnghttp2.so.14.31.0
+output development directory /usr/include/nghttp2
+output development link /usr/lib/libnghttp2.so -> libnghttp2.so.14.31.0
+output development file /usr/lib/libnghttp2.la 0644
+output development file /usr/lib/pkgconfig/libnghttp2.pc 0644
+output development directory /usr/bin
+output development file /usr/share/doc/nghttp2/README.rst 0644
+output development file /usr/share/man/man1/h2load.1 0644
+output development file /usr/share/man/man1/nghttp.1 0644
+output development file /usr/share/man/man1/nghttpd.1 0644
+output development file /usr/share/man/man1/nghttpx.1 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
 == openssl 3.5.10 (openssl-3.5.10, make build, check: make test)
 switch --openssldir=/etc/ssl -- INSTALL.md:357@openssl-3.5.10 -- row M18.12 -- not held: configdata.pm --options records features, not a value: where the value points is shown by what the build installs there

@@ -27,6 +27,10 @@ pub struct Verified {
     /// When it was signed: the moment each signature that held says it was
     /// made, in seconds since 1970, in the order of `signers`.
     pub moments: Vec<u64>,
+    /// When each signer's key stops signing, in seconds since 1970, in the
+    /// order of `signers`: none for a key that does not end
+    /// ([`super::Held::ends`]).
+    pub ends: Vec<Option<u64>>,
 }
 
 /// Verify a clear-signed message against the keys an image trusts, as of
@@ -92,6 +96,7 @@ pub fn verify(keyring: &Keyring, message: &[u8], now: SystemTime) -> Result<Veri
         text,
         signers: good.signers,
         moments: good.moments,
+        ends: good.ends,
     })
 }
 
