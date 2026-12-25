@@ -12,16 +12,17 @@
 //! resolution is read here and checked in, and the build scripts read the
 //! file. The build roots: the workspace, the workspace with its tests'
 //! dependencies, the release -- every program the release builds in its
-//! one cargo invocation ([`crate::release::set`]), whose features cargo
-//! unifies across all of them -- and each program whose build works out a
+//! one cargo invocation of the release profile ([`crate::release::set`]),
+//! whose features cargo unifies across all of them -- and each program whose build works out a
 //! cache epoch -- whose tree holds `atomos-epoch` -- each as `cargo tree`
 //! resolves it. Beside them, the hash of what cargo resolves from: the
 //! workspace's manifest, the lock and every member's manifest. The file's
 //! form, its writer and that hash are `atomos-cargo`'s, the leaf the build
 //! scripts read it with (`atomos_cargo::resolved`), so that the two cannot
 //! drift. And beside the file, the release set itself
-//! ([`crate::release::set::PATH`]): what the release's shell steps build,
-//! so that the root and the build are one set.
+//! ([`crate::release::set::PATH`]): what the release's one entry point
+//! builds and its shell steps read, so that the root and the build are one
+//! set.
 //!
 //! `regenerate` writes both files; `check` writes nothing and fails where
 //! one differs, byte for byte: the `deps` stage's check.
@@ -234,12 +235,15 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<Generated, Error> {
         asked.extend_from_slice(arguments);
         rows(&asked.join(" "), &ask(&asked)?)
     };
-    // The release: every package of its one invocation asked together, as
-    // the release builds them -- cargo unifies their features as it does
-    // in that build, which equals no other root.
+    // The release: every package of its one invocation of the release
+    // profile asked together, as the release builds them -- cargo unifies
+    // their features as it does in that build, which equals no other root.
+    // A program of another profile, the compositor's, is built in an
+    // invocation of its own and is no part of it.
     let release = set::of(&set::files(root)?)?;
+    let together = set::together(&release);
     let mut asked = vec!["--edges", "normal,build"];
-    for (package, _) in set::packages(&release) {
+    for (package, _) in set::packages(&together) {
         asked.extend(["--package", package]);
     }
     let mut roots: Vec<(String, BTreeSet<(String, String)>)> = vec![

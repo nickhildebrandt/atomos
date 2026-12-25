@@ -375,6 +375,14 @@ impl Program {
         self
     }
 
+    /// Whether the caller's variable `name` is not handed on
+    /// ([`Self::env_remove`]).
+    #[cfg(test)]
+    #[must_use]
+    pub fn withholds(&self, name: impl AsRef<OsStr>) -> bool {
+        self.removed.iter().any(|removed| removed == name.as_ref())
+    }
+
     /// The program and its arguments, as a person would type them.
     #[must_use]
     pub fn said(&self) -> String {

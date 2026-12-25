@@ -561,8 +561,8 @@ every release moves -- and nothing else: no variable names another base.
 The version before is cloned beside the tree, on its disk, sharing its
 objects -- outside it, as cargo reads the configuration of every directory
 above the one it runs in, and the candidate's must not build the version
-before -- built there by its own `ci/release-flags.sh` into its own target,
-as it was released, and removed when the bench is done. A block names its
+before -- built there by its own `cargo xtask release programs` into its
+own target, as it was released, and removed when the bench is done. A block names its
 own base by running the bench itself:
 
 ```sh
@@ -828,7 +828,7 @@ allows holds `main`, and each row is the owner's to consent to (Q-322):
 
 | The bench stage's skip | When |
 | --- | --- |
-| `bench: not compared: the last release, main, has no ci/release-flags.sh to be built as it was released by` | `main` from before this gate |
+| `bench: not compared: the last release, main, has no cargo xtask release programs to be built as it was released by` | `main` from before this entry point: it cannot build its set as it was released |
 | `bench: not compared: the last release, main, could not be built as it was released` | its build failed |
 | `bench: <scenario> not compared: the version before could not run it` | its example, seed or run failed |
 | `bench: <scenario> not compared: neither version could be seeded for it` | both seeds failed |

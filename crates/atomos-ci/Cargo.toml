@@ -40,6 +40,11 @@ atomos-frametrace = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }
+# The one table of atomos's programs, from which `cargo xtask release
+# programs` takes the set a release builds together (decision 0318). A
+# leaf that depends on nothing, so that the driver still builds while the
+# product does not.
+atomos-programs = { workspace = true }
 # A release's list of sums, its builders' statements and CHECKS.txt, each
 # written and read in its one form by the leaf the program that verifies a
 # published release reads them with too (decision 0115).

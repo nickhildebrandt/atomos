@@ -102,8 +102,8 @@ programs, byte for byte.
 the path of every source file into the programs' panic locations.
 `crates/atomos-engine/data/release-paths` names where a release's programs
 are built -- the checkout at `/atomos`, cargo's home at `/cargo`, rustup's
-at `/rustup` -- and both ways of building them read it: `ci/release-flags.sh`
-remaps a build machine's own places to those paths (`--remap-path-prefix`)
+at `/rustup` -- and both ways of building them read it: `cargo xtask release
+programs` remaps a build machine's own places to those paths (`--remap-path-prefix`)
 for the effect stage and the release step, and this build lays the
 workspace, cargo's home with the crates and the toolchain at those very
 paths, so nothing needs remapping. A crate's file is
