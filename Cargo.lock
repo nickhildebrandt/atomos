@@ -337,6 +337,7 @@ dependencies = [
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
+ "atomos-gstreamer",
  "atomos-journal",
  "atomos-microphones",
  "atomos-qr",
@@ -517,6 +518,7 @@ dependencies = [
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
+ "atomos-gstreamer",
  "atomos-journal",
  "atomos-label-colour",
  "atomos-places",
@@ -547,6 +549,7 @@ dependencies = [
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
+ "atomos-gstreamer",
  "atomos-journal",
  "atomos-label-colour",
  "atomos-programs",
@@ -1365,6 +1368,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-gstreamer"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-journal",
+ "glib",
+ "gstreamer",
+ "gstreamer-pbutils",
+ "gstreamer-video",
+]
+
+[[package]]
 name = "atomos-hardware"
 version = "0.1.0"
 dependencies = [
@@ -1770,6 +1785,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-error",
+ "atomos-gstreamer",
  "atomos-journal",
  "atomos-testkit",
  "gio",
@@ -2922,6 +2938,7 @@ dependencies = [
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
+ "atomos-gstreamer",
  "atomos-journal",
  "atomos-microphones",
  "atomos-sound-recorder-model",

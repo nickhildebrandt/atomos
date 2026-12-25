@@ -56,6 +56,11 @@ mod search;
 mod sound_server;
 
 fn main() -> ExitCode {
+    // GStreamer first, before the harness starts GTK or GLib's loop, as the
+    // program's own main starts it (atomos_gstreamer). It starts in both of
+    // the harness's processes: in the one that holds the display, before
+    // its first other thread, at the cost of one start.
+    atomos_gstreamer::start();
     let mut tests = vec![
         Test::new("the_empty_page_is_drawn_and_named", empty_page),
         Test::new("the_list_is_drawn_and_named", list_page),
@@ -110,8 +115,8 @@ thread_local! {
 
 /// The Sound Recorder, registered: its startup has run.
 pub(crate) fn registered() -> adw::Application {
-    // GStreamer starts with the command line, which a test does not run.
-    gstreamer::init().unwrap_or_else(|error| panic!("{}", said(&error)));
+    // GStreamer started first in this target's main.
+    atomos_gstreamer::started().unwrap_or_else(|error| panic!("{}", said(&error)));
     provider::registered();
     // the session manager's and the notification server's fakes, before GTK looks for the
     // session manager as the application starts up.
@@ -166,7 +171,7 @@ pub(crate) const DAY: Duration = Duration::from_hours(24);
 /// recorder names its files.
 pub(crate) fn made(places: &Places, name: &str, tenths: u32, age: Duration) -> PathBuf {
     use gstreamer::prelude::{ElementExt, GstBinExt};
-    gstreamer::init().unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_gstreamer::started().unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::create_dir_all(places.recordings()).unwrap_or_else(|error| panic!("{}", said(&error)));
     let path = file(places, name);
     let pipeline = gstreamer::parse::launch(&format!(

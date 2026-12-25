@@ -221,6 +221,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-notifications | yes | yes | yes | yes |
 | atomos-qr | yes | yes | yes | yes |
 | atomos-microphones | yes | yes | yes | no -- what a device says of a source is GStreamer's and the sound server's to read; the choice over the sources read is pure, held by its property tests |
+| atomos-gstreamer | yes | yes | no -- it takes no input: one start a process, whose outcome is GStreamer's | no -- it reads nothing |
 | atomos-connection-table | yes | yes | yes | no -- it reads two files: a share, read by `atomos_hardware::memory::Share::read`, and `/etc/atomos/handshakes.nft`, the build's own, whose `limit <name> {` lines `Table::handshakes` finds by a `strip_prefix` and a `strip_suffix` and writes again, a file only root writes, held by its unit test that what it writes it reads back to the same, and by `atomos-modules`' property test over random ports and tables; the rest is arithmetic over the memory, held by its property test |
 | atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-init's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-init's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
 | atomos-cbor | yes | yes | yes | yes |

@@ -40,6 +40,9 @@ atomos-error = { workspace = true }
 # its key table by (§5d rule 28); its catalogues' reader and writer make the
 # translations test's template and merge every catalogue with it (R9.4).
 atomos-gettext = { workspace = true }
+# GStreamer started the one way, first in main, before GTK's media files
+# start it as a bell rings (measurement 0345, roadmap M22.386).
+atomos-gstreamer = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 # The label colours of the alarms, stopwatches and timers, and of a

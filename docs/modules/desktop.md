@@ -248,7 +248,7 @@ app's Help opens, and **the browser** it opens in, offline.
     shell's provider of the timers', the ringing alarms' and the next alarm's live items
     (`Implements=de.ts13.atomos.Shell.LiveItems1;`, decision 0262). It links GLib, GIO and
     GStreamer: the module installs `libglib2.0-0t64`, `libgstreamer1.0-0`,
-    `gstreamer1.0-plugins-base` and `gstreamer1.0-plugins-good` -- the bell
+    `libgstreamer-plugins-base1.0-0`, `gstreamer1.0-plugins-base` and `gstreamer1.0-plugins-good` -- the bell
     is Ogg Vorbis, played by `autoaudiosink` -- and `dbus-user-session`, the
     bus a person's service manager starts.
   - *The broker*, `atomos-wake`: the one process of the machine that holds

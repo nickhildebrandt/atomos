@@ -272,15 +272,38 @@ impl Program {
     }
 }
 
+/// The series of GTK whose sources the list of GDK's types [`application`]
+/// registers first was read from (measurement 0347). A program running
+/// another series runs a GDK the list was not read from; the kit's test of
+/// the list says so.
+pub const TRANSFORMATIONS_READ_FROM: (u32, u32) = (4, 18);
+
+/// Registers GDK's types that register a value transformation as they are
+/// first used: `GdkPaintable`'s interface, as its default is made
+/// (`gdkpaintable.c`), and `GdkRectangle` (`gdkrectangle.c`), the only two
+/// in GLib, GDK, GTK, libadwaita, Pango, `GdkPixbuf`, graphene and cairo of
+/// the series atomos ships (measurement 0347). `GObject` writes its one
+/// table of them without a lock, and a program that starts `GStreamer`
+/// writes it too (`atomos_gstreamer`): made here, on the thread that makes
+/// the application, before the application exists and before the program
+/// has a second thread, GDK never writes it later, beside another thread.
+fn transformations_registered() {
+    gtk::gdk::Rectangle::static_type();
+    glib::object::Interface::<gtk::gdk::Paintable>::default();
+}
+
 /// The application of `program`, with the actions every app has --
 /// `app.quit`, `app.about`, `app.shortcuts`, `app.help`, `app.preferences`
 /// where it has preferences, and the program's close action -- and their keys,
 /// the keys of its table, the standard group of its primary menu added to
 /// every window it opens before the window is first drawn, and its
-/// stylesheet put on the display when it starts. The program's window is
-/// its own to make, in `activate`.
+/// stylesheet put on the display when it starts. GDK's types that register
+/// a value transformation as they are first used are registered first,
+/// before the application exists. The program's window is its own to
+/// make, in `activate`.
 #[must_use]
 pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> adw::Application {
+    transformations_registered();
     let application: adw::Application = Application::new(program, flags).upcast();
     let quit = gio::ActionEntry::builder("quit")
         .activate(|application: &adw::Application, _, _| quit(application))

@@ -306,10 +306,10 @@ impl Bell {
     }
 }
 
-/// Starts `GStreamer`: the first call in a process does, every other
-/// finds it started.
+/// Whether `GStreamer` was started, as the program starts it first in its
+/// `main` (`atomos_gstreamer`).
 fn started() -> Result<(), Error> {
-    gstreamer::init().map_err(Error::Started)
+    atomos_gstreamer::started().map_err(Error::Started)
 }
 
 /// A sound's bytes, from the Clocks' resource.
@@ -408,6 +408,7 @@ mod tests {
     /// A bell at the silent sink that counts how often it fell silent by
     /// itself.
     fn counted() -> (Rc<Bell>, Rc<Cell<u32>>) {
+        atomos_gstreamer::start();
         let bell = Rc::new(Bell::new(Sink::Silent));
         let silenced = Rc::new(Cell::new(0));
         let count = Rc::clone(&silenced);
@@ -470,6 +471,7 @@ mod tests {
         let context = glib::MainContext::new();
         context
             .with_thread_default(|| {
+                atomos_gstreamer::start();
                 let bell = Rc::new(Bell::new(Sink::Silent));
                 bell.ring(SHORT, true, Some(Duration::from_secs(60)))
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -500,6 +502,7 @@ mod tests {
         let context = glib::MainContext::new();
         context
             .with_thread_default(|| {
+                atomos_gstreamer::start();
                 let bell = Rc::new(Bell::new(Sink::Silent));
                 bell.ring(SHORT, true, Some(Duration::from_millis(100)))
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -522,6 +525,7 @@ mod tests {
         context
             .with_thread_default(|| {
                 // Without anything to call, too.
+                atomos_gstreamer::start();
                 let alone = Rc::new(Bell::new(Sink::Silent));
                 alone
                     .ring(SHORT, false, None)
@@ -603,6 +607,7 @@ mod tests {
         let context = glib::MainContext::new();
         context
             .with_thread_default(|| {
+                atomos_gstreamer::start();
                 let bell = Rc::new(Bell::new(Sink::Silent));
                 assert!(!bell.is_ringing());
                 assert_eq!(
