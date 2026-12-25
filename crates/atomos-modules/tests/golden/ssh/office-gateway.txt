@@ -234,6 +234,9 @@ enable fstrim.timer
 enable atomos-connection-table.service
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service

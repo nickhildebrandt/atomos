@@ -129,6 +129,9 @@ enable wpa_supplicant.service
 # The units the firewall module runs:
 enable nftables.service
 
+# The units the hardening module runs:
+enable atomos-hotplug.service
+
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service

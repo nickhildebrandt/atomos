@@ -286,7 +286,7 @@ pub const HOTPLUG: Program = Program {
     data: &[],
     desktop: false,
     needs: &[],
-    carried: false,
+    carried: true,
     tested_on_machines: false,
     profile: "release",
 };
@@ -1009,6 +1009,13 @@ pub const LINKAGE: &[Linkage] = &[
     },
     Linkage {
         program: "atomos-files-thumbnailer",
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+        ],
+    },
+    Linkage {
+        program: "atomos-hotplug",
         libraries: &[
             "libc.so.6",
             "libgcc_s.so.1",

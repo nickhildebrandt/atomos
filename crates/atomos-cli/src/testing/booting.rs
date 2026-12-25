@@ -367,6 +367,9 @@ impl Boot<'_> {
                 // The long run's: on the virtual clock, its periods short
                 // (Q-266).
                 short: qemu::Clock::under_test() == qemu::Clock::Virtual,
+                // The kernel holds new USB devices where its image's line
+                // says so, never by `atomos test`'s fitting (decision 0310).
+                usb: atomos_engine::deliver::Usb::AsShipped,
                 aired: &aired,
                 // Where the TPM opens the vault, the test stands in for atomos
                 // Setup, which stages it sealed (decision 0258).
@@ -1736,6 +1739,94 @@ mod tests {
             refused(&carried).contains("on a wire that carries 1 more network(s)"),
             "{}",
             refused(&carried)
+        );
+    }
+
+    /// The image a test boots made of `image`, a carried image at `path`
+    /// in `run`, with nothing broken and no shadow.
+    fn made_of(
+        image: &super::super::Carried,
+        path: &Path,
+        run: &Path,
+    ) -> Result<Vec<u8>, anyhow::Error> {
+        let unbroken = std::collections::BTreeMap::new();
+        let keys = tempfile::tempdir().expect("a keys directory");
+        crate::testing::enrolling::tests::a_db_key(keys.path());
+        let own = super::super::enrolling::enrolled(Some(keys.path()), "gw").expect("enrolled");
+        let recorder = crate::testing::record::Recorder::new(
+            None,
+            crate::testing::record::Subject::new("gw", (path, None, None), run),
+            "",
+        );
+        let boot = super::Boot {
+            path,
+            display: "gw.efi",
+            carried: image,
+            root: run,
+            testd: super::super::fixtures::Daemon::of(&[], &[]),
+            shadow: None,
+            prober: None,
+            keys: super::Beside::default(),
+            enrolled: &own,
+            memory: None,
+            capture: false,
+            neighbours: &[],
+            found: super::super::Found::default(),
+            unbroken: &unbroken,
+            recorder: &recorder,
+        };
+        boot.made(None, false)
+    }
+
+    #[test]
+    fn the_image_a_test_boots_holds_new_usb_devices_as_its_image_s_own_line_says() {
+        // Verifies: decision 0310 (item 8: `atomos test` fits the image as it
+        // ships, its USB holding the image's own line's; nothing `atomos
+        // test` runs holds new USB devices). Technique: equivalence
+        // partitioning -- an image whose line says nothing of USB. Oracle:
+        // the line of the UKI made, read by `atomos_image::uki::carried`:
+        // the image's own words and the test's fitting, and no holding
+        // `atomos test` added.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let (uki_of, _) = super::super::tests::an_image_carrying(run, "");
+        let path = run.join("image.efi");
+        std::fs::write(&path, uki_of("")).expect("written");
+        let mut image = super::super::carried(&path).expect("carried");
+        // Every section an image of this atomos carries, its line its own.
+        image.image.uki =
+            crate::testing::enrolling::tests::an_image_saying("quiet lockdown=integrity");
+        let made = made_of(&image, &path, run).expect("made");
+        let line =
+            atomos_image::uki::carried(&made, atomos_image::uki::Section::Cmdline).expect("a line");
+        let line = String::from_utf8_lossy(line);
+        assert!(line.starts_with("quiet lockdown=integrity "), "{line}");
+        assert!(
+            !line
+                .split_whitespace()
+                .any(|word| word == atomos_config::expectations::USB_HOLDING),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn an_image_whose_uki_is_no_uki_is_refused_as_the_image_a_test_boots() {
+        // Verifies: the fitting's refusal of an image it cannot fit.
+        // Technique: error guessing -- the image the test is to be made from
+        // is no PE image. Oracle: `atomos_image::uki::stub_of`: the fitting
+        // refuses it, said under what the boot was making.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let (uki_of, _) = super::super::tests::an_image_carrying(run, "");
+        let path = run.join("image.efi");
+        std::fs::write(&path, uki_of("")).expect("written");
+        let mut image = super::super::carried(&path).expect("carried");
+        image.image.uki = b"no UKI".to_vec();
+        let refused = made_of(&image, &path, run).expect_err("refused");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with("making the image a test boots: "),
+            "{said}"
         );
     }
 

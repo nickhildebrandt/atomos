@@ -483,8 +483,10 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // socket or D-Bus for an administrator, whatever its capabilities,
         // and starts what it asks for outside every confinement; a socket
         // of any family is a way there -- taken by the cases that answer or
-        // ask over a local one, and by the one unit that asks the time
-        // service alone ([`asks_the_time_service_alone`]), and only those.
+        // ask over a local one, the admission service, which hears the
+        // kernel's announcements beside it, and the one unit that asks the
+        // time service alone ([`asks_the_time_service_alone`]), and only
+        // those, each as its case says.
         // The container host is root, keeps running and reaches the network
         // by its case, and its case alone (Q-550); and no other case is
         // the container host's.
@@ -506,7 +508,10 @@ fn unsayable_user(service: &Service) -> Option<String> {
         }
         User::Root(case)
             if families(service) != Network::None.families()
-                && !((case.local_sockets() || asks_the_time_service_alone(service, *case))
+                && !case.sockets().is_some_and(|network| {
+                    service.network == network && families(service) == network.families()
+                })
+                && !(asks_the_time_service_alone(service, *case)
                     && families(service) == Network::Unix.families()) =>
         {
             return Some(format!(
@@ -525,12 +530,28 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // of one.
         User::Root(case)
             if case.shares_processes().is_none()
+                && !case.handles_its_stop()
                 && !matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) =>
         {
             return Some(
                 "it runs as root and keeps running, and root runs each process the first of a \
                  PID namespace of its own, which no signal reaches that it has no handler for: \
-                 root runs what runs to its end (§12b)"
+                 root runs what runs to its end, but the case that handles its own stop (§12b)"
+                    .to_owned(),
+            );
+        }
+        // A case whose argument is ownership alone holds nothing else: no
+        // capability, and a `/dev` of its own with no device of the
+        // machine's in it.
+        User::Root(case)
+            if case.holds_nothing()
+                && (!service.capabilities.is_empty()
+                    || !service.devices.is_empty()
+                    || !service.private_devices) =>
+        {
+            return Some(
+                "it runs as root for the ownership of what it writes alone, so it holds no \
+                 capability and no device, and sees a /dev of its own (§12b)"
                     .to_owned(),
             );
         }

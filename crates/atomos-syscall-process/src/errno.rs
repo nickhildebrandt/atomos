@@ -19,6 +19,9 @@ pub struct Errno(i32);
 impl Errno {
     /// `EACCES`: permission denied.
     pub const ACCESS: Self = Self(libc::EACCES);
+    /// `EAFNOSUPPORT`: an address family the kernel, or a filter of the
+    /// process's, does not let it use.
+    pub const AFNOSUPPORT: Self = Self(libc::EAFNOSUPPORT);
     /// `EAGAIN`: nothing now; try again.
     pub const AGAIN: Self = Self(libc::EAGAIN);
     /// `EBADF`: not an open descriptor, or not open for this.
@@ -96,6 +99,8 @@ impl Errno {
     pub const PIPE: Self = Self(libc::EPIPE);
     /// `ERANGE`: a buffer too small for the answer.
     pub const RANGE: Self = Self(libc::ERANGE);
+    /// `EROFS`: a file system mounted read-only.
+    pub const ROFS: Self = Self(libc::EROFS);
     /// `ESHUTDOWN`: the endpoint is shut down -- a USB host controller
     /// that died under a transfer.
     pub const SHUTDOWN: Self = Self(libc::ESHUTDOWN);

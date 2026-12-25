@@ -702,8 +702,10 @@ pub enum User {
 /// set is the grant, as for every other unit -- `ProtectSystem=strict` still
 /// makes everything but its own paths read-only, and it opens no socket of
 /// any family -- root reaching `/run/systemd/private` or D-Bus is root --
-/// but a local one where its case answers or asks over one, and never the
-/// network (`Root::local_sockets`).
+/// but a local one where its case answers or asks over one -- and, for
+/// the USB admission service alone, the kernel's device announcements on
+/// netlink beside its local ones, in a network namespace of its own -- and
+/// never the network (`Root::sockets`).
 ///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
@@ -716,7 +718,8 @@ pub enum User {
 /// has one where it is asked for what else it hides ([`Pids::Own`]): as the
 /// first of one, a program is given
 /// no signal it has no handler for, which would change how a service that
-/// keeps running is stopped -- so root runs only what runs to its end. The
+/// keeps running is stopped -- so root runs only what runs to its end, but
+/// the one case that handles its own stop (`Root::handles_its_stop`). The
 /// cases that tell who asks them by the asking process's number -- the
 /// keyring and systemd's password agent -- cannot see the machine's
 /// processes from a namespace of their own: they run among them, keep
@@ -814,6 +817,39 @@ pub enum Root {
     /// for them, by them -- held to [`Exception::ContainerHost`], and
     /// refused without it.
     ContainerHost,
+    /// The USB admission service, `atomos-hotplug serve` (decision 0310;
+    /// the coordinator, 2026-12-24 03:21): the kernel's switches of which
+    /// USB device and interface gets a driver -- each device's and
+    /// interface's `authorized`, each controller's defaults, the bus's
+    /// `drivers_probe` -- are files of root's, mode 0644 or 0200, which the
+    /// kernel checks by owner and no capability. So it runs as root with
+    /// no capability at all and no device: ownership is the one thing it
+    /// needs root for. It hears the kernel announce a device on the
+    /// uevent netlink socket, received only, which is the kernel's and no
+    /// network, and whether a person is present from logind on the system
+    /// bus: `AF_NETLINK` and `AF_UNIX`, in a network namespace of its own,
+    /// which the kernel's announcements reach since Linux 4.18 (the
+    /// coordinator, 2026-12-24 10:05). It keeps running as the
+    /// first of a PID namespace of its own, because it handles `SIGTERM`
+    /// itself, read from a signalfd (`Root::handles_its_stop`). Of
+    /// `/sys` it may write `/sys/devices` and the probe, which its unit
+    /// cannot name more narrowly before the machine's controllers are
+    /// known; the program confines itself further, by Landlock, to the
+    /// controllers it finds, the probe and its runtime directory
+    /// (`Root::calls`). Below a controller that grants what drivers make
+    /// below a USB device as well, which Landlock cannot narrow below a
+    /// directory: a SCSI device's `delete`, `rescan` and `state`, a block
+    /// device's `queue/*`, an input device's `inhibited`, an LED's
+    /// `brightness` and `trigger` -- more than `authorized` gives, each
+    /// named in decision 0310's table of what stays writable.
+    Peripherals,
+    /// What opens every USB gate where the admission service could not run,
+    /// `atomos-hotplug open` (decision 0310, "What opens the gates"),
+    /// started by systemd once the service failed for good: it writes the
+    /// same switches of root's, and `usbcore`'s default for devices to come,
+    /// with no capability, no socket and no device, confined as the
+    /// service is, and runs to its end.
+    PeripheralsOpening,
 }
 
 impl Root {
@@ -846,15 +882,19 @@ impl Root {
             | Self::VaultPassphrase
             | Self::Consoles
             | Self::KernelParameters
-            | Self::ClusterAuthorities => None,
+            | Self::ClusterAuthorities
+            | Self::Peripherals
+            | Self::PeripheralsOpening => None,
         }
     }
 
-    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
-    /// that answers or asks over one, argued above. Never the network.
-    pub(super) fn local_sockets(self) -> bool {
+    /// What it may reach beside nothing: local sockets alone (`AF_UNIX`),
+    /// for a case that answers or asks over one; the kernel's announcements
+    /// and local sockets, for the admission service. Never the network.
+    pub(super) fn sockets(self) -> Option<Network> {
         match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent => true,
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent => Some(Network::Unix),
+            Self::Peripherals => Some(Network::KernelAndUnix),
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
             Self::Storage
@@ -865,7 +905,55 @@ impl Root {
             | Self::Consoles
             | Self::KernelParameters
             | Self::ClusterAuthorities
-            | Self::ContainerHost => false,
+            | Self::ContainerHost
+            | Self::PeripheralsOpening => None,
+        }
+    }
+
+    /// Whether it keeps running as the first of a PID namespace of its own,
+    /// which no signal reaches that it has no handler for: a program that
+    /// reads systemd's `SIGTERM` itself, and is stopped by it. The one root
+    /// unit that keeps running among none of the machine's processes
+    /// (§12b).
+    pub(super) fn handles_its_stop(self) -> bool {
+        matches!(self, Self::Peripherals)
+    }
+
+    /// Whether it reads the kernel's module tables under `/usr/lib/modules`,
+    /// which `ProtectKernelModules=` would hide: the admission service, which
+    /// tells by them which driver's family would take an interface.
+    pub(super) fn reads_the_module_tables(self) -> bool {
+        matches!(self, Self::Peripherals)
+    }
+
+    /// Whether it holds no capability and no device: what its case argues
+    /// it needs root for is ownership alone.
+    pub(super) fn holds_nothing(self) -> bool {
+        matches!(self, Self::Peripherals | Self::PeripheralsOpening)
+    }
+
+    /// The system calls beyond the baseline's set it makes: the three of
+    /// Landlock, which narrow what the program may write below what its
+    /// unit can name, and lift nothing (`@sandbox`'s, without `seccomp`).
+    pub(super) fn calls(self) -> &'static [&'static str] {
+        match self {
+            Self::Peripherals | Self::PeripheralsOpening => &[
+                "landlock_create_ruleset",
+                "landlock_add_rule",
+                "landlock_restrict_self",
+            ],
+            Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Vault
+            | Self::EarlyKey
+            | Self::PasswordAgent
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::KernelParameters
+            | Self::ClusterAuthorities
+            | Self::ContainerHost => &[],
         }
     }
 
@@ -925,6 +1013,18 @@ impl Root {
             Self::ContainerHost => {
                 "is k3s, which starts every container of the machine's and is root to make \
                  each one's namespaces, mounts and control groups (Q-550)"
+            }
+            Self::Peripherals => {
+                "decides which USB device and interface gets a driver: the kernel's switches \
+                 are files of root's, which it writes with no capability; it hears the kernel \
+                 announce devices on netlink, received only, and logind on the system bus, and \
+                 handles its own stop; below the USB controllers it may also write what drivers \
+                 make there -- a USB disk's delete, rescan and state, a block device's queue, an \
+                 input device's inhibited, an LED's brightness and trigger"
+            }
+            Self::PeripheralsOpening => {
+                "opens every USB gate where the admission service could not run: the kernel's \
+                 switches are files of root's, which it writes with no capability"
             }
         }
     }
@@ -1461,6 +1561,12 @@ pub struct Limits {
     /// page swapped out or a dump written would leave on a device root
     /// reads.
     pub unswapped: bool,
+    /// Whether the out-of-memory killer passes it over
+    /// (`OOMScoreAdjust=-1000`): for a service whose end would open what it
+    /// guards -- the USB admission service, whose failure for good opens
+    /// every gate (decision 0310) -- so that no person's process can end it
+    /// by filling the memory. Its own memory stays bounded by its ceiling.
+    pub spared: bool,
 }
 
 impl Service {
@@ -2146,6 +2252,9 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     if limits.unswapped {
         let _ = writeln!(out, "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0");
     }
+    if limits.spared {
+        let _ = writeln!(out, "OOMScoreAdjust=-1000");
+    }
 }
 
 /// A session opened through PAM on its console, which the service holds as
@@ -2191,7 +2300,9 @@ fn session_on_its_console(out: &mut String, session: &Session, group_access: Gro
 
 /// Why the baseline's `directive` is left out of `service`'s unit, if it
 /// is: `ProtectProc=` for one that reads the machine's processes by number,
-/// and `ProtectClock=` for one granted the clock ([`protect_clock_left_out`]).
+/// `ProtectClock=` for one granted the clock ([`protect_clock_left_out`]),
+/// and `ProtectKernelModules=` for one that reads the kernel's module
+/// tables ([`Root::reads_the_module_tables`]).
 fn left_out(service: &Service, directive: &str) -> Option<&'static str> {
     match directive {
         // hidepid= hides from a process every one whose capabilities it does
@@ -2203,8 +2314,24 @@ fn left_out(service: &Service, directive: &str) -> Option<&'static str> {
             Some("it reads the machine's processes by number, which hidepid= would hide from it.")
         }
         "ProtectClock" => protect_clock_left_out(service),
+        // systemd's ProtectKernelModules= makes /usr/lib/modules
+        // inaccessible, whose tables tell the admission service which
+        // driver's family would take an interface (decision 0310); what
+        // else it does holds without it: CAP_SYS_MODULE is outside the
+        // bounding set written above, the module calls outside
+        // @system-service, and /usr read-only (ProtectSystem=strict).
+        "ProtectKernelModules" if reads_the_module_tables(service) => Some(
+            "it reads the kernel's module tables, which it would hide; loading a module stays \
+             closed to it.",
+        ),
         _ => None,
     }
+}
+
+/// Whether `service` is one of root's cases that reads the kernel's module
+/// tables ([`Root::reads_the_module_tables`]).
+fn reads_the_module_tables(service: &Service) -> bool {
+    matches!(service.user, User::Root(case) if case.reads_the_module_tables())
 }
 
 /// The part of `[Service]` this project decided, and the caller did not.
@@ -2266,36 +2393,8 @@ fn what_was_decided(out: &mut String, service: &Service) {
                 value
             };
         let _ = writeln!(out, "{directive}={value}");
-        if *directive == "SystemCallFilter"
-            && let Some(calls) = service
-                .exception
-                .map(Exception::calls)
-                .filter(|calls| !calls.is_empty())
-        {
-            let _ = writeln!(out, "SystemCallFilter={}", calls.join(" "));
-        }
-        if *directive == "SystemCallFilter"
-            && (service.clock == ClockAccess::Read
-                || service.capabilities.contains(&Capability::SetClock))
-        {
-            // The clock's calls, which @system-service leaves out.
-            let _ = writeln!(out, "SystemCallFilter=@clock");
-        }
-        if *directive == "SystemCallFilter" && service.mounting == Mounting::OwnNamespace {
-            let _ = writeln!(
-                out,
-                "SystemCallFilter={}\nPrivateMounts=yes",
-                SystemCalls::Mount.group()
-            );
-        }
         if *directive == "SystemCallFilter" {
-            // Refused groups, sorted and deduplicated as capabilities are.
-            let mut groups: Vec<SystemCalls> = service.refused_calls.clone();
-            groups.sort_unstable();
-            groups.dedup();
-            for group in groups {
-                let _ = writeln!(out, "SystemCallFilter=~{}", group.group());
-            }
+            calls_beyond_the_baseline(out, service);
         }
     }
 
@@ -2319,6 +2418,42 @@ fn excepted(out: &mut String, exception: Exception) {
             "{}=a granted exception of CONTRIBUTING §15",
             atomos_config::accounts::WHOLE_PROC
         );
+    }
+}
+
+/// The calls `service` is allowed beyond the baseline's filter -- its
+/// exception's, the clock's, its root case's, mounting's -- and the groups it is refused
+/// within it, each a `SystemCallFilter=` line after the baseline's.
+fn calls_beyond_the_baseline(out: &mut String, service: &Service) {
+    if let Some(calls) = service
+        .exception
+        .map(Exception::calls)
+        .filter(|calls| !calls.is_empty())
+    {
+        let _ = writeln!(out, "SystemCallFilter={}", calls.join(" "));
+    }
+    if service.clock == ClockAccess::Read || service.capabilities.contains(&Capability::SetClock) {
+        // The clock's calls, which @system-service leaves out.
+        let _ = writeln!(out, "SystemCallFilter=@clock");
+    }
+    if let User::Root(case) = service.user
+        && !case.calls().is_empty()
+    {
+        let _ = writeln!(out, "SystemCallFilter={}", case.calls().join(" "));
+    }
+    if service.mounting == Mounting::OwnNamespace {
+        let _ = writeln!(
+            out,
+            "SystemCallFilter={}\nPrivateMounts=yes",
+            SystemCalls::Mount.group()
+        );
+    }
+    // Refused groups, sorted and deduplicated as capabilities are.
+    let mut groups: Vec<SystemCalls> = service.refused_calls.clone();
+    groups.sort_unstable();
+    groups.dedup();
+    for group in groups {
+        let _ = writeln!(out, "SystemCallFilter=~{}", group.group());
     }
 }
 

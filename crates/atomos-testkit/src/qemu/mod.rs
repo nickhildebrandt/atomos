@@ -574,6 +574,18 @@ impl Machine {
         monitor::cable(&self.qmp, &format!("card{index}"), plugged)
     }
 
+    /// Plug `device` into a free port of its xHCI controller as `id`, as a
+    /// person plugs one into a port: the controller of a machine with a USB
+    /// stick (`machine::Bus::Usb`).
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked, or refuses: a machine without the
+    /// controller, none of its ports free, an `id` it has already.
+    pub fn plug(&self, id: &str, device: monitor::UsbDevice<'_>) -> Result<(), monitor::Error> {
+        monitor::plug(&self.qmp, id, device)
+    }
+
     /// A connection of the test's own to the machine's QMP, for the events
     /// it waits for (`monitor::Qmp::awaited`): made before what the event
     /// follows, as an event QEMU sends while nobody listens is gone.

@@ -48,10 +48,17 @@ atomos-escl-simulator = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
+# The USB admission service's Landlock domain, laid as the service lays it:
+# `admission`, what a service taken over by a device is refused (decision
+# 0310).
+atomos-hotplug = { workspace = true }
 # The image's XDP ingress program loaded, run on frames the daemon makes
 # and its tag asked, by the loader `atomos-ingress` loads it with (decision
 # 0086).
 atomos-ingress = { workspace = true }
+# The USB bus the admission service's domain is laid over, read by its one
+# reader (decision 0310).
+atomos-init = { workspace = true }
 # A failure to accept a connection, waited out and said as every program of
 # atomos's that serves a socket waits it out and says it: the listeners and
 # the provider's zone server the prober runs. And a journal line's severity,
