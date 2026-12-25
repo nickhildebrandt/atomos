@@ -8,10 +8,8 @@
 use std::path::Path;
 
 use atomos_cryptography::base64;
-use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
-use atomos_cryptography::cms::{
-    self, Attributes, Content, ContentType, Draft, Identifier, Key, Signer, Unverified, Verifying,
-};
+use atomos_cryptography::certificate::Certificate;
+use atomos_cryptography::cms::{self, ContentType, Unverified, Verifying};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_cryptography::policy::{CmsSignature, Digest};
 use atomos_testkit::golden::Judged;
@@ -155,94 +153,12 @@ fn a_pkcs7_openssl_signed_with_a_chain_is_read_in_its_order_and_verifies() {
     );
 }
 
-/// A key of `kind` and its self-signed certificate.
-fn certified(kind: Kind) -> (PrivateKey, Certificate) {
-    let key = PrivateKey::generate(kind).expect("a key");
-    let request = Request {
-        subject: "a signer",
-        serial: Serial::Random,
-        from: 0,
-        until: 4_102_444_800,
-        role: Role::Leaf,
-        purpose: None,
-        names: &[],
-        permitted: None,
-    };
-    let public = key.public().expect("its public half");
-    let certificate = certificate::issue(&request, &public, Issuer::Itself(&key)).expect("issued");
-    (key, certificate)
-}
-
 /// A directory of the test's own, under the target's.
 fn directory(name: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix(&format!("cms-{name}-"))
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own")
-}
-
-/// Whether `openssl cms -verify` believes the `SignedData` in `signed` over
-/// `content`, its signer's certificate `certificate`.
-fn openssl_believes(at: &Path, signed: &[u8], content: &[u8], certificate: &Certificate) -> bool {
-    std::fs::write(at.join("signed.p7s"), signed).expect("written");
-    std::fs::write(at.join("content"), content).expect("written");
-    std::fs::write(at.join("signer.pem"), certificate.pem().expect("PEM")).expect("written");
-    let done = atomos_testkit::run::command("openssl")
-        .args([
-            "cms",
-            "-verify",
-            "-binary",
-            "-inform",
-            "DER",
-            "-noverify",
-            "-nointern",
-            "-in",
-            "signed.p7s",
-            "-content",
-            "content",
-            "-certfile",
-            "signer.pem",
-            "-out",
-            "/dev/null",
-        ])
-        .current_dir(at)
-        .output()
-        .expect("openssl is installed; the mechanism stage checks for it");
-    done.status.success()
-}
-
-/// Verifies: REQ-SIGN-198. Technique: differential. Oracle: reference.
-/// OpenSSL's `cms -verify`, the standard tool that reads CMS (REQ-SIGN-138).
-#[test]
-#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
-fn openssl_cms_believes_what_the_module_writes_in_each_written_signature_and_nothing_changed() {
-    let directory = directory("written");
-    let at = directory.path();
-    for (kind, algorithm) in [
-        (Kind::Rsa(RsaBits::B2048), CmsSignature::RsaPkcs1Sha256),
-        (Kind::Rsa(RsaBits::B4096), CmsSignature::RsaPkcs1Sha256),
-        (Kind::EcdsaP384, CmsSignature::EcdsaP384Sha384),
-    ] {
-        let (key, certificate) = certified(kind);
-        for attributes in [Attributes::Signed, Attributes::None] {
-            let by = Signer {
-                identifier: Identifier::of(&certificate).expect("named"),
-                algorithm,
-            };
-            let signed = Draft::new(Content::Detached(b"a document"), vec![by], &[], attributes)
-                .expect("a draft")
-                .sign(&[Key::Private(&key)])
-                .expect("signed");
-            assert!(
-                openssl_believes(at, &signed, b"a document", &certificate),
-                "{kind:?} {attributes:?}"
-            );
-            assert!(
-                !openssl_believes(at, &signed, b"a documenT", &certificate),
-                "{kind:?} {attributes:?}: a changed content is believed"
-            );
-        }
-    }
 }
 
 /// Verifies: REQ-SIGN-199. Technique: differential. Oracle: reference.

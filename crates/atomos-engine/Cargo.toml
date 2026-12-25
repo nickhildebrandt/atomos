@@ -170,6 +170,9 @@ atomos-oci = { workspace = true }
 # The one mapping of a person's bus's service to the person's unit that
 # starts it, which every such file of an image is held to (decision 0228).
 atomos-peer = { workspace = true }
+# What the test world's certificates and the Secure Boot signer's say:
+# their profiles (decision 0346).
+atomos-pki = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
