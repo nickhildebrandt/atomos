@@ -466,7 +466,7 @@ fn a_store_neither_reads_nor_writes_through_a_link() {
 /// Whether `bytes` are the download `KEY` names: what a reader of the blob
 /// store asks of every read.
 fn named_by_key(bytes: &[u8]) -> bool {
-    hex::encode(atomos_cryptography::digest::sha256(bytes)) == KEY_OF_A_DOWNLOAD
+    hex::encode(atomos_cryptography::digest::content(bytes)) == KEY_OF_A_DOWNLOAD
 }
 
 /// The SHA-256 of [`A_DOWNLOAD`], its key.
@@ -481,7 +481,7 @@ fn a_download_that_holds_is_served_marked_used_and_noted() {
     // a read is a use. Technique: partition, the class of entries that hold.
     // Oracle: the bytes put; the time of change set now; the build's usage.
     assert_eq!(
-        hex::encode(atomos_cryptography::digest::sha256(A_DOWNLOAD)),
+        hex::encode(atomos_cryptography::digest::content(A_DOWNLOAD)),
         KEY_OF_A_DOWNLOAD
     );
     let workspace = Workspace::new("held");
