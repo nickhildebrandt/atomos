@@ -51,9 +51,9 @@ use crate::listed::Listed;
 use crate::syntax::{is_punct, place, string_value, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator, streams};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
-/// The paragraph.
+/// The rule's id (decision 0279).
 const ID: &str = "C-TESTCODE-4";
 
 /// The list of the exceptions, from the root.
@@ -102,9 +102,9 @@ const GROUPS: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 33",
-    holds: "a test is ignored as an oracle an oracle group runs or as a measurement, and a \
+    statement: "a test is ignored as an oracle an oracle group runs or as a measurement, and a \
             feature gates a whole file of tests/",
+    verifies: &["REQ-CI-42", "REQ-CI-619"],
     // Positive (decision 0279): each ignore's reason is matched against its
     // two forms and the oracle groups, the list of the exceptions both
     // ways, and a feature's gate against the rule's written form.
@@ -116,8 +116,8 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: &[CRATES, LIST, ORACLES],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an ignore without a reason, and one for a reason of neither form",
             files: &[
                 GROUPS,
@@ -128,8 +128,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 4,
+                    says: "ignores a_b_c without a reason",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 7,
+                    says: "ignores d_e_f for \"slow\": write #[ignore = \"an oracle",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a harnessed test ignored for a reason of neither form",
             files: &[
                 GROUPS,
@@ -139,8 +151,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/window.rs",
+                line: 2,
+                says: "ignores a_window_opens for \"flaky\"",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an oracle no group names",
             files: &[
                 GROUPS,
@@ -151,8 +168,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-b/tests/zones.rs",
+                line: 2,
+                says: "ignores every_place_s_offset as an oracle the mechanism stage runs, and no \
+                       oracle group",
+            }]),
         },
-        Case {
+        Breaker {
             name: "rows whose test has a form now or is gone, and a row without its reason",
             files: &[
                 GROUPS,
@@ -168,13 +191,41 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 1,
+                    says: "lists a_b_c in crates/atomos-a/src/lib.rs, whose reason has one of \
+                           rule 33's forms now",
+                },
+                Expected {
+                    path: LIST,
+                    line: 2,
+                    says: "lists gone in crates/atomos-a/src/lib.rs, which ignores no such test",
+                },
+                Expected {
+                    path: LIST,
+                    line: 3,
+                    says: "without all of its columns",
+                },
+                Expected {
+                    path: LIST,
+                    line: 3,
+                    says: "lists later in crates/atomos-a/src/lib.rs, which ignores no such test",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of oracle tests of its own",
             files: &[GROUPS, ("crates/atomos-a/tests/keys_oracle.rs", "")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/keys_oracle.rs",
+                line: 0,
+                says: "keeps oracle tests in a file of their own",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a feature's gate below the file's first item",
             files: &[
                 GROUPS,
@@ -185,23 +236,50 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/qemu.rs",
+                line: 3,
+                says: "gates by a feature below the file's first item",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an oracle group without its columns, and no groups at all",
             files: &[(ORACLES, "atomos-a\tmsgfmt\n")],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: ORACLES,
+                    line: 1,
+                    says: "is no oracle group",
+                },
+                Expected {
+                    path: "crates/",
+                    line: 0,
+                    says: "holds no Rust file to read",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "no oracle groups",
             files: &[("crates/atomos-a/src/lib.rs", "fn f() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: ORACLES,
+                line: 0,
+                says: "is no file of the tree, and every oracle test is held to it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file the lexer refuses",
             files: &[GROUPS, ("crates/atomos-a/src/lib.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a group that gives no reason, and one that gives another's",
             files: &[
                 (
@@ -212,8 +290,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: ORACLES,
+                    line: 1,
+                    says: "gives its group no reason",
+                },
+                Expected {
+                    path: ORACLES,
+                    line: 3,
+                    says: "gives the reason line 2 gives",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a test ignored in the build measured for coverage for another reason and \
                    without one, beside another attribute, a performance budget ignored in every \
                    build, and ignores under another condition, nested too, and under a \
@@ -246,9 +336,61 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/budgets.rs",
+                    line: 4,
+                    says: "ignores v_w_x where a condition holds for \"slow\"",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/budgets.rs",
+                    line: 8,
+                    says: "ignores y_z_a where a condition holds without a reason",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/budgets.rs",
+                    line: 2,
+                    says: "ignores a_b_c in the build measured for coverage for \"slow\"",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/budgets.rs",
+                    line: 6,
+                    says: "ignores d_e_f in the build measured for coverage without a reason",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/budgets.rs",
+                    line: 10,
+                    says: "ignores g_h_i in every build for \"a performance budget",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/budgets.rs",
+                    line: 14,
+                    says: "ignores j_k_l where a condition holds for \"slow\"",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/budgets.rs",
+                    line: 18,
+                    says: "ignores m_n_o in the build measured for coverage for \"slow\"",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/budgets.rs",
+                    line: 22,
+                    says: "ignores p_q_r where a condition holds for \"a performance budget",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/budgets.rs",
+                    line: 26,
+                    says: "gates by a feature below the file's first item",
+                },
+                Expected {
+                    path: "crates/atomos-a/tests/golden/budgets.rs",
+                    line: 2,
+                    says: "ignores b_c_d where a condition holds without a reason",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "oracles a group names, a measurement, a listed reason, a harnessed oracle, a \
                file's gate, a golden, ignores in comments and strings, and a performance \
                budget ignored in the build measured for coverage",
@@ -289,7 +431,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The form an ignore's reason has.
@@ -776,7 +918,7 @@ mod tests {
 
     /// A finding at `at`, saying `said`, as the rule says it.
     fn said(at: &str, said: &str) -> String {
-        format!("{at}: {said} (C-TESTCODE-4, \u{a7}5d rule 33)")
+        format!("{at}: {said} (C-TESTCODE-4)")
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (each failure kind of
@@ -877,6 +1019,7 @@ mod tests {
         ];
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .filter(|case| !case.name.starts_with(BUDGET_BREAKER))
             .map(|case| found(&case.tree()))
@@ -895,6 +1038,7 @@ mod tests {
     fn a_test_is_ignored_under_coverage_only_as_a_budget_and_a_budget_only_there() {
         let case = RULE
             .breakers
+            .all()
             .iter()
             .find(|case| case.name.starts_with(BUDGET_BREAKER))
             .expect("the breaker of the budget's form");
@@ -1155,7 +1299,7 @@ mod tests {
             // more file is no more than that.
             index in proptest::sample::select(vec![0usize, 1, 2, 3, 4, 5, 7, 8]),
         ) {
-            let base = RULE.breakers[index].tree();
+            let base = RULE.breakers.all()[index].tree();
             let mut grown = base.clone();
             grown.insert(
                 "crates/atomos-z/src/lib.rs",

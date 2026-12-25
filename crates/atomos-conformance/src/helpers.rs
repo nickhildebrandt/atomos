@@ -53,7 +53,7 @@ use proc_macro2::{Delimiter, Group, Punct, Spacing, TokenStream, TokenTree};
 use syn::parse::Parser;
 
 use crate::syntax::{self, DEEPEST, LONGEST, is_rust, is_test, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The id of [`BUILD_SCRIPTS`] (decision 0279).
 const BUILD_SCRIPTS_ID: &str = "C-HELPERS-1";
@@ -810,8 +810,8 @@ fn verifier(tree: &Tree) -> Vec<Finding> {
 /// §5d rule 8.
 pub(crate) const BUILD_SCRIPTS: Rule = Rule {
     id: BUILD_SCRIPTS_ID,
-    paragraph: "\u{a7}5d rule 8",
-    holds: "code two build scripts share is written once, in atomos-epoch",
+    statement: "code two build scripts share is written once, in atomos-epoch",
+    verifies: &["REQ-CI-55"],
     // A construction (decision 0279): atomos-epoch holds what the build
     // scripts share, and this holds every build script to it. Measurement
     // 0182 knows no lint for a copy; the positive form, one build-dependency
@@ -821,8 +821,8 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
     reach: Reach::Tree,
     places: CRATES,
     check: build_scripts,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a function two build scripts define",
             files: &[
                 (
@@ -835,8 +835,13 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/build.rs",
+                line: 2,
+                says: "defines fn epoch, which crates/atomos-beta/build.rs define(s) too",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a constant three build scripts define",
             files: &[
                 (
@@ -847,14 +852,24 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
                 ("crates/atomos-gamma/build.rs", "const EPOCH: u64 = 0;\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/build.rs",
+                line: 1,
+                says: "crates/atomos-beta/build.rs and crates/atomos-gamma/build.rs define(s) too",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a build script that does not parse",
             files: &[("crates/atomos-alpha/build.rs", "fn main( {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/build.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "main in every script, a name once each, and the same name elsewhere",
         files: &[
             (
@@ -869,7 +884,7 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
             ("crates/atomos-beta/tools/build.rs", "const MAIN: u8 = 0;\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The three programs that write the journal on their standard error, each
@@ -895,9 +910,9 @@ const SAYING: [(&str, &str); 3] = [
 /// §5d rule 27.
 pub(crate) const JOURNAL: Rule = Rule {
     id: JOURNAL_ID,
-    paragraph: "\u{a7}5d rule 27",
-    holds: "a program inside an image writes a journal line through its one say, with the \
-            priority named",
+    statement: "a program inside an image writes a journal line through its one say, with the \
+                priority named",
+    verifies: &["REQ-CI-55"],
     // A construction (decision 0279): atomos-journal's Priority and each
     // program's say are the one way, and this holds the rest of the code
     // to them. Measurement 0182 names the construction of the second half,
@@ -911,8 +926,8 @@ pub(crate) const JOURNAL: Rule = Rule {
     },
     places: CRATES,
     check: journal,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a priority written as its digits in a daemon's code",
             files: &[
                 SAYING[0],
@@ -924,8 +939,13 @@ pub(crate) const JOURNAL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/journal.rs",
+                line: 1,
+                says: "writes a journal priority as the digits <4>",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an eprintln outside the keyring's say",
             files: &[
                 SAYING[0],
@@ -937,8 +957,13 @@ pub(crate) const JOURNAL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-keyring/src/give.rs",
+                line: 1,
+                says: "writes to standard error with eprintln! outside the program's say",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an eprint in a macro's closure, beside a say of its own",
             files: &[
                 SAYING[0],
@@ -950,8 +975,13 @@ pub(crate) const JOURNAL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-login/src/lib.rs",
+                line: 2,
+                says: "writes to standard error with eprint! outside the program's say",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a priority after the module of tests, which the shell's check cut away",
             files: &[
                 SAYING[0],
@@ -963,13 +993,23 @@ pub(crate) const JOURNAL: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 4,
+                says: "writes a journal priority as the digits <5>",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a journalling program gone",
             files: &[SAYING[1], SAYING[2]],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-dyndns/src/",
+                line: 0,
+                says: "is not there, and the rule holds its program to its one say",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source that does not parse",
             files: &[
                 SAYING[0],
@@ -978,9 +1018,14 @@ pub(crate) const JOURNAL: Rule = Rule {
                 ("crates/atomos-alpha/src/lib.rs", "fn f( {"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the say of each, priorities in the journal's crate and in tests, and look-alikes",
         files: &[
             SAYING[0],
@@ -1014,15 +1059,15 @@ pub(crate) const JOURNAL: Rule = Rule {
             ("crates/atomos-alpha/build.rs", "const A: &str = \"<3>\";\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// §5d rule 28.
 pub(crate) const WRITTEN_ONCE: Rule = Rule {
     id: WRITTEN_ONCE_ID,
-    paragraph: "\u{a7}5d rule 28",
-    holds: "bytes become hexadecimal through the hex crate, and the kernel's mount table is \
-            named by atomos-mounts alone",
+    statement: "bytes become hexadecimal through the hex crate, and the kernel's mount table \
+                is named by atomos-mounts alone",
+    verifies: &["REQ-CI-55"],
     // A construction (decision 0279): the hex crate and atomos-mounts are
     // the one place of each, and this holds every other source to them.
     // Measurement 0182: a literal's copy has no construction; its positive
@@ -1035,51 +1080,81 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
     },
     places: SOURCES,
     check: written_once,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a byte formatted as two hexadecimal digits",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "fn f(byte: u8) -> String { format!(\"{byte:02x}\") }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "writes bytes as hexadecimal by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the sixteen digits as a table, in a test",
             files: &[(
                 "crates/atomos-alpha/tests/a.rs",
                 "const DIGITS: &[u8; 16] = b\"0123456789ABCDEF\";\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/a.rs",
+                line: 1,
+                says: "writes bytes as hexadecimal by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the mount table named in a fuzz target, a process's own",
             files: &[(
                 "fuzz/targets/read_mounts.rs",
                 "const TABLE: &str = \"/proc/1/mountinfo\";\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_mounts.rs",
+                line: 1,
+                says: "names the kernel's mount table, /proc/1/mountinfo, outside atomos-mounts",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the mount table named in a crate's code",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "fn f() { let _ = std::fs::read(c\"/proc/mounts\"); }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "names the kernel's mount table, /proc/mounts, outside atomos-mounts",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source the lexer refuses",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no Rust file to read",
             files: &[("crates/atomos-alpha/Cargo.toml", "")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file, nor do the fuzz targets",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "bytes inside wider formats, the mount table's reader, and documentation",
         files: &[
             (
@@ -1101,14 +1176,14 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// §5d rule 32.
 pub(crate) const RECORD: Rule = Rule {
     id: RECORD_ID,
-    paragraph: "\u{a7}5d rule 32 build record",
-    holds: "a build's record is begun by Manifest::of and written by .json(), never by hand",
+    statement: "a build's record is begun by Manifest::of and written by .json(), never by hand",
+    verifies: &["REQ-CI-55"],
     // A construction (decision 0279): atomos-engine's Manifest is the
     // record's one type and writer, and this holds every other source to
     // it. Measurement 0182: "the build record one type"; a string cannot be
@@ -1121,38 +1196,65 @@ pub(crate) const RECORD: Rule = Rule {
     },
     places: SOURCES,
     check: record,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a test's record written as a raw string",
             files: &[(
                 "crates/atomos-installer/tests/record.rs",
                 "const RECORD: &str = r#\"{\"outputs\": [], \"tooling\" : {}}\"#;\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-installer/tests/record.rs",
+                    line: 1,
+                    says: "writes a build's record by hand, its key \"outputs\"",
+                },
+                Expected {
+                    path: "crates/atomos-installer/tests/record.rs",
+                    line: 1,
+                    says: "writes a build's record by hand, its key \"tooling\"",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a record's key before a json! colon",
             files: &[(
                 "crates/atomos-alpha/tests/a.rs",
                 "fn f() { let _ = serde_json::json!({ \"steps\": [] }); }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/a.rs",
+                line: 1,
+                says: "writes a build's record by hand, its key \"steps\"",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a record's key escaped in a string",
             files: &[(
                 "fuzz/targets/read_record.rs",
                 "const R: &[u8] = b\"{\\\"initramfs\\\"\\n: 1}\";\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_record.rs",
+                line: 1,
+                says: "writes a build's record by hand, its key \"initramfs\"",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source the lexer refuses",
             files: &[("crates/atomos-alpha/tests/a.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/a.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the manifest module, and a key's word that is no JSON key",
         files: &[
             (
@@ -1168,14 +1270,14 @@ pub(crate) const RECORD: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// §7, the one verifier of units.
 pub(crate) const VERIFIER: Rule = Rule {
     id: VERIFIER_ID,
-    paragraph: "\u{a7}7 unit verifier",
-    holds: "systemd's verifier is started through atomos_testkit::systemd::verify alone",
+    statement: "systemd's verifier is started through atomos_testkit::systemd::verify alone",
+    verifies: &["REQ-CI-55"],
     // A construction (decision 0279): the testkit's systemd::verify is the
     // one way, and this holds every other source to it. Measurement 0182:
     // "systemd::verify in the testkit"; the program is named by a string,
@@ -1188,8 +1290,8 @@ pub(crate) const VERIFIER: Rule = Rule {
     },
     places: SOURCES,
     check: verifier,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the verifier by name, and verify in the same statement",
             files: &[(
                 "crates/atomos-modules/tests/units.rs",
@@ -1198,30 +1300,50 @@ pub(crate) const VERIFIER: Rule = Rule {
                  .args([\"--man=no\", \"verify\", unit]);\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/tests/units.rs",
+                line: 2,
+                says: "starts systemd-analyze verify itself",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the verifier by its path",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "fn f() { g(\"/usr/bin/systemd-analyze\", h(\"verify\")); }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "starts systemd-analyze verify itself",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a script that runs it with options",
             files: &[(
                 "fuzz/targets/a.rs",
                 "const SCRIPT: &str = \"set -e;systemd-analyze --no-pager -q verify /a.service\";\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/a.rs",
+                line: 1,
+                says: "starts systemd-analyze verify itself",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source the lexer refuses",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the testkit's verify, other statements and verbs, and a name held first",
         files: &[
             (
@@ -1244,7 +1366,7 @@ pub(crate) const VERIFIER: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -1453,42 +1575,42 @@ mod tests {
     #[test]
     fn each_copy_is_found_at_its_literal_with_its_one_place() {
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[0].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers.all()[0].tree()),
             [
                 "crates/atomos-alpha/src/lib.rs:1:36: writes bytes as hexadecimal by hand, \
                  \"{byte:02x}\": hex::encode, or hex::encode_upper -- the hex crate is the one \
-                 place (decision 0053) (C-HELPERS-3, \u{a7}5d rule 28)"
+                 place (decision 0053) (C-HELPERS-3)"
             ]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[2].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers.all()[2].tree()),
             [
                 "fuzz/targets/read_mounts.rs:1:21: names the kernel's mount table, \
                  /proc/1/mountinfo, outside atomos-mounts: read it with atomos_mounts::table(), \
-                 or a table in hand with atomos_mounts::read (C-HELPERS-3, \u{a7}5d rule 28)"
+                 or a table in hand with atomos_mounts::read (C-HELPERS-3)"
             ]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[5].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers.all()[5].tree()),
             [
                 "crates/:0:0: holds no Rust file, nor do the fuzz targets: the rule reads every \
-                 one, and has none to read (C-HELPERS-3, \u{a7}5d rule 28)"
+                 one, and has none to read (C-HELPERS-3)"
             ]
         );
         assert_eq!(
-            said(&RECORD, &RECORD.breakers[0].tree()),
+            said(&RECORD, &RECORD.breakers.all()[0].tree()),
             [
                 "crates/atomos-installer/tests/record.rs:1:22: writes a build's record by \
                  hand, its key \"outputs\": begin it with atomos_engine::manifest::Manifest::of \
                  and write it with .json(); change what it made where a test needs what no \
-                 build writes (C-HELPERS-4, \u{a7}5d rule 32 build record)",
+                 build writes (C-HELPERS-4)",
                 "crates/atomos-installer/tests/record.rs:1:22: writes a build's record by \
                  hand, its key \"tooling\": begin it with atomos_engine::manifest::Manifest::of \
                  and write it with .json(); change what it made where a test needs what no \
-                 build writes (C-HELPERS-4, \u{a7}5d rule 32 build record)"
+                 build writes (C-HELPERS-4)"
             ]
         );
-        let keyed = (RECORD.check)(&RECORD.breakers[1].tree());
+        let keyed = (RECORD.check)(&RECORD.breakers.all()[1].tree());
         assert_eq!(
             keyed
                 .iter()
@@ -1497,12 +1619,12 @@ mod tests {
             [(1, 38)]
         );
         assert_eq!(
-            said(&VERIFIER, &VERIFIER.breakers[1].tree()),
+            said(&VERIFIER, &VERIFIER.breakers.all()[1].tree()),
             [
                 "crates/atomos-alpha/src/lib.rs:1:12: starts systemd-analyze verify itself, \
                  which reads the machine's own units: start the command line \
                  atomos_testkit::systemd::verify makes -- the units looked up where an image \
-                 has them (C-HELPERS-5, \u{a7}7 unit verifier)"
+                 has them (C-HELPERS-5)"
             ]
         );
     }
@@ -1513,22 +1635,22 @@ mod tests {
     #[test]
     fn the_journal_s_findings_say_where_and_what_to_do() {
         assert_eq!(
-            said(&JOURNAL, &JOURNAL.breakers[0].tree()),
+            said(&JOURNAL, &JOURNAL.breakers.all()[0].tree()),
             [
                 "crates/atomos-alpha/src/journal.rs:1:24: writes a journal priority as the \
                  digits <4>: name it, atomos_journal::Priority, said through the program's one \
-                 say (C-HELPERS-2, \u{a7}5d rule 27)"
+                 say (C-HELPERS-2)"
             ]
         );
         assert_eq!(
-            said(&JOURNAL, &JOURNAL.breakers[1].tree()),
+            said(&JOURNAL, &JOURNAL.breakers.all()[1].tree()),
             [
                 "crates/atomos-keyring/src/give.rs:1:18: writes to standard error with \
                  eprintln! outside the program's say: say it through say(Priority, ...), the \
-                 one function the program writes a journal line with (C-HELPERS-2, \u{a7}5d rule 27)"
+                 one function the program writes a journal line with (C-HELPERS-2)"
             ]
         );
-        let found = (JOURNAL.check)(&JOURNAL.breakers[2].tree());
+        let found = (JOURNAL.check)(&JOURNAL.breakers.all()[2].tree());
         assert_eq!(
             found
                 .iter()
@@ -1537,10 +1659,10 @@ mod tests {
             [("crates/atomos-login/src/lib.rs", 2, 31)]
         );
         assert_eq!(
-            said(&JOURNAL, &JOURNAL.breakers[4].tree()),
+            said(&JOURNAL, &JOURNAL.breakers.all()[4].tree()),
             [
                 "crates/atomos-dyndns/src/:0:0: is not there, and the rule holds its program to \
-                 its one say: point the rule at where it went (C-HELPERS-2, \u{a7}5d rule 27)"
+                 its one say: point the rule at where it went (C-HELPERS-2)"
             ]
         );
     }
@@ -1551,12 +1673,12 @@ mod tests {
     #[test]
     fn a_name_build_scripts_share_is_found_once_naming_each_script() {
         assert_eq!(
-            said(&BUILD_SCRIPTS, &BUILD_SCRIPTS.breakers[0].tree()),
+            said(&BUILD_SCRIPTS, &BUILD_SCRIPTS.breakers.all()[0].tree()),
             ["crates/atomos-alpha/build.rs:2:4: defines fn epoch, which \
                  crates/atomos-beta/build.rs define(s) too: write it once, in atomos-epoch, the \
-                 build scripts' build-dependency crate (C-HELPERS-1, \u{a7}5d rule 8)"]
+                 build scripts' build-dependency crate (C-HELPERS-1)"]
         );
-        let found = (BUILD_SCRIPTS.check)(&BUILD_SCRIPTS.breakers[1].tree());
+        let found = (BUILD_SCRIPTS.check)(&BUILD_SCRIPTS.breakers.all()[1].tree());
         assert_eq!(found.len(), 1);
         assert!(
             found[0].message.starts_with(

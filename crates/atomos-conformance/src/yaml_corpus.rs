@@ -21,7 +21,7 @@
 //! them. A tree without such a file holds the rule whatever its list says.
 
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-YAML-1";
@@ -190,25 +190,35 @@ const LIST_OF_TWO: &str =
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§5d.32",
+    statement: "every YAML file outside fuzz/ lies beneath a place of the YAML differential",
+    verifies: &["REQ-CI-31"],
     class: Class::Positive,
     set: Set::Lint,
     reach: Reach::Tree,
-    holds: "every YAML file outside fuzz/ lies beneath a place of the YAML differential",
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a YAML file beneath no place",
             files: &[(LIST, LIST_OF_TWO), ("site/other.yaml", "a: 1\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "site/other.yaml",
+                line: 0,
+                says: "beneath no place of the YAML differential",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a YAML file beside a place, whose name only begins with it",
             files: &[(LIST, LIST_OF_TWO), ("docs/schemata/a.yml", "a: 1\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/schemata/a.yml",
+                line: 0,
+                says: "beneath no place of the YAML differential",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a place with a third climb",
             files: &[
                 (
@@ -218,67 +228,161 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/schema/a.yaml", "a: 1\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 1,
+                    says: "a place of PLACES is a string literal",
+                },
+                Expected {
+                    path: "docs/schema/a.yaml",
+                    line: 0,
+                    says: "beneath no place of the YAML differential",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a place that names the root",
             files: &[
                 (LIST, "const PLACES: [&str; 1] = [\"../../\"];\n"),
                 ("docs/schema/a.yaml", "a: 1\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 1,
+                    says: "a place of PLACES is a string literal",
+                },
+                Expected {
+                    path: "docs/schema/a.yaml",
+                    line: 0,
+                    says: "beneath no place of the YAML differential",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a place that is no string literal",
             files: &[
                 (LIST, "const PLACES: [&str; 1] = [SCHEMA];\n"),
                 ("docs/schema/a.yaml", "a: 1\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 1,
+                    says: "a place of PLACES is a string literal",
+                },
+                Expected {
+                    path: "docs/schema/a.yaml",
+                    line: 0,
+                    says: "beneath no place of the YAML differential",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a list that is no array",
             files: &[
                 (LIST, "const PLACES: &[&str] = &[\"../../docs/schema\"];\n"),
                 ("docs/schema/a.yaml", "a: 1\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 0,
+                    says: "holds no `const PLACES` that is an array of places",
+                },
+                Expected {
+                    path: "docs/schema/a.yaml",
+                    line: 0,
+                    says: "beneath no place of the YAML differential",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an empty list",
             files: &[
                 (LIST, "const PLACES: [&str; 0] = [];\n"),
                 ("docs/a.yaml", "a: 1\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/a.yaml",
+                line: 0,
+                says: "beneath no place of the YAML differential",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a link named as YAML beneath no place",
             files: &[(LIST, LIST_OF_TWO)],
             links: &["site/linked.yml"],
+            expects: Cases::of(&[Expected {
+                path: "site/linked.yml",
+                line: 0,
+                says: "beneath no place of the YAML differential",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test without the list",
             files: &[
                 (LIST, "const PLACE: &str = \"../../docs\";\n"),
                 ("docs/a.yaml", "a: 1\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 0,
+                    says: "holds no `const PLACES` that is an array of places",
+                },
+                Expected {
+                    path: "docs/a.yaml",
+                    line: 0,
+                    says: "beneath no place of the YAML differential",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a test the compiler refuses",
             files: &[
                 (LIST, "const PLACES: [&str; 1] = [\n"),
                 ("docs/a.yaml", "a: 1\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 0,
+                    says: "is no Rust the rule can read",
+                },
+                Expected {
+                    path: "docs/a.yaml",
+                    line: 0,
+                    says: "beneath no place of the YAML differential",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "no test at all",
             files: &[("docs/a.yaml", "a: 1\n")],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 0,
+                    says: "is not in the tree",
+                },
+                Expected {
+                    path: "docs/a.yaml",
+                    line: 0,
+                    says: "beneath no place of the YAML differential",
+                },
+            ]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "YAML beneath a directory and as a single file, the list on one line, a \
                    fuzzing corpus and other files beside them",
@@ -304,7 +408,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[("docs/a.md", "a\n")],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
@@ -319,6 +423,7 @@ mod tests {
     fn found(name: &str) -> Vec<(String, usize, usize)> {
         let case = RULE
             .breakers
+            .all()
             .iter()
             .find(|case| case.name == name)
             .unwrap_or_else(|| panic!("no breaker '{name}'"));
@@ -424,7 +529,7 @@ mod tests {
     /// Verifies: REQ-CI-31. Technique: partition. Oracle: specification.
     #[test]
     fn each_finding_says_what_to_do() {
-        let case = &RULE.breakers[0];
+        let case = &RULE.breakers.all()[0];
         let said: Vec<String> = (RULE.check)(&case.tree())
             .iter()
             .map(ToString::to_string)
@@ -434,7 +539,7 @@ mod tests {
             [format!(
                 "site/other.yaml:0:0: is YAML outside fuzz/ beneath no place of the YAML \
                  differential: name the narrowest directory or file that holds it in PLACES of \
-                 {LIST}, then freeze the readings anew with make-fixtures.sh beside them (C-YAML-1, §5d.32)"
+                 {LIST}, then freeze the readings anew with make-fixtures.sh beside them (C-YAML-1)"
             )]
         );
     }

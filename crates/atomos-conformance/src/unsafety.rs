@@ -44,7 +44,7 @@ use std::collections::BTreeMap;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-UNSAFE-1";
@@ -147,10 +147,10 @@ const LINKED: &str = "is a symbolic link, which the compiler follows and the rul
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}3",
-    holds: "unsafe only in the six exceptions' raw modules, each use under a // SAFETY: \
-            comment, the lint lifted exactly once on each, every other crate root forbidding it \
-            and the exceptions' denying it",
+    statement: "unsafe only in the six exceptions' raw modules, each use under a // SAFETY: \
+                comment, the lint lifted exactly once on each, every other crate root forbidding \
+                it and the exceptions' denying it",
+    verifies: &["REQ-CI-28"],
     // A security invariant (measurement 0182): no unaudited unsafe code,
     // the property of §3 itself.
     class: Class::Security,
@@ -158,21 +158,31 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a crate root without forbid",
             files: &[("crates/atomos-a/src/lib.rs", "pub fn f() {}")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "must carry #![forbid(unsafe_code)]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an exception's root that forbids rather than denies",
             files: &[(
                 "crates/atomos-graphics/src/lib.rs",
                 "#![forbid(unsafe_code)]\nmod raw;",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-graphics/src/lib.rs",
+                line: 0,
+                says: "must carry #![deny(unsafe_code)]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "unsafe outside the exceptions' modules",
             files: &[
                 (
@@ -185,8 +195,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "uses unsafe outside the six exceptions' allowlisted modules",
+            }]),
         },
-        Case {
+        Breaker {
             name: "unsafe in a macro's body outside the exceptions' modules",
             files: &[
                 (
@@ -199,16 +214,26 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/a.rs",
+                line: 2,
+                says: "uses unsafe outside the six exceptions' allowlisted modules",
+            }]),
         },
-        Case {
+        Breaker {
             name: "unsafe without a SAFETY comment above it",
             files: &[(
                 "crates/atomos-graphics/src/raw.rs",
                 "#![allow(unsafe_code)]\n// It holds.\nunsafe fn g() {}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-graphics/src/raw.rs",
+                line: 3,
+                says: "unsafe without a preceding // SAFETY: comment",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a SAFETY comment parted from its use by a line of code",
             files: &[
                 (
@@ -221,16 +246,33 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-syscall/src/raw/io.rs",
+                line: 3,
+                says: "unsafe without a preceding // SAFETY: comment",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the lint lifted outside the allowed sites",
             files: &[(
                 "crates/atomos-a/src/plan.rs",
                 "#[allow(unsafe_code)]\n// SAFETY: it holds.\nunsafe fn g() {}",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 1,
+                    says: "lifts the unsafe lint",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/plan.rs",
+                    line: 3,
+                    says: "uses unsafe outside the six exceptions' allowlisted modules",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the lint lifted under a cfg_attr outside the allowed sites",
             files: &[
                 (
@@ -243,8 +285,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "lifts the unsafe lint",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the lint lifted on a module's file of a raw directory",
             files: &[
                 (
@@ -257,8 +304,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-syscall/src/raw/io.rs",
+                line: 1,
+                says: "lifts the unsafe lint",
+            }]),
         },
-        Case {
+        Breaker {
             name: "two lifts in one file",
             files: &[(
                 "crates/atomos-graphics/src/raw.rs",
@@ -266,29 +318,49 @@ pub(crate) const RULE: Rule = Rule {
                  fn g() {}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-graphics/src/raw.rs",
+                line: 2,
+                says: "allow(unsafe_code) attributes (\u{a7}3 permits exactly one)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "unsafe that nothing lifts the lint for",
             files: &[(
                 "crates/atomos-graphics/src/raw.rs",
                 "// SAFETY: it holds.\nunsafe fn g() {}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-graphics/src/raw.rs",
+                line: 2,
+                says: "unsafe is used but nothing lifts the lint",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lift that no unsafe uses",
             files: &[(
                 "crates/atomos-graphics/src/raw.rs",
                 "#![allow(unsafe_code)]\nfn g() {}", // a fixture: the lint lifted as §3 words it
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-graphics/src/raw.rs",
+                line: 1,
+                says: "the unsafe lint is lifted but no unsafe code uses it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that does not lex",
             files: &[("crates/atomos-a/src/plan.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file, to a directory of them, and to any file",
             files: &[("crates/atomos-a/build.rs", "fn main() {}")],
             links: &[
@@ -296,14 +368,36 @@ pub(crate) const RULE: Rule = Rule {
                 "crates/atomos-a/src/sys",
                 "crates/atomos-a/src/data.txt",
             ],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/linked.rs",
+                    line: 0,
+                    says: "is a symbolic link",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/sys",
+                    line: 0,
+                    says: "is a symbolic link",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/data.txt",
+                    line: 0,
+                    says: "is a symbolic link",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "no Rust file of the crates to read",
             files: &[("fuzz/targets/read.rs", "fn main() {}")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "an exception's module that lifts the lint once for its justified uses",
             files: &[
@@ -365,7 +459,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Every stream of `tokens`, each as its tokens in order: the file's own
@@ -843,13 +937,11 @@ mod tests {
                 )],
             ),
         ];
-        assert_eq!(expected.len(), RULE.breakers.len());
+        let breakers = RULE.breakers.all();
+        assert_eq!(expected.len(), breakers.len());
         for (name, findings) in expected {
-            let breaker = RULE
-                .breakers
-                .iter()
-                .find(|breaker| breaker.name == *name)
-                .expect("a breaker of the name");
+            let breaker = breakers.iter().find(|breaker| breaker.name == *name);
+            let breaker = breaker.expect("a breaker of the name");
             let mut found: Vec<_> = check(&breaker.tree())
                 .into_iter()
                 .map(|finding| (finding.path, finding.line, finding.column, finding.message))

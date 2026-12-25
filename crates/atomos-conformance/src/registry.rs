@@ -35,16 +35,21 @@
 //! holds that list to them when it compiles: a rule whose id is out of
 //! form, or one an earlier entry has, is no rule the build makes.
 
-use crate::{CHANGE_RULES, RULES};
+use std::collections::BTreeSet;
+
+use crate::{CHANGE_RULES, RULES, Tree};
 
 /// The rules a book states with an id that no check of this crate holds:
 /// decision 0264's conditions of the composition model, each by its id in
 /// its table, which `atomos-composition` holds by construction -- the
 /// eleventh, the finished image's accounts and groups what the composition
-/// meets, `atomos_engine::derived` before packing; and two of
+/// meets, `atomos_engine::derived` before packing; two of
 /// CONTRIBUTING §8's, which `atomos-cli`'s tests hold -- every command its
 /// examples, run as the pages show them (C-DOCS-2), and every build ending
-/// with what its image needs (C-DOCS-4).
+/// with what its image needs (C-DOCS-4); and three that jobs of the CI's
+/// driver hold, each declaring it in its own definition -- the doc tests
+/// run as tests (C-DOCTEST-1), and each fuzz target paired with its corpus
+/// (C-FUZZ-1) and replayed over it (C-FUZZ-2).
 pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-1",
     "C-COMPOSITION-2",
@@ -59,6 +64,9 @@ pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-11",
     "C-DOCS-2",
     "C-DOCS-4",
+    "C-DOCTEST-1",
+    "C-FUZZ-1",
+    "C-FUZZ-2",
 ];
 
 /// The ids of the registry: the rules over one tree, the rules over a
@@ -82,9 +90,44 @@ pub(crate) const IDS: [&str; RULES.len() + CHANGE_RULES.len() + STATED.len()] = 
     ids
 };
 
-/// Whether `id` is an id of the registry.
-pub(crate) fn registered(id: &str) -> bool {
+/// Whether `id` is an id of the registry: a rule of this crate's, or one a
+/// book states that a check elsewhere holds.
+#[must_use]
+pub fn registered(id: &str) -> bool {
     IDS.contains(&id)
+}
+
+/// What every rule of this crate says it verifies beside its own id
+/// ([`crate::Rule::verifies`], [`crate::ChangeRule::verifies`]) that names
+/// nothing: neither a requirement in force on a page of
+/// `docs/specification/` in `tree` nor an id of the registry. Each is said
+/// as the rule's id and the id it names, in the registry's order.
+#[must_use]
+pub fn unknown_verified(tree: &Tree) -> Vec<(&'static str, &'static str)> {
+    unknown(
+        RULES
+            .iter()
+            .map(|rule| (rule.id, rule.verifies))
+            .chain(CHANGE_RULES.iter().map(|rule| (rule.id, rule.verifies))),
+        tree,
+    )
+}
+
+/// What each of `rules`, an id with the ids it verifies, names that is
+/// neither a requirement in force in `tree` nor an id of the registry.
+fn unknown(
+    rules: impl Iterator<Item = (&'static str, &'static [&'static str])>,
+    tree: &Tree,
+) -> Vec<(&'static str, &'static str)> {
+    let in_force: BTreeSet<String> = crate::specification::requirements(tree)
+        .into_iter()
+        .filter(|requirement| requirement.in_force)
+        .map(|requirement| requirement.id)
+        .collect();
+    rules
+        .flat_map(|(id, verifies)| verifies.iter().map(move |named| (id, *named)))
+        .filter(|(_, named)| !in_force.contains(*named) && !registered(named))
+        .collect()
 }
 
 /// Whether `id` is a rule's id in decision 0279's grammar.
@@ -209,8 +252,38 @@ const fn same(left: &str, right: &str) -> bool {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{IDS, STATED, doubled, malformed, registered, well_formed};
-    use crate::{CHANGE_RULES, RULES};
+    use super::{IDS, STATED, doubled, malformed, registered, unknown, well_formed};
+    use crate::{CHANGE_RULES, RULES, Tree};
+
+    /// Verifies: REQ-CI-592. Technique: partition -- a requirement in
+    /// force, one superseded, one on no page, a registered rule, an id of
+    /// nothing. Oracle: specification (decision 0279, section 1: a rule
+    /// verifies a requirement or a rule).
+    #[test]
+    fn what_a_rule_verifies_is_a_requirement_in_force_or_a_registered_rule() {
+        let mut tree = Tree::new();
+        tree.insert(
+            "docs/specification/ci.md",
+            "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- | --- | --- |\n| REQ-CI-21 | x | y | in force | functional.correctness | critical | test: exhaustive |\n| REQ-CI-22 | x | y | in force; not met until M8.30 | functional.correctness | critical | test: exhaustive |\n| REQ-CI-23 | x | y | superseded by Q-1 | functional.correctness | minor | test: exhaustive |\n",
+        );
+        let rules: [(&'static str, &'static [&'static str]); 2] = [
+            ("C-OURS-1", &["REQ-CI-21", "REQ-CI-22", "C-FUZZ-1"]),
+            (
+                "C-OURS-2",
+                &["REQ-CI-23", "REQ-CI-6080", "C-FUZZ-3", "REQ-CI-21"],
+            ),
+        ];
+        assert_eq!(
+            unknown(rules.into_iter(), &tree),
+            [
+                ("C-OURS-2", "REQ-CI-23"),
+                ("C-OURS-2", "REQ-CI-6080"),
+                ("C-OURS-2", "C-FUZZ-3"),
+            ]
+        );
+        let none = unknown(rules[..1].iter().copied(), &tree);
+        assert!(none.is_empty(), "{none:?}");
+    }
 
     /// Verifies: REQ-CI-592. Technique: equivalence partitioning, a case of
     /// each form and of each way out of it. Oracle: specification

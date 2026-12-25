@@ -7,11 +7,11 @@
 //! figure that may only fall, a last day that only the owner moves later.
 //! Such a rule is a [`ChangeRule`], handed a [`Change`] -- the base's tree
 //! and the change's, both read by the driver from Git's objects, and the
-//! day of the run -- and its cases are [`Pair`]s of trees, a breaker each
-//! that it must find and a passer each that it must pass, held by the same
-//! registry test as the rules over one tree.
+//! day of the run -- and its cases are pairs of trees: [`PairBreaker`]s,
+//! each with the findings it must make of it, and [`Pair`]s, each of which
+//! it must pass, held by the same registry test as the rules over one tree.
 
-use crate::{Class, Day, Finding, Tree};
+use crate::{Cases, Class, Day, Expected, Finding, Tree};
 
 /// A change: the tree the commit holds, its base's, and the day it is
 /// judged on.
@@ -25,15 +25,13 @@ pub struct Change {
     pub today: Day,
 }
 
-/// A change a rule is asked about by its own test: the files of the base
-/// and of the change written out in the rule's source, and the day.
+/// A change a rule is asked about by its own test and must pass: the files
+/// of the base and of the change written out in the rule's source, and the
+/// day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pair {
     /// What the case is, as a sentence.
     pub name: &'static str,
-    /// What a finding of a breaker says, in part: that it is found for the
-    /// reason its name gives. Nothing for a passer.
-    pub says: &'static str,
     /// The base's files: each path from the root, and its text.
     pub base: &'static [(&'static str, &'static str)],
     /// The change's files, likewise.
@@ -46,42 +44,74 @@ impl Pair {
     /// The case as a change; none where its day is no day of the calendar.
     #[must_use]
     pub fn change(&self) -> Option<Change> {
-        let tree = |files: &[(&str, &str)]| {
-            let mut tree = Tree::new();
-            for (path, text) in files {
-                tree.insert(*path, text.as_bytes());
-            }
-            tree
-        };
-        Some(Change {
-            base: tree(self.base),
-            tree: tree(self.tree),
-            today: Day::written(self.today)?,
-        })
+        change_of(self.base, self.tree, self.today)
     }
 }
 
-/// A rule of the repository over a change.
+/// A change that breaks a rule, written out as a [`Pair`] is, with every
+/// finding the rule must make of it ([`crate::Breaker`]'s, over a change).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PairBreaker {
+    /// What the case is, as a sentence.
+    pub name: &'static str,
+    /// The base's files: each path from the root, and its text.
+    pub base: &'static [(&'static str, &'static str)],
+    /// The change's files, likewise.
+    pub tree: &'static [(&'static str, &'static str)],
+    /// The day of the run, `YYYY-MM-DD`.
+    pub today: &'static str,
+    /// The findings the rule makes of it, each once, and no others --
+    /// written from the rule's message, never taken from a run.
+    pub expects: Cases<Expected>,
+}
+
+impl PairBreaker {
+    /// The case as a change; none where its day is no day of the calendar.
+    #[must_use]
+    pub fn change(&self) -> Option<Change> {
+        change_of(self.base, self.tree, self.today)
+    }
+}
+
+/// The change of `base` to `tree` on `today`; none where `today` is no day
+/// of the calendar.
+fn change_of(base: &[(&str, &str)], tree: &[(&str, &str)], today: &str) -> Option<Change> {
+    let of = |files: &[(&str, &str)]| {
+        let mut tree = Tree::new();
+        for (path, text) in files {
+            tree.insert(*path, text.as_bytes());
+        }
+        tree
+    };
+    Some(Change {
+        base: of(base),
+        tree: of(tree),
+        today: Day::written(today)?,
+    })
+}
+
+/// A rule of the repository over a change, in the shape of
+/// [`crate::Rule`]'s.
 #[derive(Debug, Clone, Copy)]
 pub struct ChangeRule {
     /// Its id (decision 0279, section 1), as [`crate::Rule::id`]: the key
     /// its findings name it by, `C-LISTS-1`; unique across both lists of
     /// rules, which the crate holds when it compiles.
     pub id: &'static str,
-    /// The paragraph that states it, for the reader: `§10`. No key.
-    pub paragraph: &'static str,
     /// What it holds, as a sentence.
-    pub holds: &'static str,
+    pub statement: &'static str,
+    /// The ids it verifies beside its own, as [`crate::Rule::verifies`].
+    pub verifies: &'static [&'static str],
     /// What kind of check it is.
     pub class: Class,
     /// The places it reads, in both trees, as [`Tree::under`] takes them.
     pub places: &'static [&'static str],
     /// The rule itself: every place in the change that breaks it.
     pub check: fn(&Change) -> Vec<Finding>,
-    /// Changes that break it, each of which it must find.
-    pub breakers: &'static [Pair],
+    /// Changes that break it, each with the findings it must make of it.
+    pub breakers: Cases<PairBreaker>,
     /// Changes that keep it, each of which it must pass.
-    pub passers: &'static [Pair],
+    pub passers: Cases<Pair>,
 }
 
 /// Every rule over a change.
@@ -118,33 +148,35 @@ pub fn change_places(rules: &[ChangeRule]) -> Vec<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CHANGE_RULES, Change, ChangeRule, Pair, change_places, check_change};
-    use crate::{Class, Finding};
+    use super::{CHANGE_RULES, Change, ChangeRule, Pair, PairBreaker, change_places, check_change};
+    use crate::{Cases, Class, Expected, Finding};
 
-    /// Test registry (decision 0279 §1): every rule over a change has a
-    /// breaker it finds, only with its own id, and a passer it passes; its
-    /// cases write only what it reads. That its id is no other rule's the
-    /// crate holds when it compiles (`registry`).
+    /// Test registry (decision 0279 §1): every rule over a change finds
+    /// each of its breakers as it expects -- each finding by its place and
+    /// its reason, only with its own id, and none beside them -- and passes
+    /// each of its passers; its cases write only what it reads. That its id
+    /// is no other rule's the crate holds when it compiles (`registry`).
     /// Verifies: STD-TEST-03
     #[test]
-    fn every_change_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
+    fn every_change_rule_finds_its_breakers_as_they_expect_and_passes_its_passers() {
         for rule in CHANGE_RULES {
-            assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.id);
-            assert!(!rule.passers.is_empty(), "{}: no passer", rule.id);
             assert!(!rule.places.is_empty(), "{}: reads nothing", rule.id);
-            for breaker in rule.breakers {
+            for breaker in rule.breakers.all() {
                 let change = breaker.change().expect("a breaker's day is a day");
                 let found = (rule.check)(&change);
                 assert!(
-                    !breaker.says.is_empty()
-                        && found
-                            .iter()
-                            .any(|finding| finding.message.contains(breaker.says))
-                        && found.iter().all(|finding| finding.rule == rule.id),
-                    "{}: the breaker '{}' is not found as '{}': {found:?}",
+                    found.iter().all(|finding| finding.rule == rule.id),
+                    "{}: '{}' is found under another id: {found:?}",
                     rule.id,
-                    breaker.name,
-                    breaker.says
+                    breaker.name
+                );
+                let (missed, unexpected) = crate::unmet(breaker.expects.all(), &found);
+                assert!(
+                    missed.is_empty() && unexpected.is_empty(),
+                    "{}: '{}' is not found as it expects: expected and not found {missed:?}; \
+                     found and not expected {unexpected:?}",
+                    rule.id,
+                    breaker.name
                 );
                 for path in breaker
                     .base
@@ -160,7 +192,7 @@ mod tests {
                     );
                 }
             }
-            for passer in rule.passers {
+            for passer in rule.passers.all() {
                 let change = passer.change().expect("a passer's day is a day");
                 assert_eq!(
                     (rule.check)(&change),
@@ -191,13 +223,28 @@ mod tests {
 
     const ADDED: ChangeRule = ChangeRule {
         id: "C-OURS-3",
-        paragraph: "\u{a7}0",
-        holds: "no file added under ours/",
+        statement: "no file added under ours/",
+        verifies: &[],
         class: Class::Budget,
         places: &["ours/", "also/"],
         check: added,
-        breakers: &[],
-        passers: &[],
+        breakers: Cases::of(&[PairBreaker {
+            name: "one added",
+            base: &[],
+            tree: &[("ours/a", "")],
+            today: "2026-12-22",
+            expects: Cases::of(&[Expected {
+                path: "ours/a",
+                line: 0,
+                says: "added",
+            }]),
+        }]),
+        passers: Cases::of(&[Pair {
+            name: "none added",
+            base: &[("ours/a", "")],
+            tree: &[("ours/a", "")],
+            today: "2026-12-22",
+        }]),
     };
 
     /// State transition: a file the base has is no finding, one it has not
@@ -207,7 +254,6 @@ mod tests {
     fn the_findings_of_a_change_come_in_order_once_each() {
         let pair = Pair {
             name: "two added",
-            says: "added",
             base: &[("ours/kept", "")],
             tree: &[("ours/kept", ""), ("ours/b", ""), ("ours/a", "")],
             today: "2026-12-22",
@@ -227,7 +273,7 @@ mod tests {
         );
         assert_eq!(change_places(&[ADDED, ADDED]), ["also/", "ours/"]);
         assert_eq!(
-            (ADDED.holds, ADDED.class),
+            (ADDED.statement, ADDED.class),
             ("no file added under ours/", Class::Budget)
         );
         assert_eq!(

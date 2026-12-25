@@ -32,7 +32,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use super::{MODULES, modules};
 use crate::syntax::{self, is_punct, string_value, unraw};
 use crate::unsafety::{is_separator, streams};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-INVENTORY-1";
@@ -49,8 +49,8 @@ const LIBRARY: &str = "atomos_modules";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}7 test levels",
-    holds: "every module of atomos-modules is named by a test of the crate, by its id or its path",
+    statement: "every module of atomos-modules is named by a test of the crate, by its id or its path",
+    verifies: &["REQ-CI-42"],
     // A property over the inventory of the tests (decision 0279): each
     // module has a test that names it.
     class: Class::TestRegistry,
@@ -58,8 +58,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a module no test names",
             files: &[
                 (
@@ -72,8 +72,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/time.rs",
+                line: 1,
+                says: "is named by no test",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module named only in a comment",
             files: &[
                 (
@@ -86,16 +91,26 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/time.rs",
+                line: 1,
+                says: "is named by no test",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the modules moved away",
             files: &[(
                 "crates/atomos-modules/tests/time.rs",
                 "#[test]\nfn f() { let _ = \"time\"; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/",
+                line: 0,
+                says: "holds no module",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test that does not lex",
             files: &[
                 (
@@ -108,8 +123,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/tests/time.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module that does not lex",
             files: &[
                 (
@@ -122,9 +142,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/time.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "modules named by an id, a path and a group",
         files: &[
             (
@@ -154,7 +179,7 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/atomos-modules/tests/golden/time/a.txt", "\"x\"\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// Every module no test names, and every file the rule cannot read.
@@ -336,13 +361,14 @@ mod tests {
     fn each_breaker_is_found_at_the_module_s_id_or_the_file_it_cannot_read() {
         let said: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|breaker| found(&breaker.tree()))
             .collect();
         let unnamed = "crates/atomos-modules/src/time.rs:1:11: module \"time\" is named by no test \
                        under crates/atomos-modules/tests/ -- neither its id as a string nor its \
                        path atomos_modules::time: no module without tests, and a module nothing \
-                       names is one nothing exercises (C-INVENTORY-1, \u{a7}7 test levels)";
+                       names is one nothing exercises (C-INVENTORY-1)";
         assert_eq!(said[0], [unnamed]);
         assert_eq!(said[1], [unnamed]);
         assert_eq!(
@@ -351,7 +377,7 @@ mod tests {
                 "crates/atomos-modules/src/:0:0: holds no module -- no file declares `pub const ID: \
               ModuleId = ModuleId::new(\"<id>\");` -- and the test levels' rule reads them: a rule with nothing to \
               read holds nothing (\u{a7}10); point the rule at where the modules went, or remove \
-              it with what it held (C-INVENTORY-1, \u{a7}7 test levels)"
+              it with what it held (C-INVENTORY-1)"
             ]
         );
         // A test it cannot read is the one finding: what it names is not

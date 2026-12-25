@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::domains::crate_name;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The root manifest.
 pub(crate) const ROOT: &str = "Cargo.toml";
@@ -318,13 +318,22 @@ fn table(tree: &Tree) -> Vec<Finding> {
         }
     };
     let members = members(tree, &root, &mut found);
+    // A member whose manifest cannot be read is said once, where it is:
+    // what rests on its package's name -- whether its directory is a
+    // member's, whether a row names it -- is not judged, so that one cause
+    // is one finding.
+    let unread: BTreeSet<String> = found
+        .iter()
+        .filter_map(|unread| unread.path.strip_suffix("/Cargo.toml"))
+        .map(str::to_owned)
+        .collect();
     let places: BTreeSet<&str> = members
         .values()
         .map(|member| member.directory.as_str())
         .collect();
     for manifest in crate_manifests(tree) {
         let place = manifest.trim_end_matches("/Cargo.toml");
-        if !places.contains(place) {
+        if !places.contains(place) && !unread.contains(place) {
             found.push(finding(
                 manifest,
                 0,
@@ -353,7 +362,7 @@ fn table(tree: &Tree) -> Vec<Finding> {
         }
     }
     for (name, (count, line)) in counted {
-        if !members.contains_key(name) {
+        if !members.contains_key(name) && !unread.contains(&format!("crates/{name}")) {
             found.push(finding(
                 CONTRIBUTING,
                 line,
@@ -399,16 +408,17 @@ const LISTED: (&str, &str) = (
 /// §5's rule.
 pub(crate) const CRATE_TABLE: Rule = Rule {
     id: TABLE,
-    paragraph: "§5",
-    holds: "the table of §5 and the workspace's members are one list: a row a member, every crate under crates/ a member",
+    statement: "the table of \u{a7}5 and the workspace's members are one list: a row a member, \
+                every crate under crates/ a member",
+    verifies: &[],
     // A table matched to the tree (measurement 0182).
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[CONTRIBUTING, ROOT, "crates/"],
     check: table,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a member without its row",
             files: &[
                 WORKSPACE,
@@ -420,8 +430,13 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 0,
+                says: "has no row in the table of",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of no member",
             files: &[
                 WORKSPACE,
@@ -433,8 +448,13 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONTRIBUTING,
+                line: 7,
+                says: "has a row for atomos-gamma, which is no member of the workspace",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a member's row twice",
             files: &[
                 WORKSPACE,
@@ -446,8 +466,13 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONTRIBUTING,
+                line: 7,
+                says: "has 2 rows for atomos-alpha",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate under crates/ that is no member",
             files: &[
                 WORKSPACE,
@@ -460,8 +485,13 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "holds a crate that is no member of the workspace",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a member renamed in its manifest",
             files: &[
                 WORKSPACE,
@@ -473,8 +503,20 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta-renamed, a member of the workspace (crates/atomos-beta), has no row",
+                },
+                Expected {
+                    path: CONTRIBUTING,
+                    line: 8,
+                    says: "has a row for atomos-beta, which is no member of the workspace",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a line of the table in another shape",
             files: &[
                 WORKSPACE,
@@ -486,13 +528,37 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: CONTRIBUTING,
+                    line: 6,
+                    says: "is no row of the form",
+                },
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "has no row in the table of",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a member that holds no manifest",
             files: &[WORKSPACE, ALPHA, LISTED],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: ROOT,
+                    line: 0,
+                    says: "names the member crates/atomos-beta, which holds no Cargo.toml",
+                },
+                Expected {
+                    path: CONTRIBUTING,
+                    line: 8,
+                    says: "has a row for atomos-beta, which is no member of the workspace",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the table moved out of §5",
             files: &[
                 WORKSPACE,
@@ -504,18 +570,33 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONTRIBUTING,
+                line: 0,
+                says: "whose table lists every crate",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no book at all",
             files: &[WORKSPACE, ALPHA, BETA],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONTRIBUTING,
+                line: 0,
+                says: "CONTRIBUTING.md is not there",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a root manifest that is no TOML",
             files: &[(ROOT, "[workspace\n"), ALPHA, BETA, LISTED],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: ROOT,
+                line: 1,
+                says: "Cargo.toml is no TOML",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a member's manifest that names no package",
             files: &[
                 WORKSPACE,
@@ -524,8 +605,13 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 0,
+                says: "names no package",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a member's manifest that is no TOML",
             files: &[
                 WORKSPACE,
@@ -534,8 +620,13 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 1,
+                says: "crates/atomos-beta/Cargo.toml is no TOML",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a pattern of members that names no directory",
             files: &[
                 (
@@ -549,9 +640,14 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: ROOT,
+                line: 0,
+                says: "names the member tools/*, which holds no Cargo.toml",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "two members, each with its row",
             files: &[WORKSPACE, ALPHA, BETA, LISTED],
@@ -567,7 +663,7 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 // ---------------------------------------------------------------------
@@ -752,15 +848,15 @@ const FUZZ_MANIFEST: (&str, &str) = (FUZZ, "[package]\nname = \"atomos-fuzz\"\n"
 /// §5d rule 1's rule.
 pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
     id: ONCE,
-    paragraph: "§5d.1",
-    holds: "every dependency versioned once, in the root manifest, and the fuzz targets' lock at the workspace's versions",
+    statement: "every dependency versioned once, in the root manifest, and the fuzz targets' lock at the workspace's versions",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[LOCK, "crates/", "fuzz/Cargo.lock", FUZZ],
     check: once,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a member's dependency with a version of its own",
             files: &[
                 (
@@ -772,8 +868,13 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
                 (FUZZ_LOCK, LOCK_SYN_201),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "[dependencies] syn is written \"2\", not { workspace = true }",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a dependency inherited with a path of its own",
             files: &[
                 (
@@ -785,8 +886,13 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
                 (FUZZ_LOCK, LOCK_SYN_201),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "inherits from the workspace and names its own source as well",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the fuzz lock a compatible version behind",
             files: &[
                 (LOCK, LOCK_SYN_201),
@@ -797,18 +903,33 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: FUZZ_LOCK,
+                line: 0,
+                says: "fuzz/Cargo.lock resolves syn 2.0.0, and the workspace's lock 2.0.1",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no fuzz manifest to read",
             files: &[(LOCK, LOCK_SYN_201)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: FUZZ,
+                line: 0,
+                says: "fuzz/Cargo.toml is not there",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no fuzz lock beside the fuzz manifest",
             files: &[(LOCK, LOCK_SYN_201), FUZZ_MANIFEST],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: FUZZ_LOCK,
+                line: 0,
+                says: "fuzz/Cargo.lock is missing",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lock that is no TOML",
             files: &[
                 (LOCK, "[[package]\n"),
@@ -816,9 +937,14 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
                 (FUZZ_LOCK, LOCK_SYN_201),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LOCK,
+                line: 1,
+                says: "Cargo.lock is no TOML",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "inherited dependencies and one version of a shared crate",
             files: &[
@@ -844,7 +970,7 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 // ---------------------------------------------------------------------
@@ -1048,15 +1174,15 @@ const SENTENCE: (&str, &str) = (
 /// §5d rule 2's rule.
 pub(crate) const MANIFEST_SHAPE: Rule = Rule {
     id: SHAPE,
-    paragraph: "§5d.2",
-    holds: "a member manifest has its sections in one order, inherits publish, says its row's sentence, lists its dependencies by name, and a program an image carries or a command line installed depends on atomos-version",
+    statement: "a member manifest has its sections in one order, inherits publish, says its row's sentence, lists its dependencies by name, and a program an image carries or a command line installed depends on atomos-version",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[CONTRIBUTING, "crates/"],
     check: shape,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a description that is not the table's sentence",
             files: &[
                 SENTENCE,
@@ -1066,8 +1192,13 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "the description \"Another\" is not the sentence of the table of",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no description where the table has a sentence",
             files: &[
                 SENTENCE,
@@ -1077,81 +1208,131 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "the description \"\" is not the sentence of the table of",
+            }]),
         },
-        Case {
+        Breaker {
             name: "publish not inherited",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\npublish = false\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "publish is not inherited from [workspace.package]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "dependencies out of order",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[dependencies]\nbeta = { workspace = true }\nalpha = { workspace = true }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "[dependencies] lists alpha after beta, out of order",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a section §5d rule 2 does not name",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[badges]\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "[badges] is not one of the sections",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the Debian package's section in another crate",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.deb]\nassets = []\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "is the Debian package, and that is atomos-cli alone",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program an image carries without atomos-version",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nrole = \"app\"\n\n[dependencies]\nalpha = { workspace = true }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "and does not depend on atomos-version",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a command line installed without atomos-version",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[package.metadata.atomos]\nhost = \"command-line\"\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "and does not depend on atomos-version",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the program's facts after its dependencies",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[dependencies]\natomos-version = { workspace = true }\n\n[package.metadata.atomos]\nrole = \"app\"\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 8,
+                says: "[package.metadata.atomos] comes after [dependencies]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the domain's declaration after the Debian package",
             files: &[(
                 "crates/atomos-cli/Cargo.toml",
                 "[package]\nname = \"atomos-cli\"\npublish.workspace = true\n\n[package.metadata.deb]\nassets = []\n\n[package.metadata.atomos]\ndomain = \"cli\"\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cli/Cargo.toml",
+                line: 8,
+                says: "[package.metadata.atomos] comes after [package.metadata.deb]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "sections out of order",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\npublish.workspace = true\n\n[lints]\nworkspace = true\n\n[dependencies]\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 8,
+                says: "[dependencies] comes after [lints]",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a manifest of the shape, its description the table's",
             files: &[SENTENCE, SHAPED],
@@ -1189,7 +1370,7 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
             )],
             links: &[],
         },
-    ],
+    ]),
 };
 
 // ---------------------------------------------------------------------
@@ -1412,15 +1593,15 @@ const DECIDED: (&str, &str) = ("docs/decisions/0001-syn.md", "# syn, the parser\
 /// §4's rule.
 pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
     id: RECORDED,
-    paragraph: "§4",
-    holds: "every direct dependency of a member or of the fuzz targets has a paragraph in docs/decisions/",
+    statement: "every direct dependency of a member or of the fuzz targets has a paragraph in docs/decisions/",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[ROOT, DECISIONS, "crates/", FUZZ],
     check: recorded,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a dependency no decision names",
             files: &[
                 DECIDED,
@@ -1430,8 +1611,13 @@ pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a depends on \"quote\" with no entry in docs/decisions/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a target's dependency no decision names",
             files: &[
                 DECIDED,
@@ -1441,8 +1627,13 @@ pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a depends on \"quote\" with no entry in docs/decisions/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a dependency the workspace renames, whose package no decision names",
             files: &[
                 DECIDED,
@@ -1456,8 +1647,13 @@ pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a depends on \"quote\" with no entry in docs/decisions/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a dependency renamed in the fuzz targets' manifest, whose package no decision names",
             files: &[
                 DECIDED,
@@ -1467,8 +1663,13 @@ pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: FUZZ,
+                line: 0,
+                says: "atomos-fuzz depends on \"quote\" with no entry in docs/decisions/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a name only as part of another word",
             files: &[
                 (
@@ -1481,8 +1682,13 @@ pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a depends on \"syn\" with no entry in docs/decisions/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fuzz target's dependency no decision names",
             files: &[
                 DECIDED,
@@ -1492,17 +1698,27 @@ pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: FUZZ,
+                line: 0,
+                says: "atomos-fuzz depends on \"libfuzzer-sys\" with no entry in docs/decisions/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no decisions to read",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: DECISIONS,
+                line: 0,
+                says: "docs/decisions/ is not there",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "every dependency decided, atomos's own passed over",
         files: &[
             DECIDED,
@@ -1516,7 +1732,7 @@ pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -1535,7 +1751,7 @@ mod tests {
         // one that is no TOML; §5d.1, §5d.2 and §4 pass over it. Oracle:
         // each rule's first passing tree, a broken member added.
         for rule in [WORKSPACE_VERSIONS, MANIFEST_SHAPE, DEPENDENCY_RECORDS] {
-            let mut tree: Tree = rule.passers[0].tree();
+            let mut tree: Tree = rule.passers.all()[0].tree();
             tree.insert("crates/atomos-broken/Cargo.toml", "[package\n");
             let found = (rule.check)(&tree);
             assert_eq!(found, Vec::new(), "{}", rule.id);
@@ -2127,7 +2343,7 @@ mod tests {
         // its row, and its row's words are among what it is found for.
         let mut named = 0;
         for rule in &crate::of(crate::Set::Deps) {
-            for breaker in rule.breakers {
+            for breaker in rule.breakers.all() {
                 let expected = EXPECTED
                     .iter()
                     .find(|(id, name, _)| *id == rule.id && *name == breaker.name)

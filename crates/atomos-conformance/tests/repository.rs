@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_conformance::{
     CHANGE_RULES, Change, Day, RULES, Scope, Tree, change_places, check, check_change,
+    unknown_verified,
 };
 
 /// The repository's entries at its root, each named rather than the root,
@@ -44,6 +45,9 @@ const ENTRIES: &[&str] = &[
 /// The lists the rules over a change read, named rather than the
 /// repository's root, so that a change to a list tests this (M0.27).
 const LISTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci");
+
+/// The pages of requirements, whose rows a rule verifies.
+const SPECIFICATION: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/specification");
 
 /// The roadmap, whose rows end the lists' debts.
 const ROADMAP: &str = concat!(
@@ -138,6 +142,34 @@ fn the_repository_breaks_none_of_its_rules() {
         .map(ToString::to_string)
         .collect();
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// Verifies: REQ-CI-592. Technique: exhaustive. Oracle: specification
+/// (decision 0279, section 1). Every id that a rule over one tree or over
+/// a change says it verifies is a requirement in force on this
+/// repository's pages, or a rule of the registry.
+#[test]
+fn what_every_rule_verifies_is_in_force_or_registered() {
+    let mut tree = Tree::new();
+    for entry in std::fs::read_dir(SPECIFICATION).expect("the pages' directory") {
+        let path = entry.expect("an entry").path();
+        if path.is_file() {
+            let name = path.file_name().expect("a name").to_string_lossy();
+            tree.insert(
+                format!("docs/specification/{name}"),
+                std::fs::read(&path).expect("read"),
+            );
+        }
+    }
+    assert!(tree.len() > 5, "the pages read are {} file(s)", tree.len());
+    let verified: usize = RULES
+        .iter()
+        .map(|rule| rule.verifies.len())
+        .chain(CHANGE_RULES.iter().map(|rule| rule.verifies.len()))
+        .sum();
+    assert!(verified > 30, "the rules verify {verified} id(s)");
+    let unknown = unknown_verified(&tree);
+    assert!(unknown.is_empty(), "{unknown:?}");
 }
 
 /// The rules over a change hold on the working tree as its own base -- no

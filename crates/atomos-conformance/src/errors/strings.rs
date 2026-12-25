@@ -47,7 +47,7 @@ use super::{Declared, Place, judged, sources};
 use crate::listed::Listed;
 use crate::syntax::{self, place, unraw, within_crate};
 use crate::test_code::{CRATES, TestCode};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-5";
@@ -69,10 +69,10 @@ const CLI: &str = "atomos-cli";
 /// §5d rule 22, a library's error a type of its own crate.
 pub(crate) const STRINGS: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 22 strings",
-    holds: "outside the tests and atomos-cli, no function of a library's src/ returns a String \
-            or a &str as its error but those ci/string-errors.tsv lists, and the list names no \
-            other",
+    statement: "outside the tests and atomos-cli, no function of a library's src/ returns a \
+                String or a &str as its error but those ci/string-errors.tsv lists, and the list \
+                names no other",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): every library function's signature, read
     // from the syntax tree, matched to the list both ways.
     class: Class::Positive,
@@ -80,16 +80,21 @@ pub(crate) const STRINGS: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a library function that returns a String as its error",
             files: &[(
                 "crates/atomos-engine/src/lib.rs",
                 "pub fn read(input: &[u8]) -> Result<u8, String> { Err(String::new()) }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/lib.rs",
+                line: 1,
+                says: "read returns a String or a &str as its error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "string errors nested, in an impl and in a trait",
             files: &[
                 ("crates/atomos-keyring/src/lib.rs", "pub mod keep;\n"),
@@ -101,8 +106,25 @@ pub(crate) const STRINGS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-keyring/src/keep.rs",
+                    line: 2,
+                    says: "Keeper::hand_over returns a String or a &str as its error",
+                },
+                Expected {
+                    path: "crates/atomos-keyring/src/keep.rs",
+                    line: 5,
+                    says: "Fetch::fetch returns a String or a &str as its error",
+                },
+                Expected {
+                    path: "crates/atomos-keyring/src/keep.rs",
+                    line: 7,
+                    says: "wrapped returns a String or a &str as its error",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row whose function returns no string error",
             files: &[
                 (
@@ -115,8 +137,13 @@ pub(crate) const STRINGS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 2,
+                says: "which returns no string error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row without its function or its slice",
             files: &[
                 (
@@ -126,22 +153,37 @@ pub(crate) const STRINGS: Rule = Rule {
                 (LIST, "crates/atomos-engine/src/lib.rs\tread\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "without all of its columns",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a library's file that does not parse",
             files: &[
                 ("crates/atomos-engine/src/lib.rs", "mod a;\n"),
                 ("crates/atomos-engine/src/a.rs", "fn {"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/a.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file",
             files: &[],
             links: &["crates/atomos-engine/src/lib.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/lib.rs",
+                line: 0,
+                says: "is a symbolic link",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "listed functions, typed errors and strings that are no error",
             files: &[
@@ -203,7 +245,7 @@ pub(crate) const STRINGS: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Every library function of the crates' product that returns a string as
@@ -411,7 +453,7 @@ mod tests {
     #[test]
     fn each_failure_of_the_check_is_said_as_it_said_it() {
         let said = |case: usize| -> Vec<String> {
-            (STRINGS.check)(&STRINGS.breakers[case].tree())
+            (STRINGS.check)(&STRINGS.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -422,7 +464,7 @@ mod tests {
                 "crates/atomos-engine/src/lib.rs:1:5: read returns a String or a &str as its \
                  error: return an error of the crate's own, an enum Error made with thiserror, \
                  each variant named for its condition and saying its cause once \
-                 (C-ERROR-5, \u{a7}5d rule 22 strings)"
+                 (C-ERROR-5)"
             ]
         );
         let named: Vec<String> = said(1)
@@ -448,7 +490,7 @@ mod tests {
             [
                 "ci/string-errors.tsv:2:0: lists read in crates/atomos-engine/src/lib.rs, which \
                  returns no string error: take the row out, the list only shrinks \
-                 (C-ERROR-5, \u{a7}5d rule 22 strings)"
+                 (C-ERROR-5)"
             ]
         );
         assert_eq!(
@@ -457,7 +499,7 @@ mod tests {
                 "ci/string-errors.tsv:1:0: lists crates/atomos-engine/src/lib.rs without all of \
                  its columns: write <path>, a tab, the function -- <Type>:: before it in an impl \
                  or a trait --, a tab, the slice of docs/planning/code-structure.md that gives \
-                 it a type (C-ERROR-5, \u{a7}5d rule 22 strings)"
+                 it a type (C-ERROR-5)"
             ]
         );
     }

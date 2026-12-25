@@ -32,7 +32,7 @@
 use std::collections::BTreeMap;
 
 use crate::syntax::{has_extension, is_rust};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, registry};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree, registry};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-RULES-1";
@@ -253,10 +253,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "preamble",
-    holds: "every id of CONTRIBUTING's or the configuration rulebook's form that is cited names \
+    statement: "every id of CONTRIBUTING's or the configuration rulebook's form that is cited names \
             a rule of the registry or of a book that numbers its rules, and such a book numbers \
             each of its rules, each id once",
+    verifies: &["REQ-CI-608"],
     // Positive (decision 0279): every cited id is a rule's, every rule of a
     // numbered book carries one.
     class: Class::Positive,
@@ -265,51 +265,81 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an id no rule has, in the rulebook",
             files: &[("CONTRIBUTING.md", "A rule (C-NOWHERE-1).\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "CONTRIBUTING.md",
+                line: 1,
+                says: "C-NOWHERE-1 is no rule's id",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an id no rule has, in a message of the code",
             files: &[(
                 "crates/a/src/lib.rs",
                 "const SAID: &str = \"refused (C-NOWHERE-2)\";\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/src/lib.rs",
+                line: 1,
+                says: "C-NOWHERE-2 is no rule's id",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an id no rule has, in a list",
             files: &[("ci/a.tsv", "a.rs\tC-NOWHERE-3\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/a.tsv",
+                line: 1,
+                says: "C-NOWHERE-3 is no rule's id",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an id of the configuration's rulebook it does not define",
             files: &[
                 ("docs/schema/rules.md", "- **S-WORD-1. One word.** Text.\n"),
                 ("docs/a.md", "As S-WORD-9 says.\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/a.md",
+                line: 1,
+                says: "S-WORD-9 is no rule's id",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a rule without an id in a book that numbers its rules",
             files: &[(
                 "docs/schema/rules.md",
                 "- **S-WORD-1. One word.** Text.\n- **Another rule.** Text.\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/schema/rules.md",
+                line: 2,
+                says: "is a rule of a book that numbers its rules, and opens with no id",
+            }]),
         },
-        Case {
+        Breaker {
             name: "one id at two rules of a book that numbers its rules",
             files: &[(
                 "docs/schema/rules.md",
                 "- **S-WORD-1. One word.** Text.\n- **S-WORD-1 (N2). Another.** Text.\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/schema/rules.md",
+                line: 2,
+                says: "S-WORD-1 is the id of the rule at line 1 too",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "the registry's ids and a numbered book's, cited where the rule reads",
             files: &[
@@ -351,7 +381,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]

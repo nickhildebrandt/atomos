@@ -13,7 +13,7 @@
 
 use atomos_cargo_configuration::{Processor, read};
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// Cargo's configuration.
 const CONFIGURATION: &str = ".cargo/config.toml";
@@ -53,9 +53,9 @@ fn processor(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§5 processor",
-    holds: "everything compiled, Rust and C, assumes x86-64-v3, and Cargo's configuration says \
+    statement: "everything compiled, Rust and C, assumes x86-64-v3, and Cargo's configuration says \
             nothing else",
+    verifies: &["REQ-CI-44"],
     // Positive (decision 0279): the one file that says the level says it,
     // read by its one reader.
     class: Class::Positive,
@@ -63,16 +63,21 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &[CONFIGURATION],
     check: processor,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the level given to Rust alone",
             files: &[(
                 CONFIGURATION,
                 "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONFIGURATION,
+                line: 0,
+                says: "the file names no processor for C",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the level given to C alone, and Rust's in another table",
             files: &[(
                 CONFIGURATION,
@@ -80,8 +85,13 @@ pub(crate) const RULE: Rule = Rule {
                  [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONFIGURATION,
+                line: 0,
+                says: "is no setting of Cargo's configuration the repository uses",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a newer level than the baseline",
             files: &[(
                 CONFIGURATION,
@@ -89,9 +99,14 @@ pub(crate) const RULE: Rule = Rule {
                  [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v4\"\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONFIGURATION,
+                line: 0,
+                says: "builds for another processor than atomos's baseline",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the level for Rust and for C, and the workspace's tasks",
         files: &[(
             CONFIGURATION,
@@ -101,7 +116,7 @@ pub(crate) const RULE: Rule = Rule {
              [alias]\nxtask = \"run --quiet --profile tooling --package atomos-xtask --\"\n",
         )],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -111,7 +126,7 @@ mod tests {
 
     /// What the rule says of its breaker `case`, a line each.
     fn said(case: usize) -> Vec<String> {
-        (RULE.check)(&RULE.breakers[case].tree())
+        (RULE.check)(&RULE.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect()
@@ -129,7 +144,7 @@ mod tests {
             [
                 ".cargo/config.toml:0:0: the file names no processor for C, in [env] \
                  CFLAGS_x86_64_unknown_linux_gnu, so its programs would be built for the oldest x86-64, which is not what they are tested on -- \
-                 name -march=x86-64-v3 (decision 0301) (C-PROCESSOR-1, §5 processor)"
+                 name -march=x86-64-v3 (decision 0301) (C-PROCESSOR-1)"
             ]
         );
         assert!(
@@ -154,14 +169,14 @@ mod tests {
             found(&unreadable),
             [
                 ".cargo/config.toml:0:0: .cargo/config.toml is no UTF-8, so nothing says which \
-                 processor the code assumes (C-PROCESSOR-1, §5 processor)"
+                 processor the code assumes (C-PROCESSOR-1)"
             ]
         );
         assert_eq!(
             found(&Tree::new()),
             [
                 ".cargo/config.toml:0:0: .cargo/config.toml is not there, so nothing says which \
-                 processor the code assumes (C-PROCESSOR-1, §5 processor)"
+                 processor the code assumes (C-PROCESSOR-1)"
             ]
         );
     }

@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::missing;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The levels a rule may have: BCP 14's, and `withdrawn`, in the order of
 /// their bytes, as a finding names them.
@@ -75,22 +75,27 @@ const API_ID: &str = "C-API-1";
 /// The rule of the API Standard.
 pub(crate) const API: Rule = Rule {
     id: API_ID,
-    paragraph: "\u{a7}12g",
-    holds: "every rule of the API Standard is an id used once, with a level, its text, its source and \
-            its checks, and every rule it names is one of its rows",
+    statement: "every rule of the API Standard is an id used once, with a level, its text, its \
+                source and its checks, and every rule it names is one of its rows",
+    verifies: &[],
     // The standard's table matched to its own form.
     class: Class::Positive,
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["docs/api/standard.md"],
     check: |tree| check(tree, API_STANDARD, API_ID),
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the standard moved",
             files: &[],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/api/standard.md",
+                line: 0,
+                says: "is not there, and the API standard's check reads it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a rule of a level BCP 14 does not have",
             files: &[(
                 "docs/api/standard.md",
@@ -100,24 +105,39 @@ pub(crate) const API: Rule = Rule {
                 ),
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/api/standard.md",
+                line: 3,
+                says: "API-001's level \"MUSTN'T\" is none of",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a rule whose id is not three digits",
             files: &[(
                 "docs/api/standard.md",
                 concat!(head!(), "| API-01 | MUST | A rule. | RFC 9110 | lint |\n"),
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/api/standard.md",
+                line: 3,
+                says: "\"API-01\" is not a rule id",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a rule of four cells",
             files: &[(
                 "docs/api/standard.md",
                 concat!(head!(), "| API-001 | MUST | A rule. | lint |\n"),
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/api/standard.md",
+                line: 3,
+                says: "API-001 has 4 cells, not five",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a rule without its source, and one of a check twice",
             files: &[(
                 "docs/api/standard.md",
@@ -128,8 +148,20 @@ pub(crate) const API: Rule = Rule {
                 ),
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/api/standard.md",
+                    line: 3,
+                    says: "API-001 has no source",
+                },
+                Expected {
+                    path: "docs/api/standard.md",
+                    line: 4,
+                    says: "API-002's check \"lint, lint\" is not a list of",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a withdrawn rule that names a check, and a check of no kind",
             files: &[(
                 "docs/api/standard.md",
@@ -140,13 +172,35 @@ pub(crate) const API: Rule = Rule {
                 ),
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/api/standard.md",
+                    line: 3,
+                    says: "API-001 is withdrawn and still names a check",
+                },
+                Expected {
+                    path: "docs/api/standard.md",
+                    line: 4,
+                    says: "API-002 has no rule",
+                },
+                Expected {
+                    path: "docs/api/standard.md",
+                    line: 4,
+                    says: "API-002's check \"guess\" is not a list of",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "two conflict rows of one id",
             files: &[("docs/api/standard.md", "| C-01 | One. |\n| C-01 | Two. |\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/api/standard.md",
+                line: 0,
+                says: "C-01 is the id of 2 rows, lines 1, 2",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a rule named that is no row",
             files: &[(
                 "docs/api/standard.md",
@@ -156,9 +210,14 @@ pub(crate) const API: Rule = Rule {
                 ),
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/api/standard.md",
+                line: 0,
+                says: "API-002 is named but is no rule of the standard",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a table of rules, a withdrawn one, conflicts, and names in a fence and of other ids",
         files: &[(
             "docs/api/standard.md",
@@ -173,7 +232,7 @@ pub(crate) const API: Rule = Rule {
             ),
         )],
         links: &[],
-    }],
+    }]),
 };
 
 /// The id of [`DATABASE`] (decision 0279).
@@ -182,9 +241,9 @@ const DATABASE_ID: &str = "C-DATABASE-1";
 /// The rule of the database standards.
 pub(crate) const DATABASE: Rule = Rule {
     id: DATABASE_ID,
-    paragraph: "\u{a7}12g",
-    holds: "every rule of the database standards is an id used once, with a level, its text, its \
-            source and its checks, and every rule a page names is one of their rows",
+    statement: "every rule of the database standards is an id used once, with a level, its text, \
+                its source and its checks, and every rule a page names is one of their rows",
+    verifies: &[],
     // The standards' tables matched to their own form.
     class: Class::Positive,
     set: Set::Docs,
@@ -195,13 +254,30 @@ pub(crate) const DATABASE: Rule = Rule {
         "docs/database/review.md",
     ],
     check: |tree| check(tree, DATABASE_STANDARDS, DATABASE_ID),
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the standards moved",
             files: &[],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/database/design.md",
+                    line: 0,
+                    says: "is not there, and the database standards's check reads it",
+                },
+                Expected {
+                    path: "docs/database/access.md",
+                    line: 0,
+                    says: "is not there, and the database standards's check reads it",
+                },
+                Expected {
+                    path: "docs/database/review.md",
+                    line: 0,
+                    says: "is not there, and the database standards's check reads it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a rule the access standard names and no page holds",
             files: &[
                 (
@@ -222,8 +298,13 @@ pub(crate) const DATABASE: Rule = Rule {
                 ("docs/database/review.md", "Holds DDS-001 and DAS-001.\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/database/access.md",
+                line: 0,
+                says: "DDS-999 is named but is no rule of the standard",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an id two rows give",
             files: &[
                 (
@@ -244,8 +325,13 @@ pub(crate) const DATABASE: Rule = Rule {
                 ("docs/database/review.md", "Holds DDS-001 and DAS-001.\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/database/access.md",
+                line: 0,
+                says: "DAS-001 is the id of 2 rows",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a rule the review names and no page holds",
             files: &[
                 ("docs/database/design.md", "\n"),
@@ -253,9 +339,14 @@ pub(crate) const DATABASE: Rule = Rule {
                 ("docs/database/review.md", "DDS-001\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/database/review.md",
+                line: 0,
+                says: "DDS-001 is named but is no rule of the standard",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the standards laid out as their pages are",
         files: &[
             (
@@ -275,7 +366,7 @@ pub(crate) const DATABASE: Rule = Rule {
             ("docs/database/review.md", "Holds DDS-001 and DAS-001.\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// Whether `character` is of a word, as an expression's `\w` reads one.
@@ -556,6 +647,7 @@ mod tests {
     /// Each breaker's findings of `rule`, as `path:line message`.
     fn found(rule: &crate::Rule) -> Vec<Vec<String>> {
         rule.breakers
+            .all()
             .iter()
             .map(|case| {
                 (rule.check)(&case.tree())

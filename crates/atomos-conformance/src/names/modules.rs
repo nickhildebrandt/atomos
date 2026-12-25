@@ -31,7 +31,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Exceptions, Row};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-NAMES-4";
@@ -76,10 +76,10 @@ const BASE: (&str, &str) = ("crates/atomos-config/src/expectations/base.rs", "")
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 19",
-    holds: "a module of one configuration block is named for the block's key, one of no block \
-            is on ci/cross-block-modules.tsv, and no two sibling modules differ only by \
-            inflection",
+    statement: "a module of one configuration block is named for the block's key, one of no \
+                block is on ci/cross-block-modules.tsv, and no two sibling modules differ only \
+                by inflection",
+    verifies: &["REQ-CI-40"],
     // Mixed in measurement 0182: the naming is positive -- every module of
     // coherence/ and expectations/ matched to schema/'s blocks or to the
     // list -- and the refused sibling forms a rule, whose construction is
@@ -90,8 +90,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a module of coherence named for no block",
             files: &[
                 LISTED,
@@ -100,8 +100,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-config/src/coherence/network.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/coherence/network.rs",
+                line: 0,
+                says: "is named for no module of schema/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a directory module of expectations named for no block",
             files: &[
                 LISTED,
@@ -110,8 +115,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-config/src/expectations/state/mod.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/expectations/state/mod.rs",
+                line: 0,
+                says: "is named for no module of schema/",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a listed module named for a block after all",
             files: &[
                 (
@@ -122,8 +132,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-config/src/expectations/networks.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST.path,
+                line: 1,
+                says: "is no module beside the blocks'",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a listed module that is gone",
             files: &[
                 LISTED,
@@ -131,8 +146,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-config/src/coherence/networks.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST.path,
+                line: 2,
+                says: "is no module beside the blocks'",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row without what the module holds",
             files: &[
                 (LIST.path, "crates/atomos-config/src/expectations/base.rs\n"),
@@ -140,21 +160,36 @@ pub(crate) const RULE: Rule = Rule {
                 BASE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST.path,
+                line: 1,
+                says: "without all of its columns",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[
                 BLOCK,
                 ("crates/atomos-config/src/coherence/networks.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST.path,
+                line: 0,
+                says: "is no file of the tree",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no module of coherence or expectations to read",
             files: &[(LIST.path, "# None.\n"), BLOCK],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: CONFIGURATION,
+                line: 0,
+                says: "holds no module of coherence/ or expectations/ to read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "two sibling files apart by a plural",
             files: &[
                 LISTED,
@@ -164,8 +199,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-keyring/src/credentials.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-keyring/src",
+                line: 0,
+                says: "has the modules credential and credentials, which differ only by \
+                       inflection",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a directory and a file apart by a y and ies, deep in the sources",
             files: &[
                 LISTED,
@@ -175,9 +216,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/rules/policies.rs", ""),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/rules",
+                line: 0,
+                says: "has the modules policy and policies, which differ only by inflection",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "modules named for the blocks or listed, and siblings that differ otherwise",
         files: &[
             (
@@ -207,7 +253,7 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/atomos-a/tests/credentials.rs", ""),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The module the file at `within`, a path under one of the

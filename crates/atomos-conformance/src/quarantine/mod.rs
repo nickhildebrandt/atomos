@@ -40,7 +40,7 @@ mod trace;
 use std::collections::BTreeSet;
 
 use crate::lists::{Column, Kind, Row, declared, rows};
-use crate::{Change, ChangeRule, Class, Day, Finding, Tree};
+use crate::{Cases, Change, ChangeRule, Class, Day, Finding, Tree};
 
 /// The quarantine of flaky tests: a list of exceptions, each row a debt.
 pub const LIST: &str = "ci/quarantine.tsv";
@@ -764,17 +764,17 @@ fn is_lane(name: &str) -> bool {
 /// The rule over the quarantine's proof.
 pub(crate) const PROOF: ChangeRule = ChangeRule {
     id: PROOF_ID,
-    paragraph: "\u{a7}10",
-    holds: "every row of ci/quarantine.tsv reads and holds decision 0259 §9's conditions: it failed \
-            and it passed, two captures prove it, a lane owns it, its debt ends at most seven days \
-            after it entered, not later than today, its signature is in its normal form and the \
-            ledger keeps its entry; against the base, the ledger only grows and no cause it holds \
-            enters again",
+    statement: "every row of ci/quarantine.tsv reads and holds decision 0259 §9's conditions: it \
+                failed and it passed, two captures prove it, a lane owns it, its debt ends at most \
+                seven days after it entered, not later than today, its signature is in its normal \
+                form and the ledger keeps its entry; against the base, the ledger only grows and \
+                no cause it holds enters again",
+    verifies: &[],
     class: Class::Positive,
     places: &[LIST, LEDGER],
     check: proven,
-    breakers: cases::PROOF_BREAKERS,
-    passers: cases::PROOF_PASSERS,
+    breakers: Cases::of(cases::PROOF_BREAKERS),
+    passers: Cases::of(cases::PROOF_PASSERS),
 };
 
 /// The places the rule over the tests of security reads: the list, the
@@ -819,15 +819,16 @@ const SECURITY_PLACES: &[&str] = &[
 /// The rule over the tests of security.
 pub(crate) const SECURITY: ChangeRule = ChangeRule {
     id: SECURITY_ID,
-    paragraph: "\u{a7}10",
-    holds: "no row of ci/quarantine.tsv names a test of security -- the vault and its keys, \
-            signatures, updates, boot, login, permissions, the firewall -- but one whose Verifies: \
-            trace names requirements of the specification all outside the security characteristic",
+    statement: "no row of ci/quarantine.tsv names a test of security -- the vault and its keys, \
+                signatures, updates, boot, login, permissions, the firewall -- but one whose \
+                Verifies: trace names requirements of the specification all outside the security \
+                characteristic",
+    verifies: &[],
     class: Class::Security,
     places: SECURITY_PLACES,
     check: unguarded,
-    breakers: cases::SECURITY_BREAKERS,
-    passers: cases::SECURITY_PASSERS,
+    breakers: Cases::of(cases::SECURITY_BREAKERS),
+    passers: Cases::of(cases::SECURITY_PASSERS),
 };
 
 /// A finding of the rule `rule` at `line` of `path`.

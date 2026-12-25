@@ -26,7 +26,7 @@
 use std::cmp::Ordering;
 
 use crate::syntax::{self, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// C-FORM-1's stable id (decision 0279, in flight), which CONTRIBUTING writes beside
 /// §5d rule 2.
@@ -447,67 +447,103 @@ fn roots(tree: &Tree) -> Vec<Finding> {
 /// C-FORM-1.
 pub(crate) const MANIFESTS: Rule = Rule {
     id: MANIFESTS_ID,
-    paragraph: "\u{a7}5d.2",
-    holds: "every member manifest's keys stand in the Rust Style Guide's order: [package]'s name, \
-            version, the rest version-sorted, description; every other table version-sorted",
+    statement: "every member manifest's keys stand in the Rust Style Guide's order: [package]'s \
+                name, version, the rest version-sorted, description; every other table \
+                version-sorted",
+    verifies: &[],
     class: Class::Positive,
     places: PLACES,
     set: Set::Lint,
     reach: Reach::Tree,
     check: manifests,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "package's description before a key",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\nversion.workspace = true\ndescription = \"A.\"\nedition.workspace = true\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "the keys of package stand as name, version, description, edition",
+            }]),
         },
-        Case {
+        Breaker {
             name: "package's version before its name",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nversion.workspace = true\nname = \"atomos-a\"\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 2,
+                says: "the keys of package stand as version, name",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an inline table of a dependency out of order",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[dependencies]\nsyn = { workspace = true, features = [\"full\"] }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 2,
+                says: "the keys of dependencies.syn stand as workspace, features",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test target's keys out of order",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[[test]]\nname = \"a\"\npath = \"tests/a.rs\"\n\n[[test]]\nname = \"b\"\nharness = false\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 6,
+                says: "the keys of test[2] stand as name, harness",
+            }]),
         },
-        Case {
+        Breaker {
             name: "features by a number's digits rather than its value",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[features]\nv16 = []\nv8 = []\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 2,
+                says: "the keys of features stand as v16, v8",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a manifest that is no TOML",
             files: &[("crates/atomos-a/Cargo.toml", "[package\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "is no manifest the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a manifest holding a control character",
             files: &[("crates/atomos-a/Cargo.toml", "name = \"\u{0}\"\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "is no manifest the rule can read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "the canonical form, a header adding to package after its body",
             files: &[(
@@ -535,76 +571,111 @@ pub(crate) const MANIFESTS: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// C-FORM-2.
 pub(crate) const ROOTS: Rule = Rule {
     id: ROOTS_ID,
-    paragraph: "\u{a7}5d.6",
-    holds: "every crate root says its //!, then §3's unsafe_code attribute, then the rest, and \
-            sets no other lint level",
+    statement: "every crate root says its //!, then \u{a7}3's unsafe_code attribute, then the \
+                rest, and sets no other lint level",
+    verifies: &[],
     class: Class::Positive,
     places: PLACES,
     set: Set::Lint,
     reach: Reach::Tree,
     check: roots,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a lint level beside the unsafe_code attribute",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "//! A.\n\n#![forbid(unsafe_code)]\n#![warn(missing_docs)]\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 4,
+                says: "sets a lint level for the whole crate",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lint level under a cfg_attr in a test target",
             files: &[(
                 "crates/atomos-a/tests/a.rs",
                 "//! A.\n\n#![cfg_attr(unix, allow(dead_code))]\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/a.rs",
+                line: 3,
+                says: "sets a lint level for the whole crate",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the unsafe_code attribute together with another lint",
             files: &[(
                 "crates/atomos-a/src/main.rs",
                 "//! A.\n\n#![deny(unsafe_code, missing_docs)]\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/main.rs",
+                line: 3,
+                says: "sets a lint level for the whole crate",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the unsafe_code attribute before the crate's documentation",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "#![forbid(unsafe_code)]\n//! A.\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 2,
+                says: "stands out of a crate root's order",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a cfg before the documentation of a build script",
             files: &[(
                 "crates/atomos-a/build.rs",
                 "#![cfg(unix)]\n//! A.\nfn main() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/build.rs",
+                line: 2,
+                says: "stands out of a crate root's order",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lint level in a test target's directory of modules",
             files: &[(
                 "crates/atomos-a/tests/a/main.rs",
                 "//! A.\n\n#![expect(dead_code, reason = \"a helper\")]\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/a/main.rs",
+                line: 3,
+                says: "sets a lint level for the whole crate",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a root that is no Rust",
             files: &[("crates/atomos-a/benches/a.rs", "fn (")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/benches/a.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "every kind of root in its order",
             files: &[
@@ -639,7 +710,7 @@ pub(crate) const ROOTS: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]

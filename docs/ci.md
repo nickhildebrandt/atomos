@@ -810,9 +810,14 @@ and why:
   writes is opened beneath the repository's root through no link.
 - **Nothing to inspect is a failure.** A rule that reads no file fails,
   each rule on its own.
-- **Every rule can fail.** Each conformance rule carries breakers -- trees
-  that break it -- and passers; a registry test fails a rule with none, a
-  breaker that passes, or a passer that fails.
+- **Every rule can fail, and for its reason.** Each conformance rule
+  carries breakers -- trees that break it, each with every finding the rule
+  must make of it, by file, line and the words that name the reason,
+  written from the rule's message -- and passers. Its cases are
+  `atomos_conformance::Cases`, which a rule without a breaker or a passer
+  does not compile with; a registry test fails a breaker found otherwise
+  than it expects, at another place, for another reason or beside it, and
+  a passer that fails.
 - **Refused by construction, not looked for.** What one place alone may
   call, name or depend on -- a way to start a program (§3, §15.15), a lock
   on a file, the system's temporary directory, an executor beside GLib's,

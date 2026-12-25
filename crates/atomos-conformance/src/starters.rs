@@ -43,7 +43,7 @@ use syn::ext::IdentExt as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_rust};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-PROCESS-2";
@@ -358,9 +358,9 @@ fn said(way: &Way) -> String {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}3 starters",
-    holds: "no code starts a program a way ci/owners.tsv cannot refuse: a starter's \
-            system-call number, or a starter of the C library's declared again",
+    statement: "no code starts a program a way ci/owners.tsv cannot refuse: a starter's \
+                system-call number, or a starter of the C library's declared again",
+    verifies: &["REQ-CI-61"],
     // A security invariant (measurement 0182): no other way to have a
     // program started, the property of §3 itself.
     class: Class::Security,
@@ -371,13 +371,18 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a file of a crate's code that no Rust can read",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f( {\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a starter's system-call number handed to syscall, in code, in a macro and in \
                    a test, by name, by raw name and written out",
             files: &[
@@ -391,8 +396,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/start.rs",
+                    line: 2,
+                    says: "hands syscall 59, the number of a system call",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/start.rs",
+                    line: 2,
+                    says: "hands syscall __NR_execve, the number of a system call",
+                },
+                Expected {
+                    path: "crates/atomos-syscall/src/raw/spawn.rs",
+                    line: 1,
+                    says: "hands syscall SYS_clone3, the number of a system call",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a starter of the C library's declared again, by its name, its raw name and its \
                    link name, under a cfg_attr too",
             files: &[(
@@ -400,17 +422,51 @@ pub(crate) const RULE: Rule = Rule {
                 "unsafe extern \"C\" {\n    fn execve(path: *const u8) -> i32;\n    #[link_name = \"fork\"]\n    fn copy() -> i32;\n    #[cfg_attr(all(), link_name = \"_Fork\")]\n    fn other() -> i32;\n    fn r#clone3() -> i32;\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-graphics/src/raw.rs",
+                    line: 2,
+                    says: "declares the C library's execve itself",
+                },
+                Expected {
+                    path: "crates/atomos-graphics/src/raw.rs",
+                    line: 4,
+                    says: "declares the C library's fork itself",
+                },
+                Expected {
+                    path: "crates/atomos-graphics/src/raw.rs",
+                    line: 6,
+                    says: "declares the C library's _Fork itself",
+                },
+                Expected {
+                    path: "crates/atomos-graphics/src/raw.rs",
+                    line: 7,
+                    says: "declares the C library's clone3 itself",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "x86-64's number written out in code, and a starter's name in a macro",
             files: &[(
                 "crates/atomos-alpha/src/start.rs",
                 "fn f() { unsafe { libc::syscall(435) }; m!(syscall(libc::SYS_fork, 0)); }\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/start.rs",
+                    line: 1,
+                    says: "hands syscall 435, the number of a system call",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/start.rs",
+                    line: 1,
+                    says: "hands syscall SYS_fork, the number of a system call",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "doc comments, other system calls and foreign functions, a number named to filter \
                it, the one granted declaration, and this rule's data",
         files: &[
@@ -429,7 +485,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -458,14 +514,14 @@ mod tests {
     #[test]
     fn each_starter_past_the_table_is_found_where_it_is_named() {
         assert_eq!(
-            found(RULE.breakers[1].files),
+            found(RULE.breakers.all()[1].files),
             [
                 "crates/atomos-alpha/tests/start.rs:2:27",
                 "crates/atomos-alpha/tests/start.rs:2:53",
                 "crates/atomos-syscall/src/raw/spawn.rs:1:39",
             ]
         );
-        let declared = (RULE.check)(&RULE.breakers[2].tree());
+        let declared = (RULE.check)(&RULE.breakers.all()[2].tree());
         let said: Vec<String> = declared
             .iter()
             .map(|finding| format!("{}:{} {}", finding.line, finding.column, finding.message))
@@ -488,17 +544,17 @@ mod tests {
             "{said:?}"
         );
         assert_eq!(
-            found(RULE.breakers[3].files),
+            found(RULE.breakers.all()[3].files),
             [
                 "crates/atomos-alpha/src/start.rs:1:33",
                 "crates/atomos-alpha/src/start.rs:1:58",
             ]
         );
-        assert_eq!(found(RULE.passers[0].files), Vec::<String>::new());
-        let unread = (RULE.check)(&RULE.breakers[0].tree());
+        assert_eq!(found(RULE.passers.all()[0].files), Vec::<String>::new());
+        let unread = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(unread.len(), 1);
         assert!(unread[0].message.starts_with("is no Rust"), "{unread:?}");
-        let numbered = (RULE.check)(&RULE.breakers[1].tree());
+        let numbered = (RULE.check)(&RULE.breakers.all()[1].tree());
         assert!(
             numbered[0]
                 .message
