@@ -326,11 +326,11 @@ fn a_person_s_home_a_dataset_or_a_mount_holds_is_held_and_the_dataset_at_it_is_h
     // In the order `users` declares them; `/home/ad` is no directory above
     // `/home/ada`.
     assert_eq!(held, ["ada", "bea"]);
-    let owners: Vec<(&str, &str, &str, u32)> = config
-        .datasets()
+    let datasets = config.datasets();
+    let owners: Vec<(&str, &str, &str, u32)> = datasets
         .iter()
         .filter(|one| one.pool.name.value == "data" && !one.name.starts_with("atomos-"))
-        .map(|one| (one.path, one.owner.user, one.owner.group, one.owner.mode))
+        .map(|one| (&*one.path, one.owner.user, one.owner.group, one.owner.mode))
         .collect();
     assert_eq!(
         owners,
