@@ -15,6 +15,7 @@
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::path::Path;
+use std::time::Duration;
 
 use atomos_conformance::{CHANGE_RULES, Change, Day, Reach, Rule, Scope, Set, Tree};
 
@@ -114,10 +115,8 @@ fn judged_against(
     let scope = touched
         .as_ref()
         .map_or(Scope::Whole, |(_, touched)| Scope::Touched(touched));
-    let mut findings: Vec<String> = atomos_conformance::check(&rules, &tree, scope)
-        .iter()
-        .map(ToString::to_string)
-        .collect();
+    let checked = atomos_conformance::check_costed(&rules, &tree, scope);
+    let mut findings: Vec<String> = checked.findings.iter().map(ToString::to_string).collect();
     if let Some((_, change)) = &change {
         findings.extend(
             atomos_conformance::check_change(CHANGE_RULES, change)
@@ -158,6 +157,7 @@ fn judged_against(
     let (said, outcome) = crate::skips::judged(&reasons, &allowed, strict, findings.len());
     lines.extend(said.iter().map(|judged| format!("  {judged}")));
     lines.extend(summary(&rules, tree.len(), held.as_ref(), findings.len()));
+    lines.push(costliest(&checked.spent));
     if let Some((base, touched)) = &touched {
         lines.push(read_of_the_change(&rules, base, touched));
     }
@@ -259,6 +259,33 @@ fn read_of_the_change(rules: &[Rule], base: &str, touched: &BTreeSet<String>) ->
          what they judge by (roadmap M0.213); stages 2 and 3 read every file",
         by_file.len(),
         touched.len()
+    )
+}
+
+/// How many rules [`costliest`] names.
+const COSTLIEST: usize = 8;
+
+/// The line that says what the rules took, together and the costliest of
+/// them by name, from what each of them `spent`: where a run's time went,
+/// so that a stage over its bound is answered by the run's own figures
+/// (roadmap M0.213). A rule that lexes or parses a file first pays for it.
+fn costliest(spent: &[(&str, Duration)]) -> String {
+    let mut by_cost: Vec<&(&str, Duration)> = spent.iter().collect();
+    by_cost.sort_by(|(one, took), (other, taken)| taken.cmp(took).then(one.cmp(other)));
+    let all: Duration = spent.iter().map(|(_, took)| *took).sum();
+    let named: Vec<String> = by_cost
+        .iter()
+        .take(COSTLIEST)
+        .map(|(id, took)| format!("{id} {:.1} s", took.as_secs_f64()))
+        .collect();
+    format!(
+        "        the rules took {:.1} s of the clock; the costliest: {}",
+        all.as_secs_f64(),
+        if named.is_empty() {
+            "none".to_owned()
+        } else {
+            named.join(", ")
+        }
     )
 }
 
@@ -488,9 +515,33 @@ mod tests {
 
     use atomos_conformance::{Class, Day, Reach, Rule, Set};
 
-    use super::{changed, judged, run, today, touched};
+    use super::{changed, costliest, judged, run, today, touched};
     use crate::model::Tier;
     use crate::run::Outcome;
+
+    /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: equivalence
+    /// partitioning -- more rules than the line names, two of one cost.
+    /// Oracle: the line's definition -- the sum of every rule's time, and
+    /// the costliest eight, the dearer first, a tie by id.
+    #[test]
+    fn the_costliest_rules_are_named_by_their_time() {
+        let spent: Vec<(&str, std::time::Duration)> = (0..10_u64)
+            .map(|index| std::time::Duration::from_millis(100 * index.min(8)))
+            .zip([
+                "A-1", "A-2", "A-3", "A-4", "A-5", "A-6", "A-7", "A-8", "B-1", "A-9",
+            ])
+            .map(|(took, id)| (id, took))
+            .collect();
+        assert_eq!(
+            costliest(&spent),
+            "        the rules took 4.4 s of the clock; the costliest: A-9 0.8 s, B-1 0.8 s, \
+             A-8 0.7 s, A-7 0.6 s, A-6 0.5 s, A-5 0.4 s, A-4 0.3 s, A-3 0.2 s"
+        );
+        assert_eq!(
+            costliest(&[]),
+            "        the rules took 0.0 s of the clock; the costliest: none"
+        );
+    }
 
     /// Git asked in `root`.
     fn git(root: &Path, arguments: &[&str]) {
