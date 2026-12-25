@@ -736,8 +736,13 @@ pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String
 /// of the run unseen. Then that it said so of each, and as it should: none
 /// held while broken, none was left unmended, and none was without a
 /// breaker -- a claim its module says is unbreakable says why.
-pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
-    broke_as_it_should_on(said, not_built, &[]);
+///
+/// `said` is what the serial console said until the daemon's first summary,
+/// before it was told to break anything (`Machine::broken`); `answered` all
+/// the daemon said on its own line, the breaking run included
+/// (`Machine::answered`).
+pub(crate) fn broke_as_it_should(said: &str, answered: &str, not_built: &[(&str, &str)]) {
+    broke_as_it_should_on(said, answered, not_built, &[]);
 }
 
 /// [`broke_as_it_should`], on hardware where the claims `unbreakable` hold
@@ -746,30 +751,33 @@ pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
 /// and every other claim broke.
 pub(crate) fn broke_as_it_should_on(
     said: &str,
+    answered: &str,
     not_built: &[(&str, &str)],
     unbreakable: &[(&str, &str)],
 ) {
-    // What it said until its daemon's first summary: the boot, and every
-    // claim asked once before anything was broken.
-    let holding = said
+    // What the daemon said until its first summary: every claim asked once
+    // before anything was broken.
+    let holding = answered
         .find("TESTD summary ")
-        .and_then(|at| said[at..].find('\n').map(|end| &said[..at + end]))
-        .unwrap_or_else(|| panic!("the daemon did not report before it broke:\n{}", tail(said)));
+        .and_then(|at| answered[at..].find('\n').map(|end| &answered[..at + end]))
+        .unwrap_or_else(|| {
+            panic!(
+                "the daemon did not report before it broke:\n{}",
+                tail(answered)
+            )
+        });
     every_claim_it_makes_about_itself(holding, not_built, 20);
-    nothing_failed_to_start(holding);
-    // Once each: the journal says on the console again what the daemon said.
-    let lines: Vec<&str> = reported(said)
+    nothing_failed_to_start(said);
+    let lines: Vec<&str> = reported(answered)
         .into_iter()
         .filter(|line| line.starts_with("TESTD broken "))
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
         .collect();
     assert!(
         lines
             .iter()
             .any(|line| line.starts_with("TESTD broken summary ")),
         "the breaking run did not end:\n{}",
-        tail(said)
+        tail(answered)
     );
     // For whoever runs it by hand, with --nocapture: what was broken how.
     println!("{}", lines.join("\n"));
