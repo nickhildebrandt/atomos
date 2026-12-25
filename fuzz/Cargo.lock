@@ -715,6 +715,7 @@ dependencies = [
  "atomos-login",
  "atomos-matching",
  "atomos-mdns",
+ "atomos-migrate-simulator",
  "atomos-modulekit",
  "atomos-mounts",
  "atomos-multiprecision",
@@ -1063,6 +1064,23 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-migrate"
+version = "0.1.0"
+dependencies = [
+ "atomos-modulekit",
+]
+
+[[package]]
+name = "atomos-migrate-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-graph",
+ "atomos-migrate",
+ "atomos-modulekit",
+ "hex",
 ]
 
 [[package]]

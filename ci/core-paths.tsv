@@ -165,3 +165,8 @@ crates/atomos-engine/src/deb.rs	A Debian package, as the archive serves it -- re
 # A reader of what comes from outside (M0.17): a registry's answers, the
 # whole conversation, held against a registry the tests stand up.
 crates/atomos-oci/src/client/mod.rs	Talking to a registry -- read from outside (M0.17)
+
+# The judge of a rollout's simulation (roadmap M16.12): the checker that
+# holds every trace to the invariants, a miss of which lets a faulty
+# planner or executor through unseen.
+crates/atomos-migrate-simulator/src/invariants.rs	the invariants a rollout is judged by, replayed over its trace -- judged by the simulation (M16.12)

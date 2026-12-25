@@ -113,6 +113,9 @@ crates/atomos-modulekit/src/limit.rs	Duration::from_secs(120)	a value the code u
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(30)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(60)	a value the code under test adds or answers
 crates/atomos-modulekit/src/limit.rs	Duration::from_secs(90)	a value the code under test adds or answers
+crates/atomos-migrate/src/contract/time.rs	Duration::from_millis(1)	a part of a second the code under test rounds up to a whole one
+crates/atomos-migrate/src/contract/time.rs	Duration::from_secs(1)	a value the code under test adds, at the clock's end
+crates/atomos-migrate/src/contract/time.rs	Duration::from_secs(2)	a value the code under test answers, the time between two moments
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(240)	a value the code under test answers
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(30)	a value the code under test answers
 crates/atomos-oci/src/client/mod.rs	Duration::from_secs(32)	a value the code under test answers
