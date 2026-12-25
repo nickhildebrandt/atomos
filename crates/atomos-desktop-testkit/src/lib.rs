@@ -29,7 +29,9 @@
 //! asserts the list empty: its primary [`menu`], every command's
 //! [`label`], its [`keys`], its
 //! [`layout`] -- the widths its breakpoints name, and its window at the
-//! smallest size with nothing GTK [`warnings`] of -- its page of the
+//! smallest size with nothing GTK [`warnings`] of -- its window in the two
+//! [`pseudolocale`]s, nothing cut, nothing left in English and mirrored
+//! from right to left, its page of the
 //! [`manual`], its long work's [`operations`] indicator, its [`sidebar`]
 //! and its panes beside the content ([`utility_pane`]),
 //! the one [`motion`] of every stack and revealer and, in an app of
@@ -66,6 +68,7 @@ pub mod motion;
 pub mod operations;
 pub mod picture;
 pub mod properties;
+pub mod pseudolocale;
 pub mod reference;
 pub mod search;
 pub mod session;
