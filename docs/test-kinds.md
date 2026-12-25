@@ -148,9 +148,10 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pam | yes | yes | yes | no -- it parses nothing: Linux-PAM's messages reach the caller's conversation as they came, and the login daemon's PAM exchange is held by `atomos-login`'s tests |
 | atomos-password-policy | yes | yes | yes | yes |
 | atomos-modulekit | yes | yes | yes | yes |
-| atomos-modules | yes | yes | yes | no -- what it reads at a boundary, a kernel module's `.modinfo` and the modules built in, is atomos-kernel-modules' reader, fuzzed as `read_modinfo` and `read_module_tree` |
+| atomos-modules | yes | yes | yes | no -- what it reads at a boundary, a kernel module's `.modinfo` and the modules built in, is atomos-kernel-modules' reader, fuzzed as `read_modinfo` and `read_module_tree`, and linux-firmware's `WHENCE` atomos-kernel-firmware's, fuzzed as `read_whence` |
 | atomos-kernel-modules | yes | yes | yes | yes |
 | atomos-elf | yes | yes | yes | yes |
+| atomos-kernel-firmware | yes | yes | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-recipe | yes | yes | yes | yes |
 | atomos-release-index | yes | yes | yes | yes |

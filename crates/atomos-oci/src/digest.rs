@@ -55,6 +55,16 @@ impl Digest {
         atomos_cryptography::digest::sha256(bytes) == self.bytes
     }
 
+    /// The digest a SHA-256 is, where the hash is had as bytes -- a
+    /// recipe's pin, held to its form when it was read.
+    #[must_use]
+    pub fn sha256(hash: [u8; 32]) -> Self {
+        Self {
+            rendered: format!("sha256:{}", hex::encode(hash)),
+            bytes: hash,
+        }
+    }
+
     /// Read a digest as a registry writes it.
     ///
     /// # Errors
@@ -136,6 +146,9 @@ mod tests {
             .expect("a digest");
         assert_eq!(upper.to_string(), EMPTY);
         assert_eq!(upper, Digest::read(EMPTY).expect("a digest"));
+        // A hash's bytes are the digest its spelling reads as.
+        let read = Digest::read(EMPTY).expect("a digest");
+        assert_eq!(Digest::sha256(read.bytes), read);
     }
 
     #[test]

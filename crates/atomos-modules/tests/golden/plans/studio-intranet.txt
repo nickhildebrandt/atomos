@@ -3,7 +3,7 @@ bus	Install the system bus (dbus)
 firewall	Configure firewall (nftables): deny by default, 3 openings
 hardening	Harden kernel settings
 health	Watch the hardware's health (smartmontools)
-kernel	Install Linux kernel, microcode and firmware
+kernel	Install Linux kernel, lay its devices' firmware and the microcode
 manuals	Install manual page viewer (man-db)
 memory	Swap to compressed memory (zRAM, zstd), and bound every login
 nss	Find the accounts systemd makes up by name (libnss-systemd)
