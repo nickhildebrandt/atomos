@@ -2421,6 +2421,49 @@ mod tests {
         std::fs::remove_file(&record).expect("removed");
     }
 
+    /// A record beside the UKI at `path` in `directory` that asks half a
+    /// gibibyte more than the system of a UKI of `uki` bytes needs boots the
+    /// image in all of it (decision 0099); a record that says no minimum is
+    /// of an older build: refused, with what to do, never booted in a figure
+    /// guessed for it.
+    fn a_record_beside_raises_its_memory_and_one_without_a_minimum_is_refused(
+        directory: &std::path::Path,
+        path: &std::path::Path,
+        (uki, verity): (u64, &atomos_image::verity::Verity),
+    ) {
+        let system = super::plan::memory(uki, 0).get();
+        let mut more = crate::slot::tests::a_record(
+            "image",
+            crate::slot::tests::RECORDED,
+            (&crate::slot::tests::stub(), verity),
+            Vec::new(),
+        );
+        let asked = atomos_hardware::requirements::Level {
+            memory: (system + 512) << 20,
+            ..more.requirements.minimum.clone()
+        };
+        more.requirements = atomos_hardware::requirements::Requirements::new(&asked, &asked);
+        std::fs::write(directory.join("image.manifest.json"), more.json()).expect("written");
+        assert_eq!(
+            super::carried(path).expect("carried").memory.get(),
+            system + 512
+        );
+        // A record that says no minimum is of an older build: refused, with
+        // what to do, never booted in a figure guessed for it.
+        std::fs::write(
+            directory.join("image.manifest.json"),
+            br#"{"version": "20261209T0130Z"}"#,
+        )
+        .expect("written");
+        let said = format!("{:#}", super::carried(path).err().expect("refused"));
+        assert!(
+            said.contains(
+                "says nothing of what the image needs of a machine's hardware: build the"
+            ),
+            "{said}"
+        );
+    }
+
     #[test]
     fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
         let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
@@ -2481,34 +2524,10 @@ mod tests {
                 .expect("nothing"),
             None
         );
-        let system = super::plan::memory(uki.len() as u64, 0).get();
-        let mut more = crate::slot::tests::a_record(
-            "image",
-            crate::slot::tests::RECORDED,
-            (&crate::slot::tests::stub(), &verity),
-            Vec::new(),
-        );
-        let asked = atomos_hardware::requirements::Level {
-            memory: (system + 512) << 20,
-            ..more.requirements.minimum.clone()
-        };
-        more.requirements = atomos_hardware::requirements::Requirements::new(&asked, &asked);
-        std::fs::write(directory.path().join("image.manifest.json"), more.json()).expect("written");
-        assert_eq!(
-            super::carried(&path).expect("carried").memory.get(),
-            system + 512
-        );
-        // A record that says no minimum is of an older build: refused, with
-        // what to do, never booted in a figure guessed for it.
-        std::fs::write(
-            directory.path().join("image.manifest.json"),
-            br#"{"version": "20261209T0130Z"}"#,
-        )
-        .expect("written");
-        let said = format!("{:#}", super::carried(&path).err().expect("refused"));
-        assert!(
-            said.contains("says no minimum its image needs (decision 0099): build it again"),
-            "{said}"
+        a_record_beside_raises_its_memory_and_one_without_a_minimum_is_refused(
+            directory.path(),
+            &path,
+            (uki.len() as u64, &verity),
         );
         assert_eq!(
             carried
