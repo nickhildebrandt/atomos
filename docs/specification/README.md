@@ -1306,7 +1306,6 @@ at the rates that measurement assumes.
 | crates/atomos-keyring/src/secrets.rs | critical | [0032](../decisions/0032-networkmanager-asks-the-keyring.md); REQ-VAULT-129; REQ-VAULT-134 | which of NetworkManager's secrets are which vault entries; a misread hands a profile another's secret |
 | crates/atomos-keyring/src/watch.rs | major | Q-162; Q-202; REQ-VAULT-144; REQ-VAULT-145; REQ-VAULT-146; REQ-VAULT-151 | watches when the CA's root and intermediate end; a fault lets one expire unsaid, which fails connections visibly |
 | crates/atomos-kiosk-options/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | what a kiosk's configuration hands its compositor |
-| crates/atomos-label-colour/ | minor | M22.288 | the desktop's label colours by their words, cosmetic |
 | crates/atomos-ledger/ | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the one append-only log engine |
 | crates/atomos-ledger/src/anchor.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-107; REQ-UPDATE-108; REQ-UPDATE-109; REQ-UPDATE-110; [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the velocity brake's ledger anchor in the TPM, so an error lets a rolled-back ledger pass the brake |
 | crates/atomos-ledger/src/bundle.rs | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | a log's entries and proofs carried together |
@@ -1565,7 +1564,7 @@ at the rates that measurement assumes.
 | crates/atomos-openssl/src/raw/ | critical | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md); CONTRIBUTING §3 | the generated bindings and their unsafe calls into OpenSSL |
 | crates/atomos-output/ | major | CONTRIBUTING §6b; [0023](../decisions/0023-the-command-line-shows-and-says.md) | how every tool shows its route, log and summary; an error misleads an operator, visibly and recoverably |
 | crates/atomos-paint/ | major | [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md); REQ-PAINT-1; REQ-PAINT-3; REQ-PAINT-11; REQ-PAINT-12; REQ-PAINT-13; REQ-PAINT-14 | draws display lists made from documents anybody may send, within the document's budget; a fault shows a wrong picture or refuses a page, visibly |
-| crates/atomos-palette/ | minor | M22.109 | the desktop's colours drawn without a stylesheet |
+| crates/atomos-palette/ | minor | M22.109, M22.288 | the desktop's colours: libadwaita's accents by their words and bytes, the label colours among them, and those drawn without a stylesheet, cosmetic |
 | crates/atomos-pam/ | major | [0039](../decisions/0039-linked-against-debian.md), amended 2026-12-24; M4.131 | Linux-PAM's binding, the one crate that links libpam, the login daemon's alone |
 | crates/atomos-pam/src/lib.rs | critical | [0039](../decisions/0039-linked-against-debian.md), amended 2026-12-24; [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md); REQ-LOGIN-42; REQ-LOGIN-43; REQ-LOGIN-44 | Linux-PAM's transactions for the login daemon, so an error logs a person in without their credential |
 | crates/atomos-pam/src/raw/ | critical | CONTRIBUTING §3; REQ-LOGIN-42; REQ-LOGIN-44 | Linux-PAM's generated declarations and the unsafe calls and conversation under PAM-1 to PAM-6 |

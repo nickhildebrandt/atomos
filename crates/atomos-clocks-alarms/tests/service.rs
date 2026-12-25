@@ -35,7 +35,7 @@ use atomos_clocks_model::timer::{self, Timer};
 use atomos_clocks_model::{SignedDuration, TimeZone, Timestamp};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{ran_for, until, until_within};
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use atomos_shell_interface::interface::{GET_ITEMS, ITEMS_CHANGED};
 use atomos_shell_model::provided::{Item, LIVE_ITEMS, Time};
 use atomos_testkit::timeout::Timeout;
@@ -1407,7 +1407,7 @@ fn recoloured(
     end: i64,
 ) {
     let (connection, name, path) = at;
-    for colour in [Some(Colour::Teal), None] {
+    for colour in [Some(Accent::Teal), None] {
         let before = *said_items.borrow();
         let mut edited = engine.schedule().timers()[0].clone();
         edited.colour = colour;
@@ -1500,7 +1500,7 @@ fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items()
     let ringing = live_items(&connection, name, path);
     assert_eq!(ringing.len(), 1, "{ringing:?}");
     assert!(ringing[0].urgent);
-    assert_eq!(ringing[0].colour, Some(Colour::Purple));
+    assert_eq!(ringing[0].colour, Some(Accent::Purple));
     assert_eq!(ringing[0].buttons[0].action.name, engine::STOP_ACTION);
     carried(&engine, Call::StopAlarm(ALARM.to_owned()));
     // Stopped, the daily alarm is the next one: the moment it rings again,
@@ -1512,7 +1512,7 @@ fn the_service_serves_its_timers_and_its_ringing_and_next_alarms_as_live_items()
     assert_eq!(next.len(), 1, "{next:?}");
     assert_eq!(next[0].id, format!("next-alarm-{ALARM}"));
     assert_eq!(next[0].time, Some(Time::At(ring.as_second())));
-    assert_eq!(next[0].colour, Some(Colour::Purple));
+    assert_eq!(next[0].colour, Some(Accent::Purple));
     assert!(!next[0].urgent);
     assert_eq!(next[0].buttons, []);
     assert!(*said_items.borrow() >= 4, "each change said");

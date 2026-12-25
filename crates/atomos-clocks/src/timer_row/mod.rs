@@ -21,7 +21,7 @@
 mod imp;
 
 use adw::prelude::*;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use glib::subclass::prelude::*;
 
 use crate::messages;
@@ -89,7 +89,7 @@ impl TimerRow {
             name
         };
         imp.timer_name.set_label(&title);
-        let tint = Colour::of_word(&item.colour());
+        let tint = Accent::of_word(&item.colour());
         atomos_desktop_kit::colour::apply(&*imp.content, tint);
         imp.swatch.set_visible(tint.is_some());
         imp.reset_button.set_visible(item.paused());

@@ -1570,8 +1570,7 @@ can test.
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
-| `atomos-palette` | The atomos Desktop's colours drawn without a stylesheet: libadwaita's accent colours, the overview's backdrop and the background where no window is, as sRGB bytes -- a leaf on nothing, which the compositor draws by, the portal tells apps, and the tests look for |
-| `atomos-label-colour` | The desktop's label colours (decision 0267, R23.16): libadwaita's nine accent colours by their words, the colour a person gives an item they name -- a leaf on nothing, which the kit draws, an app's model keeps and the shell's model reads from a provider's live item |
+| `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the shell's models keep them by, and the tests look for |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for; a leaf on nothing |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
@@ -1900,15 +1899,16 @@ inherited from the workspace, each by the crate it is:
   the build to what it builds.
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
-- `atomos-palette` depends on nothing: the colours drawn without a
-  stylesheet -- libadwaita's accents, the overview's backdrop, the
-  background where no window is -- in the one place the compositor draws
-  them from, the portal tells apps the accent from, and a test that looks
-  for one on the screen takes it from. An Apache leaf, so that the GPL
-  compositor and the Apache crates that test it both reach it (§11).
-- `atomos-label-colour` depends on nothing: the desktop's one palette of
-  label colours, which the kit, an app's model and the shell's model --
-  none of which may depend on another -- all reach (decision 0267).
+- `atomos-palette` depends on nothing: the desktop's colours --
+  libadwaita's nine accents, one type by their words and their bytes, the
+  overview's backdrop, the background where no window is -- in the one
+  place the compositor draws them from, the portal tells apps the accent
+  from, the kit draws a label colour by, an app's model and the shell's
+  model keep one by its word (decision 0267), and a test that looks for
+  one on the screen takes it from. An Apache leaf, so that the GPL
+  compositor and the Apache crates that test it both reach it (§11), and
+  the kit, an app's model and the shell's model -- none of which may
+  depend on another -- all reach the one palette.
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319).
@@ -3010,8 +3010,8 @@ inherited from the workspace, each by the crate it is:
   places they both show (decision 0206), the System Monitor's and the
   polkit agent's on `atomos-accounts`, the one reader of the account
   databases' lines, by which they name a user (decision 0290), the Clocks' on
-  `atomos-label-colour`, the colours a person gives what they name
-  (decision 0267), a model that keeps a file or a directory of its own
+  `atomos-palette`, whose accents are the colours a person gives what
+  they name (decision 0267), a model that keeps a file or a directory of its own
   on `atomos-syscall-process`, whose replacement, move and temporary
   directory are the one way (§5d rule 52), the Console's on
   `atomos-systemd-client`, whose one `Unit` -- what systemd's manager says
@@ -3041,7 +3041,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
   whose places they keep by identifier, the Clocks on
-  `atomos-label-colour`, whose colours their rows and live items carry
+  `atomos-palette`, whose accents their rows and live items carry
   (decision 0267); an app that keeps a file or a directory of its own, on
   `atomos-syscall-process`, whose replacement, move and temporary
   directory are the one way (§5d rule 52); no app depends on another app.
@@ -3050,8 +3050,8 @@ inherited from the workspace, each by the crate it is:
   search and the sun, without GTK, licensed GPL as libgweather's data is. The kit depends on
   `atomos-version`, `atomos-journal`, `atomos-error`, `atomos-textdomain`,
   `atomos-motion`, the desktop's one motion, which it gives libadwaita's
-  animations (decision 0257), `atomos-label-colour`, the label colours it
-  draws as libadwaita's accent colours (decision 0267), and
+  animations (decision 0257), `atomos-palette`, whose accents it
+  draws as the label colours (decision 0267), and
   `atomos-gettext` alone -- the last for the one message type every message
   of the desktop is named by (rule 28) -- and on GTK and libadwaita.
   An app whose work goes on while its window is closed has a service of
@@ -3090,7 +3090,7 @@ inherited from the workspace, each by the crate it is:
   module reads and bounds an item and whose `file_action` module a file
   action, on `atomos-activation`, by which a file action is run, and on
   `atomos-error`; the model depends on `atomos-gettext` and
-  `atomos-label-colour`, the colour an item may carry, alone. The shell,
+  `atomos-palette`, whose accent is the colour an item may carry, alone. The shell,
   every provider and every app that offers the file actions depend on
   both, and no provider on the shell.
   The greeter, `atomos-greeter`, depends on its model,
@@ -3157,8 +3157,8 @@ inherited from the workspace, each by the crate it is:
   which it asks an app as a launcher does, on `atomos-desktop-entry`, by
   which it reads an app's desktop entry (decision 0342), on
   `atomos-gettext`, whose MO files it hands a test, on `atomos-error`, which says the errors its
-  checks find, on `atomos-label-colour`, whose colours it measures as
-  drawn against libadwaita's, and on `atomos-testkit`, whose timeouts it
+  checks find, on `atomos-palette`, whose accents it measures as
+  drawn and holds to libadwaita's, and on `atomos-testkit`, whose timeouts it
   waits by. Every
   app's tests make its conformance check, which the `lint` stage's rule of
   the desktop's rulebook §23 enforces. The check holds each app to D-Bus activation, the one way the

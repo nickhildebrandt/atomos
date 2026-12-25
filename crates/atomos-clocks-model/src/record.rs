@@ -28,11 +28,11 @@
 //! | alarm | `state` | s | `ready`, `ringing`, `snoozing` or `missed` ([`alarm::State::word`]); `ready` or `missed` when off |
 //! | alarm | `snooze-minutes`, `ring-minutes` | x | one of [`DURATIONS`] |
 //! | alarm | `sound` | s | a sound's word ([`Sound::word`]) |
-//! | alarm | `colour` | s | its name's colour's word ([`Colour::word`]); absent for none |
+//! | alarm | `colour` | s | its name's colour's word ([`Accent::word`]); absent for none |
 //! | timer | `id` | s | 32 lowercase hexadecimal digits |
 //! | timer | `duration` | x | seconds, 1 to [`MAXIMUM`] |
 //! | timer | `name` | s | the title, possibly empty, 1,000 characters at most |
-//! | timer | `colour` | s | its title's colour's word ([`Colour::word`]); absent for none |
+//! | timer | `colour` | s | its title's colour's word ([`Accent::word`]); absent for none |
 //! | timer | `state` | s | `stopped`, `running` or `paused` ([`timer::State::word`]) |
 //! | timer | `remaining` | x | paused only: nanoseconds that remained, no more than its duration |
 //! | timer | `ends-boot` | s | running only: the boot whose clock it ends by, a UUID ([`moment::is_boot`]) |
@@ -40,7 +40,7 @@
 //! | timer | `ends-wall` | s | running only: RFC 3339 instant it ends at, to the nanosecond |
 //! | stopwatch | `id` | s | 32 lowercase hexadecimal digits |
 //! | stopwatch | `name` | s | the name, possibly empty, 1,000 characters at most |
-//! | stopwatch | `colour` | s | its name's colour's word ([`Colour::word`]); absent for none |
+//! | stopwatch | `colour` | s | its name's colour's word ([`Accent::word`]); absent for none |
 //! | stopwatch | `state` | s | `reset`, `running` or `stopped` ([`State::word`]) |
 //! | stopwatch | `counted` | x | nanoseconds counted before it last started; stopped, all it counted |
 //! | stopwatch | `started-boot` | s | running only: the boot it last started in, a UUID ([`moment::is_boot`]) |
@@ -54,7 +54,7 @@
 
 use std::time::Duration;
 
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use jiff::Timestamp;
 
 use crate::alarm::{self, Alarm, DURATIONS};
@@ -146,7 +146,7 @@ pub enum Error {
         /// The word, its first characters.
         word: String,
     },
-    /// A colour no word of [`Colour`] names.
+    /// A colour no word of [`Accent`] names.
     #[error("the colour of the record, {word:?}, is no colour of the Clocks")]
     UnknownColour {
         /// The word, its first characters.
@@ -346,11 +346,11 @@ impl<'a> Fields<'a> {
     }
 
     /// The colour of a name: none where the record gives none, and a word
-    /// of [`Colour`] where it gives one.
-    fn colour(&self) -> Result<Option<Colour>, Error> {
+    /// of [`Accent`] where it gives one.
+    fn colour(&self) -> Result<Option<Accent>, Error> {
         match self.optional("colour")? {
             None => Ok(None),
-            Some(Value::Text(word)) => Colour::of_word(word)
+            Some(Value::Text(word)) => Accent::of_word(word)
                 .map(Some)
                 .ok_or_else(|| Error::UnknownColour { word: quoted(word) }),
             Some(other) => Err(wrong("colour", "s", other)),
@@ -476,7 +476,7 @@ pub fn alarm_record(alarm: &Alarm) -> Record {
 }
 
 /// The `colour` key of a name's colour: none where it has none.
-fn coloured(colour: Option<Colour>) -> Option<(String, Value)> {
+fn coloured(colour: Option<Accent>) -> Option<(String, Value)> {
     colour.map(|colour| ("colour".to_owned(), Value::Text(colour.word().to_owned())))
 }
 
@@ -720,7 +720,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_error::said;
-    use atomos_label_colour::Colour;
+    use atomos_palette::Accent;
 
     use super::{
         Error, Value, alarm, alarm_record, nanoseconds, quoted, small, stopwatch, stopwatch_record,
@@ -1148,7 +1148,7 @@ mod tests {
     #[test]
     fn a_colour_is_kept_by_its_word_after_the_name_and_an_unknown_one_is_refused() {
         let mut coloured = Alarm::new("0123456789abcdef0123456789abcdef".to_owned(), 7, 30);
-        coloured.colour = Some(Colour::Teal);
+        coloured.colour = Some(Accent::Teal);
         let written = alarm_record(&coloured);
         assert_eq!(
             written.get(2),
@@ -1163,10 +1163,10 @@ mod tests {
         );
         let now = moment_of(BOOT, 1, 1);
         let mut timed = Timer::new(60, "Tea".to_owned());
-        timed.colour = Some(Colour::Yellow);
+        timed.colour = Some(Accent::Yellow);
         assert_eq!(timer(&timer_record(&timed, &now), &now).ok(), Some(timed));
         let named = Named {
-            colour: Some(Colour::Slate),
+            colour: Some(Accent::Slate),
             ..running()
         };
         assert_eq!(stopwatch(&stopwatch_record(&named)).ok(), Some(named));

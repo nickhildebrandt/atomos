@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{drained, until_undrained};
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use atomos_shell_interface::interface::{
     Call, DATE_MENU_XML, GET_ITEMS, ITEMS_CHANGED, Interface, LIVE_ITEMS_XML,
 };
@@ -81,7 +81,7 @@ fn items() -> Vec<Item> {
             title: "Eggs".to_owned(),
             icon: Some("timer-symbolic".to_owned()),
             time: Some(Time::CountsDownTo(90_000_000_000)),
-            colour: Some(Colour::Teal),
+            colour: Some(Accent::Teal),
             urgent: true,
             buttons: vec![Button {
                 label: "Pause".to_owned(),
