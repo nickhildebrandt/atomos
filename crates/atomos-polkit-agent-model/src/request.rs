@@ -174,6 +174,7 @@ mod tests {
         ]
     }
 
+    /// Verifies: REQ-LOGIN-87. Technique: partition. Oracle: specification.
     #[test]
     fn a_request_keeps_its_users_once_each_in_their_order() {
         let judged = request(
@@ -187,6 +188,7 @@ mod tests {
         assert_eq!(judged.subject(), Some(4242));
     }
 
+    /// Verifies: REQ-LOGIN-87. Technique: partition. Oracle: specification.
     #[test]
     fn a_request_with_no_user_is_refused() {
         assert_eq!(
@@ -208,6 +210,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-87. Technique: boundary. Oracle: specification (64 details,
+    /// 1024 identities, 4096 bytes).
     #[test]
     fn every_bound_holds_at_its_edge() {
         let long = "a".repeat(TEXT_LIMIT + 1);
@@ -264,6 +268,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-82. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_subject_is_a_decimal_process_above_zero() {
         for refused in ["", "0", "-1", "+5", "12a", " 12", "4294967296"] {
@@ -278,6 +283,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-LOGIN-87. Technique: property. Oracle: invariant.
         #[test]
         fn a_request_is_judged_without_a_panic(
             cookie in "\\PC{0,40}",

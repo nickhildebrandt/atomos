@@ -54,6 +54,7 @@ mod tests {
 
     use super::{length, normal_form, normalised};
 
+    /// Verifies: REQ-LOGIN-2. Technique: partition. Oracle: specification (UAX #15's NFKC).
     #[test]
     fn compatibility_forms_and_compositions_become_one_password() {
         // Full-width letters and digits, as an input method writes them.
@@ -70,6 +71,7 @@ mod tests {
         assert_eq!(normalised("\u{FDFA}").expose_secret().len(), 33);
     }
 
+    /// Verifies: REQ-LOGIN-2. Technique: partition. Oracle: specification.
     #[test]
     fn the_length_is_counted_in_characters_after_normalisation() {
         assert_eq!(length(normalised("e\u{301}t\u{E9}").expose_secret()), 3);

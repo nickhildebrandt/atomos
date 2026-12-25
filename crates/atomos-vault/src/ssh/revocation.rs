@@ -84,6 +84,7 @@ mod tests {
             .expect("a key")
     }
 
+    /// Verifies: REQ-VAULT-224. Technique: boundary. Oracle: specification.
     #[test]
     fn an_empty_list_is_the_header_alone() {
         let list = revocation_list(&[], "office").expect("a list");
@@ -98,6 +99,7 @@ mod tests {
         assert_eq!(list, expected);
     }
 
+    /// Verifies: REQ-VAULT-224. Technique: partition. Oracle: specification.
     #[test]
     fn each_key_is_listed_once_by_its_blob_in_one_order_whatever_the_order_given() {
         let (first, second) = (a_key(), a_key());

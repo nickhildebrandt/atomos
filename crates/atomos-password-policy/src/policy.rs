@@ -303,6 +303,7 @@ mod tests {
         build(passwords.iter().copied(), FLOOR).expect("a list")
     }
 
+    /// Verifies: REQ-LOGIN-6, REQ-LOGIN-7. Technique: boundary. Oracle: specification.
     #[test]
     fn the_standard_is_fifteen_and_a_project_writes_eight_to_sixty_four() {
         assert_eq!(Policy::default().minimum(), STANDARD_MINIMUM);
@@ -320,6 +321,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-3, REQ-LOGIN-5, REQ-LOGIN-2. Technique: partition, boundary.
+    /// Oracle: specification.
     #[test]
     fn a_long_password_of_any_script_is_taken_in_its_normal_form() {
         let bytes = list(&["correct horse battery staple"]);
@@ -341,6 +344,8 @@ mod tests {
         assert!(policy.judge(&"q".repeat(LONGEST), &context, &list).is_ok());
     }
 
+    /// Verifies: REQ-LOGIN-3, REQ-LOGIN-4. Technique: decision-table, boundary.
+    /// Oracle: specification.
     #[test]
     fn each_refusal_is_met_and_said() {
         let bytes = list(&["correct horse battery staple"]);
@@ -471,6 +476,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-4. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_short_word_is_no_word_of_the_context() {
         let context = Context::of(&["al", "x-y", ""]);
@@ -480,6 +486,7 @@ mod tests {
         assert_eq!(context.made_of("1234567890123456!"), None);
     }
 
+    /// Verifies: REQ-LOGIN-21, REQ-LOGIN-2. Technique: partition. Oracle: specification.
     #[test]
     fn a_password_set_is_compromised_only_by_the_list() {
         let bytes = list(&["correct horse battery staple"]);

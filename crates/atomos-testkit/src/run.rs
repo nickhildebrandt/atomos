@@ -2779,7 +2779,7 @@ mod tests {
                     let stop = std::sync::Arc::clone(&stop);
                     std::thread::spawn(move || {
                         held_to(processor);
-                        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        while !stop.load(std::sync::atomic::Ordering::SeqCst) {
                             std::hint::spin_loop();
                         }
                     })
@@ -2791,7 +2791,7 @@ mod tests {
 
     impl Drop for Competing {
         fn drop(&mut self) {
-            self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
             for thread in self.threads.drain(..) {
                 let _ = thread.join();
             }

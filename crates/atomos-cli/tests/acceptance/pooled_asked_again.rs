@@ -384,6 +384,8 @@ impl Spinning {
             .map(|_| {
                 let stop = std::sync::Arc::clone(&stop);
                 std::thread::spawn(move || {
+                    // Ordering: Relaxed -- a stop flag that is only polled and publishes no data;
+                    // the spinners are joined after it is set.
                     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                         std::hint::spin_loop();
                     }
@@ -396,6 +398,8 @@ impl Spinning {
 
 impl Drop for Spinning {
     fn drop(&mut self) {
+        // Ordering: Relaxed -- the stop flag publishes no data; the join below orders the
+        // spinners' end.
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
         for spinner in self.threads.drain(..) {
             // A spinner only loads a flag: it ends once it reads it set.

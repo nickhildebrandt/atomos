@@ -72,6 +72,9 @@ impl Pool {
         let drawn = || {
             let mut taken: Vec<(usize, Result<Block, Stop>)> = Vec::new();
             loop {
+                // Ordering: Relaxed -- a counter that hands each thread the next block: the
+                // read-modify-write alone makes every block taken once, and the blocks come back
+                // through the joins.
                 let at = next.fetch_add(1, Ordering::Relaxed);
                 let Some(&(index, place)) = work.get(at) else {
                     return taken;

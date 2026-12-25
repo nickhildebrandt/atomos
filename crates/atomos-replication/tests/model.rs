@@ -1402,7 +1402,11 @@ fn explore(mutant: Mutant, kept: &[usize]) -> Result<(Explored, usize), (Broken,
     simulation::explore(&scenarios, kept, |(scenario, rates)| {
         let run = Run { mutant, scenario };
         let mut ticks = 0;
+        // Ordering: Relaxed -- only the index's own value is read, and a stale
+        // one only runs a schedule more; what was broken comes back by join.
         for &rates in rates {
+            // Ordering: Relaxed -- the minimum is atomic and only its
+            // own value is read; the broken run is returned by join.
             run.run(run.start(rates), &mut |_| ticks += 1)?;
         }
         Ok(ticks)

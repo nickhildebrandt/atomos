@@ -100,6 +100,8 @@ fn a_wrong_password_fails_as_an_authentication_error() {
     assert_eq!(pam.authenticate(Flags::empty()), Err(Status::AUTH_ERR));
 }
 
+/// Verifies: REQ-LOGIN-44. Technique: fault-injection.
+/// Oracle: specification (no success; Linux-PAM's own answer).
 #[test]
 fn a_conversation_that_fails_never_authenticates() {
     let directory = stack("auth required pam_exec.so expose_authtok quiet CHECKER\n");
@@ -118,6 +120,8 @@ fn an_answer_pam_cannot_take_never_authenticates() {
     }
 }
 
+/// Verifies: REQ-LOGIN-44. Technique: partition.
+/// Oracle: specification (the status each stack's module is told to answer).
 #[test]
 fn what_the_modules_answer_is_handed_back_whole() {
     for (stack_line, status) in [
@@ -145,6 +149,8 @@ fn what_the_modules_answer_is_handed_back_whole() {
     }
 }
 
+/// Verifies: REQ-LOGIN-42. Technique: partition.
+/// Oracle: specification (the status `pam_debug` is told to answer).
 #[test]
 fn an_expired_password_is_said_by_the_account() {
     let directory = stack("account required pam_debug.so acct=new_authtok_reqd\n");

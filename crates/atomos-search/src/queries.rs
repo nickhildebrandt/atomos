@@ -57,6 +57,8 @@ impl Ticket {
     /// Whether a later query of the same sender came.
     #[must_use]
     pub fn is_stale(&self) -> bool {
+        // Ordering: Acquire -- pairs with the AcqRel of `ticket`: a query that sees a newer
+        // generation sees what its sender did before taking it.
         self.current.load(Ordering::Acquire) != self.generation
     }
 }
@@ -75,6 +77,8 @@ impl Generations {
             self.forget();
         }
         let current = Arc::clone(self.senders.entry(sender.to_owned()).or_default());
+        // Ordering: AcqRel -- the read-modify-write gives each query its own generation, and pairs
+        // with the Acquire of `is_stale` on the queries before it.
         let generation = current.fetch_add(1, Ordering::AcqRel) + 1;
         Ticket {
             generation,

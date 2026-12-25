@@ -147,6 +147,7 @@ mod tests {
             .expect("a directory")
     }
 
+    /// Verifies: REQ-BOOT-89. Technique: partition. Oracle: specification.
     #[test]
     fn the_stub_s_signature_and_key_are_handed_to_systemd_read_only() {
         let (from, root) = (directory(), directory());
@@ -171,6 +172,7 @@ mod tests {
         assert_eq!(TO, "run/systemd");
     }
 
+    /// Verifies: REQ-BOOT-93. Technique: partition. Oracle: specification.
     #[test]
     fn an_image_without_a_signed_policy_hands_nothing_on() {
         // An image fitted for a test carries none.
@@ -186,6 +188,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-90. Technique: partition. Oracle: specification.
     #[test]
     fn atomos_setup_is_handed_the_key_alone() {
         // Setup's profile is handed the base's `.pcrpkey` and not the
@@ -249,6 +252,7 @@ mod tests {
         assert!(!root.path().join(TO).exists());
     }
 
+    /// Verifies: REQ-BOOT-92. Technique: partition, decision-table. Oracle: specification.
     #[test]
     fn a_signature_without_its_key_is_said_naming_both() {
         let (from, root) = (directory(), directory());
@@ -265,6 +269,7 @@ mod tests {
         assert!(!root.path().join(TO).exists());
     }
 
+    /// Verifies: REQ-BOOT-94. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_place_that_cannot_be_written_is_said_naming_it() {
         let (from, root) = (directory(), directory());

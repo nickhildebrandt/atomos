@@ -322,6 +322,8 @@ static MEASURED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 /// Where the file cannot be made, changed or read.
 pub(super) fn granularity_of(work: &Path) -> Result<Option<Duration>, std::io::Error> {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+    // Ordering: Relaxed -- a sequence that only makes names unique: the read-modify-write gives
+    // each call its own value, and no other data is published.
     let number = MEASURED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let path = work.join(format!("{TIMESTAMPS}-{}-{number}", std::process::id()));
     let _ = std::fs::remove_file(&path);

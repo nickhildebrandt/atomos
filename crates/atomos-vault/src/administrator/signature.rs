@@ -286,6 +286,8 @@ TQuHWb5gMfWYqsXTHcgQs=
     const ITS_KEY: &str =
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk";
 
+    /// Verifies: REQ-SIGN-123. Technique: partition. Oracle: reference (a signature ssh-keygen
+    /// made).
     #[test]
     fn a_signature_ssh_keygen_made_verifies_and_is_written_back_as_it_was() {
         let read = Signature::read(MADE_BY_SSH_KEYGEN).expect("a signature");
@@ -303,6 +305,7 @@ TQuHWb5gMfWYqsXTHcgQs=
         ));
     }
 
+    /// Verifies: REQ-SIGN-123. Technique: partition. Oracle: relation.
     #[test]
     fn a_signature_made_here_verifies_and_reads_back() {
         let key = PrivateKey::generate().expect("a key");
@@ -320,6 +323,7 @@ TQuHWb5gMfWYqsXTHcgQs=
         assert_eq!(Signature::read(&indented).expect("indented"), made);
     }
 
+    /// Verifies: REQ-SIGN-123. Technique: syntax. Oracle: specification.
     #[test]
     fn what_is_no_signature_says_what_about_it_is_not() {
         let blob = |bytes: &[u8]| {

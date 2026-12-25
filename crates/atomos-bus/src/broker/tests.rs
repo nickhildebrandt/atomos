@@ -1045,6 +1045,7 @@ fn descriptors_go_only_to_a_connection_that_takes_them() {
     );
 }
 
+/// Verifies: REQ-PERM-113. Technique: partition. Oracle: specification (`AccessDenied`).
 #[test]
 fn a_broadcast_goes_to_every_matching_rule_and_a_well_known_sender_resolves() {
     let mut bus = Bus::new(Monitoring::Refused);
@@ -1190,6 +1191,8 @@ fn the_bus_lists_names_and_says_who_owns_them() {
     );
 }
 
+/// Verifies: REQ-PERM-114. Technique: partition. Oracle: specification (the credentials
+/// the connection was accepted with).
 #[test]
 fn credentials_are_the_socket_s_and_the_bus_s_own() {
     let mut bus = Bus::new(Monitoring::Refused);
@@ -1260,6 +1263,8 @@ fn credentials_are_the_socket_s_and_the_bus_s_own() {
     }
 }
 
+/// Verifies: REQ-PERM-114. Technique: partition. Oracle: specification (the pidfd the
+/// connection was accepted with, and no process number).
 #[test]
 fn a_process_s_descriptor_goes_to_who_takes_descriptors() {
     let mut bus = Bus::new(Monitoring::Refused);
@@ -1651,6 +1656,7 @@ fn a_monitor_s_rule_for_a_well_known_sender_sees_its_owner() {
     assert_eq!(seen[1].kind(), Kind::MethodReturn);
 }
 
+/// Verifies: REQ-PERM-112. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_monitor_s_rules_choose_what_it_sees_and_the_bus_chooses_who_monitors() {
     let rules = |texts: &[&str]| {

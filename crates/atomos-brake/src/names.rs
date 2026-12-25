@@ -34,6 +34,7 @@ pub(crate) fn is_object(object: &str) -> bool {
 mod tests {
     use super::{is_object, is_signer, is_token};
 
+    /// Verifies: REQ-UPDATE-99, REQ-UPDATE-101. Technique: partition. Oracle: specification.
     #[test]
     fn a_name_is_lowercase_letters_digits_and_hyphens() {
         assert!(is_token("nick-2"));
@@ -44,6 +45,7 @@ mod tests {
         assert!(!is_signer("+other") && !is_signer(""));
     }
 
+    /// Verifies: REQ-UPDATE-99, REQ-UPDATE-101. Technique: partition. Oracle: specification.
     #[test]
     fn an_object_is_printable_with_no_space_no_comma_and_no_lone_dash() {
         for object in [

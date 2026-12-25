@@ -98,6 +98,8 @@ impl Counts {
     /// The counts as they are now.
     #[must_use]
     pub fn read(&self) -> Snapshot {
+        // Ordering: Relaxed -- each count is read for its own value alone and publishes no other
+        // data; a snapshot may mix counts of moments a turn apart, as metrics read at any time do.
         let read = |count: &AtomicU64| count.load(Ordering::Relaxed);
         Snapshot {
             held: read(&self.held),
@@ -126,6 +128,8 @@ impl Counts {
 
     /// A connection no longer held.
     pub(crate) fn closed(&self) {
+        // Ordering: Relaxed -- a count read for its own value alone: the read-modify-write keeps
+        // every change, and it publishes no other data.
         self.held.fetch_sub(1, Ordering::Relaxed);
     }
 
@@ -150,6 +154,8 @@ impl Counts {
         add(&self.turns, 1);
         add(&self.unwaited, u64::from(unwaited));
         add(&self.events, events);
+        // Ordering: Relaxed -- a count read for its own value alone: the read-modify-write keeps
+        // the largest, and it publishes no other data.
         self.most_events.fetch_max(events, Ordering::Relaxed);
     }
 
@@ -183,6 +189,8 @@ impl Counts {
     pub(crate) fn severed(&self, cause: Cause) -> u64 {
         let counter = &self.severed[cause.place()];
         add(counter, 1);
+        // Ordering: Relaxed -- the count was raised on this same thread, its own; only its value
+        // is read.
         counter.load(Ordering::Relaxed)
     }
 }
@@ -190,6 +198,8 @@ impl Counts {
 /// `count` added to `counter`: the thread's own count, which no other
 /// writes -- a load and a store, rather than a locked add.
 fn add(counter: &AtomicU64, count: u64) {
+    // Ordering: Relaxed -- the thread's own count, which no other thread writes: its own load and
+    // store keep every addition, and a reader elsewhere reads its value alone.
     counter.store(
         counter.load(Ordering::Relaxed).wrapping_add(count),
         Ordering::Relaxed,

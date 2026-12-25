@@ -754,6 +754,9 @@ where
             let (check, earliest) = (&check, &earliest);
             scope.spawn(move || {
                 let mut counted = 0;
+                // Ordering: Relaxed -- the earliest failing index is read for its own value alone,
+                // a hint that skips later cases; the outcomes are read once the threads are
+                // joined.
                 // A case past one found failing is no longer the first.
                 let unsettled = cases
                     .iter()
@@ -770,6 +773,8 @@ where
                         Ok(Err(error)) => Failed::Error(error),
                         Err(panic) => Failed::Panic(panic),
                     };
+                    // Ordering: Relaxed -- the read-modify-write keeps the least index, its own
+                    // value alone; the outcome itself is read once the threads are joined.
                     earliest.fetch_min(index, Ordering::Relaxed);
                     *outcome = Some(Err((index, failed)));
                     return;

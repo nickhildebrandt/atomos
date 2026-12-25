@@ -316,6 +316,9 @@ pub(super) fn beside_each_other<I: Sync, R: Send>(
             let (sent, next, work) = (sent.clone(), &next, &work);
             scope.spawn(move || {
                 loop {
+                    // Ordering: Relaxed -- a counter that hands each thread the next item: the
+                    // read-modify-write alone makes every index taken once, and the results go by
+                    // the channel.
                     let index = next.fetch_add(1, Ordering::Relaxed);
                     let Some(item) = items.get(index) else {
                         break;

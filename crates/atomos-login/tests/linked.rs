@@ -10,6 +10,7 @@
 /// The lists `atomos-password-policy` ships, by their files.
 const LISTS: [&str; 3] = ["common", "extensive", "extensive-standard"];
 
+/// Verifies: REQ-DEP-6. Technique: scenario. Oracle: observation (the program's dynamic section).
 #[test]
 fn it_links_debian_s_libraries_and_no_others() {
     let linked =

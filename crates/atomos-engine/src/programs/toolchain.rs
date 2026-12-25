@@ -616,6 +616,7 @@ mod tests {
         files
     }
 
+    /// Verifies: REQ-SIGN-34. Technique: scenario. Oracle: specification.
     #[test]
     fn a_release_is_its_signed_manifest_and_the_components_it_names() {
         let download = serving(releases());
@@ -850,6 +851,7 @@ mod tests {
         (manifest, served)
     }
 
+    /// Verifies: REQ-SIGN-34. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn components_missing_elsewhere_broken_clashing_or_without_a_program_are_refused() {
         let cargo = component("cargo", "cargo", &["bin/cargo"]);
@@ -1077,6 +1079,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-34. Technique: partition. Oracle: specification.
     #[test]
     fn the_rust_key_is_the_one_its_pin_names_and_signs_nothing_else() {
         let mut keyring = crate::openpgp::Keyring::default();

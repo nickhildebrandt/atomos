@@ -156,12 +156,16 @@ impl Song {
     /// The canary heard at `now`.
     fn cheep(&self, now: Instant) {
         let since = now.saturating_duration_since(self.start).as_nanos();
+        // Ordering: Release -- pairs with the Acquire load in `Song::heard`; only the
+        // time's own value passes between them, `start` being immutable.
         self.heard
             .store(u64::try_from(since).unwrap_or(u64::MAX), Ordering::Release);
     }
 
     /// When the canary was last heard.
     fn heard(&self) -> Instant {
+        // Ordering: Acquire -- pairs with the Release store in `Song::cheep`; only the
+        // time's own value passes between them, `start` being immutable.
         self.start + Duration::from_nanos(self.heard.load(Ordering::Acquire))
     }
 }
@@ -325,6 +329,9 @@ impl Duty {
     /// The canary and its watchdog put on duty: whether they were off it,
     /// so that the caller rings them ([`Duty::ring`]) once it holds no lock.
     pub(crate) fn begin(&self) -> bool {
+        // Ordering: AcqRel -- the duty word's change pairs with the Acquire of the watchers'
+        // waits, so a watcher that sees it on duty sees what came before; the bell's lock orders
+        // the wait itself.
         self.shift.fetch_or(ON, Ordering::AcqRel) & ON == 0
     }
 
@@ -338,24 +345,33 @@ impl Duty {
     /// ends. The watchdog's own bell is rung, which the watchdog alone
     /// waits on; the canary's is never taken here.
     fn rest(&self) {
+        // Ordering: AcqRel -- the duty word's change pairs with the Acquire of the watchers'
+        // waits, so a watcher that sees it off duty sees what came before; the bell's lock orders
+        // the wait itself.
         self.shift.fetch_and(!ON, Ordering::AcqRel);
         self.watchdog.ring();
     }
 
     /// The service ended: both threads end as soon as they wait.
     fn end(&self) {
+        // Ordering: AcqRel -- the duty word's change pairs with the Acquire of the watchers'
+        // waits, so a watcher that sees the service ended sees what came before its end.
         self.shift.fetch_or(ENDED, Ordering::AcqRel);
         self.ring();
     }
 
     /// Whether the service has ended.
     fn ended(&self) -> bool {
+        // Ordering: Acquire -- pairs with the AcqRel of `end`: a watcher that sees the service
+        // ended sees what came before its end.
         self.shift.load(Ordering::Acquire) & ENDED != 0
     }
 
     /// Waits, as `watcher`, while off duty: whether the service goes on.
     fn on_duty(&self, watcher: Watcher) -> bool {
         let bell = self.bell(watcher);
+        // Ordering: Acquire -- pairs with the AcqRel of the duty word's changes: a watcher woken
+        // on duty sees what came before the change.
         let _held = bell
             .rung
             .wait_while(bell.held(), |()| self.shift.load(Ordering::Acquire) == 0)
@@ -780,13 +796,18 @@ mod tests {
                 assert!(duty.begin());
                 duty.ring();
                 let bell = &duty.watchdog;
+                // Ordering: Acquire -- pairs with the AcqRel of the duty word's changes, as the
+                // watchers read it.
                 let (_held, waited) = bell
                     .rung
                     .wait_timeout_while(bell.held(), Timeout::Answer.duration(), |()| {
+                        // Ordering: Acquire -- pairs with the AcqRel of the duty word's changes.
                         duty.shift.load(Ordering::Acquire) & ON != 0
                     })
                     .expect("the watchdog's bell");
                 assert!(!waited.timed_out(), "never taken off duty");
+                // Ordering: Acquire -- pairs with the AcqRel of the duty word's changes, as the
+                // watchers read it.
                 assert_eq!(duty.shift.load(Ordering::Acquire), 0);
             });
         }

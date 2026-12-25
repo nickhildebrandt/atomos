@@ -424,6 +424,9 @@ impl Bytes {
             if part.is_empty() {
                 continue;
             }
+            // Ordering: Relaxed -- each word of memory another process may write
+            // meanwhile, read or written whole and no more: the protocol judges the
+            // bytes themselves, and nothing else is published through them.
             let loaded = granules
                 .get(index)
                 .ok_or(Errno::INVAL)?
@@ -437,6 +440,9 @@ impl Bytes {
         }
         let whole = granules.get(body.0..body.0 + body.1).ok_or(Errno::INVAL)?;
         for (chunk, granule) in into_body.as_chunks_mut::<8>().0.iter_mut().zip(whole) {
+            // Ordering: Relaxed -- each word of memory another process may write
+            // meanwhile, read or written whole and no more: the protocol judges the
+            // bytes themselves, and nothing else is published through them.
             *chunk = granule.load(Ordering::Relaxed).to_ne_bytes();
         }
         Ok(())
@@ -464,6 +470,9 @@ impl Bytes {
                 continue;
             }
             let granule = granules.get(index).ok_or(Errno::INVAL)?;
+            // Ordering: Relaxed -- each word of memory another process may write
+            // meanwhile, read or written whole and no more: the protocol judges the
+            // bytes themselves, and nothing else is published through them.
             let _kept = granule.try_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
                 let mut bytes = old.to_ne_bytes();
                 bytes
@@ -474,6 +483,9 @@ impl Bytes {
         }
         let whole = granules.get(body.0..body.0 + body.1).ok_or(Errno::INVAL)?;
         for (chunk, granule) in from_body.as_chunks::<8>().0.iter().zip(whole) {
+            // Ordering: Relaxed -- each word of memory another process may write
+            // meanwhile, read or written whole and no more: the protocol judges the
+            // bytes themselves, and nothing else is published through them.
             granule.store(u64::from_ne_bytes(*chunk), Ordering::Relaxed);
         }
         Ok(())

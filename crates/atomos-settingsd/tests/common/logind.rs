@@ -142,6 +142,8 @@ fn departed(
         )]));
     }
     if member == "Get" {
+        // Ordering: Relaxed -- only the flag's own value is read; it publishes no other data, and
+        // the state the played logind answers from is under its lock.
         if unreadable.load(Ordering::Relaxed) {
             return Some(Departure::Instead(vec![refusal(
                 call,
@@ -168,6 +170,8 @@ fn departed(
         }
         Lost::Lid | Lost::Unreadable => {
             state.lid_closed = true;
+            // Ordering: Relaxed -- the flag publishes no other data; the state beside it is under
+            // the lock held here.
             unreadable.store(matches!(lost, Lost::Unreadable), Ordering::Relaxed);
             manager_changed("LidClosed", true.into())
         }

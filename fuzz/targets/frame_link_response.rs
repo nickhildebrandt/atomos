@@ -40,6 +40,8 @@ impl Link for Interface {
         }
         let came = left.len().min(buffer.len()).min(self.transfer);
         buffer[..came].copy_from_slice(&left[..came]);
+        // Ordering: Relaxed -- the same count, written by the one thread
+        // that reads it; it publishes no other data.
         self.taken.store(at + came, Ordering::Relaxed);
         Ok(came)
     }

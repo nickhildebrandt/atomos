@@ -105,6 +105,7 @@ mod names;
 pub mod obsolete;
 pub mod oracles;
 pub mod order;
+mod orderings;
 pub mod origin;
 mod outermost;
 pub mod owners;
@@ -643,6 +644,7 @@ pub const RULES: &[Rule] = &[
     lock::RULE,
     said_tests::RULE,
     written_ports::RULE,
+    orderings::RULE,
     markers::RULE,
     character_database::RULE,
     reached::RULE,
@@ -1052,6 +1054,9 @@ fn checked<T>(
                 parsing.iter().for_each(&mut run);
                 syntax::parsed_all();
             }
+            // Ordering: Relaxed -- a counter that hands each thread the next rule: the
+            // read-modify-write alone makes every rule taken once, and the threads are joined
+            // before their findings are read.
             while let Some(taken) = others.get(next.fetch_add(1, Ordering::Relaxed)) {
                 run(taken);
             }
@@ -1198,6 +1203,7 @@ mod tests {
         "R22.61",
         "C-TESTCODE-7",
         "C-PORTS-1",
+        "C-ORDERINGS-1",
         "C-COMMIT-1",
         "C-UNICODE-1",
         "C-SCHEMA-1",

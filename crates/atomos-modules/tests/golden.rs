@@ -94,6 +94,7 @@ fn memory_writes_its_goldens() {
     }
 }
 
+/// Verifies: REQ-BOOT-99. Technique: partition. Oracle: approved.
 #[test]
 fn setup_writes_its_goldens() {
     // atomos Setup's target, the same in every image (decision 0260).
@@ -128,6 +129,7 @@ fn sleep_writes_its_goldens() {
     }
 }
 
+/// Verifies: REQ-UPDATE-57, REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: approved.
 #[test]
 fn updates_writes_its_goldens() {
     // Every machine, each on a disk with its slots (decisions 0061 and
@@ -137,6 +139,7 @@ fn updates_writes_its_goldens() {
     assert!(virtual_machine.writers().contains(&"updates"));
 }
 
+/// Verifies: REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-258. Technique: partition. Oracle: approved.
 #[test]
 fn keyring_writes_its_goldens() {
     // A vault a person opens at the console, on a machine whose first pool
@@ -547,6 +550,7 @@ fn updates_writes_the_entries_a_member_keeps() {
     );
 }
 
+/// Verifies: REQ-PERM-60, REQ-UPDATE-135, REQ-UPDATE-138. Technique: partition. Oracle: approved.
 #[test]
 fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to() {
     // The names the build's units and the program share, and what it is
@@ -749,6 +753,7 @@ fn telemetry_writes_its_goldens() {
     built_on(project, &pooled).golden("telemetry", "telemetry/kept");
 }
 
+/// Verifies: REQ-PERM-158. Technique: partition. Oracle: approved.
 #[test]
 fn backup_writes_its_goldens() {
     // A site of two: `keeper`, whose pool holds the backups, and `files`,
@@ -794,6 +799,8 @@ fn services_writes_its_goldens() {
     built_on(common::RELEASE_PAGE.0, unprivileged).golden("services", "services/unprivileged");
 }
 
+/// Verifies: REQ-FIREWALL-87, REQ-FIREWALL-90, REQ-FIREWALL-93. Technique: partition.
+/// Oracle: approved.
 #[test]
 fn a_public_server_answers_its_handshakes_through_the_syn_proxy() {
     // The page of RELEASE_PAGE on a network the internet reaches into: its
@@ -945,6 +952,7 @@ fn media_writes_its_goldens() {
     built("hardware: [audio]\n").golden("media", "media/a-sound-card");
 }
 
+/// Verifies: REQ-PERM-65. Technique: partition. Oracle: approved.
 #[test]
 fn drivers_writes_its_goldens() {
     built_on(

@@ -121,6 +121,9 @@ impl Control {
     /// How far it is.
     #[must_use]
     pub fn progress(&self) -> Progress {
+        // Ordering: Relaxed -- each figure is read for its own value alone and publishes no other
+        // data; a progress shown may mix figures of moments a step apart, which the next reading
+        // mends.
         Progress {
             done: self.done.load(Ordering::Relaxed),
             total: self.total.load(Ordering::Relaxed),
@@ -131,11 +134,15 @@ impl Control {
     /// How far a piece of work found in its journal was: `done` bytes on
     /// the disk.
     pub fn restored(&self, done: u64) {
+        // Ordering: Relaxed -- the figure is read for its own value alone and publishes no other
+        // data.
         self.done.store(done, Ordering::Relaxed);
     }
 
     /// How far a run in another process said it is.
     pub fn report(&self, progress: Progress) {
+        // Ordering: Relaxed -- each figure is read for its own value alone and publishes no other
+        // data.
         self.done.store(progress.done, Ordering::Relaxed);
         self.total.store(progress.total, Ordering::Relaxed);
         self.finishing.store(progress.finishing, Ordering::Relaxed);
@@ -373,6 +380,8 @@ impl<S: Storage + ?Sized> Copier<'_, S> {
     fn write(&self, checkpoint: Checkpoint) -> End {
         match self.prepared() {
             Ok(total) => {
+                // Ordering: Relaxed -- each figure is read for its own value alone and publishes
+                // no other data.
                 self.task.control.total.store(total, Ordering::Relaxed);
                 self.task
                     .control
@@ -540,6 +549,8 @@ impl<S: Storage + ?Sized> Copier<'_, S> {
             let _ = self.append(&Record::Interrupted(Cause::SessionEnd));
             return End::Interrupted;
         }
+        // Ordering: Relaxed -- the figure is read for its own value alone and publishes no other
+        // data; what the work did is told by its journal.
         control.finishing.store(true, Ordering::Relaxed);
         match self.staged(&folders) {
             Ok(inodes) if control.cancelled() => {
@@ -624,6 +635,8 @@ impl<S: Storage + ?Sized> Copier<'_, S> {
             match made {
                 Ok(()) if written => {
                     let control = self.task.control;
+                    // Ordering: Relaxed -- a count read for its own value alone: the
+                    // read-modify-write keeps every addition, and it publishes no other data.
                     control.done.fetch_add(bytes, Ordering::Relaxed);
                     lock(&shared.tracker).complete(item.index, bytes);
                 }
@@ -681,6 +694,8 @@ impl<S: Storage + ?Sized> Copier<'_, S> {
         let control = self.task.control;
         let mut last = offset;
         let copied = storage.copy_file(&item.from, &item.to, offset, &mut |at| {
+            // Ordering: Relaxed -- a count read for its own value alone: the read-modify-write
+            // keeps every addition, and it publishes no other data.
             control
                 .done
                 .fetch_add(at.saturating_sub(last), Ordering::Relaxed);

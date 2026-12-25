@@ -7,6 +7,8 @@
 
 use super::{BASELINE, Expiry, IDLE, NEW_KEPT, OWN_KEPT, SLOTS, nft_time, once, ruleset};
 
+/// Verifies: REQ-FIREWALL-164. Technique: partition, boundary.
+/// Oracle: specification (a tenth of the timeout, a second at the least).
 #[test]
 fn a_set_s_expired_elements_are_collected_every_tenth_of_its_timeout() {
     assert_eq!(
@@ -60,6 +62,8 @@ fn a_name_or_a_port_is_listed_once_in_the_order_it_was_first_named() {
     assert_eq!(names, ["\"lan\"", "\"lan-wg\""]);
 }
 
+/// Verifies: REQ-FIREWALL-28, REQ-FIREWALL-32. Technique: differential.
+/// Oracle: reference (the XDP program's own budget per source).
 #[test]
 fn the_dhcp_limit_per_client_is_the_xdp_program_s() {
     // Decision 0086: the program in front of the stack lets a known
@@ -89,6 +93,7 @@ fn the_dhcp_limit_per_client_is_the_xdp_program_s() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-20. Technique: partition. Oracle: specification.
 #[test]
 fn a_slot_the_context_does_not_hold_stops_the_build_with_the_name_in_it() {
     // The state the module is written to make impossible, reached directly:
@@ -101,6 +106,8 @@ fn a_slot_the_context_does_not_hold_stops_the_build_with_the_name_in_it() {
     assert!(said.contains("could not be rendered"), "{said}");
 }
 
+/// Verifies: REQ-FIREWALL-20. Technique: exhaustive. Oracle: invariant (every slot of
+/// the ruleset filled by a step, and none left unrendered).
 #[test]
 fn the_baseline_names_exactly_the_slots_a_step_carries() {
     // The two lists are one list, and this is what says so: a slot in the

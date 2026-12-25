@@ -575,6 +575,8 @@ mod tests {
         // like the last one queued, so the stream wakes the wait again and
         // again and never overflows its queue.
         let writer = std::thread::spawn(move || {
+            // Ordering: Relaxed -- a stop flag that publishes no other data;
+            // the writer is joined before anything it did is read.
             while !writing.load(Ordering::Relaxed) {
                 node.write_all(b"x").expect("written");
             }
@@ -583,6 +585,8 @@ mod tests {
         let began = std::time::Instant::now();
         udev.waited(deadline).expect("waited");
         let took = began.elapsed();
+        // Ordering: Relaxed -- the writer's stop flag, which publishes no
+        // other data; the join that follows orders what it did.
         done.store(true, Ordering::Relaxed);
         writer.join().expect("the writer ended");
         assert!(took >= deadline, "not ended by a write: {took:?}");

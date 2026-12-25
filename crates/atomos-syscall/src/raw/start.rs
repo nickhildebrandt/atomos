@@ -59,6 +59,8 @@ impl Record {
 
     /// The entries written.
     fn entries(&self) -> impl Iterator<Item = (c_int, Identity)> + '_ {
+        // Ordering: Acquire, Relaxed -- the count pairs with the Release that raised it in `note`,
+        // so the entries below it, each read for its own value, were written before it.
         let count = self.count.load(Ordering::Acquire);
         self.numbers
             .iter()
@@ -66,10 +68,14 @@ impl Record {
             .zip(&self.inodes)
             .take(count)
             .map(|((number, device), inode)| {
+                // Ordering: Relaxed -- each entry read for its own value, below the count
+                // acquired above.
                 (
                     number.load(Ordering::Relaxed),
                     Identity {
+                        // Ordering: Relaxed -- as the number above.
                         device: device.load(Ordering::Relaxed),
+                        // Ordering: Relaxed -- as the number above.
                         inode: inode.load(Ordering::Relaxed),
                     },
                 )
@@ -82,6 +88,8 @@ impl Record {
         if self.entries().any(|(noted, _)| noted == number) {
             return;
         }
+        // Ordering: Acquire -- pairs with the Release that raised the count: the room it names is
+        // the next one unwritten.
         let at = self.count.load(Ordering::Acquire);
         let room = self
             .numbers
@@ -89,9 +97,13 @@ impl Record {
             .zip(self.devices.get(at))
             .zip(self.inodes.get(at));
         let Some(((noted, device), inode)) = room else {
+            // Ordering: Release -- pairs with the Acquire of the record's readers: a reader that
+            // sees it overflowed sees what was noted before.
             self.overflowed.store(true, Ordering::Release);
             return;
         };
+        // Ordering: Relaxed, Release -- the entry's fields are written first, each its own value,
+        // and the count's Release publishes them to a reader whose Acquire sees it raised.
         noted.store(number, Ordering::Relaxed);
         device.store(identity.device, Ordering::Relaxed);
         inode.store(identity.inode, Ordering::Relaxed);
@@ -261,6 +273,8 @@ fn note_start<'a>(
         if usize::try_from(count).is_ok_and(|count| count <= CAPACITY) {
             (START..START.saturating_add(count)).for_each(note);
         } else {
+            // Ordering: Release -- pairs with the Acquire of the record's readers: a reader that
+            // sees it overflowed sees what was noted before.
             record.overflowed.store(true, Ordering::Release);
         }
     }
@@ -279,6 +293,8 @@ pub(crate) fn recorded(number: c_int) -> Recorded {
 fn recorded_in(record: &Record, number: c_int, now: Option<Identity>) -> Recorded {
     match now {
         Some(identity) if record.holds(number, identity) => Recorded::Handed,
+        // Ordering: Acquire -- pairs with the Release that marked the record overflowed, written
+        // before `main` on the one thread.
         _ if record.overflowed.load(Ordering::Acquire) => Recorded::Overflowed,
         _ => Recorded::Not,
     }
@@ -344,6 +360,8 @@ mod tests {
         );
         assert_eq!(numbers(&record), [5]);
         assert!(record.holds(5, file(5)));
+        // Ordering: Acquire -- pairs with the Release that would mark the record overflowed; the
+        // record is written on this same thread.
         assert!(!record.overflowed.load(Ordering::Acquire));
     }
 
@@ -367,10 +385,14 @@ mod tests {
         assert_eq!(numbers(&malformed), Vec::<c_int>::new());
         let beyond = started(&["LISTEN_PID=7", "LISTEN_FDS=65"], &[3]);
         assert_eq!(numbers(&beyond), Vec::<c_int>::new());
+        // Ordering: Acquire -- pairs with the Release that marks the record overflowed; the record
+        // is written on this same thread.
         assert!(beyond.overflowed.load(Ordering::Acquire));
         let full: Vec<c_int> = (3..67).collect();
         let whole = started(&["LISTEN_PID=7", "LISTEN_FDS=64"], &full);
         assert_eq!(numbers(&whole), full);
+        // Ordering: Acquire -- pairs with the Release that would mark the record overflowed; the
+        // record is written on this same thread.
         assert!(!whole.overflowed.load(Ordering::Acquire));
     }
 
@@ -395,6 +417,8 @@ mod tests {
         assert_eq!(numbers(&malformed), Vec::<c_int>::new());
         let beyond = started(&["ATOMOS_HANDED=65"], &[3]);
         assert_eq!(numbers(&beyond), Vec::<c_int>::new());
+        // Ordering: Acquire -- pairs with the Release that marks the record overflowed; the record
+        // is written on this same thread.
         assert!(beyond.overflowed.load(Ordering::Acquire));
     }
 
@@ -410,9 +434,13 @@ mod tests {
             record.note(number, file(1));
         }
         record.note(3, file(2));
+        // Ordering: Acquire -- pairs with the Release that would mark the record overflowed; the
+        // record is written on this same thread.
         assert!(!record.overflowed.load(Ordering::Acquire));
         assert!(record.holds(3, file(1)));
         record.note(67, file(1));
+        // Ordering: Acquire -- pairs with the Release that marks the record overflowed; the record
+        // is written on this same thread.
         assert!(record.overflowed.load(Ordering::Acquire));
         assert_eq!(
             recorded_in(&record, 67, Some(file(1))),

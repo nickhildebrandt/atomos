@@ -134,6 +134,8 @@ impl Floor {
 mod tests {
     use super::{DIRECTORY, EPOCH_DAY, Floor, HELD, PASS, count, day};
 
+    /// Verifies: REQ-UPDATE-69, REQ-UPDATE-68. Technique: partition. Oracle: reference (the Name
+    /// swtpm 0.7 gave a counter of the same attributes).
     #[test]
     fn the_pass_boot_complete_asserts_is_the_one_the_check_leaves() {
         // Requirement: roadmap M9.101 -- the target asserts the file the
@@ -141,6 +143,8 @@ mod tests {
         assert_eq!(PASS, format!("{DIRECTORY}/{HELD}"));
     }
 
+    /// Verifies: REQ-UPDATE-70. Technique: boundary, metamorphic. Oracle: specification (the count
+    /// of a day `d` is `d - 2026-01-01 + 1`).
     #[test]
     fn a_count_is_a_day_from_the_first_of_2026() {
         assert_eq!(day(1), EPOCH_DAY);

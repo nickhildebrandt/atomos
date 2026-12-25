@@ -39,6 +39,9 @@ for module in minix fat; do
 done
 echo "PROBE said $($B dmesg | $B grep -F 'Module minix' | $B tail -n 1 | $B sed 's/^\[[^]]*\] //')"
 echo PROBE done
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 

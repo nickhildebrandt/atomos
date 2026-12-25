@@ -1927,7 +1927,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:
@@ -1989,6 +1989,8 @@ pub(crate) mod tests {
     /// equivalence partitioning -- an empty name and one with a `/`, each
     /// refused before the tree is touched. Oracle: systemd.generator(7), a
     /// generator is a file of the directory it is read from.
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: specification
+    /// (systemd.service(5): the last `Restart=` wins, an empty one resets it to `no`).
     #[test]
     fn a_generator_is_masked_by_its_file_s_name_alone() {
         let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();

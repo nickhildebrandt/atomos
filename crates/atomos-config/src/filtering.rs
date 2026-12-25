@@ -511,6 +511,8 @@ mod tests {
         handshake_limit, handshake_limits, threshold, window_scale,
     };
 
+    /// Verifies: REQ-FIREWALL-93. Technique: exhaustive.
+    /// Oracle: invariant (no host bit below the prefix).
     #[test]
     fn the_window_scale_is_the_least_at_which_the_larger_buffer_fits_sixteen_bits() {
         // Linux's defaults: 6 MiB, 2^22, seven bits beyond sixteen.
@@ -527,6 +529,8 @@ mod tests {
         assert_eq!(window_scale(u32::MAX, 0), 14);
     }
 
+    /// Verifies: REQ-FIREWALL-87. Technique: boundary, partition.
+    /// Oracle: specification (a sixteenth of the table over 120 s over the ports, at least one).
     #[test]
     fn the_threshold_keeps_every_proxied_port_s_flood_under_a_sixteenth_of_the_table() {
         // The least table, 131,072 entries.
@@ -550,6 +554,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-87. Technique: partition.
+    /// Oracle: specification (one limit a port at the threshold of all of them).
     #[test]
     fn each_port_s_limit_is_written_at_the_threshold_of_all_of_them() {
         let limits = [handshake_limit("fibre", 22), handshake_limit("fibre", 443)];
@@ -561,6 +567,8 @@ mod tests {
         assert_eq!(handshake_limits(131_072, &[]), "");
     }
 
+    /// Verifies: REQ-FIREWALL-93. Technique: partition.
+    /// Oracle: specification (nftables' element form).
     #[test]
     fn a_bogon_is_written_as_nftables_writes_an_element() {
         let written = bogons();

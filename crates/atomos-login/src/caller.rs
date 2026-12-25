@@ -243,6 +243,7 @@ mod tests {
     /// login screen in (block greeterunit). Technique: reference. Oracle:
     /// the login screen's program's name, `atomos-greeter`, and the unit
     /// named after it.
+    /// Verifies: REQ-LOGIN-36. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_greeter_s_unit_is_the_login_screen_s_program_s() {
         assert_eq!(greeter_unit(), "atomos-greeter.service");
@@ -252,6 +253,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-36. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_greeter_is_its_account_in_the_login_screen_s_unit() {
         assert_eq!(of(GREETER_RULE, 990, Some(990), &people()), Caller::Greeter);
@@ -279,6 +281,8 @@ mod tests {
         assert_eq!(of(3, 1000, Some(990), &people()), Caller::Other);
     }
 
+    /// Verifies: REQ-LOGIN-53. Technique: partition. Oracle: specification (the account
+    /// PAM is told asks: root, the greeter's account or the person's).
     #[test]
     fn each_caller_is_said_as_what_it_is() {
         assert_eq!(Caller::Greeter.who(), "the greeter");
@@ -301,6 +305,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-40. Technique: partition. Oracle: specification.
     #[test]
     fn a_person_s_session_unit_is_the_template_s_instance() {
         assert_eq!(session_unit("alice"), "atomos-desktop@alice.service");

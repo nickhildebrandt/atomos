@@ -336,6 +336,8 @@ impl ClientAccess {
     /// the one a compositor says, once of each client, so that a client
     /// refused again and again fills no journal.
     pub fn first_dmabuf_refusal(&self) -> bool {
+        // Ordering: Relaxed -- the swap is atomic, so exactly one call sees `false`; only
+        // the flag's own value is read and no other data is published through it.
         !self.dmabuf_refused.swap(true, Ordering::Relaxed)
     }
 
@@ -343,6 +345,8 @@ impl ClientAccess {
     /// deadline, which it used: the client is told so as the display reads
     /// the end the shut makes ([`ClientData::shut_with`]).
     pub(crate) fn shut_for_time(&self) {
+        // Ordering: Release -- pairs with the Acquire in `shut_with`: the
+        // display that reads the flag sees what the dispatch did before it.
         self.shut.store(true, Ordering::Release);
     }
 }
@@ -355,6 +359,7 @@ impl ClientData for ClientAccess {
 
     fn shut_with(&self) -> Option<(u32, &'static str)> {
         let ending = crate::clients::Ending::Time;
+        // Ordering: Acquire -- pairs with the Release in `shut_for_time`.
         self.shut
             .load(Ordering::Acquire)
             .then(|| (ending.code(), ending.message()))

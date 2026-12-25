@@ -431,6 +431,8 @@ impl Identifiers {
     /// A new identifier, never made before by these identifiers.
     #[must_use]
     pub fn new_id(&self) -> String {
+        // Ordering: Relaxed -- a count that makes identifiers unique; the read-modify-write
+        // alone yields distinct values, and no other data is published through it.
         let made = self.made.fetch_add(1, Ordering::Relaxed);
         format!("{:032x}", self.key.wrapping_add(u128::from(made)))
     }

@@ -366,6 +366,8 @@ fn small_files_rewritten_at_once_in_an_encrypted_dataset_are_written_without_an_
                         .and_then(|open| open.write_all_at(&content, place));
                     match written {
                         Ok(()) => {
+                            // Ordering: Relaxed -- a count read once the writers are joined, which
+                            // orders every addition before the read.
                             writes.fetch_add(1, Ordering::Relaxed);
                         }
                         Err(error) => failures.failed(format!(
@@ -386,6 +388,8 @@ fn small_files_rewritten_at_once_in_an_encrypted_dataset_are_written_without_an_
             .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
     }
     let scrubbed = place.scrubbed();
+    // Ordering: Relaxed -- the writers were joined above, which orders their counts before this
+    // read.
     println!(
         "LOAD 19235 writes {} seconds {:.0}{}",
         writes.load(Ordering::Relaxed),
@@ -628,12 +632,16 @@ fn blocks_read_at_once_from_an_encrypted_dataset_are_what_was_written() {
                             return;
                         }
                     }
+                    // Ordering: Relaxed -- a count read once the readers are joined, which orders
+                    // every addition before the read.
                     bytes.fetch_add(buffer.len() as u64, Ordering::Relaxed);
                 }
             });
         }
     });
     failures.none("a read");
+    // Ordering: Relaxed -- the readers were joined as the scope ended, which orders their counts
+    // before this read.
     println!(
         "LOAD 19643 readers {readers} bytes {} seconds {:.0} gcm {}",
         bytes.load(Ordering::Relaxed),

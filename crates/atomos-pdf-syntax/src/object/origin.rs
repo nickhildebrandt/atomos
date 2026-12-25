@@ -47,11 +47,15 @@ pub(crate) struct Watch(AtomicBool);
 impl Watch {
     /// Notes that the budget stopped a part of the reading.
     pub(crate) fn note(&self) {
+        // Ordering: Relaxed -- a flag that publishes no other data: the call that holds the watch
+        // reads only whether it was set, once the reading it handed the watch to has returned.
         self.0.store(true, Ordering::Relaxed);
     }
 
     /// Whether the budget stopped a part of the reading.
     pub(crate) fn stopped(&self) -> bool {
+        // Ordering: Relaxed -- only the flag's own value is read, once the reading that notes it
+        // has returned; it publishes no other data.
         self.0.load(Ordering::Relaxed)
     }
 

@@ -6,6 +6,8 @@
 //! whose `/etc` holds the file and nothing else.
 //! OpenZFS reads the same four bytes in the same order.
 
+/// Verifies: REQ-BOOT-79. Technique: partition. Oracle: reference (`gethostid(3)` through
+/// coreutils' `hostid`).
 #[test]
 #[ignore = "an oracle: needs the pinned hostid, and unshare and mount, and the mechanism stage runs it"]
 fn the_c_library_reads_back_the_host_id_atomos_init_writes() {
