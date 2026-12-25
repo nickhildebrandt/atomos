@@ -34,6 +34,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The changes of the record's directory a test waits on, by inotify's own
+# names of them (tests/program.rs, CONTRIBUTING.md §5d rule 44).
+atomos-syscall = { workspace = true }
 # The program run, and what it is linked against (decision 0039).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }

@@ -301,14 +301,20 @@ fn hold_a_frame(world: &mut World<Pair>, window: &Window) -> usize {
     window.surface.damage_buffer(0, 0, 40, 30);
     let _frame = window.surface.frame(&world.handle(), ());
     window.surface.commit();
-    for _ in 0..200 {
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    loop {
         world.pump();
         if world.session.screen().drawn[0] > drawn {
             break;
         }
-        world.rest();
+        assert!(
+            std::time::Instant::now() < until,
+            "the frame drawn: {} then {}",
+            drawn,
+            world.session.screen().drawn[0]
+        );
+        world.rest(until);
     }
-    assert!(world.session.screen().drawn[0] > drawn, "the frame drawn");
     world.pump();
     assert_eq!(world.told.done.len(), frames, "no flip, no answer");
     frames
@@ -1057,23 +1063,24 @@ fn a_lock_is_told_locked_once_every_monitor_shows_it_each_lock_surface_on_its_ow
         // Both monitors drew a frame for the lock: the primary's, which
         // changed nothing on it, is shown within a refresh, the second's
         // waits for its flip.
-        for _ in 0..200 {
+        let until = std::time::Instant::now() + Timeout::Answer.duration();
+        loop {
             world.pump();
-            let screen = world.session.screen();
-            if screen.drawn[0] > drawn[0] && screen.drawn[1] > drawn[1] {
+            let now = world.session.screen().drawn;
+            if now[0] > drawn[0] && now[1] > drawn[1] {
                 break;
             }
-            world.rest();
+            assert!(
+                std::time::Instant::now() < until,
+                "{drawn:?} then {now:?}: a frame drawn on both monitors"
+            );
+            world.rest(until);
         }
-        let screen = world.session.screen();
-        assert!(
-            screen.drawn[0] > drawn[0] && screen.drawn[1] > drawn[1],
-            "{:?}",
-            screen.drawn
-        );
+        // Ten of the session's deadlines, its stepped clock moved on to
+        // each: no peer is waited for.
         for _ in 0..10 {
             world.pump();
-            world.rest();
+            world.rest(std::time::Instant::now());
         }
         // The second monitor still shows what it showed before: no
         // `locked` yet (SE-20).
@@ -1263,9 +1270,11 @@ fn a_kiosk_s_monitors_blank_together_and_one_plugged_while_off_stays_off_until_i
         .expect("the monitors read again");
     world.until(|told| outputs(told) == 2, "the second output");
     let drawn = world.session.screen().drawn;
+    // Twenty turns of the session's own time, its stepped clock moved on
+    // to each deadline it names: no peer is waited for.
     for _ in 0..20 {
         world.pump();
-        world.rest();
+        world.rest(std::time::Instant::now());
     }
     assert!(world.session.is_blanked());
     assert!(world.session.screen().is_busy(0) && world.session.screen().is_busy(1));
@@ -1293,7 +1302,7 @@ fn a_kiosk_s_monitors_blank_together_and_one_plugged_while_off_stays_off_until_i
             std::time::Instant::now() < until,
             "{drawn:?} then {now:?}: both monitors never drawn"
         );
-        world.rest();
+        world.rest(until);
     }
 }
 

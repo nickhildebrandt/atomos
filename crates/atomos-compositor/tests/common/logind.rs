@@ -24,6 +24,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_testkit::timeout::Timeout;
 
 use super::devices::FakeDevices;
@@ -95,6 +96,16 @@ pub(crate) struct Keeping {
     /// Whether a sleep runs: an inhibitor of it is refused, as logind
     /// refuses one then.
     pub(crate) sleeping: bool,
+    /// Told where the test's logind found its name held by another as it
+    /// asked for it, and waits for the bus to say the name is let go: the
+    /// test that starts a logind while the last one holds the name knows
+    /// then that it was asked for first.
+    pub(crate) name_held: Option<mpsc::Sender<()>>,
+    /// Told each time an inhibitor it handed out is let go: its far end,
+    /// which it keeps, reads end of file once every copy of the
+    /// descriptor is closed -- the compositor's, and those the bus and the
+    /// test's logind let go of on threads and in processes of their own.
+    pub(crate) inhibitor_released: Option<mpsc::Sender<()>>,
 }
 
 /// Who floods the compositor ([`Keeping::floods_before`]).
@@ -126,6 +137,8 @@ impl Default for Keeping {
             misanswers: None,
             refused: &[],
             sleeping: false,
+            name_held: None,
+            inhibitor_released: None,
         }
     }
 }
@@ -337,21 +350,30 @@ const FLOOD: usize = 20;
 /// logind's name taken on `connection`, not queued for
 /// (`DBUS_NAME_FLAG_DO_NOT_QUEUE`). The fake before it on the same bus may
 /// still hold it: the bus lets it go only once it has seen that
-/// connection close, and answers 3, the name exists, until then.
-fn own_name(connection: &mut Connection) {
-    let asked = Instant::now();
-    while connection
-        .request_name(logind::LOGIND, 4, PATIENCE)
-        .expect("logind's name")
-        != 1
-    {
-        assert!(asked.elapsed() < PATIENCE, "logind's name stayed taken");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): logind's name, asked for again every 5 ms while another holds it; the event it should wait on instead: the bus's NameOwnerChanged for the name, then the request once"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
+/// connection close, and answers 3, the name exists, until then. Then
+/// `held` is told, and the name is asked for once more as the bus says
+/// that nobody holds it -- by its `NameOwnerChanged`, or at once where the
+/// name was let go meanwhile -- and nobody else asks for it meanwhile: the
+/// test's fakes play logind one after another.
+fn own_name(connection: &mut Connection, held: Option<&mpsc::Sender<()>>) {
+    let ask = |connection: &mut Connection| {
+        connection
+            .request_name(logind::LOGIND, 4, PATIENCE)
+            .expect("logind's name")
+    };
+    if ask(connection) == 1 {
+        return;
     }
+    if let Some(held) = held {
+        held.send(()).expect("the test listening");
+    }
+    assert!(
+        connection
+            .until_name_owner(logind::LOGIND, None, PATIENCE)
+            .expect("logind's name followed"),
+        "logind's name stayed taken"
+    );
+    assert_eq!(ask(connection), 1, "logind's name let go");
 }
 
 /// Plays logind on the bus at `address` until the test hangs up.
@@ -363,7 +385,7 @@ fn play(
     ready: &mpsc::Sender<()>,
 ) {
     let mut connection = Connection::open(address, PATIENCE).expect("logind's connection");
-    own_name(&mut connection);
+    own_name(&mut connection, keeping.name_held.as_ref());
     let mut active = keeping.active;
     let mut compositor = None::<String>;
     ready.send(()).expect("the test waiting");
@@ -572,6 +594,27 @@ pub(crate) fn null() -> OwnedFd {
     OwnedFd::from(File::open("/dev/null").expect("/dev/null"))
 }
 
+/// Tells `released` once `far`, the far end of an inhibitor handed out,
+/// reads end of file -- nothing is ever written to its other end, so
+/// `poll(2)` says it readable only then -- within the patience of an
+/// answer, on a thread of its own; a far end still held then is told of
+/// by no one, and the test waiting for the word fails at its own bound.
+fn watch_release(far: &UnixStream, released: mpsc::Sender<()>) {
+    let watched = far.try_clone().expect("the inhibitor's far end");
+    std::thread::spawn(move || {
+        let until = Instant::now() + PATIENCE;
+        let mut polled = [PollFd::new(&watched, PollFlags::IN)];
+        let ready = atomos_testkit::polled::within(until, |left| poll(&mut polled, Some(left)))
+            .unwrap_or_else(|error| {
+                panic!("the inhibitor watched: {}", atomos_error::said(&error))
+            });
+        let mut byte = [0_u8; 1];
+        if ready == 1 && matches!((&watched).read(&mut byte), Ok(0)) {
+            let _told = released.send(());
+        }
+    });
+}
+
 /// logind's answer to `call`, which is kept.
 fn answer(call: &Message, keeping: &Keeping, active: bool, logged: &Logged) -> Message {
     let member = call.member().map_or_default(ToString::to_string);
@@ -650,6 +693,9 @@ fn answer(call: &Message, keeping: &Keeping, active: bool, logged: &Logged) -> M
         ),
         (MANAGER, "Inhibit") => {
             let (near, far) = UnixStream::pair().expect("a socket pair");
+            if let Some(released) = keeping.inhibitor_released.clone() {
+                watch_release(&far, released);
+            }
             logged
                 .inhibitors
                 .lock()

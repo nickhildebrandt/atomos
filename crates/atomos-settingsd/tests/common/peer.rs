@@ -2,7 +2,8 @@
 
 //! A service the test plays on one of its buses -- logind and systemd, the
 //! notification server -- on a thread of its own: it owns its names,
-//! answers each call as the test says, keeps every call it was made, and
+//! answers each call as the test says, keeps every call it was made --
+//! each said as a change a test may wait for (`super::changed`) -- and
 //! sends the signals the test hands it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -91,6 +92,7 @@ impl Peer {
                     }
                     .expect("an answer");
                     calls.lock().expect("the calls").push(call);
+                    super::changed();
                     if connection.send(&reply, Timeout::Answer.duration()).is_err() {
                         return;
                     }

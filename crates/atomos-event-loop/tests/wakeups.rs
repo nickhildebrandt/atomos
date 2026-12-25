@@ -8,12 +8,40 @@
 mod common;
 
 use std::num::NonZeroUsize;
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::time::Instant;
 
 use atomos_event_loop::{EventLoop, Received, Refused, channel, make_ping};
+use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 
 use common::look;
+
+/// The system call a thread waiting on an epoll instance waits in:
+/// `epoll_pwait2`, numbered as x86-64 numbers it -- the one architecture
+/// atomos builds for (§5).
+const EPOLL_PWAIT2: &str = "441";
+
+/// Returns once the thread whose `/proc` directory is `task` waits in
+/// `epoll_pwait2(2)`, as its `syscall` file says (`proc_pid_syscall(5)`).
+/// The kernel tells no waiter of a thread's entry into a call -- `/proc` is
+/// only read, inotify(7) does not serve it, and ptrace(2) refuses a thread
+/// of the tracer's own group -- so the file is read again, the processor
+/// yielded between reads, as the crate's `interrupted` target waits.
+fn waiting_in_epoll(task: &Path) {
+    let syscall = task.join("syscall");
+    // Bounded on the process's own time, which a loaded machine's run
+    // queue does not spend (§5d rule 44).
+    let within = Within::new(Timeout::Answer.duration());
+    loop {
+        let waiting = std::fs::read_to_string(&syscall).expect("the thread's system call");
+        if waiting.split_whitespace().next() == Some(EPOLL_PWAIT2) {
+            return;
+        }
+        assert!(!within.passed(), "never waited: {waiting}");
+        std::thread::yield_now();
+    }
+}
 
 /// How many sources the loop holds, as its handle says.
 fn sources<Data>(event_loop: &EventLoop<Data>) -> String {
@@ -37,18 +65,13 @@ fn pings_between_two_dispatches_call_the_callback_once_from_any_thread() {
     look(&mut event_loop, &mut woken);
     look(&mut event_loop, &mut woken);
     assert_eq!(woken, 1);
-    // From another thread, by a clone, a moment after the loop began to
-    // wait: the wait ends as it comes, long before its timeout.
+    // From another thread, by a clone, once the loop waits in its
+    // dispatch: the wait ends as the ping comes, long before its timeout.
     let sent = ping.clone();
+    let task = Path::new("/proc")
+        .join(std::fs::read_link("/proc/thread-self").expect("the kernel's /proc"));
     let pinging = std::thread::spawn(move || {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the loop's thread waiting in its dispatch before \
-                      the ping, assumed after 50 ms; the event it should wait on instead: the \
-                      thread blocked in epoll_wait, as /proc/<tid>/syscall says, looked for before \
-                      the ping is sent"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
+        waiting_in_epoll(&task);
         sent.ping();
     });
     let waited = Instant::now();

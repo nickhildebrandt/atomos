@@ -27,6 +27,7 @@ use common::logind::{
     Bus, FakeLogind, Flooder, Keeping, MANAGER, Misanswer, NULL, SESSION, Say, flooded_system_bus,
     system_bus,
 };
+use common::readable::{UNANSWERED, ended_at_the_bound};
 
 /// How long a signal is waited for.
 const ANSWER: Duration = Timeout::Answer.duration();
@@ -397,13 +398,22 @@ fn a_logind_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
     // when a test starts a logind again right after dropping one.
     let bus = system_bus();
     let first = FakeLogind::start(&bus, Keeping::default());
+    let (held, refused) = std::sync::mpsc::channel();
     std::thread::scope(|scope| {
-        let second = scope.spawn(|| FakeLogind::start(&bus, Keeping::default()));
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the second logind's first refused ask for the name, given 50 ms before the first lets go; the event it should wait on instead: the fake's word of the refused request, a channel received within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
+        let second = scope.spawn(|| {
+            FakeLogind::start(
+                &bus,
+                Keeping {
+                    name_held: Some(held),
+                    ..Keeping::default()
+                },
+            )
+        });
+        // The second's ask refused while the first holds the name: only
+        // then is the first let go.
+        refused
+            .recv_timeout(ANSWER)
+            .expect("the second logind found the name held");
         drop(first);
         let _second = second.join().expect("the second logind started");
         assert_eq!(session(&bus).seat(), "seat0");
@@ -662,7 +672,14 @@ fn a_lock_an_unlock_and_sleep_are_read_from_logind_alone() {
 #[test]
 fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
     let bus = system_bus();
-    let fake = FakeLogind::start(&bus, Keeping::default());
+    let (released, release) = std::sync::mpsc::channel();
+    let fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            inhibitor_released: Some(released),
+            ..Keeping::default()
+        },
+    );
     let mut logind = session(&bus);
     let inhibitor = logind.inhibit_sleep().expect("an inhibitor");
     assert_eq!(
@@ -670,23 +687,19 @@ fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
         Some("Inhibit sleep atomos Desktop The screen is locked before the machine sleeps delay")
     );
     assert_eq!(fake.inhibitors(), (1, 1));
+    // Held, it is said released by no one: the wait ends at its bound.
+    let silent = Instant::now();
+    assert!(release.recv_timeout(UNANSWERED).is_err());
+    ended_at_the_bound(silent);
     drop(inhibitor);
     // Closed once every copy is: the compositor's, and those the bus and
     // the test's logind let go of on threads and in processes of their
-    // own, a moment after the answer came.
-    let started = Instant::now();
-    while fake.inhibitors() != (1, 0) {
-        assert!(
-            started.elapsed() < ANSWER,
-            "still held: {:?}",
-            fake.inhibitors()
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the inhibitor's release, the fake's list looked at every 5 ms; the event it should wait on instead: the fake's word as it sees the descriptor's hangup, a channel received within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    // own, a moment after the answer came: the fake says when its far end
+    // reads end of file.
+    release
+        .recv_timeout(ANSWER)
+        .unwrap_or_else(|_| panic!("still held: {:?}", fake.inhibitors()));
+    assert_eq!(fake.inhibitors(), (1, 0));
     drop(logind);
     drop(fake);
     let refusing = FakeLogind::start(

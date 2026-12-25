@@ -18,8 +18,8 @@ pub(crate) mod peer;
 pub(crate) mod power;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::Instant;
 
 use atomos_settingsd::idle::Conditions;
 use atomos_testkit::timeout::Timeout;
@@ -32,22 +32,55 @@ pub(crate) fn plain() -> Conditions {
     }
 }
 
-/// How long a test waits between two looks at what it waits for.
-pub(crate) fn pause() {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): a look again after 5 ms at what a test or a stand-in waits for: the journal's words, the daemon's state, an order or a client for a stand-in's loop; the event would be each one's own, the line said, the message on the bus, the stand-in's descriptors and channel in one poll(2)"
-    )]
-    std::thread::sleep(Duration::from_millis(5));
+/// How many times something a test may wait for changed, and the word of
+/// each change: the daemon went once round its loop, the journal was
+/// written, a played service kept a call, the played compositor dispatched
+/// what it was asked and sent what it says, the played power service took
+/// a subscriber or sent what the test handed it, or either ended a
+/// connection. One for the test binary: another test's change costs a
+/// look more, never a word missed.
+static CHANGES: Changes = Changes {
+    count: Mutex::new(0),
+    changed: Condvar::new(),
+};
+
+/// The count of changes, and the word of each.
+struct Changes {
+    count: Mutex<u64>,
+    changed: Condvar,
+}
+
+/// Says that something a test may wait for changed: counted, and every
+/// waiter woken to look again.
+pub(crate) fn changed() {
+    let mut count = CHANGES.count.lock().unwrap_or_else(PoisonError::into_inner);
+    *count = count.wrapping_add(1);
+    CHANGES.changed.notify_all();
 }
 
 /// Waits until `done` holds, within [`Timeout::Answer`]; says `what` where
-/// it never does.
+/// it never does. Looked at once, and again at each change said
+/// ([`changed`]) since the look before -- the count read before each look,
+/// so that a change while it looks is not missed.
 pub(crate) fn awaited(what: &str, mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + Timeout::Answer.duration();
-    while !done() {
+    loop {
+        let seen = *CHANGES.count.lock().unwrap_or_else(PoisonError::into_inner);
+        if done() {
+            return;
+        }
+        // Changes that keep coming -- another test's -- end the wait at its
+        // bound all the same.
         assert!(Instant::now() < deadline, "waited in vain for {what}");
-        pause();
+        let (count, _) = CHANGES
+            .changed
+            .wait_timeout_while(
+                CHANGES.count.lock().unwrap_or_else(PoisonError::into_inner),
+                deadline.saturating_duration_since(Instant::now()),
+                |count| *count == seen,
+            )
+            .unwrap_or_else(PoisonError::into_inner);
+        assert!(*count != seen, "waited in vain for {what}");
     }
 }
 
@@ -83,9 +116,9 @@ impl Journal {
         String::from_utf8_lossy(&self.0.text.lock().expect("the journal")).into_owned()
     }
 
-    /// Waits until `words` have been said.
+    /// Waits until `words` have been said, within [`Timeout::Answer`].
     pub(crate) fn awaited(&self, words: &str) {
-        awaited(words, || self.text().contains(words));
+        self.heard(words, 1);
     }
 
     /// Waits until `words` have been said `times` times, within
@@ -118,6 +151,7 @@ impl std::io::Write for Journal {
             .expect("the journal")
             .extend_from_slice(bytes);
         self.0.written.notify_all();
+        changed();
         Ok(bytes.len())
     }
 

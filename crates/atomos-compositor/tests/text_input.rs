@@ -9,10 +9,9 @@
 
 mod common;
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
@@ -32,6 +31,7 @@ use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
 use common::devices::FakeDevices;
 use common::input_method::{Deactivated, J, JAPANESE, Running, Told, started};
 use common::logind::{FakeLogind, Keeping, Say, said_by_logind, seat_with, system_bus};
+use common::readable::{UNANSWERED, ended_at_the_bound, readable};
 use common::world::{Guest, World, id};
 
 /// The longest a test waits for the input method's thread.
@@ -81,17 +81,18 @@ impl Typing {
         }
     }
 
-    /// Pumps until the input method was told what `done` holds of.
+    /// Pumps until the input method was told what `done` holds of, each
+    /// wait in the session's loop, which its socket and the method's word
+    /// end ([`World::rest`]).
     fn until_told(&mut self, done: impl Fn(&[Told]) -> bool, what: &str) {
-        let start = Instant::now();
-        while !done(&self.told) && start.elapsed() < PATIENCE {
+        let until = Instant::now() + PATIENCE;
+        loop {
             self.world.pump();
             self.told.extend(self.method.heard());
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the input method's word, the world pumped every millisecond; the event it should wait on instead: the world's display socket or the method's channel readable, polled with the remaining bound"
-            )]
-            thread::sleep(Duration::from_millis(1));
+            if done(&self.told) || Instant::now() >= until {
+                break;
+            }
+            self.world.rest(until);
         }
         assert!(
             done(&self.told),
@@ -100,18 +101,25 @@ impl Typing {
         );
     }
 
-    /// Pumps a few rounds, the input method's answers among them: what a
-    /// test that waits for nothing to come gives the session.
+    /// The input method's round trip ([`Running::round_trip`]), the world
+    /// pumped meanwhile, then once more: every answer of the method to
+    /// what the session told it before is in, and what the session made of
+    /// them read by the field's client -- what a test that waits for
+    /// nothing to come gives the session.
     fn settle(&mut self) {
-        for _ in 0..20 {
-            self.world.pump();
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): twenty pumps a millisecond apart, the time the session is given for answers nothing waits on; the event it should wait on instead: the client's round trip, wl_display.sync's done, after which every answer to what came before is in"
-            )]
-            thread::sleep(Duration::from_millis(1));
-        }
+        let world = &mut self.world;
+        world.pump();
+        let round_tripped = self.method.round_trip(Instant::now() + PATIENCE, |until| {
+            world.pump();
+            world.rest(until);
+        });
+        world.pump();
         self.told.extend(self.method.heard());
+        assert!(
+            round_tripped,
+            "the input method's round trip: no done came; it was told {:?}",
+            self.told
+        );
     }
 
     /// The field enabled, as `purpose` with `hint`, and committed.
@@ -145,7 +153,7 @@ fn method_of(world: &mut World, deactivated: Deactivated) -> Running {
         .session
         .insert_shell_client(near, ShellRole::InputMethod)
         .expect("the input method served");
-    started(far, deactivated)
+    started(far, deactivated, world.waker())
 }
 
 #[test]
@@ -643,4 +651,35 @@ fn the_input_method_s_globals_are_shown_to_the_input_method_s_connection_alone()
     }
     let method = world.shell(ShellRole::InputMethod);
     assert_eq!(seen(&method.told), private, "the input method");
+}
+
+#[test]
+fn the_input_method_s_round_trip_comes_back_once_the_session_answered_it() {
+    // Its `wl_display.sync`, asked after it answered everything it was
+    // told: the session in the test's thread answers it as the world rests.
+    // A round trip given up before its `done` came leaves that `done` to
+    // no later one: each waits for its own.
+    let mut typing = Typing::new(true);
+    let world = &mut typing.world;
+    assert!(!typing.method.round_trip(Instant::now(), |_| {}));
+    let until = Instant::now() + PATIENCE;
+    assert!(typing.method.round_trip(until, |until| {
+        world.pump();
+        world.rest(until);
+    }));
+    assert!(Instant::now() < until);
+    // A method no session serves: what it asks is read and never
+    // answered, and the wait ends at its bound, not before.
+    let (held, far) = UnixStream::pair().expect("a socket pair");
+    held.set_nonblocking(true)
+        .expect("a socket that does not wait");
+    let (waker, _woken) = atomos_event_loop::make_ping().expect("a wakeup");
+    let unserved = started(far, Deactivated::KeepsGrab, waker);
+    let silent = Instant::now();
+    assert!(!unserved.round_trip(silent + UNANSWERED, |until| {
+        let mut asked = [0; 4096];
+        while matches!((&held).read(&mut asked), Ok(1..)) {}
+        let _asked = readable(&[held.as_fd()], until);
+    }));
+    ended_at_the_bound(silent);
 }

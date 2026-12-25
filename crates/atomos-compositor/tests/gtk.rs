@@ -20,6 +20,7 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
 use atomos_compositor::time::{Monotonic, now_us};
+use atomos_event_loop::Ping;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland_protocols::role::ShellRole;
 use gtk::prelude::{
@@ -29,6 +30,7 @@ use gtk::prelude::{
 
 use common::input_method::{Deactivated, J, JAPANESE, Told};
 use common::keyboard::{de, us};
+use common::session_loop::SessionLoop;
 
 /// Set in the client process.
 const CLIENT: &str = "ATOMOS_COMPOSITOR_TEST_CLIENT";
@@ -72,9 +74,6 @@ fn listening() -> (tempfile::TempDir, UnixListener) {
     // path.
     let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let listener = UnixListener::bind(runtime.path().join("wayland-0")).expect("the socket bound");
-    listener
-        .set_nonblocking(true)
-        .expect("a non-blocking socket");
     (runtime, listener)
 }
 
@@ -136,18 +135,12 @@ fn rerun_as_client(
         .expect("the client started")
 }
 
-/// One turn of `session`: a client `listener` brought served, the
-/// clients' requests read, the frame due drawn.
-fn turn(session: &mut Session<Headless>, listener: &UnixListener) {
-    if let Ok((stream, _)) = listener.accept() {
-        session.insert_client(stream).expect("the client served");
-    }
-    session
-        .dispatch_clients(now_us().expect("the clock"))
-        .expect("the clients read");
-    session
-        .advance(now_us().expect("the clock"))
-        .expect("the session's frame");
+/// The session's own loop over `session`, its clients' sockets and the
+/// clients `listener` brings.
+fn looped(session: &mut Session<Headless>, listener: &UnixListener) -> SessionLoop<Headless> {
+    let session_loop = SessionLoop::new(session);
+    session_loop.listening(listener);
+    session_loop
 }
 
 #[test]
@@ -158,11 +151,10 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
     }
     let (runtime, listener) = listening();
     let mut session = small_session(us());
+    let mut session_loop = looped(&mut session, &listener);
     let mut child = client_started(&runtime, "a_gtk_window_is_shown_on_the_headless_screen");
-    let start = Instant::now();
     let mut centre = [0; 4];
-    while start.elapsed() < PATIENCE {
-        turn(&mut session, &listener);
+    let _shown = session_loop.until(&mut session, Instant::now() + PATIENCE, |session| {
         let mapped = session
             .desktop()
             .windows()
@@ -173,18 +165,11 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
             let at = (120 * 320 + 160) * 4;
             centre = pixels[at..at + 4].try_into().expect("four bytes");
             if centre == RED {
-                break;
+                return true;
             }
         }
-        if child.try_wait().expect("the client's state").is_some() {
-            break;
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the GTK client's requests and the session's frames, pumped for every 2 ms; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
+        child.try_wait().expect("the client's state").is_some()
+    });
     let _killed = child.kill();
     let status = child.wait();
     let mut said = String::new();
@@ -266,23 +251,19 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     }
     let (runtime, listener) = listening();
     let mut session = small_session(de());
+    let mut session_loop = looped(&mut session, &listener);
     let mut child = client_started(&runtime, "text_typed_and_a_click_reach_a_gtk_window");
-    let stdout = child.stdout.take().expect("the client's output");
-    let (said, heard) = mpsc::channel();
-    let reader = thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if said.send(line).is_err() {
-                break;
-            }
-        }
-    });
+    let (heard, reader) = lines_of(&mut child, Some(session_loop.waker()));
     let mut lines = Vec::new();
-    let wait_for = |session: &mut Session<Headless>, line: &str, lines: &mut Vec<String>| {
-        turned_until(session, &listener, &heard, lines, |lines| {
+    let wait_for = |session: &mut Session<Headless>,
+                    session_loop: &mut SessionLoop<Headless>,
+                    line: &str,
+                    lines: &mut Vec<String>| {
+        turned_until(session, session_loop, &heard, lines, |lines| {
             lines.iter().any(|said| said == line)
         })
     };
-    let ready = wait_for(&mut session, "ready", &mut lines);
+    let ready = wait_for(&mut session, &mut session_loop, "ready", &mut lines);
     let key = |session: &mut Session<Headless>, code: u32, pressed: bool| {
         session.input(
             Event::Key {
@@ -308,23 +289,22 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
             key(&mut session, code, pressed);
         }
     }
-    let typed = ready && wait_for(&mut session, &format!("typed {TYPED}"), &mut lines);
-    // A click needs the window drawn, which typing did not.
-    let start = Instant::now();
-    while session
-        .desktop()
-        .visible(session.desktop().areas()[0])
-        .next()
-        .is_none()
-        && start.elapsed() < PATIENCE
-    {
-        turn(&mut session, &listener);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the GTK client's requests and the session's frames, pumped for every 2 ms; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
+    let typed = ready
+        && wait_for(
+            &mut session,
+            &mut session_loop,
+            &format!("typed {TYPED}"),
+            &mut lines,
+        );
+    // A click needs the window drawn, which typing did not; one not drawn
+    // takes no click, which the assertion says.
+    let _drawn = session_loop.until(&mut session, Instant::now() + PATIENCE, |session| {
+        session
+            .desktop()
+            .visible(session.desktop().areas()[0])
+            .next()
+            .is_some()
+    });
     // The window, 200x120, is centred at (60, 60); the button is its lower
     // half.
     if typed {
@@ -348,7 +328,7 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
             session.input(event, now_us().expect("the clock"));
         }
     }
-    let clicked = typed && wait_for(&mut session, "clicked", &mut lines);
+    let clicked = typed && wait_for(&mut session, &mut session_loop, "clicked", &mut lines);
     let _killed = child.kill();
     let status = child.wait();
     let _joined = reader.join();
@@ -538,11 +518,12 @@ fn steady<T: PartialEq>(mut next: impl FnMut() -> T) -> T {
 }
 
 /// The scene's client started on `display`, and a channel of the lines it
-/// says.
+/// says, `wake` pinged after each ([`lines_of`]).
 fn scene_started(
     runtime: &tempfile::TempDir,
     display: &std::path::Path,
     backdrop: &str,
+    wake: Option<Ping>,
 ) -> (Child, mpsc::Receiver<String>) {
     let mut child = rerun_as_client(
         runtime,
@@ -550,15 +531,7 @@ fn scene_started(
         "a_window_s_and_a_popover_s_shadows_are_drawn_as_mutter_draws_them",
         (SCENE, backdrop),
     );
-    let stdout = child.stdout.take().expect("the client's output");
-    let (said, heard) = mpsc::channel();
-    thread::spawn(move || {
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if said.send(line).is_err() {
-                break;
-            }
-        }
-    });
+    let (heard, _reader) = lines_of(&mut child, wake);
     (child, heard)
 }
 
@@ -581,23 +554,22 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     let screen = Headless::new(atomos_graphics::Size { width, height }, 60_000, Monotonic)
         .expect("a headless screen");
     let mut session = Session::new(screen, us(), None).expect("a session");
-    let (child, heard) = scene_started(&runtime, &runtime.path().join("wayland-0"), backdrop);
-    let start = Instant::now();
-    let mut ready = false;
-    while !ready && start.elapsed() < PATIENCE {
-        turn(&mut session, &listener);
-        ready = heard.try_iter().any(|line| line == "ready");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the scene's client's requests and the session's frames, pumped for every 2 ms until it is ready and the screen holds still; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
+    let mut session_loop = looped(&mut session, &listener);
+    let (child, heard) = scene_started(
+        &runtime,
+        &runtime.path().join("wayland-0"),
+        backdrop,
+        Some(session_loop.waker()),
+    );
+    let ready = session_loop.until(&mut session, Instant::now() + PATIENCE, |_| {
+        heard.try_iter().any(|line| line == "ready")
+    });
     let rgba = steady(|| {
-        turn(&mut session, &listener);
+        // What is due now done, no source waited for.
+        session_loop.turn(&mut session, Instant::now());
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the scene's client's requests and the session's frames, pumped for every 2 ms until it is ready and the screen holds still; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
+            reason = "debt (ci/pauses.tsv): the screen read every 2 ms, the session turned between, until it holds still once the scene's client is ready; the event would be the scene's client's last frame presented, a frame callback the client would pass on, or its word that it commits no more"
         )]
         thread::sleep(Duration::from_millis(2));
         session.screen().read().expect("the screen read back")
@@ -623,7 +595,9 @@ fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit
     let display = std::path::PathBuf::from(
         std::env::var_os("WAYLAND_DISPLAY").expect("Mutter's display, as WAYLAND_DISPLAY"),
     );
-    let (child, heard) = scene_started(&runtime, &display, backdrop);
+    // No loop of the test's own to wake: the lines are waited for on
+    // their channel.
+    let (child, heard) = scene_started(&runtime, &display, backdrop, None);
     // The client is this test binary, which says what it runs first.
     let until = Instant::now() + PATIENCE;
     let ready = std::iter::from_fn(|| {
@@ -1007,8 +981,12 @@ fn entry_client(wanted: &'static str) {
 }
 
 /// The output lines of `child`, as they come, read in a thread of their
-/// own.
-fn lines_of(child: &mut Child) -> (mpsc::Receiver<String>, thread::JoinHandle<()>) {
+/// own, which pings `wake` -- the session's loop, where the test turns
+/// one -- after each.
+fn lines_of(
+    child: &mut Child,
+    wake: Option<Ping>,
+) -> (mpsc::Receiver<String>, thread::JoinHandle<()>) {
     let stdout = child.stdout.take().expect("the client's output");
     let (said, heard) = mpsc::channel();
     let reader = thread::spawn(move || {
@@ -1016,31 +994,29 @@ fn lines_of(child: &mut Child) -> (mpsc::Receiver<String>, thread::JoinHandle<()
             if said.send(line).is_err() {
                 break;
             }
+            if let Some(wake) = &wake {
+                wake.ping();
+            }
         }
     });
     (heard, reader)
 }
 
-/// Turns `session` until `done` holds of the client's lines, gathered into
-/// `lines` from `heard`, or the patience runs out: whether it held.
+/// Turns `session` in `session_loop` until `done` holds of the client's
+/// lines, gathered into `lines` from `heard`, or the patience runs out:
+/// whether it held. Each turn waits for the session's sockets, its
+/// listener, the client's next line or its deadline.
 fn turned_until(
     session: &mut Session<Headless>,
-    listener: &UnixListener,
+    session_loop: &mut SessionLoop<Headless>,
     heard: &mpsc::Receiver<String>,
     lines: &mut Vec<String>,
     mut done: impl FnMut(&[String]) -> bool,
 ) -> bool {
-    let start = Instant::now();
-    while !done(lines) && start.elapsed() < PATIENCE {
-        turn(session, listener);
+    session_loop.until(session, Instant::now() + PATIENCE, |_| {
         lines.extend(heard.try_iter());
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the GTK client's lines, the session turned every 2 ms; the event it should wait on instead: the session's display socket, its listener or the client's channel readable, polled with the remaining bound, a turn as either has something"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
-    done(lines)
+        done(lines)
+    })
 }
 
 /// The key `code` pressed or released, handed to `session` as the seat's.
@@ -1074,26 +1050,36 @@ fn umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboa
     }
     let (runtime, listener) = listening();
     let mut session = small_session(de());
+    let mut session_loop = looped(&mut session, &listener);
     let mut child = client_started(
         &runtime,
         "umlauts_dead_keys_and_a_compose_sequence_reach_a_gtk_entry_on_a_german_keyboard",
     );
-    let (heard, reader) = lines_of(&mut child);
+    let (heard, reader) = lines_of(&mut child, Some(session_loop.waker()));
     let mut lines = Vec::new();
-    let ready = turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
-        lines.iter().any(|line| line == "ready")
-    });
+    let ready = turned_until(
+        &mut session,
+        &mut session_loop,
+        &heard,
+        &mut lines,
+        |lines| lines.iter().any(|line| line == "ready"),
+    );
     if ready {
         for codes in COMPOSING_KEYS {
             handed_chord(&mut session, codes);
-            turn(&mut session, &listener);
+            // What is due now done, no source waited for.
+            session_loop.turn(&mut session, Instant::now());
         }
     }
     let wanted = format!("text {COMPOSED}");
     let typed = ready
-        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
-            lines.contains(&wanted)
-        });
+        && turned_until(
+            &mut session,
+            &mut session_loop,
+            &heard,
+            &mut lines,
+            |lines| lines.contains(&wanted),
+        );
     let said = ended(child);
     let _joined = reader.join();
     assert!(typed, "ready {ready}; lines {lines:?}; the client {said}");
@@ -1171,84 +1157,89 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
     }
     let (runtime, listener) = listening();
     let mut session = small_session(de());
+    let mut session_loop = looped(&mut session, &listener);
     let (near, far) = UnixStream::pair().expect("a socket pair");
     session
         .insert_shell_client(near, ShellRole::InputMethod)
         .expect("the input method served");
     // J, pressed, is the input method's Japanese.
-    let method = common::input_method::started(far, Deactivated::KeepsGrab);
+    let method = common::input_method::started(far, Deactivated::KeepsGrab, session_loop.waker());
     let mut child = client_started(
         &runtime,
         "an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_key",
     );
-    let (heard, reader) = lines_of(&mut child);
+    let (heard, reader) = lines_of(&mut child, Some(session_loop.waker()));
     let mut lines = Vec::new();
     let mut told = Vec::new();
-    let ready = turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
-        lines.iter().any(|line| line == "ready")
-    });
-    // The field activated the input method, which takes the keyboard.
-    let start = Instant::now();
-    while !told.contains(&Told::Activated) && start.elapsed() < PATIENCE {
-        turn(&mut session, &listener);
+    let ready = turned_until(
+        &mut session,
+        &mut session_loop,
+        &heard,
+        &mut lines,
+        |lines| lines.iter().any(|line| line == "ready"),
+    );
+    // The field activated the input method, which takes the keyboard: its
+    // round trip after the activation says the grab is in.
+    let activated = session_loop.until(&mut session, Instant::now() + PATIENCE, |_| {
         told.extend(method.heard());
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the input method's activation, the session turned every 2 ms; the event it should wait on instead: the session's display socket or its listener readable, polled with the remaining bound, a turn as either has something"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
-    for _ in 0..20 {
-        turn(&mut session, &listener);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): twenty turns 2 ms apart, the time the session is given for answers nothing waits on; the event it should wait on instead: the client's round trip, wl_display.sync's done, after which every answer to what came before is in"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
-    if ready {
+        told.contains(&Told::Activated)
+    });
+    let grabbed = activated
+        && method.round_trip(Instant::now() + Timeout::Answer.duration(), |until| {
+            session_loop.turn(&mut session, until);
+        });
+    if ready && grabbed {
         handed_chord(&mut session, &[J]);
     }
     let composed = ready
-        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
-            lines.iter().any(|line| line == "composed")
-        });
+        && grabbed
+        && turned_until(
+            &mut session,
+            &mut session_loop,
+            &heard,
+            &mut lines,
+            |lines| lines.iter().any(|line| line == "composed"),
+        );
     let secret_ready = composed
-        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
-            lines.iter().any(|line| line == "secret ready")
-        });
+        && turned_until(
+            &mut session,
+            &mut session_loop,
+            &heard,
+            &mut lines,
+            |lines| lines.iter().any(|line| line == "secret ready"),
+        );
     // The password field took the focus: the input method is deactivated.
-    let start = Instant::now();
-    told.extend(method.heard());
-    let mut deactivated = told.iter().rposition(|told| *told == Told::Deactivated);
-    while deactivated.is_none() && start.elapsed() < PATIENCE {
-        turn(&mut session, &listener);
-        told.extend(method.heard());
-        deactivated = told.iter().rposition(|told| *told == Told::Deactivated);
-    }
-    for _ in 0..20 {
-        turn(&mut session, &listener);
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): twenty turns 2 ms apart, the time the session is given for answers nothing waits on; the event it should wait on instead: the client's round trip, wl_display.sync's done, after which every answer to what came before is in"
-        )]
-        thread::sleep(Duration::from_millis(2));
-    }
+    let mut deactivated = None;
+    let _deactivated = secret_ready
+        && session_loop.until(&mut session, Instant::now() + PATIENCE, |_| {
+            told.extend(method.heard());
+            deactivated = told.iter().rposition(|told| *told == Told::Deactivated);
+            deactivated.is_some()
+        });
+    // Every answer of the input method to what it was told before is in.
+    let settled = secret_ready
+        && method.round_trip(Instant::now() + Timeout::Answer.duration(), |until| {
+            session_loop.turn(&mut session, until);
+        });
     // p and w, typed into the password field.
-    if secret_ready {
+    if settled {
         handed_chord(&mut session, &[25]);
         handed_chord(&mut session, &[17]);
     }
-    let typed = secret_ready
-        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
-            lines.iter().any(|line| line == "secret pw")
-        });
+    let typed = settled
+        && turned_until(
+            &mut session,
+            &mut session_loop,
+            &heard,
+            &mut lines,
+            |lines| lines.iter().any(|line| line == "secret pw"),
+        );
     told.extend(method.heard());
     let said = ended(child);
     let _joined = reader.join();
     assert!(
-        ready && composed && secret_ready && typed,
-        "ready {ready}, composed {composed}, secret ready {secret_ready}, typed {typed}; the input method was told {told:?}; lines {lines:?}; the client {said}"
+        ready && activated && grabbed && composed && secret_ready && settled && typed,
+        "ready {ready}, activated {activated}, the input method's round trips {grabbed} and {settled}, composed {composed}, secret ready {secret_ready}, typed {typed}; the input method was told {told:?}; lines {lines:?}; the client {said}"
     );
     // The entry's field was a normal one, and J went to the input method.
     assert!(told.contains(&Told::Purpose(0)), "{told:?}");

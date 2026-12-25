@@ -758,7 +758,9 @@ impl<D: Discovery> Service<D> {
 
     /// `Scan`, for `user`, its replies sent through `answering`: every page
     /// as it comes, then the last reply -- or the refusal, where one ends
-    /// it, which the caller sends.
+    /// it, which the caller sends. A scan the scanner was claimed for says
+    /// its end on the journal, with how it ended, once the scanner is free
+    /// again: whoever learns of the end there finds the scanner free.
     ///
     /// # Errors
     ///
@@ -769,7 +771,26 @@ impl<D: Discovery> Service<D> {
         user: u32,
         answering: &mut impl Answering,
     ) -> Result<Reply, Refusal> {
-        let _claim = self.claimed(&asked.scanner, user)?;
+        let claim = self.claimed(&asked.scanner, user)?;
+        let scanned = self.scanned(asked, answering);
+        drop(claim);
+        let how = match &scanned {
+            Ok(_) => "every page sent".to_owned(),
+            Err(refusal) => refusal.reply().error.unwrap_or_default(),
+        };
+        self.say(
+            Priority::Info,
+            format_args!(
+                "the scan of the user {user} on the scanner {} ended: {how}",
+                asked.scanner
+            ),
+        );
+        scanned
+    }
+
+    /// The scan `asked` of a scanner claimed for it, its replies sent
+    /// through `answering`, as [`Service::scan`] says.
+    fn scanned(&self, asked: &Asked, answering: &mut impl Answering) -> Result<Reply, Refusal> {
         let connection = answering.watched().try_clone_to_owned();
         let connection = connection.map_err(|error| self.unwatched(&error))?;
         let watching = Watching {

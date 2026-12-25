@@ -12,6 +12,7 @@ use std::process::Stdio;
 
 use atomos_console_model::interface;
 use atomos_dbus::connection::Connection;
+use atomos_dbus::message::Message;
 use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
@@ -116,6 +117,19 @@ fn it_serves_until_the_bus_ends() {
         ),
         "it took no name"
     );
+    // Its name taken, it subscribes to the manager, asks the bus for the
+    // manager's unique name and lists the shells it finds, and only then
+    // answers calls: its answer to `Ping` is its word that it serves. A
+    // manager gone before it asked the bus would leave its name with no
+    // owner, and the service failing to subscribe, not serving.
+    let ping = Message::method_call("/", interface::PING)
+        .and_then(|call| call.with_interface(interface::PEER))
+        .and_then(|call| call.with_destination(interface::NAME))
+        .expect("a call");
+    let answer = client
+        .call(&ping, Timeout::Answer.duration())
+        .unwrap_or_else(|error| panic!("it serves: {}", atomos_error::said(&error)));
+    assert_eq!(answer.body().expect("a body"), []);
     // The session ends: the bus with it, and the service, normally.
     drop(systemd);
     bus.stop();

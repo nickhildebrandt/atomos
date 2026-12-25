@@ -5,11 +5,20 @@
 
 mod common;
 
-use atomos_compositor::scene::Painted;
-use atomos_compositor::session::Screen as _;
-use atomos_compositor::time::callback_time;
+use std::io::Write as _;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::time::Instant;
 
-use common::world::{HEIGHT, WIDTH, World, background, near};
+use atomos_compositor::scene::Painted;
+use atomos_compositor::session::{Screen as _, Session};
+use atomos_compositor::time::callback_time;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::wire;
+
+use common::keyboard::us;
+use common::readable::{UNANSWERED, ended_at_the_bound};
+use common::session_loop::SessionLoop;
+use common::world::{HEIGHT, WIDTH, World, background, near, stepped_headless};
 
 #[test]
 fn a_window_is_configured_with_the_output_as_its_bounds() {
@@ -1045,4 +1054,79 @@ fn frame_times_of_small_changes_on_the_headless_renderer() {
             assert!(drawn <= most, "{drawn} pixels drawn");
         }
     }
+}
+
+/// A world whose session names no deadline: its stepped clock moved on to
+/// each it named, until it names none.
+fn at_rest() -> World {
+    let mut world = World::new(60_000);
+    while world.step() {}
+    assert_eq!(world.session.deadline(), None, "a session at rest");
+    world
+}
+
+#[test]
+fn a_rest_in_the_session_s_loop_ends_as_a_client_s_request_comes_and_serves_it() {
+    // Oracle the Wayland wire: a raw client's `wl_display.sync` is answered
+    // by `done` only once the session read it, which no one but the
+    // session's own loop does while the world rests. Nothing sent, nothing
+    // is read, and the rest ends at its bound, not before.
+    let mut world = at_rest();
+    let (mut raw, served) = UnixStream::pair().expect("a socket pair");
+    world
+        .session
+        .insert_client(served)
+        .expect("the client served");
+    let silent = Instant::now();
+    world.rest(silent + UNANSWERED);
+    ended_at_the_bound(silent);
+    let unasked = wire::read_events(&mut raw).expect("its events");
+    assert!(unasked.is_empty(), "told unasked: {unasked:?}");
+    raw.write_all(&wire::sync(2)).expect("written");
+    let until = Instant::now() + Timeout::Answer.duration();
+    world.rest(until);
+    assert!(Instant::now() < until, "the request ended the rest");
+    let heard = wire::read_events(&mut raw).expect("its events");
+    assert!(
+        heard
+            .iter()
+            .any(|event| (event.object, event.opcode) == (2, 0)),
+        "the round trip's done: {heard:?}"
+    );
+}
+
+#[test]
+fn a_rest_in_the_session_s_loop_ends_as_a_peer_in_another_thread_pings_it() {
+    let mut world = at_rest();
+    let waker = world.waker();
+    let peer = std::thread::spawn(move || waker.ping());
+    let until = Instant::now() + Timeout::Answer.duration();
+    world.rest(until);
+    assert!(Instant::now() < until, "the peer's ping ended the rest");
+    peer.join().expect("the peer");
+}
+
+#[test]
+fn a_client_that_connects_to_the_listener_ends_the_session_s_turn_and_is_served() {
+    // The listener's client, served from the turn it connects in; a
+    // condition that never holds ends the turns at their bound, not before,
+    // unheld.
+    let (screen, _clock) = stepped_headless(WIDTH, HEIGHT, 60_000);
+    let mut session = Session::new(screen, us(), None).expect("a session");
+    let mut session_loop = SessionLoop::new(&mut session);
+    // Shallow (§5d rule 31): the client connects to the socket by its
+    // path.
+    let runtime = atomos_testkit::shallow::directory("compositor").expect("a directory");
+    let socket = runtime.path().join("wayland-0");
+    let listener = UnixListener::bind(&socket).expect("the socket bound");
+    session_loop.listening(&listener);
+    let silent = Instant::now();
+    assert!(!session_loop.until(&mut session, silent + UNANSWERED, |_| false));
+    ended_at_the_bound(silent);
+    let client = std::thread::spawn(move || UnixStream::connect(socket).expect("connected"));
+    let until = Instant::now() + Timeout::Answer.duration();
+    let served = session_loop.until(&mut session, until, |session| session.client_count() == 1);
+    assert!(served, "the client never served");
+    assert!(Instant::now() < until);
+    drop(client.join().expect("the client"));
 }

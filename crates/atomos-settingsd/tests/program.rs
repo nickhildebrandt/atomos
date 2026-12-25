@@ -172,15 +172,15 @@ fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed(
         &said,
         "<6>atomos-settingsd: serving de.ts13.atomos.SettingsDaemon for the session /org/freedesktop/login1/session/c1: dim, lock, blank, warning and suspend after 150 s",
     );
-    systemd.set_nonblocking(true).expect("not waiting");
+    // Its datagram waited for on the socket (`poll(2)`), within the bound.
+    assert!(
+        atomos_testkit::peers::readable(&systemd, Timeout::Answer),
+        "systemd was not told the daemon is ready"
+    );
     let mut heard = [0_u8; 16];
-    let mut length = 0;
-    common::awaited("systemd told it is ready", || {
-        systemd.recv(&mut heard).is_ok_and(|read| {
-            length = read;
-            true
-        })
-    });
+    let length = systemd
+        .recv(&mut heard)
+        .unwrap_or_else(|error| panic!("systemd told it is ready: {}", atomos_error::said(&error)));
     assert_eq!(&heard[..length], b"READY=1");
     system.stop();
     seen(

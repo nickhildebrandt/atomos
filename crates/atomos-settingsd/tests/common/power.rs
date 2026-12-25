@@ -6,12 +6,15 @@
 //! and what no service sends, a message cut short or a connection ended,
 //! where the test has it. Every state and every reply is written by the
 //! power service's own code (`atomos_power::interface`, decision 0202): no
-//! copy of its schema is kept here.
+//! copy of its schema is kept here. Each subscriber it takes, each order
+//! it does and its end are said as changes a test may wait for
+//! (`super::changed`); between them it waits on a subscriber, an order or
+//! its end, whichever the kernel says first.
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 
@@ -20,6 +23,8 @@ use atomos_power::interface::{State, refusal};
 use atomos_power::policy::{Policy, Refused};
 use atomos_power::profile::Profile;
 use atomos_power::supply::{Battery, Supply};
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall_process::Errno;
 use atomos_varlink::message::Reply;
 use serde_json::Value;
 
@@ -40,7 +45,10 @@ pub(crate) struct Power {
     pub(crate) subscribed: Arc<AtomicUsize>,
     /// The calls it was made, as their text.
     pub(crate) calls: Arc<Mutex<Vec<String>>>,
-    stopped: Arc<AtomicBool>,
+    /// The test's end of a pair the service's thread polls beside its
+    /// listener: a byte written with each order, and the end closed as the
+    /// service is dropped.
+    bell: Option<UnixStream>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -110,39 +118,45 @@ impl Power {
         let (orders, received) = mpsc::channel();
         let subscribed = Arc::new(AtomicUsize::new(0));
         let calls = Arc::new(Mutex::new(Vec::new()));
-        let stopped = Arc::new(AtomicBool::new(false));
+        let (bell, rung) = UnixStream::pair().expect("a socket pair");
         let thread = {
             let subscribed = Arc::clone(&subscribed);
             let calls = Arc::clone(&calls);
-            let stopped = Arc::clone(&stopped);
-            std::thread::spawn(move || serve(&listener, &received, &subscribed, &calls, &stopped))
+            std::thread::spawn(move || {
+                serve(&listener, &received, &subscribed, &calls, &rung);
+                super::changed();
+            })
         };
         Self {
             orders,
             subscribed,
             calls,
-            stopped,
+            bell: Some(bell),
             thread: Some(thread),
         }
     }
 
-    /// Has the service do `order`.
+    /// Has the service do `order`: handed over, then its byte rung.
     pub(crate) fn order(&self, order: Order) {
         self.orders.send(order).expect("the service runs");
+        if let Some(mut bell) = self.bell.as_ref() {
+            bell.write_all(&[1]).expect("the service runs");
+        }
     }
 }
 
 /// The service's loop: its newest subscriber answered with the states
-/// ordered.
+/// ordered -- each order's byte rung on `rung` -- until `rung`'s other end
+/// is closed.
 fn serve(
     listener: &UnixListener,
     orders: &mpsc::Receiver<Order>,
     subscribed: &AtomicUsize,
     calls: &Mutex<Vec<String>>,
-    stopped: &AtomicBool,
+    rung: &UnixStream,
 ) {
     let mut newest: Option<UnixStream> = None;
-    while !stopped.load(Ordering::Relaxed) {
+    loop {
         // A subscriber that comes takes the place of the last, which the
         // daemon has then let go.
         if let Ok((mut stream, _)) = listener.accept() {
@@ -159,27 +173,47 @@ fn serve(
             subscribed.fetch_add(1, Ordering::Relaxed);
             newest = Some(stream);
         }
-        match orders.try_recv() {
-            Ok(Order::State(state)) => {
-                let bytes = replied(state, true);
-                if let Some(stream) = &mut newest {
-                    let _ = stream.write_all(&bytes);
+        while let Ok(order) = orders.try_recv() {
+            match order {
+                Order::State(state) => {
+                    let bytes = replied(state, true);
+                    if let Some(stream) = &mut newest {
+                        let _ = stream.write_all(&bytes);
+                    }
                 }
-            }
-            Ok(Order::Raw(bytes)) => {
-                if let Some(stream) = &mut newest {
-                    let _ = stream.write_all(&bytes);
+                Order::Raw(bytes) => {
+                    if let Some(stream) = &mut newest {
+                        let _ = stream.write_all(&bytes);
+                    }
                 }
+                Order::End => newest = None,
             }
-            Ok(Order::End) => newest = None,
-            Err(_) => super::pause(),
+        }
+        super::changed();
+        // A subscriber, an order, or the end: whichever the kernel says
+        // first, for as long as the service is kept.
+        let mut ready = [
+            PollFd::new(listener, PollFlags::IN),
+            PollFd::new(rung, PollFlags::IN),
+        ];
+        match poll(&mut ready, None) {
+            Ok(_) | Err(Errno::INTR) => {}
+            Err(error) => panic!("the power service's poll: {}", atomos_error::said(&error)),
+        }
+        if !ready[1].revents().is_empty() {
+            // The orders' bytes read, their orders taken next round; the
+            // end of the file is the service dropped.
+            let mut bytes = [0_u8; 64];
+            if !matches!((&*rung).read(&mut bytes), Ok(1..)) {
+                return;
+            }
         }
     }
 }
 
 impl Drop for Power {
     fn drop(&mut self) {
-        self.stopped.store(true, Ordering::Relaxed);
+        drop(self.bell.take());
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }

@@ -180,6 +180,14 @@ impl Browser {
         imp.back.borrow().is_empty() && imp.forward.borrow().is_empty()
     }
 
+    /// Whether a reading again waits: a change of the folder shown, which
+    /// its monitor said, asked for one once the changes have settled
+    /// ([`SETTLE`]), and it has not begun.
+    #[must_use]
+    pub fn awaits_reading_again(&self) -> bool {
+        self.imp().pending.borrow().is_some()
+    }
+
     /// Goes to `place`, the place shown so far kept in the history.
     pub fn go(&self, place: Location) {
         let imp = self.imp();

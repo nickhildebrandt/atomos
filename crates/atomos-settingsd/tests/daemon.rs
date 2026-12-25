@@ -168,7 +168,7 @@ fn an_absence_dims_locks_darkens_warns_and_suspends_and_the_return_undoes_it() {
             && machine.logind.calls("SetIdleHint") == [vec![Value::from(true)]]
     });
     machine.compositor.order(Compositor::Idle(BLANK));
-    awaited("the dark", || display(&mut machine) == "off");
+    machine.announced("Display", &"off".into());
     machine.compositor.order(Compositor::Idle(WARNING));
     awaited("the warning", || {
         summaries(&machine) == ["Automatic Suspend"]
@@ -307,7 +307,7 @@ fn waking_reads_the_panel_s_level_anew() {
         802,
     );
     machine.logind.emit(prepare_for_sleep(false));
-    awaited("the level read anew", || brightness(&mut machine) == 80);
+    machine.announced("Brightness", &Value::Int32(80));
 }
 
 #[test]
@@ -818,7 +818,7 @@ fn logind_s_state_is_read_again_where_its_signals_were_let_go_during_a_call() {
 fn a_lid_closed_while_its_announcement_was_let_go_locks_the_session_and_counts_again() {
     let mut machine = laptop_serving();
     machine.compositor.order(Compositor::Idle(DIM));
-    awaited("the dim", || display(&mut machine) == "dimmed");
+    machine.announced("Display", &"dimmed".into());
     *machine.said.lost.lock().expect("the loss") = Some(Lost::Lid);
     assert_eq!(percent(machine.call(INTERFACE, "StepUp", Vec::new())), 55);
     // The lid's announcement never reached the daemon; logind's state read
@@ -832,9 +832,9 @@ fn a_lid_closed_while_its_announcement_was_let_go_locks_the_session_and_counts_a
     );
     // A wake may have gone unheard too: the count starts again, and the
     // compositor's next absence dims the panel anew.
-    awaited("the panel back", || display(&mut machine) == "on");
+    machine.announced("Display", &"on".into());
     machine.compositor.order(Compositor::Idle(DIM));
-    awaited("the dim again", || display(&mut machine) == "dimmed");
+    machine.announced("Display", &"dimmed".into());
 }
 
 #[test]
@@ -997,10 +997,10 @@ fn a_level_the_firmware_moved_is_published_dimmed_from_and_brought_back() {
     // return brings back the person's level, not the one first read.
     machine.moved("intel_backlight", 80);
     machine.compositor.order(Compositor::Idle(DIM));
-    awaited("the dim", || display(&mut machine) == "dimmed");
+    machine.announced("Display", &"dimmed".into());
     assert_eq!(machine.level("intel_backlight"), 80);
     machine.compositor.order(Compositor::Resume);
-    awaited("the return", || display(&mut machine) == "on");
+    machine.announced("Display", &"on".into());
     assert_eq!(machine.level("intel_backlight"), 80);
     assert_eq!(
         machine.logind.calls("SetBrightness"),

@@ -31,6 +31,7 @@ use atomos_wayland::{clients, quota};
 
 use common::logind::{FakeLogind, Keeping, system_bus};
 use common::manager::{manager, stop_as_the_test};
+use common::readable::{UNANSWERED, ended_at_the_bound, readable};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
 
@@ -732,13 +733,23 @@ fn hostile(socket: &std::path::Path) -> UnixStream {
 
 /// Asks `client` for a `wl_display.sync` on the new object `callback`,
 /// and waits for its answer: `None`, or the `wl_display.error` it was told
-/// first.
+/// first. The socket is read each time it has something, within an
+/// answer's patience.
 fn round_trip_error(client: &mut UnixStream, callback: u32) -> Option<(u32, String)> {
     // Written in vain once the client was ended; the error is still read.
     let _asked = client.write_all(&wire::sync(callback));
-    let since = Instant::now();
+    let until = Instant::now() + Timeout::Answer.duration();
+    let mut heard = Vec::new();
+    let mut readable_said = false;
     loop {
-        let heard = wire::read_events(client).expect("its events");
+        let read = wire::read_events(client).expect("its events");
+        // A socket said readable that brings nothing is one the compositor
+        // hung up on: no answer comes any more.
+        assert!(
+            !(readable_said && read.is_empty()),
+            "the compositor hung up without an answer to the round trip: heard {heard:?}"
+        );
+        heard.extend(read);
         if let Some(told) = wire::error(&heard) {
             return Some(told);
         }
@@ -748,12 +759,12 @@ fn round_trip_error(client: &mut UnixStream, callback: u32) -> Option<(u32, Stri
         {
             return None;
         }
-        assert!(since.elapsed() < Timeout::Answer.duration(), "no answer");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the callback's done or an error, the socket read every 10 ms; the event it should wait on instead: the client's socket readable, polled with the remaining bound"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
+        readable_said = readable(&[client.as_fd()], until);
+        assert!(
+            readable_said,
+            "no answer to the round trip within {:?}: heard {heard:?}",
+            Timeout::Answer.duration()
+        );
     }
 }
 
@@ -799,29 +810,21 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
     }
     client.write_all(&made).expect("written");
     let opaque = wire::message(4, 4, &[5]).repeat(256);
+    // The writer says how its write failed, as it fails.
+    let (failed, failure) = std::sync::mpsc::channel();
     let writer = std::thread::spawn(move || {
         loop {
             if let Err(error) = client.write_all(&opaque) {
-                return error.kind();
+                let _said = failed.send(error.kind());
+                return;
             }
         }
     });
-    let since = Instant::now();
-    while !writer.is_finished() {
-        assert!(
-            since.elapsed() < Timeout::Answer.duration(),
-            "never disconnected"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the flooding writer's end, its thread looked at every 10 ms; the event it should wait on instead: a channel the writer sends on as its write fails, received within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert_eq!(
-        writer.join().expect("the writer"),
-        std::io::ErrorKind::BrokenPipe
-    );
+    let failed = failure
+        .recv_timeout(Timeout::Answer.duration())
+        .unwrap_or_else(|_| panic!("never disconnected within {:?}", Timeout::Answer.duration()));
+    writer.join().expect("the writer");
+    assert_eq!(failed, std::io::ErrorKind::BrokenPipe);
     queue
         .roundtrip(&mut ())
         .expect("the other client still served");
@@ -1016,23 +1019,23 @@ fn started_as_watched_kiosk(watchdog: Option<&str>) -> (Started, UnixDatagram, t
     (program, systemd, directory)
 }
 
-/// What systemd was told, read without waiting, again and again until
-/// told: a socket waiting with a timeout would take a signal for a failed
-/// read (§5d rule 38).
+/// What systemd was told: its socket read without waiting each time
+/// `poll(2)` says it holds a datagram, within an answer's patience -- a
+/// socket waiting with a timeout would take a signal for a failed read
+/// (§5d rule 38).
 fn systemd_was_told(systemd: &UnixDatagram) -> String {
     systemd.set_nonblocking(true).expect("not waiting");
     let mut told = [0_u8; 64];
-    let asked = std::time::Instant::now();
+    let until = Instant::now() + Timeout::Answer.duration();
     loop {
         match systemd.recv(&mut told) {
             Ok(read) => return String::from_utf8_lossy(&told[..read]).into_owned(),
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                assert!(asked.elapsed() < Timeout::Answer.duration(), "never told");
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): systemd's socket read every 5 ms; the event it should wait on instead: the socket readable, polled with the remaining bound"
-                )]
-                std::thread::sleep(Duration::from_millis(5));
+                assert!(
+                    Instant::now() < until && readable(&[systemd.as_fd()], until),
+                    "systemd never told within {:?}",
+                    Timeout::Answer.duration()
+                );
             }
             Err(error) => panic!("{}", atomos_error::said(&error)),
         }
@@ -1189,4 +1192,29 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
         first.call.body().expect("its body"),
         ["the-test.target".into(), "replace".into()]
     );
+}
+
+#[test]
+fn a_socket_waited_for_is_readable_once_it_holds_something_or_its_peer_hung_up() {
+    // Oracle poll(2): a datagram written makes the socket readable well
+    // within the bound, as does its peer's end; with nothing there, the
+    // wait ends at its bound and not before, unreadable.
+    let (near, far) = UnixDatagram::pair().expect("a socket pair");
+    let silent = Instant::now();
+    assert!(!readable(&[near.as_fd()], silent + UNANSWERED));
+    ended_at_the_bound(silent);
+    let until = Instant::now() + Timeout::Answer.duration();
+    let writer = std::thread::spawn(move || {
+        far.send(b"READY=1").expect("sent");
+        far
+    });
+    assert!(readable(&[near.as_fd()], until));
+    assert!(Instant::now() < until);
+    let mut said = [0; 16];
+    let read = near.recv(&mut said).expect("read");
+    assert_eq!(&said[..read], b"READY=1");
+    drop(writer.join().expect("the writer"));
+    let (near, far) = UnixStream::pair().expect("a socket pair");
+    drop(far);
+    assert!(readable(&[near.as_fd()], until));
 }

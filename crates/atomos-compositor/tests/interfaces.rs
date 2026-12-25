@@ -16,7 +16,7 @@ mod common;
 
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;
-use std::os::fd::{AsFd as _, BorrowedFd};
+use std::os::fd::AsFd as _;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -36,13 +36,11 @@ use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_peer::{Roots, UserUnit, group_of};
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
-use atomos_syscall_process::Errno;
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
 
 use common::logind::Bus;
+use common::readable::readable;
 use common::world::{HEIGHT, WIDTH, World, background, near, pixel};
 
 /// The unit the tests allow.
@@ -241,7 +239,7 @@ impl Place {
     /// Serves at `at_us` until the manager was asked what the caller's
     /// unit is: the question, as it read it.
     fn manager_asked(&mut self, at_us: i64) -> Message {
-        let start = Instant::now();
+        let until = Instant::now() + PATIENCE;
         loop {
             self.interfaces
                 .serve(&mut self.world.session, at_us)
@@ -250,10 +248,9 @@ impl Place {
             if let Some(question) = self.manager().asked.pop() {
                 return question;
             }
-            assert!(start.elapsed() < PATIENCE, "the manager was not asked");
-            let left = PATIENCE.saturating_sub(start.elapsed());
+            assert!(Instant::now() < until, "the manager was not asked");
             let manager = &self.manager.as_ref().expect("a manager").connection;
-            readable(&[self.interfaces.as_fd(), manager.as_fd()], left);
+            let _readable = readable(&[self.interfaces.as_fd(), manager.as_fd()], until);
         }
     }
 
@@ -278,7 +275,7 @@ impl Place {
 
     /// [`Place::answer`], the session's clock read as `at_us`.
     fn answer_at(&mut self, serial: NonZeroU32, at_us: i64) -> Message {
-        let start = Instant::now();
+        let until = Instant::now() + PATIENCE;
         loop {
             self.interfaces
                 .serve(&mut self.world.session, at_us)
@@ -289,13 +286,12 @@ impl Place {
             if let Some(answer) = answered(&mut self.client, serial) {
                 return answer;
             }
-            assert!(start.elapsed() < PATIENCE, "no answer came");
-            let left = PATIENCE.saturating_sub(start.elapsed());
+            assert!(Instant::now() < until, "no answer came");
             let mut sockets = vec![self.interfaces.as_fd(), self.client.as_fd()];
             if let Some(manager) = &self.manager {
                 sockets.push(manager.connection.as_fd());
             }
-            readable(&sockets, left);
+            let _readable = readable(&sockets, until);
         }
     }
 
@@ -314,23 +310,6 @@ fn answered(client: &mut Connection, serial: NonZeroU32) -> Option<Message> {
         }
     }
     None
-}
-
-/// Waits until one of `sockets` is readable -- the bus brought one of them
-/// something -- or `left` passed: the wait of a turn of the test's own,
-/// as the compositor's loop waits on its bus. Each socket's connection
-/// reads everything it holds at its turn, so that none waits unread.
-fn readable(sockets: &[BorrowedFd<'_>], left: Duration) {
-    let mut polled: Vec<PollFd<'_>> = sockets
-        .iter()
-        .map(|socket| PollFd::new(socket, PollFlags::IN))
-        .collect();
-    match atomos_syscall::event::poll(&mut polled, Some(&Timespec::from(left))) {
-        // A signal ends the wait early: the turn after it waits again.
-        Ok(_) => {}
-        Err(error) if error == Errno::INTR => {}
-        Err(error) => panic!("polled: {}", atomos_error::said(&error)),
-    }
 }
 
 /// Waits until the bus has passed on everything `client` sent: it reads a
@@ -618,17 +597,16 @@ fn a_capture_that_fails_is_answered_as_failed() {
     let at_us = place.world.now_us();
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     // Read and judged, not yet run: the compositor's screen is away.
-    let start = Instant::now();
+    let until = Instant::now() + PATIENCE;
     let served = loop {
         let mut served = place.interfaces.read(at_us).expect("read");
         place.manager().serve();
         if let Some(served) = served.pop() {
             break served;
         }
-        assert!(start.elapsed() < PATIENCE, "the call was not judged");
-        let left = PATIENCE.saturating_sub(start.elapsed());
+        assert!(Instant::now() < until, "the call was not judged");
         let manager = &place.manager.as_ref().expect("a manager").connection;
-        readable(&[place.interfaces.as_fd(), manager.as_fd()], left);
+        let _readable = readable(&[place.interfaces.as_fd(), manager.as_fd()], until);
     };
     assert_eq!(served.call.serial(), Some(serial));
     place
@@ -1112,10 +1090,12 @@ fn a_judgment_not_done_in_time_is_refused_at_the_next_turn_whatever_comes_late()
 
 /// The answer to a call of the client in a unit the manager, stalled, says
 /// is `unit` only after `stalled` of the real clock; and the lines it said.
-/// The compositor turns all the while, each turn reading the session's
-/// clock as the test moves it -- the call's moment plus the stall gone by,
-/// never past `stalled` -- so that a loaded machine's late turn stretches
-/// no judgment past its bound.
+/// The compositor serves each time its sockets bring something during
+/// the stall, each turn reading the session's clock as the test moves it
+/// -- the call's moment plus the stall gone by, never past `stalled` --
+/// and once more at the stall's end on the session's clock, before the
+/// manager answers: no judgment is given while the manager is silent,
+/// past its bound too, and a loaded machine's late turn stretches none.
 fn judged_by_a_stalled_manager(
     unit: Unit,
     stalled: Duration,
@@ -1126,8 +1106,11 @@ fn judged_by_a_stalled_manager(
     place.manager().answering = false;
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     let question = place.manager_asked(at_us);
+    // The stall is the case's subject: the session serves what its sockets
+    // bring until it ends, waiting on them with the stall's time left.
     let stall = Instant::now();
-    while stall.elapsed() < stalled {
+    let stall_ends = stall + stalled;
+    while Instant::now() < stall_ends {
         let gone_us = i64::try_from(stall.elapsed().as_micros()).expect("microseconds");
         place
             .interfaces
@@ -1137,12 +1120,21 @@ fn judged_by_a_stalled_manager(
             answered(&mut place.client, serial).is_none(),
             "answered while the manager was stalled"
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session served every 5 ms through the manager's stall; the event it should wait on instead: the session's sockets readable, polled with the stall's remaining time"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
+        let _readable = readable(
+            &[place.interfaces.as_fd(), place.client.as_fd()],
+            stall_ends,
+        );
     }
+    // The whole stall on the session's clock, past the judgment's bound,
+    // and still no answer while the manager is silent.
+    place
+        .interfaces
+        .serve(&mut place.world.session, at_us + stalled_us)
+        .expect("served");
+    assert!(
+        answered(&mut place.client, serial).is_none(),
+        "answered at the stall's end, before the manager said anything"
+    );
     let told = place.manager().told(&question);
     let _told = place
         .manager()

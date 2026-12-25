@@ -70,13 +70,31 @@ pub fn made(path: &Path, within: Duration) -> bool {
     )
 }
 
+/// Whether a file is at `path` within `within`, its directories made first
+/// where they are not there yet: each name missing on the way, from the
+/// one nearest the root, waited for as [`made`] waits -- a directory not
+/// made yet can be watched for nothing.
+///
+/// # Panics
+///
+/// As [`made`].
+#[must_use]
+pub fn made_with_parents(path: &Path, within: Duration) -> bool {
+    let deadline = Instant::now() + within;
+    let missing: Vec<&Path> = path.ancestors().take_while(|at| !at.exists()).collect();
+    missing
+        .into_iter()
+        .rev()
+        .all(|at| made(at, deadline.saturating_duration_since(Instant::now())))
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use atomos_syscall::fs::inotify::WatchFlags;
 
-    use super::{made, until};
+    use super::{made, made_with_parents, until};
     use crate::timeout::Timeout;
 
     /// State transitions, oracle `inotify(7)`: a state that holds at the
@@ -152,5 +170,33 @@ mod tests {
         assert!(made(&moved, Timeout::Answer.duration()));
         renaming.join().expect("ended").expect("moved in");
         assert!(!made(&at.join("never"), Duration::ZERO));
+    }
+
+    /// State transitions, oracle `inotify(7)`: a file whose directories
+    /// another thread makes one after another is found made -- which of
+    /// the maker's steps come before the wait's first look and which while
+    /// it waits is the scheduler's, and either way the answer is the same;
+    /// one already there is found at once; one beneath a directory nothing
+    /// makes is not, at its bound.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_file_is_found_made_with_the_directories_made_on_its_way() {
+        let directory =
+            crate::shallow::directory("parents").expect("a directory of the test's own");
+        let at = directory.path().to_owned();
+        let file = at.join("one").join("two").join("written");
+        let target = file.clone();
+        let maker = std::thread::spawn(move || {
+            let parent = target.parent().expect("a parent");
+            std::fs::create_dir_all(parent)?;
+            std::fs::write(&target, "x")
+        });
+        assert!(made_with_parents(&file, Timeout::Answer.duration()));
+        maker.join().expect("ended").expect("made");
+        assert!(made_with_parents(&file, Duration::ZERO), "there: at once");
+        assert!(!made_with_parents(
+            &at.join("never").join("written"),
+            Duration::ZERO
+        ));
     }
 }

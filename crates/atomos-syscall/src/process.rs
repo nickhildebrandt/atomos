@@ -9,6 +9,7 @@
 
 use std::ffi::CStr;
 use std::os::fd::{AsFd, OwnedFd, RawFd};
+use std::time::{Duration, Instant};
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, WaitIdOptions};
@@ -190,15 +191,36 @@ pub fn pidfd_open(pid: Pid, flags: PidfdFlags) -> Result<OwnedFd, Errno> {
 /// What the kernel answered to `ppoll(2)`, which it answers for no
 /// descriptor of a pidfd.
 pub fn pidfd_ended(process: impl AsFd) -> Result<bool, Errno> {
-    let now = crate::time::Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    let mut asked = [crate::event::PollFd::new(
-        &process,
-        crate::event::PollFlags::IN,
-    )];
-    crate::event::poll(&mut asked, Some(&now)).map(|ready| ready > 0)
+    pidfd_ended_within(process, Duration::ZERO)
+}
+
+/// Whether the process or the thread ([`PidfdFlags::THREAD`]) a descriptor
+/// names ends within `within`, reaped or not: the wait blocks until the
+/// kernel makes the pidfd ready to read (`pidfd_open(2)`), or until
+/// `within` has passed; a `within` past what an [`Instant`] can hold is no
+/// bound.
+/// A thread another joined has left its code, and the kernel says it ended
+/// a moment later: this is the wait for that moment. A signal handled
+/// meanwhile ([`Errno::INTR`]) ends no wait: it is asked again for the
+/// time left.
+///
+/// # Errors
+///
+/// What the kernel answered to `ppoll(2)` but [`Errno::INTR`], which it
+/// answers for no descriptor of a pidfd.
+pub fn pidfd_ended_within(process: impl AsFd, within: Duration) -> Result<bool, Errno> {
+    let deadline = Instant::now().checked_add(within);
+    crate::io::retry_on_intr(|| {
+        let left = deadline.map(|deadline| {
+            crate::time::Timespec::from(deadline.saturating_duration_since(Instant::now()))
+        });
+        let mut asked = [crate::event::PollFd::new(
+            &process,
+            crate::event::PollFlags::IN,
+        )];
+        crate::event::poll(&mut asked, left.as_ref())
+    })
+    .map(|ready| ready > 0)
 }
 
 /// `getpid(2)`: this process's ID.
@@ -623,8 +645,8 @@ mod tests {
 
     use super::{
         ChildStatus, Pid, PidfdFlags, Resource, Rlimit, Scheduling, SchedulingPolicy, Signal,
-        SignalSet, pidfd_ended, sched_getaffinity, sched_getscheduler, sched_setaffinity,
-        sched_setscheduler, set_nice, waitid_pidfd, waitid_pidfd_stopped,
+        SignalSet, pidfd_ended, pidfd_ended_within, sched_getaffinity, sched_getscheduler,
+        sched_setaffinity, sched_setscheduler, set_nice, waitid_pidfd, waitid_pidfd_stopped,
     };
     use crate::fs::Mode;
     use crate::raw::process::forked;
@@ -1292,22 +1314,28 @@ mod tests {
         );
         let descriptor = super::pidfd_open(tid, PidfdFlags::THREAD).expect("opened");
         assert_eq!(pidfd_ended(&descriptor), Ok(false), "a running thread");
+        // A running thread's end, waited for: the bound passes, nothing
+        // said -- and not before the bound, as the clock says.
+        let short = std::time::Duration::from_millis(20);
+        let asked = std::time::Instant::now();
+        assert_eq!(pidfd_ended_within(&descriptor, short), Ok(false));
+        assert!(asked.elapsed() >= short, "{:?}", asked.elapsed());
         end.send(()).expect("ended");
         thread.join().expect("joined");
         // Joined once it left its code; the kernel says it ended a moment
-        // later: a minute at most.
-        let ended = (0..6000).any(|_| {
-            let ended = pidfd_ended(&descriptor) == Ok(true);
-            if !ended {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the thread's pidfd asked every 10 ms; the event it should wait on instead: the pidfd readable, polled with the remaining bound"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            ended
-        });
-        assert!(ended, "the end is said");
+        // later, and that moment ends the wait.
+        assert_eq!(
+            pidfd_ended_within(&descriptor, Timeout::Answer.duration()),
+            Ok(true),
+            "the end is said"
+        );
+        // Said again, at once, however long the wait was to be: a bound no
+        // clock counts is no bound, and an end said ends it.
+        assert_eq!(pidfd_ended(&descriptor), Ok(true));
+        assert_eq!(
+            pidfd_ended_within(&descriptor, std::time::Duration::MAX),
+            Ok(true)
+        );
     }
 
     #[test]

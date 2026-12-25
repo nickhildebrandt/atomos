@@ -31,7 +31,6 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -39,6 +38,7 @@ use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_login::caller;
+use atomos_login::places::Places;
 use atomos_login::say;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Systemd as Sessions;
@@ -220,8 +220,8 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
                 &hush,
             )
         }),
-        served: AtomicUsize::new(0),
-        running: Arc::default(),
+        served: Places::new(),
+        running: Arc::new(Places::new()),
     });
     std::thread::Builder::new()
         .name("accept".to_owned())

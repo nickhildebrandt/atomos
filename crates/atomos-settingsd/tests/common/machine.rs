@@ -9,10 +9,11 @@ use std::convert::Infallible;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, Connection};
-use atomos_dbus::message::Message;
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
 use atomos_journal::notify::Supervisor;
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
@@ -200,11 +201,17 @@ impl Machine {
                 told: Arc::clone(&told),
                 watchdog: setup.watchdog,
             };
+            // Each round of the daemon's loop said as a change a test may
+            // wait for, and its end too.
             std::thread::spawn(move || {
-                let mut daemon = Daemon::start(places, PACE, &mut journal)?;
-                loop {
-                    daemon.serve_once(&mut journal, &mut watching)?;
-                }
+                let ended = Daemon::start(places, PACE, &mut journal).and_then(|mut daemon| {
+                    loop {
+                        daemon.serve_once(&mut journal, &mut watching)?;
+                        super::changed();
+                    }
+                });
+                super::changed();
+                ended
             })
         };
         Self {
@@ -299,6 +306,68 @@ impl Machine {
         self.client
             .property(NAME, PATH, INTERFACE, name, Timeout::Answer.duration())
             .expect("the property")
+    }
+
+    /// Waits until the daemon's property `name` is `wanted`, within
+    /// [`Timeout::Answer`]: the daemon's `PropertiesChanged`, which
+    /// announces every change with its new value, listened to on the
+    /// client's connection, and the property read once besides, for a
+    /// change before the listening began. A signal the daemon sent before
+    /// its answer to that read is older than the value read and is passed
+    /// over: one connection numbers what it sends in the order it sends it
+    /// (D-Bus Specification, "Message Format": the serial), and the bus
+    /// hands each message on with its sender's serial. What else comes to
+    /// the client meanwhile is passed over.
+    pub(crate) fn announced(&mut self, name: &str, wanted: &Value) {
+        let within = Timeout::Answer.duration();
+        let deadline = Instant::now() + within;
+        let rule = MatchRule::new()
+            .kind(Kind::Signal)
+            .sender(NAME)
+            .and_then(|rule| rule.path(PATH))
+            .and_then(|rule| rule.member("PropertiesChanged"))
+            .expect("a rule");
+        self.client.add_match(&rule, within).expect("listened");
+        let answer = self
+            .call(
+                connection::PROPERTIES,
+                "Get",
+                vec![INTERFACE.into(), name.into()],
+            )
+            .expect("the property");
+        let answered = answer.serial().expect("a numbered answer");
+        let mut now = answer
+            .body()
+            .expect("a body")
+            .first()
+            .and_then(Value::variant)
+            .cloned()
+            .expect("the property");
+        while now != *wanted {
+            assert!(
+                Instant::now() < deadline,
+                "the daemon's {name} never became {wanted:?}: {now:?}"
+            );
+            let Some(message) = self
+                .client
+                .receive(deadline.saturating_duration_since(Instant::now()))
+                .expect("received")
+            else {
+                panic!("the daemon's {name} never became {wanted:?}: {now:?}");
+            };
+            let changed = (message.kind() == Kind::Signal
+                && message.serial().is_some_and(|serial| serial > answered))
+            .then(|| message.body().ok())
+            .flatten()
+            .and_then(|body| body.get(1).and_then(Value::array))
+            .and_then(|changed| changed.entry(name).and_then(Value::variant).cloned());
+            if let Some(changed) = changed {
+                now = changed;
+            }
+        }
+        self.client
+            .remove_match(&rule, within)
+            .expect("no longer listened");
     }
 
     /// The bodies of the notification server's calls of `member`.

@@ -412,18 +412,18 @@ impl Screen for Stubborn {
 /// The lines the session said, with `wanted` among them, waited for.
 fn said_until<S: Screen>(world: &mut World<S>, wanted: &str) -> Vec<(Priority, String)> {
     let mut said = Vec::new();
-    let started = Instant::now();
-    while !said
-        .iter()
-        .any(|(_, line): &(Priority, String)| line == wanted)
-    {
+    let until = Instant::now() + Timeout::Answer.duration();
+    loop {
         world.pump();
         said.extend(world.session.take_said());
-        assert!(
-            started.elapsed() < Timeout::Answer.duration(),
-            "never said {wanted:?}: {said:?}"
-        );
-        world.rest();
+        if said
+            .iter()
+            .any(|(_, line): &(Priority, String)| line == wanted)
+        {
+            break;
+        }
+        assert!(Instant::now() < until, "never said {wanted:?}: {said:?}");
+        world.rest(until);
     }
     said
 }
@@ -473,10 +473,10 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     let _frame = window.surface.frame(&world.handle(), ());
     window.surface.commit();
     // Off, it names no time of its own: no time it could tell passes,
-    // pumped.
+    // pumped; no peer is waited for.
     for _ in 0..20 {
         world.pump();
-        world.rest();
+        world.rest(Instant::now());
     }
     assert_eq!(world.told.done.len(), frames, "no frame while off");
     assert_eq!(world.session.deadline(), None);
@@ -629,18 +629,18 @@ fn first_frame_said(world: &mut World) {
 /// The lines the session said up to the first that starts with `prefix`.
 fn said_until_prefix(world: &mut World, prefix: &str) -> Vec<(Priority, String)> {
     let mut said = Vec::new();
-    let started = Instant::now();
-    while !said
-        .iter()
-        .any(|(_, line): &(Priority, String)| line.starts_with(prefix))
-    {
+    let until = Instant::now() + Timeout::Answer.duration();
+    loop {
         world.pump();
         said.extend(world.session.take_said());
-        assert!(
-            started.elapsed() < Timeout::Answer.duration(),
-            "never said {prefix:?}: {said:?}"
-        );
-        world.rest();
+        if said
+            .iter()
+            .any(|(_, line): &(Priority, String)| line.starts_with(prefix))
+        {
+            break;
+        }
+        assert!(Instant::now() < until, "never said {prefix:?}: {said:?}");
+        world.rest(until);
     }
     said
 }

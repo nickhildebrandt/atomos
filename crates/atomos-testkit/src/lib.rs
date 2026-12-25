@@ -89,7 +89,7 @@ pub mod oracle;
 pub mod own_time;
 pub mod pairwise;
 pub mod peers;
-mod polled;
+pub mod polled;
 pub mod prefaced;
 pub mod processes;
 pub mod published;

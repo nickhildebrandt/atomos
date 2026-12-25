@@ -241,11 +241,17 @@ fn turn_until(
     done: impl Fn(&mut Session<Recording>) -> bool,
     what: &str,
 ) {
-    let started = Instant::now();
-    while !done(&mut world.session) {
+    let until = Instant::now() + Timeout::Answer.duration();
+    loop {
+        if done(&mut world.session) {
+            return;
+        }
         world.pump();
-        assert!(started.elapsed() < Timeout::Answer.duration(), "{what}");
-        world.rest();
+        if done(&mut world.session) {
+            return;
+        }
+        assert!(Instant::now() < until, "{what}");
+        world.rest(until);
     }
 }
 
@@ -445,7 +451,7 @@ fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
     // the screen is given up once that frame is shown.
     world.session.ask_to_stop("the test");
     assert!(world.session.may_stop(world.now_us()));
-    let started = Instant::now();
+    let until = Instant::now() + Timeout::Answer.duration();
     let said = loop {
         world.pump();
         world.session.give_up_screen();
@@ -453,11 +459,8 @@ fn a_handover_frame_the_device_will_not_leave_on_the_screen_is_said() {
         if said.iter().any(|(_, line)| line.contains("handover frame")) {
             break said;
         }
-        assert!(
-            started.elapsed() < Timeout::Answer.duration(),
-            "the screen never given up"
-        );
-        world.rest();
+        assert!(Instant::now() < until, "the screen never given up");
+        world.rest(until);
     };
     assert!(
         said.iter().any(|(priority, line)| *priority == Priority::Warning
