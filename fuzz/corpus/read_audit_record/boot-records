@@ -1,0 +1,3 @@
+audit: type=2000 audit(1798123975.738:1): state=initialized audit_enabled=0 res=1
+audit: type=1807 audit(1798123974.596:2): action=measure func=KEXEC_KERNEL_CHECK res=1
+audit: type=1807 audit(1798123974.596:3): action=measure func=MODULE_CHECK res=1
