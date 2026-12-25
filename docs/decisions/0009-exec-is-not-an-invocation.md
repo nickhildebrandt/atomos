@@ -1,8 +1,8 @@
 # 0009 — `execv` in PID 1 is a handover, not an invocation
 
-**Date:** 2026-09-23 · **Status:** proposed; superseded in part by 0125;
-taken while the document was silent; open for the owner to confirm or
-overturn ([Q-027](../QUESTIONS.md)) · **Paragraphs:** §3, §15; master prompt
+**Date:** 2026-09-23 · **Status:** superseded in part; accepted, confirmed by the owner
+([Q-027](../QUESTIONS.md), recorded 2026-12-25 on the review of M0.129);
+superseded in part by 0125; taken while the document was silent · **Paragraphs:** §3, §15; master prompt
 section 17 · **Superseded in part by:** [0125](0125-atomos-syscall.md)
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
