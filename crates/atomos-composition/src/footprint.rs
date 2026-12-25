@@ -9,10 +9,9 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
-use crate::name::{Name, PackageName, ProjectPath};
+use atomos_objects::{Aggregate, Name, NormalPath, Object, PackageName, ProjectPath};
+
 use crate::node::Interface;
-use crate::object::{Aggregate, Object};
-use crate::path::NormalPath;
 
 /// One claim on an owned object (decision 0275 point 1).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -180,35 +179,6 @@ impl Footprint {
                 (Read::Tree, Read::Path(_) | Read::Listing(_) | Read::Absence(_)) => true,
                 _ => false,
             })
-    }
-}
-
-impl Aggregate {
-    /// Whether a contribution to the aggregate can be at `object`: the
-    /// accounts' at an account, a group, a membership or an identifier,
-    /// the credentials' at a credential, the firewall's at a socket, a
-    /// target's drop-ins at its directives, the boot assessment's at a
-    /// unit and the command line's at a parameter. The PAM stacks,
-    /// nsswitch and Unbound's fragments take contributions of kinds their
-    /// rows add.
-    #[must_use]
-    pub fn holds(&self, object: &Object) -> bool {
-        match (self, object) {
-            (
-                Self::Accounts,
-                Object::Account(_)
-                | Object::Group(_)
-                | Object::Member { .. }
-                | Object::Uid(_)
-                | Object::Gid(_),
-            )
-            | (Self::Credentials, Object::Credential { .. })
-            | (Self::Firewall, Object::Listen(_))
-            | (Self::BootAssessment, Object::Unit(_))
-            | (Self::Cmdline, Object::Cmdline(_)) => true,
-            (Self::DropIns(target), Object::Directive { target: of, .. }) => target == of,
-            _ => false,
-        }
     }
 }
 

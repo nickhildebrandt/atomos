@@ -34,6 +34,14 @@ name = "machine_unique"
 required-features = ["network"]
 
 [[test]]
+# A whole build of a machine with nothing of its own, whose image carries no
+# procps: both halves in one binary, as the apt test.
+harness = false
+name = "hardening_built"
+# Debian's packages come from a mirror.
+required-features = ["network"]
+
+[[test]]
 # Both halves in one binary, as the apt test: OpenZFS built for real in the
 # sandbox, against Debian's headers and OpenZFS's own release.
 harness = false

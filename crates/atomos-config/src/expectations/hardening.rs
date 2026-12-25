@@ -26,7 +26,7 @@
 use std::fmt::Write as _;
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted, reassigned,
+    Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, kernel_setting, quoted,
     unit_written,
 };
 use crate::accounts::MACHINE_PIDS;
@@ -78,7 +78,10 @@ const ALWAYS: &[(&str, &str, &str)] = &[
         "1",
     ),
     ("ptrace", "kernel.yama.ptrace_scope", "2"),
-    ("core_dumps", "kernel.core_pattern", "|/bin/false"),
+    // A crash handed to systemd's own handler, which keeps nothing of it but
+    // a line in the journal (`hardening:core_dumps/kept`); and no crash of a
+    // program that changed its user handed to anything.
+    ("core_dumps", "kernel.core_pattern", CRASH_HANDLER),
     ("core_dumps/setuid", "fs.suid_dumpable", "0"),
     ("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
     ("kexec", "kernel.kexec_load_disabled", "1"),
@@ -96,6 +99,41 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("tiocsti", "dev.tty.legacy_tiocsti", "0"),
     ("userfaultfd", "vm.unprivileged_userfaultfd", "0"),
 ];
+
+/// Where the kernel hands a program that crashed: to `systemd-coredump`, as
+/// its package's `50-coredump.conf` says (systemd 257) -- the process, its
+/// user and group, the signal, the time, its limit for a core, the host's
+/// name, whether it may be dumped and its descriptor (`core(5)`). A pipe,
+/// never a file: what a crash leaves is what systemd's handler keeps, and
+/// the hardening module tells it to keep nothing but its line in the journal
+/// ([`CORE_DUMP_SETTINGS_CONTENTS`]).
+pub const CRASH_HANDLER: &str = "|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %c %h %d %F";
+
+/// Where the hardening module tells `systemd-coredump` what to keep of a
+/// crash.
+pub const CORE_DUMP_SETTINGS: &str = "/etc/systemd/coredump.conf.d/atomos.conf";
+
+/// The configuration `systemd-coredump` reads, as it is named under `/etc`,
+/// `/run`, `/usr/local/lib` and `/usr/lib`, with its drop-ins
+/// (`coredump.conf(5)`), and its one section.
+pub const CORE_DUMP_CONFIGURATION: (&str, &str) = ("systemd/coredump.conf", "Coredump");
+
+/// What the hardening module tells `systemd-coredump`, each with the facet
+/// it is claimed as: no copy of a crash's memory kept anywhere (`kept`),
+/// and none read either (`read`). Each a line of
+/// [`CORE_DUMP_SETTINGS_CONTENTS`].
+pub const CORE_DUMP_KEPT: [(&str, &str, &str); 2] =
+    [("kept", "Storage", "none"), ("read", "ProcessSizeMax", "0")];
+
+/// What it tells it: no copy of the crash's memory kept anywhere
+/// (`Storage=none`) and none read either (`ProcessSizeMax=0`), which leaves
+/// the one thing `coredump.conf(5)` says is then left -- the crash said in
+/// the journal, by the program, its user and its signal.
+pub const CORE_DUMP_SETTINGS_CONTENTS: &str = "[Coredump]\n\
+     # No copy of a crash's memory: not on a disk, not in the journal.\n\
+     Storage=none\n\
+     # Nor read: what is left is the line in the journal that says it crashed.\n\
+     ProcessSizeMax=0\n";
 
 /// What the kernel's command line hardens, word by word: the three that
 /// decide which modules load (§12) -- only a signed one, and of those none
@@ -474,8 +512,9 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
 /// page whose "Cut to atomos" section reads the package's sources
 /// (CONTRIBUTING §12e), the day that research was last checked, and the day
 /// it is due again, half a year on (§12e's recheck of 183 days). This
-/// crate's tests hold each row to its page's own **Checked:** date, and fail
-/// once the day due has passed.
+/// crate's tests hold each row to its page's own **Checked:** date -- or,
+/// for a unit read on a day of its own, its **Checked for `<unit>`:** line
+/// there -- and fail once the day due has passed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Researched {
     /// The unit, or a `case` pattern of units, as [`AS_SHIPPED`] names it.
@@ -518,6 +557,12 @@ pub const RESEARCHED: &[Researched] = &[
         page: "docs/modules/hardening.md",
         checked: "2026-10-23",
         until: "2027-04-24",
+    },
+    Researched {
+        unit: "systemd-coredump@*.service",
+        page: "docs/modules/hardening.md",
+        checked: "2026-12-25",
+        until: "2027-06-26",
     },
     Researched {
         unit: "systemd-*.service",
@@ -1715,38 +1760,30 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out: Vec<Expectation> = ALWAYS
         .iter()
         .map(|(facet, key, value)| Expectation {
-            breaker: set(key, value),
+            breaker: set(key),
             id: format!("hardening:{facet}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: Check::CommandOutputContains {
-                argv: sysctl(key),
-                needle: (*value).to_owned(),
-            },
+            check: kernel_setting(key, value),
         })
         .collect();
 
     // And on every interface, not only `all`: the kernel sends a redirect when
     // `all` or the interface says so, and the interfaces that exist at boot
-    // were made before any setting was read. `lo` is always one of them.
+    // were made before any setting was read. `lo` is always one of them, so
+    // the name matches a setting on every machine; broken as its kind is, on
+    // the last interface it matches.
     for direction in ["accept", "send", "secure"] {
         out.push(Expectation {
-            // On one interface of them all: `lo`, which every machine has.
-            breaker: set(&format!("net.ipv4.conf.lo.{direction}_redirects"), "0"),
+            breaker: Breaker::OfItsKind,
             id: format!("hardening:redirects/{direction}/everywhere"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: Check::CommandOutputExcludes {
-                argv: vec![
-                    "sysctl".to_owned(),
-                    "--all".to_owned(),
-                    "--pattern".to_owned(),
-                    format!("^net\\.ipv4\\.conf\\..*\\.{direction}_redirects$"),
-                ],
-                needle: "= 1".to_owned(),
-            },
+            check: kernel_setting(&format!("net.ipv4.conf.*.{direction}_redirects"), "0"),
         });
     }
+
+    out.extend(crash_records());
 
     // Forwarding is the one setting the configuration decides, and it decides
     // it without a field: a machine that runs a network of its own is a
@@ -1800,20 +1837,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     root_in_its_own_pids(&mut out);
 
     out.push(Expectation {
-        breaker: set(
-            "net.ipv4.ip_forward",
-            if router.is_some() { "1" } else { "0" },
-        ),
+        breaker: Breaker::OfItsKind,
         id: "hardening:ip_forward".to_owned(),
         level: Level::Three,
         origin: Origin::written(
             "networks.role",
             router.map(|network| network.role.defined.line()),
         ),
-        check: Check::CommandOutputContains {
-            argv: sysctl("net.ipv4.ip_forward"),
-            needle: if router.is_some() { "1" } else { "0" }.to_owned(),
-        },
+        check: kernel_setting(
+            "net.ipv4.ip_forward",
+            if router.is_some() { "1" } else { "0" },
+        ),
     });
 
     out
@@ -2078,9 +2112,9 @@ const LATCHES: &[&str] = &[
     "kernel.unprivileged_bpf_disabled",
 ];
 
-/// A breaker for a kernel setting held at `value`: another value, and back
-/// (Q-230) -- or none for a setting that latches.
-fn set(key: &str, value: &str) -> Breaker {
+/// The breaker of a kernel setting's claim: its kind's, another value and
+/// back (Q-230) -- or none for a setting that latches.
+fn set(key: &str) -> Breaker {
     if LATCHES.contains(&key) {
         return Breaker::Unbreakable(
             Why::OneWay,
@@ -2088,11 +2122,31 @@ fn set(key: &str, value: &str) -> Breaker {
              again without a reboot",
         );
     }
-    reassigned(key, value)
+    Breaker::OfItsKind
 }
 
-fn sysctl(key: &str) -> Vec<String> {
-    vec!["sysctl".to_owned(), "-n".to_owned(), key.to_owned()]
+/// That `systemd-coredump` keeps nothing of a crash but its line in the
+/// journal: what it reads of its configuration and its drop-ins says
+/// `Storage=none` and `ProcessSizeMax=0` last, as the test daemon reads
+/// them in systemd's order. Each broken as its kind is: a drop-in read after
+/// the hardening module's that says another value, taken away again.
+fn crash_records() -> Vec<Expectation> {
+    let (file, section) = CORE_DUMP_CONFIGURATION;
+    CORE_DUMP_KEPT
+        .iter()
+        .map(|(facet, key, value)| Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("hardening:core_dumps/{facet}"),
+            level: Level::Two,
+            origin: Origin::defaulted("hardening"),
+            check: Check::SystemdSetting {
+                file: file.to_owned(),
+                section: section.to_owned(),
+                key: (*key).to_owned(),
+                value: (*value).to_owned(),
+            },
+        })
+        .collect()
 }
 
 /// Which kernel modules may load, asked of the kernel.
@@ -2657,8 +2711,9 @@ mod tests {
     }
 
     /// Verifies: STD-SEC-34. Requirement: every packaged daemon's row cites
-    /// its research by the page's own **Checked:** date, and is due again half
-    /// a year on, a day that has not passed. Technique: every row. Oracle: the
+    /// its research by the page's own **Checked:** date -- or, a unit read on
+    /// a day of its own, by its own **Checked for `<unit>`:** line -- and is
+    /// due again half a year on, a day that has not passed. Technique: every row. Oracle: the
     /// module pages themselves (CONTRIBUTING §12e) and the calendar.
     #[test]
     fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
@@ -2695,10 +2750,16 @@ mod tests {
                 .take_while(|line| !line.starts_with("## "))
                 .collect::<Vec<_>>()
                 .join("\n");
-            let said = section
-                .match_indices("**Checked:** ")
-                .filter_map(|(at, marker)| section.get(at + marker.len()..at + marker.len() + 10))
-                .last();
+            // A unit read on a day of its own says so by name; every other
+            // row of the page by the page's own date.
+            let own = format!("**Checked for `{}`:** ", row.unit);
+            let date = |marker: &str| {
+                section
+                    .match_indices(marker)
+                    .filter_map(|(at, _)| section.get(at + marker.len()..at + marker.len() + 10))
+                    .last()
+            };
+            let said = date(&own).or_else(|| date("**Checked:** "));
             assert_eq!(said, Some(row.checked), "{}: {}", row.unit, row.page);
             let checked = day(row.checked).unwrap_or_else(|| panic!("no day: {row:?}"));
             assert_eq!(day(row.until), Some(checked + 183), "{row:?}");

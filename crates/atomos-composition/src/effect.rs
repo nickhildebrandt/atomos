@@ -8,7 +8,8 @@
 
 use std::fmt;
 
-use crate::name::{HttpsUrl, Invalid, Line, Name};
+use atomos_objects::{HttpsUrl, Invalid, Line, Name};
+
 use crate::record_term::termed_record;
 use crate::resource::Structured;
 use crate::term::{Fields, Term, Termed, atom, refused};
@@ -257,8 +258,9 @@ impl Termed for Effect {
 
 #[cfg(test)]
 mod tests {
+    use atomos_objects::{HttpsUrl, Line, Name};
+
     use super::{Authentication, Effect, Method, Request, Status};
-    use crate::name::{HttpsUrl, Line, Name};
     use crate::resource::{Form, Structured};
 
     fn request(method: Method, authentication: Authentication, body: Option<Structured>) -> Effect {

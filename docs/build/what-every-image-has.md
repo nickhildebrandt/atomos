@@ -23,7 +23,7 @@ from ([the command line](../cli.md)).
 | `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
 | `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
 | `ca-certificates`, `publicsuffix` | The authorities a time server's certificate is checked against, for NTS, and the list an operator is told by, for the time service that keeps the clock TLS, DNSSEC and the journal's times stand on | [`time`](../modules/time.md) |
-| `procps` | `sysctl`, which the claims read every kernel setting back with | [`hardening`](../modules/hardening.md) |
+| `systemd-coredump` | systemd's handler of a program that crashes, which says the crash in the journal and keeps nothing of its memory | [`hardening`](../modules/hardening.md#a-crash-keeps-nothing-and-is-said) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
 | `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
 | `smartmontools` | `smartd`, which watches every disk that answers SMART, on real hardware | [`health`](../modules/health.md) |
@@ -36,8 +36,9 @@ from ([the command line](../cli.md)).
 ### Accounts
 
 The root's — `root` and those `base-passwd` fixes — and the ones a
-package's script makes for itself, by name: `messagebus` (D-Bus) on every
-image, and with the block that installs
+package's script makes for itself, by name: `messagebus` (D-Bus) and
+`systemd-coredump` (the crash handler's) on every image, and with the block
+that installs
 their package `sshd`,
 `unbound`, `_kea`, the groups `netdev` and `pipewire`. atomos writes
 their ids from Debian's own lists, never from the build machine
@@ -59,6 +60,7 @@ is found by name meanwhile (Q-232).
 | File | What it says | Argued in |
 | --- | --- | --- |
 | `/etc/sysctl.d/90-atomos.conf` | The kernel's hardening: about thirty settings, IPv6 off, strict reverse-path filtering among them | [`hardening`](../modules/hardening.md) |
+| `/etc/systemd/coredump.conf.d/atomos.conf` | Nothing of a crash kept but its line in the journal: `Storage=none`, `ProcessSizeMax=0` | [`hardening`](../modules/hardening.md#a-crash-keeps-nothing-and-is-said) |
 | `/etc/udev/rules.d/72-atomos-graphics-device.rules` | No person is granted a graphics card's primary node: Debian's `uaccess` tag taken off every `/dev/dri/card*`, so that a card is opened by logind for a session's compositor alone; render nodes keep theirs | [`hardening`](../modules/hardening.md#no-person-holds-a-graphics-card), [decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md) |
 | `/etc/systemd/system-generators/systemd-ssh-generator`, a link to `/dev/null` | systemd's generator that binds `sshd` to vsock and to local sockets of its own, masked: SSH is the `ssh` block's alone, and the generator failed at every boot of a virtual machine without vsock | [`hardening`](../modules/hardening.md#the-generators-no-atomos-machine-runs) |
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |

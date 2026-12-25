@@ -690,6 +690,25 @@ fn check(check: &Check) -> Vec<String> {
     match check {
         Check::FileEquals { path, content } => two("file-equals", path, content),
         Check::FileContains { path, needle } => two("file-contains", path, needle),
+        Check::KernelSetting { name, value, held } => two(
+            &either(*held, "kernel-setting", "kernel-setting-not"),
+            name,
+            value,
+        ),
+        Check::SystemdSetting {
+            file,
+            section,
+            key,
+            value,
+        } => [
+            "systemd-setting",
+            file.as_str(),
+            section.as_str(),
+            key.as_str(),
+            value.as_str(),
+        ]
+        .map(str::to_owned)
+        .to_vec(),
         Check::MemoryAvailable { bytes, at_least } => {
             two("memory-available", &bytes.to_string(), bound(*at_least))
         }
@@ -2467,6 +2486,29 @@ mod tests {
         }
     }
 
+    /// One of every kind that is a setting the machine's kernel or a daemon
+    /// of systemd's holds.
+    fn of_its_settings() -> Vec<Check> {
+        vec![
+            Check::KernelSetting {
+                name: String::new(),
+                value: String::new(),
+                held: true,
+            },
+            Check::KernelSetting {
+                name: String::new(),
+                value: String::new(),
+                held: false,
+            },
+            Check::SystemdSetting {
+                file: String::new(),
+                section: String::new(),
+                key: String::new(),
+                value: String::new(),
+            },
+        ]
+    }
+
     /// One of every kind that is about the machine itself.
     fn of_the_machine() -> Vec<Check> {
         vec![
@@ -2860,6 +2902,7 @@ mod tests {
         // the daemon read one claim as another.
         let kinds: Vec<Check> = of_the_machine()
             .into_iter()
+            .chain(of_its_settings())
             .chain(asked_of_a_command())
             .chain(of_the_desktop())
             .chain(around_it())

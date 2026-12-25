@@ -245,6 +245,16 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             exited("serve-page", answered)
         }
         Some("ask-time") => asking_the_time(rest),
+        // A kernel setting given a value in the namespace it is run in, as
+        // the prober sets one in a network's.
+        Some("set-kernel-setting") => exited(
+            "set-kernel-setting",
+            atomos_testd::setting::assigned(
+                std::path::Path::new(atomos_testd::setting::ROOT),
+                rest,
+            )
+            .map_err(|error| atomos_error::said(&error)),
+        ),
         // A clock of the machine's asked over NTS, as a device asks it.
         Some("ask-nts") => exited("ask-nts", nts::ask(rest)),
         // What a claim's script reads the journal by: read whole, and a line
@@ -840,6 +850,7 @@ mod tests {
             "serve-update",
             "ask-time",
             "ask-nts",
+            "set-kernel-setting",
             "confinement",
             "send-syn",
             "watch-segments",

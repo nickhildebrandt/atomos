@@ -213,7 +213,7 @@ fn every_client_s_ceilings_are_claimed_alike_with_the_table_they_share() {
         needle("firewall:ceiling/new"),
         "add @atomos_new { ip saddr limit rate over 256/second burst 1024 packets }"
     );
-    // The table's size, as sysctl answers it, on every image.
+    // The table's size, as the kernel holds it, on every image.
     let held = find("firewall:connection_table");
     assert_eq!(held.level, Level::Three);
     assert!(

@@ -49,7 +49,6 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("setpriv", "util-linux"),
     ("sh", "dash"),
     ("su", "util-linux"),
-    ("sysctl", "procps"),
     ("systemctl", "systemd"),
     ("systemd-analyze", "systemd"),
     ("test", "coreutils"),

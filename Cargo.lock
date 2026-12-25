@@ -569,6 +569,7 @@ dependencies = [
  "atomos-error",
  "atomos-graph",
  "atomos-kernel-modules",
+ "atomos-objects",
  "hex",
  "proptest",
  "thiserror",
@@ -1861,6 +1862,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-objects"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
@@ -2792,6 +2801,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-namespace",
  "atomos-ntp",
+ "atomos-objects",
  "atomos-peer",
  "atomos-reflect",
  "atomos-secret",

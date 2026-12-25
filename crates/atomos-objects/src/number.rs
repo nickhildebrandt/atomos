@@ -7,7 +7,8 @@ use std::str::FromStr;
 
 /// The number `text` spells in decimal without a sign or a leading zero;
 /// `None` for any other text, or one too large for `T`.
-pub(crate) fn decimal<T: FromStr>(text: &str) -> Option<T> {
+#[must_use]
+pub fn decimal<T: FromStr>(text: &str) -> Option<T> {
     if text.is_empty()
         || (text.len() > 1 && text.starts_with('0'))
         || !text.bytes().all(|byte| byte.is_ascii_digit())

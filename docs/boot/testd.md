@@ -81,6 +81,8 @@ unescaped is part of the field it is in.
 | --- | --- |
 | `file-equals` | path, contents |
 | `file-contains` | path, needle |
+| `kernel-setting`, `kernel-setting-not` | name, value; the claim is that every kernel setting the name matches holds the value -- or, `kernel-setting-not`, holds another -- as the daemon reads it under `/proc/sys` itself, no program asked. The name is spelled as `sysctl.d(5)` spells one: its parts separated by `.`, a dot within a part -- a VLAN's interface -- written `/` (`net.ipv4.conf.eth0/10.rp_filter`); or, where its first separator is a `/`, the path under `/proc/sys` itself, a dot a dot (`net/ipv4/conf/eth0.10/rp_filter`); a `*` within a part stands for any run of characters there and never crosses a part (`net.ipv4.conf.*.accept_redirects`). A value is compared word by word, as the kernel prints a setting of several (`32768\t60999`) and a configuration writes them (`32768 60999`). A name that matches no setting fails either, and so does one that is no name: a claim over nothing would hold whatever the kernel did |
+| `systemd-setting` | file, section, key, value; the claim is that the key in the section of one of systemd's own configuration files -- `systemd/coredump.conf`, as it is named under each directory -- holds the value as the daemon reads it: the file itself, the first of `/etc`, `/run`, `/usr/local/lib` and `/usr/lib` that has it, then its drop-ins (`<file>.d/*.conf` in each of the four) in the order of their names whichever directory each is in, one in an earlier directory taking the place of one of the same name in a later, the last assignment of the key taken -- as the test daemon reads them itself, line by line as systemd's parser does (`#` and `;` comments, a `\` continuing a line, white space around the key and the value dropped), no program asked. A value is compared word by word. A key no file assigns fails: the daemon's own default is not what the claim says |
 | `memory-available` | bytes, then `at-least` or `less-than`; the claim is that the memory the kernel estimates it can give without swapping, `MemAvailable` in `/proc/meminfo`, is that many bytes or more, or fewer |
 | `space-available` | path, bytes, then `at-least` or `less-than`; the claim is that the space free to an unprivileged writer on the file system the path is on, `statvfs(3)`'s available fragments, is that many bytes or more, or fewer |
 | `symlink-ends-with` | path, suffix |
@@ -536,6 +538,9 @@ about something not built yet as the claim inside it:
 | `timezone` | Another zone, whose offset is no other zone's |
 | `keymap` | Another keymap |
 | `machine-id-kept` | Another machine ID |
+| `kernel-setting` | The last setting the name matches, in the order of their paths -- an interface's where it matches every interface's, `all` and `default` sorting first -- given another value the kernel takes: a number one less, one more where it is nought or less, and for a text the word `atomos-broken`; and given back what it held |
+| `kernel-setting-not` | The last setting the name matches given the value itself, and given back what it held |
+| `systemd-setting` | A drop-in `/run/<file>.d/zz-atomos-broken.conf`, read after every other, that says another value of the key -- a number one less, one more where it is nought or less, and for a text the word `atomos-broken` -- and taken away; one there already is never written over |
 | `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes, in a table of the breaker's own -- but DHCP's, `udp/67`, on the network it serves, which the prober asks as a client does: broken as `leased` is, Kea's answers dropped as they leave, since Kea hears its client on a packet socket a drop on the way in never reaches (at 4ddb22d9 `services:dhcp/<network>` held while broken so) |
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
 | `echo-answered` | Its echo dropped as it arrives from the network, in a table of the breaker's own, as `port-open` |
@@ -629,7 +634,9 @@ The kinds that carry values, and which:
 
 | Kind | `expected` | `found` |
 | --- | --- | --- |
-| `file-equals` (an operator's `sysctl` test is one) | the contents | the contents, trimmed, at most 60 characters |
+| `file-equals` | the contents | the contents, trimmed, at most 60 characters |
+| `kernel-setting` (an operator's `sysctl` test is one) | the value, word by word | the value of the first setting the name matches that holds another, at most 60 characters |
+| `systemd-setting` | the value, word by word | the value of the last assignment, at most 60 characters |
 | `memory-available` | `at least` or `less than`, and the bytes | the bytes `MemAvailable` says |
 | `space-available` | `at least` or `less than`, and the bytes | the bytes free to an unprivileged writer there |
 | `http` (the prober's) | the status, and the text the page is to hold where the test names one; `not` before both for a test turned round | the status, and the body's first 60 characters |
@@ -969,7 +976,10 @@ leased, the wire's address is defended (RFC 5227, 2.4) by a card of its own
 beside it, `defender` in the namespace named by the wire's and `-defender`:
 a `/32`, no subnet route, no IPv6, nothing listening, and `arp_ignore` 2, so
 that its kernel answers a probe of the address, from no address, and never a
-request from any other address. Nothing it says leaves the machine: the wire
+request from any other address -- both set by the daemon itself in that
+namespace, `ip netns exec <namespace> <program> set-kernel-setting
+<name>=<value>...`, which writes each setting a name matches under
+`/proc/sys`, as the namespace shows them to a process in it. Nothing it says leaves the machine: the wire
 drops every frame whose source is the defender's hardware address as it
 sends it (`tc`'s `clsact` and `flower`), and the defender's answers reach
 the prober's own cards from card to card. A router that probes the address

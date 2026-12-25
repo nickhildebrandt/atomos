@@ -23,7 +23,9 @@ pub(crate) use running::{
     PATIENCE, Ran, Running, output_within, patience_of, ran_once, start, talk_to,
 };
 
+mod kernel_setting;
 mod running;
+mod systemd_setting;
 
 /// What came of asking.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,6 +177,14 @@ pub(crate) fn about(claim: &Claim) -> Answer {
         return answer;
     }
     if let Some(answer) = about_a_command(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) =
+        kernel_setting::about(Path::new(atomos_testd::setting::ROOT), kind, &fields)
+    {
+        return answer;
+    }
+    if let Some(answer) = systemd_setting::about(Path::new("/"), kind, &fields) {
         return answer;
     }
     if let Some(answer) = about_the_room(kind, &fields) {
@@ -1549,6 +1559,31 @@ mod tests {
 
     use super::{Answer, Listed, Owner, about, in_walking_order, name_among, shorten};
     use crate::claim::Claim;
+
+    #[test]
+    fn a_kernel_setting_s_claim_is_answered_from_the_kernel_s_own_proc_sys() {
+        // Requirement: a claim of the kind is asked of the running kernel,
+        // under /proc/sys. Technique: a setting every Linux kernel shows the
+        // same, read by the claim's own dispatch. Oracle: uname(2)'s system
+        // name, which `kernel.ostype` is.
+        assert_eq!(
+            about(&claim("kernel-setting", &["kernel.ostype", "Linux"])),
+            Answer::Ok
+        );
+        assert!(matches!(
+            about(&claim("kernel-setting-not", &["kernel/ostype", "Linux"])),
+            Answer::Failed(_)
+        ));
+        // And one of systemd's configuration's, asked of the machine's own
+        // files: a file no machine has assigns nothing.
+        assert!(matches!(
+            about(&claim(
+                "systemd-setting",
+                &["systemd/atomos-none.conf", "None", "Key", "value"]
+            )),
+            Answer::Failed(_)
+        ));
+    }
 
     #[test]
     fn an_id_is_named_by_the_first_entry_of_its_database_that_has_it() {

@@ -1,0 +1,4 @@
+net.ipv4.conf.*.accept_redirects
+all
+eth0.10
+lo
