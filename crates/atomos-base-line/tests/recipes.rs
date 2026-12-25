@@ -7,7 +7,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_base_line::BASE;
+use atomos_recipe::BASE;
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
 use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};

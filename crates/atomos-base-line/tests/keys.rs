@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use atomos_base_line::BASE;
+use atomos_recipe::BASE;
 use atomos_recipe::input::{Undeclared, Use};
 use atomos_recipe::key::{
     Change, Compilers, Digests, Environment, Given, Issued, Keyed, ModuleCertificate, Unkeyed,
