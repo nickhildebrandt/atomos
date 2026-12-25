@@ -16,5 +16,5 @@ crates/atomos-ci/src/plan.rs	The planner names the build directory each stage bu
 crates/atomos-conformance/src/binaries.rs	The rule that holds this list names the paths it refuses, in its constants and in its own breakers and passers; nothing is started from them.
 crates/atomos-ci/src/sweep/mod.rs	The sweep's subject is the build directories themselves: it finds cargo's profile directories and their lock, coverage's among them, and its tests plant them; nothing is started from one.
 crates/atomos-ci/tests/sweep.rs	Plants build directories as cargo lays them out -- profiles, units, cargo's lock, a program of one running -- in the test's temporary directory, for the sweep to judge: the paths are the planted trees', not the build's.
-crates/atomos-xtask/tests/ci.rs	A build's lock on its profile directory, cargo's .cargo-lock in the fixture's own target directory, held while a run's sweep waits for it; nothing is started from it.
+crates/atomos-xtask/tests/ci/judging.rs	A build's lock on its profile directory, cargo's .cargo-lock in the fixture's own target directory, held while a run's sweep waits for it; nothing is started from it.
 crates/atomos-conformance/src/cryptography/mod.rs	A file under a crate's target directory in a planted tree, which the cryptography audit must read as no source of the crate's; nothing is started from it.
