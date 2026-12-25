@@ -288,6 +288,9 @@ msgstr "Eşzamanlı"
 msgid "Not synchronised"
 msgstr "Eşzamanlı değil"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Bilinmeyen"
 
