@@ -804,6 +804,7 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-archive-decoder",
  "atomos-brake",
  "atomos-catalogue",
  "atomos-composition",
@@ -832,6 +833,7 @@ dependencies = [
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",
+ "atomos-replication",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",

@@ -19,6 +19,10 @@ kind = "own"
 # base-passwd's master files read as passwd(5) and group(5) by the one
 # reader of them (decision 0290).
 atomos-accounts = { workspace = true }
+# OpenZFS's resume token, whose record is compressed with zlib: inflated
+# within the record's own length by the one bounded decoder, to read what a
+# copy at another site asks resumed (decision 0127, roadmap M4.80).
+atomos-archive-decoder = { workspace = true }
 # The velocity brake's catalogue of classes and its limits (decision
 # 0097): what a project's `brake` block writes, read into the limits every
 # machine carries.
@@ -122,6 +126,12 @@ atomos-program-manifest = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The fencing token of a replicated volume and its one reader, which a
+# copy's list of the backup's endpoint carries for each snapshot, and the
+# decisions a list read here is handed to -- whom a copy and the hub pull
+# from and how, a resume token's scope (decision 0127): a leaf every party
+# decides alike by (§5d rule 28).
+atomos-replication = { workspace = true }
 # The key `atomos edit` keeps its journal of writes under is held as a
 # secret: wiped when it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }
