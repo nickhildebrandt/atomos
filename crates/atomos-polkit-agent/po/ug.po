@@ -32,11 +32,13 @@ msgstr "ئىم"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "كەچۈرۈڭ، ئىشلىمىدى. قايتا سىناڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "كىملىك دەلىللەشنى ئىشلەتكىلى بولمايدۇ: كىملىك دەلىللەش مۇلازىمىتىگە ئۇلىنالمىدى."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "بۇ جاۋابنى بەرگىلى بولمايدۇ: ئۇ بەك ئۇزۇن ياكى ئۇنىڭدا قۇر ئالماشتۇرۇش بەلگىسى بار."
 
 msgid "Identity"
 msgstr "كىملىك"
