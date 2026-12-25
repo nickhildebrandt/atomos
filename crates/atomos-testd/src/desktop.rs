@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The claims of a desktop session: what a page handed to the desktop opens
-//! in, whether a page of the manual is there whole, and whether the
-//! machine's fonts draw every script.
+//! in, whether a page of the manual is there whole, whether the
+//! machine's fonts draw every script, and whether its toolkit's catalogues
+//! translate what they are asked.
 //!
 //! **What a page opens in** is asked as GIO answers it for `GtkUriLauncher`
 //! and `g_app_info_get_default_for_type`, following the freedesktop
@@ -27,6 +28,9 @@
 //! start it; the image's audit of makeshifts finds the same entry
 //! unreadable, so the two say alike that it is none the specification
 //! allows.
+//!
+//! **What its toolkit says** is asked of the machine's catalogues, as the C
+//! library looks a message up ([`crate::translated`]).
 //!
 //! **A page of the manual** is asked of the files: the page, and each file
 //! it loads or links to and the search index it names, relative to it
@@ -56,6 +60,9 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
         }
         ("manual-page", [page]) => whole(root, page),
         ("font-scripts", [directory]) => every_script_drawn(Path::new(directory)),
+        ("translated", [domain, release, locale, messages @ ..]) => {
+            crate::translated::answer(root, domain, release, locale, messages)
+        }
         _ => return None,
     })
 }
@@ -755,6 +762,22 @@ mod tests {
             about("manual-page", &["/nonexistent/page.html"]).is_some_and(|answer| !answer.holds())
         );
         assert!(about("path-is", &["/", "anything"]).is_none());
+        // A catalogue no package installs: its claim is answered, and
+        // fails.
+        assert!(
+            about(
+                "translated",
+                &[
+                    "atomos-no-such-domain",
+                    "none 1",
+                    "de_DE.UTF-8",
+                    "-",
+                    "x",
+                    "00"
+                ]
+            )
+            .is_some_and(|answer| !answer.holds())
+        );
     }
 
     /// The family of Noto's that draws `script`: its CJK family of the
