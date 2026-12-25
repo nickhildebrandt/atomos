@@ -1,0 +1,6 @@
+protocol dyndns2
+server https://dyndns.example.net/nic/update
+username office
+domain office.example.com
+address_from https://checkip.example.net
+every 300
