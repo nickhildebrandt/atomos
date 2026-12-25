@@ -46,6 +46,11 @@ atomos-archive-decoder = { workspace = true }
 atomos-bus = { workspace = true }
 # The policy that test's broker judges by.
 atomos-bus-policy = { workspace = true }
+# What of a caller's environment a build never inherits, the release's one
+# list, held to by a program of the workspace a test builds (the workspace
+# module): a leaf, which the CI's driver reads it from too, since the driver
+# may not link the harness (§5d rule 3).
+atomos-cargo = { workspace = true }
 # The workspace's one FNV-1a, a test's directory named by it (roadmap
 # M0.296): a leaf.
 atomos-checksum = { workspace = true }
