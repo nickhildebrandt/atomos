@@ -1,0 +1,3 @@
+context.properties = { module.a = false }
+context.modules = [ { name = a condition = [ { module.a = !false } ] } { name = sub/b flags = "ifexists nofail" } ]
+context.spa-libs = { api.alsa.* = alsa/libspa-alsa }
