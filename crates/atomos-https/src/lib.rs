@@ -275,9 +275,10 @@ pub fn refused_by_proxy(error: &ureq::Error) -> bool {
 ///
 /// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
 pub fn agent_trusting_only(config: Configuration, pem: &str) -> Result<ureq::Agent, tls::Error> {
-    Ok(agent_connecting(
+    Ok(agent_with(
         config,
         tls::Client::trusting_only(pem.as_bytes())?,
+        Servers::Own,
     ))
 }
 
@@ -297,25 +298,51 @@ pub fn agent_trusting_only_presenting(
     pem: &str,
     certified: &tls::Certified,
 ) -> Result<ureq::Agent, tls::Error> {
-    Ok(agent_connecting(
+    Ok(agent_with(
         config,
         tls::Client::trusting_only_presenting(pem.as_bytes(), certified)?,
+        Servers::Own,
+    ))
+}
+
+/// An agent with `config`, asking the machine's resolver again where it
+/// says its failure is temporary, its connections over TLS where the address
+/// is `https` -- as [`agent`]'s, on the machine's own trust store -- that
+/// speaks TLS 1.2 too, with `service` and with no other host: the one
+/// outside service a project acknowledged as speaking nothing newer
+/// ([`tls::Client::machine_speaking_tls_1_2_with`], D-20261222-2056-2). Any
+/// other host it is asked for, a redirect's included, is refused before a
+/// handshake with it begins: an agent of [`agent`]'s asks the rest.
+///
+/// # Errors
+///
+/// [`tls::Error::Untrusted`] where the machine has no trust store, or it
+/// yields no root; [`tls::Error::Unmade`] where OpenSSL would not make the
+/// client.
+pub fn agent_speaking_tls_1_2_with(
+    config: Configuration,
+    service: &str,
+) -> Result<ureq::Agent, tls::Error> {
+    Ok(agent_with(
+        config,
+        tls::Client::machine_speaking_tls_1_2_with(service)?,
+        Servers::Others,
     ))
 }
 
 /// An agent with `config`, asking the machine's resolver, its connections
-/// over TLS made by `client` where the address is `https`.
+/// over TLS made by `client` where the address is `https`, to `servers`.
 #[expect(
     clippy::disallowed_methods,
     reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
 )]
-fn agent_connecting(config: Configuration, client: tls::Client) -> ureq::Agent {
+fn agent_with(config: Configuration, client: tls::Client, servers: Servers) -> ureq::Agent {
     ureq::Agent::with_parts(
         finished(config),
         TcpConnector::default().chain(TlsConnector {
             client: OnceLock::from(client),
             device: None,
-            servers: Servers::Own,
+            servers,
         }),
         Patient::default(),
     )
@@ -786,18 +813,24 @@ mod tests {
     /// An agent that trusts `root` in place of the machine's store, or the
     /// store where it is given none, asking for `name` at the loopback: the
     /// answer's status.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
-    )]
     fn asked(root: Option<&Path>, name: &str, port: u16) -> Result<u16, String> {
-        let config = super::finished(config().http_status_as_error(false));
         let client = OnceLock::new();
         if let Some(root) = root {
             let given = tls::Client::trusting_only(&std::fs::read(root).expect("the root"))
                 .expect("a client");
             let _ = client.set(given);
         }
+        asked_over(client, name, port)
+    }
+
+    /// An agent whose TLS is `client`'s, or the machine's store's where it
+    /// holds none, asking for `name` at the loopback: the answer's status.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
+    fn asked_over(client: OnceLock<tls::Client>, name: &str, port: u16) -> Result<u16, String> {
+        let config = super::finished(config().http_status_as_error(false));
         let connector = ureq::unversioned::transport::Connector::chain(
             super::TcpConnector::default(),
             TlsConnector {
@@ -870,6 +903,54 @@ mod tests {
             .expect_err("its certificate is for another name")
             .to_string();
         assert!(answer.contains("certificate verify failed"), "{answer}");
+    }
+
+    /// Requirement: D-20261222-2056-2 -- an agent speaks TLS 1.2 with the
+    /// one outside service a project acknowledged, and with no other host,
+    /// while every other agent speaks TLS 1.3 alone. Technique: a server
+    /// of TLS 1.2 alone, named both as the acknowledged service and as
+    /// another, asked by the agent made for the service and by one of TLS
+    /// 1.3 alone. Oracle: RFC 8446 appendix D -- a client whose oldest
+    /// version is newer than the server's ends with `protocol_version`.
+    #[test]
+    fn tls_1_2_is_spoken_with_the_acknowledged_service_and_with_no_other_host() {
+        let temporary = directory("acknowledged");
+        let at = temporary.path();
+        certificates(at, "provider.test");
+        let server = Server::started(at, &["-tls1_2"]);
+        let root = std::fs::read(at.join("root.crt")).expect("the root");
+        let speaking = || {
+            OnceLock::from(
+                tls::Client::trusting_only_speaking_tls_1_2_with(&root, "provider.test")
+                    .expect("a client"),
+            )
+        };
+        assert_eq!(
+            asked_over(speaking(), "provider.test", server.port),
+            Ok(200)
+        );
+        let why = asked_over(speaking(), "other.test", server.port).expect_err("refused");
+        assert!(
+            why.contains(
+                "TLS with other.test: this client speaks TLS 1.2 with provider.test alone"
+            ),
+            "{why}"
+        );
+        let why =
+            asked(Some(&at.join("root.crt")), "provider.test", server.port).expect_err("refused");
+        assert!(why.contains("protocol version"), "{why}");
+        // The agent the program makes, on the machine's store: any other
+        // host -- an address among them -- refused before a handshake.
+        let why = super::agent_speaking_tls_1_2_with(config(), "provider.test")
+            .expect("an agent")
+            .get(&format!("https://127.0.0.1:{}/", server.port))
+            .call()
+            .expect_err("another host")
+            .to_string();
+        assert!(
+            why.contains("TLS with 127.0.0.1: this client speaks TLS 1.2 with provider.test alone"),
+            "{why}"
+        );
     }
 
     /// A resolver that says the same failure each time, and counts how

@@ -711,9 +711,14 @@ The owner's rule (2026-10-18), and not one to argue with:
   constant; a client that cannot be told is a named exception in the
   decision, with why. A client of atomos's speaks TLS 1.3 alone
   (D-20261222-2056-2), one value of `atomos_cryptography::tls` every client
-  reads: TLS 1.2 is only an acknowledged exception for a named service, of
-  which none is granted. *Amended 2026-12-24 (standardscrypto):* until then
-  the client took TLS 1.2 from every server. Every TLS server
+  reads: TLS 1.2 is only an acknowledged exception for a named service --
+  one atomos measured speaking nothing newer
+  (`atomos_cryptography::policy::TLS_1_2_ALONE`), acknowledged as
+  `tls-1-2-alone` with a review day -- spoken by a client made for that host
+  alone (`tls::Client::machine_speaking_tls_1_2_with`), never by a version
+  of a profile. *Amended 2026-12-24 (standardscrypto):* until then the client
+  took TLS 1.2 from every server. *Amended 2026-12-25 (declaredtls12):* the
+  acknowledgement built. Every TLS server
   atomos configures agrees the hybrid wherever its software can say so, in
   a tuple of its own ahead of the classical groups, and is held by its claim
   to the group it agrees -- read from its hello, which never decides whether

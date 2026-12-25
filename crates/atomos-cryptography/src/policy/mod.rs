@@ -388,9 +388,9 @@ pub struct MacProfile {
 
 /// The versions of TLS the standard lets a client of atomos's speak: TLS
 /// 1.3 (RFC 8446) alone (D-20261222-2056-2). TLS 1.2 is no value of this
-/// type, so no profile can say it; the exception a project declares for a
-/// named service is the declaration's own (roadmap M4.23), never a version
-/// of the policy's.
+/// type, so no profile can say it; the exception a project acknowledges for
+/// a named service is that acknowledgement's own ([`TLS_1_2_ACKNOWLEDGED`],
+/// [`TLS_1_2_ALONE`]), never a version of the policy's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TlsVersion {
     /// TLS 1.3 (RFC 8446).
@@ -467,9 +467,9 @@ pub const MAC: MacProfile = MacProfile {
 };
 
 /// How atomos's clients speak TLS (decision 0066; D-20261222-2056-2): TLS
-/// 1.3 alone -- TLS 1.2 only as an acknowledged exception for a named
-/// service, of which none is granted, and which a project acknowledges in
-/// the one acknowledgement of its configuration once that carries it. The
+/// 1.3 alone -- TLS 1.2 only with a named outside service of
+/// [`TLS_1_2_ALONE`] that a project acknowledges, in the one acknowledgement
+/// of its configuration, and then as [`TLS_1_2_ACKNOWLEDGED`] says. The
 /// groups: the hybrid X25519MLKEM768, which a key
 /// recorded today cannot be read back from by a quantum computer tomorrow,
 /// and X25519 for the server that has no hybrid, a share of each sent at
@@ -480,6 +480,92 @@ pub const TLS_CLIENT: TlsClientProfile = TlsClientProfile {
     version: TlsVersion::Tls13,
     groups: "*X25519MLKEM768:*X25519:secp384r1:secp256r1",
 };
+
+/// How a client of atomos's speaks TLS 1.2 with the one outside service a
+/// project acknowledged as speaking nothing newer (D-20261222-2056-2; the
+/// owner's F45 (b) and Q-412): the key agreed by ECDHE, in
+/// [`TLS_CLIENT`]'s groups that TLS 1.2 has -- X25519, P-384, P-256 -- and
+/// the records sealed by AES-256-GCM, under the server's ECDSA or RSA key.
+/// TLS 1.3 is offered first all the same, as [`TLS_CLIENT`] speaks it, so
+/// that a service that learns it is spoken to in it, and a connection
+/// pushed down to TLS 1.2 by somebody between is refused (RFC 8446 section
+/// 4.1.3). Its certificate is checked as every other is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AcknowledgedTls12Profile {
+    /// TLS 1.2's suites, as OpenSSL's list says them, and no other.
+    pub suites: &'static str,
+}
+
+/// TLS 1.2 with an acknowledged outside service: ECDHE and AES-256-GCM
+/// alone (RFC 5289), the suites RFC 9325 section 4.2 recommends that seal
+/// with a 256-bit key.
+pub const TLS_1_2_ACKNOWLEDGED: AcknowledgedTls12Profile = AcknowledgedTls12Profile {
+    suites: "ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384",
+};
+
+impl AcknowledgedTls12Profile {
+    /// What it is, as a finding and a page say it.
+    #[must_use]
+    pub fn said(self) -> String {
+        format!("TLS 1.2 by ECDHE with AES-256-GCM ({})", self.suites)
+    }
+}
+
+/// An outside service atomos measured answering TLS 1.2 and refusing TLS
+/// 1.3: the one kind of service a project may acknowledge TLS 1.2 for
+/// (D-20261222-2056-2). Measured, never guessed: a row is added with its
+/// measurement, and taken out when the service answers TLS 1.3, which
+/// makes every acknowledgement of it needless.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tls12Service {
+    /// Its host, as an `https://` URL names it, in lower case.
+    pub host: &'static str,
+    /// Whose it is, and what it is for.
+    pub named: &'static str,
+    /// The day it was measured, `YYYY-MM-DD`.
+    pub measured: &'static str,
+}
+
+/// The outside services atomos measured speaking TLS 1.2 alone, by
+/// `openssl s_client` of OpenSSL 3.5 from build VMs on 2026-12-25:
+/// `-tls1_3` refused -- by a reset, by silence or by `handshake_failure` --
+/// and the offer of a client of [`TLS_1_2_ACKNOWLEDGED`] -- TLS 1.3 and 1.2,
+/// [`TLS_CLIENT`]'s groups and two key shares, these suites alone --
+/// answered in TLS 1.2, the certificate verified for the name. The
+/// providers of dynamic DNS atomos's `dyndns2` reaches, every other of
+/// which speaks TLS 1.3 (decision 0066, amended 2026-12-24 and
+/// 2026-12-25).
+pub const TLS_1_2_ALONE: [Tls12Service; 4] = [
+    Tls12Service {
+        host: "dynupdate.no-ip.com",
+        named: "No-IP's update host",
+        measured: "2026-12-25",
+    },
+    Tls12Service {
+        host: "www.duckdns.org",
+        named: "DuckDNS",
+        measured: "2026-12-25",
+    },
+    Tls12Service {
+        host: "duckdns.org",
+        named: "DuckDNS",
+        measured: "2026-12-25",
+    },
+    Tls12Service {
+        host: "carol.selfhost.de",
+        named: "selfhost.de's update host",
+        measured: "2026-12-25",
+    },
+];
+
+/// The service of [`TLS_1_2_ALONE`] at `host`, where one is: an `https://`
+/// URL's host, whatever its case.
+#[must_use]
+pub fn tls_1_2_alone(host: &str) -> Option<&'static Tls12Service> {
+    TLS_1_2_ALONE
+        .iter()
+        .find(|service| service.host.eq_ignore_ascii_case(host))
+}
 
 /// What the project CA's certificates are made with (Q-202, Q-485,
 /// NIST IR 8547): the key of every authority and leaf it makes, how long a
@@ -778,8 +864,10 @@ const PURPOSES: [Row; 31] = [
     Row {
         purpose: Purpose::TlsVersionsAndSuites,
         primary: "TLS 1.3 alone, in both directions",
-        parameters: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256; only a declared \
-                     tls_1_2 or tls_aes_128 relaxes it",
+        parameters: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256; TLS 1.2 only with an \
+                     outside service measured speaking nothing newer that a project \
+                     acknowledges (tls-1-2-alone), by ECDHE with AES-256-GCM; only a declared \
+                     tls_aes_128 relaxes the suites",
         sources: &["RFC 8446", "RFC 9325", "RFC 9151"],
         exception: None,
         status: Status::Planned {
@@ -1128,7 +1216,9 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
         exception: Exception::Ex8,
         place: "classical key agreement where the other side can do nothing else: the NTS key \
                 exchange's clients of a served network that offer no hybrid, the world client \
-                profile's classical groups, EAP-TLS supplicants",
+                profile's classical groups, EAP-TLS supplicants, the TLS 1.2 a project \
+                acknowledges with an outside service that speaks nothing newer \
+                (tls-1-2-alone)",
         algorithm: "ECDHE",
         constraint: "the peers offer no hybrid",
         ends: "the peers",

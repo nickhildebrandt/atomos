@@ -75,6 +75,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     ];
     let (account, secret) = account(dyndns);
     out.extend(account);
+    if let Some(service) = dyndns.tls_1_2_with(config) {
+        out.push(said(
+            "tls_1_2",
+            (field, dyndns.server.defined.line()),
+            format!(
+                "; TLS 1.2 is spoken with {} alone, as the project acknowledges",
+                service.host
+            ),
+        ));
+    }
     if let Some(from) = &dyndns.address_from {
         out.push(said(
             "address_from",

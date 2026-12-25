@@ -7,9 +7,12 @@
 //! What the build writes for it:
 //!
 //! - **Its settings**, `/etc/atomos/dyndns`: the protocol, the server, the
-//!   account or the key's name, the domain, and where the address comes from
-//!   -- the exposed network's interface, which carries the network's name, or
-//!   `address_from` and how often to ask it. Names only, never a secret.
+//!   account or the key's name, the domain, the one provider it speaks TLS
+//!   1.2 with where the configuration acknowledges one that speaks nothing
+//!   newer (`tls-1-2-alone`, D-20261222-2056-2), and where the address
+//!   comes from -- the exposed network's interface, which carries the
+//!   network's name, or `address_from` and how often to ask it. Names only,
+//!   never a secret.
 //! - **Its unit**, through the unit module and so under the baseline every unit
 //!   carries: a user systemd makes up for it, the internet to reach the
 //!   provider, netlink where it watches the interface, and the secret as the
@@ -125,6 +128,12 @@ impl Module for Dyndns {
         .with("account", account.value.as_str())
         .with("entry", secret.value.entry())
         .with("domain", domain.value.as_str());
+        // The one outside service the program speaks TLS 1.2 with, where
+        // the configuration acknowledges it (D-20261222-2056-2): every other
+        // connection it makes stays TLS 1.3's.
+        if let Some(service) = dyndns.tls_1_2_with(config) {
+            step = step.with("tls_1_2", service.host);
+        }
         if let Some(from) = &dyndns.address_from {
             step = step
                 .with("address_from", from.value.as_str())
@@ -199,12 +208,16 @@ impl Module for Dyndns {
             }
         };
 
+        let tls_1_2 = step
+            .inputs
+            .get("tls_1_2")
+            .map_or_default(|service| format!("tls_1_2 {service}\n"));
         systemfile::install(
             build.image,
             &SystemFile {
                 path: SETTINGS.to_owned(),
                 contents: format!(
-                    "protocol {protocol}\nserver {}\n{account} {}\ndomain {}\n{source}",
+                    "protocol {protocol}\nserver {}\n{account} {}\ndomain {}\n{tls_1_2}{source}",
                     input("server")?,
                     input("account")?,
                     input("domain")?

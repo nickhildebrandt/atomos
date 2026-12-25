@@ -1036,6 +1036,10 @@ name = "read_interface_addresses"
 path = "targets/read_interface_addresses.rs"
 
 [[bin]]
+name = "read_dyndns_settings"
+path = "targets/read_dyndns_settings.rs"
+
+[[bin]]
 name = "read_socket_diagnostics"
 path = "targets/read_socket_diagnostics.rs"
 

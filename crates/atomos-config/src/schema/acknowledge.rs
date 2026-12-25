@@ -39,7 +39,9 @@ pub struct Acknowledgement {
     /// Why the configuration is right anyway: a sentence, required.
     pub because: Spanned<String>,
     /// The last day it answers, `YYYY-MM-DD`, where it is given for a
-    /// while: from the day after, the finding holds again.
+    /// while: from the day after, the finding holds again. Required, and a
+    /// year from today at the latest, of a declared cryptographic exception
+    /// ([`crate::warnings::DECLARED_EXCEPTIONS`], Q-412).
     #[serde(default)]
     pub expires: Option<Spanned<String>>,
     /// The administrators who signed it, by name: none in a file, whose
@@ -262,7 +264,8 @@ impl Described for Acknowledgement {
                             that day, YYYY-MM-DD",
                     ),
                     "The last day it answers, `YYYY-MM-DD`, where it is given for a while: from \
-                        the day after, the finding holds again.",
+                        the day after, the finding holds again. Required, and a year from today \
+                        at the latest, of a declared cryptographic exception (Q-412).",
                 ),
             ],
         }

@@ -160,6 +160,11 @@ impl Warning {
     /// the refusal of it says to copy ([`Stopped`]), and what every test that
     /// acknowledges a finding it raised writes -- so that a change of its
     /// facts changes the acknowledgement with them.
+    ///
+    /// A declared cryptographic exception's names its review day too
+    /// ([`DECLARED_EXCEPTIONS`], Q-412): the latest it may, a year from
+    /// today, which a person brings forward where the review is to come
+    /// sooner.
     #[must_use]
     pub fn acknowledgement_item(&self, because: &str) -> String {
         let subject = self
@@ -167,11 +172,18 @@ impl Warning {
             .as_ref()
             .map(|subject| format!("  subject: {subject}\n"));
         let digest = self.digest().map(|digest| format!("  digest: {digest}\n"));
+        let expires = declared_exception(self.entry).then(|| {
+            format!(
+                "  expires: {}\n",
+                atomos_vault::administrator::Day::of(std::time::SystemTime::now()).years_later(1)
+            )
+        });
         format!(
-            "- warning: {}\n{}{}  because: {because}\n",
+            "- warning: {}\n{}{}{}  because: {because}\n",
             self.id(),
             subject.unwrap_or_default(),
-            digest.unwrap_or_default()
+            digest.unwrap_or_default(),
+            expires.unwrap_or_default()
         )
     }
 
@@ -319,6 +331,14 @@ entries! {
     /// (A-7, Q-547's answer) -- once for the network.
     PPPOE_PASSWORD_IN_THE_CLEAR = atomos_network_plan::PAP_ACKNOWLEDGEMENT, Security, Held(Medium), Configuration, Some("network"),
         "A PPPoE session may send its password in the clear";
+    /// An outside service the machine asks that atomos measured speaking
+    /// TLS 1.2 alone (`atomos_cryptography::policy::TLS_1_2_ALONE`), where
+    /// every client of atomos's speaks TLS 1.3 alone (D-20261222-2056-2):
+    /// acknowledged, the one connection to it takes TLS 1.2 by ECDHE with
+    /// AES-256-GCM, until a review day at most a year ahead (Q-412) -- once
+    /// for the service.
+    TLS_1_2_ALONE = "tls-1-2-alone", Security, Held(Medium), Configuration, Some("service, by the host its URL names -- `dynupdate.no-ip.com`"),
+        "An outside service the machine asks speaks TLS 1.2 alone";
     /// A free feed of the catalogue the project's `threats` leaves out where
     /// a machine of it would take it -- or `threats: []` -- so that the
     /// resolver refuses, or the firewall drops, less than it could (Q-496,
@@ -668,6 +688,59 @@ fn acknowledgement<'a>(
     })
 }
 
+/// Whether an acknowledgement of the configuration answers `warning` today:
+/// the one that names it, by the rule the hold reads ([`said`]) -- the
+/// machine's file, or the project's for what is raised at its lines -- and
+/// has not lapsed. What a module that acts on an acknowledged finding asks.
+#[must_use]
+pub fn answered(config: &crate::schema::Config, warning: &Warning) -> bool {
+    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    acknowledgement(config, warning).is_some_and(|acknowledged| {
+        acknowledged
+            .lapse(warning.digest().as_deref(), today)
+            .is_none()
+    })
+}
+
+/// The held findings an acknowledgement of which is a declared
+/// cryptographic exception (Q-412): given until a review day at most a year
+/// ahead, after which the finding holds the build again until the
+/// acknowledgement is renewed, while a machine built before keeps what it
+/// was built with.
+pub static DECLARED_EXCEPTIONS: &[&Entry] = &[&TLS_1_2_ALONE];
+
+/// Whether `entry` is one of the [`DECLARED_EXCEPTIONS`].
+#[must_use]
+pub fn declared_exception(entry: &Entry) -> bool {
+    DECLARED_EXCEPTIONS
+        .iter()
+        .any(|declared| declared.id == entry.id)
+}
+
+/// Why an acknowledgement nothing answers is needless, where more is to
+/// be said than that nothing raises it, as a clause: one of
+/// [`TLS_1_2_ALONE`] whose service atomos does not list as speaking TLS
+/// 1.2 alone (`atomos_cryptography::policy::TLS_1_2_ALONE`) -- it speaks
+/// TLS 1.3, or was taken out when it learned to -- which every connection
+/// then asks in TLS 1.3. Empty otherwise.
+fn needless(acknowledged: &crate::schema::acknowledge::Acknowledgement) -> String {
+    let Some(subject) = acknowledged
+        .subject
+        .as_ref()
+        .filter(|_| acknowledged.warning.value == TLS_1_2_ALONE.id)
+    else {
+        return String::new();
+    };
+    if atomos_cryptography::policy::tls_1_2_alone(&subject.value).is_some() {
+        return String::new();
+    }
+    format!(
+        " -- {} is no service atomos lists as speaking TLS 1.2 alone, and is asked in TLS 1.3 \
+         as every other is: the acknowledgement is needless",
+        subject.value
+    )
+}
+
 /// An acknowledgement's identifier and subject, as a person reads them.
 fn named(acknowledged: &crate::schema::acknowledge::Acknowledgement) -> String {
     match &acknowledged.subject {
@@ -706,10 +779,11 @@ pub fn said(
                 Warning::new(
                     &ACKNOWLEDGED_BUT_NOT_RAISED,
                     format!(
-                        "{} is acknowledged (acknowledge, line {}), and nothing raises it: take \
+                        "{} is acknowledged (acknowledge, line {}), and nothing raises it{}: take \
                          the acknowledgement out",
                         named(acknowledged),
-                        acknowledged.warning.defined.line()
+                        acknowledged.warning.defined.line(),
+                        needless(acknowledged)
                     ),
                 )
                 .at(
@@ -834,10 +908,11 @@ pub fn unanswered_by_the_project(
                 &ACKNOWLEDGED_BUT_NOT_RAISED,
                 format!(
                     "{} is acknowledged ({path}: acknowledge, line {}), and no machine of the \
-                     project raises it at a line of that file: take the acknowledgement out -- \
+                     project raises it at a line of that file{}: take the acknowledgement out -- \
                      what a machine's own lines raise is acknowledged in its file",
                     named(acknowledged),
-                    acknowledged.warning.defined.line()
+                    acknowledged.warning.defined.line(),
+                    needless(acknowledged)
                 ),
             )
             .at(
