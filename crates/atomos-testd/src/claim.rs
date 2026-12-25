@@ -14,6 +14,8 @@
 //! [`crate::answer`]'s business, so a kind this daemon has never heard of
 //! arrives intact and is *reported* rather than dropped.
 
+use atomos_test_world::steps::STEPS;
+
 /// One field, with the escapes taken back out, as the build escaped it.
 ///
 /// A backslash before anything else is left as it is, both characters of it: a
@@ -53,6 +55,29 @@ impl Claim {
     pub(crate) fn attack(&self) -> bool {
         self.kind == ATTACK
     }
+
+    /// Whether it is a test's steps, or one of its steps (decision 0277 §3):
+    /// a claim of kind `steps`, or one whose id is a step's,
+    /// `tests:<name>/<number>` -- a name holds no `/`. Never asked in a
+    /// round: the run asks each step by its id, in the test's own world.
+    pub(crate) fn stepped(&self) -> bool {
+        self.kind == STEPS || atomos_test_world::steps::a_step(&self.id)
+    }
+
+    /// Whether it is a step among a test's steps: one whose id is a step's.
+    pub(crate) fn a_step(&self) -> bool {
+        self.stepped() && self.kind != STEPS
+    }
+}
+
+/// `claims` without a test's steps and the steps themselves, which a round
+/// leaves to the run ([`Claim::stepped`]).
+pub(crate) fn in_rounds(claims: &[Claim]) -> Vec<Claim> {
+    claims
+        .iter()
+        .filter(|claim| !claim.stepped())
+        .cloned()
+        .collect()
 }
 
 /// How the id of each of the operator's own tests begins.
@@ -140,6 +165,40 @@ pub(crate) fn by_id<'a>(claims: &'a [Claim], id: &str) -> Option<&'a Claim> {
 #[cfg(test)]
 mod tests {
     use super::{Claim, leave_out, read};
+
+    #[test]
+    fn a_test_s_steps_and_each_step_are_left_to_the_run_and_every_other_claim_to_a_round() {
+        // Requirement: decision 0277 §3 -- a test's steps are asked one by
+        // one by the run, never in a round. Technique: example-based,
+        // partitions of the id and the kind; oracle: docs/boot/testd.md's
+        // rule (a step's id is tests:<name>/<number>, a name holds no `/`).
+        let (claims, _) = read(
+            "tests:calibration\t3\ttests.steps:9:5\tsteps\t3\n\
+             tests:calibration/1\t4\ttests.steps.http:10:9\thttp\tplant\tplant\n\
+             tests:calibration/2\t3\ttests.steps.restart:15:18\trestart\treadings.service\n\
+             tests:plain\t3\ttests.unit:20:11\tcommand-succeeds\ttrue\n\
+             services:running/a/b\t3\tservices:4\tcommand-succeeds\ttrue\n",
+        );
+        let stepped: Vec<(&str, bool, bool)> = claims
+            .iter()
+            .map(|claim| (claim.id.as_str(), claim.stepped(), claim.a_step()))
+            .collect();
+        assert_eq!(
+            stepped,
+            [
+                ("tests:calibration", true, false),
+                ("tests:calibration/1", true, true),
+                ("tests:calibration/2", true, true),
+                ("tests:plain", false, false),
+                ("services:running/a/b", false, false),
+            ]
+        );
+        let rounds: Vec<String> = super::in_rounds(&claims)
+            .into_iter()
+            .map(|claim| claim.id)
+            .collect();
+        assert_eq!(rounds, ["tests:plain", "services:running/a/b"]);
+    }
 
     #[test]
     fn a_claim_left_out_is_its_id_and_no_other_that_begins_with_it() {
