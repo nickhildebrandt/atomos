@@ -293,7 +293,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
             .address
             .value
             .fixed()
-            .is_some_and(|fixed| crate::filtering::globally_reachable(fixed.host()));
+            .is_some_and(|fixed| atomos_ip_address::globally_reachable(fixed.host().into()));
         let first = proxied.iter().find(|opening| opening.network == *name);
         let (true, Some(opening)) = (reachable, first) else {
             continue;
@@ -1117,10 +1117,10 @@ const BROKEN_DHCP: &str = "atomos-broken-dhcp.service";
 /// daemon's server takes port 67 on the network's device, which a Kea's own
 /// socket would share; and started again once the daemon's server is gone.
 /// A network served is one with an address, which the check step saw to.
-fn pooled(target: &str, (octets, prefix): ([u8; 4], u8), kea: &[String]) -> Breaker {
-    let own = Ipv4Addr::from(octets);
-    let network = u32::from(own) & crate::schema::networks::mask(prefix);
-    let broadcast = network | !crate::schema::networks::mask(prefix);
+fn pooled(target: &str, fixed: Fixed, kea: &[String]) -> Breaker {
+    let own = fixed.host();
+    let network = u32::from(fixed.first());
+    let broadcast = u32::from(fixed.last());
     let next = u32::from(own).wrapping_add(1);
     let offered = Ipv4Addr::from(if next < broadcast { next } else { network + 1 });
     let breaks = format!(
@@ -1128,6 +1128,7 @@ fn pooled(target: &str, (octets, prefix): ([u8; 4], u8), kea: &[String]) -> Brea
          accept && systemd-run --quiet --unit={BROKEN_DHCP} {testd} serve-dhcp {target} {own} \
          {offered} {prefix} /run/atomos-broken-dhcp.lease",
         testd = super::reading::TESTD,
+        prefix = fixed.prefix(),
     );
     let mends = format!("{{ systemctl stop {BROKEN_DHCP} || :; }} && {PUT_BACK}");
     if kea.is_empty() {
@@ -1246,7 +1247,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
             None => Expectation {
                 breaker: pooled(
                     target,
-                    served.address.value.fixed().map_or_default(Fixed::cidr),
+                    served.address.value.fixed().unwrap_or_default(),
                     &kea,
                 ),
                 id: format!("services:dhcp_closed/{target}"),
@@ -1395,7 +1396,7 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
             // after the port, and the space keeps port 22 from matching 2222.
             let accepted =
                 |source: String| format!("iifname \"{name}\" {source} {protocol} dport {port} ");
-            let link_local = crate::openings::LINK_LOCAL;
+            let link_local = atomos_ip_address::IPV6_LINK_LOCAL;
             out.push(Expectation {
                 breaker: flushed(),
                 id: format!("firewall:within/{name}/{protocol}/{port}"),

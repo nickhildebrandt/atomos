@@ -18,7 +18,8 @@
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr};
 
-use atomos_network_plan::{BondMode, Family, MacvlanMode, Prefix};
+use atomos_ip_address::{Family, Prefix};
+use atomos_network_plan::{BondMode, MacvlanMode};
 use netlink_packet_route::address::{
     AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
 };
@@ -989,7 +990,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-    use atomos_network_plan::Family;
+    use atomos_ip_address::Family;
     use netlink_packet_core::DefaultNla;
     use netlink_packet_route::address::{
         AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
