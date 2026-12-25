@@ -543,6 +543,7 @@ impl Machine<'_> {
             })
             .collect(),
             display: self.display,
+            vbe_writes: None,
             measurement: None,
             sound: Sound::None,
         }
@@ -1439,6 +1440,7 @@ mod tests {
                     socket: PathBuf::from("/run/gw.asked.sock")
                 }],
                 display: Display::None,
+                vbe_writes: None,
                 measurement: None,
                 sound: Sound::None,
             }

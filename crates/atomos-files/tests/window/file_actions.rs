@@ -14,10 +14,12 @@
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
+use std::sync::mpsc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait::until_undrained_on;
 use atomos_files::browser::State;
 use atomos_files::file_actions::{ACTION, catalogue};
 use atomos_files::messages::{self, filled};
@@ -31,6 +33,7 @@ use super::{
 /// The fixtures' apps, by their desktop file IDs' names.
 const TERMINAL: &str = "de.ts13.atomos.test.Terminal";
 const ROTATE: &str = "de.ts13.atomos.test.Rotate";
+const CONVERTER: &str = "de.ts13.atomos.test.Converter";
 
 /// The tests of this module.
 pub(crate) fn file_action_tests() -> Vec<Test> {
@@ -161,12 +164,21 @@ fn offered() {
     }
 }
 
+/// The action's name and the URIs an app was handed, by each
+/// `ActivateAction` it was asked.
+type Handed = Vec<(String, Vec<String>)>;
+
 /// The URIs the app `app` was handed by each `ActivateAction`, once it
 /// was asked `count` times.
-fn handed(app: &App, count: usize) -> Vec<(String, Vec<String>)> {
+fn handed(app: &App, count: usize) -> Handed {
     until(&format!("{count} actions asked"), || {
         app.action_parameters().len() >= count
     });
+    handed_so_far(app)
+}
+
+/// The URIs the app `app` was handed by each `ActivateAction` so far.
+fn handed_so_far(app: &App) -> Handed {
     app.action_parameters()
         .into_iter()
         .map(|(name, parameter)| {
@@ -178,10 +190,84 @@ fn handed(app: &App, count: usize) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
+/// An app served on a thread and a main context of its own, which answers
+/// nothing it is asked until it is let go ([`Held::answering`]): an action
+/// asked of it waits for its answer, and every action asked after it
+/// waits on that one, for as long as the test holds it.
+struct Held {
+    /// Lets the app answer the action it is asked.
+    go: mpsc::Sender<()>,
+    /// Ends the app once its answer was had.
+    end: mpsc::Sender<()>,
+    /// Its thread, which ends with what the app was handed.
+    thread: std::thread::JoinHandle<Option<Handed>>,
+}
+
+impl Held {
+    /// The app `name`, serving on the session bus once this returns.
+    fn served(name: &'static str) -> Self {
+        let (go, going) = mpsc::channel();
+        let (end, ending) = mpsc::channel();
+        let (served, serving) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            let context = glib::MainContext::new();
+            context
+                .with_thread_default(|| {
+                    let app = App::served(name);
+                    served
+                        .send(app.as_ref().map(|_| ()).map_err(|error| said(error)))
+                        .ok()?;
+                    let app = app.ok()?;
+                    going.recv().ok()?;
+                    until_undrained_on(&context, &format!("{name} asked"), || {
+                        !app.action_parameters().is_empty()
+                    });
+                    let handed = handed_so_far(&app);
+                    // Served until the answer was had: the app's end
+                    // closes its connection, and an answer not yet sent
+                    // with it.
+                    ending.recv().ok()?;
+                    Some(handed)
+                })
+                .ok()
+                .flatten()
+        });
+        match serving.recv() {
+            Ok(Ok(())) => {}
+            Ok(Err(why)) => panic!("{name} could not be served: {why}"),
+            Err(error) => panic!(
+                "{name}'s thread ended before it served: {}",
+                atomos_error::said(&error)
+            ),
+        }
+        Self { go, end, thread }
+    }
+
+    /// Lets the app answer the action it is asked, once it is asked.
+    fn answering(&self) {
+        self.go
+            .send(())
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+
+    /// What the app was handed, once the action it answered has run: its
+    /// thread's end, and its own.
+    fn ended(self) -> Handed {
+        self.end
+            .send(())
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        self.thread
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            .unwrap_or_else(|| panic!("the held app ended before it was let go"))
+    }
+}
+
 /// Verifies: R18.9, R23.17. Technique: scenario, a folder chosen, the
-/// folder shown, and a picture the person may not change. Oracle:
-/// specification (exactly the files chosen; a grant to write only where
-/// the person may).
+/// folder shown, a picture the person may not change, and a window closed
+/// before its action fails. Oracle: specification (exactly the files
+/// chosen; a grant to write only where the person may; the actions run in
+/// the order asked, whatever became of the window that asked one).
 fn handed_over() {
     let (folder, window) = folder_and_window();
     let terminal = App::served(TERMINAL).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -224,11 +310,22 @@ fn handed_over() {
     act(&window, ACTION, Some(&target(ROTATE)));
     toasted(&window, &filled(messages::COULD_NOT_RUN, &["Rotate"]));
     assert_eq!(rotate.action_parameters().len(), 1);
-    // A window closed while its action still runs is told nothing, and the
-    // actions asked after it run all the same.
+    // A window closed while its action still waits is told nothing of the
+    // action's failure, and the actions asked after it run all the same.
+    // The action waits on the one asked before it, a conversion the
+    // converter answers only once the window is gone: so the rotation
+    // fails after the window's end, by construction, and not as the
+    // window's end and the failure's check on GIO's threads happen to fall
+    // (stage 2, 2026-12-25: the window outlived the failure, and the path
+    // that tells nobody went unrun).
+    let converter = Held::served(CONVERTER);
+    act(&window, ACTION, Some(&target(CONVERTER)));
     act(&window, ACTION, Some(&target(ROTATE)));
+    let closed = window.downgrade();
     window.destroy();
     drop(window);
+    until("the closed window's end", || closed.upgrade().is_none());
+    converter.answering();
     // Nothing is handed from the trash: the action asked there, then one
     // in the folder, which is the next the app is handed.
     let trash = window_at(Location::Trash, |_| ());
@@ -238,6 +335,13 @@ fn handed_over() {
     act(&again, ACTION, Some(&target(TERMINAL)));
     let all = handed(&terminal, 3);
     assert_eq!(all.len(), 3, "{all:?}");
+    // The conversion ran first, and the rotation that failed after its
+    // window's end was handed nothing.
+    assert_eq!(
+        converter.ended(),
+        [("convert".to_owned(), vec![uri("photo.png")])]
+    );
+    assert_eq!(rotate.action_parameters().len(), 1);
     assert_eq!(
         all[2],
         (

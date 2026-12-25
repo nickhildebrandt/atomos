@@ -454,6 +454,28 @@ struct Running<C: Card, S> {
     /// Whether its surface's buffers held a picture the session let go
     /// of: its next frame is drawn into a new surface ([`Running::renew`]).
     renewing: bool,
+    /// When its last mode set's commit began and when it returned, in
+    /// microseconds of `CLOCK_MONOTONIC`, until the flip of its first frame
+    /// after it, which says how long after them it came
+    /// ([`shown_after_the_mode_set`]).
+    mode_set_us: Option<(i64, i64)>,
+}
+
+impl<C: Card, S> Running<C, S> {
+    /// What the head says at the flip of a frame of its own at
+    /// `flipped_us`: how long after its last mode set's commit its first
+    /// frame since was shown ([`shown_after_the_mode_set`]) -- once, at
+    /// that first flip; none at every flip after it, and none where no mode
+    /// set was timed.
+    fn shown_since_its_mode_set(&mut self, flipped_us: i64) -> Option<String> {
+        let (began_us, set_us) = self.mode_set_us.take()?;
+        Some(shown_after_the_mode_set(
+            &self.head.name,
+            began_us,
+            set_us,
+            flipped_us,
+        ))
+    }
 }
 
 impl<C: Card, S: Surface> Running<C, S> {
@@ -495,8 +517,36 @@ impl<C: Card> Running<C, GbmTarget> {
             mode,
             head,
             renewing: false,
+            mode_set_us: None,
         }
     }
+}
+
+/// What the head `name` says at the flip of its first frame after a mode
+/// set whose commit began at `began_us` and returned at `set_us`, the flip
+/// at `flipped_us`, each in microseconds of `CLOCK_MONOTONIC`, the kernel's
+/// stamp of the flip among them: how long after the commit returned the
+/// frame was shown, and how long the commit took, each rounded up to the
+/// millisecond. The first is how long the mode set showed a picture of its
+/// own -- on QEMU's standard VGA its cleared memory, black
+/// ([`Kms::render`]) --, which the desktop's QEMU test holds to its bound,
+/// by a clock the screen's pictures, taken as fast as QEMU answers on a
+/// loaded machine, are not. From the return, not the beginning: Linux
+/// 6.12's `bochs-drm` pins the frame into video memory before the commit's
+/// hardware part, which shows it where the firmware's picture lay, and
+/// enables the display, which clears it, in that part's last step
+/// (`drm_atomic_helper_commit_tail`, `bochs_pipe_enable`); what follows
+/// before the return is its registers' writes, and no wait, as the device
+/// has no vertical blank to wait for. The commit takes 120 to 210 ms there
+/// (2026-12-25), which no black holds.
+fn shown_after_the_mode_set(name: &str, began_us: i64, set_us: i64, flipped_us: i64) -> String {
+    let milliseconds = |us: i64| us.max(0).saturating_add(999) / 1000;
+    format!(
+        "{name} flipped to its first frame since its mode set {} ms after the mode set's commit \
+         returned, which took {} ms",
+        milliseconds(flipped_us.saturating_sub(set_us)),
+        milliseconds(set_us.saturating_sub(began_us))
+    )
 }
 
 /// The device's objects, by the places the plan names them by, and their
@@ -967,14 +1017,21 @@ impl Kms {
             |error| matches!(error, session::Error::Away),
         )
         .and_then(|(count, given_up)| {
-            self.commit_first(count, &blobs, Commit::Modeset)
-                .map(|()| (count, given_up))
+            // The clock's reads are the line's alone: one refused leaves
+            // the mode set as it went, and its head says no time.
+            let began_us = now_us().ok();
+            self.commit_first(count, &blobs, Commit::Modeset)?;
+            let mode_set_us = began_us.zip(now_us().ok());
+            Ok((count, given_up, mode_set_us))
         });
         for blob in blobs {
             // The CRTCs hold the blobs they show; one never shown is freed.
             let _destroyed = self.card.destroy_blob(blob);
         }
-        let (count, given_up) = committed?;
+        let (count, given_up, mode_set_us) = committed?;
+        for running in &mut self.heads[..count] {
+            running.mode_set_us = mode_set_us;
+        }
         for (index, error) in given_up {
             self.said.push((
                 Priority::Warning,
@@ -1101,15 +1158,6 @@ impl Kms {
             let _freed = self.card.remove_framebuffer(scanout.framebuffer);
         }
     }
-
-    /// `scanout` is on the head at `index` now: the one before it is freed.
-    fn retire(&mut self, index: usize, scanout: Option<Scanout>) {
-        if let Some(old) = std::mem::replace(&mut self.heads[index].shown, scanout) {
-            // A framebuffer the device no longer shows; failing to free it
-            // leaks one handle until the device is closed.
-            let _freed = self.card.remove_framebuffer(old.framebuffer);
-        }
-    }
 }
 
 /// What the screen draws on its heads' surfaces, whatever they are.
@@ -1135,6 +1183,68 @@ impl<C: Card, S: Surface> Kms<C, S> {
 
 /// What the screen asks of its card whatever its heads are drawn on.
 impl<C: Card, S> Kms<C, S> {
+    /// `scanout` is on the head at `index` now: the one before it is freed.
+    fn retire(&mut self, index: usize, scanout: Option<Scanout>) {
+        if let Some(old) = std::mem::replace(&mut self.heads[index].shown, scanout) {
+            // A framebuffer the device no longer shows; failing to free it
+            // leaks one handle until the device is closed.
+            let _freed = self.card.remove_framebuffer(old.framebuffer);
+        }
+    }
+
+    /// The page flips completed since the last call, each by its head
+    /// ([`Screen::flips`], [`Kms::page_flipped`]); a flip of a cursor's
+    /// plane alone is no head's.
+    fn flipped(&mut self) -> Result<Vec<(usize, session::Flip)>, session::Error> {
+        let events = self
+            .card
+            .read_flips()
+            .map_err(refused("say what happened"))?;
+        let mut flips = Vec::new();
+        for flip in events {
+            // Known by its commit's number: an event of a head given up,
+            // or of one before a mode set, names no head shown now.
+            let waiting: Vec<Option<u64>> = self
+                .heads
+                .iter()
+                .map(|running| running.flipping.as_ref().map(|&(number, _)| number))
+                .collect();
+            let Some(index) = plan::flipped(&waiting, flip.number()) else {
+                // A commit of a cursor plane alone, which shows no frame.
+                let _moved = self.cursor_flip(flip.number(), flip.time_us());
+                continue;
+            };
+            flips.push((index, self.page_flipped(index, &flip)));
+        }
+        Ok(flips)
+    }
+
+    /// The head at `index` shows the frame `flip` completed: the frame
+    /// before it is freed, and the head's first frame since its mode set
+    /// says how long after the mode set it was shown
+    /// ([`Running::shown_since_its_mode_set`]).
+    fn page_flipped(&mut self, index: usize, flip: &Flip) -> session::Flip {
+        if let Some(line) = self.heads[index].shown_since_its_mode_set(flip.time_us()) {
+            self.said.push((Priority::Info, line));
+        }
+        let mut done = self.heads[index]
+            .flipping
+            .take()
+            .map(|(_, scanout)| scanout);
+        // The kernel waited for the buffer's fences before it latched it:
+        // they say when its drawing finished.
+        let shown = session::Flip {
+            time_us: flip.time_us(),
+            sequence: u64::from(flip.sequence()),
+            drawing: done
+                .as_mut()
+                .map_or(session::Drawing::Unknown, Scanout::drawing),
+        };
+        self.retire(index, done);
+        self.cursor_latched(index, flip.number(), flip.time_us());
+        shown
+    }
+
     /// The atomic request of `assignments`, each value resolved: a CRTC's
     /// ID, a head's mode blob of `blobs`, a head's newest framebuffer.
     fn request(
@@ -1259,7 +1369,9 @@ impl Screen for Kms {
     /// (`hw/display/vga.c`, `VBE_DISPI_INDEX_ENABLE` without
     /// `VBE_DISPI_NOCLEARMEM`), which is black on the screen until the next
     /// frame (measurement 0187) -- and the frame after it is whole. What is
-    /// black until its flip is the kernel's to end.
+    /// black until its flip is the kernel's to end; at that flip the head
+    /// says how long after the mode set's commit it came, in the line
+    /// `shown_after_the_mode_set` words.
     fn render(
         &mut self,
         head: usize,
@@ -1417,44 +1529,7 @@ impl Screen for Kms {
     /// microseconds of `CLOCK_MONOTONIC`, as the kernel stamped them, and
     /// its CRTC's retrace counter.
     fn flips(&mut self) -> Result<Vec<(usize, session::Flip)>, session::Error> {
-        let events = self
-            .card
-            .read_flips()
-            .map_err(refused("say what happened"))?;
-        let mut flips = Vec::new();
-        for flip in events {
-            // Known by its commit's number: an event of a head given up,
-            // or of one before a mode set, names no head shown now.
-            let waiting: Vec<Option<u64>> = self
-                .heads
-                .iter()
-                .map(|running| running.flipping.as_ref().map(|&(number, _)| number))
-                .collect();
-            let Some(index) = plan::flipped(&waiting, flip.number()) else {
-                // A commit of a cursor plane alone, which shows no frame.
-                let _moved = self.cursor_flip(flip.number(), flip.time_us());
-                continue;
-            };
-            let mut done = self.heads[index]
-                .flipping
-                .take()
-                .map(|(_, scanout)| scanout);
-            // The kernel waited for the buffer's fences before it latched
-            // it: they say when its drawing finished.
-            flips.push((
-                index,
-                session::Flip {
-                    time_us: flip.time_us(),
-                    sequence: u64::from(flip.sequence()),
-                    drawing: done
-                        .as_mut()
-                        .map_or(session::Drawing::Unknown, Scanout::drawing),
-                },
-            ));
-            self.retire(index, done);
-            self.cursor_latched(index, flip.number(), flip.time_us());
-        }
-        Ok(flips)
+        self.flipped()
     }
 
     /// Reads the device again; where the plan changed, the new heads are
@@ -1796,6 +1871,24 @@ mod tests {
         ));
     }
 
+    /// Oracle: the line the desktop's QEMU test reads, to the letter: the
+    /// flip counted from the commit's return, not its beginning, and the
+    /// commit's own time, each rounded up to the millisecond, so that a
+    /// time over a bound by less than one is never said within it.
+    #[test]
+    fn a_head_says_how_long_after_its_mode_set_its_first_frame_was_shown() {
+        assert_eq!(
+            super::shown_after_the_mode_set("Virtual-1", 10_000_000, 10_189_600, 10_789_601),
+            "Virtual-1 flipped to its first frame since its mode set 601 ms after the mode \
+             set's commit returned, which took 190 ms"
+        );
+        assert_eq!(
+            super::shown_after_the_mode_set("Virtual-1", 5_000, 5_000, 405_000),
+            "Virtual-1 flipped to its first frame since its mode set 400 ms after the mode \
+             set's commit returned, which took 0 ms"
+        );
+    }
+
     /// A card of the tests' own and two heads it shows, which the screen's
     /// tests and its cursor planes' share: the card answers each request as
     /// its [`Script`] tells it -- each refusal by its errno -- and keeps
@@ -1874,6 +1967,8 @@ mod tests {
             pub(crate) buffers: u32,
             /// The pixels last written into each buffer, by its handle.
             pub(crate) written: Vec<(u32, Vec<u8>)>,
+            /// The page flips the next read of the card's events says.
+            pub(crate) flips: Vec<Flip>,
         }
 
         /// The tests' card, and the GBM device of its cursor buffers.
@@ -1962,7 +2057,7 @@ mod tests {
             }
 
             fn read_flips(&self) -> Result<Vec<Flip>, Errno> {
-                Ok(Vec::new())
+                Ok(std::mem::take(&mut self.0.borrow_mut().flips))
             }
 
             fn cursor_buffer(
@@ -2196,6 +2291,7 @@ mod tests {
                             serial: u64::try_from(index).unwrap_or_default() + 1,
                         },
                         renewing: false,
+                        mode_set_us: None,
                     }
                 })
                 .collect();
@@ -2297,6 +2393,72 @@ mod tests {
                 .read(&running.target.framebuffer, rect)
                 .expect("its pixels");
             drawn.then(|| [pixel[0], pixel[1], pixel[2], pixel[3]])
+        }
+    }
+
+    /// The line a head says at its first frame since a mode set, on two
+    /// heads of the tests' card.
+    mod mode_set {
+        use atomos_journal::Priority;
+        use atomos_syscall::drm::Flip;
+
+        use super::card::{screen, set};
+
+        /// A page flip event of the commit numbered `number`, shown at
+        /// `seconds` and `microseconds`, as a read of the device returns
+        /// it: a `struct drm_event_vblank`.
+        fn flip(number: u64, seconds: u32, microseconds: u32) -> Flip {
+            let mut event = Vec::new();
+            event.extend(2_u32.to_ne_bytes());
+            event.extend(32_u32.to_ne_bytes());
+            event.extend(number.to_ne_bytes());
+            event.extend(seconds.to_ne_bytes());
+            event.extend(microseconds.to_ne_bytes());
+            event.extend(7_u32.to_ne_bytes());
+            event.extend(40_u32.to_ne_bytes());
+            Flip::read(&event).expect("a flip").pop().expect("one flip")
+        }
+
+        /// Technique: state transition of a head from its mode set through
+        /// flips -- a cursor plane's through the device's events, the
+        /// head's page flips at the step every page flip of the device's
+        /// takes (`Kms::flipped`), as the test card's surfaceless display
+        /// makes no buffer a frame's flip could hold. Oracle: a flip of a
+        /// commit no head waits for -- a cursor plane's alone -- says
+        /// nothing and leaves the mode set's time for the head's own first
+        /// flip; that first page flip says the line once, counted from the
+        /// commit's return, and every page flip after it says none; a head
+        /// never set says none.
+        #[test]
+        fn a_head_says_its_mode_set_s_time_once_at_its_first_frame_since() {
+            let (mut kms, script) = screen([true, false]);
+            set(&mut kms);
+            let before = kms.said.clone();
+            kms.heads[0].mode_set_us = Some((10_000_000, 10_189_600));
+            script.borrow_mut().flips.push(flip(99, 10, 300_000));
+            assert!(kms.flipped().expect("read").is_empty(), "a cursor's flip");
+            assert_eq!(kms.said, before, "nothing said of a cursor's flip");
+            let shown = kms.page_flipped(0, &flip(3, 10, 789_601));
+            assert_eq!(shown.time_us, 10_789_601, "the first frame's flip");
+            let line = (
+                Priority::Info,
+                String::from(
+                    "Virtual-1 flipped to its first frame since its mode set 601 ms after the \
+                     mode set's commit returned, which took 190 ms",
+                ),
+            );
+            assert_eq!(
+                &kms.said[before.len()..],
+                std::slice::from_ref(&line),
+                "said once"
+            );
+            let _later = kms.page_flipped(0, &flip(4, 10, 806_268));
+            let _other = kms.page_flipped(1, &flip(5, 10, 806_268));
+            assert_eq!(
+                kms.said[before.len()..],
+                [line],
+                "a later flip, and a head whose mode set was not timed"
+            );
         }
     }
 

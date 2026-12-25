@@ -406,6 +406,15 @@ pub struct Machine {
     pub ports: Vec<Port>,
     /// Its screen.
     pub display: Display,
+    /// Where QEMU keeps, as its trace event `vga_vbe_write` says each, the
+    /// writes to its standard VGA card's VBE registers, each stamped by
+    /// the host's clock: `<pid>@<seconds>.<microseconds>:vga_vbe_write
+    /// index 0x4, val 0x41`. The card's mode sets -- an enable without
+    /// `VBE_DISPI_NOCLEARMEM`, which clears its first screen of video memory
+    /// -- and its scanout's moves -- a flip -- are among them, so the black
+    /// of a mode set is timed by QEMU's own events. None where nothing reads
+    /// them.
+    pub vbe_writes: Option<PathBuf>,
     /// Its sound card.
     pub sound: Sound,
     /// Where its programs keep their coverage counters, where it is
@@ -1024,6 +1033,7 @@ mod tests {
             credentials: Vec::new(),
             ports: Vec::new(),
             display: Display::None,
+            vbe_writes: None,
             sound: Sound::None,
             measurement: None,
         }
@@ -1832,6 +1842,27 @@ mod tests {
         assert_eq!(machine.port("de.ts13.atomos.none"), None);
     }
 
+    /// Technique: equivalence classes -- a trace asked for, none. Oracle:
+    /// QEMU 10.0's `-trace` and `-D` as its manual names them: the event of
+    /// a VBE register's write, into the file, each line stamped; nothing of
+    /// it where none was asked for.
+    #[test]
+    fn the_writes_to_its_card_s_vbe_registers_are_traced_into_their_file_where_asked() {
+        let machine = Machine {
+            display: Display::Vga,
+            ..bare()
+        };
+        assert!(!told(&machine).contains("-trace"));
+        let traced = Machine {
+            vbe_writes: Some(PathBuf::from("/run/m/vbe, writes.log")),
+            ..machine
+        };
+        assert!(told(&traced).ends_with(
+            "-device VGA,addr=0x01 -trace vga_vbe_write -D /run/m/vbe, writes.log -msg \
+             timestamp=on"
+        ));
+    }
+
     #[test]
     fn a_sound_card_goes_below_the_ports_and_the_watchdog_and_plays_into_nothing_of_the_host_s() {
         let bench = Machine {
@@ -2299,6 +2330,10 @@ mod tests {
                     name: TESTD_PORT.to_owned(),
                     socket: odd.clone(),
                 }],
+                ..bare()
+            },
+            Machine {
+                vbe_writes: Some(odd.clone()),
                 ..bare()
             },
         ]
