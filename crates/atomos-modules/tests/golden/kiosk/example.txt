@@ -102,7 +102,7 @@ kiosk:!:::::::
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Hold tty1 for the session of atomos-kiosk
-StopPropagatedFrom=atomos-kiosk.service
+PartOf=atomos-kiosk.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service
 

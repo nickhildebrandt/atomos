@@ -167,12 +167,6 @@ pub struct Service {
     /// is stopped, started again when one is -- and nothing else of theirs,
     /// neither their start nor their failure.
     pub part_of: Vec<String>,
-    /// Units whose stop it follows (`StopPropagatedFrom=`): stopped when a
-    /// stop of one is asked for, a restart's among them -- what the
-    /// console's holder follows of its session. A crash that the session's
-    /// own restart answers (`RestartMode=direct`) left the holder holding
-    /// the console where it was measured (the desktop machine's test).
-    pub stopped_with: Vec<String>,
     /// Units whose reload it follows (`ReloadPropagatedFrom=`): reloaded,
     /// by its program's reload, each time one of them is, while it runs.
     pub reloaded_with: Vec<String>,
@@ -276,7 +270,6 @@ impl Service {
             requisite: Vec::new(),
             bound_to: Vec::new(),
             part_of: Vec::new(),
-            stopped_with: Vec::new(),
             reloaded_with: Vec::new(),
             on_failure: Vec::new(),
             mounts: Vec::new(),
@@ -382,7 +375,6 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("Conflicts", &shutdown),
         ("BindsTo", &service.bound_to),
         ("PartOf", &service.part_of),
-        ("StopPropagatedFrom", &service.stopped_with),
         ("ReloadPropagatedFrom", &service.reloaded_with),
         ("Wants", &service.wants),
         ("Upholds", &service.upholds),

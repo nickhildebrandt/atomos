@@ -320,10 +320,10 @@ under a comment in the unit that says atomos decided them:
   `atomos-init hold-the-console` as `Root::ConsoleHolder` -- the console as
   its terminal, reset, hung up and deallocated around it, the console its one
   device, no capability, no socket, out of the out-of-memory killer's
-  reach (`OOMScoreAdjust=-1000`), the getty made way for, stopped with
-  the session where its stop or restart is asked for
-  (`StopPropagatedFrom=`) but holding the console across a crash the
-  session's restart answers, and its failure the session's (`OnFailure=`
+  reach (`OOMScoreAdjust=-1000`), the getty made way for, stopped and
+  started again with the session where its stop or restart is asked for
+  (`PartOf=`) but holding the console across an end of the session's own
+  -- a logout or a crash -- that the session's restart answers, and its failure the session's (`OnFailure=`
   the same) -- and binds the session's unit to it (`BindsTo=`, `After=`): the
   holder gone, the session ends ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
   rule 2). Refused for a
