@@ -163,7 +163,7 @@ mod tests {
     use atomos_clocks_model::alarm::{Alarm, State};
     use atomos_clocks_model::schedule::Schedule;
     use atomos_clocks_model::timer::{Progress, Timer};
-    use atomos_label_colour::Colour;
+    use atomos_palette::Accent;
     use atomos_shell_model::provided::{ITEMS, Time};
 
     use super::{PAUSE_ACTION, RESET_ACTION, START_ACTION, items};
@@ -241,7 +241,7 @@ mod tests {
                 remaining: Duration::from_secs(42),
             },
         );
-        coloured.colour = Some(Colour::Teal);
+        coloured.colour = Some(Accent::Teal);
         let plain = timer(
             "b",
             "Bread",
@@ -250,32 +250,32 @@ mod tests {
             },
         );
         let listed = items(&Schedule::new(Vec::new(), vec![coloured, plain]));
-        let colours: Vec<(&str, Option<Colour>)> = listed
+        let colours: Vec<(&str, Option<Accent>)> = listed
             .iter()
             .map(|item| (item.title.as_str(), item.colour))
             .collect();
-        assert_eq!(colours, [("Tea", Some(Colour::Teal)), ("Bread", None)]);
+        assert_eq!(colours, [("Tea", Some(Accent::Teal)), ("Bread", None)]);
     }
 
     #[test]
     fn a_ringing_and_the_next_alarm_carry_their_alarm_s_colour() {
         let at = Timestamp::from_second(1_798_794_000).unwrap_or(Timestamp::UNIX_EPOCH);
         let mut ringing = Alarm::new("r".to_owned(), 6, 0);
-        ringing.colour = Some(Colour::Red);
+        ringing.colour = Some(Accent::Red);
         ringing.restore(Some(at), State::Ringing);
         let mut next = Alarm::new("n".to_owned(), 9, 0);
-        next.colour = Some(Colour::Purple);
+        next.colour = Some(Accent::Purple);
         next.restore(Some(at), State::Ready);
         let listed = items(&Schedule::new(vec![ringing, next], Vec::new()));
-        let colours: Vec<(&str, Option<Colour>)> = listed
+        let colours: Vec<(&str, Option<Accent>)> = listed
             .iter()
             .map(|item| (item.id.as_str(), item.colour))
             .collect();
         assert_eq!(
             colours,
             [
-                ("alarm-r", Some(Colour::Red)),
-                ("next-alarm-n", Some(Colour::Purple))
+                ("alarm-r", Some(Accent::Red)),
+                ("next-alarm-n", Some(Accent::Purple))
             ]
         );
     }

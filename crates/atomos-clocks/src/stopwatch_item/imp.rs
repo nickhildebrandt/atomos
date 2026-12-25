@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use atomos_clocks_model::record::NAME_LIMIT;
 use atomos_clocks_model::stopwatch::Stopwatch;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use glib::prelude::*;
 use glib::subclass::Signal;
 use glib::subclass::prelude::*;
@@ -56,7 +56,7 @@ pub struct StopwatchItem {
     /// Whether it is stopped part way.
     #[property(get)]
     pub(super) paused: Cell<bool>,
-    /// Its colour's word, empty for none ([`atomos_label_colour::Colour`]).
+    /// Its colour's word, empty for none ([`atomos_palette::Accent`]).
     #[property(get, set = Self::set_colour)]
     pub(super) colour: RefCell<String>,
     /// Whether it is selected, while its face selects.
@@ -91,7 +91,7 @@ impl StopwatchItem {
         reason = "the property's setter takes its value as glib::Properties hands it"
     )]
     fn set_colour(&self, word: String) {
-        let word = Colour::of_word(&word).map_or_default(|colour| colour.word().to_owned());
+        let word = Accent::of_word(&word).map_or_default(|colour| colour.word().to_owned());
         if *self.colour.borrow() == word {
             return;
         }

@@ -20,7 +20,7 @@ use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_journal::Priority;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use atomos_shell_interface::interface::GET_ITEMS;
 use atomos_shell_model::provided::{DATE_MENU, Item, LIVE_ITEMS, Time};
 use atomos_testkit::timeout::Timeout;
@@ -192,9 +192,9 @@ fn stopwatches() {
     // Coloured, as its dialog colours it: its item carries the colour,
     // and none once it is taken away.
     assert_eq!(asked(LIVE_ITEMS)[0].colour, None);
-    stopwatch.set_colour(Colour::Orange.word());
+    stopwatch.set_colour(Accent::Orange.word());
     bus_drained();
-    assert_eq!(asked(LIVE_ITEMS)[0].colour, Some(Colour::Orange));
+    assert_eq!(asked(LIVE_ITEMS)[0].colour, Some(Accent::Orange));
     stopwatch.set_colour("");
     bus_drained();
     assert_eq!(asked(LIVE_ITEMS)[0].colour, None);

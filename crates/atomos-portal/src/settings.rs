@@ -43,7 +43,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
-use atomos_palette::{ACCENT, ACCENTS};
+use atomos_palette::Accent;
 
 use crate::dconf::Databases;
 use crate::schemas::{self, Schema};
@@ -230,10 +230,7 @@ fn appearance(
         Value::Uint32(scheme.unwrap_or(0)),
     );
     if let Some(accent) = setting(INTERFACE_SCHEMA, "accent-color") {
-        let [red, green, blue] = ACCENTS
-            .iter()
-            .find(|(name, _)| *name == accent)
-            .map_or(ACCENT, |(_, colour)| *colour);
+        let [red, green, blue] = Accent::of_word(accent).unwrap_or(Accent::DEFAULT).srgb();
         appearance.insert(
             "accent-color".to_owned(),
             Value::Struct(vec![

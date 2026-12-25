@@ -2,7 +2,7 @@
 
 //! The label colours of the alarms, stopwatches and timers (new in the
 //! port, the owner, 2026-12-22; decision 0267): the desktop's
-//! [`Colour`], which is one of libadwaita's nine accent colours, drawn by
+//! [`Accent`], which is one of libadwaita's nine accent colours, drawn by
 //! the kit ([`atomos_desktop_kit::colour`]) -- a row's title in
 //! the colour and a small round swatch before it, legible in the light
 //! and the dark style alike -- its name in the person's language, and the
@@ -13,32 +13,32 @@
 
 use adw::prelude::*;
 use atomos_gettext::Message;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 
 use crate::messages;
 
 /// The name of a colour, or of none.
 #[must_use]
-pub const fn name(colour: Option<Colour>) -> Message {
+pub const fn name(colour: Option<Accent>) -> Message {
     match colour {
         None => messages::NO_COLOUR,
-        Some(Colour::Blue) => messages::BLUE,
-        Some(Colour::Teal) => messages::TEAL,
-        Some(Colour::Green) => messages::GREEN,
-        Some(Colour::Yellow) => messages::YELLOW,
-        Some(Colour::Orange) => messages::ORANGE,
-        Some(Colour::Red) => messages::RED,
-        Some(Colour::Pink) => messages::PINK,
-        Some(Colour::Purple) => messages::PURPLE,
-        Some(Colour::Slate) => messages::SLATE,
+        Some(Accent::Blue) => messages::BLUE,
+        Some(Accent::Teal) => messages::TEAL,
+        Some(Accent::Green) => messages::GREEN,
+        Some(Accent::Yellow) => messages::YELLOW,
+        Some(Accent::Orange) => messages::ORANGE,
+        Some(Accent::Red) => messages::RED,
+        Some(Accent::Pink) => messages::PINK,
+        Some(Accent::Purple) => messages::PURPLE,
+        Some(Accent::Slate) => messages::SLATE,
     }
 }
 
 /// The choices of a dialog's colour row, in its order: none, then the
 /// palette's.
-fn choices() -> Vec<Option<Colour>> {
+fn choices() -> Vec<Option<Accent>> {
     std::iter::once(None)
-        .chain(Colour::ALL.into_iter().map(Some))
+        .chain(Accent::ALL.into_iter().map(Some))
         .collect()
 }
 
@@ -47,13 +47,13 @@ fn choices() -> Vec<Option<Colour>> {
 pub fn furnish(row: &adw::ComboRow) {
     let words: Vec<&str> = choices()
         .into_iter()
-        .map(|colour| colour.map_or("", Colour::word))
+        .map(|colour| colour.map_or("", Accent::word))
         .collect();
     row.set_model(Some(&gtk::StringList::new(&words)));
     row.set_expression(Some(&gtk::ClosureExpression::new::<String>(
         &[] as &[gtk::Expression],
         glib::closure_local!(|choice: gtk::StringObject| {
-            messages::translated(name(Colour::of_word(&choice.string())))
+            messages::translated(name(Accent::of_word(&choice.string())))
         }),
     )));
     let factory = gtk::SignalListItemFactory::new();
@@ -71,20 +71,20 @@ pub fn furnish(row: &adw::ComboRow) {
             .css_classes(["colour-swatch"])
             .build();
         word.chain_closure::<bool>(glib::closure_local!(
-            |_: Option<glib::Object>, word: String| { Colour::of_word(&word).is_some() }
+            |_: Option<glib::Object>, word: String| { Accent::of_word(&word).is_some() }
         ))
         .bind(&swatch, "visible", gtk::Widget::NONE);
         let label = gtk::Label::builder().xalign(0.0).build();
         word.chain_closure::<String>(glib::closure_local!(
             |_: Option<glib::Object>, word: String| {
-                messages::translated(name(Colour::of_word(&word)))
+                messages::translated(name(Accent::of_word(&word)))
             }
         ))
         .bind(&label, "label", gtk::Widget::NONE);
         let shown = gtk::Box::builder().spacing(9).build();
         word.chain_closure::<Vec<String>>(glib::closure_local!(
             |_: Option<glib::Object>, word: String| {
-                Colour::of_word(&word)
+                Accent::of_word(&word)
                     .map(atomos_desktop_kit::colour::class)
                     .into_iter()
                     .collect::<Vec<String>>()
@@ -101,7 +101,7 @@ pub fn furnish(row: &adw::ComboRow) {
 
 /// The colour `row` holds chosen.
 #[must_use]
-pub fn chosen(row: &adw::ComboRow) -> Option<Colour> {
+pub fn chosen(row: &adw::ComboRow) -> Option<Accent> {
     choices()
         .get(usize::try_from(row.selected()).unwrap_or(usize::MAX))
         .copied()
@@ -109,7 +109,7 @@ pub fn chosen(row: &adw::ComboRow) -> Option<Colour> {
 }
 
 /// Chooses `colour` in `row`.
-pub fn choose(row: &adw::ComboRow, colour: Option<Colour>) {
+pub fn choose(row: &adw::ComboRow, colour: Option<Accent>) {
     let position = choices()
         .iter()
         .position(|choice| *choice == colour)
@@ -119,14 +119,14 @@ pub fn choose(row: &adw::ComboRow, colour: Option<Colour>) {
 
 #[cfg(test)]
 mod tests {
-    use atomos_label_colour::Colour;
+    use atomos_palette::Accent;
 
     use super::{choices, name};
 
     #[test]
     fn the_choices_are_none_then_the_palette_each_named_once() {
         let choices = choices();
-        assert_eq!(choices.len(), Colour::ALL.len() + 1);
+        assert_eq!(choices.len(), Accent::ALL.len() + 1);
         assert_eq!(choices[0], None);
         let mut names: Vec<&str> = choices
             .iter()

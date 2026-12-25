@@ -36,7 +36,7 @@ version = "44.1"
 atomos-gettext = { workspace = true }
 # The label colour a provider gives a live item, read by its word
 # (decisions 0262 and 0267).
-atomos-label-colour = { workspace = true }
+atomos-palette = { workspace = true }
 # The calendar's dates, weekdays and ISO weeks (decision 0107).
 jiff = { workspace = true }
 thiserror = { workspace = true }
