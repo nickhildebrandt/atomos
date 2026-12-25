@@ -144,7 +144,10 @@ fn pulled_at(days: u64) -> String {
 /// serves it -- and installs OpenSSH's server for its endpoint: a machine
 /// with a vault, which gives its units their keys.
 pub(crate) fn served(config: &Config) -> Option<&atomos_config::schema::backup::Backup> {
-    config.backup.as_ref().filter(|_| config.vault.is_some())
+    config
+        .backup
+        .as_ref()
+        .filter(|_| config.vault_opened_at_boot().is_some())
 }
 
 /// The module.

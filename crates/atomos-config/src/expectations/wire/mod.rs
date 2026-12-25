@@ -464,7 +464,10 @@ pub fn world(config: &Config) -> String {
     for shown in Shown::by(config) {
         world_line(&mut out, Kind::Screen, &[shown.word()]);
     }
-    if let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) {
+    if let Some(way) = config
+        .vault_opened_at_boot()
+        .map(|vault| vault.value.unlock.value)
+    {
         world_line(&mut out, Kind::Vault, &[way.word()]);
     }
     out
