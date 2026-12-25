@@ -148,8 +148,8 @@ the release itself, and it publishes nothing unless all of this holds:
 
 - **The programs are the ones tested.** The image programs and the
   command line are the very files stage 3's effect stage built and tested:
-  asked for again with the same command and the same flags
-  (`ci/release-flags.sh`), cargo has nothing to build.
+  asked for again by the same command (`cargo xtask release programs
+  --unchanged`), cargo has nothing to build.
 - **They say what they are.** `atomos --version` names the release's
   version and the commit it was built from, and that commit is the one
   checked out.

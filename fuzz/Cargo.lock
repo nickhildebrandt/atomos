@@ -267,6 +267,7 @@ dependencies = [
  "atomos-example-operation",
  "atomos-frametrace",
  "atomos-output",
+ "atomos-programs",
  "atomos-release-record",
  "atomos-secret-patterns",
  "atomos-synthetic",
@@ -1513,13 +1514,6 @@ name = "atomos-programs"
 version = "0.1.0"
 
 [[package]]
-name = "atomos-publicsuffix"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
 name = "atomos-project-ledger"
 version = "0.1.0"
 dependencies = [
@@ -1529,6 +1523,13 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-vault",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-publicsuffix"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -1850,10 +1851,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-synthetic"
-version = "0.1.0"
-
-[[package]]
 name = "atomos-statement"
 version = "0.1.0"
 dependencies = [
@@ -1862,6 +1859,10 @@ dependencies = [
  "hex",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-synthetic"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-syscall"

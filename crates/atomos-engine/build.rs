@@ -112,7 +112,8 @@ fn wrapped(text: &str) -> Vec<String> {
 }
 
 /// Where the programs a release ships are built, as they carry it: the one
-/// scheme `ci/release-flags.sh` reads too.
+/// scheme the release's build of its programs reads too (`cargo xtask
+/// release programs`).
 const RELEASE_PATHS: &str = "data/release-paths";
 
 /// The places of [`RELEASE_PATHS`], each a constant: the file's name for it,

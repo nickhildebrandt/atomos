@@ -33,8 +33,9 @@ app's Help opens, and **the browser** it opens in, offline.
   directory is a tree rooted where the image is, and a file in it anywhere
   but the desktop's own places refuses it: it can put nothing over a program
   of the image's (`atomos_engine::desktop`). The effect stage builds it into
-  `target/release/desktop` (`ci/release-flags.sh`'s `release_lay`, whose
-  step `release_desktop` gathers it with `atomos-manual-build desktop build`).
+  `target/release/desktop` with every program of the release (`cargo xtask
+  release programs`, which gathers it with `atomos-manual-build desktop
+  build`).
 - **Their libraries and what those load**, Debian's packages: GTK 4,
   libadwaita, GtkSourceView, GStreamer's core and base libraries, libinput,
   GBM, EGL and Mesa's drivers (the software rasteriser among them), the

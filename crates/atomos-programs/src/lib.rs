@@ -190,6 +190,19 @@ pub struct Program {
     pub profile: &'static str,
 }
 
+/// The one command that builds every program as a release builds it
+/// (decision 0318): the command line, every program beside it, the tools a
+/// release is made with and the atomos Desktop's, in one set, each with its
+/// profile, the revision stated and the source paths written as neutral
+/// ones, and the Desktop's tree gathered beside them in
+/// `target/release/desktop`. The effect stage, the release step and the
+/// README build with it, and every hint that tells a working copy how to
+/// build a program names it, by this constant: a program built alone would
+/// be resolved with other features than the release's (CONTRIBUTING §5,
+/// "One build for every image"). The CI's driver holds that it is its own
+/// task's command line.
+pub const BUILT_BY: &str = "cargo xtask release programs";
+
 /// Where the icons of the `hicolor` theme are (the Icon Theme
 /// Specification's fallback theme).
 pub const ICONS: &str = "/usr/share/icons/hicolor";

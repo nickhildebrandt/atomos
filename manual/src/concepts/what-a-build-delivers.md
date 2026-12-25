@@ -185,15 +185,15 @@ machine's memory at every start. They cannot come from Debian's archive, as the 
 does. The release's package puts them beside the `atomos` program, in
 `/usr/lib/atomos`, with the atomos Manual and the atomos Desktop, and a
 build looks for them there. A working copy of atomos's source builds them
-as they ship, with `cargo build --release --workspace --bins`, lays the
-manual and the desktop beside them with `. ci/release-flags.sh; release_lay
-"$PWD" target`, and names the one directory they are in with `--programs
-target/release`.
+as they ship, all of them together, with `cargo xtask release programs`,
+which gathers the desktop beside them; lays the manual beside them with
+`. ci/release-flags.sh; release_lay "$PWD" target`; and names the one
+directory they are in with `--programs target/release`.
 
 Every build reads the init and the time service; it asks for each other
 program only where the configuration needs it, and one that is not there
-is named with the directory it was looked for in and the `cargo build`
-that builds it. Each program is checked
+is named with the directory it was looked for in and the command that
+builds it. Each program is checked
 before it is used: a program built for another machine, or a file that is
 not a program, is refused by the build rather than at boot. The programs
 are linked against Debian's libraries, as everything in the image is. The

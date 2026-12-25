@@ -1868,7 +1868,7 @@ mod tests {
             said.to_string(),
             "cannot read the atomos Manual at /nonexistent/manual, where this atomos takes its \
              programs from (--programs, or beside it): a working copy lays it into its \
-             target/release with `cargo build --release --workspace --bins` and `. \
+             target/release with `cargo xtask release programs` and `. \
              ci/release-flags.sh; release_lay \"$PWD\" target`, and target/release/manual \
              belongs into /nonexistent"
         );
@@ -1936,10 +1936,8 @@ mod tests {
         assert_eq!(
             said.to_string(),
             "cannot read the atomos Desktop at /nonexistent/desktop, where this atomos takes its \
-             programs from (--programs, or beside it): a working copy lays it into its \
-             target/release with `cargo build --release --workspace --bins` and `. \
-             ci/release-flags.sh; release_lay \"$PWD\" target`, and target/release/desktop \
-             belongs into /nonexistent"
+             programs from (--programs, or beside it): a working copy builds it with `cargo \
+             xtask release programs`, and target/release/desktop belongs into /nonexistent"
         );
         // Beside this program, the test binary, where no release is.
         let said = Directory::default()
