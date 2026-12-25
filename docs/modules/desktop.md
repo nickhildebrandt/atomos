@@ -308,12 +308,13 @@ groups `224.0.0.251` and `ff02::fb` -- and spoken to in eSCL over TLS at
 the address the browse found, on the machine's own networks. So the
 service reaches, over IP, the local networks and those two groups alone,
 and the kernel holds it there (`IPAddressDeny=any`, and `IPAddressAllow=`
-the networks `10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10
-169.254.0.0/16 fc00::/7 fe80::/10` and the two groups): private, shared
+the networks `10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12
+192.168.0.0/16 fc00::/7 fe80::/10` and the two groups): private, shared
 and link-local IPv4, unique local and link-local IPv6 -- never the internet,
 and never this machine's loopback. The list is the service's own
-(`atomos_scand::found::LOCAL_NETWORKS` and `MDNS_GROUPS`), the one the
-service itself admits a scanner's address by, never a copy. Its socket
+(`atomos_scand::found::LOCAL_NETWORKS` and `MDNS_GROUPS`), drawn from the
+one scope table the service itself admits a scanner's address by
+(`atomos_ip_address::LOCAL_NETWORK`, decision 0364), never a copy. Its socket
 families are local sockets, IPv4 and IPv6, and netlink, which glibc asks
 the kernel the interfaces' names over as a browse lists the cards it asks
 out of (`if_nameindex`). It runs in the machine's own network namespace,

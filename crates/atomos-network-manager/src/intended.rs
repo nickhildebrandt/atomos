@@ -18,7 +18,8 @@ use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::str::FromStr;
 
-use atomos_network_plan::{Addressing, Family, InterfaceName, LinkKind, Network, Plan, Prefix};
+use atomos_ip_address::{Family, Prefix};
+use atomos_network_plan::{Addressing, InterfaceName, LinkKind, Network, Plan, held_metric};
 
 use crate::kernel::MAIN;
 
@@ -412,7 +413,7 @@ fn learnt(network: &Network, lease: &Lease, index: usize) -> Learnt {
     let table = learnt_table(network, index);
     // Fewer than two hundred learnt networks, as `RULE_LEARNT` says.
     let index = u32::try_from(index).unwrap_or(u32::MAX);
-    let metric = family.held_metric(place.map_or(0, |place| place.metric));
+    let metric = held_metric(family, place.map_or(0, |place| place.metric));
     let route = |destination: Prefix, gateway: Option<IpAddr>| IntendedRoute {
         destination: destination.network(),
         gateway,

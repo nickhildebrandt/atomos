@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
+use atomos_ip_address::Prefix;
 use atomos_netlink::route::Observed;
 use atomos_network_manager::control::{ElementRequest, Fact};
 use atomos_network_manager::intended::{Hardware, Lease, Served};
@@ -26,7 +27,6 @@ use atomos_network_manager::snapshot::{self, Kept, layers};
 use atomos_network_manager::transaction::{
     Advanced, BARRIER, ELEMENTS, HOLD_DOWN, LAST_BARRIER, Layers, Refusal, SERVED, Transactions,
 };
-use atomos_network_plan::Prefix;
 use proptest::prelude::{ProptestConfig, prop_assert, prop_oneof, proptest};
 use proptest::strategy::{Just, Strategy};
 

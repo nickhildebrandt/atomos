@@ -13,6 +13,7 @@
 //!
 //! IPv4 only. IPv6 is not partially supported; it is off.
 
+use atomos_ip_address::{Prefix, Scope};
 use atomos_network_plan::Authentication;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
@@ -260,17 +261,13 @@ impl std::str::FromStr for Addressing {
 
 /// An IPv4 address with a prefix length, `192.168.10.1/24`: a host's on a
 /// network, as written. A prefix length is never longer than the address's
-/// thirty-two bits, so that the network's mask is one.
-///
-/// The address arithmetic's own type until the project's one vocabulary
-/// of prefixes and scopes is built (roadmap M3, 21-addressscope), which
-/// takes its place.
+/// thirty-two bits, so that the network's mask is one. Its arithmetic is
+/// the one vocabulary's ([`Prefix`], decision 0364).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fixed {
-    /// The address.
-    address: std::net::Ipv4Addr,
-    /// Its prefix length, thirty-two at the most.
-    prefix: u8,
+    /// The address and its prefix length: an IPv4 address's, as only
+    /// [`parse_cidr`]'s reading makes one.
+    prefix: Prefix,
 }
 
 impl Fixed {
@@ -280,28 +277,63 @@ impl Fixed {
     /// The address alone.
     #[must_use]
     pub fn host(self) -> std::net::Ipv4Addr {
-        self.address
+        ipv4(self.prefix.address())
+    }
+
+    /// The network's first address, its own: `192.168.10.0` for
+    /// `192.168.10.1/24`.
+    #[must_use]
+    pub fn first(self) -> std::net::Ipv4Addr {
+        ipv4(self.prefix.network().address())
+    }
+
+    /// The network's last address, its broadcast where it has one (a /31 and
+    /// a /32 have none, RFC 3021): `192.168.10.255` for `192.168.10.1/24`.
+    #[must_use]
+    pub fn last(self) -> std::net::Ipv4Addr {
+        ipv4(self.prefix.last())
+    }
+
+    /// The network of at most `length` bits that holds it: itself where it
+    /// is as short, `192.168.10.0/24` within 16 bits `192.168.10.0/16`.
+    #[must_use]
+    pub fn within(self, length: u8) -> Self {
+        Self {
+            prefix: Prefix::new(self.prefix.address(), length.min(self.prefix.length()))
+                .unwrap_or(self.prefix),
+        }
+    }
+
+    /// Whether `address` is on the network.
+    #[must_use]
+    pub fn holds(self, address: std::net::Ipv4Addr) -> bool {
+        self.prefix.contains(address.into())
     }
 
     /// The address's octets and the prefix length, as [`parse_cidr`] reads
     /// them from text.
     #[must_use]
     pub fn cidr(self) -> ([u8; 4], u8) {
-        (self.address.octets(), self.prefix)
+        (self.host().octets(), self.prefix.length())
     }
 
     /// The prefix length.
     #[must_use]
     pub fn prefix(self) -> u8 {
-        self.prefix
+        self.prefix.length()
+    }
+
+    /// The network it is on: `192.168.10.1/24` is on `192.168.10.0/24`.
+    #[must_use]
+    pub fn network(self) -> Prefix {
+        self.prefix.network()
     }
 
     /// Another host of the same network: `host` with this prefix length.
     #[must_use]
     pub fn with_host(self, host: std::net::Ipv4Addr) -> Self {
         Self {
-            address: host,
-            prefix: self.prefix,
+            prefix: self.prefix.at(host.into()),
         }
     }
 
@@ -310,8 +342,7 @@ impl Fixed {
     #[must_use]
     pub fn alone(self) -> Self {
         Self {
-            address: self.address,
-            prefix: 32,
+            prefix: Prefix::host(self.prefix.address()),
         }
     }
 
@@ -319,14 +350,32 @@ impl Fixed {
     /// `192.168.10.1/24` is on `192.168.10.0/24`.
     #[must_use]
     pub fn subnet(self) -> String {
-        let network = std::net::Ipv4Addr::from(u32::from(self.address) & mask(self.prefix));
-        format!("{network}/{}", self.prefix)
+        self.network().to_string()
     }
+}
+
+/// `0.0.0.0/0`: every IPv4 address, the network of none of its own -- what
+/// a reader that needs one where none is written takes.
+impl Default for Fixed {
+    fn default() -> Self {
+        Self {
+            prefix: Prefix::every(atomos_ip_address::Family::Ipv4),
+        }
+    }
+}
+
+/// An address a [`Fixed`] holds, which is IPv4's, as IPv4's.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "an IPv4 address's number is 32 bits, and a Fixed holds IPv4 alone"
+)]
+fn ipv4(address: std::net::IpAddr) -> std::net::Ipv4Addr {
+    std::net::Ipv4Addr::from_bits(atomos_ip_address::number(address) as u32)
 }
 
 impl std::fmt::Display for Fixed {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{}/{}", self.address, self.prefix)
+        self.prefix.fmt(formatter)
     }
 }
 
@@ -335,12 +384,8 @@ impl std::str::FromStr for Fixed {
 
     /// Read one from its text, as [`parse_cidr`] admits it.
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let (octets, prefix) = parse_cidr(text).ok_or(super::units::Malformed {
+        parse_cidr(text).ok_or(super::units::Malformed {
             expected: Self::EXPECTED,
-        })?;
-        Ok(Self {
-            address: std::net::Ipv4Addr::from(octets),
-            prefix,
         })
     }
 }
@@ -559,9 +604,7 @@ impl Network {
 /// beside this machine's address.
 #[must_use]
 pub fn a_range(value: &str) -> bool {
-    parse_cidr(value).is_some_and(|(octets, prefix)| {
-        u32::from_be_bytes(octets) & !mask(prefix) == 0 && prefix <= 30
-    })
+    parse_cidr(value).is_some_and(|range| range.host() == range.first() && range.prefix() <= 30)
 }
 
 /// What a `PPPoE` session logs in with.
@@ -987,12 +1030,13 @@ fn validate_gateway(path: &str, network: &Network) -> Result<(), Error> {
              router, and a network that is not the way out has none",
         );
     }
-    let (own, prefix) = written.map_or_default(Fixed::cidr);
-    let fits = parse_octets(&gateway.value).is_some_and(|octets| {
-        let (address, mine) = (u32::from_be_bytes(octets), u32::from_be_bytes(own));
-        address != mine
-            && (address ^ mine) & mask(prefix) == 0
-            && not_a_host(octets, prefix).is_none()
+    let fits = written.is_some_and(|own| {
+        parse_octets(&gateway.value).is_some_and(|octets| {
+            let address = std::net::Ipv4Addr::from(octets);
+            address != own.host()
+                && own.holds(address)
+                && not_a_host(octets, own.prefix()).is_none()
+        })
     });
     if fits {
         return Ok(());
@@ -1012,19 +1056,25 @@ fn validate_gateway(path: &str, network: &Network) -> Result<(), Error> {
 /// its addresses are the two ends of one link (RFC 3021), and a /32 is the one
 /// address alone.
 fn not_a_host(octets: [u8; 4], prefix: u8) -> Option<&'static str> {
-    let address = u32::from_be_bytes(octets);
-    let mask = mask(prefix);
-    match octets {
+    let address = std::net::IpAddr::from(octets);
+    let ends = Prefix::new(address, prefix)
+        .ok()
+        .map(|link| (link.network().address(), link.last()));
+    match atomos_ip_address::scope(octets.into()) {
         _ if prefix == 0 => Some("a /0 is every address there is, not a network to be on"),
-        [0, ..] => Some("0.0.0.0/8 means this network as a source, never an address of its own"),
-        [127, ..] => Some("127.0.0.0/8 is the loopback, which never leaves the machine"),
-        [224..=239, ..] => Some("224.0.0.0/4 is multicast: a group of listeners, not a host"),
-        [240..=255, ..] => {
+        Scope::Unspecified => {
+            Some("0.0.0.0/8 means this network as a source, never an address of its own")
+        }
+        Scope::Loopback => Some("127.0.0.0/8 is the loopback, which never leaves the machine"),
+        Scope::Multicast => Some("224.0.0.0/4 is multicast: a group of listeners, not a host"),
+        Scope::Reserved | Scope::Broadcast => {
             Some("240.0.0.0/4 is reserved, and 255.255.255.255 is every network's broadcast")
         }
         _ if prefix > 30 => None,
-        _ if address == address & mask => Some("the network's own address, which no host holds"),
-        _ if address == address | !mask => {
+        _ if ends.is_some_and(|(first, _)| first == address) => {
+            Some("the network's own address, which no host holds")
+        }
+        _ if ends.is_some_and(|(_, last)| last == address) => {
             Some("the network's broadcast address, which no host holds")
         }
         _ => None,
@@ -1183,13 +1233,13 @@ pub(crate) fn validate_ssid(path: &str, ssid: &Spanned<String>) -> Result<(), Er
     .at())
 }
 
-/// An IPv4 address and prefix length, as the four octets and the length.
+/// An IPv4 address and prefix length, a host's on a network as written.
 ///
 /// Written out rather than taken from a crate because the question is not
 /// "does this parse" but "is this a sane thing to put on an interface", and
 /// the rejections below are the whole reason it exists.
 #[must_use]
-pub fn parse_cidr(value: &str) -> Option<([u8; 4], u8)> {
+pub fn parse_cidr(value: &str) -> Option<Fixed> {
     let (address, prefix) = value.split_once('/')?;
     // A leading zero refused here as in an octet: `/024` is `/24` to the
     // kernel, and an address is written the one way it writes it back.
@@ -1197,17 +1247,13 @@ pub fn parse_cidr(value: &str) -> Option<([u8; 4], u8)> {
         return None;
     }
     let prefix: u8 = decimal(prefix)?;
-    if prefix > 32 {
-        return None;
-    }
-    Some((parse_octets(address)?, prefix))
-}
-
-/// The mask a prefix length stands for: `/24` is `255.255.255.0`, and `/0` is
-/// nothing at all rather than a shift past the width of the number.
-#[must_use]
-pub fn mask(prefix: u8) -> u32 {
-    u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0)
+    // A length past the address's 32 bits is refused by the prefix itself.
+    let prefix = Prefix::new(
+        std::net::Ipv4Addr::from(parse_octets(address)?).into(),
+        prefix,
+    )
+    .ok()?;
+    Some(Fixed { prefix })
 }
 
 /// The network an address is on, as configuration files write one:
@@ -1215,9 +1261,7 @@ pub fn mask(prefix: u8) -> u32 {
 /// than trusted to be zero; `None` for what is not an address.
 #[must_use]
 pub fn subnet(address: &str) -> Option<String> {
-    let (octets, prefix) = parse_cidr(address)?;
-    let [a, b, c, d] = (u32::from_be_bytes(octets) & mask(prefix)).to_be_bytes();
-    Some(format!("{a}.{b}.{c}.{d}/{prefix}"))
+    parse_cidr(address).map(Fixed::subnet)
 }
 
 /// A number written in decimal digits and nothing else. Rust's own reading
@@ -1265,7 +1309,36 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Addressing, Fixed, mask};
+    use super::{Addressing, Fixed};
+
+    /// Requirement: a fixed address's network, its ends and what it holds
+    /// are the one vocabulary's (decision 0364), every check of the
+    /// configuration asking them of it rather than of a mask. Technique:
+    /// boundary values -- a /24, a /31 and a /32, which have no network or
+    /// broadcast address of their own (RFC 3021), a wider network within
+    /// and the default. Oracle: RFC 4632's arithmetic, written out.
+    #[test]
+    fn a_fixed_address_s_network_ends_and_hosts_are_its_prefix_s() {
+        let fixed = |text: &str| text.parse::<Fixed>().expect("an address");
+        for (text, first, last) in [
+            ("192.168.10.1/24", [192, 168, 10, 0], [192, 168, 10, 255]),
+            ("10.0.0.1/31", [10, 0, 0, 0], [10, 0, 0, 1]),
+            ("10.0.0.1/32", [10, 0, 0, 1], [10, 0, 0, 1]),
+            ("192.168.10.1/16", [192, 168, 0, 0], [192, 168, 255, 255]),
+        ] {
+            assert_eq!(fixed(text).first(), Ipv4Addr::from(first), "{text}");
+            assert_eq!(fixed(text).last(), Ipv4Addr::from(last), "{text}");
+            assert!(fixed(text).holds(Ipv4Addr::from(first)), "{text}");
+            assert!(fixed(text).holds(Ipv4Addr::from(last)), "{text}");
+        }
+        let lan = fixed("192.168.10.1/24");
+        assert!(!lan.holds(Ipv4Addr::new(192, 168, 11, 0)));
+        assert!(!lan.holds(Ipv4Addr::new(192, 168, 9, 255)));
+        assert_eq!(lan.within(16).subnet(), "192.168.0.0/16");
+        assert_eq!(lan.within(30), lan);
+        assert_eq!(Fixed::default().to_string(), "0.0.0.0/0");
+        assert!(Fixed::default().holds(Ipv4Addr::BROADCAST));
+    }
 
     #[test]
     fn each_way_of_having_an_address_is_read_back_from_the_text_it_is_written_as() {
@@ -1345,7 +1418,8 @@ mod tests {
             let fixed: Fixed = written.parse().expect("an address");
             prop_assert_eq!(fixed.to_string(), written.clone());
             prop_assert_eq!(written.parse::<Addressing>(), Ok(Addressing::Fixed(fixed)));
-            let network = Ipv4Addr::from(u32::from_be_bytes(octets) & mask(prefix));
+            let mask = u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0);
+            let network = Ipv4Addr::from(u32::from_be_bytes(octets) & mask);
             prop_assert_eq!(fixed.subnet(), format!("{network}/{prefix}"));
         }
     }

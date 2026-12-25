@@ -55,6 +55,7 @@ use std::fmt;
 use std::net::{IpAddr, Ipv6Addr};
 use std::sync::Arc;
 
+use atomos_ip_address::Prefix;
 use atomos_secret::SecretBox;
 
 /// A proxy: where it is, who it takes a request from, and what is not
@@ -125,12 +126,7 @@ enum Exempt {
     /// `*`: every host.
     Every,
     /// A network, `10.0.0.0/8`: every address in it, on every port.
-    Network {
-        /// Its address.
-        address: IpAddr,
-        /// How many of the address's leading bits it is named by.
-        prefix: u8,
-    },
+    Network(Prefix),
     /// An address, on `port` alone where one is given.
     Address {
         /// The address.
@@ -227,10 +223,7 @@ impl Exempt {
     fn spares(&self, host: &str, address: Option<IpAddr>, port: u16) -> bool {
         match self {
             Self::Every => true,
-            Self::Network {
-                address: network,
-                prefix,
-            } => address.is_some_and(|address| within(address, *network, *prefix)),
+            Self::Network(network) => address.is_some_and(|address| network.contains(address)),
             Self::Address {
                 address: exempt,
                 port: only,
@@ -278,29 +271,8 @@ fn port_of(text: &str) -> Option<u16> {
 /// more leading bits than it has.
 fn network(address: &str, prefix: &str) -> Option<Exempt> {
     let address: IpAddr = address.parse().ok()?;
-    let most = if address.is_ipv4() { 32 } else { 128 };
-    let prefix = decimal(prefix).filter(|prefix| *prefix <= most)?;
-    Some(Exempt::Network {
-        address,
-        prefix: u8::try_from(prefix).ok()?,
-    })
-}
-
-/// Whether `address` is in the network of `prefix` leading bits of
-/// `network`: an address of the other family never is.
-fn within(address: IpAddr, network: IpAddr, prefix: u8) -> bool {
-    let kept = |bits: u32| u128::MAX.checked_shl(bits - u32::from(prefix)).unwrap_or(0);
-    match (address, network) {
-        (IpAddr::V4(address), IpAddr::V4(network)) => {
-            let mask = kept(32);
-            u128::from(u32::from(address)) & mask == u128::from(u32::from(network)) & mask
-        }
-        (IpAddr::V6(address), IpAddr::V6(network)) => {
-            let mask = kept(128);
-            u128::from(address) & mask == u128::from(network) & mask
-        }
-        _ => false,
-    }
+    let prefix = decimal(prefix).and_then(|prefix| u8::try_from(prefix).ok())?;
+    Prefix::new(address, prefix).ok().map(Exempt::Network)
 }
 
 /// Why a proxy's address does not read.

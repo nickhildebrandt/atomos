@@ -878,36 +878,60 @@ fn an_answer_from_the_internet_naming_a_private_address_is_refused() {
     // Every resolver on the internet, which never honestly answers with an
     // address of a private network: such an answer is refused.
     let upstream = text(&common::build_on(PROJECT, GATEWAY, &Nothing), RESOLVER);
-    for network in [
-        "10.0.0.0/8",
-        "172.16.0.0/12",
-        "192.168.0.0/16",
-        "100.64.0.0/10",
-        "169.254.0.0/16",
-        // And what nobody's network is, which no answer names honestly:
-        // dnsmasq's guard refused them too -- "this network" and the
-        // loopback among them, at which a browser reaches the machine itself.
-        "0.0.0.0/8",
-        "127.0.0.0/8",
-        "192.0.0.0/24",
-        "192.0.2.0/24",
-        "198.51.100.0/24",
-        "203.0.113.0/24",
-        "255.255.255.255/32",
+    let private_addresses: Vec<atomos_ip_address::Prefix> = upstream
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("private-address: "))
+        .map(|network| network.parse().expect("a prefix"))
+        .collect();
+    let refuses = |address: &str| {
+        let address = address.parse().expect("an address");
+        private_addresses
+            .iter()
+            .any(|network| network.contains(address))
+    };
+    for address in [
+        // The networks of somebody's own (RFC 1918, RFC 6598, RFC 3927).
+        "10.0.0.1",
+        "172.31.255.254",
+        "192.168.1.1",
+        "100.64.0.1",
+        "169.254.1.1",
+        // And what nobody's network is, which no answer names honestly
+        // (RFC 6890): "this network" and the loopback among them, at which a
+        // browser reaches the machine itself, the documentation's networks,
+        // and the broadcast address.
+        "0.0.0.0",
+        "127.0.0.1",
+        "192.0.0.1",
+        "192.0.2.1",
+        "198.51.100.1",
+        "203.0.113.1",
+        "255.255.255.255",
         // IPv6's in an AAAA answer: every IPv4-mapped address above all,
-        // which a dual-stack socket reaches over IPv4.
-        "::/128",
-        "::1/128",
-        "::ffff:0:0/96",
-        "fe80::/10",
-        "fec0::/10",
-        "fc00::/7",
-        "2001:db8::/32",
+        // which a dual-stack socket reaches over IPv4 (RFC 4291).
+        "::",
+        "::1",
+        "::ffff:192.168.1.1",
+        "fe80::1",
+        "fec0::1",
+        "fc00::1",
+        "2001:db8::1",
     ] {
-        assert!(
-            upstream.contains(&format!("\n    private-address: {network}\n")),
-            "{network}:\n{upstream}"
-        );
+        assert!(refuses(address), "{address}:\n{upstream}");
+    }
+    // An address the internet routes to is never refused: a public one, and
+    // the Port Control Protocol's anycast inside IANA's own block (RFC 7723);
+    // nor one of the benchmarks' networks, which is nobody's network and
+    // where the test world stands its servers (RFC 2544), nor a multicast
+    // group.
+    for address in [
+        "9.9.9.9",
+        "192.0.0.9",
+        "198.19.0.1",
+        "224.0.0.1",
+        "2001:4860:4860::8888",
+    ] {
+        assert!(!refuses(address), "{address}:\n{upstream}");
     }
 
     // An office's own resolver answers with the office's addresses, and is

@@ -18,8 +18,9 @@
 
 use std::fmt;
 
+use atomos_ip_address::Prefix;
 use atomos_netlink::route::{KernelRoute, KernelRule, Observed};
-use atomos_network_plan::{BondMode, MacvlanMode, Prefix};
+use atomos_network_plan::{BondMode, MacvlanMode};
 
 /// The protocol number atomos's routes, rules and addresses carry: 167,
 /// which neither the kernel's `rtnetlink.h` nor iproute2's `rt_protos`

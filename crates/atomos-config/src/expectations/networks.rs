@@ -19,7 +19,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted, unreachable,
 };
 use crate::schema::Config;
-use crate::schema::networks::{Addressing, Fixed, Network, Role, mask, pppoe_port, pppoe_vlan};
+use crate::schema::networks::{Addressing, Fixed, Network, Role, pppoe_port, pppoe_vlan};
 
 /// Everything the network block claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -976,10 +976,7 @@ fn nobodys(config: &Config) -> String {
                 .address
                 .value
                 .fixed()
-                .map(Fixed::cidr)
-                .is_some_and(|(octets, prefix)| {
-                    (u32::from_be_bytes(octets) ^ u32::from_be_bytes(address)) & mask(prefix) == 0
-                })
+                .is_some_and(|fixed| fixed.holds(address.into()))
         })
     };
     let [a, b, c, d] = NOBODYS

@@ -30,9 +30,7 @@ use atomos_yaml::Spanned;
 
 use super::{Attachment, Entry, Instances, MachineFile, Member, Project, ProjectNetwork};
 use crate::error::{Anchor, Contradiction, Error, Location};
-use crate::schema::networks::{
-    Addressing, Fixed, Role, mask, parse_cidr, parse_octets, parse_range,
-};
+use crate::schema::networks::{Addressing, Fixed, Role, parse_cidr, parse_octets, parse_range};
 use crate::schema::{Config, NameInUse, at};
 
 /// Two of the project's networks whose ranges share an address: one holds
@@ -42,22 +40,20 @@ use crate::schema::{Config, NameInUse, at};
 ///
 /// [`Error::Contradiction`] naming both ranges' lines.
 pub(super) fn ranges_apart(project: &Project, path: &str) -> Result<(), Error> {
-    let ranges: Vec<(&ProjectNetwork, &Spanned<String>, u32, u32)> = project
+    let ranges: Vec<(&ProjectNetwork, &Spanned<String>, Fixed)> = project
         .networks
         .iter()
         .filter_map(|network| {
             let range = network.range.as_ref()?;
-            let (octets, prefix) = parse_cidr(&range.value)?;
-            Some((network, range, u32::from_be_bytes(octets), mask(prefix)))
+            Some((network, range, parse_cidr(&range.value)?))
         })
         .collect();
-    for (index, &(network, range, base, width)) in ranges.iter().enumerate() {
-        // Compared under the wider of the two masks: the narrower would miss
-        // a range inside a larger one.
-        let Some(&(other, theirs, ..)) =
-            ranges[..index].iter().find(|&&(_, _, other, other_width)| {
-                base & width.min(other_width) == other & width.min(other_width)
-            })
+    for (index, &(network, range, fixed)) in ranges.iter().enumerate() {
+        // Whether either holds the other: a range inside a larger one
+        // overlaps it as much as an equal one.
+        let Some(&(other, theirs, _)) = ranges[..index]
+            .iter()
+            .find(|&&(_, _, others)| fixed.network().overlaps(others.network()))
         else {
             continue;
         };
@@ -348,10 +344,10 @@ struct Hosts {
 impl Hosts {
     /// The hosts of a range, a /30 at the most as the project's check holds
     /// it, outside `run`.
-    fn of((octets, length): ([u8; 4], u8), run: Option<(u32, u32)>) -> Self {
-        let base = u32::from_be_bytes(octets) & mask(length);
+    fn of(range: Fixed, run: Option<(u32, u32)>) -> Self {
+        let base = u32::from(range.first());
         // Neither the range's own address nor its broadcast address.
-        let all = (!mask(length)).saturating_sub(1);
+        let all = (u32::from(range.last()) - base).saturating_sub(1);
         let handed = run.map_or(0, |(start, end)| end.saturating_sub(start) + 1);
         Self {
             first: base + 1,
@@ -422,7 +418,7 @@ pub(super) fn addresses_from_names(
             continue;
         };
         let hosts = Hosts::of(
-            fixed.cidr(),
+            fixed,
             network
                 .dhcp
                 .as_ref()

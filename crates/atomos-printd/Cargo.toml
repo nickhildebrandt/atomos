@@ -45,6 +45,8 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
+# The local network's blocks the service's unit is held to (decision 0364).
+atomos-ip-address = { workspace = true }
 # How long a test waits before it fails (§5d rule 35); the IPP Everywhere
 # printer a test stands up; and systemd-analyze asked of the units.
 atomos-testkit = { workspace = true }

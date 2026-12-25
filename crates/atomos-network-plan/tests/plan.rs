@@ -6,8 +6,9 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_ip_address::Family;
 use atomos_network_plan::{
-    Address, Addressing, Authentication, BondMode, Error, Family, InterfaceName, Link, LinkKind,
+    Address, Addressing, Authentication, BondMode, Error, InterfaceName, Link, LinkKind,
     MacvlanMode, Network, Peer, Place, Plan, Route, Rule, SecretReference, Session, VlanId,
     VrrpGroup, WayOut, Wlan, read,
 };

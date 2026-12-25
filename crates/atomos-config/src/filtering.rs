@@ -38,53 +38,40 @@
 //! every profile), so this filters IPv4 alone.
 
 use std::fmt::Write as _;
-use std::net::Ipv4Addr;
+use std::sync::LazyLock;
+
+use atomos_ip_address::{Family, Prefix, Reach, Scope};
 
 use crate::openings::{Of, Opening};
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
 
-/// The IPv4 ranges no sender on the internet has: every block of the IANA
+/// The IPv4 networks no sender on the internet has: every block of IANA's
 /// IPv4 Special-Purpose Address Registry (RFC 6890, as updated by RFC 8190)
 /// marked *globally reachable: false*, less the blocks inside them marked
 /// true -- 192.0.0.9 and 192.0.0.10, the Port Control Protocol's and TURN's
 /// anycast, carved out of 192.0.0.0/24 -- and, beside them, multicast, the
 /// reserved block and the limited broadcast, 224.0.0.0/3, which is never a
-/// source at all (RFC 1112, RFC 1122 3.2.1.3). A fixed table, never a feed:
-/// the registry changes once in years, and a feed that stopped updating
-/// would come to block newly allocated space. A test holds it to a dated
-/// copy of the registry (`tests/fixtures/iana/`), which is refreshed with
-/// it.
-pub const BOGONS: &[([u8; 4], u8)] = &[
-    ([0, 0, 0, 0], 8),
-    ([10, 0, 0, 0], 8),
-    ([100, 64, 0, 0], 10),
-    ([127, 0, 0, 0], 8),
-    ([169, 254, 0, 0], 16),
-    ([172, 16, 0, 0], 12),
-    ([192, 0, 0, 0], 29),
-    ([192, 0, 0, 8], 32),
-    ([192, 0, 0, 11], 32),
-    ([192, 0, 0, 12], 30),
-    ([192, 0, 0, 16], 28),
-    ([192, 0, 0, 32], 27),
-    ([192, 0, 0, 64], 26),
-    ([192, 0, 0, 128], 25),
-    ([192, 0, 2, 0], 24),
-    ([192, 88, 99, 2], 32),
-    ([192, 168, 0, 0], 16),
-    ([198, 18, 0, 0], 15),
-    ([198, 51, 100, 0], 24),
-    ([203, 0, 113, 0], 24),
-    ([224, 0, 0, 0], 3),
-];
+/// source at all (RFC 1112, RFC 1122 3.2.1.3): the blocks of
+/// [`atomos_ip_address::Reach::Limited`], drawn from the one scope table,
+/// which a test holds to dated copies of the registries (decision 0364).
+pub static BOGONS: LazyLock<Vec<Prefix>> =
+    LazyLock::new(|| atomos_ip_address::blocks(Family::Ipv4, |_, reach| reach == Reach::Limited));
 
 /// The sources no packet has on any interface but the loopback: the
 /// loopback's own and multicast, the reserved block and the limited
-/// broadcast. Linux's routing drops them too, but only after the connection
-/// tracker has looked each one up; `0.0.0.0/8` is the kernel's own case and
-/// [`UNSPECIFIED_SOURCE_TO`] says when.
-pub const MARTIANS: &[&str] = &["127.0.0.0/8", "224.0.0.0/3"];
+/// broadcast -- the blocks of those scopes, `127.0.0.0/8` and
+/// `224.0.0.0/3`. Linux's routing drops them too, but only after the
+/// connection tracker has looked each one up; `0.0.0.0/8` is the kernel's
+/// own case and [`UNSPECIFIED_SOURCE_TO`] says when.
+pub static MARTIANS: LazyLock<Vec<Prefix>> = LazyLock::new(|| {
+    atomos_ip_address::blocks(Family::Ipv4, |scope, _| {
+        matches!(
+            scope,
+            Scope::Loopback | Scope::Multicast | Scope::Reserved | Scope::Broadcast
+        )
+    })
+});
 
 /// Where a packet from `0.0.0.0/8` may go: a client without an address
 /// asking for one, to the limited broadcast, and the local multicast its
@@ -297,26 +284,16 @@ pub fn translated(config: &Config) -> Vec<&str> {
         .collect()
 }
 
-/// Whether `address` is one the internet routes to: in none of [`BOGONS`].
-#[must_use]
-pub fn globally_reachable(address: Ipv4Addr) -> bool {
-    let address = u32::from(address);
-    !BOGONS.iter().any(|(base, prefix)| {
-        let mask = u32::MAX.checked_shl(32 - u32::from(*prefix)).unwrap_or(0);
-        address & mask == u32::from_be_bytes(*base)
-    })
-}
-
 /// [`BOGONS`] as nftables writes a set's elements.
 #[must_use]
 pub fn bogons() -> Vec<String> {
     BOGONS
         .iter()
-        .map(|([a, b, c, d], prefix)| {
-            if *prefix == 32 {
-                format!("{a}.{b}.{c}.{d}")
+        .map(|bogon| {
+            if bogon.length() == 32 {
+                bogon.address().to_string()
             } else {
-                format!("{a}.{b}.{c}.{d}/{prefix}")
+                bogon.to_string()
             }
         })
         .collect()
@@ -424,59 +401,10 @@ pub const ESTABLISHED_DEFAULT_SECONDS: u32 = 432_000;
 
 #[cfg(test)]
 mod tests {
-    use std::net::Ipv4Addr;
-
     use super::{
-        BOGONS, RECEIVE_BUFFER, RECEIVE_BUFFER_ASKED, WINDOW_SCALE, bogons, globally_reachable,
+        BOGONS, MARTIANS, RECEIVE_BUFFER, RECEIVE_BUFFER_ASKED, WINDOW_SCALE, bogons,
         handshake_limit, handshake_limits, threshold, window_scale,
     };
-
-    #[test]
-    fn every_bogon_is_a_network_with_no_host_bit_set() {
-        for (base, prefix) in BOGONS {
-            let mask = u32::MAX.checked_shl(32 - u32::from(*prefix)).unwrap_or(0);
-            let base = u32::from_be_bytes(*base);
-            assert_eq!(base & !mask, 0, "{base:#x}/{prefix}");
-        }
-    }
-
-    #[test]
-    fn the_anycast_of_pcp_and_turn_stays_reachable_and_their_neighbours_do_not() {
-        assert!(globally_reachable(Ipv4Addr::new(192, 0, 0, 9)));
-        assert!(globally_reachable(Ipv4Addr::new(192, 0, 0, 10)));
-        for last in [0, 8, 11, 12, 16, 32, 64, 128, 255] {
-            assert!(
-                !globally_reachable(Ipv4Addr::new(192, 0, 0, last)),
-                "{last}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_public_address_is_reachable_and_the_special_ones_are_not() {
-        assert!(globally_reachable(Ipv4Addr::new(9, 9, 9, 9)));
-        assert!(globally_reachable(Ipv4Addr::new(5, 1, 0, 20)));
-        assert!(globally_reachable(Ipv4Addr::new(223, 255, 255, 255)));
-        for address in [
-            Ipv4Addr::UNSPECIFIED,
-            Ipv4Addr::new(10, 1, 2, 3),
-            Ipv4Addr::new(100, 127, 255, 255),
-            Ipv4Addr::LOCALHOST,
-            Ipv4Addr::new(169, 254, 1, 1),
-            Ipv4Addr::new(172, 31, 1, 1),
-            Ipv4Addr::new(192, 168, 1, 1),
-            Ipv4Addr::new(198, 19, 255, 255),
-            Ipv4Addr::new(198, 51, 100, 20),
-            Ipv4Addr::new(203, 0, 113, 2),
-            Ipv4Addr::new(224, 0, 0, 1),
-            Ipv4Addr::BROADCAST,
-        ] {
-            assert!(!globally_reachable(address), "{address}");
-        }
-        // Just outside two of the blocks.
-        assert!(globally_reachable(Ipv4Addr::new(100, 128, 0, 0)));
-        assert!(globally_reachable(Ipv4Addr::new(172, 32, 0, 0)));
-    }
 
     #[test]
     fn the_window_scale_is_the_least_at_which_the_larger_buffer_fits_sixteen_bits() {
@@ -535,5 +463,15 @@ mod tests {
         assert!(written.contains(&"192.0.0.8".to_owned()), "{written:?}");
         assert!(written.contains(&"224.0.0.0/3".to_owned()), "{written:?}");
         assert_eq!(written.len(), BOGONS.len());
+    }
+
+    /// Requirement: a martian is a loopback, multicast, reserved or
+    /// broadcast source (RFC 1122 3.2.1.3, RFC 1112 4). Technique: the
+    /// derived list against the RFCs' blocks, written out. Oracle: RFC 1122
+    /// and RFC 5771.
+    #[test]
+    fn the_martians_are_the_loopback_and_everything_from_multicast_up() {
+        let written: Vec<String> = MARTIANS.iter().map(ToString::to_string).collect();
+        assert_eq!(written, ["127.0.0.0/8", "224.0.0.0/3"]);
     }
 }

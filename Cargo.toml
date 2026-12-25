@@ -99,6 +99,7 @@ members = [
     "crates/atomos-cyclonedx",
     "crates/atomos-report-oracles",
     "crates/atomos-textdomain",
+    "crates/atomos-ip-address",
     "crates/atomos-network-plan",
     "crates/atomos-ruleset",
     "crates/atomos-network-manager",
@@ -493,6 +494,7 @@ atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
 atomos-kernel-modules = { path = "crates/atomos-kernel-modules", version = "0.1.0" }
 atomos-recipe = { path = "crates/atomos-recipe", version = "0.1.0" }
 atomos-release-index = { path = "crates/atomos-release-index", version = "0.1.0" }
+atomos-ip-address = { path = "crates/atomos-ip-address", version = "0.1.0" }
 atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
 atomos-netlink = { path = "crates/atomos-netlink", version = "0.1.0" }
 atomos-ruleset = { path = "crates/atomos-ruleset", version = "0.1.0" }

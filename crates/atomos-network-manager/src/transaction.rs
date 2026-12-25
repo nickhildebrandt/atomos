@@ -50,8 +50,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
+use atomos_ip_address::Prefix;
 use atomos_netlink::route::Observed;
-use atomos_network_plan::{Addressing, InterfaceName, Plan, Prefix};
+use atomos_network_plan::{Addressing, InterfaceName, Plan};
 
 use crate::control::{ElementRequest, Fact};
 use crate::intended::{Facts, intended};

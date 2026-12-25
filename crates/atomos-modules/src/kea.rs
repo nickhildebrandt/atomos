@@ -700,6 +700,7 @@ pub fn pool(build: &mut Build<'_>, pooled: &Pooled) -> Result<(), Error> {
         taken,
     } = pooled;
     let Some((octets, length)) = atomos_config::schema::networks::parse_cidr(subnet)
+        .map(atomos_config::schema::networks::Fixed::cidr)
         .filter(|(octets, _)| u32::from_be_bytes(*octets) != 0)
     else {
         return Err(Error::Unsupported {

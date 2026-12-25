@@ -1153,6 +1153,7 @@ can test.
 | `atomos-forecasts` | The weather forecasts of a desktop machine (decision 0206): MET Norway's, fetched for a cell of about 2 km by the one process with the network for them, kept as long as MET says they are current, and served over Varlink to the Weather app and its search |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
+| `atomos-ip-address` | An IP address's prefix and scope, said one way (decision 0364): the prefix with every computation on its bits, and the scopes of IANA's special-purpose and address space registries held as data, held to dated copies of them -- whence every set of addresses a program admits or refuses, the local network, the firewall's bogons, a resolver's refusals, is drawn |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds, the header, questions and the records atomos reads, and the framing of a transaction signature, with no input or output |
@@ -1507,7 +1508,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
   zone's answer (decision 0271), and on `atomos-unbound-control`, over
   which its loader tells the resolver to read a zone again (decision
-  0313); of the libraries, on `flate2`
+  0313), and on `atomos-ip-address`, whose scope table says which
+  addresses and networks the internet routes and whose prefixes its
+  networks are (decision 0364); of the libraries, on `flate2`
   over Debian's zlib, which unpacks DB-IP's database, and on `atomos-syscall`'s
   netlink, which the kernel's connection tracker is asked over (decision
   0092), each request framed and its answer read by `atomos-netlink`, the
@@ -1654,11 +1657,14 @@ inherited from the workspace, each by the crate it is:
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
+  `atomos-ip-address`, the prefixes the plan's addresses are said in,
   `atomos-error`, which says the plan's refusal whole, and `atomos-yaml`,
   which reads it as the configuration is read. It is a
   file format, and both sides of the machine's life read it: whoever may
   read the settings may not inherit half the build through them.
-- `atomos-network-plan` depends on nothing of this project. It is the
+- `atomos-network-plan` depends on nothing of this project but
+  `atomos-ip-address`, whose prefixes and families every address, route
+  and element of a plan is said in (decision 0364). It is the
   network plan's one definition -- its types, its reader and its writer --
   which the settings' writer makes at build time and the Network Manager
   reads on the machine (decision 0121): whoever reads a plan inherits
@@ -1666,6 +1672,20 @@ inherited from the workspace, each by the crate it is:
   admits PAP (A-7, Q-547's answer) are read by the configuration and by
   the PPPoE client too, so that what the configuration admits is what the
   profile writer writes and the client agrees to.
+- `atomos-ip-address` depends on nothing of this project, and of the
+  libraries on `serde` and `thiserror` alone. It is the one vocabulary of
+  an IP address's prefix and scope (decision 0364): a prefix and every
+  computation on its bits, and the blocks of IANA's special-purpose and
+  address space registries, each with its scope and its reach, held as
+  data and tested against dated copies of the registries. It does no
+  input or output, so that the configuration, the modules, the Network
+  Manager and its plan, netlink's reader, the DHCP and PPPoE clients,
+  dynamic DNS, the threat feeds, the HTTPS client's `no_proxy`, multicast
+  DNS, the reflector, the scan service and the test daemon say "local",
+  "private" and "routed" one way and inherit nothing through it.
+  `atomos-ruleset` alone does not reach it: the proof computes its own
+  intervals, so that what generates a ruleset and what proves it share no
+  arithmetic (decision 0309).
 - `atomos-ruleset` depends on nothing of this project, and of the
   libraries on `thiserror` alone. It reads the text the kernel loads and
   proves it against an intent its caller says (decision 0309): what
@@ -1690,7 +1710,9 @@ inherited from the workspace, each by the crate it is:
   each network (decision 0137), and on `hex`, the SSID and the file name
   of a person's profile in hexadecimal (decision 0245); and on
   `atomos-accounts`, by which it reads the uids of the accounts its scopes
-  are granted to (decision 0290). It runs on the target, the one writer of
+  are granted to (decision 0290); and on `atomos-ip-address`, the prefixes
+  and families its addresses and routes are said in and the scopes a host's
+  address is judged by (decision 0364). It runs on the target, the one writer of
   a machine's links, their addresses, routes and rules, and nothing from the
   build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
@@ -1711,8 +1733,9 @@ inherited from the workspace, each by the crate it is:
   crate that speaks DNS reads with one reader and inherits nothing through
   it.
 - `atomos-netlink` depends on nothing of this project but
-  `atomos-network-plan`, whose prefixes and families the route family's
-  objects are said in; of the libraries, on `netlink-packet-core` and
+  `atomos-ip-address`, whose prefixes and families the route family's
+  objects are said in (decision 0364), and `atomos-network-plan`, whose
+  bond and macvlan modes they name; of the libraries, on `netlink-packet-core` and
   `netlink-packet-route`, netlink's messages and the route family's
   (decisions 0121, 0312). It frames requests and reads the kernel's answers
   and does nothing else -- no socket, no clock; the socket and its waiting
@@ -1743,8 +1766,10 @@ inherited from the workspace, each by the crate it is:
   client tells it over.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
   which says a refused option with its causes, `atomos-dns`, which
-  reads and writes option 119's names, and `atomos-publicsuffix`, whose
-  suffixes a lease refuses as search domains. It decides and does
+  reads and writes option 119's names, `atomos-publicsuffix`, whose
+  suffixes a lease refuses as search domains, and `atomos-ip-address`,
+  by whose prefixes and scopes a lease's addresses and routes are judged
+  (decision 0364). It decides and does
   nothing -- no socket, no clock, no randomness of its own (decision 0137)
   --, so that the Network Manager's engines, `atomos-testd`'s DHCP server
   and the installer's probe speak one codec and whoever runs it inherits
@@ -1844,7 +1869,9 @@ inherited from the workspace, each by the crate it is:
   response ends (decision 0305), on `thiserror`
   for a proxy's address that does not read, and on `atomos-syscall`, whose
   socket options watch a device's connection for its network gone
-  (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on nothing else. Both sides ask over it --
+  (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), on `atomos-ip-address`, whose
+  prefix a `no_proxy` network is held as (decision 0364), and on nothing
+  else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
   `atomos-node` on the machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project but
@@ -1862,8 +1889,10 @@ inherited from the workspace, each by the crate it is:
   and the test's provider are each built on it, so that neither drifts
   from the other (decision 0145).
 - `atomos-network-pppoe` depends on `atomos-pppoe`, on
-  `atomos-network-plan`'s methods a session admits, and on
-  `atomos-cryptography`'s secret box and CHAP's MD5. It is a pure
+  `atomos-network-plan`'s methods a session admits, on
+  `atomos-cryptography`'s secret box and CHAP's MD5, and on
+  `atomos-ip-address`, which tells whether an address the concentrator
+  names can be one host's (decision 0364). It is a pure
   automaton -- events in, actions out, no socket, no clock, randomness
   handed to each step -- that the Network Manager's engine drives over
   the descriptors the reconciler hands it.
@@ -2047,8 +2076,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-reflect` depends on `atomos-mdns` and `atomos-dns`, for the
   messages of multicast DNS it filters record by record, read and written
   by the one codec (decision 0271); on `atomos-event-loop`, for its one
-  loop (decision 0149); and on `atomos-syscall`, for a socket bound to its
-  card (decision 0284). `atomos-modules` reads its table's type and writer,
+  loop (decision 0149); on `atomos-syscall`, for a socket bound to its
+  card (decision 0284); and on `atomos-ip-address`, by whose prefix what
+  is on a network's link is told (decision 0364). `atomos-modules` reads its table's type and writer,
   so that what the build writes and what the reflector reads are one
   format.
 - `atomos-programs` depends on nothing of this project, so that every
@@ -2067,7 +2097,9 @@ inherited from the workspace, each by the crate it is:
   and each named to its socket (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`)
   and the wait on both its sockets at once, and on
   `atomos-syscall-process`, the error number those calls fail with, and on
-  `atomos-dns`, which reads and writes its messages (decision 0271); the
+  `atomos-dns`, which reads and writes its messages (decision 0271), and
+  on `atomos-ip-address`, by whose scopes an answer and an instance are
+  judged the local network's (decision 0364); the
   scan service browses by it, and `atomos-reflect` (decision 0284) reads
   the same messages by it. `atomos-escl` depends on
   `atomos-xml`, the one XML reader its documents are read by, and on
@@ -2082,11 +2114,12 @@ inherited from the workspace, each by the crate it is:
   and the error number they fail with, and on `atomos-journal`,
   `atomos-error` and `atomos-version` as every program, and on `atomos-dns`
   for the names of the services it browses and the hosts it finds
-  (decision 0271), and on `atomos-usb` for the scanners plugged in by USB.
-  Of the product, `atomos-modules` alone depends on it,
+  (decision 0271), on `atomos-usb` for the scanners plugged in by USB, and
+  on `atomos-ip-address` for the local network's blocks it admits a scanner
+  in (decision 0364). Of the product, `atomos-modules` alone depends on it,
   for the local networks and multicast DNS groups its unit and the
   firewall hold its reach to (`found::LOCAL_NETWORKS`, `found::MDNS_GROUPS`,
-  typed as `found::Prefix` and `found::Group`) and the threads it may run
+  typed as `atomos_ip_address::Prefix` and `found::Group`) and the threads it may run
   (`serving::MOST_THREADS`) -- constants and types, no process -- and on `atomos-mdns`
   for multicast DNS's port and a browse's window and pace, which the
   firewall keeps the browse's answers let in for: so that the unit the

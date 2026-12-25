@@ -17,6 +17,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
+use atomos_ip_address::Family;
 use atomos_netlink::route::{KernelKind, KernelRoute};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
@@ -29,7 +30,7 @@ use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{Kept, sealed};
 use atomos_network_manager::transaction::{Layers, Transactions};
 use atomos_network_manager::wifi::card::{self, Card as _};
-use atomos_network_plan::{BondMode, Family};
+use atomos_network_plan::BondMode;
 use atomos_testkit::timeout::Timeout;
 use serde_json::Value;
 

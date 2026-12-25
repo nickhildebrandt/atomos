@@ -377,8 +377,14 @@ proptest::proptest! {
         // Property: the zones partition the network's addresses -- each
         // address's zone, its first octets reversed down to the zones'
         // depth, is listed once -- and no zone lies outside it.
-        let network = u32::from_be_bytes(octets) & atomos_config::schema::networks::mask(prefix);
-        let zones = atomos_config::schema::dns::reverse_zones((network.to_be_bytes(), prefix));
+        let network = u32::from_be_bytes(octets) & atomos_ip_address::ipv4_mask(prefix);
+        let zones = atomos_config::schema::dns::reverse_zones(
+            atomos_config::schema::networks::parse_cidr(&format!(
+                "{}/{prefix}",
+                std::net::Ipv4Addr::from(network)
+            ))
+            .expect("a network"),
+        );
         let size = (u64::from(u32::MAX) >> prefix) + 1;
         let host = u32::try_from(u64::from(offset) % size).expect("within the network");
         let address = (network + host).to_be_bytes();
@@ -398,7 +404,7 @@ proptest::proptest! {
             let mut held = [0u8; 4];
             held[..octets.len()].copy_from_slice(&octets);
             let start = u32::from_be_bytes(held);
-            let mask = atomos_config::schema::networks::mask(prefix.min(8 * u8::try_from(depth).expect("small")));
+            let mask = atomos_ip_address::ipv4_mask(prefix.min(8 * u8::try_from(depth).expect("small")));
             proptest::prop_assert_eq!(start & mask, u32::from_be_bytes(first) & mask, "{}", listed);
         }
     }

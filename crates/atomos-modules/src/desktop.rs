@@ -745,7 +745,7 @@ pub fn scan_service() -> Service {
     )
     .running(&[atomos_programs::SCAND.path])
     .reaching(Network::Local {
-        networks: &atomos_scand::found::LOCAL_NETWORKS,
+        networks: atomos_scand::found::LOCAL_NETWORKS.as_slice(),
         groups: &atomos_scand::found::MDNS_GROUPS,
     });
     service.kind = Kind::Notify;

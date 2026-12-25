@@ -5,7 +5,8 @@
 
 use std::fmt::Write as _;
 
-use atomos_scand::found::{Group, Prefix};
+use atomos_ip_address::Prefix;
+use atomos_scand::found::Group;
 
 use super::Service;
 
@@ -47,8 +48,9 @@ pub enum Network {
     /// the scan service (decision 0224). Never the internet, and never
     /// this machine's own loopback.
     Local {
-        /// The local networks it may reach, each a prefix, which the type
-        /// holds to one systemd reads as it is written: `192.168.0.0/16`.
+        /// The local networks it may reach, each a prefix, which the unit
+        /// builder refuses unless systemd reads it as it is written: a
+        /// network with no bit set past its prefix, `192.168.0.0/16`.
         networks: &'static [Prefix],
         /// The multicast groups it sends to: those a browse asks at,
         /// `224.0.0.251`.

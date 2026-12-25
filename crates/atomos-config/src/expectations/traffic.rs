@@ -35,6 +35,7 @@ use std::fmt::Write as _;
 use std::net::Ipv4Addr;
 
 use atomos_dns::name::Name;
+use atomos_ip_address::Prefix;
 
 use crate::openings::{MDNS_PORT, REFLECTOR_SEARCH_PORT, SSDP_PORT};
 use crate::schema::firewall::{Port, Protocol, parse_port};
@@ -1473,11 +1474,7 @@ fn discovery(ours: u16, peer: (Ipv4Addr, u16), provides: &[(Ipv4Addr, u8)]) -> b
     peer == group
         || provides.iter().any(|(address, prefix)| {
             // A prefix past 32 is no link: it holds nobody.
-            let Some(shift) = 32u32.checked_sub(u32::from(*prefix)) else {
-                return false;
-            };
-            let mask = u32::MAX.checked_shl(shift).unwrap_or(0);
-            u32::from(peer.0) & mask == u32::from(*address) & mask
+            Prefix::new((*address).into(), *prefix).is_ok_and(|link| link.contains(peer.0.into()))
         })
 }
 
