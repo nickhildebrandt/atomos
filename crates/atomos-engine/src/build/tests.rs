@@ -778,6 +778,7 @@ mod unchecked {
                     }
                 })
                 .collect(),
+            costs: vec![crate::accounting::Cost::default(); from_cache.len()],
             ..Report::default()
         }
     }
