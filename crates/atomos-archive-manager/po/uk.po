@@ -28,8 +28,9 @@ msgstr "Виді_лені файли"
 msgid "_Files:"
 msgstr "_Файли:"
 
+# Taken from GNOME's gnome-online-accounts catalogue (main, 564d21067d85).
 msgid "Files"
-msgstr ""
+msgstr "Файли"
 
 msgctxt "Window title"
 msgid "Extract"
@@ -97,38 +98,49 @@ msgstr "Перевірити _цілісність"
 msgid "_Properties"
 msgstr "В_ластивості"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Name"
-msgstr ""
+msgstr "Впорядкувати за _назвою"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Size"
-msgstr ""
+msgstr "Впорядкувати за _розміром"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Type"
-msgstr ""
+msgstr "Впорядкувати за _типом"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sort by _Modification Date"
-msgstr ""
+msgstr "Впорядкувати за датою _зміни"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Reversed Order"
-msgstr ""
+msgstr "_У зворотному порядку"
 
 msgid "View All _Files"
 msgstr "Показувати список _файлів"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "View as a F_older"
-msgstr "Показувати як _теку"
+msgstr "Показувати _як теку"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Show _Hidden Files"
-msgstr ""
+msgstr "Показати при_ховані файли"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Side_bar"
-msgstr ""
+msgstr "Показати бічну _панель"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add _Files…"
-msgstr ""
+msgstr "Додати _файли…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Add F_olders…"
-msgstr ""
+msgstr "Додати _теки…"
 
 msgctxt "Action"
 msgid "Open"
@@ -158,8 +170,9 @@ msgstr "Відкрийте архів або створіть його."
 msgid "New Archive"
 msgstr "Створити архів"
 
+# Taken from GNOME's gnome-disk-utility catalogue (main, 500db77cbe2c).
 msgid "Show Sidebar"
-msgstr ""
+msgstr "Показати бічну панель"
 
 msgid "Back"
 msgstr "Назад"
@@ -198,14 +211,17 @@ msgctxt "File"
 msgid "Location"
 msgstr "Адреса"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "No Results Found"
-msgstr ""
+msgstr "Нічого не знайдено"
 
+# Taken from GNOME's gnome-photos catalogue (main, a7ecb56acffc).
 msgid "Try a different search."
-msgstr ""
+msgstr "Спробуйте інші критерії пошуку."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Клавіатурні скорочення"
 
 msgid "translator-credits"
 msgstr ""
@@ -213,8 +229,9 @@ msgstr ""
 "Максим Дзюманенко\n"
 "Daniel Korostil"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Налаштування"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Клавіатурні скорочення"
@@ -222,100 +239,125 @@ msgstr "_Клавіатурні скорочення"
 msgid "_Help"
 msgstr "_Довідка"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Частина стільниці atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ця програма постачається БЕЗ БУДЬ-ЯКИХ ГАРАНТІЙ. Ви можете поширювати та змінювати її на таких умовах: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Поширюється на таких умовах: <a href=\"%1$s\">%2$s</a>. У %3$s році програму змінено для стільниці atomos; змінена версія поширюється на таких умовах: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Її ліцензії та авторів наведено у <a href=\"%s\">файлі авторських прав</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Автори проєкту %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Загальна громадська ліцензія GNU (GNU GPL), версія 2 або новіша"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Загальна громадська ліцензія GNU (GNU GPL), версія 3 або новіша"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Бібліотечна загальна громадська ліцензія GNU (GNU LGPL), версія 2 або новіша"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Звужена загальна громадська ліцензія GNU (GNU LGPL), версія 2.1 або новіша"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Звужена загальна громадська ліцензія GNU (GNU LGPL), версія 3 або новіша"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Ліцензія Apache, версія 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Підручник не встановлено"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Не вдалося відкрити підручник"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Операції"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Скасувати"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Завершено"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Скасовано"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Завершено %d операцію"
+msgstr[1] "Завершено %d операції"
+msgstr[2] "Завершено %d операцій"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Виконуються операції"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Операція ще виконується"
+msgstr[1] "Операції ще виконуються"
+msgstr[2] "Операції ще виконуються"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Вона може виконуватися й після закриття вікна, а про її завершення повідомить сповіщення."
+msgstr[1] "Вони можуть виконуватися й після закриття вікна, а про їхнє завершення повідомить сповіщення."
+msgstr[2] "Вони можуть виконуватися й після закриття вікна, а про їхнє завершення повідомить сповіщення."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Продовжити виконання"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Скасувати операцію"
+msgstr[1] "_Скасувати операції"
+msgstr[2] "_Скасувати операції"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Назад"
 
 msgid "Search"
 msgstr "Шукати"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Параметри перегляду"
 
 msgid "Archive Manager"
 msgstr "Менеджер архівів"
@@ -323,8 +365,9 @@ msgstr "Менеджер архівів"
 msgid "Create and modify an archive"
 msgstr "Програма створення та зміни архівів"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Archive Manager"
-msgstr ""
+msgstr "_Про «Менеджер архівів»"
 
 msgid "Add files to the specified archive and quit the program"
 msgstr "Додати файли у вказаний архів і вийти"
@@ -541,8 +584,9 @@ msgstr "Не вдалось створити цільову теку: %s."
 msgid "Test Result"
 msgstr "Результат перевірки"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No errors were found in the archive."
-msgstr ""
+msgstr "В архіві не виявлено помилок."
 
 msgid "Rename"
 msgstr "Перейменування"
@@ -575,79 +619,97 @@ msgstr "Тека"
 msgid "[read only]"
 msgstr "[лише для зчитування]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d entry has a name that leads outside the archive and is left out"
 msgid_plural "%d entries have names that lead outside the archive and are left out"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d елемент має назву, що веде за межі архіву, тому його пропущено"
+msgstr[1] "%d елементи мають назви, що ведуть за межі архіву, тому їх пропущено"
+msgstr[2] "%d елементів мають назви, що ведуть за межі архіву, тому їх пропущено"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "%d file was not extracted"
 msgid_plural "%d files were not extracted"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d файл не розпаковано"
+msgstr[1] "%d файли не розпаковано"
+msgstr[2] "%d файлів не розпаковано"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive is damaged."
-msgstr ""
+msgstr "Архів пошкоджено."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is encrypted, which is not supported."
-msgstr ""
+msgstr "«%s» зашифровано, а шифрування не підтримується."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of entries.
 msgid "The archive holds more than %d entries."
-msgstr ""
+msgstr "В архіві понад %d елементів."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written."
-msgstr ""
+msgstr "Не вдалося записати «%s»."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is full."
-msgstr ""
+msgstr "Не вдалося записати «%s»: диск заповнено."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be written: the disk is read-only."
-msgstr ""
+msgstr "Не вдалося записати «%s»: диск доступний лише для читання."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” could not be read."
-msgstr ""
+msgstr "Не вдалося прочитати «%s»."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the path of a file.
 msgid "“%s” changed while it was read."
-msgstr ""
+msgstr "Файл «%s» змінився під час читання."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
 msgid "There is not enough free space: %s are needed, %s are free."
-msgstr ""
+msgstr "Недостатньо вільного місця: потрібно %s, вільно %s."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This archive type holds exactly one file."
-msgstr ""
+msgstr "Архів цього типу містить рівно один файл."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is already in the archive."
-msgstr ""
+msgstr "«%s» вже є в архіві."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The archive holds entries whose names were refused, and is not changed."
-msgstr ""
+msgstr "Архів містить елементи, назви яких відхилено, тому його не буде змінено."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” cannot be a name in this archive."
-msgstr ""
+msgstr "«%s» не може бути назвою в цьому архіві."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be opened"
-msgstr ""
+msgstr "Не вдалося відкрити файл"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is a link; extract it to see where it points."
-msgstr ""
+msgstr "«%s» є посиланням; розпакуйте його, щоб побачити, куди воно вказує."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file.
 msgid "“%s” is not a file; extract it to see what it is."
-msgstr ""
+msgstr "«%s» не є файлом; розпакуйте його, щоб побачити, що це."
 
 msgid "Folders"
 msgstr "Теки"
@@ -733,9 +795,10 @@ msgctxt "shortcut window"
 msgid "View the content of an archive as a folder structure"
 msgstr "Показати вміст архіву як структуру тек"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Show or hide hidden files"
-msgstr ""
+msgstr "Показати чи сховати приховані файли"
 
 msgctxt "shortcut window"
 msgid "Refresh"
@@ -778,17 +841,20 @@ msgstr "zip;tar;архів;розпакувати;"
 msgid "Open, modify and create compressed archive files"
 msgstr "Відкриття, редагування та створення архівів"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
-msgstr ""
+msgstr "«Менеджер архівів» — програма для відкриття, створення та зміни архівів і стиснених архівних файлів."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Archive Manager supports a wide range of different archive files, including:"
-msgstr ""
+msgstr "«Менеджер архівів» підтримує широкий спектр різних архівних файлів, зокрема:"
 
 msgid "gzip archives (.tar.gz, .tgz)"
 msgstr "Архіви gzip (.tar.gz, .tgz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "bzip2 archives (.tar.bz2, .tbz2)"
-msgstr ""
+msgstr "Архіви bzip2 (.tar.bz2, .tbz2)"
 
 msgid "zip archives (.zip)"
 msgstr "Архіви zip (.zip)"
@@ -796,8 +862,9 @@ msgstr "Архіви zip (.zip)"
 msgid "xz archives (.tar.xz)"
 msgstr "Архіви xz (.tar.xz)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "zstd archives (.tar.zst)"
-msgstr ""
+msgstr "Архіви zstd (.tar.zst)"
 
 msgid "How to sort files"
 msgstr "Як впорядковувати файли"
@@ -841,11 +908,13 @@ msgstr "Показати шлях"
 msgid "Display the path column in the main window."
 msgstr "Показати стовпець шляху в головному вікні."
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "Показати приховані файли"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether to list the files and folders whose names start with a dot."
-msgstr ""
+msgstr "Чи показувати у списку файли й теки, назви яких починаються з крапки."
 
 msgid "Name column width"
 msgstr "Ширина назви стовпця"
@@ -853,23 +922,29 @@ msgstr "Ширина назви стовпця"
 msgid "The default width of the name column in the file list."
 msgstr "Типова ширина назви стовпця у списку файлів."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Ширина вікна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "Ширина, яку мало головне вікно, коли його востаннє закрили не розгорнутим; -1 — вікно матиме власну ширину."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Висота вікна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
+msgstr "Висота, яку мало головне вікно, коли його востаннє закрили не розгорнутим; -1 — вікно матиме власну висоту."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Вікно розгорнуто"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximized when it was last closed."
-msgstr ""
+msgstr "Чи було головне вікно розгорнуто, коли його востаннє закрили."
 
 msgid "View the sidebar"
 msgstr "Показувати бічну панель"

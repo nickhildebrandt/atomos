@@ -144,7 +144,7 @@ msgstr "ផ្គូផ្គង​អង្គ​ចងចាំ"
 msgid "_Open Files"
 msgstr ""
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr ""
 
 msgid "_Resume"

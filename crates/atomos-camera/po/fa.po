@@ -8,6 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
 
 msgid "General"
 msgstr "عمومی"
@@ -18,23 +19,29 @@ msgstr "آوای _شاتر"
 msgid "_Composition Guidelines"
 msgstr "رهنمودهای _ترکیب‌بندی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Mirror Viewfinder"
-msgstr ""
+msgstr "_قرینه کردن منظره‌یاب"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures and videos are saved as the camera sees"
-msgstr ""
+msgstr "نگاره‌ها و ویدیوها همان‌گونه که دوربین می‌بیند ذخیره می‌شوند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Resolution"
-msgstr ""
+msgstr "_تفکیک‌پذیری"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Frame Rate"
-msgstr ""
+msgstr "_نرخ قاب"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures"
-msgstr ""
+msgstr "عکس‌ها"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Picture Format"
-msgstr ""
+msgstr "_قالب نگاره"
 
 msgid "JPEG"
 msgstr "JPEG"
@@ -48,8 +55,9 @@ msgstr "ضبط ویدیو"
 msgid "_Record Audio"
 msgstr "_ضبط صدا"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Microphone"
-msgstr ""
+msgstr "_صدابَر"
 
 msgid "Camera"
 msgstr "دوربین"
@@ -60,11 +68,13 @@ msgstr "شمارشگر معکوس"
 msgid "Main Menu"
 msgstr "فهرست اصلی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Camera Portal"
-msgstr ""
+msgstr "بدون درگاه دوربین"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This system has no service that gives apps access to cameras"
-msgstr ""
+msgstr "این سامانه خدمتی ندارد که به برنامه‌ها دسترسی به دوربین‌ها بدهد"
 
 msgid "Missing Camera Permission"
 msgstr "عدم اجازهٔ دسترسی به دوربین"
@@ -81,8 +91,9 @@ msgstr "افزارهٔ دوربینی وصل کنید"
 msgid "Could not play camera stream"
 msgstr "نتوانست جریان دوربین را پخش کند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Viewfinder"
-msgstr ""
+msgstr "منظره‌یاب"
 
 msgid "Code Detected"
 msgstr "کد تشخیص داده شد"
@@ -105,11 +116,12 @@ msgstr "حالت ضبط"
 msgid "QR Code Scanning Mode"
 msgstr "حالت پویش کد پاس"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. One name for a picture and a video: upstream's "Open in
 #. Image Viewer" and "Open in Video Player" name the app,
 #. and eight of upstream's languages lack the second.
 msgid "Open Last Capture"
-msgstr ""
+msgstr "گشودن آخرین گرفته‌شده"
 
 msgid "Take Picture"
 msgstr "گرفتن نگاره"
@@ -141,8 +153,9 @@ msgstr "عکس از {date}"
 msgid "Recording from {date}"
 msgstr "ضبط از {date}"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "میان‌برهای صفحه‌کلید"
 
 msgid "translator-credits"
 msgstr "دانیال بهزادی"
@@ -153,102 +166,130 @@ msgstr "_ترجیحات"
 msgid "_Keyboard Shortcuts"
 msgstr "میان‌برهای _صفحه‌کلید"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_راهنما"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "بخشی از میزکار atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "این برنامه مطلقاً بدون هیچ ضمانتی ارائه می‌شود. می‌توانید آن را تحت شرایط <a href=\"%1$s\">%2$s</a> هم‌رسانی و تغییر دهید."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "منتشر شده تحت <a href=\"%1$s\">%2$s</a>. میزکار atomos آن را در %3$s تغییر داده است و نگارش تغییریافته تحت <a href=\"%4$s\">%5$s</a> منتشر می‌شود."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "پروانه‌ها و نویسندگانش در <a href=\"%s\">پروندهٔ حق رونوشتش</a> نام برده شده‌اند."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "نویسندگان %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "نگارش ۲ یا بالاتر پروانهٔ جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "نگارش ۳ یا بالاتر پروانهٔ جامع همگانی گنو"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "نگارش ۲ یا بالاتر پروانهٔ جامع همگانی کتابخانه‌ای گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "نگارش ۲٫۱ یا بالاتر پروانهٔ کم‌تر جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "نگارش ۳ یا بالاتر پروانهٔ کم‌تر جامع همگانی گنو"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "نگارش ۲٫۰ پروانهٔ آپاچی"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "راهنما نصب نشده است"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "نمی‌توان راهنما را گشود"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "عملیات‌ها"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "لغو"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "پایان یافت"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "لغو شده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d عملیات پایان یافت"
+msgstr[1] "%d عملیات پایان یافت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "عملیات‌هایی در حال اجرایند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "عملیات هنوز در حال اجراست"
+msgstr[1] "عملیات‌ها هنوز در حال اجرایند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "پس از بسته شدن پنجره می‌تواند به اجرا ادامه دهد و اعلانی پایانش را خبر می‌دهد."
+msgstr[1] "پس از بسته شدن پنجره می‌توانند به اجرا ادامه دهند و اعلانی پایانشان را خبر می‌دهد."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_ادامهٔ اجرا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_لغو عملیات"
+msgstr[1] "_لغو عملیات‌ها"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_بازگشت"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "جست‌وجو"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "مکان"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "گزینه‌های نمایش"
 
 msgid "Take pictures and videos"
 msgstr "گرفتن نگاره و ویدیو"
@@ -262,41 +303,51 @@ msgstr "آغاز ضبط"
 msgid "Stop Recording"
 msgstr "پایان ضبط"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancel Countdown"
-msgstr ""
+msgstr "لغو شمارش معکوس"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the last capture"
-msgstr ""
+msgstr "نمی‌توان آخرین گرفته‌شده را گشود"
 
 msgid "Copied to clipboard"
 msgstr "در تخته‌گیره رونوشت شد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the link"
-msgstr ""
+msgstr "نمی‌توان پیوند را گشود"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
-msgstr ""
+msgstr "دوربین در حال نمایش است"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A video is being recorded"
-msgstr ""
+msgstr "ویدیویی در حال ضبط است"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "خودکار"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
-msgstr ""
+msgstr "صدابَر پیش‌گزیده"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"
-msgstr ""
+msgstr "%s fps"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (وصل نیست)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "«%s» وصل نیست: ضبط از صدابَر پیش‌گزیده"
 
 msgid "Could not take picture"
 msgstr "نتوانست نگاره بردارد"
@@ -304,14 +355,17 @@ msgstr "نتوانست نگاره بردارد"
 msgid "Could not record video"
 msgstr "نتوانست ویدیو ضبط کند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal failed"
-msgstr ""
+msgstr "درگاه دوربین شکست خورد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal could not be reached: there is no session bus"
-msgstr ""
+msgstr "نمی‌توان به درگاه دوربین دسترسی یافت: گذرگاه نشستی وجود ندارد"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "چاپ اطّلاعات نگارش و خروج"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -329,9 +383,10 @@ msgctxt "Shortcut window description"
 msgid "Open Preferences"
 msgstr "گشودن ترجیحات"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "نمایش راهنما"
 
 msgctxt "shortcut window"
 msgid "Close Window"
@@ -365,9 +420,10 @@ msgctxt "shortcut window"
 msgid "Gallery"
 msgstr "جُنگ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open Last Capture"
-msgstr ""
+msgstr "گشودن آخرین گرفته‌شده"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
@@ -406,11 +462,13 @@ msgstr "نمایش رهنمودهای ترکیب‌بندی"
 msgid "Whether to show composition guidelines when using the camera"
 msgstr "این که هنگام استفاده از دوبین رهنمودهای ترکیب‌بندی نشان داده شوند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mirror the viewfinder"
-msgstr ""
+msgstr "قرینه کردن منظره‌یاب"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
-msgstr ""
+msgstr "این که دوربین رو به کاربر مانند آینه نشان داده شود یا نه. نگاره‌ها و ویدیوها همان‌گونه که دوربین می‌بیند ذخیره می‌شوند."
 
 msgid "Enable audio recording"
 msgstr "به کار انداختن ضبط صدا"
@@ -418,11 +476,13 @@ msgstr "به کار انداختن ضبط صدا"
 msgid "Whether to record audio when recording video"
 msgstr "این که هنگام ضبط ویدیو صدا گرفته شود یا نه"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "صدابَر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "نام منبعی در کارساز صدا که صدای ویدیو از آن ضبط می‌شود، و شرح آن که ترجیحات تا وقتی وصل نیست نشانش می‌دهند؛ نامی خالی برای صدابَر پیش‌گزیدهٔ سامانه."
 
 msgid "Picture format"
 msgstr "قالب نگاره"
@@ -430,20 +490,26 @@ msgstr "قالب نگاره"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "این که نگاره‌ها به شکل png یا jpeg ذخیره شونند"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "پهنای پنجره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "پهنای پنجرهٔ اصلی در آخرین بسته شدن، وقتی بیشینه نبود؛ -۱ اگر هرگز بسته نشده است."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "بلندای پنجره"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "بلندای پنجرهٔ اصلی در آخرین بسته شدن، وقتی بیشینه نبود؛ -۱ اگر هرگز بسته نشده است."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "پنجره بیشینه شد"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "این که پنجرهٔ اصلی هنگام آخرین بسته شدن بیشینه بود یا نه."

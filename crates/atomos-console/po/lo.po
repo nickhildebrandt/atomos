@@ -79,7 +79,7 @@ msgstr "_ສະແດງທຸກແຖບ"
 msgid "_Fullscreen"
 msgstr "_ເຕັມຈໍ"
 
-msgid "Leave _Fullscreen"
+msgid "_Leave Fullscreen"
 msgstr "ອອກຈາກ_ເຕັມຈໍ"
 
 msgid "Shrink Text"

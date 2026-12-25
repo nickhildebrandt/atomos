@@ -17,13 +17,15 @@ msgstr "تاراۋاتىدۇ"
 msgid "Scan _Sides"
 msgstr "تاراش يۈزى(_S)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "ئالدى يۈزى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "ئىككى تەرەپ"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -112,8 +114,9 @@ msgstr "تېكىست(_T)"
 msgid "_Image"
 msgstr "سۈرەت(_I)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "يېڭى پۈتۈك(_N)"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -142,14 +145,16 @@ msgstr "ئاساسىي تىزىملىك"
 msgid "Export"
 msgstr "چىقار"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "تارىغۇچ"
 
 msgid "Refresh Device List"
 msgstr "ئۈسكۈنە تىزىمىنى يېڭىلا"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "بەت"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "سولغا چۆرگىلەت(سائەت يۆنىلىشىگە قارشى)"
@@ -185,102 +190,134 @@ msgstr "ھۆججەتكە ساقلىغىلى بولمىدى"
 msgid "Unable to encode page %i"
 msgstr "بۇ %i بەتنى كودلىيالمايدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "تاراش مۇلازىمىتى ئىجرا بولمايۋاتىدۇ. كومپيۇتېرنى قايتا قوزغىتىڭ؛ تاراش يەنىلا مەغلۇپ بولسا، باشقۇرغۇچىڭىزدىن تاراش مۇلازىمىتىنى تەكشۈرۈشنى سوراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "تاراش مۇلازىمىتى پۈتۈك تارىغۇچ چۈشەنمەيدىغان شەكىلدە جاۋاب قايتۇردى. پۈتۈك تارىغۇچنى يېپىپ قايتا سىناڭ؛ يەنە مەغلۇپ بولسا، باشقۇرغۇچىڭىزدىن كومپيۇتېرنى يېڭىلاشنى سوراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "تارىغۇچ قايتا تېپىلمىدى. ئۇنىڭ ئېچىلغانلىقى ۋە بۇ تورغا باغلانغانلىقىنى تەكشۈرۈپ، ئاندىن تارىغۇچ تىزىمىنى يېڭىلاڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "بۇ كومپيۇتېردىكى باشقا بىر كىشى بۇ تارىغۇچ بىلەن تاراۋاتىدۇ. ئۇنىڭ تارىشى تاماملانغاندا قايتا سىناڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "بۇ تارىغۇچ تېخى جەزملەنمىگەن. كۆرسىتىلگەن بارماق ئىزىنى تارىغۇچنىڭ كونترول تاختىسىدىكى ياكى ئۆزىنىڭ تور بېتىدىكىسى بىلەن سېلىشتۇرۇڭ، ئوخشاش بولسىلا ئاندىن جەزملەڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "بۇ تارىغۇچ ئىلگىرى جەزملەنگەندىن باشقا بىر ئاچقۇچنى كۆرسىتىۋاتىدۇ. ئەگەر ئۇ ئەسلىگە قايتۇرۇلغان ياكى ئالماشتۇرۇلغان بولسا، يېڭى بارماق ئىزىنى سېلىشتۇرۇپ جەزملەڭ؛ ئۇنداق بولمىسا، ئۇنىڭ بىلەن تارىماڭ، چۈنكى ئۇنىڭ ئورنىدا باشقا بىر ئۈسكۈنە جاۋاب بېرىۋاتقان بولۇشى مۇمكىن."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "بۇ تارىغۇچ شىفىرلانغان ئۇلىنىش تەمىنلىمەيدۇ. تارىغۇچنىڭ ئۆز تەڭشىكىدە HTTPS نى ئېچىڭ، ياكى باشقۇرغۇچىڭىزدىن ئۇنى ئالاھىدە ئەھۋال سۈپىتىدە رۇخسەت قىلىشنى سوراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "تارىغۇچقا ئۇلىنالمىدى. ئۇنىڭ ئېچىلغانلىقى ۋە تورغا باغلانغانلىقىنى تەكشۈرۈپ، ئاندىن قايتا سىناڭ. پەقەت كونا شىفىرلاشنىلا تەمىنلەيدىغان تارىغۇچقا باشقۇرغۇچىڭىزنىڭ ئالاھىدە رۇخسىتى كېرەك."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "تارىغۇچ ھېچقانداق تارىغۇچ بەرمەسلىكى كېرەك بولغان شەكىلدە جاۋاب قايتۇردى. ئۇنى ئۆچۈرۈپ قايتا ئېچىڭ، ئاندىن قايتا سىناڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "بۇ تارىغۇچ ئۇ يەردىن تارىيالمايدۇ. ئەينەكتىن تاراش ئۈچۈن «يەككە بەت» نى، پۈتۈك تەمىنلەش قۇتىسىدىن تاراش ئۈچۈن «كىرگۈزۈلگەن ھەممە بەت» نى تاللاڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "بۇ تارىغۇچ بەتنىڭ ئىككى يۈزىنى تارىيالمايدۇ. مايىللىقتا پەقەت ئالدى يۈزىنى تاللاڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "بۇ تارىغۇچ تەلەپ قىلىنغان رەڭ ياكى ئېنىقلىقنى تەمىنلىمەيدۇ. مايىللىقتا باشقا ئېنىقلىق تاللاڭ، ياكى «تېكىست» ياكى «سۈرەت» سۈپىتىدە تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "بۇ تارىغۇچ تاللانغان قەغەز چوڭلۇقىنى تارىيالمايدۇ. مايىللىقتا «ئاپتوماتىك» ياكى كىچىكرەك چوڭلۇقنى تاللاڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "بۇ تارىغۇچ بەتلىرىنى پەقەت ئىشلەتكىلى بولمايدىغان پىچىمدىلا تەمىنلەيدۇ. باشقا تارىغۇچ ئىشلىتىڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "تارىغۇچ باشقا ئىش بىلەن ئالدىراش. ئۇ تاماملىغۇچە كۈتۈپ، ئاندىن قايتا تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "بەتلەرنى پۈتۈك تەمىنلەش قۇتىسىغا سېلىپ، ئاندىن قايتا تاراڭ؛ ياكى ئەينەكتىن تاراش ئۈچۈن «يەككە بەت» نى تاللاڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "قەغەز پۈتۈك تەمىنلەش قۇتىسىدا قىسىلىپ قالدى. قۇتىنى ئېچىپ، قەغەزنى چىقىرىۋېتىپ، قايتا تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "پۈتۈك تەمىنلەش قۇتىسىنىڭ قاپقىقى ئوچۇق. ئۇنى يېپىپ، ئاندىن قايتا تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "پۈتۈك تەمىنلەش قۇتىسى بەتلەرنى بىر-بىرلەپ ئالمىدى. قەغەز دۆۋىسىنى تۈزلەپ، قۇتىغا قايتا سېلىپ، قايتا تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "تارىغۇچ ئۆزىنى توغرىلاۋاتىدۇ. سەل كۈتۈپ، ئاندىن قايتا تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "تارىغۇچ توختاپ قالدى. ئۇنىڭ كونترول تاختىسىدىكى ئۇچۇرنى تەكشۈرۈپ، ئاندىن قايتا تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "تارىغۇچ كاشىلا مەلۇم قىلدى. ئۇنىڭ كونترول تاختىسىدىكى ئۇچۇرنى تەكشۈرۈڭ ياكى ئۇنى ئۆچۈرۈپ قايتا ئېچىڭ، ئاندىن قايتا تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "بۇ كومپيۇتېر ئۈلگۈرەلمىگەچكە تاراش توختاپ قالدى. باشقا پىروگراممىلارنى يېپىپ قايتا تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "جەزملەنگەن تارىغۇچلارنى بۇ كومپيۇتېردا ئوقۇغىلى بولمايدۇ، شۇڭا ھېچقانداق تارىغۇچ ئىشلىتىلمەيدۇ. باشقۇرغۇچىڭىزدىن تاراش مۇلازىمىتىنى تەكشۈرۈشنى سوراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "بەتنى تولۇق تاپشۇرۇۋالالمىدى. ئۇنى قايتا تاراڭ، ناھايىتى چوڭ بولسا تۆۋەنرەك ئېنىقلىقتا تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "تارىغۇچ بەتنى %s شەكلىدە ئەۋەتتى، پۈتۈك تارىغۇچ ئۇنى تېخى كۆرسىتەلمەيدۇ. باشقا تارىغۇچ ئىشلىتىڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "تارىغۇچ بۇزۇلغان بەت ئەۋەتتى. ئۇنى قايتا تاراڭ؛ يەنە بۇزۇلغان بولسا، تارىغۇچنى ئۆچۈرۈپ قايتا ئېچىڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "بەت ساقلاشقا بەك چوڭ. مايىللىقتا تۆۋەنرەك ئېنىقلىق تاللاپ، ئۇنى قايتا تاراڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "ھۆججەتنى يازالمىدى. باشقا قىسقۇچ تاللاڭ ياكى بىر قىسىم بوشلۇق بىكارلاپ، قايتا ساقلاڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "بەتنى تاللانغان پىچىمدا كودلىيالمىدى. PNG غا ئوخشاش باشقا پىچىم تاللاپ، قايتا ساقلاڭ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "پۈتۈكنى ساقلاشتىن بۇرۇن بىر بەت تاراڭ."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "ھەرپتاختا تېزلەتمىسى"
 
 msgid "translator-credits"
 msgstr ""
@@ -297,95 +334,121 @@ msgstr "ھەرپتاختا تېزلەتمىسى(_K)"
 msgid "_Help"
 msgstr "ياردەم(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos ئۈستەلئۈستىنىڭ بىر قىسمى."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "بۇ پىروگراممىنىڭ ھېچقانداق كاپالىتى يوق. ئۇنى <a href=\"%1$s\">%2$s</a> نىڭ شەرتلىرى بويىچە ھەمبەھىرلىسىڭىز ۋە ئۆزگەرتسىڭىز بولىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> بويىچە ئىجازەت بېرىلگەن. atomos ئۈستەلئۈستى ئۇنى %3$s-يىلى ئۆزگەرتكەن، ئۆزگەرتىلگەن نەشرىگە <a href=\"%4$s\">%5$s</a> بويىچە ئىجازەت بېرىلگەن."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "ئۇنىڭ ئىجازەتنامىلىرى ۋە ئاپتورلىرى <a href=\"%s\">نەشر ھوقۇقى ھۆججىتى</a> دە كۆرسىتىلگەن."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s نىڭ ئاپتورلىرى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 2-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 3-نەشرى ياكى يېڭىسى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU كۇتۇپخانا ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 2-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU يېنىكرەك ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 1.‏2‎‏-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU يېنىكرەك ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 3‎‏-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache ئىجازەتنامىسى، ‪2.0 ‬نەشرى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "قوللانما ئورنىتىلمىغان"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "قوللانمىنى ئاچالمىدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "مەشغۇلاتلار"
 
 msgid "Cancel"
 msgstr "ۋاز كەچ"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "تاماملاندى"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "ئەمەلدىن قالدۇرۇلدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d مەشغۇلات ئاخىرلاشتى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "مەشغۇلاتلار ئىجرا بولۇۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "مەشغۇلات تېخى ئىجرا بولۇۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "مەشغۇلات كۆزنەك يېپىلغاندىن كېيىنمۇ داۋاملىق ئىجرا بولالايدۇ، ئاخىرلاشقاندا ئۇقتۇرۇش ئارقىلىق خەۋەر قىلىنىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "داۋاملىق ئىجرا قىل(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "مەشغۇلاتنى ئەمەلدىن قالدۇر(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "قايت(_B)"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "ئىزدە"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "ئورنى"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "كۆرۈنۈش تاللانمىسى"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "سۈرەت ۋە پۈتۈكنى رەقەملەشتۈرۈپ كومپيۇتېردا ساقلايدۇ"
@@ -463,8 +526,9 @@ msgstr "ۋاز كەچ(_C)"
 msgid "_Close"
 msgstr "ياپ(_C)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "تارالغان پۈتۈك ساقلانمىدى"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -507,12 +571,15 @@ msgstr "جۈپ بەتنىڭ ئاستىنى ئۈستىگە ئۆرۈيدۇ"
 msgid "Reverse"
 msgstr "ئەكسىچە"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "بۇ تارىغۇچ پەقەت پىرېسلانغان بەتلەرنىلا ئەۋەتىدۇ: ئىنچىكە تەپسىلاتلار يوقاپ كېتىشى مۇمكىن"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "تارىغۇچنى جەزملە"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -521,9 +588,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"بۇ بارماق ئىزلىرىنى «%1$s» نىڭ كونترول تاختىسىدا ياكى ئۆزىنىڭ تور بېتىدە كۆرسەتكەنلىرى بىلەن سېلىشتۇرۇڭ. ئۇلارنىڭ بىرى ئوخشاش بولسىلا ئاندىن جەزملەڭ.\n"
+"\n"
+"گۇۋاھنامە (SHA-256): %2$s\n"
+"\n"
+"ئاممىۋى ئاچقۇچ (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "جەزملە(_O)"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -605,31 +678,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "تارىغان پۈتۈكنى ساقلايدۇ"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "كۆزنەك ياپ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "scan;scanner;flatbed;adf;تاراش;تارىغۇچ;تەكشى تارىغۇچ;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "تېكىست ۋە سۈرەتلەرنى تاراشنىڭ ھەقىقەتەن ئاسان ئۇسۇلى. سۈرەتنىڭ ناچار قىسىملىرىنى قىرقىپ تاشلىيالايسىز، خاتا يۆنىلىشتە بولسا ئۇنى چۆرگىلىتەلەيسىز. تارىغانلىرىڭىزنى PDF پۈتۈك ياكى JPEG ۋە PNG سۈرەت سۈپىتىدە ساقلىيالايسىز."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "بۇ ئەپ atomos تاراش مۇلازىمىتى ئارقىلىق eSCL (AirScan) ئىشلىتىدىغان تور تارىغۇچلىرىدىن تارايدۇ."
 
 msgid "Device to scan from"
 msgstr "تارايدىغان ئۈسكۈنە"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "ئاخىرقى قېتىم تارىغان تارىغۇچنىڭ تاراش مۇلازىمىتىدىكى كىملىكى."
 
 msgid "Type of document being scanned"
 msgstr "تارايدىغان پۈتۈكنىڭ تۈرى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "تارىلىۋاتقان پۈتۈكنىڭ تۈرى. بۇ تەڭشەك تاراش ئېنىقلىقى ۋە رەڭلەرنى بەلگىلەيدۇ."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "قەغەزنىڭ ئوندىن بىر مىللىمېتىرلىق كەڭلىكى"
@@ -664,8 +743,9 @@ msgstr "تارايدىغان بەت يۈزى."
 msgid "Delay in millisecond between pages"
 msgstr "ھەر بىر بەت ئارىلىقىدىكى كېچىكىش مىللىسېكۇنت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "كۆپ بەت تارىغاندا، بەتلەر ئارىسىدىكى كېچىكىش، بىرلىكى مىللىسېكۇنت."
 
 msgid "Directory to save files to"
 msgstr "ھۆججەتنى ساقلايدىغان مۇندەرىجە"
@@ -676,8 +756,9 @@ msgstr "ھۆججەتنى ساقلايدىغان مۇندەرىجە. ئەگەر �
 msgid "File format that is used for saving image files"
 msgstr "سۈرەت ھۆججەتنى ساقلاشقا ئىشلىتىدىغان ھۆججەت پىچىمى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "سۈرەت ھۆججەتلىرىنى ساقلىغاندا كۆڭۈلدىكى ئىشلىتىلىدىغان پىچىمنىڭ MIME تۈرى."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "JPEG پىرېسنىڭ سۈپىتىنى بەلگىلەيدىغان قىممەت"
@@ -685,20 +766,26 @@ msgstr "JPEG پىرېسنىڭ سۈپىتىنى بەلگىلەيدىغان قىم
 msgid "Quality value to use for JPEG compression."
 msgstr "JPEG پىرېسنىڭ سۈپىتىنى بەلگىلەيدىغان قىممىتى."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "كۆزنەك كەڭلىكى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "ئاساسىي كۆزنەكنىڭ ئاخىرقى قېتىم يېپىلغاندىكى كەڭلىكى (چوڭايتىلمىغان ھالەتتە)؛ ھەرگىز يېپىلمىغان بولسا -1."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "كۆزنەك ئېگىزلىكى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "ئاساسىي كۆزنەكنىڭ ئاخىرقى قېتىم يېپىلغاندىكى ئېگىزلىكى (چوڭايتىلمىغان ھالەتتە)؛ ھەرگىز يېپىلمىغان بولسا -1."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "كۆزنەك چوڭايتىلدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "ئاساسىي كۆزنەك ئاخىرقى قېتىم يېپىلغاندا چوڭايتىلغانمۇ يوق."

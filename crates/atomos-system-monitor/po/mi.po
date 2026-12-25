@@ -144,7 +144,7 @@ msgstr ""
 msgid "_Open Files"
 msgstr ""
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr "_Tatari…"
 
 msgid "_Resume"

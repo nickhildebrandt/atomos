@@ -19,29 +19,36 @@ msgstr "_Sownd Shutter"
 msgid "_Composition Guidelines"
 msgstr "Gid _Komposyans"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Mirror Viewfinder"
-msgstr ""
+msgstr "_Mirer avel Gweder"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures and videos are saved as the camera sees"
-msgstr ""
+msgstr "Skeusennow ha gwydhyowyow a vydh sawys dell wel an kamera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Resolution"
-msgstr ""
+msgstr "_Klerder"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Frame Rate"
-msgstr ""
+msgstr "_Kevradh Framow"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures"
-msgstr ""
+msgstr "Skeusennow"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Picture Format"
-msgstr ""
+msgstr "_Furvas Skeusennow"
 
 msgid "JPEG"
 msgstr "JPEG"
 
+# Taken from GNOME's gnome-maps catalogue (main, b52c30113d9c).
 msgid "PNG"
-msgstr ""
+msgstr "PNG"
 
 msgid "Video Recording"
 msgstr "Rekordyans Gwydhyow"
@@ -49,8 +56,9 @@ msgstr "Rekordyans Gwydhyow"
 msgid "_Record Audio"
 msgstr "_Rekordya Son"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Microphone"
-msgstr ""
+msgstr "_Korrgewsell"
 
 msgid "Camera"
 msgstr "Kamera"
@@ -61,11 +69,13 @@ msgstr "Termynador"
 msgid "Main Menu"
 msgstr "Pennrol"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Camera Portal"
-msgstr ""
+msgstr "Porth Kamera Vyth"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This system has no service that gives apps access to cameras"
-msgstr ""
+msgstr "Nyns eus gonis vyth y'n system-ma a re dhe appys hedhas dhe gameraow"
 
 msgid "Missing Camera Permission"
 msgstr "Kummyas Kamera yw ow Fyllel"
@@ -82,8 +92,9 @@ msgstr "Junya devis kamera"
 msgid "Could not play camera stream"
 msgstr "Ny yllir gwari strem kamera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Viewfinder"
-msgstr ""
+msgstr "Mirer"
 
 msgid "Code Detected"
 msgstr "Kod Helerghys"
@@ -106,11 +117,12 @@ msgstr "Fordh Wydhyowyow"
 msgid "QR Code Scanning Mode"
 msgstr "Fordh Arhwilyans QR-Kod"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. One name for a picture and a video: upstream's "Open in
 #. Image Viewer" and "Open in Video Player" name the app,
 #. and eight of upstream's languages lack the second.
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Ygeri an Kachyans Diwettha"
 
 msgid "Take Picture"
 msgstr "Kemeres Skeusen"
@@ -142,8 +154,9 @@ msgstr "Skeusen dhyworth {date}"
 msgid "Recording from {date}"
 msgstr "Rekordyans dhyworth {date}"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Kesunyansow Bysowek"
 
 msgid "translator-credits"
 msgstr "Flynn"
@@ -154,102 +167,130 @@ msgstr "_Dewisyow"
 msgid "_Keyboard Shortcuts"
 msgstr "_Kesunyansow Bysowek"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_Gweres"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Rann a atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "An program-ma a dhe heb gwarrant vyth oll. Hwi a yll y rannya ha'y janjya herwydh ambosow an <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Leshyansys yndann an <a href=\"%1$s\">%2$s</a>. atomos Desktop a'n chanjyas yn %3$s, ha'n versyon chanjys yw leshyansys yndann an <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Y leshyansow ha'y awtours yw henwys yn <a href=\"%s\">y restren gwirbryntya</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Awtours %s"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Leshyans GNU Poblek Ollgemmyn, versyon 2 po diwettha"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Leshyans GNU Poblek Ollgemmyn, versyon 3 po diwettha"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Leshyans GNU Poblek Ollgemmyn Lyverva, versyon 2 po diwettha"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Leshyans GNU Poblek Ollgemmyn Le, versyon 2.1 po diwettha"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Leshyans GNU Poblek Ollgemmyn Le, versyon 3 po diwettha"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Leshyans Apache, Veryson 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Nyns yw an dornlyver ynstallys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ny yllir ygeri an dornlyver"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Oberennow"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Cancel"
-msgstr ""
+msgstr "Hedhi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Finished"
-msgstr ""
+msgstr "Gorfennys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancelled"
-msgstr ""
+msgstr "Hedhys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d oberenn re worfennas"
+msgstr[1] "%d oberenn re worfennas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Yma oberennow ow ponya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Oberenn Hwath ow Ponya"
+msgstr[1] "Oberennow Hwath ow Ponya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Hi a yll pesya ow ponya wosa an fenester dhe dhegea, ha gwarnyans a lever pan wra hi gorfenna."
+msgstr[1] "I a yll pesya ow ponya wosa an fenester dhe dhegea, ha gwarnyans a lever pan wrons i gorfenna."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Pesya ow Ponya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Hedhi Oberenn"
+msgstr[1] "_Hedhi Oberennow"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgid "_Back"
-msgstr ""
+msgstr "_Dehweles"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Search"
-msgstr ""
+msgstr "Hwilas"
 
+# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
 msgid "Location"
-msgstr ""
+msgstr "Tyller"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "View Options"
-msgstr ""
+msgstr "Dewisyow Gwel"
 
 msgid "Take pictures and videos"
 msgstr "Kemeres skeusennow ha gwydhyowyow"
@@ -263,41 +304,51 @@ msgstr "Dalleth Rekordyans"
 msgid "Stop Recording"
 msgstr "Astel Rekordyans"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancel Countdown"
-msgstr ""
+msgstr "Hedhi Termynador"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the last capture"
-msgstr ""
+msgstr "Ny yllir ygeri an kachyans diwettha"
 
 msgid "Copied to clipboard"
 msgstr "Kopys war astel glypp"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the link"
-msgstr ""
+msgstr "Ny yllir ygeri an gorgevren"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
-msgstr ""
+msgstr "An kamera yw diskwedhys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A video is being recorded"
-msgstr ""
+msgstr "Yma gwydhyow ow pos rekordys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Automatic"
-msgstr ""
+msgstr "Awtomatek"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
-msgstr ""
+msgstr "Korrgewsell Defowt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"
-msgstr ""
+msgstr "%s fps"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (nyns yw junys)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "\"%s\" nyns yw junys: ow rekordya dhyworth an korrgewsell defowt"
 
 msgid "Could not take picture"
 msgstr "Ny yllir kemeres skeusen"
@@ -305,14 +356,17 @@ msgstr "Ny yllir kemeres skeusen"
 msgid "Could not record video"
 msgstr "Ny yllir rekordya gwydhyow"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal failed"
-msgstr ""
+msgstr "An porth kamera a fyllis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal could not be reached: there is no session bus"
-msgstr ""
+msgstr "Ny yllir hedhes an porth kamera: nyns eus bus sesyon"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Pryntya kedhlow dyllans ha kwytya"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -330,9 +384,10 @@ msgctxt "Shortcut window description"
 msgid "Open Preferences"
 msgstr "Ygeri Dewisyow"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Diskwedhes Gweres"
 
 msgctxt "shortcut window"
 msgid "Close Window"
@@ -366,9 +421,10 @@ msgctxt "shortcut window"
 msgid "Gallery"
 msgstr "Mirva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Ygeri an Kachyans Diwettha"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
@@ -407,11 +463,13 @@ msgstr "Diskwedhes gidys komposyans"
 msgid "Whether to show composition guidelines when using the camera"
 msgstr "Mar tiskwedhes gidys komposyans pan ow tevnydhya an kamera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mirror the viewfinder"
-msgstr ""
+msgstr "Diskwedhes an mirer avel gweder"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
-msgstr ""
+msgstr "Mar pydh kamera ow mires orth an den diskwedhys kepar hag yn gweder. Skeusennow ha gwydhyowyow a vydh sawys dell wel an kamera."
 
 msgid "Enable audio recording"
 msgstr "Bywhe ow rekordya son"
@@ -419,11 +477,13 @@ msgstr "Bywhe ow rekordya son"
 msgid "Whether to record audio when recording video"
 msgstr "Mar rekordya son pan ow rekordya gwydhyow"
 
+# Taken from GNOME's gnome-shell catalogue (main, 119761e55a61).
 msgid "Microphone"
-msgstr ""
+msgstr "Korrgewsell"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "Hanow an fenten herwydh an servyer son, may rekordyir son gwydhyow anedhi, ha'y deskrifans, a dhiskwedh an dewisyow ha hi heb bos junys; hanow gwag rag korrgewsell defowt an system."
 
 msgid "Picture format"
 msgstr "Furvas skeusennow"
@@ -431,20 +491,26 @@ msgstr "Furvas skeusennow"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "Mar sawya skeusennow avel png po jpeg"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Les an fenester"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Les an fenester penn pan veu degeys an diwettha prys, heb bos kowlvoghhys; -1 mar ny veu degeys bythkweth."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Ughelder an fenester"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Ughelder an fenester penn pan veu degeys an diwettha prys, heb bos kowlvoghhys; -1 mar ny veu degeys bythkweth."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Window maximized"
-msgstr ""
+msgstr "Fenester kowlvoghhys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Mar feu an fenester penn kowlvoghhys pan veu degeys an diwettha prys."

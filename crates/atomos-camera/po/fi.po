@@ -19,29 +19,36 @@ msgstr "_Suljinääni"
 msgid "_Composition Guidelines"
 msgstr "_Asetelmaviivat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Mirror Viewfinder"
-msgstr ""
+msgstr "_Peilaa etsin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures and videos are saved as the camera sees"
-msgstr ""
+msgstr "Kuvat ja videot tallennetaan siten kuin kamera ne näkee"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Resolution"
-msgstr ""
+msgstr "Ta_rkkuus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Frame Rate"
-msgstr ""
+msgstr "_Kuvataajuus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Pictures"
-msgstr ""
+msgstr "Kuvat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Picture Format"
-msgstr ""
+msgstr "Ku_vamuoto"
 
 msgid "JPEG"
 msgstr "JPEG"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "PNG"
-msgstr ""
+msgstr "PNG"
 
 msgid "Video Recording"
 msgstr "Videotallennus"
@@ -49,8 +56,9 @@ msgstr "Videotallennus"
 msgid "_Record Audio"
 msgstr "_Tallenna ääntä"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Microphone"
-msgstr ""
+msgstr "_Mikrofoni"
 
 msgid "Camera"
 msgstr "Kamera"
@@ -61,11 +69,13 @@ msgstr "Ajastin"
 msgid "Main Menu"
 msgstr "Päävalikko"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Camera Portal"
-msgstr ""
+msgstr "Kameraportaalia ei ole"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This system has no service that gives apps access to cameras"
-msgstr ""
+msgstr "Tässä järjestelmässä ei ole palvelua, joka antaisi sovelluksille pääsyn kameroihin"
 
 msgid "Missing Camera Permission"
 msgstr "Puuttuva kameran käyttöoikeus"
@@ -82,8 +92,9 @@ msgstr "Yhdistä kameralaite"
 msgid "Could not play camera stream"
 msgstr "Kameran suoratoistoa ei voi toistaa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Viewfinder"
-msgstr ""
+msgstr "Etsin"
 
 msgid "Code Detected"
 msgstr "Koodi havaittu"
@@ -106,11 +117,12 @@ msgstr "Tallennustila"
 msgid "QR Code Scanning Mode"
 msgstr "QR-koodin skannaustila"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. One name for a picture and a video: upstream's "Open in
 #. Image Viewer" and "Open in Video Player" name the app,
 #. and eight of upstream's languages lack the second.
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Avaa viimeisin otos"
 
 msgid "Take Picture"
 msgstr "Ota kuva"
@@ -142,8 +154,9 @@ msgstr "Kuva - {date}"
 msgid "Recording from {date}"
 msgstr "Tallenne - {date}"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Pikanäppäimet"
 
 msgid "translator-credits"
 msgstr "Jiri Grönroos"
@@ -154,102 +167,130 @@ msgstr "_Asetukset"
 msgid "_Keyboard Shortcuts"
 msgstr "_Pikanäppäimet"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "O_hje"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Osa atomos-työpöytää."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Tälle ohjelmalle ei anneta minkäänlaista takuuta. Voit jakaa ja muokata sitä lisenssin <a href=\"%1$s\">%2$s</a> ehtojen mukaisesti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Lisenssi: <a href=\"%1$s\">%2$s</a>. atomos-työpöytä muutti ohjelmaa vuonna %3$s, ja muutetun version lisenssi on <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Sen lisenssit ja tekijät on lueteltu <a href=\"%s\">tekijänoikeustiedostossa</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Ohjelman %s tekijät"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public -lisenssi (GPL), versio 2 tai myöhempi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public -lisenssi (GPL), versio 3 tai myöhempi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public -lisenssi (LGPL), versio 2 tai myöhempi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public -lisenssi (GPL), versio 2.1 tai myöhempi"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public -lisenssi (GPL), versio 3 tai myöhempi"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache-lisenssi, versio 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Ohjekirjaa ei ole asennettu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ohjekirjaa ei voitu avata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Toiminnot"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Peru"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Valmis"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Peruttu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d toiminto on päättynyt"
+msgstr[1] "%d toimintoa on päättynyt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Toimintoja on käynnissä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Toiminto on yhä käynnissä"
+msgstr[1] "Toimintoja on yhä käynnissä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Se voi jatkua ikkunan sulkemisen jälkeen, ja ilmoitus kertoo, kun se on päättynyt."
+msgstr[1] "Ne voivat jatkua ikkunan sulkemisen jälkeen, ja ilmoitus kertoo, kun ne ovat päättyneet."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Anna jatkua"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Peru toiminto"
+msgstr[1] "_Peru toiminnot"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Edellinen"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Search"
-msgstr ""
+msgstr "Etsi"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Sijainti"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Näkymävalinnat"
 
 msgid "Take pictures and videos"
 msgstr "Ota kuvia ja videoita kameralla"
@@ -263,41 +304,51 @@ msgstr "Aloita tallennus"
 msgid "Stop Recording"
 msgstr "Pysäytä tallennus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Cancel Countdown"
-msgstr ""
+msgstr "Peru ajastin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the last capture"
-msgstr ""
+msgstr "Viimeisintä otosta ei voitu avata"
 
 msgid "Copied to clipboard"
 msgstr "Kopioitu leikepöydälle"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Could not open the link"
-msgstr ""
+msgstr "Linkkiä ei voitu avata"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera is shown"
-msgstr ""
+msgstr "Kamera on näkyvissä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A video is being recorded"
-msgstr ""
+msgstr "Videota tallennetaan"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "Automaattinen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
-msgstr ""
+msgstr "Oletusmikrofoni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97
 msgid "%s fps"
-msgstr ""
+msgstr "%s fps"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "%s (ei yhdistetty)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "\"%s\" ei ole yhdistetty: tallennetaan oletusmikrofonilla"
 
 msgid "Could not take picture"
 msgstr "Kuvaa ei voitu ottaa"
@@ -305,14 +356,17 @@ msgstr "Kuvaa ei voitu ottaa"
 msgid "Could not record video"
 msgstr "Videota ei voitu tallentaa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal failed"
-msgstr ""
+msgstr "Kameraportaalissa tapahtui virhe"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The camera portal could not be reached: there is no session bus"
-msgstr ""
+msgstr "Kameraportaaliin ei saatu yhteyttä: istuntoväylää ei ole"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Tulosta versiotiedot ja poistu"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -330,9 +384,10 @@ msgctxt "Shortcut window description"
 msgid "Open Preferences"
 msgstr "Avaa asetukset"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "Näytä ohje"
 
 msgctxt "shortcut window"
 msgid "Close Window"
@@ -366,9 +421,10 @@ msgctxt "shortcut window"
 msgid "Gallery"
 msgstr "Galleria"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Open Last Capture"
-msgstr ""
+msgstr "Avaa viimeisin otos"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "picture;photos;camera;webcam;snapshot;"
@@ -407,11 +463,13 @@ msgstr "Näytä asetelmaviivat"
 msgid "Whether to show composition guidelines when using the camera"
 msgstr "Näytetäänkö asetelmaviivat kameraa käytettäessä"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Mirror the viewfinder"
-msgstr ""
+msgstr "Peilaa etsin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether a camera facing the person is shown as in a mirror. Pictures and videos are saved as the camera sees."
-msgstr ""
+msgstr "Näytetäänkö käyttäjään päin suunnattu kamera peilikuvana. Kuvat ja videot tallennetaan siten kuin kamera ne näkee."
 
 msgid "Enable audio recording"
 msgstr "Ota käyttään äänitallennus"
@@ -419,11 +477,13 @@ msgstr "Ota käyttään äänitallennus"
 msgid "Whether to record audio when recording video"
 msgstr "Tallennetaanko ääntä kun videota tallennetaan"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "Mikrofoni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a video's sound records from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "Äänipalvelimen nimi lähteelle, josta videon ääni tallennetaan, sekä sen kuvaus, jonka asetukset näyttävät, kun lähde ei ole yhdistettynä; tyhjä nimi tarkoittaa järjestelmän oletusmikrofonia."
 
 msgid "Picture format"
 msgstr "Kuvamuoto"
@@ -431,20 +491,26 @@ msgstr "Kuvamuoto"
 msgid "Whether to save pictures as png or jpeg"
 msgstr "Tallennetaanko kuvat png- vai jpeg-muodossa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Ikkunan leveys"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Pääikkunan leveys suurentamattomana, kun se viimeksi suljettiin; -1, jos ikkunaa ei ole koskaan suljettu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Ikkunan korkeus"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Pääikkunan korkeus suurentamattomana, kun se viimeksi suljettiin; -1, jos ikkunaa ei ole koskaan suljettu."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Window maximized"
-msgstr ""
+msgstr "Ikkuna suurennettu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Oliko pääikkuna suurennettu, kun se viimeksi suljettiin."
