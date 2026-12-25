@@ -35,12 +35,19 @@ kill claim asks it (`layers:lower_layers_serve`):
 - **its services are the same runs**: every service running under
   `base.slice` before the attack has the same invocation after it, and ended
   nothing badly -- but for one made to end by itself, which has no
-  `Restart=` of its own, is started by the bus or a timer, ended well and
-  was asked to stop by nobody, its journal since the claim began holding no
-  stop of systemd's (NetworkManager's dispatcher, started by the bus at each
-  renewal of a lease, ends ten seconds later: the router's QEMU run of
-  2026-12-25). One with a `Restart=` that is gone, or one stopped, by hand
-  or by anyone, is lost whatever its result;
+  `Restart=` of its own, is started by the bus or a timer, and was asked to
+  stop by nobody, its journal since the claim began holding no stop of
+  systemd's (`SD_MESSAGE_UNIT_STOPPING`), and whose run held before the
+  attack ended well by systemd's own record of that run: PID 1's
+  "Deactivated successfully" (`SD_MESSAGE_UNIT_SUCCESS`) with that run's
+  invocation. Whether the bus has started it again since does not count,
+  so long as its newest run has not failed (NetworkManager's dispatcher,
+  started by the bus at each renewal of a lease, ends ten seconds later,
+  and the next renewal may start it again within the attack: the router's
+  and pairwise v1's QEMU runs of 2026-12-25). A run killed or failed records
+  no success, and is lost whether or not it was started again; one with a
+  `Restart=` that is gone, or one stopped, by hand or by anyone, is lost
+  whatever its result;
 - **it starts a process** within twenty seconds, in `base-agent.slice`;
 - **it stalled for memory** less than 0.2 s (its pressure's
   `some` total) and **read back** fewer than 256 pages (`workingset_refault`):

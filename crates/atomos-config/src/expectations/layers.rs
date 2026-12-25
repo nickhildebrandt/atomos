@@ -58,12 +58,24 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   `kept` names those of a list `held` gave that are not the same run,
 ///   ended well -- but for one made to end by itself, `ended_itself`: one
 ///   that has no `Restart=` of its own, is started by the bus or a timer,
-///   ended well and was asked to stop by nobody, its journal since
-///   `$cursor` holding no stop of systemd's -- read whole by the test daemon
-///   (`expectations::reading`), a read that fails excusing nothing (the router's QEMU run of
-///   2026-12-25: NetworkManager's dispatcher, started by the bus at each
-///   renewal of a lease, and ending ten seconds later). One with a
-///   `Restart=` that is gone, or one stopped, is lost, whatever its
+///   whose newest run has not failed, whose held run -- `$2`, by its
+///   invocation -- ended well by systemd's own record of it, and which was
+///   asked to stop by nobody. The record is systemd's structured message
+///   of that invocation, `SD_MESSAGE_UNIT_SUCCESS`
+///   (`7ad2d189f7e94e70a38c781354912448`, "Deactivated successfully"),
+///   waited for five seconds at most, since PID 1's line may reach the
+///   journal after the unit's state changed; and no
+///   `SD_MESSAGE_UNIT_STOPPING` (`de5b426a63be47a7b6ac3eaac82e2f6f`) of
+///   the unit since `$cursor`, which a stop asked of it writes whatever its
+///   result. Both are read by the test daemon (`expectations::reading`),
+///   whole, a read that fails excusing nothing. So the base's own run is
+///   named by what systemd recorded of it, whether the bus started the
+///   unit again since or not (the router's QEMU runs of 2026-12-25:
+///   NetworkManager's dispatcher, started by the bus at each renewal of a
+///   lease and ending ten seconds later, once ended and once ended and
+///   started again within the attack). A run killed or failed records no
+///   success, so it is lost, whether or not the bus started it again; one
+///   with a `Restart=` that is gone, or one stopped, is lost, whatever its
 ///   result;
 /// - `stalled` and `refaulted` say the base's stall for memory and its pages
 ///   read back;
@@ -95,16 +107,19 @@ pub(super) const PRELUDE: &str = "set -u; \
     running() { find \"$base\" -name '*.service' -type d -printf '%f\\n' | sort -u; }; \
     held() { for unit in $(running); do printf '%s %s\\n' \"$unit\" \"$(systemctl show -P \
     InvocationID \"$unit\")\"; done; }; \
-    ended_itself() { [ -z \"$2\" ] && [ -n \"$cursor\" ] && [ \"$(systemctl show -P Restart \
+    ended_itself() { [ -n \"$cursor\" ] && [ \"$(systemctl show -P Restart \
     \"$1\")\" = no ] && [ \"$(systemctl show -P Result \"$1\")\" = success ] && { [ -n \
     \"$(systemctl show -P TriggeredBy \"$1\")\" ] || [ -n \"$(systemctl show -P BusName \
-    \"$1\")\" ]; } && stops=$(/usr/lib/atomos/atomos-testd read-journal --no-pager --quiet -o \
-    cat --after-cursor=\"$cursor\" -u \"$1\") && ! printf '%s\\n' \"$stops\" | grep -q \
-    '^Stopping '; }; \
+    \"$1\")\" ]; } && /usr/lib/atomos/atomos-testd journal-says --within 5 --line \
+    7ad2d189f7e94e70a38c781354912448 -- --after-cursor=\"$cursor\" -o cat --output-fields=MESSAGE_ID \
+    INVOCATION_ID=\"$2\" MESSAGE_ID=7ad2d189f7e94e70a38c781354912448 >/dev/null 2>&1 && \
+    stops=$(/usr/lib/atomos/atomos-testd read-journal --no-pager --quiet -o cat \
+    --output-fields=MESSAGE_ID --after-cursor=\"$cursor\" UNIT=\"$1\" \
+    MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f) && [ -z \"$stops\" ]; }; \
     kept() { echo \"$1\" | while read -r unit id; do [ -n \"$unit\" ] || continue; \
     now=$(systemctl show -P InvocationID \"$unit\"); result=$(systemctl show -P Result \
     \"$unit\"); { [ \"$now\" = \"$id\" ] && [ \"$result\" = success ]; } || ended_itself \
-    \"$unit\" \"$now\" || echo \"$unit (run $id, now ${now:-none}, $result)\"; done; }; \
+    \"$unit\" \"$id\" || echo \"$unit (run $id, now ${now:-none}, $result)\"; done; }; \
     stalled() { sed -n 's/^some .*total=\\([0-9]*\\)$/\\1/p' \"$base/memory.pressure\"; }; \
     refaulted() { awk '$1 == \"workingset_refault_file\" || $1 == \"workingset_refault_anon\" { \
     sum += $2 } END { print sum + 0 }' \"$base/memory.stat\"; }; \

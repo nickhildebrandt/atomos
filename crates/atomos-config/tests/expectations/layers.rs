@@ -5,7 +5,7 @@
 //! each one's script bash reads as a script.
 
 use atomos_config::expectations::{Breaker, Check, Expectation, derive};
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
 use super::built;
 
@@ -392,20 +392,31 @@ fn every_claim_cleans_up_however_it_ends() {
 }
 
 #[test]
-fn a_base_service_ended_by_itself_is_kept_and_one_stopped_or_restarting_is_lost() {
-    // The router's QEMU run of 2026-12-25: NetworkManager's dispatcher,
+fn a_base_service_ended_by_itself_is_kept_and_one_stopped_failed_or_restarting_is_lost() {
+    // The router's QEMU runs of 2026-12-25: NetworkManager's dispatcher,
     // started by the bus at each renewal of a lease and ending by itself
-    // ten seconds later, was said lost by exhaustion:memory_files.
-    // Requirement (the coordinator's ruling of that day): only a service
-    // made to end by itself -- no Restart= of its own, started by the bus
-    // or a timer, ended well, asked to stop by nobody -- is kept; one with
-    // a Restart= that is gone, one stopped by hand during the attack, one
-    // started by neither, and one run again, are lost. Technique: the
-    // claim's own functions run with systemd stood in for, one service of
-    // each partition. Oracle: systemd.service(5)'s Restart=, systemd.unit(5)'s
-    // TriggeredBy= and BusName=, and PID 1's "Stopping" for a stop job.
+    // ten seconds later, was said lost by exhaustion:memory_files when it
+    // had ended, and by exhaustion:memory_bomb when the bus had started it
+    // again within the attack (pairwise v1 on 7ef7fe7a0b: run 041e... said
+    // "Deactivated successfully" at 132.68 s, the bus asked for it again at
+    // 133.11 s). Requirement (the coordinator's rulings of that day): only a
+    // service made to end by itself -- no Restart= of its own, started by
+    // the bus or a timer, its held run ended well by systemd's record of
+    // that run, its newest run not failed, asked to stop by nobody -- is
+    // kept, whether or not it runs again; one killed or failed (no success
+    // recorded of its held run, even where the bus started it again), one
+    // whose newest run failed, one with a Restart= that is gone, one
+    // stopped by hand during the attack and one started by neither are
+    // lost. Technique: the claim's own functions run with systemd and the
+    // test daemon stood in for, one service of each partition. Oracle:
+    // systemd.service(5)'s Restart=, systemd.unit(5)'s TriggeredBy= and
+    // BusName=, and sd-messages.h's SD_MESSAGE_UNIT_SUCCESS and
+    // SD_MESSAGE_UNIT_STOPPING, which PID 1 writes with the unit's
+    // INVOCATION_ID= and UNIT=.
+    const SUCCEEDED: &str = "7ad2d189f7e94e70a38c781354912448";
+    const STOPPING: &str = "de5b426a63be47a7b6ac3eaac82e2f6f";
     let claims = layered("");
-    let script = script_in(&claims, "exhaustion:memory_files");
+    let script = script_in(&claims, "exhaustion:memory_bomb");
     let functions = script
         .split_once("ended_itself() {")
         .and_then(|(_, rest)| rest.split_once("stalled() {"))
@@ -419,31 +430,47 @@ fn a_base_service_ended_by_itself_is_kept_and_one_stopped_or_restarting_is_lost(
             #!/bin/sh
             case "$4:$3" in
             web.service:InvocationID) echo run-web ;;
+            again.service:InvocationID) echo run-again-2 ;;
+            killed.service:InvocationID) echo run-killed-2 ;;
             moved.service:InvocationID) echo run-moved-again ;;
             *:InvocationID) echo ;;
+            newest.service:Result) echo exit-code ;;
             *:Result) echo success ;;
             agent.service:Restart) echo on-failure ;;
             *:Restart) echo no ;;
-            dispatcher.service:BusName|agent.service:BusName) echo org.example.bus ;;
+            dispatcher.service:BusName|again.service:BusName|killed.service:BusName) echo org.example.bus ;;
+            newest.service:BusName|agent.service:BusName) echo org.example.bus ;;
             scrub.service:TriggeredBy) echo scrub.timer ;;
             *) echo ;;
             esac
         "#},
         0o755,
     );
-    // The journal since the claim's cursor, as the test daemon reads it:
-    // the scrub stopped by hand. A read from anywhere else says every
-    // service stopped.
+    // systemd's record since the claim's cursor, as the test daemon reads
+    // it: every held run but the killed one ended well, and the scrub was
+    // asked to stop. A read from anywhere else, or of another record, says
+    // nothing ended well and every unit was stopped.
     atomos_testkit::executable::write(
         at.join("atomos-testd"),
-        indoc! {r#"
-            #!/bin/sh
-            case "$*" in
-            read-journal*--after-cursor=s=claim*-u\ scrub.service*) echo 'Stopping scrub.service - Scrub...' ;;
-            read-journal*--after-cursor=s=claim*) ;;
-            *) echo 'Stopping every.service - ...' ;;
-            esac
-        "#},
+        formatdoc! {r#"
+                #!/bin/sh
+                asked="$*"
+                case "$asked" in
+                "journal-says --within 5 --line {succeeded} -- --after-cursor=s=claim -o cat --output-fields=MESSAGE_ID INVOCATION_ID="*" MESSAGE_ID={succeeded}")
+                    run=${{asked#*INVOCATION_ID=}}; run=${{run%% *}}
+                    case "$run" in
+                    run-d|run-again|run-s|run-newest) exit 0 ;;
+                    esac
+                    echo "never said"; exit 1 ;;
+                "read-journal --no-pager --quiet -o cat --output-fields=MESSAGE_ID --after-cursor=s=claim UNIT=scrub.service MESSAGE_ID={stopping}")
+                    echo {stopping} ;;
+                "read-journal --no-pager --quiet -o cat --output-fields=MESSAGE_ID --after-cursor=s=claim UNIT="*" MESSAGE_ID={stopping}") ;;
+                *) echo {stopping}; echo "asked: $asked" >&2; exit 1 ;;
+                esac
+            "#,
+            succeeded = SUCCEEDED,
+            stopping = STOPPING,
+        },
         0o755,
     );
     let functions = functions.replace(
@@ -457,10 +484,13 @@ fn a_base_service_ended_by_itself_is_kept_and_one_stopped_or_restarting_is_lost(
     );
     let held = "web.service run-web
 dispatcher.service run-d
+again.service run-again
 scrub.service run-s
                 agent.service run-a
 lonely.service run-l
-moved.service run-moved";
+moved.service run-moved
+killed.service run-killed
+newest.service run-newest";
     let ran = atomos_testkit::run::command("bash")
         .args([
             "-c",
@@ -481,7 +511,9 @@ moved.service run-moved";
         "scrub.service (run run-s, now none, success)\n\
          agent.service (run run-a, now none, success)\n\
          lonely.service (run run-l, now none, success)\n\
-         moved.service (run run-moved, now run-moved-again, success)\n"
+         moved.service (run run-moved, now run-moved-again, success)\n\
+         killed.service (run run-killed, now run-killed-2, success)\n\
+         newest.service (run run-newest, now none, exit-code)\n"
     );
 }
 
