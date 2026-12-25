@@ -35,6 +35,7 @@
 
 mod accepting;
 mod commands;
+mod console;
 mod container_host;
 mod drop_ins;
 mod mounts;
@@ -166,6 +167,12 @@ pub struct Service {
     /// is stopped, started again when one is -- and nothing else of theirs,
     /// neither their start nor their failure.
     pub part_of: Vec<String>,
+    /// Units whose stop it follows (`StopPropagatedFrom=`): stopped when a
+    /// stop of one is asked for, a restart's among them -- what the
+    /// console's holder follows of its session. A crash that the session's
+    /// own restart answers (`RestartMode=direct`) left the holder holding
+    /// the console where it was measured (the desktop machine's test).
+    pub stopped_with: Vec<String>,
     /// Units whose reload it follows (`ReloadPropagatedFrom=`): reloaded,
     /// by its program's reload, each time one of them is, while it runs.
     pub reloaded_with: Vec<String>,
@@ -269,6 +276,7 @@ impl Service {
             requisite: Vec::new(),
             bound_to: Vec::new(),
             part_of: Vec::new(),
+            stopped_with: Vec::new(),
             reloaded_with: Vec::new(),
             on_failure: Vec::new(),
             mounts: Vec::new(),
@@ -374,6 +382,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("Conflicts", &shutdown),
         ("BindsTo", &service.bound_to),
         ("PartOf", &service.part_of),
+        ("StopPropagatedFrom", &service.stopped_with),
         ("ReloadPropagatedFrom", &service.reloaded_with),
         ("Wants", &service.wants),
         ("Upholds", &service.upholds),
@@ -400,6 +409,19 @@ fn what_it_is(out: &mut String, service: &Service) {
         let getty = format!("getty@tty{}.service", session.console);
         let _ = writeln!(out, "Conflicts={getty}");
         let _ = writeln!(out, "After={getty} systemd-user-sessions.service");
+        if session.screen == Screen::NodesFromLogind {
+            // A compositor's console is its holder's, which the session
+            // lives no longer than (`console::console_holder`).
+            let holder = format!("{}.service", console::holder_name(&service.program.name));
+            let _ = writeln!(out, "BindsTo={holder}");
+            let _ = writeln!(out, "After={holder}");
+        }
+    }
+    if let Some(console) = service.program.console {
+        // The console's getty makes way for its holder as well.
+        let getty = format!("getty@tty{console}.service");
+        let _ = writeln!(out, "Conflicts={getty}");
+        let _ = writeln!(out, "After={getty}");
     }
 }
 
@@ -583,6 +605,9 @@ fn what_it_does(out: &mut String, service: &Service) {
 
     who(out, service);
     if let Some(weight) = service.program.oom_score_adjust {
+        if service.program.console.is_some() {
+            let _ = writeln!(out, "# {}", atomos_program_manifest::UNKILLED);
+        }
         let _ = writeln!(out, "OOMScoreAdjust={weight}");
     }
     if matches!(service.program.slice, Slice::Account(_)) {
@@ -597,6 +622,11 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     if let Some(session) = &service.program.session {
         session_on_its_console(out, session, service.program.directories.group_access);
+    }
+    if let Some(console) = service.program.console {
+        for line in atomos_program_manifest::console_held(console) {
+            let _ = writeln!(out, "{line}");
+        }
     }
 
     environment(out, service);
@@ -782,18 +812,25 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     }
 }
 
-/// A session opened through PAM on its console, which the service holds as
-/// its terminal: what logind needs to make the session the console's, and to
-/// hand it the screen.
+/// A session opened through PAM on its console: what logind needs to make
+/// the session the console's, and to hand it the screen. PAM is told the
+/// console by its path (`TTYPath=`), which is what makes the session the
+/// console's for logind. A program that draws in text holds the console as
+/// its terminal; a compositor holds none -- the console's holder does
+/// ([`console::console_holder`], decision 0293, rule 2), and the session's
+/// unit leaves the console alone: a hang-up of its own would take the
+/// console from the holder.
 fn session_on_its_console(out: &mut String, session: &Session, group_access: GroupAccess) {
     let tty = format!("tty{}", session.console);
     let _ = writeln!(out, "PAMName={}", session.pam);
     let _ = writeln!(out, "TTYPath=/dev/{tty}");
-    for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
-        let _ = writeln!(out, "{directive}=yes");
+    if session.screen == Screen::Text {
+        for directive in ["TTYReset", "TTYVHangup", "TTYVTDisallocate"] {
+            let _ = writeln!(out, "{directive}=yes");
+        }
+        // It has to be the console's, or it is not the session on the screen.
+        let _ = writeln!(out, "StandardInput=tty-fail");
     }
-    // It has to be the console's, or it is not the session on the screen.
-    let _ = writeln!(out, "StandardInput=tty-fail");
     // What it makes under /run is the account's alone, as a session's runtime
     // directory is -- but where its group is given more, in its directories.
     if group_access == GroupAccess::None {
@@ -870,10 +907,12 @@ fn excepted(out: &mut String, exception: Exception) {
 }
 
 /// What [`install`] writes for `service`: its unit, a link for each target
-/// that wants it, and the preset's line that enables it -- what a step that
-/// runs no program says it writes (Q-106).
+/// that wants it, its socket's, its console holder's, and the preset's line
+/// that enables it -- what a step that runs no program says it writes
+/// (Q-106).
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
     let file = file_of(service);
+    let holder = console::console_holder(service);
     let enabled =
         !service.wanted_by.is_empty() || service.listening.is_some() || service.accepting.is_some();
     std::iter::once(Place::path(format!("{DIRECTORY}/{file}")))
@@ -899,6 +938,7 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .into_iter()
                 .flatten(),
         )
+        .chain(holder.iter().flat_map(written_by))
         .chain(enabled.then(|| Place::path(presets::PRESET)))
         .collect()
 }
@@ -1072,6 +1112,9 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
             (&link, &format!("../{file}")),
             format!("enabling {file} for {target}"),
         )?;
+    }
+    if let Some(holder) = console::console_holder(service) {
+        install(rootfs, module, &holder)?;
     }
     if let Some(contents) = socket_unit {
         let socket = format!("{}.socket", service.program.name);

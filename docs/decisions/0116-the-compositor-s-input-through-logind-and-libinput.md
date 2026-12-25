@@ -213,7 +213,9 @@ Three questions had to be answered by atomos's rules, not by habit:
   its console as its controlling terminal (`TTYPath=` with
   `StandardInput=tty-fail`, as the desktop's and the kiosk's units have
   it), so that no other process takes it, under a filter against the
-  console's requests (`atomos_compositor::console`, decision 0293).
+  console's requests (`atomos_compositor::console`, decision 0293). Since
+  decision 0293's amendment of 2026-12-24 it holds no terminal: the
+  console is held by a process of root's, the session's unit bound to it.
 - Not yet: text-input-v3, which needs an input method in the image
   (served since decision 0222, fcitx5 the input method);
   switching layouts with Super+Space, as there is one; touch screens and
