@@ -3,19 +3,19 @@
 # against. Written by atomos -- a build adds what it installs, `atomos lock
 # update` raises it to the archive as it is now -- and kept in the project's
 # repository. Not edited by hand.
-archive 4853d49b7f90a9d20aede8a0a15e82b8b20be93317e3a1bb01edbf044bb2b3b4
+archive 1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54
 release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1797971183
+release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798186268
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1797964399
-index main/binary-amd64/Packages ee173090d0ad807246623af1c34c86be0d3df3b397675dd383aa23b6b38eb63f 2274100
+release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798126972
+index main/binary-amd64/Packages d168f7dcf89faa9f4fda48f9ae34d40229b14521ba409444e7d7a83e3c41d8a9 2265152
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
@@ -61,6 +61,7 @@ package hostname 3.25 amd64 9c2a27e5d4d87137211fe46631b05b2ee8892ec76aae926304e4
 package hunspell-en-us 1:2020.12.07-4 all 962d774fd74f94ea8e781291319706fc5172d7d02c806e4c3a0c6af3ec9ccdc7 557976 http://deb.debian.org/debian/pool/main/s/scowl/hunspell-en-us_2020.12.07-4_all.deb oracles
 package init-system-helpers 1.69~deb13u1 all addf78073e1cbc5a5508937e11d2571055e29835e00ee8fab52a66775649378f 39360 http://deb.debian.org/debian/pool/main/i/init-system-helpers/init-system-helpers_1.69~deb13u1_all.deb oracles
 package iproute2 6.15.0-1 amd64 7b2dcade4a83ded723fcab21c5a53c47f29352c9c5e1661a089a1e481b3fb48a 1089184 http://deb.debian.org/debian/pool/main/i/iproute2/iproute2_6.15.0-1_amd64.deb oracles
+package iw 6.9-1 amd64 61c0848fe4c98718f1f1ad7526ae4858d91f85e3139f0e723bed4bc2aa729422 106300 http://deb.debian.org/debian/pool/main/i/iw/iw_6.9-1_amd64.deb oracles
 package kea-common 2.6.3-1+deb13u1 amd64 3bdb57b1d2712d1f22bfc3752f8167c11407aab008b0310c0df604d13f82b877 4281496 http://deb.debian.org/debian/pool/main/i/isc-kea/kea-common_2.6.3-1+deb13u1_amd64.deb oracles
 package kea-dhcp4-server 2.6.3-1+deb13u1 amd64 4d1a5317f0061833bc51a2648ee4413a77f710bbceea5e0e472ca4b6c84aaf6a 591184 http://deb.debian.org/debian/pool/main/i/isc-kea/kea-dhcp4-server_2.6.3-1+deb13u1_amd64.deb oracles
 package libacl1 2.3.2-2+b1 amd64 08074f01e384bc07c0c2d79a58cf4a6523f71cf75d1808101c79617656c9a39d 32860 http://deb.debian.org/debian/pool/main/a/acl/libacl1_2.3.2-2+b1_amd64.deb oracles
@@ -161,6 +162,8 @@ package libnghttp2-14 1.64.0-1.1+deb13u2 amd64 a5c10b427f9dc625754a9f323b07f2a76
 package libnghttp3-9 1.8.0-1 amd64 388e4c33b72829cbf0d098afdc8539fa5ba7458eddb077f5538fdb4d5538716b 67656 http://deb.debian.org/debian/pool/main/n/nghttp3/libnghttp3-9_1.8.0-1_amd64.deb oracles
 package libngtcp2-16 1.11.0-1+deb13u1 amd64 627eec81ebbd48c4e6091f5cd9dc5070b792b7075000eed60ab08c7daa961caf 131904 http://deb.debian.org/debian/pool/main/n/ngtcp2/libngtcp2-16_1.11.0-1+deb13u1_amd64.deb oracles
 package libngtcp2-crypto-gnutls8 1.11.0-1+deb13u1 amd64 2a7f109c0c4db6a800e4661c5e5e34e1f1f83c8162482276183d1ada9da7c96c 29524 http://deb.debian.org/debian/pool/main/n/ngtcp2/libngtcp2-crypto-gnutls8_1.11.0-1+deb13u1_amd64.deb oracles
+package libnl-3-200 3.7.0-2 amd64 ce5c153953016be42def7b105f37d55eae07a9608d1dfe6bcb03cc017fc384cb 59432 http://deb.debian.org/debian/pool/main/libn/libnl3/libnl-3-200_3.7.0-2_amd64.deb oracles
+package libnl-genl-3-200 3.7.0-2 amd64 8f2f81ef4c6f8636f0b0cb2ff40b3c54a497d121f49c485620ae43c94782cd94 18136 http://deb.debian.org/debian/pool/main/libn/libnl3/libnl-genl-3-200_3.7.0-2_amd64.deb oracles
 package libnm0 1.52.1-1 amd64 6d394ef5bf05c82e10abc5a79c96f9aeb5719601212a9728b43c006e4d4ad146 458548 http://deb.debian.org/debian/pool/main/n/network-manager/libnm0_1.52.1-1_amd64.deb oracles
 package libp11-kit0 0.25.5-3 amd64 784bf2063e166c8bc851a32623b74ebd85c499043a9d57c5bbd64fa63447f45a 425240 http://deb.debian.org/debian/pool/main/p/p11-kit/libp11-kit0_0.25.5-3_amd64.deb oracles
 package libpam-modules 1.7.0-5 amd64 9679ade117f8775ac0471f48a92652ab8e8dcda4e2ff06de75158cded9cfd83c 178696 http://deb.debian.org/debian/pool/main/p/pam/libpam-modules_1.7.0-5_amd64.deb oracles

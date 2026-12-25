@@ -8,7 +8,7 @@
 
 pub mod uevent;
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 
@@ -31,6 +31,84 @@ pub const NETFILTER: Protocol = Protocol::of(libc::NETLINK_NETFILTER);
 /// added, removed, changed -- which a process without privilege may hear
 /// in the kernel's group.
 pub const KOBJECT_UEVENT: Protocol = Protocol::of(libc::NETLINK_KOBJECT_UEVENT);
+
+/// `NETLINK_GENERIC`: the generic families (genetlink) -- ethtool's,
+/// nl80211's, `wireguard`'s and every other the kernel registers under a
+/// name, whose number and multicast groups its controller says.
+pub const GENERIC: Protocol = Protocol::of(libc::NETLINK_GENERIC);
+
+/// A switch of a netlink socket's own (netlink(7), level `SOL_NETLINK`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Switch {
+    /// `NETLINK_EXT_ACK`: a refusal carries the kernel's words and the
+    /// attribute it refused (`NLMSGERR_ATTR_MSG`, `NLMSGERR_ATTR_OFFS`),
+    /// beside the errno.
+    ExtendedAcknowledgement,
+    /// `NETLINK_GET_STRICT_CHK`: a dump request is checked whole -- a
+    /// header field or an attribute the family does not filter by is
+    /// refused (`EINVAL`) rather than passed over -- and filtered by the
+    /// kernel where its family filters dumps.
+    StrictCheck,
+}
+
+impl Switch {
+    /// The option's name.
+    const fn raw(self) -> libc::c_int {
+        match self {
+            Self::ExtendedAcknowledgement => libc::NETLINK_EXT_ACK,
+            Self::StrictCheck => libc::NETLINK_GET_STRICT_CHK,
+        }
+    }
+}
+
+/// `setsockopt(SOL_NETLINK)` of `switch`: on, or off.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOPROTOOPT` on a socket of no netlink.
+pub fn set_switch(socket: impl AsFd, switch: Switch, on: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_NETLINK,
+        switch.raw(),
+        &libc::c_int::from(on),
+    )
+}
+
+/// `getsockopt(SOL_NETLINK)` of `switch`: whether it is on.
+///
+/// # Errors
+///
+/// What the kernel answered: `EOPNOTSUPP` on a socket of IPv4 or IPv6, whose
+/// `ip_getsockopt` refuses a level not its own so.
+pub fn switch(socket: impl AsFd, switch: Switch) -> Result<bool, Errno> {
+    let on: libc::c_int = raw::net::getsockopt(socket.as_fd(), libc::SOL_NETLINK, switch.raw())?;
+    Ok(on != 0)
+}
+
+/// `setsockopt(NETLINK_ADD_MEMBERSHIP)`: the socket made a member of the
+/// multicast group numbered `group`, of any number its protocol has -- the
+/// one way to a group above 32, which the address's bitmap of
+/// [`SocketAddrNetlink`] cannot name, and the way to a generic family's
+/// group, whose number the controller says.
+///
+/// # Errors
+///
+/// What the kernel answered: `EINVAL` for nought or a number past the
+/// protocol's groups, `EPERM` for a group its family keeps to the
+/// privileged.
+pub fn add_membership(socket: impl AsFd, group: u32) -> Result<(), Errno> {
+    // The group's number is an `int` as the kernel reads it
+    // (`netlink_setsockopt`): one past an `int`'s is refused before the
+    // call, as no protocol has that many groups.
+    let group = libc::c_int::try_from(group).map_err(|_| Errno::INVAL)?;
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_NETLINK,
+        libc::NETLINK_ADD_MEMBERSHIP,
+        &group,
+    )
+}
 
 /// A netlink socket's address, `struct sockaddr_nl`: a port, nought for
 /// the kernel, and the multicast groups.
@@ -83,7 +161,7 @@ impl SocketAddress for SocketAddrNetlink {
 pub(crate) mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::{KOBJECT_UEVENT, NETFILTER, ROUTE, SOCK_DIAG, SocketAddrNetlink};
+    use super::{GENERIC, KOBJECT_UEVENT, NETFILTER, ROUTE, SOCK_DIAG, SocketAddrNetlink, Switch};
     use crate::fs::OFlags;
     use crate::io::FdFlags;
     use crate::net::{RecvFlags, Waiting};
@@ -273,6 +351,78 @@ pub(crate) mod tests {
         assert_eq!(SOCK_DIAG.as_raw(), kernel::NETLINK_SOCK_DIAG);
         assert_eq!(NETFILTER.as_raw(), kernel::NETLINK_NETFILTER);
         assert_eq!(KOBJECT_UEVENT.as_raw(), kernel::NETLINK_KOBJECT_UEVENT);
+        assert_eq!(GENERIC.as_raw(), kernel::NETLINK_GENERIC);
+    }
+
+    /// Verifies: REQ-SYSCALL-104. Technique: partition. Oracle: specification.
+    /// The options' names and level are `linux/netlink.h`'s.
+    #[test]
+    fn the_switches_and_memberships_are_the_kernel_s_options() {
+        use linux_raw_sys::netlink as kernel;
+        let raw = |switch: Switch| u32::try_from(switch.raw()).expect("a name");
+        assert_eq!(
+            raw(Switch::ExtendedAcknowledgement),
+            kernel::NETLINK_EXT_ACK
+        );
+        assert_eq!(raw(Switch::StrictCheck), kernel::NETLINK_GET_STRICT_CHK);
+        assert_eq!(
+            u32::try_from(libc::NETLINK_ADD_MEMBERSHIP).expect("a name"),
+            kernel::NETLINK_ADD_MEMBERSHIP
+        );
+        assert_eq!(libc::SOL_NETLINK, 270);
+    }
+
+    /// Verifies: REQ-SYSCALL-104. Technique: state-transition. Oracle: observation.
+    /// Each switch is off on a new socket, on once set, off once cleared:
+    /// the kernel says so when asked back.
+    #[test]
+    fn each_switch_is_set_and_cleared_as_the_kernel_says_back() {
+        let socket = super::socket(ROUTE, Waiting::Blocks).expect("a route socket");
+        for switch in [Switch::ExtendedAcknowledgement, Switch::StrictCheck] {
+            assert_eq!(super::switch(&socket, switch), Ok(false), "{switch:?}");
+            super::set_switch(&socket, switch, true).expect("set");
+            assert_eq!(super::switch(&socket, switch), Ok(true), "{switch:?}");
+            super::set_switch(&socket, switch, false).expect("cleared");
+            assert_eq!(super::switch(&socket, switch), Ok(false), "{switch:?}");
+        }
+        // A socket of no netlink has no such option: IPv4's refuses it as
+        // `ip_setsockopt` and `ip_getsockopt` each refuse a level not their
+        // own.
+        let datagram = crate::net::socket(
+            crate::net::AddressFamily::INET,
+            crate::net::SocketType::DGRAM,
+            None,
+        )
+        .expect("a socket");
+        assert_eq!(
+            super::set_switch(&datagram, Switch::StrictCheck, true),
+            Err(Errno::from_raw_os_error(libc::ENOPROTOOPT))
+        );
+        assert_eq!(
+            super::switch(&datagram, Switch::StrictCheck),
+            Err(Errno::from_raw_os_error(libc::EOPNOTSUPP))
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-104. Technique: boundary. Oracle: specification.
+    /// A group above 32 is joined by its number, which no bitmap of an
+    /// address can name -- `RTNLGRP_BRVLAN`, 33 (that it is then heard, the
+    /// Network Manager's namespace tests show); nought, a number past the
+    /// protocol's groups and one past an `int` are refused.
+    #[test]
+    fn a_group_above_32_is_joined_by_its_number() {
+        let socket = super::socket(ROUTE, Waiting::Blocks).expect("a route socket");
+        crate::net::bind(&socket, &SocketAddrNetlink::new(0, 0)).expect("bound");
+        let brvlan = linux_raw_sys::netlink::rtnetlink_groups::RTNLGRP_BRVLAN as u32;
+        assert_eq!(brvlan, 33);
+        assert_eq!(super::add_membership(&socket, brvlan), Ok(()));
+        for refused in [0, 10_000, u32::MAX] {
+            assert_eq!(
+                super::add_membership(&socket, refused),
+                Err(Errno::INVAL),
+                "{refused}"
+            );
+        }
     }
 
     #[test]

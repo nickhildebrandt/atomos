@@ -5689,6 +5689,15 @@ stage_effect() {
         return
     fi
 
+    # Debian's programs a guest of an acceptance test asks -- iw, on the
+    # kernel's simulated radios (decision 0360, atomos-testkit's
+    # tests/qemu/radios.rs) -- pinned and laid out as
+    # the mechanism stage lays them (decision 0077), and named to the
+    # tests; where they cannot be laid out, a test that asks them says so.
+    if oracle_environment; then
+        local -x ATOMOS_ORACLES="$ORACLE_ENVIRONMENT"
+    fi
+
     local target
     for target in "${targets[@]}"; do
         local crate features name

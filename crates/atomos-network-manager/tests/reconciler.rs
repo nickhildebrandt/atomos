@@ -845,7 +845,7 @@ fn an_unreadable_kernel_ends_the_pass_with_its_error() {
         .expect_err("an unreadable kernel");
     assert_eq!(
         atomos_error::said(&error),
-        "the route netlink socket failed: Input/output error (os error 5)"
+        "the netlink socket failed: Input/output error (os error 5)"
     );
 }
 

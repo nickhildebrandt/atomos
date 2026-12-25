@@ -487,6 +487,7 @@ atomos-kernel-modules = { path = "crates/atomos-kernel-modules", version = "0.1.
 atomos-recipe = { path = "crates/atomos-recipe", version = "0.1.0" }
 atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
 atomos-netlink = { path = "crates/atomos-netlink", version = "0.1.0" }
+atomos-network-manager = { path = "crates/atomos-network-manager", version = "0.1.0" }
 atomos-ruleset = { path = "crates/atomos-ruleset", version = "0.1.0" }
 atomos-yaml = { path = "crates/atomos-yaml", version = "0.1.0" }
 atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }

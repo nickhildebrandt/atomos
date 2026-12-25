@@ -180,7 +180,10 @@ atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # kernel's route netlink answers (`read_route_netlink`), and the answers
 # the connection tracker's, the sockets' diagnostics' and dyndns's readers
 # read through it (`read_conntrack_dump`, `read_socket_diagnostics`,
-# `read_interface_addresses`; decision 0312).
+# `read_interface_addresses`; decision 0312); the generic families'
+# controller, ethtool's and nl80211's messages and nf_tables' tables
+# (`read_generic_netlink`, `read_ethtool_message`, `read_nl80211_message`,
+# `read_nftables_table`; decision 0360).
 atomos-netlink = { path = "../crates/atomos-netlink" }
 # A power supply's uevent file (`read_power_supply`) and the calls on the
 # power service's socket (`read_power_call`), as atomos-power reads them.
@@ -1953,3 +1956,19 @@ path = "targets/read_unbound_control_reply.rs"
 [[bin]]
 name = "read_kernel_uevent"
 path = "targets/read_kernel_uevent.rs"
+
+[[bin]]
+name = "read_generic_netlink"
+path = "targets/read_generic_netlink.rs"
+
+[[bin]]
+name = "read_ethtool_message"
+path = "targets/read_ethtool_message.rs"
+
+[[bin]]
+name = "read_nl80211_message"
+path = "targets/read_nl80211_message.rs"
+
+[[bin]]
+name = "read_nftables_table"
+path = "targets/read_nftables_table.rs"

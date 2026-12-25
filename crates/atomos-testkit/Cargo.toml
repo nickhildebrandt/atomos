@@ -126,6 +126,10 @@ atomos-init = { workspace = true }
 atomos-kernel-modules = { workspace = true }
 # The apt module, which says what to ask Debian's archive about a release.
 atomos-modules = { workspace = true }
+# The Network Manager's generic netlink, by which a guest of Debian's kernel
+# reads its simulated radios over nl80211, as the service reads them, to hold
+# them to iw (decision 0360).
+atomos-network-manager = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
 # The user ID a test of the test bus authenticates as, in the hexadecimal

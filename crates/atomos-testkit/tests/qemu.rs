@@ -113,6 +113,11 @@ mod installer;
 #[path = "qemu/stick.rs"]
 mod stick;
 
+// The kernel's simulated radios read over nl80211 as the Network Manager
+// reads them, held to the pinned `iw` (decision 0360): a seam of its own.
+#[path = "qemu/radios.rs"]
+mod radios;
+
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -179,9 +184,10 @@ const FSCK_FAT: (&str, &str) = ("dosfstools", "usr/sbin/fsck.fat");
 /// writes and reads the firmware's variables; minix, a module every image
 /// blocks and none ships, which the guest that asks the kernel to load it
 /// is refused ([`blocked`]); PPP's, for the guest that drives it
-/// ([`ppp::FOR_PPP`]); and a USB stick's drivers, from its xHCI
-/// controller's to SCSI disks', as an image's are.
-const MODULES: [&str; 38] = [
+/// ([`ppp::FOR_PPP`]); a USB stick's drivers, from its xHCI controller's
+/// to SCSI disks', as an image's are; and the simulated radios' with what
+/// they need, for the guest that reads them ([`radios::FOR_RADIOS`]).
+const MODULES: [&str; 43] = [
     "drivers/block/virtio_blk.ko.xz",
     "drivers/md/dm-bufio.ko.xz",
     "drivers/md/dm-mod.ko.xz",
@@ -220,6 +226,11 @@ const MODULES: [&str; 38] = [
     "drivers/scsi/scsi_mod.ko.xz",
     "drivers/usb/storage/usb-storage.ko.xz",
     "drivers/scsi/sd_mod.ko.xz",
+    "net/rfkill/rfkill.ko.xz",
+    "net/wireless/cfg80211.ko.xz",
+    "lib/crypto/libarc4.ko.xz",
+    "net/mac80211/mac80211.ko.xz",
+    "drivers/net/wireless/virtual/mac80211_hwsim.ko.xz",
 ];
 
 /// The most a release file or an index is fetched at: the main suite's index
@@ -1078,6 +1089,24 @@ fn add_with_their_libraries(fs: &mut Initramfs, programs: Vec<(&str, Vec<u8>)>) 
 /// the build machine's -- Debian 13's, as an image's are -- where the
 /// loader looks for them, paths relative to the root.
 fn with_their_libraries(programs: Vec<(&str, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    with_their_libraries_from(
+        programs,
+        Path::new("/"),
+        &mut std::collections::BTreeSet::new(),
+    )
+}
+
+/// [`with_their_libraries`], the loader and the libraries taken from below
+/// `root` -- the build machine's `/`, or an environment of Debian's
+/// packages laid out ([`atomos_testkit::oracle`]) -- each one whose path is
+/// not among `added` already, which it adds them to: a program of the
+/// environment's beside one of the machine's, with the libraries the
+/// machine's left out.
+fn with_their_libraries_from(
+    programs: Vec<(&str, Vec<u8>)>,
+    root: &Path,
+    added: &mut std::collections::BTreeSet<String>,
+) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
     let mut wanted = Vec::new();
     let mut interpreters = std::collections::BTreeSet::new();
@@ -1087,25 +1116,40 @@ fn with_their_libraries(programs: Vec<(&str, Vec<u8>)>) -> Vec<(String, Vec<u8>)
         interpreters.insert(
             program
                 .interpreter
-                .expect("a dynamic program names its loader"),
+                .expect("a dynamic program names its loader")
+                .trim_start_matches('/')
+                .to_owned(),
         );
-        wanted.extend(program.needed);
+        wanted.extend(
+            program
+                .needed
+                .iter()
+                .map(|library| format!("usr/lib/x86_64-linux-gnu/{library}")),
+        );
     }
+    let read = |path: &str| {
+        std::fs::read(root.join(path))
+            .unwrap_or_else(|why| panic!("{}: {why}", root.join(path).display()))
+    };
     for interpreter in interpreters {
-        out.push((
-            interpreter.trim_start_matches('/').to_owned(),
-            std::fs::read(&interpreter).expect("the loader is readable"),
-        ));
+        if added.insert(interpreter.clone()) {
+            let bytes = read(&interpreter);
+            out.push((interpreter, bytes));
+        }
     }
-    let mut added = std::collections::BTreeSet::new();
-    while let Some(library) = wanted.pop() {
-        if !added.insert(library.clone()) {
+    while let Some(path) = wanted.pop() {
+        if !added.insert(path.clone()) {
             continue;
         }
-        let bytes = std::fs::read(format!("/usr/lib/x86_64-linux-gnu/{library}"))
-            .expect("the library is on the build machine");
-        wanted.extend(atomos_image::elf::read(&bytes).expect("a library").needed);
-        out.push((format!("usr/lib/x86_64-linux-gnu/{library}"), bytes));
+        let bytes = read(&path);
+        wanted.extend(
+            atomos_image::elf::read(&bytes)
+                .expect("a library")
+                .needed
+                .iter()
+                .map(|library| format!("usr/lib/x86_64-linux-gnu/{library}")),
+        );
+        out.push((path, bytes));
     }
     out
 }

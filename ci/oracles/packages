@@ -51,3 +51,8 @@ postgresql-17
 # front end bound to atomos-wayland's input method and virtual keyboard,
 # and its keyboard engine composing dead keys and compose sequences there.
 fcitx5
+# iw, nl80211's own command-line client: what the kernel says of its
+# simulated radios (mac80211_hwsim) -- interface types, combinations,
+# commands, extended features -- which the Network Manager's reading of
+# nl80211 is held to in a QEMU guest of the test's own (decision 0360).
+iw

@@ -15,6 +15,7 @@
 //! choice. A bond's or a macvlan link's mode is said in the plan's words,
 //! so that a mode the plan has no word for reads as unsaid.
 
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 
 use atomos_network_plan::{BondMode, Family, MacvlanMode, Prefix};
@@ -22,8 +23,10 @@ use netlink_packet_route::address::{
     AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
 };
 use netlink_packet_route::link::{
-    AfSpecInet, AfSpecUnspec, InfoBond, InfoBridge, InfoData, InfoKind, InfoMacVlan, InfoVlan,
-    LinkAttribute, LinkFlags, LinkInfo, LinkMessage, MacVlanMode,
+    AfSpecBridge, AfSpecInet, AfSpecUnspec, BridgeFlag, BridgeVlanInfo, BridgeVlanInfoFlags,
+    InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind, InfoMacVlan, InfoPortData,
+    InfoPortKind, InfoVlan, LinkAttribute, LinkExtentMask, LinkFlags, LinkInfo, LinkMessage,
+    MacVlanMode,
 };
 use netlink_packet_route::neighbour::{
     NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
@@ -31,6 +34,8 @@ use netlink_packet_route::neighbour::{
 use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteMessage};
 use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleFlags, RuleMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
+
+use crate::attributes::Malformed;
 
 /// What the kernel has, at one moment.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -79,6 +84,237 @@ pub struct KernelLink {
     /// taking every secondary with it; none where the link has no IPv4
     /// configuration.
     pub promote_secondaries: Option<bool>,
+    /// Its flags as a bridge's port, where it is one.
+    pub port: Option<BridgePort>,
+}
+
+/// A bridge port's flags (`IFLA_BRPORT_*`), as the kernel says them of a
+/// link that is a port of a bridge: each where the kernel said it. The
+/// port's spanning-tree state is mstpd's alone to write, and not read
+/// here (research §4.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BridgePort {
+    /// Whether it learns the addresses it hears (`IFLA_BRPORT_LEARNING`).
+    pub learning: Option<bool>,
+    /// Whether frames to an unknown unicast address flood to it
+    /// (`IFLA_BRPORT_UNICAST_FLOOD`).
+    pub unicast_flood: Option<bool>,
+    /// Whether multicast frames flood to it (`IFLA_BRPORT_MCAST_FLOOD`).
+    pub multicast_flood: Option<bool>,
+    /// Whether broadcast frames flood to it (`IFLA_BRPORT_BCAST_FLOOD`).
+    pub broadcast_flood: Option<bool>,
+    /// Whether it is isolated: it reaches only ports that are not
+    /// (`IFLA_BRPORT_ISOLATED`).
+    pub isolated: Option<bool>,
+    /// Whether it is locked: a source address is let in only where an
+    /// entry the bridge did not learn says it (`IFLA_BRPORT_LOCKED`).
+    pub locked: Option<bool>,
+    /// Whether a locked port learns a source as locked for its
+    /// authenticator to decide (`IFLA_BRPORT_MAB`).
+    pub mab: Option<bool>,
+    /// Whether the bridge answers neighbour solicitations and ARP for it
+    /// (`IFLA_BRPORT_NEIGH_SUPPRESS`).
+    pub neighbour_suppression: Option<bool>,
+    /// The most multicast groups it joins, nought for no bound
+    /// (`IFLA_BRPORT_MCAST_MAX_GROUPS`).
+    pub multicast_groups_most: Option<u32>,
+    /// Whether a group is left at once when its one host behind the port
+    /// leaves it, with no query asked first (`IFLA_BRPORT_FAST_LEAVE`;
+    /// decision 0085: only where one host is seen behind the port).
+    pub fast_leave: Option<bool>,
+}
+
+impl BridgePort {
+    /// What `infos` say of a port of a bridge.
+    fn of(infos: &[InfoBridgePort]) -> Self {
+        let mut port = Self::default();
+        for info in infos {
+            match info {
+                InfoBridgePort::Learning(on) => port.learning = Some(*on),
+                InfoBridgePort::UnicastFlood(on) => port.unicast_flood = Some(*on),
+                InfoBridgePort::MulticastFlood(on) => port.multicast_flood = Some(*on),
+                InfoBridgePort::BroadcastFlood(on) => port.broadcast_flood = Some(*on),
+                InfoBridgePort::Isolated(on) => port.isolated = Some(*on),
+                InfoBridgePort::Locked(on) => port.locked = Some(*on),
+                InfoBridgePort::Mab(on) => port.mab = Some(*on),
+                InfoBridgePort::NeighSupress(on) => port.neighbour_suppression = Some(*on),
+                InfoBridgePort::MulticastMaxGroups(most) => {
+                    port.multicast_groups_most = Some(*most);
+                }
+                InfoBridgePort::FastLeave(on) => port.fast_leave = Some(*on),
+                _ => {}
+            }
+        }
+        port
+    }
+
+    /// The flags it says, as the kernel takes them.
+    fn infos(&self) -> Vec<InfoBridgePort> {
+        let flags = [
+            self.learning.map(InfoBridgePort::Learning),
+            self.unicast_flood.map(InfoBridgePort::UnicastFlood),
+            self.multicast_flood.map(InfoBridgePort::MulticastFlood),
+            self.broadcast_flood.map(InfoBridgePort::BroadcastFlood),
+            self.isolated.map(InfoBridgePort::Isolated),
+            self.locked.map(InfoBridgePort::Locked),
+            self.mab.map(InfoBridgePort::Mab),
+            self.neighbour_suppression.map(InfoBridgePort::NeighSupress),
+            self.multicast_groups_most
+                .map(InfoBridgePort::MulticastMaxGroups),
+            self.fast_leave.map(InfoBridgePort::FastLeave),
+        ];
+        flags.into_iter().flatten().collect()
+    }
+}
+
+/// The request that sets the flags `port` says of the bridge port of
+/// index `index`, leaving the rest as they are: `RTM_NEWLINK` of an
+/// existing link with its port's data (`IFLA_INFO_SLAVE_DATA`), as `ip
+/// link set ... type bridge_slave` asks it -- `RTM_SETLINK` does not read
+/// a link's information. Sent without `NLM_F_CREATE`.
+#[must_use]
+pub fn set_bridge_port(index: u32, port: &BridgePort) -> RouteNetlinkMessage {
+    let mut message = LinkMessage::default();
+    message.header.index = index;
+    message.attributes.push(LinkAttribute::LinkInfo(vec![
+        LinkInfo::PortKind(InfoPortKind::Bridge),
+        LinkInfo::PortData(InfoPortData::BridgePort(port.infos())),
+    ]));
+    RouteNetlinkMessage::NewLink(message)
+}
+
+/// How a port is a member of a VLAN.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct VlanMembership {
+    /// Whether the VLAN is the port's own: untagged frames it receives are
+    /// of it (`BRIDGE_VLAN_INFO_PVID`).
+    pub pvid: bool,
+    /// Whether frames of the VLAN leave the port untagged
+    /// (`BRIDGE_VLAN_INFO_UNTAGGED`).
+    pub untagged: bool,
+}
+
+/// The VLANs of a bridge's port, or of the bridge itself, as the kernel
+/// says them in the bridge family's dump ([`bridge_vlans`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortVlans {
+    /// The link's index.
+    pub index: u32,
+    /// Each VLAN it is a member of, by id.
+    pub vlans: BTreeMap<u16, VlanMembership>,
+}
+
+/// The request for every bridge port's VLANs, and the bridges' own: a
+/// dump of the bridge family (`AF_BRIDGE`) asking the VLANs in ranges
+/// (`RTEXT_FILTER_BRVLAN_COMPRESSED`), as `bridge vlan show` asks it.
+/// Linux 6.12 answers the membership whole this way; its VLAN dump
+/// (`RTM_GETVLAN`) adds the per-VLAN options -- spanning-tree state,
+/// multicast -- which no reader of atomos asks yet, and which
+/// `netlink-packet-route` 0.34 does not read.
+#[must_use]
+pub fn bridge_vlans() -> RouteNetlinkMessage {
+    let mut message = LinkMessage::default();
+    message.header.interface_family = AddressFamily::Bridge;
+    message.attributes.push(LinkAttribute::ExtMask(vec![
+        LinkExtentMask::BrvlanCompressed,
+    ]));
+    RouteNetlinkMessage::GetLink(message)
+}
+
+/// The VLANs `message` -- of the bridge family's dump -- says of its link;
+/// none for a message of another family. A range (`RANGE_BEGIN` to
+/// `RANGE_END`) is each of its VLANs.
+///
+/// # Errors
+///
+/// [`Malformed`] for a range that does not close, closes before it
+/// opens, opens again before it closes or runs backwards: a port's VLANs
+/// are read whole or refused, never read as fewer (decision 0121).
+pub fn port_vlans(message: &LinkMessage) -> Result<Option<PortVlans>, Malformed> {
+    if message.header.interface_family != AddressFamily::Bridge {
+        return Ok(None);
+    }
+    let mut vlans = BTreeMap::new();
+    let mut open: Option<(u16, VlanMembership)> = None;
+    for attribute in &message.attributes {
+        let LinkAttribute::AfSpecBridge(specs) = attribute else {
+            continue;
+        };
+        for spec in specs {
+            let AfSpecBridge::VlanInfo(info) = spec else {
+                continue;
+            };
+            let membership = VlanMembership {
+                pvid: info.flags.contains(BridgeVlanInfoFlags::Pvid),
+                untagged: info.flags.contains(BridgeVlanInfoFlags::Untagged),
+            };
+            if info.flags.contains(BridgeVlanInfoFlags::RangeBegin) {
+                if open.is_some() {
+                    return Err(Malformed);
+                }
+                open = Some((info.vid, membership));
+            } else if info.flags.contains(BridgeVlanInfoFlags::RangeEnd) {
+                let (first, membership) = open.take().ok_or(Malformed)?;
+                if first > info.vid {
+                    return Err(Malformed);
+                }
+                vlans.extend((first..=info.vid).map(|vid| (vid, membership)));
+            } else {
+                if open.is_some() {
+                    return Err(Malformed);
+                }
+                vlans.insert(info.vid, membership);
+            }
+        }
+    }
+    if open.is_some() {
+        return Err(Malformed);
+    }
+    Ok(Some(PortVlans {
+        index: message.header.index,
+        vlans,
+    }))
+}
+
+/// The request that makes the link of index `index` -- a bridge's port, or
+/// the bridge itself, where `own` -- a member of the VLAN `vid` as
+/// `membership` says (`RTM_SETLINK` of the bridge family with
+/// `IFLA_BRIDGE_VLAN_INFO`, as `bridge vlan add` asks it); a member already
+/// is made one as said.
+#[must_use]
+pub fn add_vlan(
+    index: u32,
+    vid: u16,
+    membership: VlanMembership,
+    own: bool,
+) -> RouteNetlinkMessage {
+    let mut flags = BridgeVlanInfoFlags::empty();
+    flags.set(BridgeVlanInfoFlags::Pvid, membership.pvid);
+    flags.set(BridgeVlanInfoFlags::Untagged, membership.untagged);
+    RouteNetlinkMessage::SetLink(vlan_message(index, vid, flags, own))
+}
+
+/// The request that takes the link of index `index` out of the VLAN `vid`
+/// (`RTM_DELLINK` of the bridge family, as `bridge vlan del` asks it).
+#[must_use]
+pub fn remove_vlan(index: u32, vid: u16, own: bool) -> RouteNetlinkMessage {
+    RouteNetlinkMessage::DelLink(vlan_message(index, vid, BridgeVlanInfoFlags::empty(), own))
+}
+
+/// A link message of the bridge family about one VLAN of a link: to the
+/// bridge's own VLANs where `own` (`BRIDGE_FLAGS_SELF`), else the port's,
+/// which its bridge keeps (`BRIDGE_FLAGS_MASTER`, the kernel's default).
+fn vlan_message(index: u32, vid: u16, flags: BridgeVlanInfoFlags, own: bool) -> LinkMessage {
+    let mut message = LinkMessage::default();
+    message.header.interface_family = AddressFamily::Bridge;
+    message.header.index = index;
+    let mut specs = Vec::new();
+    if own {
+        specs.push(AfSpecBridge::Flags(BridgeFlag::LowerDev));
+    }
+    specs.push(AfSpecBridge::VlanInfo(BridgeVlanInfo { flags, vid }));
+    message.attributes.push(LinkAttribute::AfSpecBridge(specs));
+    message
 }
 
 /// What a link is, as the kernel says it: its `IFLA_INFO_KIND` and what of
@@ -255,12 +491,16 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
     let mut parent = None;
     let mut kind = KernelKind::Device;
     let mut promote_secondaries = None;
+    let mut port = None;
     for attribute in &message.attributes {
         match attribute {
             LinkAttribute::IfName(found) => name = Some(found.clone()),
             LinkAttribute::Controller(index) => master = Some(*index),
             LinkAttribute::Link(index) => parent = Some(*index),
-            LinkAttribute::LinkInfo(infos) => kind = kind_of(infos),
+            LinkAttribute::LinkInfo(infos) => {
+                kind = kind_of(infos);
+                port = port_of(infos);
+            }
             LinkAttribute::AfSpecUnspec(families) => {
                 promote_secondaries = promotes(families).or(promote_secondaries);
             }
@@ -275,7 +515,21 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
         parent: parent.filter(|index| *index != 0 && *index != message.header.index),
         up: message.header.flags.contains(LinkFlags::Up),
         promote_secondaries,
+        port,
     })
+}
+
+/// A link's flags as a bridge's port, from its `IFLA_LINKINFO`, where its
+/// master is a bridge (`IFLA_INFO_SLAVE_KIND` `bridge`).
+fn port_of(infos: &[LinkInfo]) -> Option<BridgePort> {
+    let bridged = infos
+        .iter()
+        .any(|info| matches!(info, LinkInfo::PortKind(InfoPortKind::Bridge)));
+    let data = infos.iter().find_map(|info| match info {
+        LinkInfo::PortData(InfoPortData::BridgePort(data)) => Some(data),
+        _ => None,
+    });
+    bridged.then(|| data.map_or_else(BridgePort::default, |data| BridgePort::of(data)))
 }
 
 /// Whether a link's IPv4 configuration (`IFLA_INET_CONF`) promotes
@@ -567,6 +821,7 @@ pub fn neighbour(message: &NeighbourMessage) -> Option<KernelNeighbour> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use atomos_network_plan::Family;
@@ -575,9 +830,10 @@ mod tests {
         AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
     };
     use netlink_packet_route::link::{
-        AfSpecInet, AfSpecInet6, AfSpecUnspec, BondMode, InetDevConf, InfoBond, InfoBridge,
-        InfoData, InfoKind, InfoMacVlan, InfoVlan, LinkAttribute, LinkFlags, LinkInfo, LinkMessage,
-        MacVlanMode,
+        AfSpecBridge, AfSpecInet, AfSpecInet6, AfSpecUnspec, BondMode, BridgeFlag, BridgeVlanInfo,
+        BridgeVlanInfoFlags, InetDevConf, InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind,
+        InfoMacVlan, InfoPortData, InfoPortKind, InfoVlan, LinkAttribute, LinkExtentMask,
+        LinkFlags, LinkInfo, LinkMessage, MacVlanMode,
     };
     use netlink_packet_route::neighbour::{
         NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
@@ -595,9 +851,11 @@ mod tests {
     };
 
     use super::{
-        KernelKind, KernelNeighbour, KernelRule, ObservedRule, WiderRule, address, link, neighbour,
-        observed, route, rule,
+        BridgePort, KernelKind, KernelNeighbour, KernelRule, ObservedRule, VlanMembership,
+        WiderRule, add_vlan, address, bridge_vlans, link, neighbour, observed, port_vlans,
+        remove_vlan, route, rule, set_bridge_port,
     };
+    use crate::attributes::Malformed;
     use crate::{Heard, Requests};
 
     fn named(name: &str, attributes: Vec<LinkAttribute>) -> LinkMessage {
@@ -1307,5 +1565,265 @@ mod tests {
         assert_eq!((routes.routes.len(), routes.rules.len()), (1, 1));
         let (outcome, _) = seed("refused.bin");
         assert_eq!(outcome.expect_err("refused").errno(), Some(17));
+    }
+
+    /// A link that is a port of a bridge, with `data` as its port's.
+    fn ported(data: Vec<InfoBridgePort>) -> LinkMessage {
+        let mut message = LinkMessage::default();
+        message.header.index = 5;
+        message
+            .attributes
+            .push(LinkAttribute::IfName("lan_a".to_owned()));
+        message.attributes.push(LinkAttribute::LinkInfo(vec![
+            LinkInfo::Kind(InfoKind::Veth),
+            LinkInfo::PortKind(InfoPortKind::Bridge),
+            LinkInfo::PortData(InfoPortData::BridgePort(data)),
+        ]));
+        message
+    }
+
+    /// Verifies: REQ-NETLINK-26. Technique: partition. Oracle: specification.
+    /// A port's flags are read where its master is a bridge, each as said;
+    /// a link of no bridge has none, and a bond's member is no bridge's port.
+    #[test]
+    fn a_bridge_port_s_flags_are_read_where_it_is_one() {
+        let port = link(&ported(vec![
+            InfoBridgePort::Learning(false),
+            InfoBridgePort::UnicastFlood(true),
+            InfoBridgePort::MulticastFlood(false),
+            InfoBridgePort::BroadcastFlood(true),
+            InfoBridgePort::Isolated(true),
+            InfoBridgePort::Locked(true),
+            InfoBridgePort::Mab(false),
+            InfoBridgePort::NeighSupress(true),
+            InfoBridgePort::MulticastMaxGroups(64),
+            InfoBridgePort::FastLeave(true),
+            InfoBridgePort::Cost(100),
+        ]))
+        .expect("a link");
+        assert_eq!(
+            port.port,
+            Some(BridgePort {
+                learning: Some(false),
+                unicast_flood: Some(true),
+                multicast_flood: Some(false),
+                broadcast_flood: Some(true),
+                isolated: Some(true),
+                locked: Some(true),
+                mab: Some(false),
+                neighbour_suppression: Some(true),
+                multicast_groups_most: Some(64),
+                fast_leave: Some(true),
+            })
+        );
+        assert_eq!(port.kind, KernelKind::Veth);
+        assert_eq!(
+            link(&ported(vec![])).expect("a link").port,
+            Some(BridgePort::default())
+        );
+        let mut bonded = ported(vec![]);
+        bonded.attributes[1] =
+            LinkAttribute::LinkInfo(vec![LinkInfo::PortKind(InfoPortKind::Bond)]);
+        assert_eq!(link(&bonded).expect("a link").port, None);
+        let mut data_alone = ported(vec![]);
+        data_alone.attributes[1] =
+            LinkAttribute::LinkInfo(vec![LinkInfo::PortData(InfoPortData::BridgePort(vec![
+                InfoBridgePort::Learning(true),
+            ]))]);
+        assert_eq!(link(&data_alone).expect("a link").port, None);
+    }
+
+    /// Verifies: REQ-NETLINK-26. Technique: partition. Oracle: specification.
+    /// Setting a port's flags: `RTM_NEWLINK` of the port with the bridge's
+    /// port data, the flags said and no other.
+    #[test]
+    fn a_bridge_port_s_flags_are_set_by_its_port_data() {
+        let flags = BridgePort {
+            learning: Some(false),
+            isolated: Some(true),
+            multicast_groups_most: Some(8),
+            ..BridgePort::default()
+        };
+        let RouteNetlinkMessage::NewLink(message) = set_bridge_port(5, &flags) else {
+            panic!("RTM_NEWLINK");
+        };
+        assert_eq!(message.header.index, 5);
+        assert_eq!(
+            message.attributes,
+            [LinkAttribute::LinkInfo(vec![
+                LinkInfo::PortKind(InfoPortKind::Bridge),
+                LinkInfo::PortData(InfoPortData::BridgePort(vec![
+                    InfoBridgePort::Learning(false),
+                    InfoBridgePort::Isolated(true),
+                    InfoBridgePort::MulticastMaxGroups(8),
+                ])),
+            ])]
+        );
+        // What is set is read back as set.
+        let mut back = message.clone();
+        back.attributes
+            .push(LinkAttribute::IfName("lan_a".to_owned()));
+        assert_eq!(link(&back).expect("a link").port, Some(flags));
+        let every = BridgePort {
+            learning: Some(true),
+            unicast_flood: Some(true),
+            multicast_flood: Some(true),
+            broadcast_flood: Some(true),
+            isolated: Some(true),
+            locked: Some(true),
+            mab: Some(true),
+            neighbour_suppression: Some(true),
+            multicast_groups_most: Some(1),
+            fast_leave: Some(true),
+        };
+        let RouteNetlinkMessage::NewLink(mut message) = set_bridge_port(5, &every) else {
+            panic!("RTM_NEWLINK");
+        };
+        message
+            .attributes
+            .push(LinkAttribute::IfName("lan_a".to_owned()));
+        assert_eq!(link(&message).expect("a link").port, Some(every));
+    }
+
+    /// A message of the bridge family's dump with `infos`.
+    fn bridged(infos: &[(BridgeVlanInfoFlags, u16)]) -> LinkMessage {
+        let mut message = LinkMessage::default();
+        message.header.interface_family = AddressFamily::Bridge;
+        message.header.index = 5;
+        message.attributes.push(LinkAttribute::AfSpecBridge(
+            infos
+                .iter()
+                .map(|(flags, vid)| {
+                    AfSpecBridge::VlanInfo(BridgeVlanInfo {
+                        flags: *flags,
+                        vid: *vid,
+                    })
+                })
+                .collect(),
+        ));
+        message
+    }
+
+    /// Verifies: REQ-NETLINK-26. Technique: partition, boundary. Oracle: specification.
+    /// A port's VLANs, one by one and in ranges, each with its PVID and
+    /// untagged flags; a range that does not close, or opens within
+    /// another, or runs backwards, is refused as malformed.
+    #[test]
+    fn a_port_s_vlans_are_read_one_by_one_and_in_ranges() {
+        use BridgeVlanInfoFlags as F;
+        let vlans = port_vlans(&bridged(&[
+            (F::Pvid | F::Untagged, 1),
+            (F::RangeBegin, 10),
+            (F::RangeEnd, 12),
+            (F::Untagged | F::RangeBegin, 20),
+            (F::Untagged | F::RangeEnd, 20),
+        ]))
+        .expect("well formed")
+        .expect("a port's");
+        assert_eq!(vlans.index, 5);
+        let tagged = VlanMembership::default();
+        let untagged = VlanMembership {
+            pvid: false,
+            untagged: true,
+        };
+        assert_eq!(
+            vlans.vlans,
+            BTreeMap::from([
+                (
+                    1,
+                    VlanMembership {
+                        pvid: true,
+                        untagged: true
+                    }
+                ),
+                (10, tagged),
+                (11, tagged),
+                (12, tagged),
+                (20, untagged),
+            ])
+        );
+        for broken in [
+            &[(F::RangeBegin, 10)][..],
+            &[(F::RangeEnd, 10)],
+            &[(F::RangeBegin, 10), (F::RangeBegin, 11), (F::RangeEnd, 12)],
+            &[(F::RangeBegin, 10), (F::empty(), 11)],
+            &[(F::RangeBegin, 12), (F::RangeEnd, 10)],
+        ] {
+            assert_eq!(port_vlans(&bridged(broken)), Err(Malformed), "{broken:?}");
+        }
+        let mut unspec = bridged(&[(F::empty(), 1)]);
+        unspec.header.interface_family = AddressFamily::Unspec;
+        assert_eq!(
+            port_vlans(&unspec),
+            Ok(None),
+            "no message of the bridge family"
+        );
+        let mut other = bridged(&[]);
+        other
+            .attributes
+            .push(LinkAttribute::IfName("br0".to_owned()));
+        other
+            .attributes
+            .push(LinkAttribute::AfSpecBridge(vec![AfSpecBridge::Mode(
+                netlink_packet_route::link::BridgeMode::Vepa,
+            )]));
+        assert_eq!(
+            port_vlans(&other).map(|port| port.map(|port| port.vlans.len())),
+            Ok(Some(0))
+        );
+    }
+
+    /// Verifies: REQ-NETLINK-26. Technique: partition. Oracle: specification.
+    /// The dump of the bridge family asks the VLANs in ranges; a VLAN is
+    /// added by `RTM_SETLINK` and taken away by `RTM_DELLINK` of the
+    /// bridge family, to the bridge's own where asked (`BRIDGE_FLAGS_SELF`).
+    #[test]
+    fn the_vlans_are_dumped_added_and_taken_away_in_the_bridge_family() {
+        let RouteNetlinkMessage::GetLink(dump) = bridge_vlans() else {
+            panic!("RTM_GETLINK");
+        };
+        assert_eq!(dump.header.interface_family, AddressFamily::Bridge);
+        assert_eq!(
+            dump.attributes,
+            [LinkAttribute::ExtMask(vec![
+                LinkExtentMask::BrvlanCompressed
+            ])]
+        );
+        let pvid = VlanMembership {
+            pvid: true,
+            untagged: true,
+        };
+        let RouteNetlinkMessage::SetLink(added) = add_vlan(5, 7, pvid, false) else {
+            panic!("RTM_SETLINK");
+        };
+        assert_eq!(
+            (added.header.interface_family, added.header.index),
+            (AddressFamily::Bridge, 5)
+        );
+        assert_eq!(
+            port_vlans(&added).map(|port| port.map(|port| port.vlans)),
+            Ok(Some(BTreeMap::from([(7, pvid)])))
+        );
+        let RouteNetlinkMessage::SetLink(own) = add_vlan(3, 7, VlanMembership::default(), true)
+        else {
+            panic!("RTM_SETLINK");
+        };
+        assert_eq!(
+            own.attributes,
+            [LinkAttribute::AfSpecBridge(vec![
+                AfSpecBridge::Flags(BridgeFlag::LowerDev),
+                AfSpecBridge::VlanInfo(BridgeVlanInfo {
+                    flags: BridgeVlanInfoFlags::empty(),
+                    vid: 7
+                }),
+            ])]
+        );
+        let RouteNetlinkMessage::DelLink(removed) = remove_vlan(5, 7, false) else {
+            panic!("RTM_DELLINK");
+        };
+        assert_eq!(
+            port_vlans(&removed).map(|port| port.map(|port| port.vlans)),
+            Ok(Some(BTreeMap::from([(7, VlanMembership::default())])))
+        );
     }
 }

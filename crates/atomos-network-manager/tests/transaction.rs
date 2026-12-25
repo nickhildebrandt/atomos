@@ -813,7 +813,7 @@ fn what_an_advance_committed_before_the_kernel_stopped_it_is_handed_on() {
     assert_eq!(stopped.to_string(), "an advance was stopped by the kernel");
     assert_eq!(
         atomos_error::said(&stopped),
-        "an advance was stopped by the kernel: the route netlink socket failed: Input/output \
+        "an advance was stopped by the kernel: the netlink socket failed: Input/output \
          error (os error 5)"
     );
 }

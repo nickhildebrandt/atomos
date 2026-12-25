@@ -340,7 +340,7 @@ fn acknowledged(answer: &mut Answer, heard: &[u8]) -> Result<bool, std::io::Erro
     match answer
         .read::<RouteNetlinkMessage>(heard, |_| {})
         .map_err(|error| match error {
-            atomos_netlink::Error::Refused(refusal) => refusal,
+            atomos_netlink::Error::Refused { errno, .. } => errno,
             undecodable @ atomos_netlink::Error::Undecodable => std::io::Error::other(undecodable),
         })? {
         Heard::Acknowledged => Ok(true),
