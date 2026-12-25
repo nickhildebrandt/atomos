@@ -262,9 +262,9 @@ impl HomePlace {
 /// the person's settings, read, which the bar follows as the person changes
 /// it -- and no other: the fonts the parts draw with are the image's, and no
 /// cache of the home, which every process of the person's may fill, is read
-/// by a part (the coordinator's ruling of 2026-12-24 on review finding 4);
-/// until the image ships its own font cache (roadmap M22.390), each part
-/// reads the image's fonts as it starts. The units' binds and the rule that
+/// by a part (the coordinator's ruling of 2026-12-24 on review finding 4):
+/// the image's own font cache is, built last over the finished image
+/// (CONTRIBUTING §15.18). The units' binds and the rule that
 /// makes each place, the person's and `0700`, before the session starts are
 /// each written from this list (the coordinator's ruling (b) of
 /// 2026-12-23), so that no place is bound that is not made.

@@ -9644,8 +9644,12 @@ keeping the original under `/run` until the mend puts it back. A unit of a
 name the image never carries -- a push socket on a machine updated by stick
 alone -- overrides nothing and may be written whole; each such breaker is
 named in the contract test with why. And `atomos-ci/src/process.rs` starts
-the programs of the CI, by §15.15. Adding an entry is a visible row of
-`ci/owners.tsv`, which is the point.
+the programs of the CI, by §15.15. The fifth's and the eighteenth's
+programs run through the build sandbox, whose one start of a program is
+its entry: each holds its programs by a closed type of
+`atomos-modulekit`'s sandbox -- `Dpkg`, `Cache` -- whose door alone makes
+its grant, so that a program outside the type does not compile. Adding an
+entry is a visible row of `ci/owners.tsv`, which is the point.
 
 ## §16 Applicability
 

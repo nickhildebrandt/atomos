@@ -74,6 +74,16 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
+    let configuration = a_desktop_project(at, &public);
+    signing_keys(&at.join("keys"));
+    built_with_its_desktop(at, &configuration.display().to_string());
+    its_raw_disk(at);
+    key
+}
+
+/// The project of [`a_desktop_built`]'s machine in `at`, `ada` logging in
+/// by the key `public`, looked up by nobody: the machine's file to build.
+pub(crate) fn a_desktop_project(at: &Path, public: &str) -> PathBuf {
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
             "{}\ndesktop:\n  users: [ada]\npackages: [socat]\n",
@@ -81,10 +91,7 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
         )
     });
     looked_up_by_nobody(at);
-    signing_keys(&at.join("keys"));
-    built_with_its_desktop(at, &configuration.display().to_string());
-    its_raw_disk(at);
-    key
+    configuration
 }
 
 /// The machine built in `at` ([`a_desktop_built`]) started from the disk in

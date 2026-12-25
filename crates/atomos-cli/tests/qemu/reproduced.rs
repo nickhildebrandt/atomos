@@ -8,8 +8,10 @@
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::building::{
-    built, flagship_in, the_flagship_is_as_checked_out, the_keys_of,
+    built, built_with_its_desktop, flagship_in, signing_keys, the_flagship_is_as_checked_out,
+    the_keys_of,
 };
+use crate::acceptance::desktop::a_desktop_project;
 use crate::acceptance::reproducible::{
     archive_state, every_account_was_made_on_the_archive_s_day, record_of,
     the_same_build_again_is_its_cache_s, what_was_built, what_was_listed,
@@ -78,4 +80,49 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     every_account_was_made_on_the_archive_s_day(&first);
     the_same_build_again_is_its_cache_s(&second, &flagship, &other);
     the_flagship_is_as_checked_out();
+}
+
+#[test]
+fn the_desktop_built_twice_is_the_same_image() {
+    // The image's caches are built last, over the finished tree at the
+    // times it ships with (CONTRIBUTING §15.18): fontconfig's, the icon
+    // themes', the schemas', GIO's, the MIME database's, gdk-pixbuf's and
+    // the linker's -- each a program's output, which records what it read.
+    // The desktop holds every one of them, so its image built twice, each
+    // time in a cache of its own and from one project and one set of keys,
+    // is one file byte for byte, as the flagship's is.
+    let at = workspace();
+    let (first, second) = (at.directory("first"), at.directory("second"));
+    let public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHCqk2kP4xB2tfuL6WwqnMvFtPKy6WkZf0iZ4Jr0lXl3 \
+                  desktop@test";
+    let (machine, its_copy) = (
+        a_desktop_project(&first, public),
+        a_desktop_project(&second, public),
+    );
+    signing_keys(&first.join("keys"));
+    let mut image = built_with_its_desktop(&first, &machine.display().to_string());
+    // The keys the first build made -- root's SSH key among them, which
+    // the configuration has generated -- are the second's too.
+    the_keys_of(&first, &second);
+    let rebuilt = built_with_its_desktop(&second, &its_copy.display().to_string());
+    if record_of(&first)["archive"] != record_of(&second)["archive"] {
+        // Debian published between the two builds (Q-079): the first is
+        // built once more, in the world the second was built in.
+        image = built_with_its_desktop(&first, &machine.display().to_string());
+    }
+    assert_eq!(
+        archive_state(&record_of(&first)),
+        archive_state(&record_of(&second)),
+        "one lock list, one state"
+    );
+    assert_eq!(what_was_built(&first), what_was_built(&second));
+    assert!(
+        image == rebuilt,
+        "the desktop built twice, recorded alike, differs: {} and {} bytes, first at byte \
+         {:?}, last at byte {:?}",
+        image.len(),
+        rebuilt.len(),
+        image.iter().zip(&rebuilt).position(|(a, b)| a != b),
+        image.iter().zip(&rebuilt).rposition(|(a, b)| a != b)
+    );
 }

@@ -63,6 +63,11 @@ mod limits {
     pub(super) const PROGRAMS: Limit = Limit::seconds(30);
     /// The vault written in.
     pub(super) const VAULT: Limit = Limit::seconds(30);
+    /// The tree laid out in the sandbox at the times it ships with and the
+    /// image's cache builders run over it once (CONTRIBUTING §15.18): the
+    /// desktop's took 3.4 s at most (measurement 0082), five times which is
+    /// under the floor.
+    pub(super) const CACHES: Limit = Limit::seconds(30);
     /// Every path of the tree read once.
     pub(super) const AUDIT: Limit = Limit::minutes(1);
     /// The package database read.
@@ -198,6 +203,9 @@ pub(crate) struct At {
     pub(crate) programs: Option<usize>,
     /// Putting the vault in, for a vault that opens at boot.
     pub(crate) vault: Option<usize>,
+    /// Building the image's caches over the finished tree, for a plan that
+    /// installs (CONTRIBUTING §15.18).
+    pub(crate) caches: Option<usize>,
     pub(crate) audit: usize,
     pub(crate) inventory: usize,
     /// Taking the package tooling out (Q-402).
@@ -206,6 +214,24 @@ pub(crate) struct At {
     pub(crate) boot: usize,
     /// Writing the UKI.
     pub(crate) outputs: usize,
+}
+
+/// The phase that pins the downloads `plan`'s steps want, where they want
+/// any: its name, naming them, and its limit -- besides the phase's own,
+/// the most bytes each may be at one mebibyte a second, twice.
+fn pinned(plan: &Plan) -> Option<(String, Limit)> {
+    let wanted = plan.downloads();
+    (!wanted.is_empty()).then(|| {
+        let names: Vec<&str> = wanted.iter().map(|(wanted, _)| wanted.name).collect();
+        let bytes: u64 = wanted
+            .iter()
+            .map(|(wanted, _)| wanted.most.saturating_mul(2))
+            .fold(0, u64::saturating_add);
+        (
+            format!("Pin downloads: {}", names.join(", ")),
+            limits::DOWNLOADS.and(std::time::Duration::from_secs(bytes.div_ceil(1 << 20))),
+        )
+    })
 }
 
 impl Stages {
@@ -223,19 +249,7 @@ impl Stages {
             ("Fetch rescue shell (busybox-static)", limits::RESCUE),
         ]
         .map(|(name, limit)| next(name, Kind::Fetch, limit));
-        let wanted = plan.downloads();
-        let downloads = (!wanted.is_empty()).then(|| {
-            let names: Vec<&str> = wanted.iter().map(|(wanted, _)| wanted.name).collect();
-            let bytes: u64 = wanted
-                .iter()
-                .map(|(wanted, _)| wanted.most.saturating_mul(2))
-                .fold(0, u64::saturating_add);
-            next(
-                &format!("Pin downloads: {}", names.join(", ")),
-                Kind::Fetch,
-                limits::DOWNLOADS.and(std::time::Duration::from_secs(bytes.div_ceil(1 << 20))),
-            )
-        });
+        let downloads = pinned(plan).map(|(name, limit)| next(&name, Kind::Fetch, limit));
         let steps = listed.names.len();
         for planned in &plan.steps {
             let step = &planned.step;
@@ -260,6 +274,9 @@ impl Stages {
             next(&named, Kind::Assemble, limits::PROGRAMS)
         });
         let vault = vaulted.then(|| next("Install the vault", Kind::Assemble, limits::VAULT));
+        let caches = plan
+            .installs()
+            .then(|| next("Build the image's caches", Kind::Assemble, limits::CACHES));
         let [audit, inventory, tooling, pack, boot, outputs] = [
             (
                 "Audit root filesystem for shipping",
@@ -304,6 +321,7 @@ impl Stages {
                 kernel,
                 programs,
                 vault,
+                caches,
                 audit,
                 inventory,
                 tooling,

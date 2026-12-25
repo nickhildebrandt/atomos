@@ -29,7 +29,7 @@ use atomos_modulekit::download::Pin;
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{self, Rootfs};
-use atomos_modulekit::sandbox::Sandbox;
+use atomos_modulekit::sandbox::{self, LIBRARIES_AUXILIARY, Sandbox};
 use atomos_modulekit::sources::Sources;
 
 use crate::manifest::{self, Manifest};
@@ -198,6 +198,16 @@ pub enum Error {
     /// A step installs packages and the sandbox it needs cannot be made.
     #[error("the build sandbox, which a step that installs packages needs")]
     Sandbox(#[source] atomos_modulekit::sandbox::Refusal),
+
+    /// The image's cache builders could not run over the finished tree, or
+    /// changed what none of them declares (CONTRIBUTING §15.18).
+    #[error("the image's caches, built last over the finished tree")]
+    Caches(#[source] atomos_modulekit::sandbox::Refusal),
+
+    /// What the cache builders left could not be made what the image
+    /// keeps of it: ldconfig's auxiliary cache taken out.
+    #[error("ldconfig's auxiliary cache could not be taken out of the image")]
+    CachesLaid(#[source] Box<rootfs::Error>),
 
     /// The archive's indexes could not be read, and a step installs
     /// packages, which come only from what a verified index names.
@@ -621,6 +631,41 @@ fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
     delivery.signer.sign(bytes).map_err(Error::from)
 }
 
+/// The image's caches, built last over the finished tree (§15.18): every
+/// file the steps and atomos's own laid is in it, and nothing after this
+/// changes what a cache records.
+fn caches_built(
+    sandbox: &dyn Sandbox,
+    assembled: &mut Assembled,
+    at: &At,
+    watching: &dyn progress::Progress,
+) -> Result<(), Error> {
+    let epoch = assembled.upstream.epoch();
+    let rootfs = &mut assembled.rootfs;
+    let caches = || {
+        let ran = sandbox.caches(rootfs, epoch).map_err(Error::Caches)?;
+        without_auxiliary(rootfs, &ran)
+    };
+    // A plan that installs nothing ran no trigger of a package's: its
+    // image's caches are those its base came with.
+    at.caches
+        .map_or(Ok(()), |stage| progress::stage(watching, stage, caches))
+}
+
+/// `rootfs` without ldconfig's auxiliary cache where ldconfig `ran`: it
+/// records the sandbox's inode numbers, and only ldconfig reads it --
+/// taken out, as the package module empties /var/cache/ldconfig after an
+/// install.
+fn without_auxiliary(rootfs: &mut Rootfs, ran: &[sandbox::Cache]) -> Result<(), Error> {
+    if ran.contains(&sandbox::Cache::Libraries) && rootfs.exists(LIBRARIES_AUXILIARY) {
+        rootfs
+            .remove(LIBRARIES_AUXILIARY)
+            .map_err(Box::new)
+            .map_err(Error::CachesLaid)?;
+    }
+    Ok(())
+}
+
 fn held(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, cache): (&dyn Sandbox, &Cache),
@@ -645,6 +690,8 @@ fn held(
     })?;
 
     fit_out((config, registry), &mut assembled.rootfs, delivery, at)?;
+
+    caches_built(sandbox, &mut assembled, at, watching)?;
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the vault is in, and nothing has been packed yet.
@@ -1688,6 +1735,29 @@ fn rescue_shell(
 
 #[cfg(test)]
 mod tests {
+    /// Verifies: ldconfig's auxiliary cache, which records the sandbox's
+    /// inode numbers, is taken out where ldconfig ran and kept where it did
+    /// not (§15.18: two builds of one state make the same bytes).
+    /// Technique: equivalence partitioning, ldconfig among those that ran
+    /// or not. Oracle: the path's presence after.
+    #[test]
+    fn the_linker_s_auxiliary_cache_goes_where_ldconfig_ran() {
+        use atomos_modulekit::sandbox::{Cache, LIBRARIES_AUXILIARY};
+
+        let mut ran = atomos_modulekit::rootfs::Rootfs::new();
+        ran.write(LIBRARIES_AUXILIARY, b"inodes", 0o644)
+            .expect("written");
+        super::without_auxiliary(&mut ran, &[Cache::Fonts, Cache::Libraries]).expect("taken out");
+        assert!(!ran.exists(LIBRARIES_AUXILIARY));
+        super::without_auxiliary(&mut ran, &[Cache::Libraries]).expect("nothing to take out");
+
+        let mut kept = atomos_modulekit::rootfs::Rootfs::new();
+        kept.write(LIBRARIES_AUXILIARY, b"inodes", 0o644)
+            .expect("written");
+        super::without_auxiliary(&mut kept, &[Cache::Fonts]).expect("left as it is");
+        assert!(kept.exists(LIBRARIES_AUXILIARY));
+    }
+
     #[test]
     fn a_machine_that_takes_updates_has_its_version_proven_and_no_other() {
         // Decision 0078: signed once the UKI is, over the UKI's bytes, the

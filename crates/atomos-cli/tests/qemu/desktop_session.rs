@@ -265,6 +265,19 @@ fn the_shell_s_memory_through_a_session_drawn_on_llvmpipe_measured() {
 }
 
 #[test]
+#[ignore = "a measurement: run it with --ignored when the start of the shell's parts and apps with the image's caches is in question (measurement 0359)"]
+fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
+    // Measurement 0359 (Q-664): each of the shell's parts and three apps
+    // started twenty times in her session, by the processor time each
+    // start spent, and fontconfig's start alone -- on the image as built,
+    // and on one built without its caches for the difference they make.
+    let at = workspace();
+    let (machine, port, key) = a_desktop_machine(&at);
+    acceptance::desktop::the_session_s_apps_run(&machine, port, &key);
+    acceptance::caches::the_starts_measured(port, (&key, &at.join("keys/ssh-root")));
+}
+
+#[test]
 fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
     // Decision 0242: ada keeps a secret with secret-tool, libsecret's, and
     // reads it back, while a capture of her session bus records it all;
@@ -570,6 +583,13 @@ fn the_shell_of_her_first_session(
         the_bar_is_drawn_and_its_quick_settings_open_and_close, the_parts_are_units_of_her_session,
     };
     the_parts_are_units_of_her_session(port, (key, root));
+    // The image's caches, built last over the finished tree (CONTRIBUTING
+    // §15.18): each names what the image holds, the parts read them,
+    // and neither a part's start nor a first start of hers builds one.
+    acceptance::caches::the_image_s_caches_name_its_tree(port, root);
+    acceptance::caches::the_parts_read_the_image_s_caches(port, root);
+    acceptance::caches::the_parts_draw_with_the_image_s_font_cache_alone(port, root);
+    acceptance::caches::a_first_start_builds_no_font_cache(port, key);
     the_bar_is_drawn_and_its_quick_settings_open_and_close(machine);
     the_bar_follows_a_setting_she_changes_in_her_first_session(machine, port, (key, root));
     let counted = a_killed_component_comes_back(port, root);

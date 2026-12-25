@@ -68,6 +68,10 @@ const TESTS: &[(&str, Test)] = &[
         credentials_read_back,
     ),
     ("what goes in is what the program sees", goes_in),
+    (
+        "the cache builders see the tree at the times it ships with, and no other grant does",
+        at_the_times_it_ships_with,
+    ),
     ("what the program did comes back", comes_back),
     (
         "a program that becomes somebody else makes what it makes as them",
@@ -654,6 +658,58 @@ fn before_and_after(work: &Path) {
             "{path}"
         );
     }
+}
+
+/// `ldconfig` as the cache builders' door runs it, standing in: what times
+/// it sees of a directory, a file and a link the run leaves alone, and the
+/// moment it was given -- into the linker's cache, the one path `ldconfig`
+/// declares.
+const SAYS_ITS_TIMES: &str = "#!/usr/bin/busybox sh
+/usr/bin/busybox stat -c '%Y %n' /usr/bin /etc/hostname /bin/sh > /etc/ld.so.cache
+echo \"$SOURCE_DATE_EPOCH\" >> /etc/ld.so.cache
+";
+
+/// The cache builders' programs see the tree at the times the image ships
+/// with -- every path's modification at 0, a link's own too, as the
+/// packer stamps them -- dated with the moment they are given; a grant
+/// that is not theirs sees the files as they were laid out (CONTRIBUTING
+/// §15.18).
+fn at_the_times_it_ships_with(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let mut image = with_a_shell();
+    image
+        .write("/usr/sbin/ldconfig", SAYS_ITS_TIMES.as_bytes(), 0o755)
+        .expect("written");
+    image.write("/etc/ld.so.conf", b"", 0o644).expect("written");
+    // Where the sandbox mounts its own, there as in every image: a mount
+    // point it had to make would be a change none of the builders declares.
+    for mounted in ["/dev", "/proc", "/sys"] {
+        image
+            .directory(mounted, 0o755, Owner::ROOT)
+            .expect("a directory");
+    }
+    let door: &dyn atomos_modulekit::sandbox::Sandbox = &sandbox;
+    let ran = door
+        .caches(&mut image, Some(1_796_774_400))
+        .unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)));
+    assert_eq!(ran, [atomos_modulekit::sandbox::Cache::Libraries]);
+    let seen =
+        String::from_utf8_lossy(image.read("/etc/ld.so.cache").unwrap_or_default()).into_owned();
+    assert_eq!(seen, "0 /usr/bin\n0 /etc/hostname\n0 /bin/sh\n1796774400\n");
+
+    let laid = sandbox
+        .ran(
+            with_a_shell(),
+            &shell("busybox stat -c %Y /etc/hostname > /seen"),
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let seen = String::from_utf8_lossy(laid.read("/seen").unwrap_or_default()).into_owned();
+    assert_ne!(
+        seen.trim(),
+        "0",
+        "a grant not the builders' saw the shipped times"
+    );
 }
 
 /// A pipe is given away as a file is, where an image never has one: the

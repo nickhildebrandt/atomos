@@ -233,11 +233,10 @@ journal of `atomos-drawing.service` says what it found, and why.
 
 The shell draws with the fonts the image brings and reads nothing of
 your home but your settings: no font cache of yours. Fonts you install in
-your home are not used by the shell; your apps use them. The image does
-not carry a valid font cache yet, so each part of the shell reads the
-image's fonts as it starts, and its journal says "No writable cache
-directories" once for each font directory; an image that carries its
-cache ends both (roadmap M22.390).
+your home are not used by the shell; your apps use them. The image
+carries the caches of its fonts, icons, types and libraries, built for it
+as it ships, so neither a part of the shell nor an app reads them all
+again as it starts.
 
 The shell starts no app itself. A click in the dock or Enter in the
 search asks the app, on the session bus, to come up -- D-Bus activation,

@@ -37,8 +37,9 @@
 //! component and read by GLib's GVDB, which every process of hers may
 //! rewrite; and what her processes send on her session bus, read by
 //! GDBus. No file a component writes is hers to fill: the fonts a component
-//! draws with are the image's, and no cache of her home is bound in (the
-//! image's own font cache, valid for it as shipped, is roadmap M22.390's).
+//! draws with are the image's, and no cache of her home is bound in: the
+//! image's own font cache is, built last over the finished image
+//! (CONTRIBUTING §15.18).
 
 use std::os::unix::net::UnixStream;
 use std::path::Path;

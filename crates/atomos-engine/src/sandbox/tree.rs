@@ -291,6 +291,48 @@ pub fn take_ownership(root: &Path, manifest: &Manifest) -> Result<(), io::Error>
         .collect()
 }
 
+/// Every path of the tree under `root`, `root` too, given the times the
+/// image ships with: its access and its modification at 0, as the packer
+/// stamps them -- for the cache builders (§15.18), whose caches record the
+/// times of what they were built from, so that what they record is what a
+/// reader of the shipped image finds. A link's own times, never its
+/// target's. The change time is the kernel's, which no call sets; the
+/// packed image has none of its own.
+///
+/// # Errors
+///
+/// [`io::Error`], naming the path.
+pub(super) fn at_shipped_times(root: &Path) -> Result<(), io::Error> {
+    let shipped = atomos_syscall::time::Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    let times = atomos_syscall::fs::Timestamps {
+        last_access: shipped,
+        last_modification: shipped,
+    };
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        let at = |source: io::Error| {
+            io::Error::new(source.kind(), format!("{}: {source}", path.display()))
+        };
+        if fs::symlink_metadata(&path).map_err(at)?.is_dir() {
+            for child in fs::read_dir(&path).map_err(at)? {
+                pending.push(child.map_err(at)?.path());
+            }
+        }
+        atomos_syscall::fs::utimensat(
+            atomos_syscall::fs::CWD,
+            path.as_path(),
+            &times,
+            atomos_syscall::fs::AtFlags::SYMLINK_NOFOLLOW,
+        )
+        .map_err(io::Error::from)
+        .map_err(at)?;
+    }
+    Ok(())
+}
+
 /// One path given to whom the manifest says.
 pub(super) fn belong(root: &Path, belongs: &Belongs) -> Result<(), io::Error> {
     let target = root.join(&belongs.path);
@@ -655,7 +697,24 @@ fn acl_dropped(attribute: &str, relative: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{acl_dropped, attributes, carried};
+    use super::{acl_dropped, at_shipped_times, attributes, carried};
+
+    /// Verifies: a tree that cannot be read for the times it ships with is
+    /// refused naming the path. Technique: error guessing, the tree gone.
+    /// Oracle: the error's kind is the system's, its text starts with the
+    /// path.
+    #[test]
+    fn a_tree_not_there_is_not_set_to_its_shipped_times_and_says_which() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-shipped-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let gone = temporary.path().join("gone");
+        let error = at_shipped_times(&gone).expect_err("nothing there to set");
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+        let said = atomos_error::said(&error);
+        assert!(said.starts_with(&gone.display().to_string()), "{said}");
+    }
 
     #[test]
     fn a_file_s_attributes_are_read_whole() {

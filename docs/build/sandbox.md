@@ -522,6 +522,48 @@ the pool is worth is
 [measurement 0009](../measurements/0009-the-package-cache.md): the downloads,
 about nine seconds of a fifty-second rebuild there, and a byte-identical image.
 
+## The image's caches, built last
+
+Every cache an install builds -- fontconfig's, each icon theme's, the
+compiled GSettings schemas, GIO's index of its modules, the MIME
+database, gdk-pixbuf's index of its loaders, the dynamic linker's -- is
+written by a package's trigger when that package is installed. It then
+names the tree as it stood at that moment, before later packages and
+before atomos's own files. fontconfig's was never shipped at all:
+`fc-cache` ran under the build's `SOURCE_DATE_EPOCH`, recorded it as each
+directory's checksum, and its own cleaning pass deleted every cache as
+invalid against the build tree's real times (fontconfig 2.15.0,
+`FcCacheTimeValid`). So every process that draws text scanned the image's
+fonts at its start.
+
+§15.18 grants the build's end the image's own seven builders, and no other
+program ([`Cache`](../../crates/atomos-modulekit/src/sandbox.rs), its
+door `caches`). They run once, after every step and after atomos's own
+files are laid, in this sandbox, each only where the image holds its
+program and what it builds from:
+
+| Builder | Command | Writes |
+| --- | --- | --- |
+| `ldconfig` | `-X`: no library's links changed | `/etc/ld.so.cache`; its auxiliary cache, taken out again |
+| `fc-cache` | `--system-only --really-force` | `/var/cache/fontconfig/` |
+| `gtk4-update-icon-cache` | `--force --quiet` each theme with its `index.theme` | each theme's `icon-theme.cache` |
+| `glib-compile-schemas` | `/usr/share/glib-2.0/schemas` | its `gschemas.compiled` |
+| `gio-querymodules` | GIO's modules directory | its `giomodule.cache` |
+| `update-mime-database` | `/usr/share/mime` | the database, not `packages/` |
+| `gdk-pixbuf-query-loaders` | `--update-cache` | its `loaders.cache` |
+
+Their programs see the tree **at the times it ships with**: before they
+run, the inside of the sandbox sets every path's access and modification
+time to 0, a link's own too, as the packer stamps them. Every other grant
+sees the times the files were laid out. fontconfig records a directory's
+time in its cache and takes a cache only where it matches; built over the
+tree at 0, the cache is the one a reader of the booted image finds valid.
+The tree is compared before and after: a path changed that none of the
+builders that ran declares stops the build, naming it. The linker's
+auxiliary cache records the inode numbers of this sandbox's tree, which
+will not exist again, so it is taken out, as the package module empties
+`/var/cache/ldconfig` after an install.
+
 ## Related
 
 - [What it protects, and from what](sandbox-security.md) — the security analysis: boundaries, residuals, and how each is handled
