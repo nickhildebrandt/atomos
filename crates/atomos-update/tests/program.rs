@@ -167,6 +167,34 @@ fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
     assert_eq!(ran(&context, &["hardware"]), 1, "no settings");
 }
 
+/// Requirement: the brief of D-20261224-1329-4 -- a person asks whether
+/// the kernel's clock is set without the time service's socket, which an
+/// updater's unit may not reach. Technique: the mode run on the test
+/// machine's kernel, then onto an output that went away. Oracle: the
+/// kernel's own answer, read before and after; 1 where nothing could be
+/// said.
+#[test]
+fn the_clock_mode_says_the_kernel_s_answer_and_fails_where_it_cannot_say_it() {
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    // The kernel read before and after: its answer may change between.
+    let kernel = || {
+        atomos_syscall::time::clock_adjtime(&atomos_syscall::time::Timex::READ)
+            .map(|(_, read)| read.synchronised())
+            .expect("the kernel says")
+    };
+    let said_of = |set: bool| if set { (0, "set\n") } else { (3, "not set\n") };
+    let before = kernel();
+    let (status, said) = answered(&context, &["clock"]);
+    let after = kernel();
+    assert!(
+        [said_of(before), said_of(after)].contains(&(status, said.as_str())),
+        "{status} {said:?}"
+    );
+    let arguments = ["atomos-update", "clock"].map(OsString::from);
+    assert_eq!(run_with(arguments, &context, &mut Closed), 1);
+}
+
 #[test]
 fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     let machine = Machine::new(None);

@@ -816,7 +816,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-text-editor-model",
  "atomos-time",
- "atomos-time-record",
+ "atomos-time-interface",
  "atomos-toolchain-file",
  "atomos-tpm",
  "atomos-unbound-control",
@@ -1908,7 +1908,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",
- "atomos-time-record",
+ "atomos-time-interface",
  "atomos-varlink",
  "atomos-version",
  "hex",
@@ -1929,6 +1929,7 @@ dependencies = [
  "atomos-device-simulator",
  "atomos-dns",
  "atomos-error",
+ "atomos-image",
  "atomos-journal",
  "atomos-namespace",
  "atomos-netlink",
@@ -1977,7 +1978,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-time-record",
+ "atomos-time-interface",
  "atomos-version",
  "atomos-yaml",
  "hex",
@@ -1987,10 +1988,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-time-record"
+name = "atomos-time-interface"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-peer",
+ "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-varlink",
+ "serde_json",
  "thiserror",
 ]
 

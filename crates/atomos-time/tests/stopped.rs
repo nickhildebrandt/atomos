@@ -34,11 +34,14 @@ fn main() {
 }
 
 fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
-    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))?;
+    // Shallow enough for the interface's socket's address under every
+    // build (§5d rule 31).
+    let directory = atomos_testkit::shallow::directory("time-stopped")?;
     let place = |name: &str| directory.path().join(name);
     let context = Context {
         configuration: place("time.yaml"),
-        status: place("status"),
+        runtime: directory.path().to_owned(),
+        interface: place(atomos_time_interface::INTERFACE),
         socket: place("steer"),
         resolvers: place("resolv.conf"),
         suffixes: std::path::PathBuf::from(atomos_publicsuffix::DEBIAN),
@@ -55,24 +58,36 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     std::fs::write(&context.configuration, configuration.written())?;
     let server = Server::self_certified("localhost")?;
     let client = NtsClient::trusting_only(server.certificate().as_bytes())?;
+    let listener = std::os::unix::net::UnixListener::bind(&context.interface)?;
     let started = Instant::now();
-    let sender = std::thread::spawn(|| {
+    let interface = context.interface.clone();
+    let sender = std::thread::spawn(move || {
         #[expect(
             clippy::disallowed_methods,
             reason = "the subject is a while: the stop said half a second into the run, while the program waits for its sources"
         )]
         std::thread::sleep(Duration::from_millis(500));
-        atomos_syscall::process::getpid().and_then(|pid| kill_process(pid, Signal::TERM))
+        // Its interface answers while the round waits.
+        let asked = atomos_time_interface::client::Client::connect(&interface)
+            .and_then(|mut client| client.status(Timeout::Answer.duration()));
+        let killed =
+            atomos_syscall::process::getpid().and_then(|pid| kill_process(pid, Signal::TERM));
+        (asked, killed)
     });
     let mut journal = Vec::new();
     let code = synchronise(
         &context,
-        (Ok(client), stop_signal()),
+        (
+            Ok(client),
+            stop_signal(),
+            Ok(std::os::fd::OwnedFd::from(listener)),
+        ),
         &mut Device::at(Path::new("/nonexistent/ptp_kvm")),
         &mut journal,
     );
     let waited = started.elapsed();
-    sender.join().map_err(|_| "the sender panicked")??;
+    let (asked, killed) = sender.join().map_err(|_| "the sender panicked")?;
+    killed?;
     let said = String::from_utf8(journal)?;
     if code != ExitCode::SUCCESS {
         return Err(format!("it ended with {code:?}: {said}").into());
@@ -83,9 +98,14 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     if waited < Duration::from_millis(500) || waited >= Timeout::Answer.duration() {
         return Err(format!("it stopped after {waited:?}: {said}").into());
     }
-    // The round ran and wrote its record before it stopped.
-    if !context.status.exists() {
-        return Err(format!("no record written: {said}").into());
+    // The interface answered while the round waited: nothing can set
+    // this clock.
+    let asked = asked?;
+    if !matches!(
+        asked.standing,
+        atomos_time_interface::Standing::Unsettable { .. }
+    ) {
+        return Err(format!("it said {asked:?}: {said}").into());
     }
     Ok(())
 }

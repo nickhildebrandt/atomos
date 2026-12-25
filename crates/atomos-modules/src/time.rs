@@ -21,8 +21,8 @@
 //! runs a network ([`atomos_config::schema::time::serves`]), whose clients
 //! the DHCP option points at its clock -- keeps it the same way, and
 //! **`atomos-time serve` serves it** there (roadmap M5.155): a process of its
-//! own, under an account of its own, that answers from the time service's
-//! record and sets nothing.
+//! own, under an account of its own, that answers with what the time
+//! service says over its interface and sets nothing.
 //!
 //! ## What this module decides, and no caller can
 //!
@@ -39,10 +39,21 @@
 //!   bounds, and starts once a boot: whether the clock was set this boot
 //!   lives in its process, and another start would grant a step anew
 //!   ([`systemd::Restart::OnceABoot`]).
-//! - **`time-sync.target` is reached once the kernel says the clock is
-//!   set**, as `systemd.special(7)` has a provider do it:
+//! - **`time-sync.target` is reached once the time service says the clock
+//!   is set**, as `systemd.special(7)` has a provider do it:
 //!   `atomos-time-wait.service` pulls the target in, orders itself before
-//!   it and waits, bounded, for the kernel's mark (`atomos-time wait`).
+//!   it and waits, bounded, on the time service's interface
+//!   (`atomos-time wait`): synchronised from sources that met the quorum,
+//!   the kernel's mark set too.
+//! - **Programs learn the clock's state through the time service's
+//!   interface, never a file** (the owner, D-20261224-1329-4):
+//!   `de.ts13.atomos.Time` on atomos's Varlink, at
+//!   `/run/atomos-time/de.ts13.atomos.Time`, a socket systemd listens on
+//!   from the start of the boot (`atomos-time.socket`) and hands the
+//!   synchronising process, which it starts at the first connection. A
+//!   unit that starts before the time service -- the waiter, the updater's
+//!   waits -- connects all the same, and is answered once the service has
+//!   started: it waits on the socket, never on a timer.
 //! - **The image's date bounds the clock** (Q-244): no step lands before
 //!   the date the build stamps (Q-277), nor past five years after it; a
 //!   certificate is judged at no earlier moment. PID 1 reads the same date
@@ -72,10 +83,12 @@
 //!   them yet or not -- open to the networks it runs alone, and hands them
 //!   to `atomos-time serve`, which runs with no capability and no network
 //!   of its own. Each client is answered at the firewall's rate limit.
-//! - **Nothing else may ask.** A machine that serves no network answers no
-//!   query about the time: `atomos-time` has no listener at all, and the
-//!   status it keeps is a file (`/run/atomos-time/status`, the record
-//!   [`atomos_time::program::Context::status`] names).
+//! - **Anyone on the machine may ask, nothing on the network.** A machine
+//!   that serves no network answers no query about the time on it; on the
+//!   machine its interface is everyone's to read (mode `0666`) -- nothing
+//!   it says is secret and no method changes anything -- and the service
+//!   judges each connection by its user, so that the people of the machine
+//!   never crowd out the system's own callers (decision 0207).
 //! - **What a test adds is a drop-in of its own**: the authority the test's
 //!   world signs its clock with, which a test image alone trusts, is told
 //!   `atomos-time` as every program of atomos's that asks the world over TLS
@@ -85,7 +98,7 @@ use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::time::{
     ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, PROGRAM, SAVED_TIME, SERVER_ACCOUNT, SERVER_TABLE,
-    SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
+    SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_SOCKET, SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -127,10 +140,10 @@ const NETWORKS: &str = "networks";
 /// empty where it serves plain NTP alone.
 const NTS: &str = "nts";
 
-/// The directory under `/run` the synchronising process keeps its status
-/// record in, beside the steerer's socket
-/// ([`atomos_time::program::Context::status`],
-/// [`atomos_time::steering::SOCKET`]).
+/// The directory under `/run` the time service's sockets are in: its
+/// interface's, which the synchronising process is handed
+/// ([`atomos_time::program::Context::interface`]), and the steerer's
+/// ([`atomos_time::steering::SOCKET`]).
 const RUNTIME: &str = "atomos-time";
 
 /// The step's input that says whether anything can set the machine's clock
@@ -464,13 +477,17 @@ fn steerer(places: &Context) -> Service {
 /// socket belongs to; the internet; no capability, the kernel's discipline
 /// of the clock read and never changed; its configuration and the Public
 /// Suffix List, without which it does not start; the directory it keeps the
-/// last time it knew the clock in, never waited for. Its status record under
-/// `/run`, kept when it stops: the steerer's socket lies beside it, and a
-/// directory taken away with the synchronising process would take the
-/// socket with it. Once the network is up and names can be asked: it reads
-/// the machine's resolvers as it starts. On a virtual machine whose
-/// hypervisor is KVM, the hypervisor's clock too, to read -- once its
-/// driver is loaded.
+/// last time it knew the clock in, never waited for. Started by the first
+/// connection to its interface, `de.ts13.atomos.Time` (D-20261224-1329-4),
+/// whose socket systemd listens on from the start of the boot
+/// (`atomos-time.socket`) and hands it -- a stream, everyone's to connect
+/// to, as the service judges each caller by its user -- and wanted by
+/// `multi-user.target` besides, so that the clock is kept whether anyone
+/// asks or not. Its runtime directory kept when it stops: both sockets lie
+/// in it. Once the network is up and names can be asked: it reads the
+/// machine's resolvers as it starts. On a virtual machine whose hypervisor
+/// is KVM, the hypervisor's clock too, to read -- once its driver is
+/// loaded.
 fn synchroniser(places: &Context, guest: bool) -> Service {
     let mut after = vec![
         "network-online.target".to_owned(),
@@ -503,6 +520,12 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
             Vec::new()
         },
         private_devices: !guest,
+        listening: Some(Listening {
+            path: places.interface.display().to_string(),
+            mode: 0o666,
+            owner: None,
+            framing: Framing::Stream,
+        }),
         after,
         wants,
         ..Service::new(
@@ -518,9 +541,13 @@ fn synchroniser(places: &Context, guest: bool) -> Service {
 
 /// `atomos-time-wait.service`: `time-sync.target`'s provider, as
 /// `systemd.special(7)` has one -- it pulls the target in and orders itself
-/// before it, and is done once the kernel says the clock is set, or after
-/// [`WAITED`] seconds. A user of the moment, no network and no capability;
-/// the kernel's discipline of the clock read.
+/// before it, and is done once the time service says the clock is set, or
+/// says nothing can set it, or after [`WAITED`] seconds. A user of the
+/// moment, local sockets alone and no capability. It asks the time
+/// service's interface, and so orders itself after its socket and wants
+/// it, never after the service: it may start first, and its question,
+/// queued on the socket, starts the service and is answered once that has
+/// started (socket activation) -- no wait of its own but the bound.
 ///
 /// Waited for by what is ordered after `time-sync.target` alone: none of
 /// systemd's default dependencies, which would hold `multi-user.target`
@@ -539,21 +566,24 @@ fn waiter() -> Service {
         restart: Restart::Never,
         early: true,
         refused_status: Some(atomos_time::waiting::NOT_YET),
-        clock: ClockAccess::Read,
         private_devices: true,
         limits: systemd::Limits {
             time: Some(WAITED_AT_MOST.to_owned()),
             ..systemd::Limits::default()
         },
-        after: vec![SYNCHRONISER_UNIT.to_owned()],
+        after: vec![SYNCHRONISER_SOCKET.to_owned()],
         before: vec!["time-sync.target".to_owned()],
-        wants: vec!["time-sync.target".to_owned()],
+        wants: vec![
+            "time-sync.target".to_owned(),
+            SYNCHRONISER_SOCKET.to_owned(),
+        ],
         ..Service::new(
             WAITER_UNIT.trim_end_matches(".service"),
-            "Wait until the kernel says the clock is set",
+            "Wait until the time service says the clock is set",
         )
         .in_layer(Layer::Network)
         .running(&[PROGRAM, "wait", WAITED])
+        .reaching(Network::Unix)
         .wanted_by("multi-user.target")
     }
 }
@@ -591,10 +621,14 @@ fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Res
 /// and where the machine is `certified` a stream socket of NTS-KE's beside
 /// it, which systemd binds and hands it. Its own account, which holds the
 /// key its certificate is for; no capability, and no network of its own: it
-/// binds nothing, and what it is handed it answers on. The time service's
-/// record it reads under `/run`, as everybody may. Where it serves NTS, the
-/// certificate and its key the keyring issues at its start, from the
-/// instance's CA.
+/// binds nothing, and what it is handed it answers on. What the time
+/// service knows it follows over the service's interface, as everybody
+/// may (`Watch`), and so wants the interface's socket and orders itself
+/// after it, and after the service without wanting it, which its question
+/// starts: stopped before the service, at the machine's stop as at any
+/// other, so that its watch, ended, starts no service again. Where it serves
+/// NTS, the certificate and its key the keyring issues at its start, from
+/// the instance's CA.
 fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Service {
     let mut service = Service {
         kind: Kind::Exec,
@@ -606,6 +640,8 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
             from: networks,
         }),
         private_devices: true,
+        after: vec![SYNCHRONISER_SOCKET.to_owned(), SYNCHRONISER_UNIT.to_owned()],
+        wants: vec![SYNCHRONISER_SOCKET.to_owned()],
         ..Service::new(
             SERVER_UNIT.trim_end_matches(".service"),
             "Serve the clock over NTS and NTP to the networks this machine runs",
@@ -622,7 +658,7 @@ fn server(addresses: Vec<String>, networks: Vec<String>, certified: bool) -> Ser
             (NTS_KEY.to_owned(), GIVE.to_owned()),
         ];
         service.requires = vec!["atomos-keyring.service".to_owned()];
-        service.after = vec!["atomos-keyring.service".to_owned()];
+        service.after.push("atomos-keyring.service".to_owned());
     }
     service
 }

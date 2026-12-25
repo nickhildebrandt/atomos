@@ -33,8 +33,8 @@ use super::{
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Role};
 use crate::schema::time::{
-    CONFIGURATION, PROGRAM, SERVER_SOCKET, SERVER_TABLE, SERVER_UNIT, STATUS, STEERER_UNIT,
-    SYNCHRONISER_UNIT, WAITER_UNIT,
+    CONFIGURATION, PROGRAM, SERVER_SOCKET, SERVER_TABLE, SERVER_UNIT, STEERER_UNIT,
+    SYNCHRONISER_SOCKET, SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 
 /// That the clock is kept, and answers where it is served.
@@ -155,12 +155,13 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                 },
                 // And the clock itself, served over NTS to a client there:
                 // authenticated and true. The synchronising process stopped
-                // and its record gone, the server keeps no time to serve
-                // and answers with the alarm.
+                // with its socket, the server's watch of its interface ends
+                // and finds no service to ask again: it keeps no time to
+                // serve and answers with the alarm.
                 Expectation {
                     breaker: Breaker::Commands {
-                        breaks: format!("systemctl stop {SYNCHRONISER_UNIT} && rm -f {STATUS}"),
-                        mends: format!("systemctl start {SYNCHRONISER_UNIT}"),
+                        breaks: synchroniser_stopped(),
+                        mends: synchroniser_started(),
                     },
                     id: format!("time:nts_served/{on}"),
                     level: Level::Four,
@@ -212,8 +213,21 @@ fn guest(config: &Config) -> Option<Origin> {
         .then(|| Origin::declared("target", target.defined.line()))
 }
 
-/// What the time service says it knows, in `$said` -- and, where it cannot
-/// say, why, and the claim failed.
+/// The synchronising process stopped for good, with the socket its
+/// interface is at: stopped alone, the next question of its interface
+/// would start it again (socket activation).
+fn synchroniser_stopped() -> String {
+    format!("systemctl stop {SYNCHRONISER_SOCKET} {SYNCHRONISER_UNIT}")
+}
+
+/// And started again, its socket first.
+fn synchroniser_started() -> String {
+    format!("systemctl start {SYNCHRONISER_SOCKET} {SYNCHRONISER_UNIT}")
+}
+
+/// What the time service says it knows over its interface
+/// (`de.ts13.atomos.Time`'s `Status`, printed by `atomos-time status`), in
+/// `$said` -- and, where it cannot say, why, and the claim failed.
 fn status() -> String {
     format!("said=$({PROGRAM} status 2>&1) || {{ printf '%s\\n' \"$said\"; exit 1; }}; ")
 }
@@ -242,11 +256,11 @@ const SYNCHRONISER_AGAIN: &str = "systemctl restart atomos-time.service";
 fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
     let mut out = vec![
         Expectation {
-            // Stopped, and its record taken away with it: the directory
-            // outlives the process, as the steerer's socket is in it.
+            // Stopped with its socket, which would start it again at the
+            // claim's own question: nothing answers at its interface.
             breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {SYNCHRONISER_UNIT} && rm -f {STATUS}"),
-                mends: format!("systemctl start {SYNCHRONISER_UNIT}"),
+                breaks: synchroniser_stopped(),
+                mends: synchroniser_started(),
             },
             id: "time:kept".to_owned(),
             level: Level::Three,
@@ -323,7 +337,7 @@ fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
         level: Level::Four,
         origin: source(config),
         check: sh(format!(
-            "{}printf '%s\\n' \"$said\" | grep -qx 'synchronised yes' || \
+            "{}printf '%s\\n' \"$said\" | grep -qx 'clock synchronised' || \
              {{ printf '%s\\n' \"$said\"; exit 1; }}",
             status()
         )),

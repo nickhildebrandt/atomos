@@ -1589,6 +1589,18 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
                          ! -e /run/systemd/system/{unit}"
                     ),
                 }
+            } else if unit == crate::schema::time::SYNCHRONISER_UNIT {
+                // Its socket starts it again at the next question: stopped
+                // with its socket, as whatever stops it for good stops both
+                // (`SYNCHRONISER_SOCKET`), and started with it.
+                let (socket, unit) = (
+                    quoted(crate::schema::time::SYNCHRONISER_SOCKET),
+                    quoted(unit),
+                );
+                Breaker::Commands {
+                    breaks: format!("systemctl stop {socket} {unit}"),
+                    mends: format!("systemctl start {socket} {unit}"),
+                }
             } else {
                 Breaker::Commands {
                     breaks: format!("systemctl stop {}", quoted(unit)),
