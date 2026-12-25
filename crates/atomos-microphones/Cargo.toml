@@ -22,6 +22,8 @@ atomos-desktop-kit = { workspace = true }
 # roadmap M22.386).
 atomos-gstreamer = { workspace = true }
 atomos-journal = { workspace = true }
+# The sources offered in the desktop's one order of names (decision 0205).
+atomos-matching = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gstreamer = { workspace = true }
