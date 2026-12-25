@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Recording through the window: started from the microphone and in the
-//! format the preferences choose, paused, resumed, stopped and named,
-//! cancelled and undone, failed, and finished as the window closes.
+//! format the preferences choose, drawn as it runs, paused, resumed,
+//! stopped and named, cancelled and undone, failed, and finished as the
+//! window closes.
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
@@ -52,6 +55,10 @@ pub(crate) fn recording_tests() -> Vec<Test> {
             closed_while_recording,
         ),
         Test::new("the_recorder_s_page_is_named", recorder_tree),
+        Test::new(
+            "a_running_recording_shows_its_waveform_and_time",
+            recording_drawn,
+        ),
         Test::new(
             "a_recording_holds_off_the_session_s_end_and_sleep",
             inhibited_while_recording,
@@ -432,6 +439,87 @@ fn recorder_tree() {
     accessibility::compare(&tree, &golden("recorder", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, "recorder.stop", None);
+    finished(&window);
+    window.destroy();
+}
+
+/// The buffers of 4,410 samples a held tone sends: more than the
+/// recorder's waveform keeps, so that it is full, whenever its page was
+/// laid out.
+const HELD_BUFFERS: i32 = 120;
+
+/// Whether a held tone holds its end of stream back.
+static HOLDING: AtomicBool = AtomicBool::new(false);
+
+/// Whether a held tone has held its end of stream back: all it sends is
+/// sent.
+static HELD: AtomicBool = AtomicBool::new(false);
+
+/// A live tone of [`HELD_BUFFERS`] buffers, as a microphone
+/// sends, that then sends nothing more and holds its end of stream back
+/// while [`HOLDING`] says so: a recording that runs on, standing still,
+/// the same in every run.
+fn held_tone(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    use gstreamer::prelude::{ElementExt, PadExtManual};
+    let source = gstreamer::ElementFactory::make("audiotestsrc")
+        .property("is-live", true)
+        .property("samplesperbuffer", 4410)
+        .property("num-buffers", HELD_BUFFERS)
+        .build()?;
+    let pad = source
+        .static_pad("src")
+        .expect("audiotestsrc has its source pad, always");
+    let _ = pad.add_probe(gstreamer::PadProbeType::EVENT_DOWNSTREAM, |_, info| {
+        let end = matches!(
+            &info.data,
+            Some(gstreamer::PadProbeData::Event(event))
+                if event.type_() == gstreamer::EventType::Eos
+        );
+        if end && HOLDING.load(Ordering::SeqCst) {
+            HELD.store(true, Ordering::SeqCst);
+            gstreamer::PadProbeReturn::Drop
+        } else {
+            gstreamer::PadProbeReturn::Ok
+        }
+    });
+    Ok(source)
+}
+
+/// A recording running from a held tone, all of it measured: its
+/// waveform, its time and the buttons that pause, stop and delete it, as a
+/// person sees them.
+fn recording_drawn() {
+    let root = scratch("recording-drawn-");
+    let places = places(root.path());
+    HOLDING.store(true, Ordering::SeqCst);
+    HELD.store(false, Ordering::SeqCst);
+    provider::plug(&[MICROPHONE]);
+    let window = Window::new(
+        &registered(),
+        &fresh_settings(),
+        &places,
+        Devices {
+            source: held_tone,
+            sink: silence,
+            provider: provider::NAME,
+        },
+    );
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.load();
+    until("the microphones are read", || window.microphones().listed());
+    let page = started(&window);
+    until("the tone is all sent", || HELD.load(Ordering::SeqCst));
+    settled();
+    assert_eq!(window.recorder().status(), Status::Recording);
+    let waveform = page.waveform();
+    assert_eq!(
+        waveform.live_peaks().len(),
+        atomos_sound_recorder_model::waveform::capacity(f64::from(waveform.width())),
+        "the waveform is full"
+    );
+    drawn_and_named(&window, "recording");
+    HOLDING.store(false, Ordering::SeqCst);
+    act(&window, "recorder.cancel", None);
     finished(&window);
     window.destroy();
 }

@@ -8,7 +8,8 @@ diagram renderer); [0072](0072-snapbox-for-the-manuals-transcripts.md) (a
 transcript's output held by one rule of atomos's own, the brain's too) ·
 **Research:** atomos-coordination `research/user-documentation.md` §5.4 ·
 **Paragraphs:** §8, §8a · **Amended by:** Q-502 (2026-12-21: one diagram
-tool, Graphviz, with a house theme)
+tool, Graphviz, with a house theme); the owner's voice of 2026-12-22 (the
+desktop's pages show the tests' reference pictures)
 
 > **Amended 2026-12-21** (the owner, voice, 2026-12-16, Q-502; roadmap
 > M14.38, M14.39): **one diagram tool, Graphviz, with a house theme, and
@@ -31,6 +32,36 @@ tool, Graphviz, with a house theme)
 > arrow and outline is held to 3:1 on what is around it (1.4.11). Every diagram was
 > restyled and each new or changed one is looked at, drawn, before it
 > lands.
+
+> **Amended 2026-12-22** (requested by the owner, voice, 2026-12-22
+> ~09:55, manual screenshots from goldens; the pin and the PNG-only form
+> are the lane's design; roadmap M14.58): **the pages of the desktop hold many pictures, made by the
+> tests and kept current by the build.** A picture of the atomos Desktop
+> or an app is a test's reference picture -- a window test's golden or a
+> QEMU test's screen -- named in `manual/pictures.yaml` with its alt text
+> and its caption, and read by the manual's build where the test keeps
+> it: one file, no copy, so a change that blesses a golden anew changes
+> the manual's picture in the same commit. What can still fall behind is
+> the picture's words, so `manual/pictures.lock` pins them to the
+> SHA-256 of the pixels they were read against, and a golden that
+> changed fails the build until they are read again and pinned (`cargo
+> xtask manual pin`). Every written page of the desktop's chapter but its
+> overview shows its subject's main view under its title and a picture
+> in every section that describes what is on screen; a section that
+> describes nothing on screen is named in its front matter (`offscreen`),
+> and one whose picture a roadmap row is still to build (`awaiting`) with
+> that row, which the build holds to be neither done nor dropped.
+> Each picture is written as PNG by the one encoder of the site's and
+> the manual's pictures, the same bytes from the same pixels, at the size
+> the test drew it. **Alternatives:** shots of their own beside the
+> goldens, regenerated with them and held by a guard that a golden and
+> its shot changed together -- two copies of every picture, and a guard
+> on bytes that still lets the words describing them drift; screenshots
+> taken by hand, which go stale silently; WebP beside the PNG, as the
+> website offers -- mdBook's page of every page rewrites an image's
+> `src` and not a `<source>`'s `srcset`, and every copy of the manual
+> would ship each picture twice. Diagrams of principles stay as decided
+> above; this amendment is about the pictures of the interface.
 
 ## Context
 
@@ -62,7 +93,9 @@ commit.
   version, each with a caption and a text equivalent (since 2026-12-21
   within the drawing, for screen readers alone, and Graphviz for sequence
   diagrams too; see the amendment above). Screenshots, where a
-  page needs one, are made by a test from a running machine.
+  page needs one, are made by a test from a running machine (since
+  2026-12-22 a test's reference picture, read by the build; see the
+  amendment above).
 
 ## Alternatives
 

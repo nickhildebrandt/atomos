@@ -43,6 +43,8 @@ switches between the apps, the Super key shows every window side by side,
 and Escape or Super again leaves that view; [the shell](shell.md)
 describes both.
 
+{{#picture desktop-arranged}}
+
 ## Camera, microphone, location and the screen
 
 What the computer sees, hears and shows, and where it is, belong to the
@@ -97,6 +99,8 @@ Every window works down to 360 by 294 pixels, the size of a phone's
 screen, and rearranges its contents at three widths, so that the same app
 fits a phone, a narrow window beside another and a whole screen.
 
+{{#picture desktop-narrowest}}
+
 ## One way of moving
 
 Every app, the top bar and the overview move the same way when what they
@@ -134,6 +138,10 @@ setting, every change happens at once.
 The colour scheme, light or dark, the high-contrast style and the accent
 colour are the system's settings. Every app follows them as they change,
 and no app has a setting of its own for them.
+
+{{#picture desktop-dark}}
+
+{{#picture desktop-high-contrast}}
 
 ## Related
 

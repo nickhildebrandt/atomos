@@ -63,6 +63,10 @@ fn main() -> ExitCode {
         Test::new("a_command_that_ends_leaves_its_tab_read_only", command_ends),
         Test::new("a_shell_that_cannot_start_says_why", refused),
         Test::new(
+            "a_tab_the_service_refuses_shows_the_service_s_reason_and_no_shell",
+            refused_drawn,
+        ),
+        Test::new(
             "a_service_the_image_did_not_install_is_handed_no_keys",
             impostors,
         ),
@@ -815,6 +819,44 @@ fn refused() {
     assert!(!tab.closes_on_exit());
     assert_eq!(window.tab_view().n_pages(), 1);
     // The inspection of a tab that never started asks nothing.
+    closed();
+}
+
+/// The tab a person meets where the Console runs in its app unit as a
+/// file of the person's own describes it, not the image's: the service
+/// refuses that Console with its own words, and the tab's banner shows
+/// them, with no shell in it.
+fn refused_drawn() {
+    let application = registered();
+    let console = atomos_console_model::unit::CONSOLE;
+    let own = Unit {
+        id: console.to_owned(),
+        transient: false,
+        fragment: format!("/home/person/.config/systemd/user/{console}"),
+        drop_ins: Vec::new(),
+    };
+    let refusal = atomos_console_model::unit::console(&own)
+        .expect_err("a unit of the person's own file is refused");
+    assert_eq!(
+        refusal,
+        atomos_console_model::unit::Refusal::NotInstalled(console.to_owned())
+    );
+    Host::get().state().refusal = Some(said(&atomos_console_host::caller::Refusal::Unit(refusal)));
+    let window = Window::new(&application, &fresh_settings());
+    let tab = window.add_tab(None, None, Some("Shell"));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the refusal", || tab.ended());
+    let banner = part::<adw::Banner>(&tab, "banner");
+    assert!(banner.is_revealed());
+    let title = banner.title();
+    assert!(
+        title.starts_with("<b>Failed to start</b> \u{2014} ")
+            && title.contains("the caller may not start a shell")
+            && title.contains("is not the one the image installed"),
+        "{title}"
+    );
+    assert!(Host::get().state().opened.is_empty(), "no shell is opened");
+    drawn_and_named(&window, "refused");
     closed();
 }
 

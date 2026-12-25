@@ -5,7 +5,8 @@
 //! and the trash, the pages of a place without items, the folder watched,
 //! the hidden files, the sort, the two views and their columns, the
 //! sidebar's places and drives, the context menus, the dates the views
-//! write, and the items and their icons.
+//! write, and the items and their icons; and the pictures of the places a
+//! person goes to -- a place typed, a search, Starred, the trash, a drive.
 
 use std::cell::RefCell;
 use std::fmt::Write as _;
@@ -21,7 +22,7 @@ use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::main_loop::ran_for;
-use atomos_desktop_testkit::{layout, motion};
+use atomos_desktop_testkit::{layout, motion, picture};
 use atomos_files::application::Machine;
 use atomos_files::browser::{self, State};
 use atomos_files::format;
@@ -39,8 +40,8 @@ use atomos_files_model::trash::Trash;
 use glib::translate::IntoGlib;
 
 use super::{
-    AtHome, act, broken_trash, enabled, loaded, mended_trash, names, part, said, scratch, select,
-    settled, until, went, window_at, window_in,
+    AtHome, act, aged, broken_trash, compared, enabled, loaded, mended_trash, names, part,
+    pictured_at, said, scratch, select, settled, unoccupied, until, went, window_at, window_in,
 };
 
 /// The tests of this module, each named `browsing_...`.
@@ -97,6 +98,14 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
             "browsing_items_and_icons_show_what_they_are",
             items_and_icons,
         ),
+        Test::new(
+            "browsing_draws_the_location_entry_with_a_place_typed",
+            location_drawn,
+        ),
+        Test::new("browsing_draws_a_search_with_its_hits", search_drawn),
+        Test::new("browsing_draws_the_starred_files", starred_drawn),
+        Test::new("browsing_draws_the_trash_under_its_banner", trash_drawn),
+        Test::new("browsing_draws_a_drive_chosen_in_the_sidebar", drive_drawn),
     ]
 }
 
@@ -1006,23 +1015,31 @@ fn faded_in() {
     window.destroy();
 }
 
+/// The person's folders the sidebar lists, each set to home itself, which
+/// the sidebar leaves out: the state before a test set any. GLib keeps a
+/// folder it read once when a later file no longer names it, so a test
+/// gives the folders back this way and not by removing the file.
+const NO_OWN_FOLDERS: [(&str, &str); 5] = [
+    ("DOCUMENTS", ""),
+    ("DOWNLOAD", ""),
+    ("MUSIC", ""),
+    ("PICTURES", ""),
+    ("VIDEOS", ""),
+];
+
 /// Writes the person's folders as `xdg-user-dirs` keeps them, `pairs` of
 /// key and folder below home, and has GLib read them again.
 fn user_dirs(pairs: &[(&str, &str)]) {
-    let file = glib::user_config_dir().join("user-dirs.dirs");
-    if pairs.is_empty() {
-        let _ = std::fs::remove_file(&file);
-    } else {
-        std::fs::create_dir_all(glib::user_config_dir())
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let lines = pairs
-            .iter()
-            .fold(String::new(), |mut lines, (key, folder)| {
-                let _ = writeln!(lines, "XDG_{key}_DIR=\"$HOME/{folder}\"");
-                lines
-            });
-        std::fs::write(&file, lines).unwrap_or_else(|error| panic!("{}", said(&error)));
-    }
+    std::fs::create_dir_all(glib::user_config_dir())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let lines = pairs
+        .iter()
+        .fold(String::new(), |mut lines, (key, folder)| {
+            let _ = writeln!(lines, "XDG_{key}_DIR=\"$HOME/{folder}\"");
+            lines
+        });
+    std::fs::write(glib::user_config_dir().join("user-dirs.dirs"), lines)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     glib::reload_user_special_dirs_cache();
 }
 
@@ -1077,7 +1094,7 @@ fn sidebar_places() {
         fixed[3].item.tooltip().as_deref(),
         Some(&*home.join("Documents").to_string_lossy())
     );
-    user_dirs(&[]);
+    user_dirs(&NO_OWN_FOLDERS);
     let wanted = [
         Location::Folder(home.clone()),
         Location::Recent,
@@ -1175,7 +1192,10 @@ fn unread_table() {
     )]
     std::thread::sleep(Duration::from_millis(300));
     settled();
-    assert_eq!(titles(&sidebar).len(), 6);
+    assert_eq!(
+        titles(&sidebar).len(),
+        places::fixed(&glib::home_dir()).len()
+    );
     window.destroy();
 }
 
@@ -1407,4 +1427,152 @@ fn items_and_icons() {
     icon.set_item(Some(&folder));
     drop(icon);
     settled();
+}
+
+/// Ctrl+L turns the path bar into the location entry, which takes a place
+/// typed from the home folder.
+fn location_drawn() {
+    let project = AtHome::project();
+    let window = pictured_at(Location::Folder(project.path().to_path_buf()));
+    act(&window, "win.edit-location", None);
+    let path_bar = bar(&window);
+    assert_eq!(path_bar.mode(), Mode::Location);
+    let entry = super::descendants(path_bar.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk::Entry>().ok())
+        .unwrap_or_else(|| panic!("no location entry"));
+    entry.set_text("~/project/docs");
+    entry.set_position(-1);
+    settled();
+    compared(&window, "location", project.path());
+    path_bar.leave();
+    window.destroy();
+}
+
+/// A search shows its words in the path bar and lists the files below the
+/// folder whose names hold them.
+fn search_drawn() {
+    let project = AtHome::project();
+    let window = pictured_at(Location::Folder(project.path().to_path_buf()));
+    act(&window, "win.search", None);
+    assert_eq!(bar(&window).mode(), Mode::Search);
+    window.browser().set_query("txt");
+    until("the search ends", || {
+        window.browser().state() == State::Items && names(&window).len() == 4
+    });
+    assert_eq!(
+        names(&window),
+        ["intro.txt", "notes.txt", "readme.txt", "Zebra.txt"].map(String::from)
+    );
+    compared(&window, "search", project.path());
+    bar(&window).leave();
+    window.destroy();
+}
+
+/// Starred lists the files and folders starred, of whichever folder.
+fn starred_drawn() {
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let file = browser::starred_file();
+    let mut starred = Starred::load(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
+    for name in ["docs/guide", "notes.txt", "docs/readme.txt"] {
+        starred.star(&root.join(name));
+    }
+    starred
+        .save(&file)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = pictured_at(Location::Starred);
+    assert_eq!(
+        names(&window),
+        ["guide", "notes.txt", "readme.txt"].map(String::from)
+    );
+    compared(&window, "starred", &root);
+    window.destroy();
+    std::fs::remove_file(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// The trash lists the files put in it under the banner that empties it.
+fn trash_drawn() {
+    let _ = std::fs::remove_dir_all(glib::user_data_dir().join("Trash"));
+    let project = AtHome::project();
+    let root = project.path().to_path_buf();
+    let trash = Trash::home(&glib::user_data_dir());
+    let deleted = jiff::civil::date(2024, 3, 1).at(12, 0, 0, 0);
+    for name in ["src", "notes.txt", "Zebra.txt"] {
+        trash
+            .put(&root.join(name), &deleted)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let window = pictured_at(Location::Trash);
+    let banner: adw::Banner = part(&window, "trash_banner");
+    until("the banner shows", || banner.is_revealed());
+    assert_eq!(
+        names(&window),
+        ["src", "notes.txt", "Zebra.txt"].map(String::from)
+    );
+    compared(&window, "trash", &root);
+    window.destroy();
+    trash
+        .empty(&AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// A drive mounted below the home folder is listed under the places, after
+/// one mounted below `/media`, and chosen there shows its files.
+fn drive_drawn() {
+    unoccupied();
+    let home = glib::home_dir();
+    let backup = home.join("Backup");
+    for folder in ["Documents", "Photos"] {
+        std::fs::create_dir_all(backup.join(folder))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    std::fs::write(backup.join("backup.log"), "Saved.\n")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    for name in ["Documents", "Photos", "backup.log"] {
+        aged(&backup.join(name));
+    }
+    let table = scratch("drives-");
+    let mount_table = table.path().join("mountinfo");
+    std::fs::write(
+        &mount_table,
+        format!(
+            "22 1 0:21 / / rw,relatime shared:1 - btrfs /dev/vda2 rw\n\
+             36 22 8:17 / /media/stick rw,nosuid,nodev,relatime shared:60 - vfat /dev/sdb1 rw\n\
+             38 22 8:49 / {} rw,nosuid,nodev,relatime shared:62 - exfat /dev/sdd1 rw\n",
+            backup.display()
+        ),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let machine = Machine {
+        thumbnailer: super::thumbnailer_path(),
+        mount_table,
+        installed: super::fixture("file-actions"),
+    };
+    let settings = super::fresh_settings();
+    let _ = settings.set_boolean(setting::SIDEBAR, true);
+    let window = Window::new(
+        &super::registered(),
+        &settings,
+        &super::history(),
+        &machine,
+        Location::Folder(home),
+    );
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    loaded(&window);
+    let sidebar: Sidebar = part(&window, "sidebar");
+    until("the drives are listed", || {
+        titles(&sidebar).ends_with(&["stick".to_owned(), "Backup".to_owned()])
+    });
+    let index = titles(&sidebar)
+        .iter()
+        .position(|title| title == "Backup")
+        .and_then(|index| u32::try_from(index).ok())
+        .unwrap_or_else(|| panic!("no Backup"));
+    activated(&window, &sidebar, index);
+    assert_eq!(place(&window), Location::Folder(backup.clone()));
+    assert_eq!(sidebar.selected(), index);
+    compared(&window, "drive", &backup);
+    window.destroy();
+    std::fs::remove_dir_all(&backup).unwrap_or_else(|error| panic!("{}", said(&error)));
 }

@@ -16,11 +16,14 @@ use std::os::unix::fs::PermissionsExt as _;
 use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::{accessibility, picture};
 use atomos_text_editor::file_actions::ACTION;
 use atomos_text_editor::messages::{self, filled};
 use atomos_text_editor::window::Window;
 
-use super::{activate, descendants, opened, said, scratch, settled, until, window, windows};
+use super::{
+    activate, descendants, golden, opened, said, scratch, settled, until, window, windows,
+};
 
 /// The fixtures' apps, by their desktop file IDs' names.
 const SPELLER: &str = "de.ts13.atomos.test.Speller";
@@ -37,6 +40,10 @@ pub(super) fn file_action_tests() -> Vec<Test> {
         Test::new(
             "an_action_chosen_is_handed_the_file_shown_alone",
             run_on_choice,
+        ),
+        Test::new(
+            "an_action_the_file_may_not_take_is_said_in_the_window",
+            refused_drawn,
         ),
     ]
 }
@@ -162,4 +169,44 @@ fn run_on_choice() {
     assert_eq!(printer.action_parameters().len(), 0);
     assert_eq!(speller.action_parameters().len(), 1);
     window.destroy();
+}
+
+/// Verifies: R23.17. Technique: scenario, a file the person may only read
+/// and an action that changes it. Oracle: specification (a grant to write
+/// only where the person may; the refusal said in the window). The window
+/// as a person sees it then: `shopping.txt` of `~/Lists` shown, and at its
+/// foot the toast that says Format could not run. The file lies in the
+/// home folder, so that the header names its folder alike on every
+/// machine.
+fn refused_drawn() {
+    let window = read_window();
+    let formatter = App::served(FORMATTER).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let folder = glib::home_dir().join("Lists");
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (shown, file) = opened(&window, &folder, "shopping.txt", b"milk\nbread\n");
+    let path = file.path().unwrap_or_else(|| panic!("no path"));
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    action_chosen(&window, FORMATTER);
+    let words = filled(messages::COULD_NOT_RUN, &["Format"]);
+    until(&format!("a toast saying {words:?}"), || {
+        descendants(window.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .any(|label| label.label().contains(&words))
+    });
+    assert_eq!(shown.title(), "shopping.txt");
+    assert_eq!(shown.subtitle(), "~/Lists");
+    assert_eq!(formatter.action_parameters().len(), 0);
+    // The picture and the tree, not the names: the toast's close button is
+    // libadwaita's own, unnamed in its 1.7.
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden("file-action-refused", "window.png"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let tree = accessibility::tree(&window);
+    accessibility::compare(&tree, &golden("file-action-refused", "tree.txt"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.destroy();
+    std::fs::remove_dir_all(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
 }

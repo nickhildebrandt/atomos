@@ -20,6 +20,7 @@ use std::process::ExitCode;
 use std::time::SystemTime;
 
 use adw::prelude::*;
+use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::main_loop::{settled, until};
 use atomos_desktop_testkit::{accessibility, picture};
@@ -195,6 +196,30 @@ fn window_at(place: Location, prepared: impl FnOnce(&gio::Settings)) -> Window {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     loaded(&window);
     window
+}
+
+/// Runs the main context until the window's operations indicator is
+/// empty: an earlier test's operation, which the indicator keeps for
+/// [`LINGER`](atomos_desktop_kit::operations::LINGER) after it ends, is no
+/// part of a window's picture.
+fn unoccupied() {
+    let shown = Operations::of(&registered())
+        .unwrap_or_else(|| panic!("no operations"))
+        .model();
+    until(
+        "the operations of an earlier test leave the indicator",
+        || shown.n_items() == 0,
+    );
+}
+
+/// A window of Files at `place`, laid out for its picture: the sidebar
+/// shown, every other setting its default, and no earlier test's
+/// operation in it ([`unoccupied`]).
+fn pictured_at(place: Location) -> Window {
+    unoccupied();
+    window_at(place, |chosen| {
+        let _ = chosen.set_boolean(settings::keys::SIDEBAR, true);
+    })
 }
 
 /// A window of Files over `folder`, its settings fresh.

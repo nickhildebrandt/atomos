@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The site's pictures, made at the build: a screenshot or a window's
-//! golden picture of the workspace, read as PNG -- or a machine's screen as
-//! a QEMU test holds it to its reference, a binary PPM compressed by gzip,
-//! as QEMU's `screendump` writes it -- made as narrow as each
-//! width a page offers it at, and written as PNG again -- the preview card
-//! and the icon too. A picture is made smaller in linear light, each pixel
+//! The pictures of the site and of the manual, made at the build: a
+//! screenshot or a window's golden picture of the workspace, read as PNG --
+//! or a machine's screen as a QEMU test holds it to its reference, a binary
+//! PPM compressed by gzip, as QEMU's `screendump` writes it -- and written
+//! as PNG again: for the site made as narrow as each width a page offers it
+//! at -- the preview card and the icon too -- and for the manual at the size
+//! the test drew it (`manual::pictures`). A picture is made smaller in linear light, each pixel
 //! weighed by its opacity, as a camera would have taken it smaller: an
 //! average of sRGB's numbers darkens every edge. Each row is written with
 //! the filter that leaves the least to compress, as PNG's specification
@@ -21,56 +22,70 @@ const LARGEST: u32 = 8_192;
 /// One width a picture is made at: its size, and the same pixels as PNG
 /// and as lossless WebP.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Made {
+pub(crate) struct Made {
     /// Its width.
-    pub(super) width: u32,
+    pub(crate) width: u32,
     /// Its height.
-    pub(super) height: u32,
+    pub(crate) height: u32,
     /// Its PNG file.
-    pub(super) png: Vec<u8>,
+    pub(crate) png: Vec<u8>,
     /// Its lossless WebP file.
-    pub(super) webp: Vec<u8>,
+    pub(crate) webp: Vec<u8>,
 }
 
 /// A picture: `width` by `height` pixels, each red, green, blue and
 /// opacity, eight bits each, row after row.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Pixels {
+pub(crate) struct Pixels {
     /// Its width.
-    pub(super) width: u32,
+    pub(crate) width: u32,
     /// Its height.
-    pub(super) height: u32,
+    pub(crate) height: u32,
     /// Its pixels.
-    pub(super) rgba: Vec<u8>,
+    pub(crate) rgba: Vec<u8>,
 }
 
-/// What PNG predicts a byte from: the byte before it in its row (`a`), the
-/// one above it (`b`) and the one above that one (`c`), by the filter
-/// `kind`; `None` for a filter PNG does not have.
-fn predicted(kind: u8, a: u8, b: u8, c: u8) -> Option<u8> {
-    Some(match kind {
-        0 => 0,
-        1 => a,
-        2 => b,
-        3 => a.midpoint(b),
-        4 => {
-            let (wide_a, wide_b, wide_c) = (i16::from(a), i16::from(b), i16::from(c));
-            let estimate = wide_a + wide_b - wide_c;
-            let (to_a, to_b, to_c) = (
-                (estimate - wide_a).abs(),
-                (estimate - wide_b).abs(),
-                (estimate - wide_c).abs(),
-            );
-            if to_a <= to_b && to_a <= to_c {
-                a
-            } else if to_b <= to_c {
-                b
-            } else {
-                c
-            }
-        }
-        _ => return None,
-    })
+/// The filters PNG has, numbered from 0 (W3C PNG Specification, third
+/// edition, section 9.2).
+const FILTERS: usize = 5;
+
+/// What each of PNG's five filters predicts a byte from, by the filter's
+/// number: nothing, the byte before it in its row (`a`), the one above it
+/// (`b`), their mean rounded down, and Paeth's choice of the three of them
+/// and the one before the one above (`c`) that is nearest `a + b - c`, `a`
+/// then `b` on a tie (section 9.4).
+///
+/// Without a branch: the encoder and the decoder ask it once a byte of every
+/// picture, and a branch there is a counter of the coverage build at every
+/// byte, which the threads that make the pictures share. With a branch in
+/// each filter, the instrumented build of the manual took 96 s on 64 cores
+/// (measurement 0181).
+fn predictions(a: u8, b: u8, c: u8) -> [u8; FILTERS] {
+    let (wide_a, wide_b, wide_c) = (i16::from(a), i16::from(b), i16::from(c));
+    let estimate = wide_a + wide_b - wide_c;
+    let (to_a, to_b, to_c) = (
+        (estimate - wide_a).unsigned_abs(),
+        (estimate - wide_b).unsigned_abs(),
+        (estimate - wide_c).unsigned_abs(),
+    );
+    // One of the three is 1, the others 0.
+    let is_a = u8::from(to_a <= to_b) * u8::from(to_a <= to_c);
+    let is_b = (1 - is_a) * u8::from(to_b <= to_c);
+    let is_c = 1 - is_a - is_b;
+    [0, a, b, a.midpoint(b), a * is_a + b * is_b + c * is_c]
+}
+
+/// `rows` rows of `stride` bytes from `bytes`, each after `channels` zeros,
+/// under a row of zeros: so that every byte has a byte before it and one
+/// above, as PNG's filters read zeros where a picture has none (section
+/// 9.2).
+fn padded(bytes: &[u8], rows: usize, stride: usize, channels: usize) -> Vec<u8> {
+    let width = stride + channels;
+    let mut padded = vec![0_u8; (rows + 1) * width];
+    for (row, into) in bytes.chunks(stride).zip(padded.chunks_mut(width).skip(1)) {
+        into[channels..].copy_from_slice(row);
+    }
+    padded
 }
 
 /// The header and the pixels, still compressed, of the PNG file `file`,
@@ -94,33 +109,34 @@ fn chunks(file: &[u8]) -> Result<(Option<&[u8]>, Vec<u8>), String> {
 /// The bytes of a picture's rows, `stride` bytes each of pixels of
 /// `channels` bytes, from `filtered`, each row's filter undone.
 fn unfiltered(filtered: &[u8], stride: usize, channels: usize) -> Result<Vec<u8>, String> {
-    let mut raw = vec![0_u8; filtered.len() / (stride + 1) * stride];
+    let rows = filtered.len() / (stride + 1);
+    let width = stride + channels;
+    let mut raw = padded(&[], rows, stride, channels);
     for (y, row) in filtered.chunks(stride + 1).enumerate() {
+        let kind = usize::from(row[0]);
+        if kind >= FILTERS {
+            return Err(format!(
+                "its row {y} names the filter {kind}, which PNG has not"
+            ));
+        }
+        let (above, here) = (y * width, (y + 1) * width);
         for x in 0..stride {
-            let a = if x >= channels {
-                raw[y * stride + x - channels]
-            } else {
-                0
-            };
-            let b = if y > 0 { raw[(y - 1) * stride + x] } else { 0 };
-            let c = if y > 0 && x >= channels {
-                raw[(y - 1) * stride + x - channels]
-            } else {
-                0
-            };
-            let guess = predicted(row[0], a, b, c).ok_or_else(|| {
-                format!("its row {y} names the filter {}, which PNG has not", row[0])
-            })?;
-            raw[y * stride + x] = row[1 + x].wrapping_add(guess);
+            let guesses = predictions(raw[here + x], raw[above + channels + x], raw[above + x]);
+            raw[here + channels + x] = row[1 + x].wrapping_add(guesses[kind]);
         }
     }
-    Ok(raw)
+    Ok(raw
+        .chunks(width)
+        .skip(1)
+        .flat_map(|row| &row[channels..])
+        .copied()
+        .collect())
 }
 
 /// The picture of the PNG file `file`, or why it is none this build reads:
 /// eight bits a channel, RGB or RGBA, not interlaced, every chunk's CRC
 /// its own.
-pub(super) fn decoded(file: &[u8]) -> Result<Pixels, String> {
+pub(crate) fn decoded(file: &[u8]) -> Result<Pixels, String> {
     let (header, data) = chunks(file)?;
     let header = header
         .filter(|header| header.len() == 13)
@@ -140,7 +156,7 @@ pub(super) fn decoded(file: &[u8]) -> Result<Pixels, String> {
     };
     if !(1..=LARGEST).contains(&width) || !(1..=LARGEST).contains(&height) {
         return Err(format!(
-            "it is {width} by {height} pixels, and a picture of the site is 1 to {LARGEST} each way"
+            "it is {width} by {height} pixels, and a picture is 1 to {LARGEST} each way"
         ));
     }
     let mut filtered = Vec::new();
@@ -170,10 +186,103 @@ pub(super) fn decoded(file: &[u8]) -> Result<Pixels, String> {
     })
 }
 
+/// The rows of `raw`, `stride` bytes each of pixels of `channels` bytes,
+/// filtered six ways, each row after its filter's number: by each of PNG's
+/// five filters throughout, by their numbers, then each row by the filter
+/// whose bytes, read as signed, sum to the least.
+fn filtered(raw: &[u8], stride: usize, channels: usize) -> [Vec<u8>; FILTERS + 1] {
+    let rows = raw.len() / stride;
+    let width = stride + channels;
+    let padded = padded(raw, rows, stride, channels);
+    let mut ways: [Vec<u8>; FILTERS + 1] = std::array::from_fn(|_| vec![0_u8; rows * (stride + 1)]);
+    for y in 0..rows {
+        let (above, here, start) = (y * width, (y + 1) * width, y * (stride + 1));
+        let mut costs = [0_u64; FILTERS];
+        for x in 0..stride {
+            let byte = padded[here + channels + x];
+            let guesses = predictions(
+                padded[here + x],
+                padded[above + channels + x],
+                padded[above + x],
+            );
+            // The five filters written out, not looped over: a loop here
+            // is a counter of the coverage build at every byte of every
+            // filter (measurement 0181).
+            let filtered = [
+                byte.wrapping_sub(guesses[0]),
+                byte.wrapping_sub(guesses[1]),
+                byte.wrapping_sub(guesses[2]),
+                byte.wrapping_sub(guesses[3]),
+                byte.wrapping_sub(guesses[4]),
+            ];
+            let at = start + 1 + x;
+            ways[0][at] = filtered[0];
+            ways[1][at] = filtered[1];
+            ways[2][at] = filtered[2];
+            ways[3][at] = filtered[3];
+            ways[4][at] = filtered[4];
+            costs[0] += u64::from(filtered[0].cast_signed().unsigned_abs());
+            costs[1] += u64::from(filtered[1].cast_signed().unsigned_abs());
+            costs[2] += u64::from(filtered[2].cast_signed().unsigned_abs());
+            costs[3] += u64::from(filtered[3].cast_signed().unsigned_abs());
+            costs[4] += u64::from(filtered[4].cast_signed().unsigned_abs());
+        }
+        let (fixed, adaptive) = ways.split_at_mut(FILTERS);
+        for (kind, way) in (0_u8..).zip(fixed.iter_mut()) {
+            way[start] = kind;
+        }
+        // The first of the least: `min_by_key` keeps the first of equals.
+        let least = (0..FILTERS).min_by_key(|&kind| costs[kind]).unwrap_or(0);
+        let end = start + stride + 1;
+        adaptive[0][start..end].copy_from_slice(&fixed[least][start..end]);
+    }
+    ways
+}
+
+/// Of `ways`, each compressed by zlib at its best, the shortest stream:
+/// the first of them where two are as short.
+fn smallest(ways: &[Vec<u8>]) -> Vec<u8> {
+    ways.iter()
+        .map(|filtered| {
+            let mut compressor =
+                flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+            // Writing to memory cannot fail.
+            let _ = compressor.write_all(filtered);
+            compressor.finish().unwrap_or_default()
+        })
+        .min_by_key(Vec::len)
+        .unwrap_or_default()
+}
+
 /// `pixels` as a PNG file: without opacity where every pixel is opaque,
-/// each row by the filter whose bytes, read as signed, sum to the least,
-/// the whole compressed by zlib at its best, every chunk with its CRC.
-pub(super) fn encoded(pixels: &Pixels) -> Vec<u8> {
+/// its rows filtered six ways -- by each of PNG's five filters throughout,
+/// and each row by the filter whose bytes, read as signed, sum to the
+/// least, as PNG's specification suggests (§12.8) -- each compressed by
+/// zlib at its best, and the smallest kept, the first of the six on a tie;
+/// every chunk with its CRC. Of the 236 reference pictures of the
+/// workspace, no filter at all was the smallest for 182, whose long runs of
+/// one colour deflate's matches find whole, and the six together are 15 %
+/// smaller than the least sum alone (measurement 0181).
+///
+/// # Errors
+///
+/// A picture of no pixels one way or of more than [`LARGEST`], which PNG
+/// does not take (section 11.2.1) or this build does not write, or whose
+/// pixels are not four bytes each of its size.
+pub(crate) fn encoded(pixels: &Pixels) -> Result<Vec<u8>, String> {
+    let (width, height) = (pixels.width, pixels.height);
+    if !(1..=LARGEST).contains(&width) || !(1..=LARGEST).contains(&height) {
+        return Err(format!(
+            "it is {width} by {height} pixels, and a picture is 1 to {LARGEST} each way"
+        ));
+    }
+    let size = width as usize * height as usize * 4;
+    if pixels.rgba.len() != size {
+        return Err(format!(
+            "its pixels are {} bytes, and its size says {size}",
+            pixels.rgba.len()
+        ));
+    }
     let opaque = pixels.rgba.chunks(4).all(|pixel| pixel[3] == u8::MAX);
     let channels = if opaque { 3 } else { 4 };
     let raw: Vec<u8> = if opaque {
@@ -185,41 +294,7 @@ pub(super) fn encoded(pixels: &Pixels) -> Vec<u8> {
     } else {
         pixels.rgba.clone()
     };
-    let stride = pixels.width as usize * channels;
-    let mut filtered = Vec::with_capacity(raw.len() + pixels.height as usize);
-    for (y, row) in raw.chunks(stride.max(1)).enumerate() {
-        let above = y
-            .checked_sub(1)
-            .map(|above| &raw[above * stride..][..stride]);
-        let candidates = (0..=4_u8).map(|kind| {
-            let bytes: Vec<u8> = (0..stride)
-                .map(|x| {
-                    let a = if x >= channels { row[x - channels] } else { 0 };
-                    let b = above.map_or(0, |above| above[x]);
-                    let c = match above {
-                        Some(above) if x >= channels => above[x - channels],
-                        _ => 0,
-                    };
-                    row[x].wrapping_sub(predicted(kind, a, b, c).unwrap_or(0))
-                })
-                .collect();
-            let cost: u64 = bytes
-                .iter()
-                .map(|byte| u64::from(byte.cast_signed().unsigned_abs()))
-                .sum();
-            (cost, kind, bytes)
-        });
-        // Five filters, so there is always a least.
-        let (_, kind, bytes) = candidates
-            .min_by_key(|(cost, kind, _)| (*cost, *kind))
-            .unwrap_or_default();
-        filtered.push(kind);
-        filtered.extend(bytes);
-    }
-    let mut compressor = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
-    // Writing to memory cannot fail.
-    let _ = compressor.write_all(&filtered);
-    let compressed = compressor.finish().unwrap_or_default();
+    let compressed = smallest(&filtered(&raw, pixels.width as usize * channels, channels));
     let mut header = Vec::with_capacity(13);
     header.extend(pixels.width.to_be_bytes());
     header.extend(pixels.height.to_be_bytes());
@@ -236,7 +311,7 @@ pub(super) fn encoded(pixels: &Pixels) -> Vec<u8> {
         // longest a chunk may be.
         file.extend(atomos_png::framed(kind, data).unwrap_or_default());
     }
-    file
+    Ok(file)
 }
 
 /// An sRGB value from 0 to 1 in linear light.
@@ -295,7 +370,7 @@ fn spans(from: u32, to: u32) -> Vec<Vec<(usize, f32)>> {
 /// pixel the average in linear light of those it covers, weighed by how
 /// much of it each covers and by its opacity; `pixels` as they are where
 /// they are no wider.
-pub(super) fn resized(pixels: &Pixels, width: u32) -> Pixels {
+pub(crate) fn resized(pixels: &Pixels, width: u32) -> Pixels {
     if width >= pixels.width {
         return pixels.clone();
     }
@@ -371,7 +446,7 @@ pub(super) fn resized(pixels: &Pixels, width: u32) -> Pixels {
 
 /// What a QEMU test's reference picture of a screen ends in: a binary
 /// PPM, compressed by gzip (`atomos_testkit::screen::held_to`).
-pub(super) const SCREEN: &str = ".ppm.gz";
+pub(crate) const SCREEN: &str = ".ppm.gz";
 
 /// The picture of the screen `file`, a binary PPM compressed by gzip as a
 /// QEMU test holds a screen to it -- `P6`, its width and height, the
@@ -404,7 +479,7 @@ fn screen(file: &[u8]) -> Result<Pixels, String> {
     };
     let (Some(width), Some(height)) = (number(&fields[1]), number(&fields[2])) else {
         return Err(format!(
-            "it is {} by {} pixels, and a picture of the site is 1 to {LARGEST} each way",
+            "it is {} by {} pixels, and a picture is 1 to {LARGEST} each way",
             fields[1], fields[2]
         ));
     };
@@ -436,7 +511,7 @@ fn screen(file: &[u8]) -> Result<Pixels, String> {
 /// The picture of `file`, named `name`: a screen as a QEMU test holds it
 /// to its reference, where its name ends in [`SCREEN`], and otherwise a PNG
 /// file.
-pub(super) fn read(name: &str, file: &[u8]) -> Result<Pixels, String> {
+pub(crate) fn read(name: &str, file: &[u8]) -> Result<Pixels, String> {
     if name.ends_with(SCREEN) {
         screen(file)
     } else {
@@ -447,7 +522,11 @@ pub(super) fn read(name: &str, file: &[u8]) -> Result<Pixels, String> {
 /// The picture `pixels` at each of `widths` it is wider than, and as it is
 /// at the first it is not wider than, after which none is made: each its
 /// width, its height and its PNG file.
-pub(super) fn made(pixels: &Pixels, widths: &[u32]) -> Vec<Made> {
+///
+/// # Errors
+///
+/// A width at which the picture is none PNG takes ([`encoded`]).
+pub(crate) fn made(pixels: &Pixels, widths: &[u32]) -> Result<Vec<Made>, String> {
     let mut made = Vec::new();
     for width in widths {
         let picture = resized(pixels, *width);
@@ -455,14 +534,14 @@ pub(super) fn made(pixels: &Pixels, widths: &[u32]) -> Vec<Made> {
         made.push(Made {
             width: picture.width,
             height: picture.height,
-            png: encoded(&picture),
+            png: encoded(&picture)?,
             webp: webp(&picture),
         });
         if whole {
             break;
         }
     }
-    made
+    Ok(made)
 }
 
 /// `pixels` as a lossless WebP file, without their opacity where every
@@ -488,14 +567,19 @@ fn webp(pixels: &Pixels) -> Vec<u8> {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
-    use std::io::Write as _;
+pub(crate) mod tests {
+    use std::io::{Read as _, Write as _};
 
-    use super::{LARGEST, Pixels, decoded, encoded, made, predicted, resized, webp};
+    use proptest::prelude::{Just, Strategy, any, prop_assert_eq, prop_oneof, proptest};
+
+    use super::{
+        LARGEST, Pixels, decoded, encoded, filtered, made, predictions, resized, smallest,
+        unfiltered, webp,
+    };
 
     /// A PNG file of the chunks given, each written with its length and
     /// its CRC -- `wrong` its CRC changed, where it is the chunk's index.
-    pub(in crate::site) fn file(chunks: &[(&[u8; 4], &[u8])], wrong: Option<usize>) -> Vec<u8> {
+    pub(crate) fn file(chunks: &[(&[u8; 4], &[u8])], wrong: Option<usize>) -> Vec<u8> {
         let mut file = atomos_png::SIGNATURE.to_vec();
         for (index, (kind, data)) in chunks.iter().enumerate() {
             let mut chunk = atomos_png::framed(**kind, data).expect("a chunk");
@@ -524,6 +608,69 @@ pub(super) mod tests {
         header
     }
 
+    /// A picture of 1 to 16 pixels each way, opaque throughout or not, its
+    /// channels black, white or any value: runs of one colour beside noise,
+    /// so that every filter is the least somewhere.
+    fn any_picture() -> impl Strategy<Value = Pixels> {
+        (1..=16_u32, 1..=16_u32, any::<bool>()).prop_flat_map(|(width, height, opaque)| {
+            let bytes = usize::try_from(width * height * 4).expect("at most 1024");
+            proptest::collection::vec(prop_oneof![Just(0_u8), Just(u8::MAX), any::<u8>()], bytes)
+                .prop_map(move |mut rgba| {
+                    if opaque {
+                        for pixel in rgba.chunks_mut(4) {
+                            pixel[3] = u8::MAX;
+                        }
+                    }
+                    Pixels {
+                        width,
+                        height,
+                        rgba,
+                    }
+                })
+        })
+    }
+
+    proptest! {
+        /// Lossless and reproducible: any picture reads back as its pixels,
+        /// is written alike twice, and each of the six ways its rows are
+        /// filtered undoes to the same bytes -- one pixel wide, one row
+        /// high, and each filter at the edges among them.
+        #[test]
+        fn any_picture_reads_back_whole_and_is_written_alike_twice(picture in any_picture()) {
+            let file = encoded(&picture).expect("a PNG");
+            prop_assert_eq!(encoded(&picture).expect("a PNG"), file.clone());
+            prop_assert_eq!(decoded(&file), Ok(picture.clone()));
+            let stride = picture.width as usize * 4;
+            for way in filtered(&picture.rgba, stride, 4) {
+                prop_assert_eq!(unfiltered(&way, stride, 4), Ok(picture.rgba.clone()));
+            }
+        }
+    }
+
+    #[test]
+    fn a_picture_of_no_pixels_one_way_too_large_or_short_of_pixels_is_refused() {
+        for (width, height) in [(0, 1), (1, 0), (LARGEST + 1, 1), (1, LARGEST + 1)] {
+            assert_eq!(
+                encoded(&Pixels {
+                    width,
+                    height,
+                    rgba: Vec::new(),
+                }),
+                Err(format!(
+                    "it is {width} by {height} pixels, and a picture is 1 to {LARGEST} each way"
+                ))
+            );
+        }
+        assert_eq!(
+            encoded(&Pixels {
+                width: 2,
+                height: 1,
+                rgba: vec![0; 7],
+            }),
+            Err("its pixels are 7 bytes, and its size says 8".to_owned())
+        );
+    }
+
     #[test]
     fn a_picture_is_written_and_read_back_whole_with_or_without_its_opacity() {
         // Rows that each of PNG's filters is the best for: flat, rising
@@ -545,14 +692,63 @@ pub(super) mod tests {
             height: 6,
             rgba,
         };
-        let file = encoded(&opaque);
+        let file = encoded(&opaque).expect("a PNG");
         assert_eq!(file[25], 2, "no opacity written");
         assert_eq!(decoded(&file), Ok(opaque.clone()));
         let mut clear = opaque;
         clear.rgba[3] = 0;
-        let file = encoded(&clear);
+        let file = encoded(&clear).expect("a PNG");
         assert_eq!(file[25], 6, "the opacity written");
         assert_eq!(decoded(&file), Ok(clear));
+    }
+
+    #[test]
+    fn a_picture_is_filtered_by_each_filter_throughout_and_by_each_rows_least() {
+        // Two rows of two RGB pixels: a flat row, and one rising across
+        // under it.
+        let raw = [9, 9, 9, 9, 9, 9, 10, 20, 30, 40, 50, 60];
+        let ways = filtered(&raw, 6, 3);
+        for (kind, way) in ways.iter().take(5).enumerate() {
+            assert_eq!(way.len(), 14);
+            let kind = u8::try_from(kind).expect("five");
+            assert_eq!([way[0], way[7]], [kind; 2], "way {kind}");
+        }
+        assert_eq!(ways[0][1..7], raw[..6], "no filter: the bytes as they are");
+        assert_eq!(
+            ways[1][8..14],
+            [10, 20, 30, 30, 30, 30],
+            "sub: less the pixel before"
+        );
+        // The least sum: the flat row is least as sub's 9 9 9 0 0 0 (Paeth's
+        // the same, and the first of two kept), the second as Paeth's
+        // 1 11 21 30 30 30 -- every row as one of the five.
+        assert_eq!(ways[5][..7], ways[1][..7]);
+        assert_eq!(ways[5][7..], ways[4][7..]);
+    }
+
+    #[test]
+    fn of_the_ways_the_one_that_compresses_least_is_kept() {
+        let noise: Vec<u8> = (0..4096_u32)
+            .map(|at| at.wrapping_mul(2_654_435_761).to_be_bytes()[1])
+            .collect();
+        let flat = vec![7_u8; 4096];
+        for ways in [[noise.clone(), flat.clone()], [flat.clone(), noise.clone()]] {
+            let kept = smallest(&ways);
+            let mut inflated = Vec::new();
+            flate2::read::ZlibDecoder::new(kept.as_slice())
+                .read_to_end(&mut inflated)
+                .expect("a zlib stream");
+            assert_eq!(inflated, flat, "the flat way, wherever it is");
+        }
+        // Two ways as short: the first.
+        let one = vec![1_u8; 64];
+        let other = vec![2_u8; 64];
+        let kept = smallest(&[one.clone(), other]);
+        let mut inflated = Vec::new();
+        flate2::read::ZlibDecoder::new(kept.as_slice())
+            .read_to_end(&mut inflated)
+            .expect("a zlib stream");
+        assert_eq!(inflated, one);
     }
 
     #[test]
@@ -571,7 +767,7 @@ pub(super) mod tests {
                     } else {
                         0
                     };
-                    filtered.push(row[x].wrapping_sub(predicted(kind, a, b, c).expect("PNG's")));
+                    filtered.push(row[x].wrapping_sub(predictions(a, b, c)[usize::from(kind)]));
                 }
             }
             let picture = decoded(&file(
@@ -592,13 +788,23 @@ pub(super) mod tests {
                 "the filter {kind}"
             );
         }
-        // Paeth chooses each of its three neighbours where it is nearest.
-        assert_eq!(predicted(4, 10, 200, 10), Some(200));
-        assert_eq!(predicted(4, 200, 10, 10), Some(200));
-        assert_eq!(predicted(4, 50, 60, 100), Some(50));
-        assert_eq!(predicted(4, 100, 60, 50), Some(100));
-        assert_eq!(predicted(4, 60, 100, 50), Some(100));
-        assert_eq!(predicted(4, 10, 20, 15), Some(15));
+        // Each filter's prediction, the mean rounded down; Paeth chooses
+        // each of its three neighbours where it is nearest, `a` then `b`
+        // on a tie.
+        assert_eq!(predictions(10, 21, 15), [0, 10, 21, 15, 15]);
+        assert_eq!(predictions(255, 255, 0), [0, 255, 255, 255, 255]);
+        assert_eq!(predictions(10, 200, 10)[4], 200);
+        assert_eq!(predictions(200, 10, 10)[4], 200);
+        assert_eq!(predictions(50, 60, 100)[4], 50);
+        assert_eq!(predictions(100, 60, 50)[4], 100);
+        assert_eq!(predictions(60, 100, 50)[4], 100);
+        assert_eq!(predictions(10, 20, 15)[4], 15);
+        assert_eq!(predictions(20, 20, 20)[4], 20);
+        // Ties of distinct neighbours: `a` as near as `c`, and `b` as near
+        // as `c`.
+        assert_eq!(predictions(10, 25, 20)[4], 10);
+        assert_eq!(predictions(25, 10, 20)[4], 10);
+        assert_eq!(predictions(30, 10, 20)[4], 20);
         let unknown = file(
             &[
                 (b"IHDR", &header(1, 1, 2)),
@@ -648,11 +854,11 @@ pub(super) mod tests {
             ),
             (
                 sound(&header(0, 1, 2)),
-                "it is 0 by 1 pixels, and a picture of the site is 1 to 8192 each way",
+                "it is 0 by 1 pixels, and a picture is 1 to 8192 each way",
             ),
             (
                 sound(&header(1, LARGEST + 1, 2)),
-                "it is 1 by 8193 pixels, and a picture of the site is 1 to 8192 each way",
+                "it is 1 by 8193 pixels, and a picture is 1 to 8192 each way",
             ),
             (
                 sound(&header(2, 1, 2)),
@@ -768,7 +974,7 @@ pub(super) mod tests {
             height: 4,
             rgba: [40, 90, 200, 255].repeat(32),
         };
-        let made = made(&wide, &[2, 4, 8, 16, 32]);
+        let made = made(&wide, &[2, 4, 8, 16, 32]).expect("made");
         let sizes: Vec<(u32, u32)> = made.iter().map(|made| (made.width, made.height)).collect();
         assert_eq!(sizes, [(2, 1), (4, 2), (8, 4)]);
         assert_eq!(decoded(&made[2].png), Ok(wide.clone()));
@@ -816,7 +1022,7 @@ pub(super) mod tests {
             ),
             (
                 b"P6 0 1 255\n".to_vec(),
-                "it is 0 by 1 pixels, and a picture of the site is 1 to 8192 each way",
+                "it is 0 by 1 pixels, and a picture is 1 to 8192 each way",
             ),
             (
                 b"P3 1 1 255\n".to_vec(),

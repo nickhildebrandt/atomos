@@ -203,6 +203,12 @@ pub enum Error {
     Gtk(#[source] gtk::glib::BoolError),
 }
 
+/// The buttons of a window's title bar, as GTK's `gtk-decoration-layout`
+/// says them: the close button alone, at the right -- the owner's "the
+/// close button always at the top right" (D-20261223-0742), where GTK's
+/// own default shows minimise and maximise beside it.
+pub const DECORATION_LAYOUT: &str = ":close";
+
 /// The tests of one target, and what they run with.
 #[derive(Debug)]
 pub struct Harness {
@@ -300,8 +306,12 @@ impl Harness {
             adw::init().map_err(Error::Gtk)?;
             // A test sees a widget where it ends up, not on its way there:
             // a dialog's opening, a page's sliding in, drawn at once.
+            // A title bar's buttons as the session's windows show them, so
+            // that a window's reference picture is the window a person sees.
             for display in gtk::gdk::DisplayManager::get().list_displays() {
-                gtk::Settings::for_display(&display).set_gtk_enable_animations(false);
+                let settings = gtk::Settings::for_display(&display);
+                settings.set_gtk_enable_animations(false);
+                settings.set_gtk_decoration_layout(Some(DECORATION_LAYOUT));
             }
             // GTK's thread is the main thread, and every test runs on it.
             arguments.test_threads = Some(1);
