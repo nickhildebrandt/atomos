@@ -1,0 +1,1 @@
+TESTD ok system:hostname/live [hostname:4]		took=1
