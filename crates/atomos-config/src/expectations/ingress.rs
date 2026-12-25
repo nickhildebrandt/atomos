@@ -44,6 +44,22 @@
 //!   undisturbed, and the network's holds a socket again once the unit
 //!   attaches. Broken by the network's Kea's binding to the network's unit
 //!   taken out of its unit file.
+//! - `ingress:dhcp_restarted/<network>`, once a machine where Kea serves a
+//!   VLAN beside a network with an address of the machine's own: on the
+//!   first that arrives tagged, the state in which Kea 2.6.3 took the
+//!   gateway's `voice` VLAN made on purpose (keavlan) -- the VLAN taken
+//!   down, the other network's Kea started and kept trying its sockets,
+//!   its DHCP port held by the daemon, the VLAN brought up after it tried,
+//!   and the VLAN's Kea stopped for longer than a Kea waits between
+//!   tries: no other network's
+//!   Kea takes a socket on the VLAN's interface meanwhile. Both put back
+//!   whether it held or not, each Kea on its own interface alone again,
+//!   every other one undisturbed. Broken by the other network's Kea told to
+//!   serve the interface beside its own and to try its sockets again every
+//!   half second: started beside the VLAN's own Kea, it holds a packet
+//!   socket on the VLAN's interface and tries its port, as Kea 2.6.3's
+//!   retry held one it was never told to serve -- a Kea on another's
+//!   interface, which the claim finds before it makes anything.
 //! - `ingress:late_port/<network>`, once a machine where Kea serves a
 //!   network on a card of its own, on the first: its card taken off its bus
 //!   and found again -- a card plugged in while the machine runs, and every
@@ -102,8 +118,8 @@ use atomos_ingress::xdp::layout::{LINKS, PINS};
 use atomos_ingress::xdp::leases;
 use atomos_ingress::xdp::{Attachment, Protection};
 
-use super::networks::{kea_configuration, kea_interfaces, kea_unit};
-use super::{Breaker, Check, Expectation, Flood, Level, Origin, quoted};
+use super::networks::{KEA_SOCKETS, kea_configuration, kea_interfaces, kea_unit};
+use super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, quoted};
 use crate::schema::Config;
 use crate::schema::networks::{Dhcp, Network};
 
@@ -189,6 +205,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .map(|attachment| attachment.interface.as_str())
         .collect();
     out.extend(held_back(config, &served));
+    out.extend(restarted(config, &served));
     out.extend(late(config, &served, (&names, &every)));
     out.extend(remade(config, &served, &every));
     out.extend(floods(config, &served, &attachments));
@@ -434,6 +451,94 @@ fn held_back(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectatio
     })
 }
 
+/// A VLAN's Kea stopped and started again, as after a fault, in the state
+/// in which Kea 2.6.3 took another network's interface: once, on the first
+/// of `served` that arrives tagged -- an interface NetworkManager takes
+/// down and brings up again, made after a Kea started -- beside the first
+/// other of `served` with an address of the machine's own, whose Kea the
+/// daemon keeps trying its sockets. None where no network arrives tagged,
+/// or none other has such an address. Broken by [`adopting`] on that
+/// other.
+fn restarted(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectation> {
+    let (network, dhcp) = served
+        .iter()
+        .find(|(network, _)| config.tagged_vlan(network).is_some())?;
+    let name = &network.name.value;
+    let (other, address) = served.iter().find_map(|(other, _)| {
+        let address = other.address.value.fixed()?.host().to_string();
+        (other.name.value != *name).then_some((&other.name.value, address))
+    })?;
+    let (unit, other_unit) = (quoted(&kea_unit(name)), quoted(&kea_unit(other)));
+    Some(Expectation {
+        id: format!("ingress:dhcp_restarted/{name}"),
+        level: Level::Three,
+        origin: Origin::placed("networks.dhcp", &dhcp.range),
+        check: Check::DhcpRestarted {
+            interface: name.clone(),
+            taking_down: connection("down", name),
+            bringing_up: connection("up", name),
+            stopping: format!("systemctl stop {unit}"),
+            starting: format!("systemctl start {unit}"),
+            beside: Beside {
+                network: other.clone(),
+                address,
+                stopping: format!("systemctl stop {other_unit}"),
+                starting: format!("systemctl start {other_unit}"),
+            },
+        },
+        breaker: adopting(other, name),
+    })
+}
+
+/// The script that has NetworkManager take the VLAN `name`'s interface down
+/// and make it again: another interface, with another index.
+fn remaking(name: &str) -> String {
+    format!("{} && {}", connection("down", name), connection("up", name))
+}
+
+/// The script that has NetworkManager take the connection `name` `down`
+/// or bring it `up`.
+fn connection(verb: &str, name: &str) -> String {
+    format!("nmcli connection {verb} id {}", quoted(name))
+}
+
+/// The breaker of `ingress:dhcp_restarted/<taken>`: the Kea of `other` told
+/// to serve `taken`'s interface beside its own, and to try the sockets it
+/// could not open again every half second, for as long as it runs -- its
+/// configuration kept under `/run`, the edit held to the lines it makes --
+/// and started again. At its start the port of `taken` is held by `taken`'s
+/// own Kea; the Kea of `other` holds a packet socket on `taken`'s interface
+/// beside it and tries the port every half second -- configured to, where
+/// Kea 2.6.3's retry opened an interface made since it started
+/// unconfigured: another network's Kea on the interface, the symptom the
+/// claim sees before it makes anything (measurement 0352 §6; the oracle
+/// `each_network_s_kea_holds_its_own_interface_s_port_and_no_other_s` shows
+/// the retry's own path). Mended by the configuration put back and the Kea
+/// of `other` started again, and then `taken`'s, which found its port held.
+fn adopting(other: &str, taken: &str) -> Breaker {
+    let configuration = quoted(&kea_configuration(other));
+    let kept = quoted(&format!("/run/atomos-broken-kea-{other}-adopting.conf"));
+    let own = kea_interfaces(&[other]).replace('[', "\\[");
+    let both = kea_interfaces(&[other, taken]);
+    let retrying = "\"service-sockets-require-all\": false, \"service-sockets-max-retries\": \
+                    4294967295, \"service-sockets-retry-wait-time\": 500";
+    let (unit, taken_unit) = (quoted(&kea_unit(other)), quoted(&kea_unit(taken)));
+    Breaker::Commands {
+        breaks: format!(
+            "cp -p {configuration} {kept} && sed -i -e {} -e {} {configuration} && grep -qF {} \
+             {configuration} && grep -qF {} {configuration} && systemctl restart {unit}",
+            quoted(&format!("s/{own}/{both}/")),
+            quoted(&format!("s/{KEA_SOCKETS}/{retrying}/")),
+            quoted(&both),
+            quoted(retrying),
+        ),
+        mends: format!(
+            "mv {kept} {configuration} && systemctl restart {unit} && systemctl restart \
+             {taken_unit}"
+        ),
+    }
+}
+
 /// A card plugged in while the machine runs: once, on the first of
 /// `served` whose port is a card of its own -- a bond's is the kernel's,
 /// which no bus gives back -- the claim naming every network of `names`,
@@ -483,10 +588,7 @@ fn remade(config: &Config, served: &[(&Network, &Dhcp)], every: &[&str]) -> Opti
         origin: Origin::placed("networks.dhcp", &dhcp.range),
         check: Check::IngressVlanRemade {
             interface: name.clone(),
-            remaking: format!(
-                "nmcli connection down id {name} && nmcli connection up id {name}",
-                name = quoted(name)
-            ),
+            remaking: remaking(name),
         },
         breaker: rule_held_aside(every),
     })
