@@ -364,6 +364,7 @@ mod tests {
         bytes
     }
 
+    /// Verifies: REQ-TIME-61. Technique: partition. Oracle: specification.
     #[test]
     fn unique_identifiers_inside_the_authenticator_are_dropped_never_echoed() {
         // RFC 8915 section 5.7: a request's one unique identifier is
@@ -397,6 +398,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-61. Technique: partition. Oracle: specification.
     #[test]
     fn a_request_asks_for_at_most_eight_cookies_however_many_placeholders_it_carries() {
         // 310 placeholders of no length -- 4 bytes each on the wire -- in one
@@ -421,6 +423,7 @@ mod tests {
         assert_eq!(back.new_cookies().count(), COOKIES);
     }
 
+    /// Verifies: REQ-TIME-62. Technique: boundary. Oracle: specification.
     #[test]
     fn a_reply_longer_than_its_request_is_dropped_whatever_made_it() {
         // Boundary values: as long as the request passes, a byte more does
@@ -454,6 +457,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-61, REQ-TIME-62. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_request_over_nts_is_answered_sealed_with_a_cookie_for_each_it_made_room_for() {
         let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
@@ -494,6 +498,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-61, REQ-TIME-8. Technique: partition. Oracle: specification.
     #[test]
     fn a_cookie_that_does_not_open_or_a_seal_that_does_not_is_answered_with_ntsn() {
         let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
@@ -561,6 +566,121 @@ mod tests {
         ));
     }
 
+    /// What `bytes` are met with by a server of `keys`: the time, sealed
+    /// under `server_to_client`; the negative acknowledgement for its
+    /// cookie or for its authentication; or dropped for its unique
+    /// identifiers.
+    fn replied(bytes: &[u8], keys: &KeySet, server_to_client: &Key) -> &'static str {
+        match read(bytes).and_then(|request| request.answer(keys, &said())) {
+            Ok(Reply::Time(answer)) => {
+                assert!(packet::read(&answer, server_to_client).is_ok());
+                "time"
+            }
+            Ok(Reply::Refused { bytes, why }) => {
+                assert!(
+                    packet::read_unopened(&bytes)
+                        .expect("a packet")
+                        .is_kiss_ntsn()
+                );
+                match why {
+                    Refusal::Cookie(_) => "NTSN for its cookie",
+                    Refusal::Unauthenticated => "NTSN for its authentication",
+                }
+            }
+            Err(Error::Identifier) => "dropped",
+            Err(error) => panic!("{}", atomos_error::said(&error)),
+        }
+    }
+
+    /// Verifies: REQ-TIME-61. Technique: decision-table. Oracle: specification.
+    ///
+    /// What a request over NTS is met with, by three conditions: C, its
+    /// cookie opens under the server's keys; A, its authenticator opens
+    /// under the cookie's client-to-server key; U, it carries one unique
+    /// identifier, in the clear and authenticated -- failed by one more
+    /// inside the seal (U sealed), by its one after the authenticator,
+    /// where nothing vouches for it (U untrusted), or by two in the clear
+    /// (U twice). The row: the time, sealed under the server-to-client
+    /// key, where C, A and U; the negative acknowledgement where C or A
+    /// fails; dropped where U fails. Rows: 1 C, A, U -> the time; 2 not C
+    /// -> NTSN for its cookie; 3 not A -> NTSN for its authentication; 4 U
+    /// sealed -> dropped; 5 U untrusted -> NTSN for its authentication (no
+    /// identifier is authenticated); 6 U twice -> dropped; 7 not C, U
+    /// sealed -> NTSN for its cookie; 8 not A, U sealed -> NTSN for its
+    /// authentication; 9 not C, U twice -> dropped. Pairs: C decides alone
+    /// in rows 1/2; A in rows 1/3; U in rows 1/4, 1/5 and 1/6. U sealed
+    /// cannot decide where C or A fails (rows 7 and 8): what is sealed is
+    /// not read before both open. C cannot where U is twice (row 9): two
+    /// identifiers in the clear are dropped before any key is tried.
+    #[test]
+    fn each_condition_of_a_request_over_nts_decides_its_reply_alone() {
+        let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
+        let other = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
+        let (session, client, server) = session();
+        let wrong = Key::new(Algorithm::SivCmac256, secret::bytes(&[9; 32])).expect("a key");
+        // A unique identifier as the wire frames it, to put inside a seal.
+        let inner = [[0x01_u8, 0x04, 0, 36].as_slice(), [7; 32].as_slice()].concat();
+        let with_sealed = |cookies: &KeySet, sealing: &Key| {
+            sealed(&unsealed(cookies, &session).0, &inner, sealing)
+        };
+        // A request with a cookie of `cookies` whose fields `change`
+        // rearranges, sealed under the session's key.
+        let rearranged = |cookies: &KeySet, change: fn(&mut Fields)| {
+            let cookie = cookies.seal(&session).expect("a cookie");
+            let packet = NtpPacket::nts_request(cookie, 0, PollInterval::default())
+                .expect("randomness")
+                .0;
+            let mut fields = packet.fields().clone();
+            change(&mut fields);
+            with_fields(&packet, fields)
+                .write(Some(&client))
+                .expect("written")
+        };
+        let untrusted: fn(&mut Fields) = |fields| {
+            let moved = fields.authenticated.remove(0);
+            fields.untrusted.push(moved);
+        };
+        let twice: fn(&mut Fields) = |fields| {
+            fields
+                .authenticated
+                .push(ExtensionField::UniqueIdentifier(vec![2; 32]));
+        };
+        for (row, bytes, expected) in [
+            ("1: C, A, U", request(&keys, &session, 1, &client).0, "time"),
+            (
+                "2: not C",
+                request(&other, &session, 1, &client).0,
+                "NTSN for its cookie",
+            ),
+            (
+                "3: not A",
+                request(&keys, &session, 1, &wrong).0,
+                "NTSN for its authentication",
+            ),
+            ("4: U sealed", with_sealed(&keys, &client), "dropped"),
+            (
+                "5: U untrusted",
+                rearranged(&keys, untrusted),
+                "NTSN for its authentication",
+            ),
+            ("6: U twice", rearranged(&keys, twice), "dropped"),
+            (
+                "7: not C, U sealed",
+                with_sealed(&other, &client),
+                "NTSN for its cookie",
+            ),
+            (
+                "8: not A, U sealed",
+                with_sealed(&keys, &wrong),
+                "NTSN for its authentication",
+            ),
+            ("9: not C, U twice", rearranged(&other, twice), "dropped"),
+        ] {
+            assert_eq!(replied(&bytes, &keys, &server), expected, "{row}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-61. Technique: boundary. Oracle: specification.
     #[test]
     fn placeholders_shorter_than_the_cookies_get_fewer_cookies_never_a_longer_answer() {
         let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
@@ -591,6 +711,7 @@ mod tests {
         assert_eq!(back.new_cookies().count(), 1);
     }
 
+    /// Verifies: REQ-TIME-65. Technique: partition. Oracle: specification.
     #[test]
     fn a_plain_request_is_answered_plain_in_its_own_version() {
         let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
@@ -623,6 +744,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-65, REQ-TIME-213, REQ-TIME-61. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn what_is_no_request_is_dropped() {
         let mut server = vec![0_u8; 48];
@@ -700,6 +822,7 @@ mod tests {
         assert!(matches!(read(&unknown), Ok(Request::Plain { .. })));
     }
 
+    /// Verifies: REQ-TIME-151. Technique: syntax. Oracle: specification.
     #[test]
     fn a_seal_that_holds_an_authenticator_is_dropped() {
         let keys = KeySet::new(Instant::now(), ROTATED_EVERY).expect("keys");
@@ -734,6 +857,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-62. Technique: property. Oracle: invariant.
         #[test]
         fn an_answer_over_nts_is_never_longer_than_its_request(
             placeholders in proptest::collection::vec(0..200u16, 0..8),
@@ -754,6 +878,7 @@ mod tests {
             prop_assert!(answer.len() <= bytes.len());
         }
 
+        /// Verifies: REQ-TIME-134, REQ-TIME-62. Technique: property. Oracle: invariant.
         #[test]
         fn reading_and_answering_any_bytes_never_panics(
             bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..400),

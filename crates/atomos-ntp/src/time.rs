@@ -483,6 +483,7 @@ pub(crate) mod tests {
         NtpDuration { duration }
     }
 
+    /// Verifies: REQ-TIME-142. Technique: boundary. Oracle: specification.
     #[test]
     fn timestamps_subtract_across_an_era_s_end_to_the_nearer_length() {
         let before = timestamp(u64::MAX - 5);
@@ -500,6 +501,7 @@ pub(crate) mod tests {
         assert_eq!(moved, before);
     }
 
+    /// Verifies: REQ-TIME-244. Technique: partition. Oracle: relation.
     #[test]
     fn a_timestamp_reads_back_the_bits_it_was_written_as() {
         let bits = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -507,6 +509,7 @@ pub(crate) mod tests {
         assert_eq!(NtpTimestamp::default().to_bits(), [0; 8]);
     }
 
+    /// Verifies: REQ-TIME-244. Technique: partition. Oracle: specification.
     #[test]
     fn seconds_and_nanoseconds_become_the_fixed_point_fraction() {
         assert_eq!(
@@ -519,6 +522,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-20. Technique: partition. Oracle: invariant.
     #[test]
     fn random_timestamps_differ_from_one_draw_to_the_next() {
         let one = NtpTimestamp::random().expect("randomness");
@@ -526,6 +530,7 @@ pub(crate) mod tests {
         assert_ne!(one, other);
     }
 
+    /// Verifies: REQ-TIME-143. Technique: boundary. Oracle: specification.
     #[test]
     fn durations_saturate_rather_than_wrap() {
         assert_eq!(NtpDuration::MAX + duration(1), NtpDuration::MAX);
@@ -542,6 +547,7 @@ pub(crate) mod tests {
         assert_eq!(duration(9) / 0, NtpDuration::MAX);
     }
 
+    /// Verifies: REQ-TIME-228. Technique: boundary. Oracle: specification.
     #[test]
     fn the_short_format_keeps_sixteen_bits_of_each_part_and_saturates() {
         let one_and_a_half = NtpDuration::from_bits_short([0, 1, 0x80, 0]);
@@ -551,6 +557,7 @@ pub(crate) mod tests {
         assert_eq!(NtpDuration::MAX.to_bits_short(), [0xFF; 4]);
     }
 
+    /// Verifies: REQ-TIME-143. Technique: boundary. Oracle: specification.
     #[test]
     fn exponents_are_powers_of_two_seconds_within_the_format() {
         assert_eq!(NtpDuration::from_exponent(0).to_seconds(), 1.0);
@@ -560,6 +567,7 @@ pub(crate) mod tests {
         assert_eq!(NtpDuration::from_exponent(-33), NtpDuration::ZERO);
     }
 
+    /// Verifies: REQ-TIME-143. Technique: boundary. Oracle: specification.
     #[test]
     fn a_system_duration_converts_and_saturates_at_the_format_s_largest_second() {
         let converted = NtpDuration::from_system_duration(Duration::from_millis(2500));
@@ -568,6 +576,7 @@ pub(crate) mod tests {
         assert!(longest.to_seconds() >= f64::from(i32::MAX));
     }
 
+    /// Verifies: REQ-TIME-244. Technique: metamorphic. Oracle: relation.
     #[test]
     fn monotonic_moments_are_apart_by_the_same_length_either_way() {
         let earlier = NtpInstant::now();
@@ -576,6 +585,7 @@ pub(crate) mod tests {
         assert!((later.abs_diff(earlier).to_seconds() - 3.0).abs() < 1e-9);
     }
 
+    /// Verifies: REQ-TIME-223. Technique: boundary. Oracle: specification.
     #[test]
     fn poll_intervals_step_within_their_limits() {
         let limits = PollIntervalLimits::default();
@@ -606,12 +616,14 @@ pub(crate) mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-244. Technique: property. Oracle: relation.
         #[test]
         fn seconds_survive_the_fixed_point_within_its_resolution(seconds in floats::within(-1.0e9..1.0e9f64)) {
             let back = NtpDuration::from_seconds(seconds).to_seconds();
             prop_assert!((back - seconds).abs() < 1e-9 * seconds.abs().max(1.0));
         }
 
+        /// Verifies: REQ-TIME-142. Technique: property. Oracle: relation.
         #[test]
         fn adding_and_subtracting_a_length_returns_to_the_moment(start: u64, length: i64) {
             let moment = timestamp(start);
@@ -619,6 +631,7 @@ pub(crate) mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-13. Technique: boundary. Oracle: specification.
     #[test]
     fn the_last_day_of_each_month_is_told_from_every_other() {
         // 2016-12-31 and 2015-06-30 ended with leap seconds; 2024-02-29 is
@@ -643,6 +656,7 @@ pub(crate) mod tests {
         assert!(super::last_day_of_a_month(-1));
     }
 
+    /// Verifies: REQ-TIME-142. Technique: boundary. Oracle: specification.
     #[test]
     fn an_ntp_moment_is_read_as_seconds_since_1970_across_the_era() {
         let moment = |seconds: u32| NtpTimestamp::from_seconds_nanoseconds(seconds, 0);
@@ -652,6 +666,7 @@ pub(crate) mod tests {
         assert_eq!(moment(5).unix_seconds(), (1_i64 << 32) + 5 - 2_208_988_800);
     }
 
+    /// Verifies: REQ-TIME-142. Technique: boundary. Oracle: specification.
     #[test]
     fn seconds_since_1970_are_moved_to_ntp_s_era_and_back() {
         // RFC 5905 section 6: 1970-01-01 is 2,208,988,800 s after 1900.
