@@ -18,21 +18,29 @@
 //!   combination of them ([`ears`]);
 //! - **Source**: the records it rests on, each of which the repository
 //!   holds (the book's [`references`](super::references));
-//! - **Status**: `in force`, or `superseded by` a record the repository
-//!   holds and, where one replaced it, `, REQ-...`, a requirement of the
-//!   book;
+//! - **Status**: `in force`; `in force; not met until` a roadmap row;
+//!   `superseded by` a record the repository holds and, where one replaced
+//!   it, `, REQ-...`, a requirement of the book; or `in force until` a
+//!   roadmap row `; then superseded by` such a record, for a requirement a
+//!   record supersedes once that row has built what replaces it;
 //! - **Quality**: a key of rule 13's table, perhaps with one of the
 //!   subcharacteristics its row names;
 //! - **Level**: `critical`, `major` or `minor` (rule 10);
 //! - **Verified by**: clauses separated by `; `, each `test:` and techniques
 //!   of rule 6's table, or `inspection:` or `analysis:` and what verifies
 //!   it.
+//!
+//! The desktop's requirements are its rulebook's rules (decision 0259
+//! section 1), whose ids are their R-ids: each rule records beside it, in a
+//! table `Source | Status | Quality | Level | Verified by` of one row within
+//! its item, the cells that follow the id and the requirement in rule 1's
+//! table, read as a page's are.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     Area, CONTRIBUTING, Cell, DIRECTORY, Index, PLACES, README, Row, SOURCES, Vocabulary, areas,
-    is_requirement, tables, text,
+    rulebook, tables, text,
 };
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
@@ -150,30 +158,61 @@ pub(crate) fn ears(sentence: &str) -> Option<&'static str> {
 /// before the roadmap row that carries it.
 pub(crate) const NOT_MET: &str = "in force; not met until ";
 
+/// The status of a requirement a record supersedes that stays in force
+/// until the roadmap row that builds what replaces it is done, before that
+/// row: `in force until M24.29; then superseded by [0300](...)`.
+pub(crate) const UNTIL: &str = "in force until ";
+
+/// Whether `cell` is one roadmap row the plan holds.
+fn is_held_row(cell: &str, index: &Index<'_>) -> bool {
+    matches!(super::references(cell).as_slice(), [row @ super::Reference::Row(_)] if index.resolves(row))
+}
+
 /// Why `status` is no status, or nothing where it is one.
 fn status(status: &str, index: &Index<'_>) -> Option<String> {
     if status == "in force" {
         return None;
     }
     if let Some(carrier) = status.strip_prefix(NOT_MET) {
-        return match super::references(carrier).as_slice() {
-            [row @ super::Reference::Row(_)] if index.resolves(row) => None,
-            _ => Some(format!(
+        return (!is_held_row(carrier, index)).then(|| {
+            format!(
                 "is not met until '{carrier}', which is no row of the roadmap: \
                  `{NOT_MET}M<milestone>.<row>`"
+            )
+        });
+    }
+    if let Some(rest) = status.strip_prefix(UNTIL) {
+        let form = format!("`{UNTIL}M<milestone>.<row>; then superseded by <record>`");
+        return match rest.split_once("; then superseded by ") {
+            Some((row, _)) if !is_held_row(row, index) => Some(format!(
+                "is in force until '{row}', which is no row of the roadmap: {form}"
+            )),
+            Some((_, record)) => superseded(record, index),
+            None => Some(format!(
+                "is in force until '{rest}' and says not what supersedes it then: {form}"
             )),
         };
     }
     let Some(rest) = status.strip_prefix("superseded by ") else {
         return Some(format!(
-            "'{status}' is no status: `in force`, `{NOT_MET}<roadmap row>`, or `superseded by \
-             <record>` with `, REQ-...` where a requirement replaced it"
+            "'{status}' is no status: `in force`, `{NOT_MET}<roadmap row>`, `superseded by \
+             <record>` with `, REQ-...` where a requirement replaced it, or `{UNTIL}<roadmap \
+             row>; then superseded by <record>`"
         ));
     };
-    let (record, replacements) = match rest.split_once(", REQ-") {
-        Some((record, ids)) => (record, format!("REQ-{ids}")),
-        None => (rest, String::new()),
-    };
+    superseded(rest, index)
+}
+
+/// Why `rest`, what follows `superseded by `, names no record the
+/// repository holds and the requirements that replaced it -- a page's or
+/// the rulebook's, from the first `, ` an id follows -- or nothing where it
+/// does.
+fn superseded(rest: &str, index: &Index<'_>) -> Option<String> {
+    let (record, replacements) = rest
+        .match_indices(", ")
+        .map(|(at, _)| (&rest[..at], &rest[at + 2..]))
+        .find(|(_, ids)| ids.split(", ").next().is_some_and(super::is_id))
+        .unwrap_or((rest, ""));
     if let Some(said) = index.unresolved(record) {
         return Some(format!("supersedes by a record that {said}"));
     }
@@ -190,9 +229,9 @@ fn status(status: &str, index: &Index<'_>) -> Option<String> {
         .split(", ")
         .filter(|id| !id.is_empty())
         .find(|id| {
-            !is_requirement(id) || !index.resolves(&super::Reference::Requirement((*id).to_owned()))
+            !super::is_id(id) || !index.resolves(&super::Reference::Requirement((*id).to_owned()))
         })
-        .map(|id| format!("is replaced by {id}, which no page defines"))
+        .map(|id| format!("is replaced by {id}, which no page or rule defines"))
 }
 
 /// Why `verified` is no verification, or nothing where it is one.
@@ -267,7 +306,7 @@ fn requirement(
         return;
     };
     let number = code.and_then(|code| id.text.strip_prefix(&format!("REQ-{code}-")));
-    if !number.is_some_and(|number| super::numbered(number, "") && !number.starts_with('0')) {
+    if !number.is_some_and(super::counted) {
         let wanted = format!("REQ-{}-<n>", code.unwrap_or("<CODE>"));
         reading.at(
             id,
@@ -277,6 +316,23 @@ fn requirement(
     if let Some(why) = ears(sentence.text) {
         reading.at(sentence, format!("the requirement {why}"));
     }
+    record(
+        reading,
+        [source, state, quality, level, verification],
+        index,
+        vocabulary,
+    );
+}
+
+/// What is wrong with the cells a page's requirement and a rule of the
+/// desktop rulebook share -- its source, status, quality key, level and
+/// verification -- in rule 1's form.
+fn record(
+    reading: &mut Reading<'_, '_>,
+    [source, state, quality, level, verification]: [Cell<'_>; 5],
+    index: &Index<'_>,
+    vocabulary: &Vocabulary,
+) {
     if let Some(said) = index.unresolved(source.text) {
         reading.at(source, format!("the source {said}"));
     }
@@ -301,6 +357,100 @@ fn requirement(
     }
     if let Some(said) = verified(verification.text, vocabulary) {
         reading.at(verification, format!("verified by {said}"));
+    }
+}
+
+/// Every place where the desktop rulebook breaks rule 1: a rule with no
+/// record beside it or with two, a record of other than one row of five
+/// cells in rule 1's form, a record beside no rule, and a rule's id given
+/// twice.
+fn rulebook(tree: &Tree, index: &Index<'_>, vocabulary: &Vocabulary, findings: &mut Vec<Finding>) {
+    let Some(text) = text(tree, rulebook::BOOK) else {
+        return;
+    };
+    let read = rulebook::read(&text);
+    let found = |line: usize, message: String| Finding {
+        path: rulebook::BOOK.to_owned(),
+        line,
+        column: 1,
+        rule: ID,
+        message,
+    };
+    let header = rulebook::HEADER.join(" | ");
+    let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
+    for rule in &read.rules {
+        if let Some(earlier) = seen.insert(rule.id, rule.line) {
+            findings.push(found(
+                rule.line,
+                format!(
+                    "{} is a rule on line {earlier} already: an id is given once",
+                    rule.id
+                ),
+            ));
+        }
+        let Some((table, others)) = rule.records.split_first() else {
+            findings.push(found(
+                rule.line,
+                format!(
+                    "{} records nothing beside it: its source, status, quality, level and \
+                     verification, in a table | {header} | within its item",
+                    rule.id
+                ),
+            ));
+            continue;
+        };
+        for other in others {
+            findings.push(found(
+                other.header.line,
+                format!("is a second record of {}: a rule has one", rule.id),
+            ));
+        }
+        let [row] = table.rows.as_slice() else {
+            findings.push(found(
+                table.header.line,
+                format!(
+                    "records {} in {} rows: a rule's record is one row",
+                    rule.id,
+                    table.rows.len()
+                ),
+            ));
+            continue;
+        };
+        if !table.separated {
+            findings.push(found(
+                table.header.line,
+                format!("records {} with no separator below its header", rule.id),
+            ));
+        }
+        let mut reading = Reading {
+            path: rulebook::BOOK,
+            row,
+            findings,
+        };
+        let Ok(cells) = <[Cell<'_>; 5]>::try_from(row.cells.as_slice()) else {
+            let count = row.cells.len();
+            let first = row.cells.first().copied().unwrap_or(Cell {
+                column: 1,
+                text: "",
+            });
+            reading.at(
+                first,
+                format!(
+                    "records {} in {count} cells, not the five | {header} |",
+                    rule.id
+                ),
+            );
+            continue;
+        };
+        record(&mut reading, cells, index, vocabulary);
+    }
+    for stray in &read.strays {
+        findings.push(found(
+            stray.header.line,
+            "is a record beside no rule: it follows a rule's `- **R<section>.<n>**` within its \
+             item, before the next heading"
+                .to_owned(),
+        ));
     }
 }
 
@@ -393,6 +543,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
         }
     }
+    rulebook(tree, &index, &vocabulary, &mut findings);
     findings
 }
 
@@ -487,11 +638,54 @@ macro_rules! sound {
     };
 }
 
+/// A tree whose desktop rulebook is `$rules`, and whose page and records
+/// are the passers'.
+macro_rules! rules {
+    ($name:expr, $rules:expr) => {
+        Case {
+            name: $name,
+            files: &[
+                ("CONTRIBUTING.md", RULEBOOK),
+                ("docs/specification/README.md", AREAS),
+                ("docs/specification/vault.md", page!(sound!("REQ-VAULT-1"))),
+                ("docs/decisions/0019-the-vault-sealed-whole.md", "# 0019\n"),
+                ("docs/decisions/0030-a-later-vault.md", "# 0030\n"),
+                (
+                    "docs/QUESTIONS.md",
+                    "## Settled\n\n| Q-115 | the vault at boot |\n",
+                ),
+                (
+                    "docs/planning/roadmap.md",
+                    "| M4.12 | the vault | 1 | 0 | x |\n",
+                ),
+                ("docs/desktop/rules.md", $rules),
+                ("crates/atomos-vault/src/lib.rs", "//! The vault.\n"),
+                ("crates/atomos-init/src/lib.rs", "//! PID 1.\n"),
+                ("crates/atomos-shell/src/lib.rs", "//! The shell.\n"),
+            ],
+            links: &[],
+        }
+    };
+}
+
+/// A rule `$id` of the rulebook with the record of `$cells` beside it.
+macro_rules! record {
+    ($id:expr, $cells:expr) => {
+        concat!(
+            "- **", $id, "** Every app is one crate.\n\n",
+            "  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n",
+            "  | ", $cells, " |\n"
+        )
+    };
+}
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "§7a.1",
-    holds: "every requirement is a row of its area's page in rule 1's form, its id given once",
+    holds: "every requirement is a row of its area's page in rule 1's form, and every rule of the \
+            desktop rulebook records its source, status, quality, level and verification beside \
+            it in that form, each id given once",
     class: Class::Positive,
     set: Set::Lint,
     // A requirement's page against every other page and the index: one
@@ -561,6 +755,24 @@ pub(crate) const RULE: Rule = Rule {
             )
         ),
         case!(
+            "a requirement in force until what is no row of the roadmap",
+            page!(
+                "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force until M9.99; then superseded by Q-115 | security | critical | test: partition |"
+            )
+        ),
+        case!(
+            "a requirement in force until a row, and nothing said of what then",
+            page!(
+                "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force until M4.12 | security | critical | test: partition |"
+            )
+        ),
+        case!(
+            "a requirement in force until a row, then superseded by what the repository does not hold",
+            page!(
+                "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force until M4.12; then superseded by Q-999 | security | critical | test: partition |"
+            )
+        ),
+        case!(
             "a supersession by a record the repository does not hold",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | superseded by Q-999 | security | critical | test: partition |"
@@ -576,6 +788,18 @@ pub(crate) const RULE: Rule = Rule {
             "a supersession by requirements of which one no page defines",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | superseded by [0030](../decisions/0030-a-later-vault.md), REQ-VAULT-1, REQ-VAULT-9 | security | critical | test: partition |"
+            )
+        ),
+        case!(
+            "a supersession by a rule the rulebook does not hold",
+            page!(
+                "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | superseded by Q-115, R9.9 | security | critical | test: partition |"
+            )
+        ),
+        case!(
+            "a requirement in force until a row, then replaced by one no page defines",
+            page!(
+                "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force until M4.12; then superseded by Q-115, REQ-VAULT-9 | security | critical | test: partition |"
             )
         ),
         case!(
@@ -620,6 +844,100 @@ pub(crate) const RULE: Rule = Rule {
         case!(
             "a second table on a page",
             page!(sound!("REQ-VAULT-1"), "", "| A | B |", "| --- | --- |")
+        ),
+        rules!(
+            "a rule that records nothing beside it",
+            "- **R1.1** Every app is one crate.\n"
+        ),
+        rules!(
+            "a rule's record whose source the repository does not hold",
+            record!(
+                "R1.1",
+                "Q-999 | in force | maintainability | minor | test: partition"
+            )
+        ),
+        rules!(
+            "a rule's record of a status of neither form",
+            record!(
+                "R1.1",
+                "Q-115 | planned | maintainability | minor | test: partition"
+            )
+        ),
+        rules!(
+            "a rule's record of a quality key outside rule 13's table",
+            record!(
+                "R1.1",
+                "Q-115 | in force | beauty | minor | test: partition"
+            )
+        ),
+        rules!(
+            "a rule's record of a level of no name",
+            record!(
+                "R1.1",
+                "Q-115 | in force | security | low | test: partition"
+            )
+        ),
+        rules!(
+            "a rule's record of a verification of no kind",
+            record!("R1.1", "Q-115 | in force | security | minor | by eye")
+        ),
+        rules!(
+            "a rule's record of four cells",
+            record!("R1.1", "Q-115 | in force | security | minor")
+        ),
+        rules!(
+            "a rule with two records",
+            concat!(
+                record!(
+                    "R1.1",
+                    "Q-115 | in force | security | minor | test: partition"
+                ),
+                "\n  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n",
+                "  | Q-115 | in force | security | minor | test: partition |\n"
+            )
+        ),
+        rules!(
+            "a rule's record of two rows",
+            concat!(
+                record!(
+                    "R1.1",
+                    "Q-115 | in force | security | minor | test: partition"
+                ),
+                "  | Q-115 | in force | security | minor | test: partition |\n"
+            )
+        ),
+        rules!(
+            "a rule's record of no row",
+            "- **R1.1** Every app is one crate.\n\n  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n"
+        ),
+        rules!(
+            "a rule's record with no separator",
+            "- **R1.1** Every app is one crate.\n\n  | Source | Status | Quality | Level | Verified by |\n  | Q-115 | in force | security | minor | test: partition |\n"
+        ),
+        rules!(
+            "a record beside no rule, under the heading after it",
+            concat!(
+                record!(
+                    "R1.1",
+                    "Q-115 | in force | security | minor | test: partition"
+                ),
+                "\n## 2. Next\n\n",
+                "| Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- |\n",
+                "| Q-115 | in force | security | minor | test: partition |\n"
+            )
+        ),
+        rules!(
+            "a rule's id given twice",
+            concat!(
+                record!(
+                    "R1.1",
+                    "Q-115 | in force | security | minor | test: partition"
+                ),
+                record!(
+                    "R1.1",
+                    "Q-115 | in force | security | minor | test: partition"
+                )
+            )
         ),
         Case {
             name: "a README with no table of areas",
@@ -696,6 +1014,19 @@ pub(crate) const RULE: Rule = Rule {
                 "| REQ-VAULT-5 | While the vault is open, when a key is asked, the keyring shall answer at once. | [the vault](../decisions/0019-the-vault-sealed-whole.md) | in force | security | major | test: partition |",
                 "| REQ-VAULT-6 | Every vault shall hold its seal's line last. | Q-115 | in force | security | major | test: partition |",
                 "| REQ-VAULT-7 | The vault shall hold a second seal. | Q-115 | in force; not met until M4.12 | security | critical | test: partition |",
+                "| REQ-VAULT-8 | The vault shall hold a first seal. | Q-115 | in force until M4.12; then superseded by [0030](../decisions/0030-a-later-vault.md), REQ-VAULT-7 | security | critical | test: partition |",
+            )
+        ),
+        rules!(
+            "a rulebook whose every rule records its fields beside it, over lines and sub-items, one rule superseded by a record and another rule",
+            concat!(
+                "# Rules\n\n## 1. Apps\n\n",
+                "- **R1.1** Every app is one crate,\n  and one window:\n  - its model;\n  - its view.\n\n",
+                "  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n",
+                "  | [0019](../decisions/0019-the-vault-sealed-whole.md); M4.12 | in force; not met until M4.12 | performance.capacity | minor | analysis: the lint stage |\n",
+                "- **R1.2** A table of the rule's own stays its own.\n\n  | Key | Meaning |\n  | --- | --- |\n  | a | b |\n\n",
+                "  | Source | Status | Quality | Level | Verified by |\n  | --- | --- | --- | --- | --- |\n",
+                "  | Q-115 | superseded by [0030](../decisions/0030-a-later-vault.md), R1.1 | security.confidentiality | critical | test: partition, property |\n"
             )
         ),
         Case {
