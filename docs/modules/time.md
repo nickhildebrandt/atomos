@@ -3,10 +3,10 @@
 ## Summary
 
 The clock. Every machine keeps time from servers that prove who they are:
-over NTS (RFC 8915), which proves with TLS who answered, from two servers
-each of three operators of legal time -- PTB's, which keeps Germany's,
-Netnod's, which keeps Sweden's, and TimeNL's, which carries the
-Netherlands' ([Q-150](../QUESTIONS.md#settled), decision 0207).
+over NTS (RFC 8915), which proves with TLS who answered, from the servers
+of four operators -- PTB's, Netnod's and BEV's, the national time
+services of Germany, Sweden and Austria, and Cloudflare's
+([Q-150](../QUESTIONS.md#settled), decision 0207 as amended 2026-12-25).
 
 **One keeper on every machine, and a server where networks are served.**
 Every machine keeps its clock with the time service, `atomos-time`,
@@ -213,28 +213,51 @@ machines:
 ```
 
 The block is the project's, a choice written where a machine of it goes
-online (decision 0100), and atomos recommends these six, each asked over
-NTS.
+online (decision 0100), and atomos recommends these seven, each asked
+over NTS.
 
 | Server | Whose | Where |
 | --- | --- | --- |
 | `ptbtime1.ptb.de` | PTB | Braunschweig |
 | `ptbtime4.ptb.de` | PTB | Berlin |
 | `sth1.nts.netnod.se` | Netnod | Stockholm |
-| `sth2.nts.netnod.se` | Netnod | Stockholm |
-| `ntppool3.time.nl` | TimeNL (SIDN) | the Netherlands, UTC(VSL) |
-| `ntppool4.time.nl` | TimeNL (SIDN) | the Netherlands, UTC(VSL) |
+| `gbg1.nts.netnod.se` | Netnod | Gothenburg |
+| `bevtime1.metrologie.at` | BEV | Vienna |
+| `bevtime2.metrologie.at` | BEV | Vienna |
+| `time.cloudflare.com` | Cloudflare | worldwide, one name for many places |
 
-Two of each of three operators. The time service counts agreement per
-operator, the server's registrable domain (decision 0207): two operators
-must agree before the clock is set, so an operator whose servers all lie
-is outvoted by the other two, and one unreachable leaves two that still
-set it. Netnod's NTS handshake hands over another of its addresses for the
+Four operators. The time service counts agreement per operator, the
+server's registrable domain (decision 0207): at least two operators must
+agree before the clock is set, and more than half of those that answer --
+three while all four answer -- so an operator whose servers all lie is
+outvoted by the others, and one unreachable leaves three that still set
+it. Netnod's NTS handshake hands over another of its addresses for the
 time itself, which NTS allows.
+
+The set's certificates come from two authorities -- PTB's, Netnod's and
+BEV's from Let's Encrypt, Cloudflare's from SSL.com (read 2026-12-25).
+The quorum does not count by authority, so this protects nothing on its
+own: whoever can forge Let's Encrypt's certificates for two operators and
+silence the others still sets the clock, and should Let's Encrypt's
+certificates fail for an image, Cloudflare alone never meets the quorum
+(decision 0207, *Two certificate authorities*).
+
+**Preset without asking.** RFC 8633 (BCP 223) section 6.2 asks a vendor
+to preconfigure only servers it has permission to use. None of these
+operators grants presetting in words; each offers its time to anybody,
+without registration, and nothing in its published terms excludes a
+product -- that offer is taken as the permission (the owner, 2026-12-25,
+D-20261225-0926-2: the operators are not asked). An operator whose terms
+exclude presetting is not recommended; TimeNL's terms do, and its two
+servers, recommended until 2026-12-25, no longer are. Should an operator
+object, the next release recommends another; a project changes its own
+line, and its machines take it with their next update. atomos changes no
+project's file: a project made earlier keeps the servers it was given
+until it changes them.
 
 | Field | What it says |
 | --- | --- |
-| `servers` | The time servers every machine of the project keeps time from, those six or others: names or IPv4 addresses, each once, at least one. A network with a clock of its own, or one that does not reach the internet, names it here. Each is asked over NTS; one named by its address needs a certificate that names the address |
+| `servers` | The time servers every machine of the project keeps time from, those seven or others: names or IPv4 addresses, each once, at least one. A network with a clock of its own, or one that does not reach the internet, names it here. Each is asked over NTS; one named by its address needs a certificate that names the address |
 
 Where the machine serves time is not a field, and is decided by the
 configuration:
@@ -412,9 +435,16 @@ What was read:
   systemd.resource-control(5) on `IPAddressAllow=` for a socket unit;
 - the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
   1.0.0, section 2.3.1.1 (one time synchronisation daemon in use);
-- PTB's [list](https://time.ptb.de/) of its servers, Netnod's
-  [how-to](https://www.netnod.se/netnod-time/how-to-use-nts) and TimeNL's
-  pages, asked of the owner in Q-150 and widened by decision 0207.
+- PTB's [page on its time servers](https://zeit.ptb.de/) and its
+  [data sheet](https://zeit.ptb.de/files/Zeitserver_der_PTB_v1.0.pdf) v1.0
+  (2026-02-12), Netnod's
+  [how-to](https://www.netnod.se/netnod-time/how-to-use-nts), BEV's
+  page *Internet Time Synchronization*
+  ([bev.gv.at](https://www.bev.gv.at/)) and Cloudflare's
+  [time services](https://developers.cloudflare.com/time-services/),
+  asked of the owner in Q-150, widened by decision 0207 and read again
+  for their terms on 2026-12-25; RFC 8633 section 6.2 on servers a vendor
+  presets.
 
 What was decided:
 
@@ -440,7 +470,7 @@ records what it was asked to install:
 | Assertion | Why it is there |
 | --- | --- |
 | A router and a laptop alike ask for `publicsuffix` and `ca-certificates`, and enable the synchronising unit | One keeper of the clock on every machine, with nothing to configure |
-| The file names the six servers atomos recommends, on the router as on every machine; `time.servers` in their place; `nts:` refused as an unknown field | PTB's, Netnod's and TimeNL's over NTS, and never plain NTP (Q-243) |
+| The file names the seven servers atomos recommends, on the router as on every machine; `time.servers` in their place; `nts:` refused as an unknown field | PTB's, Netnod's, BEV's and Cloudflare's over NTS, and never plain NTP (Q-243) |
 | A router's socket unit: `ListenDatagram=` on 123 and `ListenStream=` on 4460 at its address on each network it runs, `FreeBind=yes`, `IPAddressAllow=192.168.10.0/24 10.20.16.0/20`, `IPAddressDeny=any`, `Accept=no`, wanted by `sockets.target` | Served exactly where addresses are served, as the network and not the address |
 | The server: `atomos-time serve`, its own account, `Restart=on-failure`, requiring the keyring and its socket unit, `PrivateNetwork=yes`, `AF_UNIX` alone, the same addresses allowed, an empty bounding set, `ProtectClock=yes`, `nts.pem` and `nts.key` from the keyring; the keyring's table `0600`, issuing to `atomos-time-serve.service` | The server binds nothing, holds nothing, and is issued its certificate |
 | A serving step that names no names (no domain): the datagram sockets alone, no credential, no keyring | Plain NTP where no CA vouches for the machine (Q-278) |
@@ -618,7 +648,7 @@ router whose way out is down serves its networks no time, and its
 clients' own servers decide.
 
 **A network that keeps its clients from the internet keeps them from the
-clock.** A machine on it asks PTB, Netnod and TimeNL and is answered by
+clock.** A machine on it asks PTB, Netnod, BEV and Cloudflare and is answered by
 nobody: name the network's own server in `time.servers`, over NTS.
 
 **An NTS server named by its address needs a certificate that names the
@@ -632,7 +662,7 @@ whole network the address is on -- to the socket at `10.20.30.1`.
 ## Example
 
 The smallest configuration there is. It still keeps time, with the time
-service, from PTB's, Netnod's and TimeNL's servers over NTS; it answers
+service, from PTB's, Netnod's, BEV's and Cloudflare's servers over NTS; it answers
 nobody about it.
 
 ```yaml

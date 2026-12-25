@@ -462,6 +462,8 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-time",
+ "atomos-time-record",
  "atomos-tui",
  "atomos-update",
  "atomos-vault",

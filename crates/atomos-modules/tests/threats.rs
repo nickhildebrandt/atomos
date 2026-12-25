@@ -174,7 +174,9 @@ fn a_machine_that_asks_upstream_refuses_what_its_project_s_feeds_list() {
         "office.example.com",
         "feodotracker.abuse.ch",
         "ptbtime1.ptb.de",
-        "sth2.nts.netnod.se",
+        "gbg1.nts.netnod.se",
+        "bevtime2.metrologie.at",
+        "time.cloudflare.com",
     ] {
         assert!(
             passed.contains(&format!(

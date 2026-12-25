@@ -494,7 +494,7 @@ row of each.
 | `threats.feed` | fact | none; one of `feed` and `collection` is written: a feed of the catalogue, by its word |
 | `threats.key` | fact | none, for a free feed, where it is refused; refused where not written beside a feed published under a key, or a collection, whose key is its credentials, `<user>:<password>` |
 | `time` | part | choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere |
-| `time.servers` | choice | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended |
+| `time.servers` | choice | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and BEV's, two each, and Cloudflare's, over NTS, are recommended |
 | `use` | removed | none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100) |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |

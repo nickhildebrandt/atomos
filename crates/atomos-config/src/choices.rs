@@ -62,20 +62,27 @@ pub const TIMEZONE: &str = "UTC";
 pub const SHELL: &str = "/bin/bash";
 
 /// The servers atomos recommends a project keeps time from (Q-150,
-/// decision 0207's three operators): PTB's in Braunschweig and in Berlin,
-/// Netnod's two in Stockholm, and the two SIDN runs for the Netherlands,
-/// which take UTC(VSL), its legal time -- keepers or carriers of legal time in three
-/// countries, each speaking NTS on its own name. Agreement is counted per
-/// operator: an operator whose servers lie together is outvoted by the
-/// other two, and with one operator unreachable the other two still set
-/// the clock, which one alone never does.
-pub const TIME_SERVERS: [&str; 6] = [
+/// decision 0207's four operators, amended 2026-12-25): PTB's in
+/// Braunschweig and in Berlin, Netnod's in Stockholm and in Gothenburg,
+/// BEV's two in Vienna -- the national time services of Germany, Sweden
+/// and Austria -- and Cloudflare's, one name for its servers
+/// worldwide. Each speaks NTS on its own name, each offers its time to
+/// anybody without registration, which is taken as the permission RFC 8633
+/// section 6.2 asks of a vendor (D-20261225-0926-2); the last is certified
+/// by another authority than the other three, which the quorum does not
+/// count by (decision 0207, *Two certificate authorities*). Agreement is
+/// counted per operator -- at least two, and more than half of those that
+/// answer: an operator whose servers lie together is outvoted by the
+/// others, and with one operator unreachable three still set the clock,
+/// which one alone never does.
+pub const TIME_SERVERS: [&str; 7] = [
     "ptbtime1.ptb.de",
     "ptbtime4.ptb.de",
     "sth1.nts.netnod.se",
-    "sth2.nts.netnod.se",
-    "ntppool3.time.nl",
-    "ntppool4.time.nl",
+    "gbg1.nts.netnod.se",
+    "bevtime1.metrologie.at",
+    "bevtime2.metrologie.at",
+    "time.cloudflare.com",
 ];
 
 /// One choice a file does not write where it applies.
@@ -1142,14 +1149,15 @@ fn time(
             field: "time.servers".to_owned(),
             after: project.ends,
             text: format!(
-                "time:\n  servers: [{servers}]  # keepers of legal time in three countries, \
-                 so an operator that lies is outvoted"
+                "time:\n  servers: [{servers}]  # four operators, three of them national time \
+                 services, so an operator that lies is outvoted"
             ),
             recommended: Some(format!("[{servers}]")),
             why: "a machine of the project takes time from the internet, and whose clocks it \
-                  trusts is the project's: PTB's, Netnod's and TimeNL's, which keep or carry \
-                  Germany's, Sweden's and the Netherlands' legal time, two each over NTS, so \
-                  that an operator that lies is outvoted by the other two"
+                  trusts is the project's: PTB's, Netnod's and BEV's, the national time services \
+                  of Germany, Sweden and Austria, two each, and Cloudflare's, \
+                  certified by another authority than theirs, all over NTS, so that an operator \
+                  that lies is outvoted by the others and one unreachable leaves three"
                 .to_owned(),
             command: format!("atomos project set time.servers=[{servers}]"),
             fill: Fill::TimeServers(

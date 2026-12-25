@@ -281,6 +281,12 @@ atomos-report-oracles = { workspace = true }
 # within a deadline, what it says held to the page (`run` and `transcript`,
 # decision 0072): a development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }
+# The time service's own client -- its key exchange, its NTS requests, its
+# selection -- run against the servers `atomos init` recommends, and the
+# record it writes read back: whether each answers it (measurement 0394,
+# behind `real-world`).
+atomos-time = { workspace = true }
+atomos-time-record = { workspace = true }
 # The compositor's bounds the desktop's acceptance holds hostile clients
 # to: the objects a client may hold, how often they are counted, and the
 # window a client's processor time is summed over (roadmap M22.8).
@@ -307,7 +313,8 @@ tempfile = { workspace = true }
 # cannot run it (CONTRIBUTING.md §10).
 qemu = []
 # The measurements that ask services outside the host -- the real Quad9 over
-# TLS (measurement 0176) -- which no gating stage runs: the release tier's
+# TLS (measurement 0176), the recommended time servers asked by the time
+# service's own client (measurement 0394) -- which no gating stage runs: the release tier's
 # `measurements` stage runs them, recorded and never failing it, as a gate's
 # verdict depends on nothing outside the host it runs on (CONTRIBUTING.md
 # §5d rule 33, §7, §10).
