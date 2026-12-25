@@ -294,6 +294,7 @@ pub(crate) fn booted(virtual_machine: bool, verity: &str) -> deliver::Booted<'_>
     deliver::Booted {
         virtual_machine,
         screen: false,
+        cluster: false,
         verity,
     }
 }
