@@ -427,14 +427,6 @@ entries! {
     /// for each service.
     APPLICATION_WITHOUT_TESTS = "application-without-tests", Reliability, Held(Medium), Configuration, Some("service"),
         "An application of the project's own has no test of its behaviour";
-    /// Two declared accounts whose names lead to one id (Q-125), on a
-    /// machine that keeps their files on a pool.
-    ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, Held(Medium), Configuration, Some("account"),
-        "An account has another id than its name leads to";
-    /// A declared account whose id the image already held (Q-125), on a
-    /// machine that keeps its files on a pool.
-    ACCOUNT_ID_HELD_BY_THE_IMAGE = "account-id-held-by-the-image", Sense, Held(Medium), Tree, Some("account"),
-        "An account's id is held by one the image already had";
     /// An acknowledgement that answers no finding: a reason that answers
     /// nothing would silence the finding unread the day it is raised again.
     ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, Refused, Configuration, None,

@@ -97,6 +97,13 @@ users:
     # Its login shell, an absolute path. A choice, written on a person's
     # account; /bin/bash is recommended.
     shell: /bin/sh
+    # Its id: needed where the one its name leads to would be another
+    # declared account's too, which is refused naming both, and where an
+    # earlier version gave it another, which the project's lock list keeps;
+    # the number its files on a pool or a mounted filesystem keep. A
+    # person's, from 1000 to 59999, where no package's account is ever
+    # made. Default: the one its name leads to.
+    uid: 41000
   - name: reports
     # A service's account: no shell, no password, no way in.
     service: true
