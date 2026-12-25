@@ -45,7 +45,7 @@ impl Client {
         properties.insert(String::from("application.name"), String::from("Settings"));
         pulse::named(&client.asked(&Request::Name(properties)))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        pulse::acknowledged(&client.asked(&Request::Subscribe))
+        pulse::acknowledged(&client.asked(&Request::Subscribe(pulse::Events::DEVICES)))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         client
     }

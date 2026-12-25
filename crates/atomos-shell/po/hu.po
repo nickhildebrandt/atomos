@@ -83,6 +83,21 @@ msgstr "Kikapcsolás…"
 msgid "Log Out…"
 msgstr "Kijelentkezés…"
 
+msgid "Volume"
+msgstr "Hangerő"
+
+msgid "Open menu"
+msgstr "Menü megnyitása"
+
+msgid "Sound Output"
+msgstr "Hangkimenet"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Sound Input"
+msgstr "Hangbemenet"
+
 msgid "Brightness"
 msgstr "Fényerő"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "A(z) „%s” nem válaszol"
+
+msgid "Mute"
+msgstr "Némítás"
+
+msgid "Unmute"
+msgstr "Visszahangosítás"

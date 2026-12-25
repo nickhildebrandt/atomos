@@ -197,7 +197,7 @@ entered by the block that adds it.
 | [0237](../decisions/0237-the-website-precompressed-with-brotli.md) | - | in force | owed: DOCS |
 | [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md) | amended 2026-12-21 | in force | REQ-PERM-93, REQ-ENV-25; owed: DESKTOP |
 | [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | - | in force | REQ-PERM-110, REQ-PERM-111, REQ-PERM-112, REQ-PERM-113, REQ-PERM-114, REQ-PERM-268; owed: BUS |
-| [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | amended 2026-12-22 | in force | owed: DESKTOP, FORMAT |
+| [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | amended 2026-12-24 | in force | owed: DESKTOP, FORMAT |
 | [0242](../decisions/0242-atomos-s-own-secret-service.md) | - | in force | REQ-SECRETS-1; owed: SECRETS |
 | [0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md) | amended 2026-12-22 | in force | REQ-PERM-65, REQ-TESTIMAGE-6, REQ-TESTIMAGE-9, REQ-WIFI-1, REQ-WIFI-2, REQ-WIFI-3; owed: NET |
 | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md) | amended 2026-12-22 | in force | REQ-LOGIN-51, REQ-LOGIN-75, REQ-LOGIN-76, REQ-LOGIN-77, REQ-LOGIN-78, REQ-LOGIN-79, REQ-LOGIN-80, REQ-LOGIN-81, REQ-LOGIN-82, REQ-LOGIN-83, REQ-LOGIN-84, REQ-LOGIN-85, REQ-LOGIN-86, REQ-PERM-47, REQ-PERM-117, REQ-PERM-118, REQ-PERM-119 |

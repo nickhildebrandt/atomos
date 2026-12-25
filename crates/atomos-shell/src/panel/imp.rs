@@ -46,6 +46,9 @@ pub struct Panel {
     /// The quick settings' button.
     #[template_child(id = "quick_settings")]
     pub(super) quick_settings_button: gtk::TemplateChild<gtk::MenuButton>,
+    /// The output's volume among the button's indicators.
+    #[template_child]
+    pub(super) volume: gtk::TemplateChild<gtk::Image>,
 }
 
 #[glib::object_subclass]
@@ -139,6 +142,22 @@ impl ObjectImpl for Panel {
             .update_property(&[gtk::accessible::Property::Label(&system)]);
         atomos_desktop_kit::accessible::name_toggle(&self.quick_settings_button);
         let panel = self.obj();
+        // A scroll over the volume moves it, a step of the wheel or of a
+        // touchpad's run two percent (`OutputIndicator`'s scroll-event).
+        let scroll = gtk::EventControllerScroll::new(
+            gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::DISCRETE,
+        );
+        scroll.connect_scroll(glib::clone!(
+            #[weak(rename_to = panel)]
+            self.obj(),
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, _, dy| {
+                panel.state().quick_settings().scroll_volume(dy);
+                glib::Propagation::Stop
+            }
+        ));
+        self.volume.add_controller(scroll);
         let provided = panel.state().provided();
         provided.set_clock(&panel.clock());
         self.live.bind_model(

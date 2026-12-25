@@ -83,6 +83,21 @@ msgstr ""
 msgid "Log Out…"
 msgstr ""
 
+msgid "Volume"
+msgstr "កម្រិត​សំឡេង"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr ""
+
+msgid "Microphone"
+msgstr "មីក្រូហ្វូន"
+
+msgid "Sound Input"
+msgstr ""
+
 msgid "Brightness"
 msgstr "ពន្លឺ"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr ""
+
+msgid "Mute"
+msgstr "បិទ​សំឡេង"
+
+msgid "Unmute"
+msgstr "បើក​សំឡេង"

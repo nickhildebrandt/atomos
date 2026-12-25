@@ -83,6 +83,21 @@ msgstr "გამორთვა…"
 msgid "Log Out…"
 msgstr "გასვლა…"
 
+msgid "Volume"
+msgstr "ტომი"
+
+msgid "Open menu"
+msgstr "მენიუს გახსნა"
+
+msgid "Sound Output"
+msgstr "ხმის გამოტანა"
+
+msgid "Microphone"
+msgstr "მიკროფონი"
+
+msgid "Sound Input"
+msgstr "ხმის შეყვანა"
+
 msgid "Brightness"
 msgstr "სიკაშკაშე"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "\"%s\" არ პასუხობს"
+
+msgid "Mute"
+msgstr "დადუმება"
+
+msgid "Unmute"
+msgstr "დადუმების გამორთვა"
