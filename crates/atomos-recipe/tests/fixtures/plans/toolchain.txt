@@ -58,6 +58,7 @@ effective switches: no record is read
 == linux-headers, sysroot: the first C library is compiled against the kernel's interface
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797684761
+environment PKG_CONFIG_LIBDIR=
 run in /source: make ARCH=x86_64 LLVM=1 headers_install INSTALL_HDR_PATH=/sysroot/usr
 effective switches: no record is read
 == binutils, tools: the assembler and linker of every later pass are the line's own, at the release its recipe pins, not the environment's
@@ -66,6 +67,7 @@ environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1785086752
 environment CC=clang
 environment CXX=clang++
+environment PKG_CONFIG_LIBDIR=
 run in /source: ./configure --prefix=/tools --build=x86_64-build-linux-gnu --host=x86_64-build-linux-gnu --target=x86_64-pc-linux-gnu --enable-deterministic-archives --enable-new-dtags --enable-default-hash-style=gnu --enable-warn-execstack --enable-warn-rwx-segments --disable-default-execstack --enable-separate-code --enable-relro --disable-gprofng --disable-nls --disable-werror --without-zstd --disable-jansson --with-sysroot=/sysroot
 run in /source: make
 run in /source: make install
@@ -97,6 +99,7 @@ environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1786091352
 environment CC=clang
 environment CXX=clang++
+environment PKG_CONFIG_LIBDIR=
 unpack gmp-6.3.0.tar.xz into /source/gmp
 unpack mpfr-4.2.2.tar.xz into /source/mpfr
 unpack mpc-1.3.1.tar.gz into /source/mpc
@@ -112,6 +115,7 @@ environment SOURCE_DATE_EPOCH=1797871187
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
 environment LDFLAGS=
+environment PKG_CONFIG_LIBDIR=
 run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --with-rtld-early-cflags=-march=x86-64 --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include BUILD_CC=clang
 hold /build/config.log, autoconf's config.log, to the switches asked, and /build/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     define __LINUX_KERNEL_VERSION (6 * 65536 + 12 * 256 + 0)
@@ -137,6 +141,7 @@ environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1786091352
 environment CC=clang
 environment CXX=clang++
+environment PKG_CONFIG_LIBDIR=
 unpack gmp-6.3.0.tar.xz into /source/gmp
 unpack mpfr-4.2.2.tar.xz into /source/mpfr
 unpack mpc-1.3.1.tar.gz into /source/mpc
@@ -147,6 +152,7 @@ effective switches: no record is read
 == linux-headers, destination: the kernel's interface in the line's root, which every later recipe is compiled against
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797684761
+environment PKG_CONFIG_LIBDIR=
 link /destination/lib -> usr/lib
 link /destination/lib64 -> usr/lib
 link /destination/sbin -> usr/sbin
@@ -175,6 +181,7 @@ environment SOURCE_DATE_EPOCH=1797871187
 environment CFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
 environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_GLIBCXX_ASSERTIONS -fstack-clash-protection -fcf-protection=full -ffunction-sections -fdata-sections
 environment LDFLAGS=
+environment PKG_CONFIG_LIBDIR=
 run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --build=x86_64-build-linux-gnu --host=x86_64-pc-linux-gnu --target=x86_64-pc-linux-gnu --enable-kernel=6.12 --enable-stack-protector=strong --enable-bind-now --enable-fortify-source --enable-cet --with-rtld-early-cflags=-march=x86-64 --disable-nscd --disable-build-nscd --disable-timezone-tools --without-selinux libc_cv_slibdir=/usr/lib libc_cv_rtlddir=/usr/lib --with-headers=/sysroot/usr/include BUILD_CC=clang
 hold /build/config.log, autoconf's config.log, to the switches asked, and /build/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
     define __LINUX_KERNEL_VERSION (6 * 65536 + 12 * 256 + 0)
@@ -192,11 +199,6 @@ hold /build/config.log, autoconf's config.log, to the switches asked, and /build
     output sysheaders /sysroot/usr/include
     output BUILD_CC clang
 run in /build: make
-run in /build, what it starts in a guest as root at niceness 0 (test-wrapper= the facility's runner): make test stop-on-test-failure=y t=nptl/tst-setuid3
-run in /build, what it starts in a guest as root at niceness 0 (test-wrapper= the facility's runner): make test stop-on-test-failure=y t=posix/tst-nice
-write /build/configparms:
-    tests-unsupported += tst-setuid3 tst-nice
-run in /build: make check run-built-tests=yes
 run in /build: make install DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/ld-linux-x86-64.so.2 0755
@@ -230,6 +232,11 @@ output development directory /usr/share/i18n
 output development directory /usr/lib/audit
 output development directory /usr/libexec/getconf
 effective /effective/switches read from /build/config.log, autoconf's config.log
+check: run in /build, what it starts in a guest as root at niceness 0 (test-wrapper= the facility's runner): make test stop-on-test-failure=y t=nptl/tst-setuid3
+check: run in /build, what it starts in a guest as root at niceness 0 (test-wrapper= the facility's runner): make test stop-on-test-failure=y t=posix/tst-nice
+check: write /build/configparms:
+    tests-unsupported += tst-setuid3 tst-nice
+check: run in /build: make check run-built-tests=yes
 == gcc, destination: the runtime libraries the line ships -- libgcc_s, libstdc++, libatomic -- with the line's profile, built by the whole GCC against the first C library; the compiler itself stays a tool
 pass switch --with-build-sysroot=/sysroot -- row M24.5
 pass switch CC_FOR_BUILD=clang -- decision D-20261224-0014
@@ -241,6 +248,7 @@ environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSE
 environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment LDFLAGS_FOR_TARGET=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
 environment CFLAGS_FOR_TARGET=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment PKG_CONFIG_LIBDIR=
 unpack gmp-6.3.0.tar.xz into /source/gmp
 unpack mpfr-4.2.2.tar.xz into /source/mpfr
 unpack mpc-1.3.1.tar.gz into /source/mpc
