@@ -800,8 +800,8 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, NETWORK, OWN_DATASETS, PLACES,
-        REBUILT, Reach, TIMERS, Unkept, class,
+        BUFFER, CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, NETWORK, OWN_DATASETS,
+        PLACES, REBUILT, Reach, TIMERS, Unkept, class,
     };
 
     #[test]
@@ -904,13 +904,14 @@ mod tests {
     }
 
     #[test]
-    fn only_the_timers_records_and_the_clock_cost_upkeep_and_every_machine_keeps_them() {
-        // A run missed, a clock started at its image's date: upkeep behind;
-        // every other place is what a pool is declared for (decision 0094).
+    fn only_timers_clock_and_metrics_buffer_cost_upkeep_and_every_machine_keeps_timers() {
+        // A run missed, a clock started at its image's date, metrics not
+        // yet shipped lost at a start (decision 0324): upkeep behind; every
+        // other place is what a pool is declared for (decision 0094).
         for place in PLACES {
             assert_eq!(
                 place.loss == Loss::Upkeep,
-                place == TIMERS || place == CLOCK,
+                place == TIMERS || place == CLOCK || place == BUFFER,
                 "{}",
                 place.path
             );
