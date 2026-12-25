@@ -1257,6 +1257,7 @@ fn limited(part: &mut Part, limits: &Limits, kind: Kind) {
             | Kind::Batch
             | Kind::StandingBatch
             | Kind::Notify
+            | Kind::NotifyReload
             | Kind::Forking => "RuntimeMaxSec",
         };
         part.directive(directive, time);
