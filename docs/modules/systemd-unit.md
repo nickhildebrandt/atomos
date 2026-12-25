@@ -631,7 +631,10 @@ services:
 ### Realistic
 
 The same server on the office's gateway, reached from the network it
-provides and from no other:
+provides and from no other -- and, as the gateway carries the office's
+traffic, asked by a test of its own whether it answers in time: an
+application nobody tests is a finding on such a machine
+([`application-without-tests`](../warnings/application-without-tests.md)):
 
 ```yaml
 # gw01.atomos.yaml
@@ -652,6 +655,12 @@ services:
     command: [/usr/bin/iperf3, --server]
     speaks: [tcp/5201]
     reachable_from: [private]
+
+tests:
+  - name: iperf-answers-in-time
+    latency: tcp/5201
+    within: 200ms
+    from: private
 
 acknowledge:
   - warning: state-in-memory
