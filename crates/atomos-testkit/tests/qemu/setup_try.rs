@@ -115,7 +115,9 @@ esac
 $B sync
 echo "PROBE uki $($B ls $L | $B tr '\n' ' ')"
 echo PROBE done
-$B sleep 1
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#;
 
@@ -238,7 +240,7 @@ fn generated(probe: &std::collections::BTreeMap<&str, &str>, on_trial: bool, sai
 /// one way to choose it there: `LoaderEntryOneShot` names the system's.
 fn started(at: &Path, disk: &Path, act: &str, setup: bool) -> String {
     let mut machine = starting(at, disk, act, setup);
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
     // The evidence, whole, in the run's log as well as in a failure's.
     eprintln!("{said}");
     assert!(

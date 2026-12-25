@@ -78,7 +78,7 @@ mod tests {
 
     use super::{note, placed_by_the_builder};
 
-    /// Requirement: archreview-r3 -- a unit in an image is told the
+    /// From archreview-r3 -- a unit in an image is told the
     /// builder's by a record only the builder adds to, never by its header.
     /// Technique: equivalence partitioning -- a file and a link the builder
     /// noted, the same path with other bytes or another target, the same

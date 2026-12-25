@@ -107,6 +107,8 @@ fn reached() -> impl Strategy<Value = Count> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-BOOT-112. Technique: property, differential.
+    /// Oracle: reference (systemd-boot 257's reader, transliterated).
     #[test]
     fn every_name_s_count_is_read_as_systemd_boot_reads_it(name in names()) {
         let named = read(&name).expect("a name that ends in .efi");
@@ -123,6 +125,8 @@ proptest! {
         prop_assert_eq!(read(&named.to_string()).expect("a name"), named);
     }
 
+    /// Verifies: REQ-BOOT-113. Technique: property, differential.
+    /// Oracle: reference (systemd-boot 257's rename, transliterated).
     #[test]
     fn every_start_renames_a_counted_name_as_systemd_boot_does(name in names()) {
         let named = read(&name).expect("a name that ends in .efi");
@@ -136,6 +140,8 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-BOOT-106. Technique: property, state-transition.
+    /// Oracle: relation (the start, then the give-back).
     #[test]
     fn setup_gives_back_exactly_what_its_start_took_from_every_state_atomos_reaches(
         before in reached()
@@ -153,6 +159,8 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-BOOT-106. Technique: property, metamorphic.
+    /// Oracle: relation (one Setup start and many leave one count).
     #[test]
     fn setup_started_again_and_again_leaves_the_count_as_it_found_it(
         before in reached(),
@@ -165,6 +173,7 @@ proptest! {
         prop_assert_eq!(count, before.started().given_back().expect("given back"));
     }
 
+    /// Verifies: REQ-BOOT-106. Technique: property. Oracle: invariant.
     #[test]
     fn a_give_back_never_leaves_more_tries_than_the_version_had_or_one(
         before in counts()
@@ -185,6 +194,7 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-BOOT-113. Technique: property. Oracle: invariant.
     #[test]
     fn a_count_systemd_bless_boot_marks_bad_keeps_no_try_and_its_done_count(
         before in counts()

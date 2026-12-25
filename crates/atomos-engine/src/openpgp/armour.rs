@@ -129,6 +129,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-20. Technique: syntax. Oracle: specification.
     #[test]
     fn armour_has_headers_a_body_a_checksum_and_an_end() {
         let lines = [

@@ -331,6 +331,7 @@ mod tests {
         assert_eq!(paused, [10, 20, 10]);
     }
 
+    /// Verifies: REQ-VAULT-68. Technique: syntax. Oracle: specification.
     #[test]
     fn the_unit_and_credential_are_read_from_systemd_s_name() {
         assert_eq!(
@@ -351,6 +352,8 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-VAULT-68. Technique: property. Oracle: invariant.
+        ///
         /// The name is the asker's to choose: whatever it is, it is read as a
         /// unit and a credential or not at all, and what is read is in it.
         #[test]
@@ -361,6 +364,8 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-VAULT-68. Technique: property. Oracle: relation (a round trip).
+        ///
         /// A name systemd makes is read back as the unit and credential in it.
         #[test]
         fn systemd_s_name_is_read_back(

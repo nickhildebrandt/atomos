@@ -80,6 +80,7 @@ mod tests {
     use super::{KEY, Stanza, unwrap, unwrappable, wrap, wrapped};
     use crate::administrator::{Error, PrivateKey, PublicKey};
 
+    /// Verifies: REQ-VAULT-171, REQ-VAULT-168. Technique: partition. Oracle: relation.
     #[test]
     fn the_key_wrapped_to_an_administrator_opens_with_theirs_alone() {
         let holder = PrivateKey::generate().expect("a key");
@@ -101,6 +102,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-171. Technique: partition. Oracle: specification.
     #[test]
     fn a_stanza_changed_or_cut_opens_nothing() {
         let holder = PrivateKey::generate().expect("a key");
@@ -119,6 +121,7 @@ mod tests {
         assert!(unwrap(&holder, &short).is_none());
     }
 
+    /// Verifies: REQ-VAULT-171. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_key_whose_bytes_are_no_point_is_said_to_be_the_key_s_fault() {
         // y = 1, the neutral point, maps to no X25519 point.

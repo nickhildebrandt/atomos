@@ -185,7 +185,7 @@ fn service() -> Service {
         .wanted_by(SETUP_TARGET);
     service.early = true;
     service.after = vec!["sysinit.target".to_owned()];
-    service.then_starts = Some(RESTART.to_owned());
+    service.then_starts = Some(format!("{RESTART}.service"));
     service
 }
 
@@ -349,6 +349,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-99. Technique: partition. Oracle: specification.
     #[test]
     fn the_target_is_atomos_init_s_and_holds_the_system_s_initialisation_and_nothing_more() {
         // The name the Setup profile's command line gives systemd, which
@@ -377,6 +378,8 @@ mod tests {
         assert!(text.contains("\nAllowIsolate=yes\n"), "{text}");
     }
 
+    /// Verifies: REQ-BOOT-99. Technique: partition.
+    /// Oracle: reference (systemd-analyze verify reads every line of the target).
     #[test]
     #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
     fn systemd_verifies_every_line_of_the_target() {

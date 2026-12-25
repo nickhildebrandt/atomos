@@ -216,6 +216,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-83. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_is_rsa_2048_kept_as_pkcs_8_and_read_back_the_same() {
         let key = PolicyKey::generate().expect("a key");
@@ -247,6 +248,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-138. Technique: differential. Oracle: reference (the `openssl` command).
     #[test]
     fn the_fingerprint_is_the_sha_256_of_the_public_half_as_pkcs_1_writes_it() {
         // systemd's `pkfp`, which names the key a signature is by: held to
@@ -286,6 +288,7 @@ mod tests {
         made.stdout
     }
 
+    /// Verifies: REQ-SIGN-83. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn what_is_no_rsa_2048_key_of_the_exponent_65537_is_refused_naming_why() {
         let refused = |pem: &[u8]| match PolicyKey::new(std::str::from_utf8(pem).expect("text")) {

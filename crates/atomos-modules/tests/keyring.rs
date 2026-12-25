@@ -100,6 +100,7 @@ const MARK: &str = "/etc/systemd/system/atomos-vault-mark.service";
 /// Decision 0065's barrier.
 const BARRIER: &str = "/etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf";
 
+/// Verifies: REQ-VAULT-81. Technique: partition. Oracle: specification.
 #[test]
 fn the_tpm_s_way_is_one_step_more_with_the_tpm_stack_and_no_other_way_has_it() {
     let (asked, steps) = asked_and_steps(&common::on(TPM.0, TPM.1));
@@ -128,6 +129,7 @@ fn the_tpm_s_way_is_one_step_more_with_the_tpm_stack_and_no_other_way_has_it() {
     }
 }
 
+/// Verifies: REQ-VAULT-117, REQ-BOOT-121. Technique: partition. Oracle: specification.
 #[test]
 fn the_passphrase_the_tpm_keeps_opens_before_sysinit_and_the_barrier_holds() {
     let image = common::build_on(TPM.0, TPM.1, &Recording::default());
@@ -179,6 +181,7 @@ fn the_passphrase_the_tpm_keeps_opens_before_sysinit_and_the_barrier_holds() {
     }
 }
 
+/// Verifies: REQ-VAULT-125. Technique: partition. Oracle: specification.
 #[test]
 fn a_staged_passphrase_is_sealed_again_in_full_in_its_order_and_taken_away() {
     let image = common::build_on(TPM.0, TPM.1, &Recording::default());
@@ -363,6 +366,7 @@ fn checked_at(line: &str, met: Met<'_>) -> (bool, String, String) {
 const UNMARKED: &str = "0x1a70001:\n  name: 000b\n";
 const MARKED: &str = "0x1a70001:\n  name: 000b\n0x1a70005:\n  name: 000b\n";
 
+/// Verifies: REQ-VAULT-116. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_staged_seal_opens_and_a_full_one_is_sealed_where_nothing_configured_the_boot_alone() {
     // Decision 0258: the seal atomos Setup staged is not bound to PCR 12, so

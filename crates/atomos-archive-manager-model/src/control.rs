@@ -59,6 +59,8 @@ impl Control {
     /// Stops the operation at its next check, and wakes the work that
     /// waits for the stop.
     pub fn cancel(&self) {
+        // Ordering: Relaxed -- enough for a stop flag that is only polled and publishes no
+        // data: what a thread does on seeing it reads nothing this thread wrote before it.
         self.cancelled.store(true, Ordering::Relaxed);
         let (looking, stopped) = &self.stopping;
         // Taken once the flag is set: a waiter looks under the lock, so it
@@ -89,6 +91,9 @@ impl Control {
     /// Whether the operation was stopped.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
+        // Ordering: Relaxed -- enough for polling the stop flag of `cancel`: the flag
+        // publishes no data, and a caller that sees it only stops, reading nothing the
+        // cancelling thread wrote.
         self.cancelled.load(Ordering::Relaxed)
     }
 
@@ -106,12 +111,17 @@ impl Control {
 
     /// Says how many bytes the operation will do, and that none are done.
     pub fn begin(&self, total: u64) {
+        // Ordering: Relaxed -- enough for progress counters that are a statistic: only their
+        // own values are read, by `progress` for display, and no other data is published
+        // through them; no ordering would make the pair one atomic step anyway.
         self.total.store(total, Ordering::Relaxed);
         self.done.store(0, Ordering::Relaxed);
     }
 
     /// Counts `bytes` more done.
     pub fn advance(&self, bytes: u64) {
+        // Ordering: Relaxed -- enough for a progress counter that is a statistic: the
+        // read-modify-write loses no count, only its value is read, and it publishes no data.
         self.done.fetch_add(bytes, Ordering::Relaxed);
     }
 
@@ -121,10 +131,13 @@ impl Control {
     /// shown together.
     #[must_use]
     pub fn progress(&self) -> Option<(u64, u64)> {
+        // Ordering: Relaxed -- enough for reading the progress statistic of `begin` and
+        // `advance` for display: no other data is read on the strength of it.
         let total = self.total.load(Ordering::Relaxed);
         if total == 0 {
             return None;
         }
+        // Ordering: Relaxed -- as above: a statistic, clamped to the total, publishing nothing.
         Some((self.done.load(Ordering::Relaxed).min(total), total))
     }
 }

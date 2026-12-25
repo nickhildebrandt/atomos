@@ -46,6 +46,8 @@ const POOL: &str = indoc! {"
             path: /srv
 "};
 
+/// Verifies: REQ-PERM-155. Technique: partition. Oracle: specification (each place read
+/// and written as the account that owns it, `_kea` and `atomos-feeds`).
 #[test]
 fn each_kept_place_is_claimed_its_dataset_s_and_to_outlive_a_reboot() {
     // Decision 0094, and CONTRIBUTING §7: every kept place gets a reboot
@@ -155,6 +157,8 @@ fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
     assert_eq!(mends, "umount '/var/lib/kea'");
 }
 
+/// Verifies: REQ-PERM-155. Technique: partition. Oracle: specification (the place read
+/// and written as `atomos-time`, which owns it).
 #[test]
 fn a_machine_that_serves_nothing_keeps_its_clock_s_saved_time_and_the_timers_records_alone() {
     // A machine on the network, serving nothing: the places it keeps are

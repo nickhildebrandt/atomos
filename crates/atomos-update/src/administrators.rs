@@ -132,6 +132,7 @@ mod tests {
 
     use super::{Error, line, read, recovery};
 
+    /// Verifies: REQ-UPDATE-185. Technique: partition. Oracle: specification.
     #[test]
     fn each_line_is_an_administrator_with_their_key_and_its_days() {
         let key = PrivateKey::generate().expect("a key");
@@ -172,6 +173,7 @@ mod tests {
         assert!(Error::Recovery.to_string().contains("one key"));
     }
 
+    /// Verifies: REQ-UPDATE-185. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn a_line_that_is_no_administrator_is_refused_by_its_number() {
         let key = PrivateKey::generate()

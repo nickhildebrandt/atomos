@@ -854,6 +854,7 @@ mod tests {
         std::fs::read_to_string(context.protected.join(interface).join("port")).ok()
     }
 
+    /// Verifies: REQ-FIREWALL-136, REQ-FIREWALL-139. Technique: partition. Oracle: specification.
     #[test]
     fn the_machine_s_context_is_where_the_image_lays_the_program_and_its_pins() {
         let machine = Context::of_the_machine();
@@ -927,6 +928,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-147, REQ-FIREWALL-135. Technique: state-transition.
+    /// Oracle: specification.
     #[test]
     fn a_network_and_its_vlan_share_their_port_s_link() {
         let root = tempfile::tempdir().expect("a directory");
@@ -979,6 +982,7 @@ mod tests {
         assert_eq!(kernel.unlinked, [3]);
     }
 
+    /// Verifies: REQ-FIREWALL-147. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_network_made_again_on_another_port_leaves_the_old_one() {
         let root = tempfile::tempdir().expect("a directory");
@@ -1004,6 +1008,7 @@ mod tests {
         assert_eq!(kernel.made, [] as [u32; 0]);
     }
 
+    /// Verifies: REQ-FIREWALL-135, REQ-FIREWALL-147. Technique: partition. Oracle: specification.
     #[test]
     fn a_port_whose_link_runs_nowhere_is_linked_anew() {
         let root = tempfile::tempdir().expect("a directory");
@@ -1025,6 +1030,7 @@ mod tests {
         assert_eq!(kernel.made, [3]);
     }
 
+    /// Verifies: REQ-FIREWALL-135. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_on_a_bond_and_its_vlan_are_judged_on_the_bond_s_cards() {
         let root = tempfile::tempdir().expect("a directory");
@@ -1068,6 +1074,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-135. Technique: partition. Oracle: specification.
     #[test]
     fn a_network_on_a_bond_waits_for_the_cards_its_binding_names_to_be_the_bond_s() {
         let root = tempfile::tempdir().expect("a directory");

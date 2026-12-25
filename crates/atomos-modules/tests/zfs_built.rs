@@ -190,6 +190,9 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Verifies: REQ-SIGN-37, REQ-BUILD-3. Technique: scenario, differential.
+/// Oracle: reference (`openssl cms -verify` with the db certificate alone, dpkg, `readelf`).
+///
 /// The claims, each an assertion: a failed one ends the test with what it
 /// found.
 #[expect(

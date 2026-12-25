@@ -914,8 +914,8 @@ pub fn tree_name(root: &Path, within: &Path) -> Result<String, Error> {
         .map_err(unmade)?;
     let own_index = scratch.path().join("index");
     // The index's entries spare Git hashing every file again; none yet is
-    // an index of nothing.
-    if let Err(source) = std::fs::copy(&index, &own_index)
+    // an index of nothing. Its bytes are taken, never its mode.
+    if let Err(source) = std::fs::read(&index).and_then(|held| std::fs::write(&own_index, held))
         && source.kind() != std::io::ErrorKind::NotFound
     {
         return Err(unmade(source));
@@ -1309,10 +1309,10 @@ mod tests {
         assert_eq!(staged_form(b""), b"");
     }
 
-    /// Verifies: REQ-DEP-1. Technique: equivalence partitioning over a
-    /// file's states -- staged and changed after, untracked, a link, out
-    /// of the places asked. Oracle: specification -- the index's bytes,
-    /// and nothing the index does not hold; a link refused, nothing written.
+    /// Verifies: REQ-DEP-1. Technique: partition (a file's states -- staged
+    /// and changed after, untracked, a link, out of the places asked).
+    /// Oracle: specification (the index's bytes, and nothing the index
+    /// does not hold; a link refused, nothing written).
     #[test]
     fn the_index_is_exported_as_it_holds_each_file_and_nothing_beside() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1375,11 +1375,11 @@ mod tests {
         ));
     }
 
-    /// Verifies: REQ-DEP-1. Technique: equivalence partitioning over the
-    /// two variables -- an absolute cache home, a relative one, none with a
-    /// home, neither, a relative home. Oracle: specification -- the XDG
+    /// Verifies: REQ-DEP-1. Technique: partition (the two variables -- an
+    /// absolute cache home, a relative one, none with a home, neither, a
+    /// relative home). Oracle: specification (the XDG
     /// Base Directory Specification's cache home, never the shared
-    /// directory for temporary files.
+    /// directory for temporary files).
     #[test]
     fn the_index_is_written_out_in_the_person_s_own_cache() {
         let of = |cache: Option<&str>, home: Option<&str>| {
@@ -1403,6 +1403,8 @@ mod tests {
         assert_eq!(of(Some("c"), Some("h")), placeless);
     }
 
+    /// Verifies: REQ-CI-384. Technique: syntax, partition. Oracle: specification (the form
+    /// of `git ls-files --stage`).
     #[test]
     fn the_index_s_regular_files_are_read_and_the_rest_passed_over() {
         let listed = b"100644 aaaa 0\tcrates/a/src/lib.rs\0\
@@ -1444,6 +1446,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-384. Technique: syntax, fault-injection. Oracle: specification.
     #[test]
     fn a_tree_is_made_of_the_entries_and_the_objects_answered_for_them() {
         let listed = b"100644 aaa 0\ta.rs\x00100644 bbb 0\tb.rs\x00";
@@ -1485,6 +1488,7 @@ mod tests {
         assert!(said(tree_of(listed, &refused)).is_err());
     }
 
+    /// Verifies: REQ-CI-384. Technique: boundary. Oracle: specification.
     #[test]
     fn a_size_no_answer_can_hold_is_an_object_cut_short() {
         assert_eq!(
@@ -1493,6 +1497,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-384. Technique: syntax, boundary. Oracle: specification (the form of
+    /// `git cat-file --batch`).
     #[test]
     fn a_batch_answer_is_read_object_by_object() {
         let answer = b"aaaa blob 5\nhello\nbbbb blob 0\n\n";
@@ -1514,6 +1520,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-384. Technique: syntax. Oracle: specification.
     #[test]
     fn a_listing_or_a_batch_out_of_its_form_is_refused_with_what_was_asked() {
         let listed = super::listing(
@@ -1559,6 +1566,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-CI-384. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn the_index_is_what_is_staged_not_what_is_written() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1705,17 +1713,17 @@ mod tests {
         assert!(super::committed(root, "no-such-revision", &[""]).is_err());
     }
 
-    /// Verifies: REQ-DEP-1, REQ-CI-29. Technique: equivalence partitioning
-    /// over where a symbolic link stands to the places read -- above a
+    /// Verifies: REQ-DEP-1, REQ-CI-29. Technique: partition (where a
+    /// symbolic link stands to the places read -- above a
     /// literal place's file (`ci` for `ci/deny-shipped.toml`), above what a
     /// glob names at any depth (`.cargo` for `**/.cargo/config.toml`), the
     /// place itself named as a directory (`fuzz/corpus` for `fuzz/corpus/`),
     /// beneath a place (`docs/page` for `docs/`), and beside every place --
-    /// for each reader: the index, a commit's tree, the export. Git's
-    /// pathspecs list no link above what they name. Oracle: specification --
-    /// a link above a place's paths is refused by every reader, naming each;
+    /// for each reader: the index, a commit's tree, the export). Oracle:
+    /// specification (Git's pathspecs list no link above what they name: a
+    /// link above a place's paths is refused by every reader, naming each;
     /// one a place names is the tree's, for its rule, and the export's
-    /// refusal.
+    /// refusal).
     #[test]
     fn a_link_above_what_a_place_names_is_refused_by_every_reader() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1794,11 +1802,14 @@ mod tests {
         }
     }
 
-    /// State transition over a repository's life (CONTRIBUTING §10): no
+    /// Verifies: REQ-CI-23, REQ-CI-586. Technique: state-transition. Oracle: specification
+    /// (the base CONTRIBUTING's section 10 states, develop's commit read from Git).
+    ///
+    /// The states of a repository's life (CONTRIBUTING §10): no
     /// commit yet, develop's first commit, a block's staged work on develop,
-    /// two blocks' commits stacked on a branch of develop, and a base named;
-    /// the oracle is the history Git keeps.
-    /// Verifies: C-LISTS-2
+    /// two blocks' commits stacked on a branch of develop, and a base named.
+    /// The base is the one C-LISTS-2
+    /// judges a change against.
     #[test]
     fn the_base_is_where_the_change_parts_from_develop() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -2115,11 +2126,7 @@ mod tests {
         // A file not tracked that cannot be read: refused, by its name.
         let unreadable = root.join("crates/a/src/unreadable.rs");
         std::fs::write(&unreadable, "a\n").expect("written");
-        std::fs::set_permissions(
-            &unreadable,
-            <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o000),
-        )
-        .expect("closed");
+        atomos_testkit::mode::set(&unreadable, 0o000).expect("closed");
         assert!(matches!(
             super::changed_lines(root, base),
             Err(super::Error::Refused { asked, .. }) if asked == "reading crates/a/src/unreadable.rs"
@@ -2149,6 +2156,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-384. Technique: property. Oracle: invariant (no panic).
         #[test]
         fn git_s_answers_are_parsed_or_refused_never_panicking(bytes in proptest::collection::vec(any::<u8>(), 0..300)) {
             let _ = batch(&bytes);

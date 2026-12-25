@@ -386,6 +386,8 @@ mod tests {
         message::Call::new(&format!("de.ts13.atomos.Login.{method}"), parameters).json()
     }
 
+    /// Verifies: REQ-LOGIN-50. Technique: syntax. Oracle: specification (the interface's
+    /// description, every method and parameter it takes).
     #[test]
     fn every_method_is_read_with_its_parameters() {
         let cases = [
@@ -449,9 +451,12 @@ mod tests {
         );
     }
 
-    /// Decision 0074: a secret is never printed. The oracle is the typed
-    /// text itself, which no debugging form of the call may contain --
-    /// zeroize 1.9.0's derived `Debug` printed it.
+    /// Verifies: REQ-LOGIN-51. Technique: partition. Oracle: invariant (the typed text in
+    /// no debugging form).
+    ///
+    /// Decision 0074: a secret is never printed. No debugging form of the
+    /// call may contain the typed text -- zeroize 1.9.0's derived `Debug`
+    /// printed it.
     #[test]
     fn a_typed_answer_is_never_printed_with_its_call() {
         let call = called(
@@ -464,6 +469,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-50, REQ-NAMESPACE-4. Technique: partition. Oracle: specification.
     #[test]
     fn the_service_interface_is_answered_as_varlink_answers_it() {
         let answered = |text: &str| match called(text) {
@@ -502,6 +508,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-50. Technique: syntax. Oracle: specification.
     #[test]
     fn what_is_no_call_is_refused_whole() {
         for text in [
@@ -520,6 +527,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-50. Technique: syntax, partition. Oracle: specification.
     #[test]
     fn a_call_the_daemon_does_not_take_is_answered_with_varlink_s_errors() {
         let refused = |text: &str, failure: Failure| {
@@ -672,6 +680,8 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-LOGIN-50. Technique: property. Oracle: invariant (no panic).
+        ///
         /// Whatever bytes come, they are read as a call or refused, and
         /// never more than that.
         #[test]

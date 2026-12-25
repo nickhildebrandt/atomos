@@ -23,6 +23,8 @@ static NEXT_IDENTITY: AtomicU64 = AtomicU64::new(1);
 
 /// A new texture's identity.
 pub(crate) fn identity() -> u64 {
+    // Ordering: Relaxed -- a sequence that makes identities unique; the read-modify-write
+    // alone yields distinct values, and no other data is published through it.
     NEXT_IDENTITY.fetch_add(1, Ordering::Relaxed)
 }
 
