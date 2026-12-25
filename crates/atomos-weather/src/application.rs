@@ -49,8 +49,6 @@ pub static PROGRAM: Program = Program {
         authors: &UPSTREAM_AUTHORS,
         licence: Licence::Gpl2OrLater,
     },
-    // The program links GTK, libadwaita and GLib alone.
-    libraries: &[],
     sources: &SOURCES,
     manual: "desktop/weather",
     // The Weather has no preferences: its units are the system's (D1, the

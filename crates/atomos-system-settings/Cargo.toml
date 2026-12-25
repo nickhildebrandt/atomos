@@ -17,6 +17,9 @@ domain = "desktop/apps/system-settings"
 identifier = "de.ts13.atomos.SystemSettings"
 needs = ["atomos-picture-loader", "atomos-power"]
 role = "app"
+# Taken by every desktop whatever applications it chooses: how a person
+# sets the machine up.
+desktop = true
 
 [package.metadata.atomos.origin]
 kind = "ported"

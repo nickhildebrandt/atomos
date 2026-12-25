@@ -96,7 +96,7 @@ pub fn dialog(program: &Program) -> adw::AboutDialog {
             ],
         )),
     );
-    for library in program::TOOLKIT.iter().chain(program.libraries) {
+    for library in program::TOOLKIT.iter().chain(&program.libraries()) {
         dialog.add_legal_section(
             library.name,
             None,
@@ -166,9 +166,51 @@ pub fn debug_info(program: &Program) -> String {
 #[cfg(test)]
 mod tests {
     //! The version the dialog shows, without GTK: what it holds and what it
-    //! leaves to the debug info.
+    //! leaves to the debug info; and the libraries it credits.
 
     use atomos_version::VERSION;
+
+    use crate::program::{self, Library, NAMES};
+
+    #[test]
+    fn an_app_s_libraries_are_the_packages_the_table_declares_each_named() {
+        // Requirement: the about dialog credits the libraries an app links
+        // beyond the toolkit as atomos's table of programs declares them,
+        // the one fact (roadmap M22.298), each by its name. Technique:
+        // equivalence classes. Oracle: the Calculator's manifest (GMP,
+        // GtkSourceView, MPC, MPFR) and decision 0106.
+        let name = |library: &Library| (library.name, library.package);
+        assert_eq!(
+            program::libraries("de.ts13.atomos.Calculator")
+                .iter()
+                .map(name)
+                .collect::<Vec<_>>(),
+            [
+                ("GMP", "libgmp10"),
+                ("GtkSourceView", "libgtksourceview-5-0"),
+                ("MPC", "libmpc3"),
+                ("MPFR", "libmpfr6"),
+            ]
+        );
+        // An app of no package beyond the toolkit, and an identifier the
+        // table does not have: none.
+        assert_eq!(program::libraries("de.ts13.atomos.Clocks"), []);
+        assert_eq!(program::libraries("de.ts13.atomos.KitTest"), []);
+    }
+
+    #[test]
+    fn every_package_the_table_declares_has_its_name() {
+        // Requirement: every library an app of the table links is credited
+        // by its name, never by its package alone. Technique: exhaustive
+        // over the table. Oracle: NAMES.
+        let declared: std::collections::BTreeSet<&str> = atomos_programs::PROGRAMS
+            .iter()
+            .flat_map(|program| program.packages.iter().copied())
+            .collect();
+        let named: std::collections::BTreeSet<&str> =
+            NAMES.iter().map(|library| library.package).collect();
+        assert_eq!(declared, named);
+    }
 
     #[test]
     fn the_version_shown_is_the_release_alone_and_the_commit_is_left_to_the_debug_info() {
