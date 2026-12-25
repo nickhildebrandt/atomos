@@ -26,9 +26,7 @@ use atomos_wayland::{clients, quota};
 
 use super::alarms::CALL;
 use super::booted::tail;
-use super::building::{
-    built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
-};
+use super::building::{build_from, enrolled_firmware, its_raw_disk, signing_keys, started_from};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
@@ -80,7 +78,7 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
     });
     looked_up_by_nobody(at);
     signing_keys(&at.join("keys"));
-    built_with_its_desktop(at, &configuration.display().to_string());
+    build_from(at, &configuration.display().to_string());
     its_raw_disk(at);
     key
 }
