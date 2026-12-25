@@ -382,17 +382,131 @@ fn a_link_that_stays_in_the_project_or_is_copied_as_a_link_passes() {
     // A link on the way that leads to another directory of the project keeps
     // the source in it. A link named as the source is copied as a link --
     // whatever it points at, no bytes of it reach the image -- so where it
-    // points is no mode's business.
+    // points is no mode's business. Both lead inside the project.
     let ws = Workspace::new("link-in");
-    let elsewhere = Workspace::new("link-in-elsewhere");
-    let token = elsewhere.write("token", "secret\n");
+    ws.write("token", "secret\n");
     fs::create_dir(ws.path().join("real")).expect("mkdir");
     ws.write("real/motd", "hello\n");
     std::os::unix::fs::symlink("real", ws.path().join("alias")).expect("link");
-    std::os::unix::fs::symlink(&token, ws.path().join("pointer")).expect("link");
+    std::os::unix::fs::symlink("token", ws.path().join("pointer")).expect("link");
 
     ws.passes("files:\n  - from: ./alias/motd\n    to: /etc/motd\n");
     ws.passes("files:\n  - from: pointer\n    to: /etc/pointer\n");
+}
+
+#[test]
+fn a_link_copied_as_a_link_that_leads_out_of_the_project_is_refused() {
+    // Decision 0375, the coordinator's ruling on the review's decision 7 --
+    // requirement: one rule for the build and the version: a link the build
+    // copies as a link leads inside the project, so that a project that
+    // builds always has a version. Technique: partition over where a copied
+    // link lies and leads -- named as the source, walked in a tree; leading
+    // by an absolute target, by climbing out, by a chain of links each
+    // inside by its words; inside; in a tree that lies outside the project;
+    // a dot file the copy leaves out. Oracle: path_resolution(7), the
+    // refusal naming the link and its target.
+    let ws = Workspace::new("link-leads-out");
+    fs::create_dir_all(ws.path().join("site/p/q")).expect("mkdir");
+    fs::create_dir(ws.path().join("z")).expect("mkdir");
+    ws.write("site/index.html", "<p>\n");
+    std::os::unix::fs::symlink("index.html", ws.path().join("site/home")).expect("link");
+    std::os::unix::fs::symlink("/etc/passwd", ws.path().join("away")).expect("link");
+    let tree = "files:\n  - from: site\n    to: /srv/site\n    recursive: true\n    dot_files: \
+                false\n";
+    ws.passes(tree);
+
+    let invalid = expect_invalid_inputs(&ws.config("files:\n  - from: away\n    to: /etc/away\n"));
+    assert_eq!(invalid.field, "files.from");
+    assert_eq!(invalid.problem, "a link that leads out of the project");
+    assert!(
+        invalid
+            .found
+            .ends_with("away is a link to \"/etc/passwd\", which leads out of the project"),
+        "{}",
+        invalid.found
+    );
+
+    std::os::unix::fs::symlink("../../../z", ws.path().join("site/p/q/b")).expect("link");
+    for (link, target) in [
+        ("site/p/q/passwd", "/etc/passwd"),
+        ("site/p/up", "../../.."),
+        // The review's chain: `b` leads to `z`, inside, and `a`'s `..`s
+        // climb from there, out.
+        ("site/p/q/a", "b/../../.."),
+    ] {
+        std::os::unix::fs::symlink(target, ws.path().join(link)).expect("link");
+        let invalid = expect_invalid_inputs(&ws.config(tree));
+        assert_eq!(
+            invalid.problem, "a link that leads out of the project",
+            "{link}"
+        );
+        assert!(
+            invalid.found.ends_with(&format!(
+                "{link} is a link to {target:?}, which leads out of the project"
+            )),
+            "{}",
+            invalid.found
+        );
+        fs::remove_file(ws.path().join(link)).expect("taken away");
+    }
+    ws.passes(tree);
+
+    // A dot file the copy leaves out is no copy's link.
+    std::os::unix::fs::symlink("/etc", ws.path().join("site/.hidden")).expect("link");
+    ws.passes(tree);
+    let invalid = expect_invalid_inputs(&ws.config(&tree.replace("false", "true")));
+    assert!(
+        invalid.found.contains(".hidden is a link to \"/etc\""),
+        "{}",
+        invalid.found
+    );
+    fs::remove_file(ws.path().join("site/.hidden")).expect("taken away");
+
+    // A tree that lies outside the project is no version's: its links are
+    // the build's alone.
+    let elsewhere = Workspace::new("link-leads-out-elsewhere");
+    elsewhere.write("index.html", "page");
+    chmod(elsewhere.path(), 0o755);
+    std::os::unix::fs::symlink("/etc", elsewhere.path().join("etc")).expect("link");
+    std::os::unix::fs::symlink(elsewhere.path(), ws.path().join("shared")).expect("link");
+    ws.passes(
+        "files:\n  - from: shared\n    to: /srv/shared\n    recursive: true\n    dot_files: \
+         false\n    mode: \"0644\"\n",
+    );
+    // Nor is a link named by an absolute path outside it.
+    std::os::unix::fs::symlink("/etc/passwd", elsewhere.path().join("away")).expect("link");
+    ws.passes(&format!(
+        "files:\n  - from: {}\n    to: /etc/away\n    mode: \"0644\"\n",
+        elsewhere.path().join("away").display()
+    ));
+}
+
+#[test]
+fn a_copied_link_whose_way_cannot_be_read_is_said_by_its_path() {
+    // Technique: fault injection -- a link in a copied tree whose target
+    // lies below a directory nobody may enter; oracle: the check reads
+    // what the build would, and says what it cannot read with the link's
+    // path.
+    let ws = Workspace::new("link-unreadable");
+    fs::create_dir(ws.path().join("locked")).expect("mkdir");
+    fs::create_dir(ws.path().join("site")).expect("mkdir");
+    std::os::unix::fs::symlink("../locked/inner", ws.path().join("site/pointer")).expect("link");
+    chmod(&ws.path().join("locked"), 0o000);
+    let refused = check(&ws.config(
+        "files:\n  - from: site\n    to: /srv/site\n    recursive: true\n    dot_files: false\n",
+    ));
+    chmod(&ws.path().join("locked"), 0o755);
+    let invalid = match refused {
+        Err(Error::Invalid(invalid)) => invalid,
+        Err(other) => panic!("expected an input error: {}", atomos_error::said(&other)),
+        Ok(()) => panic!("expected the link to be refused"),
+    };
+    assert_eq!(invalid.problem, "something inside the tree cannot be read");
+    assert!(
+        invalid.found.contains("site/pointer: "),
+        "{}",
+        invalid.found
+    );
 }
 
 #[test]
@@ -669,5 +783,83 @@ fn a_test_s_file_s_source_is_resolved_beside_the_file_that_names_its_test() {
             .map(|source| source.directory.as_path())
             .collect::<Vec<_>>(),
         [Path::new("."); 3]
+    );
+}
+
+#[test]
+fn every_source_the_build_reads_is_listed_with_how_it_is_read_and_who_names_it() {
+    // Decision 0375, research project-store.md §6.2 -- requirement: a
+    // version holds exactly what the build reads, taken from the one place
+    // that resolves every input. Technique: equivalence partitions over a
+    // source's kind -- one file, a tree without and with its dot files, a
+    // test's file the machine names and one its project names, the file a
+    // test's request carries. Oracle: the configuration's own fields
+    // (`files.from`, `recursive`, `dot_files`, `tests.files.from`,
+    // `tests.body`) and the file whose directory each is relative to.
+    let ws = Workspace::new("read-by-the-build");
+    let project = ws.write(
+        "atomos.project.yaml",
+        "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+         lan\n    vlan: 10\n    range: 192.168.10.0/24\ntests:\n  - name: shared\n    on: gw\n    \
+         command: [/bin/true]\n    files:\n      - from: tests/shared.csv\n        to: \
+         /srv/shared.csv\n",
+    );
+    let machine_s = "files:\n  - from: motd\n    to: /etc/motd\n  - from: site\n    to: \
+                     /srv/site\n    recursive: true\n    dot_files: false\n  - from: dots\n    \
+                     to: /srv/dots\n    recursive: true\n    dot_files: true\ntests:\n  - name: \
+                     own\n    command: [/bin/true]\n    files:\n      - from: own.csv\n        \
+                     to: /srv/own.csv\n  - name: sent\n    http: \
+                     http://sensor.example.org/readings\n    method: PUT\n    body: \
+                     tests/reading.json\n    status: 201\n    from: lan\nnetworks:\n  - \
+                     network: uplink\n  - network: lan\n    role: provider\ndns:\n  upstream: \
+                     [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
+    let machine = ws.write("gw.atomos.yaml", machine_s);
+    let config =
+        atomos_config::recommended::on(&fs::read_to_string(&project).expect("read"), machine_s)
+            .expect("assembled");
+    let listed: Vec<(PathBuf, String, Option<bool>)> =
+        inputs::read_by_the_build(&config, &machine, Some(&project))
+            .map(|input| {
+                (
+                    input.named_in().to_owned(),
+                    input.from().to_owned(),
+                    input.walked(),
+                )
+            })
+            .collect();
+    assert_eq!(
+        listed,
+        [
+            (machine.clone(), "motd".to_owned(), None),
+            (machine.clone(), "site".to_owned(), Some(false)),
+            (machine.clone(), "dots".to_owned(), Some(true)),
+            (machine.clone(), "own.csv".to_owned(), None),
+            (machine.clone(), "tests/reading.json".to_owned(), None),
+            (project.clone(), "tests/shared.csv".to_owned(), None),
+        ]
+    );
+    // What `check` looks at is the same list: with every source there but
+    // the request's file, which `atomos test` reads where it tests the
+    // machine (Q-146), it passes.
+    for (path, text) in [
+        ("motd", "hi\n"),
+        ("site/index.html", "<p>\n"),
+        ("dots/.hidden", "x\n"),
+        ("own.csv", "a\n"),
+        ("tests/shared.csv", "b\n"),
+    ] {
+        let place = ws.path().join(path);
+        fs::create_dir_all(place.parent().expect("a directory")).expect("made");
+        ws.write(path, text);
+    }
+    inputs::check(&config, &machine, Some(&project)).expect("every source the build reads");
+    // A test's files are the laid ones alone: no copy, nor the request's
+    // body.
+    assert_eq!(
+        inputs::test_sources(&config, &machine, Some(&project))
+            .iter()
+            .map(|source| source.from.as_str())
+            .collect::<Vec<_>>(),
+        ["own.csv", "tests/shared.csv"]
     );
 }

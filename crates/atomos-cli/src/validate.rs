@@ -99,6 +99,9 @@ pub(crate) fn every(
     if places.len() > 1 {
         output.summary(&across(&public));
     }
+    // What of the project's directory nothing reads, said of every machine
+    // of it alone, beside its file (decision 0375).
+    let every_machine_of = project.as_ref().map(|read| read.file().to_path_buf());
     // The project's workloads and entries, said of the project once, after
     // its machines: none of them is a machine's.
     let platform = project
@@ -113,6 +116,9 @@ pub(crate) fn every(
     crate::reading::warned(output, &of_the_project);
     answered.extend(answered_here);
     crate::reading::remind(output, &reminders);
+    if let Some(project) = &every_machine_of {
+        crate::store::unreferenced(project, output);
+    }
     // Each machine held, said as it is with what it was read as; the last
     // is what the command fails with. What the project acknowledges is
     // answered by its machines' findings, which one held has not said all
