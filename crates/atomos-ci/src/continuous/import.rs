@@ -1232,7 +1232,7 @@ fn sanitizers(runs: &[SanitizerRun]) -> State {
         .then(|| both.iter().min_by_key(|(run, _)| run.record.ended_at))
         .flatten()
         .map(|(oldest, _)| Good {
-            ended: oldest.record.ended_at,
+            ended: Second::containing(oldest.record.ended_at),
             revision: oldest.record.revision.clone(),
             done: both
                 .iter()
@@ -1240,7 +1240,10 @@ fn sanitizers(runs: &[SanitizerRun]) -> State {
                 .collect::<Vec<_>>()
                 .join("; "),
         });
-    let newest = runs.iter().map(|run| run.record.ended_at).max();
+    let newest = runs
+        .iter()
+        .map(|run| Second::containing(run.record.ended_at))
+        .max();
     let why = if runs.is_empty() {
         format!(
             "the results hold no sanitizer's run ({})",
@@ -2649,7 +2652,7 @@ mod tests {
     ) -> SanitizerRun {
         SanitizerRun {
             record: Recorded {
-                ended_at: at(ended),
+                ended_at: second(ended).instant(),
                 revision: "46b25c9926".to_owned(),
                 sanitizer,
                 run: run.to_owned(),
@@ -2874,7 +2877,7 @@ mod tests {
         let plan = planned(&snapshot, &repository);
         let state = &plan.jobs[2];
         assert_eq!(state.job, Job::Sanitizers);
-        assert_eq!(state.newest, Some(at("2026-12-25T04:00:00Z")));
+        assert_eq!(state.newest, Some(second("2026-12-25T04:00:00Z")));
         assert_eq!(
             state.why,
             "address-stopped: it did not run every unit; thread-unjudged: it left no finds.tsv"
@@ -2884,7 +2887,7 @@ mod tests {
         assert_eq!(
             (good.ended, good.revision.as_str(), good.done.as_str()),
             (
-                at("2026-12-24T02:00:00Z"),
+                second("2026-12-24T02:00:00Z"),
                 "46b25c9926",
                 "address-new: 3 report(s) judged; thread-old: 3 report(s) judged"
             )
