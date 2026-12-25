@@ -17,10 +17,95 @@
 //! the matrix of each machine per network and flow class ([`matrix`]):
 //! which layer acts on each class of flow through each network, read off
 //! the same claims.
+//!
+//! ## A protection stays on while the machine runs
+//!
+//! Nobody switches a protection off on a running machine, not to look for
+//! a fault either (D-20261224-1421, [decision 0086] as amended
+//! 2026-12-24): a protection is changed in the project, tested, then rolled
+//! out as a new version. [`held`] derives the units that hold one -- each
+//! a unit whose stop takes a protection away from the running machine --
+//! from the configuration, by the modules that run them; nobody lists them.
+//! Each is kept on by one drop-in the module that runs it writes,
+//! `10-atomos-kept-on.conf`: a stop by hand is refused
+//! (`RefuseManualStop=`) -- a restart by hand too, which stops first; a
+//! reload is not -- and an isolation -- `systemctl rescue`,
+//! `systemctl emergency` -- leaves it running (`IgnoreOnIsolate=`). What a
+//! stop the machine orders itself, as a dependency, still stops: its
+//! shutdown, its restart and an update's. Root can still lift the drop-in
+//! -- or mask the unit for the run and have systemd read its units again --
+//! and stop it, or take the protection away beside systemd; what that
+//! leaves is a departure from the plan, said when the machine's state is
+//! next read, not at once, and never mended by the machine. Its claims read
+//! that a protection is kept on, never take it away to see whether it may.
+//! [`held`] grows with each protective module: device admission and the
+//! audit have none yet (M4.x).
+//!
+//! [decision 0086]: ../../../../docs/decisions/0086-xdp-and-the-dhcp-limit.md
 
 pub mod matrix;
 
 use crate::expectations::Expectation;
+use crate::schema::Config;
+
+/// The unit that loads the firewall's ruleset, as its package names it.
+pub const RULESET: &str = "nftables.service";
+
+/// A unit that holds a protection: its stop takes the protection away from
+/// the running machine.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Held {
+    /// The unit, as systemd names it: the name of its file, and of the
+    /// directory of its drop-ins.
+    pub unit: String,
+    /// How its claims name it: its name, or for a mount the path it
+    /// mounts, which `systemctl` takes for it too -- a mount's name escapes
+    /// a `-` with a backslash, which no claim's id holds.
+    pub named: String,
+    /// The layer of the matrix it holds.
+    pub layer: Layer,
+    /// What its stop takes away.
+    pub taken: Taken,
+}
+
+impl Held {
+    /// The id of its claim `facet`, as the claims' derivation writes it
+    /// ([`crate::expectations::kept::id`]): `<area>:<facet>/<named>`, a
+    /// mount's path without its first `/` --
+    /// `ingress:kept_on/run/atomos-ingress/bpf`.
+    #[must_use]
+    pub fn claim(&self, facet: &str) -> String {
+        crate::expectations::kept::id(self, facet)
+    }
+}
+
+/// What the stop of a [`Held`] unit takes away from the running machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Taken {
+    /// The kernel's ruleset, which the unit's stop empties
+    /// (`nft flush ruleset`) -- and with it what was loaded into its sets
+    /// since it was read.
+    Ruleset,
+    /// The XDP ingress program on the ports it runs on: the program and
+    /// its links unpinned, or the file system they are pinned in unmounted.
+    Ingress,
+}
+
+/// The units that hold a protection on `config`'s machine, sorted: the
+/// firewall's on every machine, and where the XDP ingress program is
+/// attached, its own ([`crate::ingress::held`]).
+#[must_use]
+pub fn held(config: &Config) -> Vec<Held> {
+    let mut out = vec![Held {
+        unit: RULESET.to_owned(),
+        named: RULESET.to_owned(),
+        layer: Layer::Firewall,
+        taken: Taken::Ruleset,
+    }];
+    out.extend(crate::ingress::held(&crate::ingress::attachments(config)));
+    out.sort();
+    out
+}
 
 /// A topology of the matrix.
 #[derive(Debug)]
@@ -291,6 +376,8 @@ impl Layer {
         match self {
             Self::Isolation => &["networks:isolation", "networks:reached_apart"],
             Self::Firewall => &[
+                "firewall:kept_on",
+                "firewall:kept_through_isolation",
                 "firewall:within",
                 "firewall:within_link",
                 "firewall:not_beyond",
@@ -318,6 +405,8 @@ impl Layer {
                 "firewall:network_rate",
                 "firewall:handshake_thresholds",
                 "firewall:connection_table",
+                "ingress:kept_on",
+                "ingress:kept_through_isolation",
                 "ingress:judged",
                 "reflect:rate",
             ],
