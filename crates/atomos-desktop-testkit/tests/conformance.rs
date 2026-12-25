@@ -18,6 +18,7 @@ use atomos_desktop_kit::operations::{Indicator, Placement};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
+use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{
     activation, conformance, keys, layout, location, main_loop, manual, menu, motion, operations,
@@ -28,9 +29,11 @@ use atomos_testkit::timeout::Timeout;
 
 #[path = "conformance/declared.rs"]
 mod declared;
+#[path = "conformance/pseudolocale.rs"]
+mod pseudolocale;
 
 fn main() -> ExitCode {
-    let tests = vec![
+    let mut tests = vec![
         Test::new("a_menu_that_keeps_the_rules_is_passed", menu_kept),
         Test::new(
             "a_menu_with_preferences_leads_the_standard_group_with_them",
@@ -125,6 +128,7 @@ fn main() -> ExitCode {
             never_idle,
         ),
     ];
+    tests.extend(pseudolocale::tests());
     Harness::new(tests)
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -857,13 +861,8 @@ fn coded() {
     );
 }
 
-/// The application of `program`, registered, and its main window: a
-/// header with the primary menu, which the kit completes when the window
-/// is drawn, over `content`.
-fn app_window(
-    program: &'static Program,
-    content: &gtk::Widget,
-) -> (adw::Application, adw::ApplicationWindow) {
+/// The application of `program`, registered under its identifier.
+fn registered(program: &'static Program) -> adw::Application {
     // Registered under its identifier, as a launcher reaches it.
     let application = program::application(program, gtk::gio::ApplicationFlags::empty());
     application.connect_activate(|application| {
@@ -874,19 +873,25 @@ fn app_window(
     application
         .register(gtk::gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    application
+}
+
+/// A window of `application` showing `content` under a header bar with
+/// its primary menu, at the smallest size, presented.
+fn windowed(application: &adw::Application, content: &gtk::Widget) -> adw::ApplicationWindow {
     let header = adw::HeaderBar::new();
     header.pack_end(&primary(&gtk::gio::Menu::new()));
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
     view.set_content(Some(content));
     let window = adw::ApplicationWindow::builder()
-        .application(&application)
+        .application(application)
         .width_request(360)
         .height_request(294)
         .content(&view)
         .build();
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    (application, window)
+    window
 }
 
 /// The fixture app's crate.
@@ -894,29 +899,44 @@ fn app_crate() -> PathBuf {
     fixture("app/crates/conforming")
 }
 
+/// The conforming app's content: a status page whose title is a message
+/// of its domain.
+fn status_page() -> gtk::Widget {
+    adw::StatusPage::builder()
+        .title(translation::text(CONFORMING.domain, "Fits"))
+        .build()
+        .upcast()
+}
+
 fn conforming() {
-    let (application, window) = app_window(
+    let application = registered(&CONFORMING);
+    let (window, found) = conformance::violations(
         &CONFORMING,
-        adw::StatusPage::builder()
-            .title("Fits")
-            .build()
-            .upcast_ref(),
+        &application,
+        &|| windowed(&application, &status_page()),
+        &app_crate(),
     );
-    assert_eq!(
-        conformance::violations(&CONFORMING, &application, &window, &app_crate()),
-        Vec::<String>::new()
-    );
+    assert_eq!(found, Vec::<String>::new());
     assert_eq!((window.width(), window.height()), (360, 294));
     window.destroy();
 }
 
 fn departing() {
-    let content = gtk::Box::builder().width_request(420).build();
-    // A stack of the app's the kit gave no motion.
-    content.append(&identified::<gtk::Stack>("GtkStack", "pages"));
-    let (application, window) = app_window(&DEPARTING, content.upcast_ref());
+    let content = || {
+        let content = gtk::Box::builder().width_request(420).build();
+        // A stack of the app's the kit gave no motion.
+        content.append(&identified::<gtk::Stack>("GtkStack", "pages"));
+        content.upcast::<gtk::Widget>()
+    };
+    let application = registered(&DEPARTING);
+    let (window, found) = conformance::violations(
+        &DEPARTING,
+        &application,
+        &|| windowed(&application, &content()),
+        &app_crate(),
+    );
     assert_eq!(
-        conformance::violations(&DEPARTING, &application, &window, &app_crate()),
+        found,
         vec![
             "the table does not list app.quit with its key <Control>q".to_owned(),
             "the table does not list window.close with its key <Control>w".to_owned(),

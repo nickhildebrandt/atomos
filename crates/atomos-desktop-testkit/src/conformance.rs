@@ -19,6 +19,8 @@
 //!   launcher reaches them on the bus;
 //! - its window at the smallest size, 360 by 294, with nothing GTK warns
 //!   of, and its [`sidebar`] there, collapsed;
+//! - its window made in the two [`pseudolocale`]s first, nothing cut, no
+//!   message left in English, and laid out mirrored from right to left;
 //! - and, last, as they change the window's state, the [`properties`] its
 //!   live objects declare, each change told (R6.6).
 //!
@@ -32,28 +34,39 @@ use atomos_desktop_kit::program::Program;
 use gtk::prelude::*;
 
 use crate::{
-    activation, keys, layout, location, manual, menu, motion, operations, properties, sidebar,
+    activation, keys, layout, location, manual, menu, motion, operations, properties, pseudolocale,
+    sidebar,
 };
 
 /// What breaks the rulebook in the app `program` describes: `application`
-/// made of it, `window` its main window as it first opens, and
+/// made of it, `made` what makes its main window as it first opens, and
 /// `crate_directory` its crate's (`env!("CARGO_MANIFEST_DIR")`), under
-/// which its templates are `data/ui` and its code `src`, and two levels
-/// above which the manual's sources are `manual/src`. One sentence each;
-/// empty where nothing does. The window is left at the smallest size.
+/// which its templates are `data/ui`, its code `src` and its translations'
+/// template `po`, and two levels above which the manual's sources are
+/// `manual/src`. One sentence each; empty where nothing does.
+///
+/// The window is made first in each [`pseudolocale`], each drawing closed
+/// before the next is made -- an app that holds a device holds it for one
+/// window at a time -- and then once more for every other check; that
+/// window is returned with what they found, left at the smallest size.
 #[must_use]
-pub fn violations(
+pub fn violations<W: IsA<gtk::Window>>(
     program: &Program,
     application: &impl IsA<gtk::Application>,
-    window: &impl IsA<gtk::Window>,
+    made: &dyn Fn() -> W,
     crate_directory: &Path,
-) -> Vec<String> {
+) -> (W, Vec<String>) {
+    let mut found = pseudolocale::violations(program.domain, crate_directory, &|| {
+        made().upcast::<gtk::Window>()
+    });
+    let window = made();
+    let window = &window;
     let table: Vec<keys::Row<'_>> = program
         .keys
         .iter()
         .map(|row| (row.action, row.keys))
         .collect();
-    let mut found = menu::violations(window);
+    found.extend(menu::violations(window));
     found.extend(keys::violations(
         application,
         &table,
@@ -85,5 +98,5 @@ pub fn violations(
     found.extend(layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT));
     found.extend(sidebar::violations(window, true));
     found.extend(properties::violations(window));
-    found
+    (window.clone(), found)
 }

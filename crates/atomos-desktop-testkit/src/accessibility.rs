@@ -214,7 +214,7 @@ fn composite(control: &gtk::Widget, part: &gtk::Widget) -> bool {
 
 /// Calls `visit` for an accessible and, depth first, each one under it
 /// that is shown.
-fn walk(
+pub(crate) fn walk(
     accessible: &gtk::Accessible,
     depth: usize,
     visit: &mut impl FnMut(&gtk::Accessible, usize),

@@ -6,13 +6,14 @@
 //! Upstream names a picture "Photo from 2023-05-21 11-05-59.123456.jpeg"
 //! and a video "Recording from ... .webm": the translated message, its
 //! `{date}` the local time to the microsecond. The port keeps both, and
-//! the format of the time.
+//! the format of the time; its placeholder is `printf`'s `%s` (the
+//! rulebook's R9.2), filled by `atomos_gettext::filled`.
 //!
 //! Where the port departs from upstream (**F**):
 //!
 //! - a translation is a file's name here, so it is used only where it can
-//!   be one and keeps the time: where it holds `{date}` exactly once, no
-//!   other brace, no `/` and no NUL. Upstream's `formatx!` panics on a
+//!   be one and keeps the time: where it holds `%s` and no other `%`, no
+//!   `/` and no NUL. Upstream's `formatx!` panics on a
 //!   translation it cannot fill (`.expect("Wrong format in translatable
 //!   string")`) and writes a `/` in one into the path; here such a
 //!   translation gives way to the English message;
@@ -86,17 +87,16 @@ pub fn stamp(moment: &Moment) -> String {
 }
 
 /// The placeholder of the time in a name's message.
-const DATE: &str = "{date}";
+const DATE: &str = "%s";
 
-/// Whether a translated message can name a file: `{date}` once, no other
-/// brace, no `/` and no NUL.
+/// Whether a translated message can name a file: `%s` and no other `%`,
+/// no `/` and no NUL.
 fn names_a_file(template: &str) -> bool {
-    template.matches(DATE).count() == 1
-        && !template.replace(DATE, "").contains(['{', '}', '/', '\0'])
+    template.contains(DATE) && template.matches('%').count() == 1 && !template.contains(['/', '\0'])
 }
 
 /// The name of the `attempt`th file of a capture of `kind` at `stamp`,
-/// named by `template`, its message translated: `{date}` filled with the
+/// named by `template`, its message translated: `%s` filled with the
 /// stamp, " (`attempt`)" from the second attempt on, and `extension`, its
 /// format's ([`crate::profile`]). A template that cannot name a file gives
 /// way to the English message.
@@ -107,7 +107,7 @@ pub fn file_name(kind: Kind, template: &str, stamp: &str, attempt: u32, extensio
     } else {
         kind.message().identifier
     };
-    let named = template.replace(DATE, stamp);
+    let named = atomos_gettext::filled(template, &[stamp]);
     if attempt <= 1 {
         format!("{named}.{extension}")
     } else {

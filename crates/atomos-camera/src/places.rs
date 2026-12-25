@@ -183,7 +183,7 @@ mod tests {
             .reserved(
                 Kind::Video,
                 "webm",
-                "Recording from {date}",
+                "Recording from %s",
                 "2026-12-21 09-00-00.000001",
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -202,12 +202,12 @@ mod tests {
         let places = places(root.path());
         let stamp = "2026-12-21 09-00-00.000001";
         let first = places
-            .reserved(Kind::Picture, "jpeg", "Photo from {date}", stamp)
+            .reserved(Kind::Picture, "jpeg", "Photo from %s", stamp)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(&first, b"kept")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let second = places
-            .reserved(Kind::Picture, "jpeg", "Photo from {date}", stamp)
+            .reserved(Kind::Picture, "jpeg", "Photo from %s", stamp)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             second.file_name().and_then(|name| name.to_str()),
@@ -223,13 +223,12 @@ mod tests {
         let places = places(root.path());
         let stamp = "2026-12-21 09-00-00.000001";
         for attempt in 1..=ATTEMPTS {
-            let name =
-                naming::file_name(Kind::Picture, "Photo from {date}", stamp, attempt, "jpeg");
+            let name = naming::file_name(Kind::Picture, "Photo from %s", stamp, attempt, "jpeg");
             std::fs::create_dir_all(root.path().join("Pictures"))
                 .and_then(|()| std::fs::write(root.path().join("Pictures").join(name), b""))
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
-        let refused = places.reserved(Kind::Picture, "jpeg", "Photo from {date}", stamp);
+        let refused = places.reserved(Kind::Picture, "jpeg", "Photo from %s", stamp);
         assert!(matches!(refused, Err(Error::Taken { .. })), "{refused:?}");
     }
 
@@ -239,8 +238,7 @@ mod tests {
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(root.path().join("Pictures"), b"a file")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let refused =
-            places(root.path()).reserved(Kind::Picture, "jpeg", "Photo from {date}", "stamp");
+        let refused = places(root.path()).reserved(Kind::Picture, "jpeg", "Photo from %s", "stamp");
         assert!(
             matches!(refused, Err(Error::Directory { .. })),
             "{refused:?}"
@@ -254,7 +252,7 @@ mod tests {
         let places = Places::new(root.path().join("Pictures"), root.path().join("Videos"));
         // A name longer than a file system takes is refused, not taken.
         let long = "x".repeat(300);
-        let refused = places.reserved(Kind::Picture, "jpeg", &format!("{long} {{date}}"), "stamp");
+        let refused = places.reserved(Kind::Picture, "jpeg", &format!("{long} %s"), "stamp");
         assert!(matches!(refused, Err(Error::File { .. })), "{refused:?}");
     }
 
