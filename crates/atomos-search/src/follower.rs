@@ -40,7 +40,7 @@ use std::sync::{PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
-use atomos_search_feed::client::{Feed, Granted};
+use atomos_search_feed_interface::client::{Feed, Granted};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
@@ -160,7 +160,7 @@ impl AsFd for Source {
 }
 
 impl Changes for Source {
-    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed::Error> {
+    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed_interface::Error> {
         match self {
             Self::Relayed(feed) => Changes::waiting(feed),
             Self::Own(group) => group.waiting(),
@@ -175,7 +175,7 @@ impl Changes for Source {
 /// had, the home then walked at the start alone. Each said.
 pub fn followed(
     home: OwnedFd,
-    asked: Result<Granted, atomos_search_feed::Error>,
+    asked: Result<Granted, atomos_search_feed_interface::Error>,
     own: impl FnOnce() -> Result<OwnGroup, Errno>,
     say: Say<'_>,
 ) -> (Home, Option<Source>) {
@@ -299,7 +299,7 @@ pub fn follow(
             Readable::Asked(source) => {
                 // Read before the changes are: every ask made by then is
                 // met by what is read after. One reading takes the
-                // kernel's queue whole ([`atomos_search_feed::READS`]), so
+                // kernel's queue whole ([`atomos_search_feed_interface::READS`]), so
                 // that a home written to without a pause is caught up with
                 // all the same: what is written after the ask is no part
                 // of it.

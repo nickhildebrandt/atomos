@@ -26,7 +26,7 @@
 
 use atomos_peer::peak::Peak;
 use atomos_peer::{fdinfo, logind, members};
-use atomos_wake::protocol::{self, REQUEST_LENGTH};
+use atomos_wake_interface::protocol::{self, REQUEST_LENGTH};
 
 /// The rest as a record on the socket.
 fn request(rest: &[u8]) {

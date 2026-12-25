@@ -81,7 +81,7 @@ fn offset(port: u16, key: &Path) -> i64 {
 /// the alarm and the Clocks as they were.
 pub(crate) fn a_change_of_zone_is_followed(port: u16, key: &Path, root: &Path) {
     let clocks = format!("app-{}.service", atomos_config::schema::desktop::CLOCKS);
-    let alarms = atomos_config::schema::desktop::ALARMS_UNIT;
+    let alarms = atomos_wake_interface::SERVICE;
     let id = "c1c2c3c4c5c6c7c8c9cacbcccdcecfd0";
     let before = as_root(port, root, "timedatectl show -p Timezone --value")
         .trim()
