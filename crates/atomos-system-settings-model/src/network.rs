@@ -194,10 +194,13 @@ impl Networks {
     /// What the page shows.
     #[must_use]
     pub fn view(&self) -> View {
-        // By name, each row keyed by its object's key: two networks may
-        // share a name, never a key.
+        // By name, in the desktop's one order of names (decision 0205), each
+        // row keyed by its object's key: two networks may share a name,
+        // never a key.
         let mut networks: Vec<(&String, &Network)> = self.declared.iter().collect();
-        networks.sort_by(|one, other| one.1.name.cmp(&other.1.name).then(one.0.cmp(other.0)));
+        networks.sort_by(|one, other| {
+            atomos_matching::compare_names(&one.1.name, &other.1.name).then(one.0.cmp(other.0))
+        });
         let rows = if networks.is_empty() {
             vec![Row::new("none", Text::of(messages::NONE), Kind::Notice)]
         } else {

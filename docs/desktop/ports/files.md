@@ -63,7 +63,7 @@ planned.
 | Upstream file (lines) | Content | Rust target | Notes |
 |---|---|---|---|
 | nautilus-directory-async.c (4225), nautilus-directory.c (1685), nautilus-file.c (8750) | a folder's entries, each entry's information, hidden and backup names | model `listing` (`read`, `entry`, `hidden_names`) | bounded, in the order of the names' bytes |
-| nautilus-file.c (`nautilus_file_compare_for_sort`), GLib's `g_utf8_collate_key_for_filename` | sorting | model `order` (`compare`, `NameKey`) | a total order (F15) |
+| nautilus-file.c (`nautilus_file_compare_for_sort`) | sorting | model `order` (`compare`), names by `atomos_matching::compare_names` (decision 0205, item 5), where upstream took GLib's `g_utf8_collate_key_for_filename` | a total order (F15) |
 | nautilus-location-entry.c (783), GIO's `g_file_parse_name`, `g_filename_from_uri`, `g_filename_to_uri` | a typed location | model `location` (`read`, `uri`, `file_uri`) | two F (F16) |
 | nautilus-filename-validator.c (538), nautilus-filename-utilities.c (505) | a typed name judged; a name's extension | model `naming` (`judge`, `stem`, `extension_start`) | |
 | nautilus-filename-utilities.c, nautilus-file-operations.c (`get_unique_target_file`) | the name of a copy and of a duplicate | model `conflict` (`keep_both`, `duplicate`) | no conflict dialog (D8) |
@@ -494,8 +494,10 @@ The port adds:
 
 - model: a test file per topic -- `listing` (every kind of entry, links
   as GIO follows them, the three hidden rules, bounds, cancel, every
-  error, the same listing in any order of creation), `order` (GLib's
-  filename collation key, every sort key, the laws of a total order),
+  error, the same listing in any order of creation), `order` (names in
+  the desktop's one order of names, `atomos_matching::compare_names`,
+  decision 0205 item 5; hidden names last; every sort key; the laws of a
+  total order),
   `location` (each row GLib 2.84 answers for the same input, read
   through python-gi on Debian 13, the port's departures said), `launch`
   (bus names and object paths as the specifications make them),
