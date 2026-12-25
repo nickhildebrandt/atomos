@@ -2715,6 +2715,13 @@
           "x-atomos-kind": "removed",
           "x-atomos-absent": "none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3)"
         },
+        "report": {
+          "description": "Beside `command`: the file on the machine the command writes its suite's report to -- JUnit's XML, CTRF or TAP, read by what the file is, never by its name -- each case of which is a result of its own, `tests:<name>/<case>` (decision 0277 §5, roadmap M3.153). A person's suite comes as its own finished image, run as a workload of the test world (roadmap M3.302); this reads the report such a run writes.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the command's own end is its verdict; beside `command`, the suite's report it is held to"
+        },
         "contains": {
           "description": "What a `file`, a page or a unit's line in its `journal` holds: a line, or a part of one.",
           "type": "string",

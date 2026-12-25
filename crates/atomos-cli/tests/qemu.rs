@@ -211,6 +211,8 @@ mod protection;
 // JSON answer, its certificate's horizon and its journal (roadmap M3.150).
 #[path = "qemu/applied.rs"]
 mod applied;
+#[path = "qemu/suited.rs"]
+mod suited;
 // A copy's supplier's documents, attached, held to its bytes and read by
 // the software-advisory step, the image booting as before (roadmap M4.105).
 #[path = "qemu/supplied.rs"]

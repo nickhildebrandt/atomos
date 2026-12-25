@@ -1418,7 +1418,7 @@ fn hardware_said(config: &atomos_config::schema::Config) -> Vec<[String; 2]> {
     let Some(machine) = config
         .machine
         .as_ref()
-        .filter(|_| config.target.value == atomos_config::schema::Target::Vm)
+        .filter(|_| config.target.value.virtual_machine())
     else {
         return Vec::new();
     };

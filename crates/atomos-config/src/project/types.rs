@@ -1890,8 +1890,9 @@ impl Described for ImageFile {
                     Absence::Unwritten(
                         "choice-not-written: on every machine; installation is recommended",
                     ),
-                    "How the image reaches the machine it runs on, `installation` or `vm`: a \
-                        choice.",
+                    "How the image reaches the machine it runs on, `installation` or `vm` -- or \
+                        `test_world`, a machine of the project's test world alone, which `atomos \
+                        test` boots and nothing delivers: a choice.",
                 )
                 .recommending(crate::choices::recommended_target),
                 Field::of(
