@@ -135,9 +135,11 @@ pub enum Unreadable {
     /// The status is longer than [`MAX_STATUS`].
     #[error("the process's status is longer than {MAX_STATUS} bytes")]
     TooLong,
-    /// The status has no `Uid:` line of four numbers.
+    /// The status has no `Uid:` line of four user IDs, as the one reader
+    /// of a process's users reads it (`atomos_peer::status`): the line
+    /// missing, or not as the kernel writes it.
     #[error("the process's status names no user")]
-    NoUser,
+    NoUser(#[from] atomos_peer::status::Error),
 }
 
 impl Process {
@@ -148,16 +150,13 @@ impl Process {
     ///
     /// # Errors
     ///
-    /// [`Unreadable`] where the status names no effective user.
+    /// [`Unreadable`] where the status is longer than [`MAX_STATUS`] or
+    /// names no effective user.
     pub fn read(status: &[u8], cmdline: &[u8]) -> Result<Self, Unreadable> {
         if status.len() > MAX_STATUS {
             return Err(Unreadable::TooLong);
         }
-        let effective_user = String::from_utf8_lossy(status)
-            .lines()
-            .find_map(|line| line.strip_prefix("Uid:"))
-            .and_then(effective)
-            .ok_or(Unreadable::NoUser)?;
+        let effective_user = atomos_peer::status::read(status)?.effective;
         let cmdline = cmdline.get(..MAX_ARGUMENTS).unwrap_or(cmdline);
         let arguments = cmdline
             .strip_suffix(b"\0")
@@ -219,16 +218,6 @@ impl Process {
         let third = self.arguments.get(2).map(String::as_str);
         (self.program() == Some("toolbox") && second == Some("enter"))
             || (second.map(basename) == Some("distrobox") && third == Some("enter"))
-    }
-}
-
-/// The effective user of a `Uid:` line's numbers: real, effective, saved
-/// and file system, separated by tabs.
-fn effective(numbers: &str) -> Option<u32> {
-    let numbers: Vec<&str> = numbers.split_ascii_whitespace().collect();
-    match numbers.as_slice() {
-        [_, effective, _, _] => effective.parse().ok(),
-        _ => None,
     }
 }
 

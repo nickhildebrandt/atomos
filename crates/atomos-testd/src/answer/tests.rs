@@ -548,26 +548,42 @@ fn a_claim_about_the_arc_is_answered_by_its_own_module() {
 
 #[test]
 fn the_memory_available_is_read_in_bytes_from_the_kernel_s_kibibytes() {
-    // Technique: partition of what /proc/meminfo may say. Oracle: proc(5):
-    // `MemAvailable:` and a number of kibibytes, `kB`.
-    assert_eq!(
-        super::memory_said(
-            "MemTotal:  8 kB\nMemAvailable:    2048 kB\n",
-            "MemAvailable"
+    // Technique: partition of what /proc/meminfo may say -- a size, no
+    // such line, a count, a line the kernel does not write -- and of a
+    // file not there. Oracle: proc_meminfo(5): `MemAvailable:` and a
+    // number of kibibytes, `kB`; each refusal names the file and why.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-answer-meminfo-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let meminfo = temporary.path().join("meminfo");
+    let shown = meminfo.display().to_string();
+    std::fs::write(&meminfo, "MemTotal:  8 kB\nMemAvailable:    2048 kB\n").expect("written");
+    assert_eq!(super::available_memory(&meminfo), Ok(2_097_152));
+    for (written, why) in [
+        (
+            "MemTotal: 8 kB\n",
+            format!("{shown} says no MemAvailable in kB"),
         ),
-        Ok(2_097_152)
-    );
-    for none in [
-        "MemTotal: 8 kB\n",
-        "MemAvailable: many kB\n",
-        "MemAvailable: 2048\n",
+        (
+            "MemAvailable: 2048\n",
+            format!("{shown} says no MemAvailable in kB"),
+        ),
+        (
+            "MemTotal: 8 kB\nMemAvailable: many kB\n",
+            format!(
+                "{shown}: line 2 is not a name, a colon and an amount as the kernel writes one"
+            ),
+        ),
     ] {
-        assert_eq!(
-            super::memory_said(none, "MemAvailable"),
-            Err("/proc/meminfo says no MemAvailable in kB".to_owned()),
-            "{none}"
-        );
+        std::fs::write(&meminfo, written).expect("written");
+        assert_eq!(super::available_memory(&meminfo), Err(why), "{written}");
     }
+    let gone = temporary.path().join("gone");
+    let Err(why) = super::available_memory(&gone) else {
+        panic!("a file not there says no memory");
+    };
+    assert!(why.starts_with(&format!("{}: ", gone.display())), "{why}");
 }
 
 #[test]

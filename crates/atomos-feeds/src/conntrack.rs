@@ -143,22 +143,11 @@ fn deleted(answer: &mut Answer, datagram: &[u8]) -> Result<Option<usize>, std::i
 /// One read of `socket` into `buffer`, made again where a signal broke it
 /// off: how many bytes.
 fn received(socket: &std::os::fd::OwnedFd, buffer: &mut [u8]) -> Result<usize, std::io::Error> {
-    retried(|| {
+    atomos_syscall::io::retry_on_intr(|| {
         atomos_syscall::net::recv(socket, &mut *buffer, RecvFlags::empty())
             .map(|(received, _)| received)
     })
-}
-
-/// `call`, made again for as long as a signal breaks it off.
-fn retried<T>(
-    mut call: impl FnMut() -> Result<T, atomos_syscall_process::Errno>,
-) -> Result<T, std::io::Error> {
-    loop {
-        match call() {
-            Err(atomos_syscall_process::Errno::INTR) => {}
-            done => return done.map_err(Into::into),
-        }
-    }
+    .map_err(Into::into)
 }
 
 #[cfg(test)]
