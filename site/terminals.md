@@ -124,13 +124,13 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 54 of its file)       │
 │               1.0, for any use)                                                                  │
 │ exempt                                                                                           │
-│ api.met.no, chromiumdash.appspot.com, deb.debian.org, digicert.com, dns.quad9.net,               │
-│ epss.empiricalsecurity.com, feodotracker.abuse.ch, github.com, globalsign.com, lencr.org,        │
-│ letsencrypt.org, ntppool3.time.nl, ntppool4.time.nl, nvd.nist.gov,                               │
+│ api.met.no, bevtime1.metrologie.at, bevtime2.metrologie.at, chromiumdash.appspot.com,            │
+│ deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com, feodotracker.abuse.ch,  │
+│ gbg1.nts.netnod.se, github.com, globalsign.com, lencr.org, letsencrypt.org, nvd.nist.gov,        │
 │ objects.githubusercontent.com, office.example.com, osv-vulnerabilities.storage.googleapis.com,   │
 │ pki.goog, ptbtime1.ptb.de, ptbtime4.ptb.de, release-assets.githubusercontent.com, sectigo.com,   │
 │ security-tracker.debian.org, snapshot.debian.org, static.crates.io, sth1.nts.netnod.se,          │
-│ sth2.nts.netnod.se, usertrust.com, www.cisa.gov, www.ecb.europa.eu, www.spamhaus.org             │
+│ time.cloudflare.com, usertrust.com, www.cisa.gov, www.ecb.europa.eu, www.spamhaus.org            │
 │                                                what the machine and atomos need themselves --    │
 │                                                its domain, the names it serves and reaches,      │
 │                                                where it takes its updates and its feeds from,    │
