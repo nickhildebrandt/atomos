@@ -8,8 +8,10 @@
 //! The derivation: every member of the workspace that builds a binary
 //! target -- a `[[bin]]`, or Cargo's discovery of `src/main.rs` -- declares
 //! in `[package.metadata.atomos]` either `host`, a program of the build
-//! host (`command-line`, the `atomos` a release installs, or `tool`, the
-//! workspace's own tasks and the manual's builder, never installed), or
+//! host (`command-line`, the `atomos` a release installs; `release-tool`,
+//! one the release builds with its programs and runs to make itself, the
+//! manual's builder, never installed; or `tool`, the workspace's own tasks,
+//! which the release never builds), or
 //! `role`, a program of atomos's an image may carry, with its facts. A
 //! binary that declares neither, a fact of no known key or form and a need
 //! on no program are refused, each said with its package. Whether a
@@ -125,10 +127,11 @@ fn declared(
     let licence = text("licence")?;
     let alone = facts.len() - usize::from(licence.is_some()) == 1;
     match (text("host")?.as_deref(), text("role")?) {
-        (Some("tool" | "command-line"), None) if alone => return Ok(None),
+        (Some("tool" | "command-line" | "release-tool"), None) if alone => return Ok(None),
         (Some(_), _) => {
             return Err(format!(
-                "{package} declares `host`, which is `command-line` or `tool` and alone"
+                "{package} declares `host`, which is `command-line`, `release-tool` or `tool` \
+                 and alone"
             ));
         }
         (None, None) => {
@@ -640,7 +643,7 @@ const REFUSALS: [(&str, bool, &str); 19] = [
     (
         "host = \"server\"\n",
         true,
-        "`host`, which is `command-line` or `tool`",
+        "`host`, which is `command-line`, `release-tool` or `tool`",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\nneeds = \"atomos-b\"\n",
@@ -710,7 +713,7 @@ const REFUSALS: [(&str, bool, &str); 19] = [
     (
         "host = \"tool\"\nlicence = \"GPL-3.0-or-later\"\nprofile = \"release\"\n",
         true,
-        "`host`, which is `command-line` or `tool` and alone",
+        "`host`, which is `command-line`, `release-tool` or `tool` and alone",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\n",
@@ -730,7 +733,7 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
         let why = derived(workspace.path()).expect_err(declared);
         assert!(why.contains(refused), "{why}");
     }
-    for host in ["tool", "command-line"] {
+    for host in ["tool", "command-line", "release-tool"] {
         let build_host = tempfile_workspace(&format!("host = \"{host}\"\n"), true);
         assert_eq!(derived(build_host.path()), Ok(BTreeMap::new()), "{host}");
     }
