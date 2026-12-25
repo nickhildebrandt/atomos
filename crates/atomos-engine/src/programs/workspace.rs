@@ -122,6 +122,18 @@ pub enum Unread {
          cargo would read it from the machine that builds"
     )]
     Elsewhere(String),
+    /// The manifest does not read as the workspace's: refused by the
+    /// workspace's one reader of a manifest, whose refusal says the line and
+    /// why.
+    #[error(transparent)]
+    Manifest(atomos_cargo::Error),
+    /// The manifest is a package's too, whose dependencies cargo would read
+    /// from beside the members' folders.
+    #[error(
+        "the manifest builds the package {0} of its own: a build lays its members' folders \
+         alone, and the workspace's manifest builds none"
+    )]
+    Packaged(String),
 }
 
 /// The source a build is made of, as it records it.
@@ -251,59 +263,36 @@ pub(super) fn of(
 }
 
 /// The folders a build reads every file of, from `manifest`, the
-/// workspace's `Cargo.toml`: the first folder of every member it names, as
-/// `members = [...]` lists them on one line or one a line -- `crates` alone
-/// for atomos's. Not a second list kept by hand: what the manifest says its
-/// members are is what is laid.
+/// workspace's `Cargo.toml`, read by the workspace's one reader of a
+/// manifest ([`atomos_cargo::manifest::read`]): the first folder of every
+/// member it names -- `crates` alone for atomos's. Not a second list kept by
+/// hand: what the manifest says its members are is what is laid.
 ///
 /// # Errors
 ///
-/// [`Unread::Elsewhere`], naming it: a member that is no relative path below
-/// a folder, a line of the list that is no string, a path whose string is
-/// not closed, or any other path the manifest names (`path = "..."`) below
-/// no folder of its members.
+/// [`Unread::Manifest`] for a manifest the reader refuses -- a dependency
+/// taken by its path rather than from the workspace among it;
+/// [`Unread::Packaged`] for one that builds a package of its own;
+/// [`Unread::Elsewhere`], naming it, for a member that is no relative path
+/// below a folder, or a crate of `[workspace.dependencies]` whose path lies
+/// below no folder of its members.
 pub(super) fn folders(manifest: &str) -> Result<BTreeSet<String>, Unread> {
-    let elsewhere = |named: &str| Unread::Elsewhere(named.to_owned());
-    let mut members: Vec<String> = Vec::new();
-    let mut paths: Vec<&str> = Vec::new();
-    let mut listing = false;
-    for line in manifest.lines().map(str::trim) {
-        if line.starts_with('#') {
-            continue;
-        }
-        if listing {
-            if line == "]" {
-                listing = false;
-            } else {
-                let member = super::basic_string(line.trim_end_matches(','))
-                    .ok_or_else(|| elsewhere(line))?;
-                members.push(member.to_owned());
-            }
-            continue;
-        }
-        if let Some(value) = line.strip_prefix("members = ") {
-            if value == "[" {
-                listing = true;
-            } else {
-                members.extend(
-                    atomos_cargo::configuration::strings(value).ok_or_else(|| elsewhere(line))?,
-                );
-            }
-            continue;
-        }
-        let mut rest = line;
-        while let Some((_, after)) = rest.split_once("path = \"") {
-            let (path, beyond) = after.split_once('"').ok_or_else(|| elsewhere(after))?;
-            paths.push(path);
-            rest = beyond;
-        }
+    let read = atomos_cargo::manifest::read(manifest).map_err(Unread::Manifest)?;
+    if let Some(name) = read.name {
+        return Err(Unread::Packaged(name));
     }
+    let elsewhere = |path: &Path| Unread::Elsewhere(path.to_string_lossy().into_owned());
     let mut folders = BTreeSet::new();
-    for member in &members {
-        folders.insert(folder(member).ok_or_else(|| elsewhere(member))?.to_owned());
+    for member in &read.members {
+        let named = folder(member).ok_or_else(|| elsewhere(Path::new(member)))?;
+        folders.insert(named.to_owned());
     }
-    for path in paths {
-        if !folder(path).is_some_and(|folder| folders.contains(folder)) {
+    for path in read.places.values() {
+        if !path
+            .to_str()
+            .and_then(folder)
+            .is_some_and(|named| folders.contains(named))
+        {
             return Err(elsewhere(path));
         }
     }
@@ -547,24 +536,15 @@ mod tests {
         // is refused by name.
         for (manifest, named) in [
             (
-                "[workspace]\nmembers = [\n    \"crates/a\",\n]\n[dependencies]\nb = { path = \"vendor/b\" }\n",
+                "[workspace]\nmembers = [\n    \"crates/a\",\n]\n[workspace.dependencies]\nb = { path = \"vendor/b\" }\n",
                 "vendor/b",
             ),
             (
-                "[workspace]\nmembers = [\"crates/a\"]\nb = { path = \"crates/../../b\" }\n",
+                "[workspace]\nmembers = [\"crates/a\"]\n[workspace.dependencies]\nb = { path = \"crates/../../b\" }\n",
                 "crates/../../b",
             ),
             ("[workspace]\nmembers = [\"/srv/a\"]\n", "/srv/a"),
             ("[workspace]\nmembers = [\"a\"]\n", "a"),
-            ("[workspace]\nmembers = [\n    crates/a,\n]\n", "crates/a,"),
-            (
-                "[workspace]\nmembers = [crates/a]\n",
-                "members = [crates/a]",
-            ),
-            (
-                "[workspace]\nmembers = [\"crates/a\"]\nb = { path = \"crates/b",
-                "crates/b",
-            ),
         ] {
             let Err(Unread::Elsewhere(said)) = super::folders(manifest) else {
                 panic!("refused: {manifest}");
@@ -577,6 +557,33 @@ mod tests {
                 "{manifest}"
             );
         }
+        // What the one reader of a manifest refuses is refused in its words:
+        // no TOML, a string left open, a dependency taken by its path.
+        for manifest in [
+            "[workspace]\nmembers = [\n    crates/a,\n]\n",
+            "[workspace]\nmembers = [\"crates/a\"]\n[workspace.dependencies]\nb = { path = \"crates/b",
+            "[workspace]\nmembers = [\"crates/a\"]\n[dependencies]\nb = { path = \"vendor/b\" }\n",
+        ] {
+            let Err(refused) = super::folders(manifest) else {
+                panic!("refused: {manifest}");
+            };
+            let Unread::Manifest(beneath) = &refused else {
+                panic!("{manifest}: {refused:?}");
+            };
+            assert_eq!(refused.to_string(), beneath.to_string(), "{manifest}");
+        }
+        // A manifest that builds a package of its own is refused by its name.
+        let packaged =
+            super::folders("[package]\nname = \"root\"\n[workspace]\nmembers = [\"crates/a\"]\n");
+        let Err(Unread::Packaged(name)) = packaged else {
+            panic!("refused: {packaged:?}");
+        };
+        assert_eq!(name, "root");
+        assert!(
+            Unread::Packaged(name)
+                .to_string()
+                .contains("builds the package root of its own")
+        );
     }
 
     /// Verifies: REQ-BUILD-5. Technique: decision-table. Oracle: specification.
@@ -763,7 +770,7 @@ mod tests {
         // And one that names a path below no member's folder.
         std::fs::write(
             &path,
-            "[workspace]\nmembers = [\"crates/a\"]\nb = { path = \"tools/b\" }\n",
+            "[workspace]\nmembers = [\"crates/a\"]\n[workspace.dependencies]\nb = { path = \"tools/b\" }\n",
         )
         .expect("written");
         let Err(Error::Workspace { path: named, why }) =

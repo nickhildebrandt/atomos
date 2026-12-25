@@ -116,12 +116,34 @@ pub struct Manifest {
     pub components: BTreeMap<String, Component>,
 }
 
+/// The line and the column of `offset` in `text`, each from one, the
+/// column in characters: a place a refusal names without the text.
+fn place(text: &str, offset: usize) -> (usize, usize) {
+    let before = text.get(..offset).unwrap_or(text);
+    let start = before.rfind('\n').map_or(0, |at| at + 1);
+    (
+        before.matches('\n').count() + 1,
+        before.get(start..).unwrap_or_default().chars().count() + 1,
+    )
+}
+
 /// Why a release's manifest does not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
     /// It is not text.
     #[error("it is not UTF-8")]
     NotText,
+    /// It is not TOML, as cargo and rustup read it: where the reader
+    /// stopped, said by its place alone. A secret passes through this
+    /// crate, so its errors hold no other crate's error as a cause (§6
+    /// secret causes), and `toml`'s would quote the line it stopped on.
+    #[error("it is not TOML at line {line}, column {column}")]
+    NotToml {
+        /// The line, from one.
+        line: usize,
+        /// The column, in characters, from one.
+        column: usize,
+    },
     /// It names no release as one.
     #[error("it names no release of Rust's: {0:?}")]
     Unversioned(String),
@@ -205,8 +227,14 @@ pub enum Refused {
 /// release, or a component whose address or hash does not read.
 pub fn read(bytes: &[u8]) -> Result<Manifest, Malformed> {
     let text = std::str::from_utf8(bytes).map_err(|_| Malformed::NotText)?;
+    let table: toml::Table = text.parse().map_err(|unread: toml::de::Error| {
+        let (line, column) = place(text, unread.span().map_or(text.len(), |span| span.start));
+        Malformed::NotToml { line, column }
+    })?;
     // `1.100.1 (20ddd0171 2026-11-25)`: the version, before its commit.
-    let said = field(text, "pkg.rust", "version").unwrap_or_default();
+    let said = field(&table, "pkg.rust", "version")
+        .and_then(toml::Value::as_str)
+        .unwrap_or_default();
     let version = said.split(' ').next().unwrap_or_default();
     if !atomos_toolchain_file::is_release(version) {
         return Err(Malformed::Unversioned(said.to_owned()));
@@ -214,11 +242,12 @@ pub fn read(bytes: &[u8]) -> Result<Manifest, Malformed> {
     let mut components = BTreeMap::new();
     for (component, _) in COMPONENTS {
         let section = format!("pkg.{component}.target.{TARGET}");
-        let said = |key: &str| field(text, &section, key);
-        if said("available") != Some("true") {
+        let said = |key: &str| field(&table, &section, key);
+        if said("available").and_then(toml::Value::as_bool) != Some(true) {
             continue;
         }
-        let (Some(url), Some(sha256)) = (said("xz_url"), said("xz_hash")) else {
+        let text = |key: &str| said(key).and_then(toml::Value::as_str);
+        let (Some(url), Some(sha256)) = (text("xz_url"), text("xz_hash")) else {
             return Err(Malformed::Component {
                 component: component.to_owned(),
             });
@@ -415,36 +444,20 @@ fn unpacked(
         .collect())
 }
 
-/// The string or the boolean `text`, read as TOML, says for `key` in its
-/// table `[section]` -- the top of the file where `section` is empty -- and
-/// nothing else of TOML: what a release's manifest writes there are `key =
-/// "value"` lines, and a value with a quote or a backslash
-/// in it is none of the ones asked for.
-pub(crate) fn field<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
-    let mut current = "";
-    for line in text.lines().map(str::trim) {
-        if let Some(header) = line.strip_prefix('[') {
-            // A table of an array, `[[...]]`, is no table asked for.
-            current = header
-                .strip_suffix(']')
-                .filter(|header| !header.starts_with('['))
-                .unwrap_or("\n");
-            continue;
-        }
-        if current != section {
-            continue;
-        }
-        let Some((name, value)) = line.split_once('=') else {
-            continue;
-        };
-        if name.trim() != key {
-            continue;
-        }
-        let value = value.trim();
-        return super::basic_string(value)
-            .or_else(|| ["true", "false"].contains(&value).then_some(value));
-    }
-    None
+/// What `table`, a release's manifest read as TOML, says for `key` in its
+/// table `[section]` -- the top of the manifest where `section` is empty --
+/// its dotted parts each a table: none where a part is an array of tables,
+/// or no table at all.
+pub(crate) fn field<'a>(
+    table: &'a toml::Table,
+    section: &str,
+    key: &str,
+) -> Option<&'a toml::Value> {
+    section
+        .split('.')
+        .filter(|part| !part.is_empty())
+        .try_fold(table, |table, part| table.get(part)?.as_table())?
+        .get(key)
 }
 
 #[cfg(test)]
@@ -455,7 +468,7 @@ mod tests {
 
     use super::{
         Component, Malformed, Manifest, Project, RUST, Refused, components, fetched, field,
-        manifest, merged, read, signed,
+        manifest, merged, place, read, signed,
     };
     use crate::programs::tests::{fixture, serving, tar, xz};
     use crate::store::Cache;
@@ -550,7 +563,7 @@ mod tests {
         assert!(
             matches!(
                 &unversioned,
-                Refused::Manifest(Malformed::Unversioned(said)) if said.is_empty()
+                Refused::Manifest(Malformed::NotToml { line: 1, .. })
             ),
             "{unversioned}"
         );
@@ -725,31 +738,40 @@ mod tests {
         );
     }
 
+    /// Technique: partition. Oracle: specification (TOML 1.0: a table by
+    /// its dotted header; an array of tables is no table).
+    /// A field is read under its own table alone, of whatever type it is
+    /// written in, and none under an array of tables or a table absent.
     #[test]
-    fn a_field_is_a_string_or_a_boolean_under_its_own_table_alone() {
+    fn a_field_is_read_under_its_own_table_alone() {
         let text = "manifest-version = \"2\"\ndate = \"2026-11-27\"\n\n[pkg.rust]\nversion = \
                     \"1.100.1 (20ddd0171 2026-11-25)\"\n[[pkg.rust.target.x.components]]\n\
                     version = \"other\"\n[pkg.rustc.target.x]\navailable = true\nxz_url = \
-                    \"https://r/x.tar.xz\"\nquoted = \"a\\\"b\"\nnumber = 2\nbare\n";
-        assert_eq!(field(text, "", "date"), Some("2026-11-27"));
+                    \"https://r/x.tar.xz\"\nquoted = \"a\\\"b\"\nnumber = 2\n";
+        let table: toml::Table = text.parse().expect("TOML");
+        let said = |section: &str, key: &str| field(&table, section, key).cloned();
+        assert_eq!(said("", "date"), Some("2026-11-27".into()));
         assert_eq!(
-            field(text, "pkg.rust", "version"),
-            Some("1.100.1 (20ddd0171 2026-11-25)")
+            said("pkg.rust", "version"),
+            Some("1.100.1 (20ddd0171 2026-11-25)".into())
         );
-        assert_eq!(field(text, "pkg.rustc.target.x", "available"), Some("true"));
+        assert_eq!(said("pkg.rustc.target.x", "available"), Some(true.into()));
         assert_eq!(
-            field(text, "pkg.rustc.target.x", "xz_url"),
-            Some("https://r/x.tar.xz")
+            said("pkg.rustc.target.x", "xz_url"),
+            Some("https://r/x.tar.xz".into())
+        );
+        assert_eq!(said("pkg.rustc.target.x", "quoted"), Some("a\"b".into()));
+        assert_eq!(
+            said("pkg.rustc.target.x", "number"),
+            Some(toml::Value::Integer(2))
         );
         for (section, key) in [
-            ("pkg.rustc.target.x", "quoted"),
-            ("pkg.rustc.target.x", "number"),
-            ("pkg.rustc.target.x", "bare"),
             ("pkg.rustc.target.x", "date"),
             ("pkg.rust.target.x.components", "version"),
+            ("pkg.rust.version", "x"),
             ("absent", "version"),
         ] {
-            assert_eq!(field(text, section, key), None, "{section} {key}");
+            assert_eq!(said(section, key), None, "{section} {key}");
         }
     }
 
@@ -823,6 +845,28 @@ mod tests {
             "available, and nowhere"
         );
         assert_eq!(read(b"\xff"), Err(Malformed::NotText));
+        let refused = read(b"[pkg.rust]\nversion = 1.100.1\n").expect_err("no TOML");
+        let Malformed::NotToml { line, column } = refused else {
+            panic!("a manifest that is no TOML is refused as such: {refused:?}");
+        };
+        // Where the reader stopped, within the value it could not read, and
+        // said by its place alone.
+        assert_eq!(line, 2);
+        assert!((11..=18).contains(&column), "{column}");
+        assert_eq!(
+            refused.to_string(),
+            format!("it is not TOML at line 2, column {column}")
+        );
+        assert_eq!(
+            place("a\nb\u{e9}c\n", 5),
+            (2, 3),
+            "a column counts characters"
+        );
+        assert_eq!(
+            place("a\n", 2),
+            (2, 1),
+            "the end is past the last line break"
+        );
     }
 
     #[test]

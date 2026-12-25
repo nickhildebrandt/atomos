@@ -57,9 +57,11 @@ atomos-archive-decoder = { workspace = true }
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive-read = { workspace = true }
 atomos-cache = { workspace = true }
-# The workspace's `.cargo/config.toml`, what of it reaches the image
-# programs' compile, read by the one reader of Cargo's configuration, which
-# the CI's deps stage holds every such file to.
+# Cargo's files the image programs' build reads, each by the workspace's
+# one reader of it: the `.cargo/config.toml`, what of it reaches the
+# compile, which the CI's deps stage holds every such file to; the lock,
+# for the crates it fetches; and the manifest, for the members' folders it
+# lays.
 atomos-cargo = { workspace = true }
 # The catalogue's kinds of what is known, which a finding of the tree is
 # raised as (decision 0154).
@@ -149,6 +151,10 @@ hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+# A release's manifest of Rust's, `channel-rust-<version>.toml`, read as
+# TOML by the reader cargo and rustup read it with (decision 0286), as
+# Cargo's own files are beneath atomos-cargo: one reading of TOML.
+toml = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { workspace = true }
 

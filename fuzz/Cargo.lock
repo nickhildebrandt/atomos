@@ -307,6 +307,7 @@ name = "atomos-cargo"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+ "toml",
 ]
 
 [[package]]
@@ -684,6 +685,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "toml",
  "tracing",
 ]
 

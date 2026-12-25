@@ -23,10 +23,14 @@
 //!   from the Rust project, held to its release key, and runs nothing of
 //!   rustup's (`atomos-engine`, decision 0045).
 //!
-//! What it reads is an allow-list, line by line -- every line one this
-//! reader knows, in the one spelling the repository writes it, each said
-//! once -- never a list of keys refused, which a key rustup learns later
-//! would pass:
+//! It reads the file by the one reading of TOML the workspace reads Cargo's
+//! files with (`atomos_cargo::document`): what each line means as TOML
+//! and rustup read it, held to the one spelling the repository writes it
+//! by the place TOML read each header, key and value from. What it reads is
+//! an allow-list -- every statement one this reader knows, in that
+//! spelling, each said once, and every other line empty or a comment --
+//! never a list of keys refused, which a key rustup learns later would
+//! pass:
 //!
 //! - `[toolchain]`, the one table;
 //! - `channel`, a stable release by its whole version, `1.100.1`: never a
@@ -42,16 +46,16 @@
 //! beyond these is added here, on purpose, with what it may say -- never
 //! passed on unread.
 //!
-//! It is a crate of its own, not a module of `atomos-cargo`, whose strings
-//! it reads with: the file is rustup's, which chooses the toolchain every
-//! cargo runs under, and none of Cargo's.
+//! It is a crate of its own, not a module of `atomos-cargo`, whose reading
+//! of TOML it reads with: the file is rustup's, which chooses the toolchain
+//! every cargo runs under, and none of Cargo's.
 
 #![forbid(unsafe_code)]
 
-use atomos_cargo::configuration::{basic_string, strings};
+use atomos_cargo::document::{Statement, Value, line_text, statements};
 
-/// The one table the file holds.
-const TABLE: &str = "[toolchain]";
+/// The one table the file holds, by its name: `[toolchain]`.
+const TABLE: &str = "toolchain";
 
 /// The components rustup installs from a stable release for the GNU
 /// target, each by a name rustup takes for it: the nightly ones (`miri`,
@@ -170,75 +174,51 @@ pub enum Malformed {
 /// table or a setting said twice; no release named.
 pub fn read(text: &str) -> Result<String, Malformed> {
     let mut release = None;
-    let mut within = false;
-    let mut seen: Vec<&str> = Vec::new();
-    for (at, line) in text.lines().enumerate() {
-        let number = at + 1;
-        let unread = || Malformed::Unread {
-            line: number,
-            text: line.to_owned(),
+    for statement in statements(text) {
+        let unread = |line: usize| Malformed::Unread {
+            line,
+            text: line_text(text, line).to_owned(),
         };
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let said = match (within, line.split_once(" = ")) {
-            (_, None) if line == TABLE => {
-                within = true;
-                TABLE
-            }
-            (true, Some(("channel", value))) => {
-                let channel = basic_string(value).ok_or_else(unread)?;
-                if !is_release(channel) {
-                    return Err(Malformed::Unreleased {
-                        line: number,
-                        channel: channel.to_owned(),
-                    });
+        let (key, value, line) = match statement {
+            Statement::Table { names, .. } if names == [TABLE] => continue,
+            Statement::Setting {
+                table,
+                key,
+                value,
+                line,
+            } if table == [TABLE] => (key, value, line),
+            Statement::Table { line, .. }
+            | Statement::Setting { line, .. }
+            | Statement::Unspelled(line) => return Err(unread(line)),
+            Statement::Repeated(line) => return Err(Malformed::Twice(line)),
+        };
+        match (key.as_str(), value) {
+            ("channel", Value::Text(channel)) => {
+                if !is_release(&channel) {
+                    return Err(Malformed::Unreleased { line, channel });
                 }
-                release = Some(channel.to_owned());
-                "channel"
+                release = Some(channel);
             }
-            (true, Some(("components", value))) => {
-                if let Some(component) = strings(value)
-                    .ok_or_else(unread)?
+            ("components", Value::Texts(components)) => {
+                if let Some(component) = components
                     .into_iter()
                     .find(|component| !COMPONENTS.contains(&component.as_str()))
                 {
-                    return Err(Malformed::Component {
-                        line: number,
-                        component,
-                    });
+                    return Err(Malformed::Component { line, component });
                 }
-                "components"
             }
-            (true, Some(("targets", value))) => {
-                if let Some(target) = strings(value)
-                    .ok_or_else(unread)?
-                    .into_iter()
-                    .find(|target| target != TARGET)
-                {
-                    return Err(Malformed::Target {
-                        line: number,
-                        target,
-                    });
+            ("targets", Value::Texts(targets)) => {
+                if let Some(target) = targets.into_iter().find(|target| target != TARGET) {
+                    return Err(Malformed::Target { line, target });
                 }
-                "targets"
             }
-            (true, Some(("profile", value))) => {
-                let profile = basic_string(value).ok_or_else(unread)?;
-                if !PROFILES.contains(&profile) {
-                    return Err(Malformed::Profile {
-                        line: number,
-                        profile: profile.to_owned(),
-                    });
+            ("profile", Value::Text(profile)) => {
+                if !PROFILES.contains(&profile.as_str()) {
+                    return Err(Malformed::Profile { line, profile });
                 }
-                "profile"
             }
-            _ => return Err(unread()),
-        };
-        if seen.contains(&said) {
-            return Err(Malformed::Twice(number));
+            _ => return Err(unread(line)),
         }
-        seen.push(said);
     }
     release.ok_or(Malformed::Unnamed)
 }
@@ -485,6 +465,13 @@ mod tests {
         ] {
             assert_eq!(read(text), Err(Malformed::Twice(line)), "{text}");
         }
+        // A line TOML reads past before the one it refuses is named first,
+        // as a reader of the lines in their order names it.
+        let indented = "  # x\n[toolchain]\n[toolchain]\n";
+        assert!(
+            matches!(read(indented), Err(Malformed::Unread { line: 1, .. })),
+            "{indented:?}"
+        );
         for text in [
             "",
             "# Nothing.\n",
