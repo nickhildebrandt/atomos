@@ -200,14 +200,21 @@ pub fn read(path: &Path) -> Result<Vec<u8>, Error> {
 }
 
 /// Writes `code`, what a build script made of its epochs, as the file
-/// `name` of `out`, the output directory cargo gives the build script as
-/// `OUT_DIR`, where the crate includes it.
+/// `name` of the output directory cargo gives the build script as
+/// `OUT_DIR`, where the crate includes it: read here, so that a build
+/// script reads nothing of its environment itself -- the modules' is held
+/// to resolve nothing by the owner table (roadmap M0.263).
 ///
 /// # Errors
 ///
-/// [`Error::NoOutputDirectory`] where there is no `out`, and
+/// [`Error::NoOutputDirectory`] where cargo gave no `OUT_DIR`, and
 /// [`Error::Unwritten`] where the file cannot be written.
-pub fn generate(out: Option<&std::ffi::OsStr>, name: &str, code: &str) -> Result<(), Error> {
+pub fn generate(name: &str, code: &str) -> Result<(), Error> {
+    written(std::env::var_os("OUT_DIR").as_deref(), name, code)
+}
+
+/// [`generate`] into `out`.
+fn written(out: Option<&std::ffi::OsStr>, name: &str, code: &str) -> Result<(), Error> {
     let path = Path::new(out.ok_or(Error::NoOutputDirectory)?).join(name);
     std::fs::write(&path, code).map_err(|why| Error::Unwritten { path, why })
 }
@@ -564,7 +571,7 @@ mod tests {
     use atomos_cargo::fnv::{START, field};
     use atomos_graph::{Builder, Relation, Strength};
 
-    use super::{Derived, built, files, generate, listed, literal, of_file, read, stop};
+    use super::{Derived, built, files, generate, listed, literal, of_file, read, stop, written};
 
     #[test]
     fn a_file_adds_its_path_and_its_bytes_and_files_are_found_in_one_order() {
@@ -627,18 +634,26 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let out = temporary.path();
-        generate(Some(out.as_os_str()), "epoch.rs", "const A: u64 = 1;\n").expect("written");
+        written(Some(out.as_os_str()), "epoch.rs", "const A: u64 = 1;\n").expect("written");
         assert_eq!(
             std::fs::read_to_string(out.join("epoch.rs")).expect("read back"),
             "const A: u64 = 1;\n"
         );
-        let none = generate(None, "epoch.rs", "").expect_err("no OUT_DIR");
+        let none = written(None, "epoch.rs", "").expect_err("no OUT_DIR");
         assert_eq!(
             none.to_string(),
             "cargo gave the build script no OUT_DIR to write the epochs' code in"
         );
+        // A test program is no build script: cargo gives a crate's
+        // compilation and its build script an OUT_DIR, never the program a
+        // test runs in, and the build scripts' one reader says so.
+        assert_eq!(std::env::var_os("OUT_DIR"), None);
+        assert_eq!(
+            generate("epoch.rs", "").map_err(|error| error.to_string()),
+            Err(none.to_string())
+        );
         let file = out.join("epoch.rs");
-        let refused = generate(Some(file.as_os_str()), "epoch.rs", "").expect_err("no directory");
+        let refused = written(Some(file.as_os_str()), "epoch.rs", "").expect_err("no directory");
         assert_eq!(
             refused.to_string(),
             format!("{} cannot be written", file.join("epoch.rs").display())

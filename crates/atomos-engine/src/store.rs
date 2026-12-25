@@ -425,7 +425,9 @@ impl Cache {
     ///
     /// Answers what the step's module wrote itself, as the layer marks it --
     /// the step then does not have to run, and is recorded as it would have
-    /// been running -- and `None` when there was nothing to put back.
+    /// been running -- and `None` when there was nothing to put back. What it
+    /// put back is recorded in the image as every change is, for the build to
+    /// take as the step's ([`atomos_modulekit::rootfs::Record`]).
     ///
     /// # Errors
     ///
@@ -464,10 +466,6 @@ impl Cache {
         {
             self.usage.note_all(listed);
         }
-        // The changes the layer made are the step's own, and the step is not
-        // going to run: taken here, so that the next step's layer is what the
-        // next step did.
-        image.take_changes();
         Ok(Some(by_module))
     }
 

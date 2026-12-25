@@ -150,8 +150,11 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let mut first = Rootfs::new();
+    let first_record = first.recorded();
     first.write("/etc/one", b"first", 0o644).expect("written");
-    let changed = first.take_changes();
+    let changed = first_record
+        .take_changes(&mut first)
+        .expect("in its record's custody");
     cache
         .keep(
             &plan.steps[0].key,
@@ -343,10 +346,13 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let mut second = Rootfs::new();
+    let second_record = second.recorded();
     second
         .write("/etc/shared/one", b"first", 0o644)
         .expect("written");
-    second.take_changes();
+    second_record
+        .take_changes(&mut second)
+        .expect("in its record's custody");
     second
         .restore(
             "/etc/shared",
@@ -356,7 +362,9 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
     second
         .write("/etc/shared/two", b"second", 0o644)
         .expect("written");
-    let changed = second.take_changes();
+    let changed = second_record
+        .take_changes(&mut second)
+        .expect("in its record's custody");
     cache
         .keep(
             &plan.steps[1].key,
@@ -480,12 +488,15 @@ fn and_a_step_from_the_cache_says_the_same() {
 
     // What the first step did, as it would have been kept.
     let mut first = Rootfs::new();
+    let first_record = first.recorded();
     first.undergo(&[], from_a_package()).expect("a tree");
     first
         .write("/etc/ours", b"the module's", 0o644)
         .expect("written");
     let by_module = first.by_modules().clone();
-    let changed = first.take_changes();
+    let changed = first_record
+        .take_changes(&mut first)
+        .expect("in its record's custody");
     cache
         .keep(
             &plan.steps[0].key,

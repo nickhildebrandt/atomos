@@ -93,11 +93,10 @@ fn main() {
         );
     }
     print!("{}", epochs.instructions());
-    let out = std::env::var_os("OUT_DIR");
-    atomos_epoch::generate(out.as_deref(), "epoch.rs", &generated)
+    atomos_epoch::generate("epoch.rs", &generated)
         .unwrap_or_else(|error| atomos_epoch::stop(&error, "The engine's cache epochs"));
     println!("cargo:rerun-if-changed={RELEASE_PATHS}");
-    atomos_epoch::generate(out.as_deref(), "release_paths.rs", &release_paths())
+    atomos_epoch::generate("release_paths.rs", &release_paths())
         .unwrap_or_else(|error| atomos_epoch::stop(&error, "The engine's cache epochs"));
 }
 

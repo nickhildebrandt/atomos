@@ -40,6 +40,14 @@ enum Does {
     ChangesADirectoryAbove,
     /// Runs a program.
     RunsAProgram,
+    /// Takes the image into a custody of its own, which forgets what it
+    /// wrote: the record the engine holds it to (roadmap M0.266).
+    TakesTheRecord,
+    /// Puts a tree of its own in the place of the one it was handed, with
+    /// what it wrote copied into it.
+    ReplacesTheTree,
+    /// Reads a source of the configuration's it did not declare.
+    ReadsAnUndeclaredSource,
 }
 
 struct Declares {
@@ -102,6 +110,18 @@ impl Module for Declares {
             Does::RunsAProgram => {
                 let _ = build.sandbox.dpkg(build.image, &[], &BTreeMap::new());
             }
+            Does::TakesTheRecord => {
+                let _ = build.image.recorded();
+            }
+            Does::ReadsAnUndeclaredSource => {
+                build.sources.read("motd").map_err(|source| {
+                    atomos_modulekit::module::Error::source(self.id(), "reading motd", source)
+                })?;
+            }
+            Does::ReplacesTheTree => {
+                let mut own = Rootfs::seeded(build.image.entries().clone()).map_err(tree)?;
+                std::mem::swap(build.image, &mut own);
+            }
         }
         Ok(())
     }
@@ -150,6 +170,38 @@ fn a_step_inside_what_it_declares_runs() {
     let report = built(Does::AsDeclared, false)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(report.ran.len(), 1);
+}
+
+#[test]
+fn a_step_that_takes_the_record_it_is_held_to_or_replaces_its_tree_is_refused() {
+    // The record of what a step did is the build's, taken once a step: a
+    // module that made it its own, or swapped the tree it was handed for
+    // one with no record, would have erased what it did from every check.
+    for does in [Does::TakesTheRecord, Does::ReplacesTheTree] {
+        let said = refused(does, false);
+        assert_eq!(
+            said,
+            "the declares module took the image out of the build's custody: it took the \
+             record of what was done through it, or put another tree in the place of the one \
+             it was handed. A step is held to what it declared by that record (Q-106), and the \
+             cache keeps its layer by it, so the build takes it, once a step, and no module does"
+        );
+    }
+}
+
+#[test]
+fn a_step_that_reads_a_source_it_did_not_declare_is_refused() {
+    // What a step reads reaches its key only as a Need it declares (§13):
+    // the step is handed the sources as far as it declared them.
+    let Err(error) = built(Does::ReadsAnUndeclaredSource, false) else {
+        panic!("a step may read only the sources it declared");
+    };
+    assert_eq!(
+        atomos_error::said(&error),
+        "step 1 of 1, \"do what it says\": declares: reading motd: \"motd\" is no source this \
+         step declared it reads: what a step reads goes into its key, so that a changed file \
+         changes the step (§13), and a step reads only what it names as a Need"
+    );
 }
 
 #[test]
