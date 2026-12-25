@@ -166,9 +166,17 @@ each keep a ZFS `reservation`, which nothing else written to the pool can
 take: the rest of the pool filled, journald still writes the boot to the kept
 journal, and the keyring still keeps what it is handed. So does the services'
 kept state, 128 MiB: a lease is a line, a zone a few MiB, each written beside
-itself and renamed. The journal's is a
-tenth of the pool at most 4 GiB and at least 64 MiB — journald's own sizing of a journal it is
-told nothing about, and no field (decision 0100); the runtime
+itself and renamed. The journal's is what journald fills at most — a tenth of
+the filesystem it keeps the journal on, 4 GiB at most, journald's own sizing
+of a journal it is told nothing about (journald.conf(5)), which the pool's
+size bounds — and the room of journald's writes above it, a hundredth of the
+pool, at least 128 MiB and at most 512 MiB: no field (decision 0100). The
+least holds the claims' own load on a full pool — every attack, its logging
+and a rotation —, the most that and a service logging 200 lines a second.
+**Below a pool of about 50 GiB, a full pool with sustained logging at some
+hundred lines a second may lose lines for seconds, and the journal says how
+many**; journald takes lines again by itself once the flood ends (decision
+0094, amended 2026-12-24); the runtime
 vault's is 64 MiB, a file of kilobytes rewritten beside itself by its one
 writer: what OpenZFS may charge one writer on a full pool (decision 0094,
 amended 2026-12-24). `atomos-pool-reserve-<pool>` sets them at every boot
@@ -192,14 +200,14 @@ log's metaslab with the rest. A mirror's room is one member's, a stripe's that
 of all its devices -- a mirrored pool of four disks is two -- so each member
 of a stripe keeps its share. `Config::least_member` gives the least partition
 each member is, in whole mebibytes, that keeps what the state pool reserves:
-512 MiB, the least a pool is -- the journal's tenth, the runtime vault's
-64 MiB and the services' 128 MiB always fit there. `atomos install` refuses a
+576 MiB, the least a pool is -- the journal's tenth and its room, the
+runtime vault's 64 MiB and the services' 128 MiB always fit there. `atomos install` refuses a
 disk whose pool
 would be smaller before it writes anything; and `atomos test` stands in a
 member's disk at least that large ([the world's disks](../boot/testd.md#the-worlds-disks)).
 So the reservation holds on every disk a machine is built or installed on,
 and `storage:reserved` holds the machine to the rule whole: the journal's at
-least a tenth of what `zpool get size` says, at most 4 GiB.
+least a tenth of what `zpool get size` says, at most 4 GiB, and its room.
 
 ### Created at the first start, never forced, never degraded
 

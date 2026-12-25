@@ -87,9 +87,9 @@ use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
-    ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, JOURNAL_RESERVATION_MOST,
-    Key, POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset,
-    import_unit, key_unit, reserve_unit,
+    ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, POOL_PROPERTIES, Pool,
+    RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset, import_unit,
+    journal_reservation_said, key_unit, reserve_unit,
 };
 use atomos_config::schema::vault::{
     CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE, RUNTIME_DATASET, RUNTIME_DIRECTORY,
@@ -224,8 +224,8 @@ const PLAIN: &str = "plain";
 /// [`SIZED_BY_THE_POOL`] for the bytes.
 const RESERVE: &str = "reserve:";
 
-/// The bytes a reservation the machine sizes from its pool is said as: a
-/// tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`].
+/// The bytes a reservation the machine sizes from its pool is said as: the
+/// journal's, [`atomos_config::schema::storage::journal_reservation`] of the pool's size.
 const SIZED_BY_THE_POOL: &str = "tenth";
 
 /// How long setting the reservations may take: two properties written.
@@ -1290,9 +1290,10 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
 /// (Q-287, decision 0094): set as each one's `reservation` at every boot,
 /// once the pool is imported -- and where they are encrypted, `early`, once
 /// the early key's unit made them -- by a unit of its own -- `room` the datasets
-/// and their bytes, none for a tenth of the pool, at most
-/// [`JOURNAL_RESERVATION_MOST`], as journald sizes a journal it is told
-/// nothing about. The rest of the pool filled, they still have theirs:
+/// and their bytes, none for the journal's, which keeps what journald fills
+/// at most of a filesystem the pool bounds and the room of its writes above
+/// it ([`atomos_config::schema::storage::journal_reservation`]). The rest
+/// of the pool filled, they still have theirs:
 /// journald keeps writing, and the keyring keeps what it is handed. A
 /// reservation the pool has no room for is said at the error level, and
 /// the unit fails; nothing waits for it.
@@ -1328,21 +1329,18 @@ fn reserving(
 }
 
 /// What sets the reservations of [`reserving`], as `sh` runs it: the
-/// journal's a tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`] and
-/// at least the least room a place keeps (`LEAST_ROOM`).
+/// journal's [`atomos_config::schema::storage::journal_reservation`] of the pool's size.
 fn reserve(pool: &str, room: &[(&str, Option<u64>)]) -> String {
-    use atomos_config::state::LEAST_ROOM;
     let mut script = format!(
         "failed=0; \
          size=$({ZPOOL} get -Hp -o value size {pool}) || exit 1; \
-         tenth=$((size / 10)); [ \"$tenth\" -le {JOURNAL_RESERVATION_MOST} ] || \
-         tenth={JOURNAL_RESERVATION_MOST}; [ \"$tenth\" -ge {LEAST_ROOM} ] || \
-         tenth={LEAST_ROOM}; \
+         {journal}; \
          reserve() {{ {ZFS} set reservation=\"$2\" \"$1\" || {{ echo \"<3>$1 keeps no room of \
-         its own: the pool {pool} has not $2 bytes left for it\"; failed=1; }}; }};"
+         its own: the pool {pool} has not $2 bytes left for it\"; failed=1; }}; }};",
+        journal = journal_reservation_said()
     );
     for (one, size) in room {
-        let bytes = size.map_or_else(|| "$tenth".to_owned(), |size| size.to_string());
+        let bytes = size.map_or_else(|| "$journal".to_owned(), |size| size.to_string());
         let _ = write!(script, " reserve {one} {bytes};");
     }
     script.push_str(" exit $failed");
@@ -1862,20 +1860,63 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
     }
 
     #[test]
-    fn the_journal_keeps_a_tenth_of_the_pool_at_most_four_gib_and_the_keyring_its_own() {
-        // A pool of 10 GiB: a tenth of it for the journal.
+    fn the_unit_keeps_the_journal_s_room_as_the_configuration_works_it_out_at_its_bounds() {
+        // The one rule stands twice until the pools' units leave the shell
+        // (M7.16, M8.24): in the configuration, which the least pool and
+        // the claim read, and in the unit that sets it at every boot. Both
+        // over its bounds: the least pool, the room's least and most, the
+        // journal's most, and beyond.
+        use atomos_config::schema::storage::journal_reservation;
+        const GIB: u64 = 1 << 30;
+        for size in [
+            576 << 20,
+            128 * GIB / 10,
+            128 * GIB / 10 + 100,
+            40 * GIB,
+            512 * GIB / 10,
+            512 * GIB / 10 + 100,
+            1 << 40,
+        ] {
+            let (output, asked) = reserved(&size.to_string(), "");
+            assert!(output.status.success(), "{size}: {output:?}");
+            assert!(
+                asked.starts_with(&format!(
+                    "set reservation={} data/atomos-journal\n",
+                    journal_reservation(size)
+                )),
+                "{size}: {asked}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_journal_keeps_what_journald_fills_and_the_room_of_its_writes_and_the_keyring_its_own() {
+        // A pool of 10 GiB: a tenth of it for what journald fills, and the
+        // room of its writes above it.
+        // A hundredth of each pool, 102 MiB and 10 GiB: the least room, and
+        // the most.
+        let (least, most) = (
+            atomos_config::schema::journal::ROOM_LEAST,
+            atomos_config::schema::journal::ROOM_MOST,
+        );
         let (output, asked) = reserved("10737418240", "");
         assert!(output.status.success(), "{output:?}");
         assert_eq!(
             asked,
-            "set reservation=1073741824 data/atomos-journal\n\
-             set reservation=67108864 data/atomos-keyring\n"
+            format!(
+                "set reservation={} data/atomos-journal\n\
+                 set reservation=67108864 data/atomos-keyring\n",
+                1_073_741_824 + least
+            )
         );
-        // A pool of a terabyte: journald's most, 4 GiB.
+        // A pool of a terabyte: journald's most, 4 GiB, and the room.
         let (output, asked) = reserved("1099511627776", "");
         assert!(output.status.success(), "{output:?}");
         assert!(
-            asked.starts_with("set reservation=4294967296 data/atomos-journal\n"),
+            asked.starts_with(&format!(
+                "set reservation={} data/atomos-journal\n",
+                4_294_967_296 + most
+            )),
             "{asked}"
         );
         // A pool too full for the keyring's: said, the other kept, and failed.
