@@ -133,6 +133,20 @@ fn until_unsettled_within(what: &str, bound: Timeout, done: impl Fn() -> bool) {
     required(what, waited(bound, done));
 }
 
+/// Runs `context` until `done` holds, an answer's bound at most, and
+/// dispatches nothing after: [`until_unsettled`] for a thread that runs a
+/// main context of its own -- an app served on it, whose sources the
+/// default context never dispatches. A thread's own context is woken by
+/// its own sources and the bound's, as the default one is.
+///
+/// # Panics
+///
+/// As [`until`].
+#[track_caller]
+pub fn until_undrained_on(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
+    required(what, waited_on(context, Timeout::Answer, done));
+}
+
 /// Nothing, where the wait held; else the test failing where it waited,
 /// saying `what` it waited for and how the wait missed it.
 #[track_caller]
@@ -160,9 +174,17 @@ fn told(what: &str, waited: Result<(), Missed>, state: impl Fn() -> String) {
 ///
 /// [`Missed`], where `done` is not seen to hold.
 pub fn waited(bound: Timeout, done: impl Fn() -> bool) -> Result<(), Missed> {
-    let context = glib::MainContext::default();
-    let limit = Bound::on(&context, bound.duration());
-    let ended = held(&context, &limit, done);
+    waited_on(&glib::MainContext::default(), bound, done)
+}
+
+/// [`waited`] on `context`.
+fn waited_on(
+    context: &glib::MainContext,
+    bound: Timeout,
+    done: impl Fn() -> bool,
+) -> Result<(), Missed> {
+    let limit = Bound::on(context, bound.duration());
+    let ended = held(context, &limit, done);
     drop(limit);
     ended.within(bound)
 }
@@ -315,7 +337,9 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use gtk::glib;
 
-    use super::{Bound, Missed, Waited, held, ran_on, required, settled_on, told};
+    use super::{
+        Bound, Missed, Waited, held, ran_on, required, settled_on, told, until_undrained_on,
+    };
 
     /// An idle on `context` that sets the flag it returns when it is
     /// dispatched.
@@ -349,6 +373,26 @@ mod tests {
         // Once before the poll, once after the idle's dispatch: one
         // iteration, the idle's, ended the wait.
         assert_eq!(looked.get(), 2);
+    }
+
+    /// State transition on a context a thread runs of its own, oracle
+    /// GLib's contract of `g_main_context_iteration` on a context that is
+    /// not the default: what that context dispatches makes the wait hold,
+    /// and the default context, which nothing here runs, is not asked.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_wait_on_a_thread_s_own_context_ends_with_its_own_dispatch() {
+        let held_on_its_thread = std::thread::spawn(|| {
+            let context = glib::MainContext::new();
+            context
+                .with_thread_default(|| {
+                    let flag = flag_set_by_an_idle(&context);
+                    until_undrained_on(&context, "the idle", || flag.load(Ordering::SeqCst));
+                    flag.load(Ordering::SeqCst)
+                })
+                .expect("the thread's context is its own")
+        });
+        assert!(held_on_its_thread.join().expect("the thread ended"));
     }
 
     /// State transition across threads, oracle GLib's contract of
