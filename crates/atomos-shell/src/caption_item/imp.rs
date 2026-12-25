@@ -4,7 +4,6 @@
 
 use std::cell::{Cell, RefCell};
 
-use atomos_shell_model::desktop::Area;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -20,8 +19,8 @@ pub struct CaptionItem {
     pub(super) icon: RefCell<Option<gio::Icon>>,
     /// The window's number.
     pub(super) window: Cell<u32>,
-    /// Where the window is drawn.
-    pub(super) slot: Cell<Area>,
+    /// Its slot's full width, in logical pixels.
+    pub(super) width: Cell<u32>,
 }
 
 #[glib::object_subclass]

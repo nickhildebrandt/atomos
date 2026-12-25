@@ -23,8 +23,8 @@ Ported, by module:
 - `clock`: `gnome-wall-clock.c` -- the formats by the settings' four keys,
   the en space and the ratio sign; the period the clock ticks on is the
   desktop's system clock's (`atomos-system-clock`, decision 0331).
-- `dock`: `js/ui/dash.js` and `js/ui/appFavorites.js` -- the favourites
-  first, then the other apps, then the running windows without an entry.
+- `dock`: `js/ui/dash.js` -- the apps, then the running windows without
+  an entry; `appFavorites.js` is not taken: the order is fixed, by name.
 - `launcher`: nothing of gnome-shell's, which reads no launcher entries:
   the Unity launcher API (`com.canonical.Unity.LauncherEntry.Update`) as
   GNOME's apps send it, written from its description.

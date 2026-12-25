@@ -14,13 +14,13 @@
 //! on the public socket).
 //!
 //! The state is the compositor's: it says what changed -- a window shown,
-//! changed or gone, the workspaces, the focus, the overview and its slots,
-//! the switcher, the window the close dialog is shown over -- and each
-//! bound component is told the newest state of what changed as its
-//! connection takes it ([`ShellState::tell`],
+//! changed or gone, the workspaces, the focus, the overview, the switcher,
+//! the window the close dialog is shown over, the windows whose captions
+//! the overview shows -- and each bound component is told the newest state
+//! of what changed as its connection takes it ([`ShellState::tell`],
 //! `outbox`): in pieces of at most [`PIECE_BYTES`], one at a time while
-//! its connection has room, each window, slot and value once a group, each
-//! group closed by `done`. A component bound is told the whole state so,
+//! its connection has room, each window and value once a group, each group
+//! closed by `done`. A component bound is told the whole state so,
 //! closed by one `done`, which its handler brings up to date first
 //! ([`ShellHandler::bound`]). Nothing is sent a component faster than it
 //! reads: the whole state of [`TOLD_WINDOWS`] windows with the longest
@@ -34,11 +34,14 @@
 //! What a component asks -- the overview opened or left, a window or an
 //! application's window brought to the front, a window closed or moved, a
 //! workspace shown, the overview's free areas, a click on the switcher's
-//! list, the person's choice in the close dialog -- goes to the
-//! compositor's [`ShellHandler`], its values checked first: a value outside
-//! a request's range ends the component with `invalid_value`, and a choice
-//! in the close dialog asked by another component than the close dialog's
-//! ends it with `unpermitted`, as the protocol says. A window or a
+//! list, the person's choice in the close dialog, a window's caption --
+//! goes to the compositor's [`ShellHandler`], its values checked first: a
+//! value outside a request's range ends the component with
+//! `invalid_value`, a choice in the close dialog asked by another
+//! component than the close dialog's ends it with `unpermitted`, and a
+//! caption's surface that has another role with `role`, as the protocol
+//! says; a caption's surfaces are given their role here
+//! ([`Role::Caption`]), before the handler is asked. A window or a
 //! workspace a component names may have gone since it was told
 //! of it, so a number of none is no error: the handler ignores it.
 
@@ -49,10 +52,12 @@ use std::collections::{BTreeMap, HashMap};
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::{self, AtomosShellV1};
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::{ClientId, GlobalId};
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 use crate::access::{Privilege, permits, role_of};
+use crate::compositor::{Role, RoleTaken, give_role};
 use outbox::{Changed, Outbox, State};
 
 /// The version of `atomos_shell_v1` served.
@@ -78,6 +83,13 @@ pub const TOLD_WINDOWS_PER_CLIENT: usize = TOLD_WINDOWS / 8;
 /// default some 52 KiB). Four times the backend's own buffer, so that a
 /// window of the longest title is one event of twelve.
 pub const PIECE_BYTES: usize = 16 * 1024;
+
+/// The most windows the `captions` event names: a message of the wire
+/// holds at most 4096 bytes, of which the header takes 8 and the array's
+/// length 4, and each window 8, its number and its slot's width. Past it,
+/// the first in the overview's order are named -- more captions than a
+/// person reads in an overview.
+pub const CAPTION_ENTRIES: usize = (4096 - 8 - 4) / 8;
 
 /// The most bytes of an application's identifier told: a longer one is
 /// cut at a character's boundary. The desktop entry specification asks for
@@ -158,6 +170,11 @@ pub trait ShellHandler {
     /// `window`: asked by the close dialog's component alone. A number
     /// other than the one the dialog was told is ignored.
     fn force_quit_window(&mut self, window: u32);
+
+    /// `window`'s caption from now on: `icon`, its application's icon, and
+    /// `title`, its title, each a surface of the [`Role::Caption`] the
+    /// request gave it; a number of no window is ignored.
+    fn set_caption(&mut self, window: u32, icon: WlSurface, title: WlSurface);
 }
 
 /// The global's data: none, as who may see it is the access table's.
@@ -298,13 +315,6 @@ impl ShellState {
         self.refused.clear();
     }
 
-    /// Where the overview shows each window, as told: the layout
-    /// [`Self::slots`] changes.
-    #[must_use]
-    pub const fn told_slots(&self) -> &BTreeMap<u32, Area> {
-        &self.state.slots
-    }
-
     /// The window numbered `window`, of `client`, is shown as `shown`, its
     /// identifier and title cut to [`APP_ID_BYTES`] and [`TITLE_BYTES`]:
     /// told where it is new or changed.
@@ -369,15 +379,9 @@ impl ShellState {
         self.changed(Changed::Window(window));
     }
 
-    /// The window numbered `window` is gone, and its slot with it: told
-    /// where it was told.
+    /// The window numbered `window` is gone: told where it was told.
     pub fn window_closed(&mut self, window: u32) {
         self.refused.remove(&window);
-        if self.state.slots.remove(&window).is_some() {
-            // Told with the window's close, which takes it; and told lost
-            // where the number is shown again before the close was told.
-            self.changed(Changed::Slot(window));
-        }
         if self.state.windows.remove(&window).is_some() {
             // Every window told has its client, counted: the client whose
             // last window told this was is forgotten.
@@ -431,38 +435,22 @@ impl ShellState {
         }
     }
 
-    /// Where the overview shows each window from now on, `slots` the whole
-    /// layout: each slot new or moved told, and each window that lost its
-    /// slot told it has none, the layout one group. A slot of a window not
-    /// told is left out.
-    pub fn slots(&mut self, slots: &BTreeMap<u32, Area>) {
-        let held = &mut self.state.slots;
-        let lost: Vec<u32> = held
-            .keys()
-            .filter(|window| !slots.contains_key(window))
-            .copied()
-            .collect();
-        let mut changed = lost.clone();
-        for window in lost {
-            held.remove(&window);
-        }
-        for (window, area) in slots {
-            if self.state.windows.contains_key(window) && held.get(window) != Some(area) {
-                held.insert(*window, *area);
-                changed.push(*window);
-            }
-        }
-        for window in changed {
-            self.changed(Changed::Slot(window));
-        }
-    }
-
     /// The switcher's entries and choice, empty where it is not shown:
     /// told where it changed.
     pub fn switcher(&mut self, switching: Switching) {
         if self.state.switching != switching {
             self.state.switching = switching;
             self.changed(Changed::Switcher);
+        }
+    }
+
+    /// The windows whose captions the overview shows, each with its
+    /// slot's full width, none while it is closed: told where they
+    /// changed.
+    pub fn captions(&mut self, captions: Vec<(u32, u32)>) {
+        if self.state.captions != captions {
+            self.state.captions = captions;
+            self.changed(Changed::Captions);
         }
     }
 
@@ -538,17 +526,6 @@ fn window_event(window: u32, shown: &Window) -> atomos_shell_v1::Event {
     }
 }
 
-/// The `slot` event of the window numbered `window`.
-const fn slot_event(window: u32, area: Area) -> atomos_shell_v1::Event {
-    atomos_shell_v1::Event::Slot {
-        window,
-        x: area.x,
-        y: area.y,
-        width: area.width,
-        height: area.height,
-    }
-}
-
 /// The `switcher` event of `switching`.
 fn switcher_event(switching: &Switching) -> atomos_shell_v1::Event {
     let told = &switching.windows[..switching.windows.len().min(SWITCHER_ENTRIES)];
@@ -556,6 +533,18 @@ fn switcher_event(switching: &Switching) -> atomos_shell_v1::Event {
     atomos_shell_v1::Event::Switcher {
         windows: entries(told),
         chosen: switching.chosen.min(last),
+    }
+}
+
+/// The `captions` event of `captions`: each window's number and its
+/// slot's width, the first [`CAPTION_ENTRIES`] of them.
+fn captions_event(captions: &[(u32, u32)]) -> atomos_shell_v1::Event {
+    atomos_shell_v1::Event::Captions {
+        windows: captions
+            .iter()
+            .take(CAPTION_ENTRIES)
+            .flat_map(|(window, width)| window.to_ne_bytes().into_iter().chain(width.to_ne_bytes()))
+            .collect(),
     }
 }
 
@@ -613,13 +602,7 @@ where
         _data_init: &mut DataInit<'_, D>,
     ) {
         if let Err(refused) = handle(state, role_of(client), request) {
-            let code = match refused {
-                Refused::Shown(_) | Refused::NegativeArea { .. } => {
-                    atomos_shell_v1::Error::InvalidValue
-                }
-                Refused::Unpermitted { .. } => atomos_shell_v1::Error::Unpermitted,
-            };
-            instance.post_error(code, refused.to_string());
+            instance.post_error(refused.error(), refused.to_string());
         }
     }
 
@@ -638,9 +621,16 @@ where
 }
 
 /// Why a request was refused: a value out of its range, the protocol's
-/// `invalid_value`, or a request of another role's, `unpermitted`.
+/// `invalid_value`, a request of another role's, `unpermitted`, or a
+/// caption's surface of another role, its `role`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 enum Refused {
+    /// A caption's surface has another role than a caption's.
+    #[error("a caption's surface has the role {0:?} already")]
+    Role(Role),
+    /// One surface given as a caption's icon and as its title.
+    #[error("a caption's icon and title are one surface")]
+    OneSurface,
     /// `set_overview`'s value is neither 0 nor 1.
     #[error("set_overview takes 0 or 1, not {0}")]
     Shown(u32),
@@ -661,6 +651,29 @@ enum Refused {
         /// The word of the role that asked, `public` for none.
         role: &'static str,
     },
+}
+
+impl Refused {
+    /// The protocol's error for the refusal.
+    const fn error(&self) -> atomos_shell_v1::Error {
+        match self {
+            Self::Role(_) | Self::OneSurface => atomos_shell_v1::Error::Role,
+            Self::Shown(_) | Self::NegativeArea { .. } => atomos_shell_v1::Error::InvalidValue,
+            Self::Unpermitted { .. } => atomos_shell_v1::Error::Unpermitted,
+        }
+    }
+}
+
+/// Gives `icon` and `title` the role of a caption, where neither has
+/// another and they are two surfaces.
+fn captioned(icon: &WlSurface, title: &WlSurface) -> Result<(), Refused> {
+    if icon == title {
+        return Err(Refused::OneSurface);
+    }
+    for surface in [icon, title] {
+        give_role(surface, Role::Caption).map_err(|RoleTaken(held)| Refused::Role(held))?;
+    }
+    Ok(())
 }
 
 /// Hands `request` of a component in `role` to `state`'s handler, its
@@ -712,6 +725,14 @@ fn handle<D: ShellHandler>(
         atomos_shell_v1::Request::ForceQuitWindow { window } => {
             closing_dialog(role, "force_quit_window")?;
             state.force_quit_window(window);
+        }
+        atomos_shell_v1::Request::SetCaption {
+            window,
+            icon,
+            title,
+        } => {
+            captioned(&icon, &title)?;
+            state.set_caption(window, icon, title);
         }
         // The destructor: forgotten when it is destroyed.
         atomos_shell_v1::Request::Destroy => {}

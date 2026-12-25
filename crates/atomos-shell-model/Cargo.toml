@@ -34,6 +34,9 @@ version = "44.1"
 # The desktop's one message type, which the engine names gnome-shell's and
 # gnome-desktop's messages by (§5d rule 28).
 atomos-gettext = { workspace = true }
+# The desktop's one folding of case and accents (decision 0205): the
+# dock's apps in the order of their names folded.
+atomos-matching = { workspace = true }
 # The label colour a provider gives a live item, read by its word
 # (decisions 0262 and 0267).
 atomos-palette = { workspace = true }
