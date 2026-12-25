@@ -51,6 +51,16 @@ pub struct Symbol {
     pub visibility: Visibility,
     /// Its size in bytes: what a copy of a data object takes.
     pub size: u64,
+    /// Its value (`st_value`): of a definition, its address in the object.
+    /// Whether two definitions share one, and the alignment its lowest set
+    /// bit gives, are what a linker reads of it to copy a data object into
+    /// a program -- the copy's alignment and every alias it redirects with
+    /// it (lld's `SharedFile::parse` and `getSymbolsAt`).
+    pub value: u64,
+    /// The index of the section it is defined in (`st_shndx`), whose
+    /// alignment bounds that of a copy (`sh_addralign`); 0 for a
+    /// symbol it takes from another object.
+    pub section: u16,
 }
 
 /// A symbol's version.
@@ -153,7 +163,7 @@ impl Symbols {
 }
 
 /// The size of an ELF64 symbol.
-const SYMBOL_SIZE: u64 = 24;
+pub(super) const SYMBOL_SIZE: u64 = 24;
 
 /// `VER_FLG_BASE` and `VER_FLG_WEAK`.
 const BASE: u16 = 0x1;
@@ -224,7 +234,8 @@ pub(super) fn read(dynamic: &Dynamic<'_>) -> Result<Symbols, Error> {
             .and_then(|offset| strings.at(u64::from(offset)))
             .ok_or(Error::SymbolUnnamed)?;
         let (info, other) = (entry[4], entry[5]);
-        let defined = u16_at(entry, 6).is_some_and(|section| section != 0);
+        let section = u16_at(entry, 6).unwrap_or_default();
+        let defined = section != 0;
         let index_version = indices.and_then(|indices| u16_at(indices, index * 2));
         // A symbol at a version its object defines, or requires: an object
         // a program copies out of a library (a copy relocation) is defined
@@ -246,6 +257,8 @@ pub(super) fn read(dynamic: &Dynamic<'_>) -> Result<Symbols, Error> {
             binding: binding(info >> 4),
             visibility: visibility(other),
             size: u64_at(entry, 16).unwrap_or_default(),
+            value: u64_at(entry, 8).unwrap_or_default(),
+            section,
         };
         if !defined {
             out.undefined.push(one);
@@ -262,7 +275,7 @@ pub(super) fn read(dynamic: &Dynamic<'_>) -> Result<Symbols, Error> {
 
 /// How many symbols the dynamic symbol table holds, the null one
 /// included, as its hash table says.
-fn count(dynamic: &Dynamic<'_>) -> Result<u64, Error> {
+pub(super) fn count(dynamic: &Dynamic<'_>) -> Result<u64, Error> {
     if let Some(at) = dynamic.value(DT_GNU_HASH) {
         return gnu_count(dynamic, at);
     }
@@ -444,6 +457,51 @@ fn offset(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
+impl Kind {
+    /// Its number in a symbol's `st_info`, as the gABI numbers it.
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        match self {
+            Self::Untyped => 0,
+            Self::Object => 1,
+            Self::Function => 2,
+            Self::Section => 3,
+            Self::File => 4,
+            Self::Common => 5,
+            Self::ThreadLocal => 6,
+            Self::Indirect => 10,
+            Self::Other(number) => number,
+        }
+    }
+}
+
+impl Binding {
+    /// Its number in a symbol's `st_info`, as the gABI numbers it.
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        match self {
+            Self::Local => 0,
+            Self::Global => 1,
+            Self::Weak => 2,
+            Self::Unique => 10,
+            Self::Other(number) => number,
+        }
+    }
+}
+
+impl Visibility {
+    /// Its number in a symbol's `st_other`, as the gABI numbers it.
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        match self {
+            Self::Default => 0,
+            Self::Internal => 1,
+            Self::Hidden => 2,
+            Self::Protected => 3,
+        }
+    }
+}
+
 fn kind(value: u8) -> Kind {
     match value {
         0 => Kind::Untyped,
@@ -478,15 +536,15 @@ fn visibility(other: u8) -> Visibility {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use atomos_testkit::elf::Builder;
 
     use super::{Binding, Definition, Kind, Requirement, Symbol, Symbols, Version, Visibility};
     use crate::elf::{Error, symbols};
 
     /// One symbol of a test: its name, its `st_info`, its `st_other`,
-    /// whether it is defined, its size, and its version index.
-    type Row = (&'static str, u8, u8, bool, u64, u16);
+    /// whether it is defined, its size, its version index, and its value.
+    type Row = (&'static str, u8, u8, bool, u64, u16, u64);
 
     /// `rows` as a dynamic symbol table after the null symbol, its
     /// versions, and GNU's hash table counting them, in `fixture`, with
@@ -495,13 +553,13 @@ mod tests {
     fn table(fixture: &mut Builder, rows: &[Row]) -> (u64, u64) {
         let mut symbols = vec![0u8; 24];
         let mut indices = vec![0u8; 2];
-        for (name, info, other, defined, size, version) in rows {
+        for (name, info, other, defined, size, version, value) in rows {
             let name = fixture.string(name);
             symbols.extend_from_slice(&u32::try_from(name).unwrap_or(0).to_le_bytes());
             symbols.push(*info);
             symbols.push(*other);
             symbols.extend_from_slice(&u16::from(*defined).to_le_bytes());
-            symbols.extend_from_slice(&0u64.to_le_bytes());
+            symbols.extend_from_slice(&value.to_le_bytes());
             symbols.extend_from_slice(&size.to_le_bytes());
             indices.extend_from_slice(&version.to_le_bytes());
         }
@@ -599,21 +657,23 @@ mod tests {
     /// `dlopen` at a weak version, and an unversioned weak symbol; and
     /// `stdout`, copied from glibc at the version it requires.
     const ROWS: [Row; 11] = [
-        ("deflate", info(1, 2), 0, true, 100, 3),
-        ("deflate_old", info(1, 2), 0, true, 90, 0x8002),
-        ("z_errmsg", info(1, 1), 3, true, 80, 2),
-        ("z_slot", info(2, 6), 0, true, 8, 1),
-        ("z_one", info(10, 10), 0, true, 0, 1),
-        ("local_one", info(0, 2), 0, true, 4, 1),
-        ("hidden_one", info(1, 2), 2, true, 4, 1),
-        ("malloc", info(1, 2), 0, false, 0, 4),
-        ("dlopen", info(1, 2), 0, false, 0, 5),
-        ("__gmon_start__", info(2, 0), 0, false, 0, 0),
-        ("stdout", info(1, 1), 0, true, 8, 4),
+        ("deflate", info(1, 2), 0, true, 100, 3, 0x1000),
+        ("deflate_old", info(1, 2), 0, true, 90, 0x8002, 0x1000),
+        ("z_errmsg", info(1, 1), 3, true, 80, 2, 0x2008),
+        ("z_slot", info(2, 6), 0, true, 8, 1, 0x10),
+        ("z_one", info(10, 10), 0, true, 0, 1, 0x1100),
+        ("local_one", info(0, 2), 0, true, 4, 1, 0x1200),
+        ("hidden_one", info(1, 2), 2, true, 4, 1, 0x1300),
+        ("malloc", info(1, 2), 0, false, 0, 4, 0),
+        ("dlopen", info(1, 2), 0, false, 0, 5, 0),
+        ("__gmon_start__", info(2, 0), 0, false, 0, 0, 0),
+        ("stdout", info(1, 1), 0, true, 8, 4, 0x3000),
     ];
 
     /// The zlib of [`ROWS`], its tables as `edit` leaves them.
-    fn zlib(edit: impl FnOnce(&mut Builder, (u64, u64, u64, u64, u64))) -> Vec<u8> {
+    pub(in crate::elf) fn zlib(
+        edit: impl FnOnce(&mut Builder, (u64, u64, u64, u64, u64)),
+    ) -> Vec<u8> {
         let mut fixture = Builder::new();
         let (symbols_at, indices_at) = table(&mut fixture, &ROWS);
         let hash = fixture.blob(&gnu_hash(12));
@@ -647,11 +707,13 @@ mod tests {
             binding: Binding::Global,
             visibility: Visibility::Default,
             size: 0,
+            value: 0,
+            section: 0,
         }
     }
 
     /// The versions [`definitions`] lays out, as the reader is to say them.
-    fn zlib_definitions() -> Vec<Definition> {
+    pub(in crate::elf) fn zlib_definitions() -> Vec<Definition> {
         vec![
             Definition {
                 name: "libz.so.1".to_owned(),
@@ -675,7 +737,7 @@ mod tests {
     }
 
     /// The versions [`requirements`] lays out, as the reader is to say them.
-    fn glibc_requirements() -> Vec<Requirement> {
+    pub(in crate::elf) fn glibc_requirements() -> Vec<Requirement> {
         vec![Requirement {
             library: "libc.so.6".to_owned(),
             versions: vec![
@@ -709,54 +771,78 @@ mod tests {
             symbol.visibility = visibility;
             symbol
         };
+        // A definition at its address in its section, the first.
+        let at = |mut symbol: Symbol, value| {
+            symbol.value = value;
+            symbol.section = 1;
+            symbol
+        };
         let global = (Binding::Global, Visibility::Default);
         assert_eq!(
             read,
             Symbols {
                 defined: vec![
-                    sized(
-                        symbol(
-                            "deflate",
-                            Some(("ZLIB_1.2.0", false, false)),
-                            Kind::Function
+                    at(
+                        sized(
+                            symbol(
+                                "deflate",
+                                Some(("ZLIB_1.2.0", false, false)),
+                                Kind::Function
+                            ),
+                            100,
+                            global.0,
+                            global.1
                         ),
-                        100,
-                        global.0,
-                        global.1
+                        0x1000
                     ),
-                    sized(
-                        symbol(
-                            "deflate_old",
-                            Some(("ZLIB_1.0", true, false)),
-                            Kind::Function
+                    at(
+                        sized(
+                            symbol(
+                                "deflate_old",
+                                Some(("ZLIB_1.0", true, false)),
+                                Kind::Function
+                            ),
+                            90,
+                            global.0,
+                            global.1
                         ),
-                        90,
-                        global.0,
-                        global.1
+                        0x1000
                     ),
-                    sized(
-                        symbol("z_errmsg", Some(("ZLIB_1.0", false, false)), Kind::Object),
-                        80,
-                        Binding::Global,
-                        Visibility::Protected
+                    at(
+                        sized(
+                            symbol("z_errmsg", Some(("ZLIB_1.0", false, false)), Kind::Object),
+                            80,
+                            Binding::Global,
+                            Visibility::Protected
+                        ),
+                        0x2008
                     ),
-                    sized(
-                        symbol("z_slot", None, Kind::ThreadLocal),
-                        8,
-                        Binding::Weak,
-                        Visibility::Default
+                    at(
+                        sized(
+                            symbol("z_slot", None, Kind::ThreadLocal),
+                            8,
+                            Binding::Weak,
+                            Visibility::Default
+                        ),
+                        0x10
                     ),
-                    sized(
-                        symbol("z_one", None, Kind::Indirect),
-                        0,
-                        Binding::Unique,
-                        Visibility::Default
+                    at(
+                        sized(
+                            symbol("z_one", None, Kind::Indirect),
+                            0,
+                            Binding::Unique,
+                            Visibility::Default
+                        ),
+                        0x1100
                     ),
-                    sized(
-                        symbol("stdout", Some(("GLIBC_2.2.5", false, false)), Kind::Object),
-                        8,
-                        global.0,
-                        global.1
+                    at(
+                        sized(
+                            symbol("stdout", Some(("GLIBC_2.2.5", false, false)), Kind::Object),
+                            8,
+                            global.0,
+                            global.1
+                        ),
+                        0x3000
                     ),
                 ],
                 undefined: vec![
@@ -824,6 +910,22 @@ mod tests {
                 Visibility::Default
             ]
         );
+    }
+
+    /// Verifies: REQ-IMAGE-324. Technique: exhaustive over the field's
+    /// values. Oracle: invariant -- a type, a binding and a visibility each
+    /// say the number they were read from, as the gABI numbers them, so
+    /// that what is told apart is written apart.
+    #[test]
+    fn each_type_binding_and_visibility_says_the_number_it_was_read_from() {
+        use super::{binding, kind, visibility};
+        for number in 0u8..=15 {
+            assert_eq!(kind(number).number(), number);
+            assert_eq!(binding(number).number(), number);
+        }
+        for number in 0u8..=3 {
+            assert_eq!(visibility(number).number(), number);
+        }
     }
 
     /// Verifies: REQ-IMAGE-3. Technique: partition, boundary. Oracle: specification.
