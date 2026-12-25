@@ -164,7 +164,27 @@ names may be written absolute, with one final dot, and is taken
 relative; the server answers a request of no algorithm it has with an
 empty list and no keys, and refuses End of Message or Next Protocol
 Negotiation without its critical bit. Written in the paragraphs on the
-key exchange's server name and *The server*.
+key exchange's server name and *The server*. ·
+**Amended 2026-12-25** (lane ntpswitch, the Settings' Date & Time page,
+M22.128): a program on GLib's main loop, which may not wait on its main
+thread (the desktop's rulebook, R12.1 and R12.4), asks the interface
+through its own loop's Varlink follower, as the Settings speak every
+service of theirs (decision 0217, point 4), and reads every answer with
+the interface's one reader (`atomos-time-interface`'s `wire`); where a
+watch that answered ends, as the server ends a watcher fallen behind,
+the follower watches again at once, as it calls again every stream that
+ran (decision 0217 as amended 2026-12-24) and as the one client watches
+again until its deadline; the page says nothing of the first such end in
+a row, and where the new watch ends again before it brought a change,
+its row says the service does not answer. Every other program asks
+through the one client. The coordinator ratified this amendment on
+2026-12-25, on the ground of decision 0217's point 4 (the lane's
+independent review, finding 1); laid on decision 0217's follower as
+amended 2026-12-24, the page watches again at once each time, where the
+lane's first form watched again at once only once in a row. One re-watch
+rule without I/O that both callers drive is roadmap M5.232; until it
+lands, each of the two rules names the other where it is written
+(`client::wait`, `feeds::TimeWatch`).
 
 ## Context
 
