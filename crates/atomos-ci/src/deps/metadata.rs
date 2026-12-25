@@ -59,6 +59,59 @@ pub struct Package {
     /// The features it declares, each with what it turns on.
     #[serde(default)]
     pub features: BTreeMap<String, Vec<String>>,
+    /// What its manifest's `[package.metadata]` says, where it says
+    /// anything: Cargo's place for what a tool knows of a package.
+    #[serde(default)]
+    pub metadata: Option<Tools>,
+}
+
+/// `[package.metadata]`, by the tool each table is for: the one read here
+/// is atomos's own.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+pub struct Tools {
+    /// `[package.metadata.atomos]`, the facts of the program the package
+    /// builds (CONTRIBUTING §5).
+    #[serde(default)]
+    pub atomos: Option<Facts>,
+}
+
+/// The facts of `[package.metadata.atomos]` the `deps` stage reads.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+pub struct Facts {
+    /// The licence the program is conveyed under, declared where it is not
+    /// its crate's own: the copyleft code it links makes it so (CONTRIBUTING
+    /// §11).
+    #[serde(default)]
+    pub licence: Option<String>,
+}
+
+impl Package {
+    /// The licence its manifest declares its program conveyed under, where
+    /// it declares one.
+    #[must_use]
+    pub fn conveyed(&self) -> Option<&str> {
+        self.metadata
+            .as_ref()
+            .and_then(|tools| tools.atomos.as_ref())
+            .and_then(|facts| facts.licence.as_deref())
+    }
+
+    /// Whether it builds a program: a target of the kind `bin`.
+    #[must_use]
+    pub fn is_program(&self) -> bool {
+        self.targets
+            .iter()
+            .any(|target| target.kind.iter().any(|kind| kind == "bin"))
+    }
+
+    /// Whether it is a procedural macro: compiled for the compiler, its
+    /// code in no program it is used for.
+    #[must_use]
+    pub fn is_procedural_macro(&self) -> bool {
+        self.targets
+            .iter()
+            .any(|target| target.kind.iter().any(|kind| kind == "proc-macro"))
+    }
 }
 
 /// A dependency as a package's manifest declares it.
@@ -331,5 +384,50 @@ mod tests {
             );
             assert!(read(said.as_bytes()).is_err(), "{edge}");
         }
+    }
+
+    #[test]
+    fn a_program_s_declared_licence_and_its_targets_kinds_are_read() {
+        // Requirement: the licence a program's manifest declares it
+        // conveyed under is read from `[package.metadata.atomos]`, and a
+        // program and a procedural macro are known by their targets
+        // (CONTRIBUTING §11). Technique: equivalence partitions -- the
+        // fact declared, the table without it, another tool's table alone,
+        // Cargo's `null`; a program, a procedural macro, a library.
+        // Oracle: the manifests' words, written by hand.
+        let said = br#"{
+            "packages": [
+                {"id": "p", "name": "p", "version": "1.0.0", "source": null,
+                 "manifest_path": "/r/p/Cargo.toml",
+                 "metadata": {"atomos": {"role": "app", "licence": "GPL-3.0-or-later"}},
+                 "targets": [{"name": "p", "kind": ["bin"], "src_path": "/r/p/src/main.rs"}]},
+                {"id": "q", "name": "q", "version": "1.0.0", "source": null,
+                 "manifest_path": "/r/q/Cargo.toml", "metadata": {"atomos": {"role": "app"}},
+                 "targets": [{"name": "q", "kind": ["proc-macro"], "src_path": "/r/q/src/lib.rs"}]},
+                {"id": "r", "name": "r", "version": "1.0.0", "source": null,
+                 "manifest_path": "/r/r/Cargo.toml", "metadata": {"deb": {"assets": []}},
+                 "targets": [{"name": "r", "kind": ["lib"], "src_path": "/r/r/src/lib.rs"}]},
+                {"id": "s", "name": "s", "version": "1.0.0", "source": null,
+                 "manifest_path": "/r/s/Cargo.toml", "metadata": null}
+            ],
+            "workspace_members": ["p", "q", "r", "s"],
+            "resolve": {"nodes": []}
+        }"#;
+        let metadata = read(said).expect("its form");
+        let conveyed: Vec<Option<&str>> = metadata
+            .packages
+            .iter()
+            .map(super::Package::conveyed)
+            .collect();
+        assert_eq!(conveyed, [Some("GPL-3.0-or-later"), None, None, None]);
+        let kinds: Vec<(bool, bool)> = metadata
+            .packages
+            .iter()
+            .map(|package| (package.is_program(), package.is_procedural_macro()))
+            .collect();
+        assert_eq!(
+            kinds,
+            [(true, false), (false, true), (false, false), (false, false)]
+        );
     }
 }

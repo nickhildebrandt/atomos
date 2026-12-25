@@ -48,8 +48,9 @@ GPL boundary". CONTRIBUTING §11 and decision 0103 make the boundary "no
 wider than the port": a crate is GPL because it ports GPL code, and nothing
 of Smithay or calloop is GPL. So the adopted crates stay on atomos's own
 licence and keep their upstreams' MIT notices. Only `atomos-compositor`, which ports Mutter's code,
-is GPL. The deps stage's licence boundary holds this: the GPL
-crate may link the Apache-2.0 ones, and never the other way round.
+is GPL. The GPL crate links the Apache-2.0 ones; a program of atomos's
+that linked the compositor's crate would be conveyed under the GPL and
+declare so (CONTRIBUTING §11).
 
 ## 2. Mutter and gnome-shell, part by part
 

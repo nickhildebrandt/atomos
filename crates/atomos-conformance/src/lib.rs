@@ -63,7 +63,6 @@ mod inventory;
 mod language;
 mod lengths;
 mod licence_headers;
-pub mod licences;
 mod listed;
 pub mod lists;
 mod lock;
@@ -427,7 +426,6 @@ pub const RULES: &[Rule] = &[
     direction::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
-    licences::RULE,
     form::MANIFESTS,
     form::ROOTS,
     errors::RESULTS,
@@ -706,7 +704,6 @@ mod tests {
                 "C-CRATES-2",
                 "C-DEPS-2",
                 "C-MANIFEST-1",
-                "C-LICENCE-1",
                 "C-CRYPTO-1",
                 "C-CRYPTO-2",
             ]

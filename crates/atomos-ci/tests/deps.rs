@@ -26,8 +26,9 @@ const CARGO: &str = env!("CARGO");
 
 /// The test's cargo, its answers written in: the graph asked of the real
 /// one, or answered out of its form (`junk`), with no error said
-/// (`mute`), or naming a package built from a path no file system holds
-/// (`ghost`); each tool passing, refusing with coded diagnostics
+/// (`mute`), naming a package built from a path no file system holds
+/// (`ghost`), or as a file of the test's own says it, the directory it is
+/// asked in for `@ROOT@` (`file:<path>`); each tool passing, refusing with coded diagnostics
 /// (`banned`), stopping on a lock that no longer fits (`broken`), or
 /// failing with no error said (`unsaid`) -- each call noted, the
 /// directory it was started in, and the toolchain rustup would run it
@@ -45,6 +46,7 @@ case "$1" in
                 echo '{"packages":[{"id":"ghost","name":"ghost","version":"0.1.0","source":null,"manifest_path":"/nowhere/ghost/Cargo.toml","license":"Apache-2.0"}],"workspace_members":[],"resolve":{"nodes":[{"id":"ghost"}]}}'
                 exit 0 ;;
             mute) echo "warning: nothing resolved" >&2; exit 101 ;;
+            file:*) sed "s#@ROOT@#$PWD#g" "${answer#file:}"; exit 0 ;;
         esac
         exec @CARGO@ "$@" ;;
     deny) case "$*" in
@@ -100,6 +102,15 @@ fn cli() -> String {
     )
 }
 
+/// cargo-deny's configuration as §11 has it: every licence of the table a
+/// program can carry listed, no crate excepted.
+fn deny() -> String {
+    let listed: Vec<String> = deps::licences::listed()
+        .map(|id| format!("\"{id}\""))
+        .collect();
+    format!("[licenses]\nallow = [{}]\n", listed.join(", "))
+}
+
 /// The workspace's own pin of the toolchain, as it is.
 const PIN: &str = include_str!("../../../rust-toolchain.toml");
 
@@ -127,7 +138,7 @@ impl Repository {
                 "ci/deny-shipped.toml",
                 "[[bans.features]]\ncrate = \"clap_builder\"\ndeny = [\"color\"]\n",
             ),
-            ("deny.toml", "[licenses]\nallow = [\"Apache-2.0\"]\n"),
+            ("deny.toml", &deny()),
             (
                 "CONTRIBUTING.md",
                 "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n\n## §6 Next\n",
@@ -550,7 +561,7 @@ fn current(copy: &str) -> Current {
     }
 }
 
-/// Verifies: REQ-DEP-1, REQ-DEP-2, REQ-DEP-3, REQ-DEP-4, REQ-DEP-6.
+/// Verifies: REQ-DEP-1, REQ-DEP-2, REQ-DEP-24, REQ-DEP-4, REQ-DEP-6.
 /// Technique: scenarios, a workspace that keeps every rule. Oracle:
 /// specification -- each job's outcome and notes, the arguments each tool
 /// got, both locks' bytes unchanged.
@@ -563,7 +574,8 @@ fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
     let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
     assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
     for said in [
-        "0 member(s) licensed GPL-3.0-or-later (none), and no Apache-2.0 member links copyleft code",
+        "0 member(s) licensed GPL-3.0-or-later (none)",
+        "0 program(s) link copyleft code beyond their crate's licence: none",
         "every package of Cargo.lock comes from crates.io, is a member under crates/ or is the fuzz targets' own",
         "every package of fuzz/Cargo.lock comes from crates.io",
         "no -sys crate compiles a copy of its library; every C library is Debian's",
@@ -786,13 +798,13 @@ fn without_a_current_snapshot_the_advisories_are_not_judged_and_the_rest_is() {
     );
 }
 
-/// Verifies: REQ-DEP-2, REQ-DEP-3. Technique: equivalence partitions, a
+/// Verifies: REQ-DEP-2, REQ-DEP-24. Technique: equivalence partitions, a
 /// class per cause -- a [patch] table in a manifest (Cargo's configuration
 /// is its own test's), a path outside crates/, a licence none of atomos's, a GPL
-/// member unattributed and ungranted, its text missing. Oracle:
+/// member unattributed, its text missing. Oracle:
 /// specification -- the graph's findings, one per cause.
 #[test]
-fn a_source_no_rule_allows_and_a_licence_outside_the_boundary_are_each_found() {
+fn a_source_no_rule_allows_and_a_licence_outside_the_rule_are_each_found() {
     let repository = Repository::new();
     repository.write(
         "Cargo.toml",
@@ -821,10 +833,9 @@ fn a_source_no_rule_allows_and_a_licence_outside_the_boundary_are_each_found() {
         deps::graph(root, &Program::new(&cargo), log)
     });
     let wanted = [
-        "LICENSES/GPL-3.0-or-later.txt is missing, and 1 crate(s) are licensed under it (§11)",
+        "LICENSES/GPL-3.0-or-later.txt is missing, and 1 crate(s) or program(s) are under it: atomos-alpha (§11)",
         "workspace: atomos-cli is licensed \"MIT\", none of",
         "workspace: atomos-alpha is licensed GPL-3.0-or-later and has no ATTRIBUTION.md",
-        "workspace: atomos-alpha is licensed \"GPL-3.0-or-later\", which deny.toml grants it nowhere",
         "Cargo.toml has a [patch] table, which no rule allows (decision 0149)",
         "elsewhere 0.1.0 from ",
     ];
@@ -947,7 +958,7 @@ fn files_the_jobs_cannot_read_are_each_one_finding() {
     let wanted = [
         "what workspace resolves could not be said (decisions 0103, 0149): cargo metadata's answer for workspace is not in its form: Syntax error at line 1, column ",
         "what fuzz resolves could not be said (decisions 0103, 0149): cargo metadata could not say what fuzz resolves: warning: nothing resolved",
-        "the licence boundary: deny.toml is no TOML: ",
+        "the licence rule: deny.toml is no TOML: ",
         "fuzz/Cargo.toml is not there, and the sources of the crates are read from it (decision 0149)",
     ];
     for want in wanted {
@@ -1130,11 +1141,11 @@ fn a_cargo_that_cannot_be_started_or_no_repository_fails_each_job_named() {
     }
 }
 
-/// Verifies: REQ-DEP-3. Technique: equivalence partitions, a GPL member
+/// Verifies: REQ-DEP-24. Technique: equivalence partitions, a GPL member
 /// that keeps every condition. Oracle: specification -- the graph passes
 /// and names the desktop's member.
 #[test]
-fn a_ported_crate_attributed_granted_and_licensed_passes_the_boundary() {
+fn a_ported_crate_attributed_and_licensed_passes_the_rule() {
     let repository = Repository::new();
     repository.write(
         "crates/atomos-alpha/Cargo.toml",
@@ -1142,10 +1153,6 @@ fn a_ported_crate_attributed_granted_and_licensed_passes_the_boundary() {
     );
     repository.write("crates/atomos-alpha/ATTRIBUTION.md", "# What it ports\n");
     repository.write("LICENSES/GPL-3.0-or-later.txt", "the licence\n");
-    repository.write(
-        "deny.toml",
-        "[licenses]\nallow = [\"Apache-2.0\"]\nexceptions = [\n  { crate = \"atomos-alpha\", allow = [\"GPL-3.0-or-later\"] },\n]\n",
-    );
     repository.git(&["add", "."]);
     let cargo = repository.cargo(&[]);
     let graph = judged(&repository, |root, log| {
@@ -1153,8 +1160,136 @@ fn a_ported_crate_attributed_granted_and_licensed_passes_the_boundary() {
     });
     assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
     assert!(
+        graph
+            .log
+            .contains("1 member(s) licensed GPL-3.0-or-later (atomos-alpha)"),
+        "{}",
+        graph.log
+    );
+}
+
+/// Verifies: REQ-DEP-24. Technique: scenario, the Apache-2.0 program
+/// linking a GPL crate, first with its licence undeclared, then declared.
+/// Oracle: specification (D-20261224-1329-2) -- the finding names the
+/// declaration to write; written, the graph passes and its report names
+/// the program, its licence and what makes it so.
+#[test]
+fn a_program_that_links_gpl_code_passes_once_it_declares_the_gpl() {
+    let repository = Repository::new();
+    repository.write(
+        "crates/atomos-alpha/Cargo.toml",
+        "[package]\nname = \"atomos-alpha\"\nedition.workspace = true\nlicense = \"GPL-3.0-or-later\"\npublish.workspace = true\nversion.workspace = true\n",
+    );
+    repository.write("crates/atomos-alpha/ATTRIBUTION.md", "# What it ports\n");
+    repository.write("LICENSES/GPL-3.0-or-later.txt", "the licence\n");
+    let linking = "\n[dependencies]\natomos-alpha = { path = \"../atomos-alpha\" }\n";
+    repository.write(
+        "crates/atomos-cli/Cargo.toml",
+        &format!("{}{linking}", cli()),
+    );
+    repository.lock(".");
+    repository.git(&["add", "."]);
+    let cargo = repository.cargo(&[]);
+    let graph = judged(&repository, |root, log| {
+        deps::graph(root, &Program::new(&cargo), log)
+    });
+    assert_eq!(
+        graph.failed,
+        [
+            "workspace: atomos-cli links atomos-alpha (GPL-3.0-or-later) and is conveyed under GPL-3.0-or-later, not Apache-2.0: declare `licence = \"GPL-3.0-or-later\"` in its [package.metadata.atomos] (D-20261224-1329-2)"
+        ],
+        "{}",
+        graph.log
+    );
+    repository.write(
+        "crates/atomos-cli/Cargo.toml",
+        &format!(
+            "{}{linking}",
+            cli().replace(
+                "\n[package.metadata.deb]",
+                "\n[package.metadata.atomos]\nlicence = \"GPL-3.0-or-later\"\n\n[package.metadata.deb]"
+            )
+        ),
+    );
+    repository.git(&["add", "."]);
+    let graph = judged(&repository, |root, log| {
+        deps::graph(root, &Program::new(&cargo), log)
+    });
+    assert_eq!(graph.outcome, Outcome::Passed, "{}", graph.log);
+    assert!(
         graph.log.contains(
-            "1 member(s) licensed GPL-3.0-or-later (atomos-alpha), and no Apache-2.0 member links copyleft code"
+            "1 program(s) link copyleft code beyond their crate's licence: atomos-cli conveyed under GPL-3.0-or-later, not Apache-2.0, by atomos-alpha (GPL-3.0-or-later)"
+        ),
+        "{}",
+        graph.log
+    );
+}
+
+/// Verifies: REQ-DEP-24, REQ-CI-529. Technique: equivalence partitions, a
+/// crate of crates.io for each class of licence linked by the command
+/// line: permissive, bzip2's, weak and strong copyleft, no source, and
+/// GPL-2.0-only. Oracle: specification (CONTRIBUTING §11) -- the graph's
+/// findings, each with its way out, and its report.
+#[test]
+fn each_class_of_licence_a_program_links_is_taken_or_refused() {
+    let repository = Repository::new();
+    let registry = "registry+https://github.com/rust-lang/crates.io-index";
+    let classes = [
+        ("permissive", "MIT"),
+        ("bzip", "bzip2-1.0.6"),
+        ("weak", "LGPL-2.1-or-later"),
+        ("strong", "GPL-3.0-or-later"),
+        ("shut", "LicenseRef-Proprietary"),
+        ("old", "GPL-2.0-only"),
+    ];
+    let mut packages = vec![
+        "{\"id\":\"cli\",\"name\":\"atomos-cli\",\"version\":\"0.1.0\",\"source\":null,\"manifest_path\":\"@ROOT@/crates/atomos-cli/Cargo.toml\",\"license\":\"Apache-2.0\",\"targets\":[{\"name\":\"atomos-cli\",\"kind\":[\"bin\"],\"src_path\":\"@ROOT@/crates/atomos-cli/src/main.rs\"}]}".to_owned(),
+    ];
+    let mut edges = Vec::new();
+    for (name, licence) in classes {
+        packages.push(format!(
+            "{{\"id\":\"{name}\",\"name\":\"{name}\",\"version\":\"1.0.0\",\"source\":\"{registry}\",\"manifest_path\":\"/registry/{name}/Cargo.toml\",\"license\":\"{licence}\"}}"
+        ));
+        edges.push(format!(
+            "{{\"pkg\":\"{name}\",\"name\":\"{name}\",\"dep_kinds\":[{{\"kind\":null}}]}}"
+        ));
+    }
+    let nodes: Vec<String> =
+        std::iter::once(format!("{{\"id\":\"cli\",\"deps\":[{}]}}", edges.join(",")))
+            .chain(
+                classes
+                    .iter()
+                    .map(|(name, _)| format!("{{\"id\":\"{name}\"}}")),
+            )
+            .collect();
+    let answer = repository.path("metadata.json");
+    std::fs::write(
+        &answer,
+        format!(
+            "{{\"packages\":[{}],\"workspace_members\":[\"cli\"],\"resolve\":{{\"nodes\":[{}]}}}}",
+            packages.join(","),
+            nodes.join(",")
+        ),
+    )
+    .expect("the answer written");
+    let cargo = repository.cargo(&[("@METADATA@", &format!("file:{}", answer.display()))]);
+    let graph = judged(&repository, |root, log| {
+        deps::graph(root, &Program::new(&cargo), log)
+    });
+    assert_eq!(
+        graph.failed,
+        [
+            "LICENSES/GPL-3.0-or-later.txt is missing, and 1 crate(s) or program(s) are under it: atomos-cli (§11)",
+            "workspace: shut is licensed \"LicenseRef-Proprietary\", of which no alternative is an open licence the table classes: take a crate whose source is open, or, where its licence is open, class it in atomos-ci's deps::licences and list it in deny.toml (D-20261223-0809-6)",
+            "workspace: old is licensed \"GPL-2.0-only\", and GPL-2.0-only can be joined neither with atomos's Apache-2.0 nor with the GPL, version 3: take a release of it under a licence that joins them (for GPL-2.0-only, GPL-2.0-or-later), another crate, or its authors' grant of one (D-20261224-1329-2)",
+            "workspace: atomos-cli links strong (GPL-3.0-or-later) and is conveyed under GPL-3.0-or-later, not Apache-2.0: declare `licence = \"GPL-3.0-or-later\"` in its [package.metadata.atomos] (D-20261224-1329-2)",
+        ],
+        "{}",
+        graph.log
+    );
+    assert!(
+        graph.log.contains(
+            "1 program(s) link copyleft code beyond their crate's licence: atomos-cli conveyed under GPL-3.0-or-later, not Apache-2.0, by strong (GPL-3.0-or-later), weak (LGPL-2.1-or-later)"
         ),
         "{}",
         graph.log

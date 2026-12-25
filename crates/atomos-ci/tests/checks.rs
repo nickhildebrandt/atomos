@@ -128,7 +128,6 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     ("deps", "check_dependency_docs", "rules", "C-DEPS-1"),
     ("deps", "check_fuzz_lock", "rules", "C-DEPS-2"),
     ("deps", "check_manifests", "rules", "C-MANIFEST-1"),
-    ("deps", "check_licence_fence", "rules", "C-LICENCE-1"),
     ("deps", "check_licence_boundary", "graph", ""),
     ("deps", "check_linked_from_debian", "graph", ""),
     ("deps", "check_published_or_adopted", "graph", ""),

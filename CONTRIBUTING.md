@@ -619,7 +619,7 @@ The criterion is: **maintained, widely used, proven → take it. Otherwise build
 it yourself.**
 
 A dependency is accepted when it is actively maintained, broadly deployed, and
-carries a compatible licence. A C component is no longer disqualifying (§3), but
+carries a licence whose source is open (§11). A C component is no longer disqualifying (§3), but
 it does raise the bar: a `*-sys` crate is a second build system and a second
 source of platform surprises, so the library behind it has to be worth that. A dead, exotic, or only-half-fitting
 library is worse than our own code: it becomes our problem the first time it
@@ -648,7 +648,7 @@ from the name it is imported under. It is run with `--with-metadata`, which
 resolves those correctly. Where that still misfires, the dependency goes into
 `[package.metadata.cargo-machete] ignored = [...]` **with a comment saying
 why** — an unexplained ignore is how a real unused dependency hides. `cargo-audit` fails
-on known vulnerabilities. `cargo-deny` fails on incompatible licences, banned
+on known vulnerabilities. `cargo-deny` fails on a licence off §11's list, banned
 crates, duplicate versions of the same crate, and a dependency on any
 version at all (`wildcards = "deny"`), over the workspace's graph and the
 fuzz targets' alike. One exception is written in `deny.toml`:
@@ -2680,8 +2680,8 @@ inherited from the workspace, each by the crate it is:
   links GMP, MPFR and MPC alone; the Calculator's model is the one crate
   that depends on it. `atomos-giac` depends on nothing of this project and
   links Giac alone; nothing depends on it but the Calculator's helper
-  process and, for its tests, the model (decision 0204). The GPL crates
-  among them (§11) are depended on by GPL crates alone.
+  process and, for its tests, the model (decision 0204). A program that
+  links a GPL crate among them is conveyed under the GPL (§11).
 - Each on-target service reaches the vault for **its own secret and no other**.
   `atomos-dyndns` gets the credential for the service it updates; it cannot
   enumerate the vault and cannot read anything else in it. That is the first
@@ -2718,7 +2718,8 @@ what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 root whatever app is chosen), `carried`, `tested_on_machines`, `profile`,
 or `host`
 for a program of the build host (the command line, `command-line`; the
-workspace's tools, `tool`) -- and never typed by hand: a binary crate that
+workspace's tools, `tool`), and beside either the `licence` it is conveyed
+under where that is not its crate's own (§11) -- and never typed by hand: a binary crate that
 declares neither is refused by the table's test, and so is an installed
 program that does not link `atomos-version` ([decision
 0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
@@ -6409,9 +6410,7 @@ scripting as Graphviz is (§3) and a failure where it is missing, and holds
 the width, the arrows and the colours to what the browser computes; then
 Vale on the pages the build generates, the diagrams' words among them, and
 the manual's examples (`atomos-cli`'s `tests/manual.rs`). Stage 3 follows
-the pages (`tests/qemu.rs`). The mechanism stage asks `mandoc` and `groff` about every manual page. The `deps`
-stage holds every crate excepted from the licence policy fenced in to
-`atomos-manual-build`.
+the pages (`tests/qemu.rs`). The mechanism stage asks `mandoc` and `groff` about every manual page.
 
 ## §8b The website
 
@@ -6822,7 +6821,7 @@ than after a QEMU boot, and the tiers that run each:
 | `format` | rustfmt | commit, feature, release |
 | `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, no conflict's marker (C-COMMIT-1, §9), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
-| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; C-LICENCE-1, §11's fence; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
+| `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
@@ -7794,37 +7793,113 @@ stage, the file, what was expected, and what to do about it.
 
 ## §11 Licence
 
-**Apache 2.0** for everything atomos writes itself. Uniform, with no
-dual-licence construction; the one part that is not -- the atomos Desktop's
-ports of GNOME, GPL-3.0-or-later because what they derive from is -- is
-fenced in below ("The atomos Desktop's licence boundary").
+**What atomos writes is Apache-2.0**, uniform, with no dual-licence
+construction (the owner, 2026-12-23, D-20261223-0532); the one part that is
+not -- the atomos Desktop's ports of GNOME, GPL-3.0-or-later because what
+they derive from is -- is described below ("The atomos Desktop's licence
+boundary"). MIT was ruled out because it lacks the patent grant that
+matters in an enterprise setting. And Apache-2.0 joins every licence a
+program of atomos's can carry, the GPL, version 3, among them, so that
+atomos's own code never stands between a program and the best library.
 
-The path there: GPLv3 was ruled out because its anti-tivoization clause
-collides with Secure Boot and sealed devices — this project signs images and
-seals keys to a TPM, which is exactly what that clause is aimed at. MIT was
-ruled out because it lacks the patent grant that matters in an enterprise
-setting. Apache 2.0 solves both.
+**What atomos links may be under any licence whose source is open**,
+copyleft linked into atomos's own programs included: the best solution is
+chosen whatever its licence, and a program's licence follows what it links
+(the owner, 2026-12-23, D-20261223-0809-6, "any licence is fine as long as
+the source is open; the bzip2 licence is allowed"; and 2026-12-24,
+D-20261224-1329-2). The reasoning this paragraph gave before -- GPLv3 kept
+out of atomos because its anti-tivoization clause aims at signed images
+and keys sealed to a TPM -- is answered the way the desktop answered it
+(decision 0103): section 6 of the GPL, version 3, asks for the installation
+information of a *User Product* of whoever conveys one, and atomos conveys
+no images -- an operator builds and signs their own, with keys of their
+own, reproducibly from this repository. What section 6 asks of an operator
+who sells sealed devices carrying a program under the GPL is that
+operator's to answer, and the manual says so where it documents the
+program's module.
 
-What atomos depends on carries a licence from one list, kept in `deny.toml`:
-Apache-2.0 (with or without the LLVM exception), MIT, BSD-2-Clause,
-BSD-3-Clause, ISC, Unicode-3.0, Zlib. Nothing copyleft. (AFL-2.1 was on the
-list for Debian's libdbus, Q-192, until libdbus left atomos on 2026-12-21:
-every atomos process that links no GLib speaks D-Bus through `atomos-dbus`,
-decision 0150.)
+Every licence is classed by how far its terms reach into the program it is
+part of, in one table -- `atomos-ci`'s `deps::licences`, which
+`deny.toml`'s list is word for word, and which excepts no crate:
 
-One exception is scoped (Q-407): the tool that builds the manual,
-mdBook, is MPL-2.0 -- copyleft per file, touching nothing of ours -- and
-writes Font Awesome's icons, CC-BY-4.0, into the built pages. `deny.toml`
-names each of those crates, and `bans` keeps them under `atomos-manual-build`,
-which is never shipped (decision 0070). Nothing else may take the
-exception (C-LICENCE-1). The published manual carries mdBook's files unchanged under
-MPL-2.0, with where their source is, and credits Font Awesome on a page of
-third-party notices; the HTML manual also ships offline in the Debian
-package.
-*(Amended 2026-12-20, reconciliation R-50: this paragraph called the
-exception open and said nothing was published under it until Q-407 was
-answered. The owner answered it (a) by voice on 2026-12-13, as decision
-0070's amendment records.)*
+| Class | What it asks of the program | Licences |
+| --- | --- | --- |
+| permissive | its notice kept | 0BSD, Apache-2.0 (with or without the LLVM exception), BSD-2-Clause, BSD-3-Clause, BSL-1.0, bzip2-1.0.6, CC-BY-4.0, CC0-1.0, ISC, MIT, MIT-0, NCSA, Unicode-3.0, Unicode-DFS-2016, Unlicense, Zlib |
+| weak copyleft | the source of its own files or library, and, linked statically, what relinking it takes; the program keeps its licence | CDDL-1.0, EPL-2.0, LGPL-2.1 and LGPL-3.0 (`-only`, `-or-later`), MPL-2.0 |
+| strong copyleft | the program as a whole is conveyed under it, with its corresponding source | AGPL-3.0 and GPL-3.0 (`-only`, `-or-later`), GPL-2.0-or-later, CC-BY-SA-4.0 (whose ShareAlike reaches every adaptation, and which joins the GPL, version 3, alone) |
+| incompatible | none can carry it | GPL-2.0-only and CC-BY-SA-3.0: neither Apache-2.0 nor the GPL, version 3, can be joined with them |
+
+A licence missing from the table is added with its class, whether the GPL,
+version 3, takes it in (the Free Software Foundation's list of
+GPL-compatible licences), and its line in `deny.toml`; one whose source is
+not open has no class. Identifiers are read as SPDX writes them, the
+list's deprecated `GPL-2.0` as `GPL-2.0-only`; an exception (`WITH`) is
+classed with its licence, one entry of the table. Of an expression with
+alternatives a program takes the one of the least reach -- `MIT OR
+GPL-2.0-only` is MIT. A crate whose manifest states no expression, only
+its licence files, has the expression they say written in `deny.toml`'s
+`[[licenses.clarify]]`: without one no program's licence can be computed
+over it, and it is refused.
+
+**A program's licence is computed, and declared where it changes.** The
+`deps` stage follows each program along its normal dependencies, every
+feature on and every platform -- what any build of it could link --,
+procedural macros, a build script's and the tests' dependencies being in
+no program, and takes the alternative of each package's licence that asks
+the least of it. Where strong copyleft remains, the program is conveyed
+under the GPL, version 3 (Apache-2.0 joins no earlier one, and
+GPL-2.0-or-later is taken under version 3), Affero where a part is
+Affero's, `-only` where a part allows no later version (CC-BY-SA-4.0
+among them); everything else it links must join that licence. A program
+conveyed under another licence than its crate's own says so in its
+manifest, `licence = "GPL-3.0-or-later"` in its `[package.metadata.atomos]`,
+and declares none otherwise; the
+`deps` stage holds the declaration to what the graph says, and the
+licence's text to its file in `LICENSES/`. So a library
+crate of atomos's that many programs link takes copyleft code only in a
+commit that changes the manifest of every program whose licence changes by
+it, and the stage's report names each program that links copyleft code
+beyond its crate's licence: its licence, and the packages of that code,
+whose source goes with it.
+
+**Two licences that cannot be joined in one program are refused by name,
+with the way out**: GPL-2.0-only in either graph, the workspace's or the
+fuzz targets', a build script's, a procedural macro's and the tests'
+dependencies included, as `cargo deny` refuses it over both (take a
+release under GPL-2.0-or-later, another crate, or the authors' grant of a
+later version), CC-BY-SA-3.0 and a licence the table does not class
+likewise, and, in a program conveyed under the
+GPL, a licence the GPL cannot take in -- CDDL-1.0, EPL-2.0 (take another
+crate for either side), said once for each package with every program it
+is linked into.
+
+**How such a program is passed on.** Its licence is marked in its
+manifest -- the one place it is shown until the bill of materials carries
+it (roadmap M4.75, distribution licences) --; the Debian package's
+copyright file names
+every crate a shipped program is built from with its licence and its
+licence's text (`ci/debian-copyright.py`, decision 0069), and the manual's
+third-party notices what the manual carries. Its corresponding source is
+offered as the GPL, version 3, section 6(d), allows, from a designated
+place: the commit the program names (decision 0068) in the public
+repository, and the crates its lock pins, each on crates.io by the
+checksum the lock records. A program under the Affero GPL that people use
+over a network offers them that source as well (its section 13). Not
+written yet: the directions next to the program that section 6(d) asks
+for; the bill of materials naming each program's licence; the C library a
+`-sys` crate links, which the computation does not read -- only what
+Cargo resolves counts, so Debian's copyright file of that library is read
+by hand until it is --; and a file inside a crate under another licence
+than its crate's (CC-BY-SA-4.0 icons and help pages of a port, an
+AppStream file's CC0-1.0), named in its `ATTRIBUTION.md` and not computed:
+a program that links such a CC-BY-SA-4.0 file is conveyed under
+GPL-3.0-only, which the stage cannot see and its crate's attribution says.
+
+The manual's toolchain needs no exception any more: mdBook, MPL-2.0, and
+Font Awesome's icons, CC-BY-4.0, which it writes into the built pages, are
+on the list (decision 0070, amended 2026-12-24). The published manual
+carries mdBook's files unchanged under MPL-2.0, with where their source is,
+and credits Font Awesome on a page of third-party notices (Q-407).
 
 Every source file — Rust, the scripts, the hooks — carries the licence header.
 Documents and data do not; the licence covers them as part of the repository.
@@ -7841,21 +7916,18 @@ says; and this repository is mirrored publicly every ten minutes, so a port
 is published the moment it lands. So **every crate of the atomos Desktop that
 ports or derives from GNOME is licensed GPL-3.0-or-later from its first
 commit**, as its manifest's `license` says, and **the rest of atomos stays
-Apache-2.0**. The GPL wins over the reasoning above only where GNOME's
-licence leaves no choice: what atomos writes for the desktop without
-deriving from GNOME -- the kit every app is built on
-(`atomos-desktop-kit`), its test harness (`atomos-desktop-testkit`) and the
-message catalogues (`atomos-gettext`) -- stays Apache-2.0, so that the
-boundary is no wider than the port.
+Apache-2.0**. What atomos writes for the desktop without deriving from
+GNOME -- the kit every app is built on (`atomos-desktop-kit`), its test
+harness (`atomos-desktop-testkit`) and the message catalogues
+(`atomos-gettext`) -- stays Apache-2.0, so that the boundary is no wider
+than the port.
 
-- **The direction is one way.** A GPL crate may depend on atomos's Apache
-  crates -- Apache-2.0 code may be combined into a GPLv3 work -- and no
-  Apache crate depends on a GPL crate, by any kind of edge, directly or
-  through any crate between.
-- **What a GPL crate may link beyond the list above** is the desktop's grant:
-  GPL-3.0-or-later, LGPL-3.0 (`-only` and `-or-later`) and CC-BY-SA-3.0 (the
-  Adwaita icons' other licence), each crate that carries one named in
-  `deny.toml`'s exceptions with no more than its own licence.
+- **What links a port is conveyed under the GPL.** A GPL crate may depend
+  on atomos's Apache crates -- Apache-2.0 code may be combined into a GPLv3
+  work -- and, since D-20261224-1329-2, an Apache crate may depend on a GPL
+  crate: its own files stay Apache-2.0, and every program that links it is
+  conveyed under the GPL and declares so, as above. (Until 2026-12-24 no
+  Apache crate could reach a GPL crate by any edge, decision 0103.)
 - **Every file says its licence.** A source file of a GPL crate carries
   `SPDX-License-Identifier: GPL-3.0-or-later`, every other the workspace's
   Apache-2.0, as its crate's manifest publishes it -- the `lint` stage's
@@ -7873,24 +7945,21 @@ boundary is no wider than the port.
   the GNOME Foundation: it is named as the origin, never in a product name
   (the product is the **atomos Desktop**, its apps keep their generic
   names).
-- **The anti-tivoization clause, said openly.** GPLv3's section 6 asks
-  whoever conveys a GPL program in a *User Product* to hand over what
-  installing a modified version takes. atomos does not convey images: an
-  operator builds and signs their own, with keys of their own, and the
-  build is reproducible from this repository. What section 6 would ask of
-  an operator who sells sealed devices with the desktop on them is that
-  operator's to answer, and the manual says so where the desktop module is
-  documented.
 
 **Enforcement:** the `deps` stage's graph job (`atomos-ci`), on what
-`cargo metadata --all-features` resolved from the locks of both workspaces: a member licensed anything but `Apache-2.0`,
+`cargo metadata --all-features` resolved from the locks of both workspaces:
+`deny.toml`'s list held word for word to the licence table, and no crate
+excepted from it; a member licensed anything but `Apache-2.0`,
 `GPL-3.0-or-later` or both (the fuzz targets, one of which feeds a GPL
-reader); a copyleft package that `deny.toml` does not grant, or grants more
-than its licence; an exception of the grant that names nothing; an
-Apache-2.0 member that reaches copyleft code by any edge; a GPL crate
-without its `ATTRIBUTION.md`. The deps stage's rule C-LICENCE-1 holds the fence
-around the manual's toolchain in `deny.toml`. The `contract` stage's header
-check holds every source file to its crate's licence.
+reader); a package whose licence has no alternative on the list, or that
+states none and is not clarified, said with its way out; two licences one
+program cannot join; a program conveyed under another licence than its
+crate's without its declaration, or with one the graph does not call for;
+a licence a crate or a program is under without its text in `LICENSES/`;
+a GPL crate without its `ATTRIBUTION.md`.
+`cargo deny` refuses a licence off the list over both graphs. The
+`contract` stage's header check holds every source file to its crate's
+licence.
 
 ## §11a What ranks above what
 

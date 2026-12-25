@@ -65,7 +65,7 @@ struct Declared {
 }
 
 /// The facts a program's crate may declare.
-const FACTS: [&str; 9] = [
+const FACTS: [&str; 10] = [
     "role",
     "host",
     "identifier",
@@ -75,6 +75,7 @@ const FACTS: [&str; 9] = [
     "carried",
     "tested_on_machines",
     "profile",
+    "licence",
 ];
 
 /// The program `package` declares, of its one binary `name`, or none for a
@@ -100,10 +101,15 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         .linked
         .iter()
         .any(|linked| linked == "atomos-version");
+    // A program may say, beside `host` or among a role's facts, the licence
+    // it is conveyed under, which the deps stage holds (CONTRIBUTING §11);
+    // the table does not carry it until the bill of materials reads it.
+    let licence = text("licence")?;
+    let alone = facts.len() - usize::from(licence.is_some()) == 1;
     match (text("host")?.as_deref(), text("role")?) {
-        (Some("tool"), None) if facts.len() == 1 => return Ok(None),
-        (Some("command-line"), None) if facts.len() == 1 && linked => return Ok(None),
-        (Some("command-line"), None) if facts.len() == 1 => {
+        (Some("tool"), None) if alone => return Ok(None),
+        (Some("command-line"), None) if alone && linked => return Ok(None),
+        (Some("command-line"), None) if alone => {
             return Err(format!(
                 "{package} builds {name}, installed, which does not link atomos-version \
                  (decision 0068)"
@@ -573,6 +579,16 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "declares `tested_on_machines` and is carried",
         ),
         (
+            "role = \"app\"\nlicence = [\"GPL-3.0-or-later\"]\n",
+            true,
+            "`licence`, which is a string",
+        ),
+        (
+            "host = \"tool\"\nlicence = \"GPL-3.0-or-later\"\nprofile = \"release\"\n",
+            true,
+            "`host`, which is `command-line` or `tool` and alone",
+        ),
+        (
             "role = \"app\"\n",
             false,
             "declares a program and builds none",
@@ -596,6 +612,30 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
     );
     let tool = tempfile_workspace("host = \"tool\"\n", "", true);
     assert_eq!(derived(tool.path()), Ok(BTreeMap::new()));
+}
+
+/// Requirement: the licence a program is conveyed under, where it is not
+/// its crate's own, is declared beside `host` or among a role's facts, and
+/// the table, which no reader of it needs yet, does not carry it
+/// (CONTRIBUTING §11). Technique: one example of each. Oracle: the
+/// declaration, and the table written without it.
+#[test]
+fn a_program_s_licence_is_declared_beside_its_other_facts_and_not_carried() {
+    let version = "[dependencies]\natomos-version = { workspace = true }\n";
+    let conveyed = tempfile_workspace(
+        "host = \"command-line\"\nlicence = \"GPL-3.0-or-later\"\n",
+        version,
+        true,
+    );
+    assert_eq!(derived(conveyed.path()), Ok(BTreeMap::new()));
+    let app = tempfile_workspace(
+        "licence = \"GPL-3.0-or-later\"\nrole = \"app\"\n",
+        version,
+        true,
+    );
+    let table = derived(app.path()).expect("an app conveyed under the GPL");
+    assert!(table.contains_key("atomos-a"));
+    assert!(!written(&table).contains("licence"));
 }
 
 /// A workspace of one member, `atomos-a`, declaring `declared` in

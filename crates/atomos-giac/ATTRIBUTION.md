@@ -19,6 +19,6 @@ asynchronous cancellation, and the settings a session opens with.
 Giac is licensed GPL-3.0-or-later (Debian's `copyright` file for
 `giac`: "Copyright: 2000-2024 Bernard Parisse and Renée De Graeve"; its
 embedded MicroPython and QuickJS parts are Expat). This crate is
-GPL-3.0-or-later as well, and so is every crate that depends on it: the
-atomos Desktop's licence boundary (decision 0103) admits it to the
-Calculator's crates alone.
+GPL-3.0-or-later as well, and every program that links it is conveyed
+under the GPL (CONTRIBUTING §11): the Calculator's crates alone depend on
+it (decision 0204).

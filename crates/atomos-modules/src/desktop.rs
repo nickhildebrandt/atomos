@@ -1226,7 +1226,8 @@ pub fn bus_file(identifier: &str) -> String {
 /// that its notifications carry the Clocks' name and icon, and so that the
 /// shell knows it for the provider of the timers' and the alarms' live
 /// items it is (`Implements=`, decision 0262; the interface's name written
-/// again here, as §11 has the Apache side write the GPL side's names).
+/// again here, as the Apache side writes the GPL side's names, so that no
+/// program of its is conveyed under the GPL for one, §11).
 #[must_use]
 pub fn alarms_entry() -> String {
     format!(

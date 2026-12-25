@@ -22,6 +22,13 @@ decided by the coordinator); the licence exception it needs waits for Q-407
 > amendment above names is interim until the study corecommands proposes
 > the record.
 
+> **Amended 2026-12-24** (licencepolicy; the owner's D-20261223-0809-6 and
+> D-20261224-1329-2): MPL-2.0 and CC-BY-4.0 are on CONTRIBUTING §11's one
+> list of licences, so the eight crates' exceptions in `deny.toml`, their
+> fence in `[bans]` (the owner table's rows) and the `deps` stage's rule
+> that held the two to each other are gone with their reason. What the
+> published manual carries and credits is unchanged.
+
 ## Context
 
 The manual is the user's documentation, beside the brain in `docs/`, which
