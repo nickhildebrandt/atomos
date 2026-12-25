@@ -53,7 +53,9 @@
 //! - **`smartd` runs under the baseline**, in a drop-in over Debian's unit,
 //!   keeping of root's power what asking a disk takes -- ATA and SCSI
 //!   commands passed through, `NVMe`'s administrative ones -- and reaching the
-//!   disks alone, to read.
+//!   disks alone, to read. Its reload is cleared: what it watches is the
+//!   image's and never changes while it runs, and Debian's reload signals
+//!   it by `/bin/kill`, which an image without procps does not carry.
 //!
 //! [V5]: ../../../docs/planning/health.md
 
@@ -65,7 +67,7 @@ use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Capability, Daemon, First, Kind, Restart, Service, Timer};
+use crate::systemd::{self, Capability, Changed, Daemon, First, Kind, Restart, Service, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -236,6 +238,33 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             devices: DISKS,
             system_calls: &[],
             lifted: &[],
+        },
+    )?;
+    systemd::change(
+        build.image,
+        &Changed {
+            unit: UNIT,
+            slice: None,
+            name: "20-atomos-no-reload",
+            because: &[
+                "What smartd watches is the image's and never changes while it runs, and",
+                "nothing asks a reload: Debian's reload signals it by /bin/kill, which the",
+                "image does not carry, and is cleared.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            start: &[],
+            then: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            bound_to: &[],
+            wants: &[],
+            part_of: &[],
+            start_before: &[],
+            reloaded: &[],
+            reload_cleared: true,
         },
     )?;
     systemd::presets::enable(build.image, ID, UNIT)?;

@@ -120,9 +120,24 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
     );
     assert_eq!(
         forwarding.check,
-        Check::FileEquals {
-            path: "/proc/sys/net/ipv4/ip_forward".to_owned(),
-            content: "1".to_owned()
+        Check::KernelSetting {
+            name: "net.ipv4.ip_forward".to_owned(),
+            value: "1".to_owned(),
+            held: true,
+        }
+    );
+    // Turned round: the setting holds another value.
+    let routed = test_claim(
+        "  - name: forwarding\n    sysctl: net.ipv4.ip_forward\n    value: \"0\"\n    \
+         holds: false\n",
+        "forwarding",
+    );
+    assert_eq!(
+        routed.check,
+        Check::KernelSetting {
+            name: "net.ipv4.ip_forward".to_owned(),
+            value: "0".to_owned(),
+            held: false,
         }
     );
 }

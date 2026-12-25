@@ -86,6 +86,8 @@ unescaped is part of the field it is in.
 | `sshd-reads` | pairs of a keyword, as `sshd -T` prints it in lower case, and a value; the claim is that sshd's own reading of its configuration, `sshd -T`, has for each keyword named exactly the values given with it, in order -- a keyword given once is read once |
 | `fully-named` | `host` and a name, or `device` and a class, then a domain; the claim is that the kernel's host name, `/proc/sys/kernel/hostname`, resolves through `getent ahosts` -- getaddrinfo(3) with `AI_CANONNAME`, as `hostname -f` asks -- to the canonical name `<name>.<domain>`, a device's name its class, `-` and the first eight digits of `/etc/machine-id` |
 | `capabilities` | a unit, then sixteen hexadecimal digits, a bit for each capability (capabilities(7)); the claim is that the unit runs a main process, as `systemctl show -P MainPID` says, and that each of its capability sets -- `CapInh`, `CapPrm`, `CapEff`, `CapBnd`, `CapAmb` in `/proc/<pid>/status` -- is those |
+| `kernel-setting`, `kernel-setting-not` | name, value; the claim is that every kernel setting the name matches holds the value -- or, `kernel-setting-not`, holds another -- as the daemon reads it under `/proc/sys` itself, no program asked. The name is spelled as `sysctl.d(5)` spells one: its parts separated by `.`, a dot within a part -- a VLAN's interface -- written `/` (`net.ipv4.conf.eth0/10.rp_filter`); or, where its first separator is a `/`, the path under `/proc/sys` itself, a dot a dot (`net/ipv4/conf/eth0.10/rp_filter`); a `*` within a part stands for any run of characters there and never crosses a part (`net.ipv4.conf.*.accept_redirects`). A value is compared word by word, as the kernel prints a setting of several (`32768\t60999`) and a configuration writes them (`32768 60999`). A name that matches no setting fails either, and so does one that is no name: a claim over nothing would hold whatever the kernel did |
+| `systemd-setting` | file, section, key, value; the claim is that the key in the section of one of systemd's own configuration files -- `systemd/coredump.conf`, as it is named under each directory -- holds the value as the daemon reads it: the file itself, the first of `/etc`, `/run`, `/usr/local/lib` and `/usr/lib` that has it, then its drop-ins (`<file>.d/*.conf` in each of the four) in the order of their names whichever directory each is in, one in an earlier directory taking the place of one of the same name in a later, the last assignment of the key taken -- as the test daemon reads them itself, line by line as systemd's parser does (`#` and `;` comments, a `\` continuing a line, white space around the key and the value dropped), no program asked. A value is compared word by word. A key no file assigns fails: the daemon's own default is not what the claim says |
 | `memory-available` | bytes, then `at-least` or `less-than`; the claim is that the memory the kernel estimates it can give without swapping, `MemAvailable` in `/proc/meminfo`, is that many bytes or more, or fewer |
 | `memory-share` | a file's path or `upper`, then the least and the most share, in whole percent; the claim is that what the file holds as a number of bytes -- or, for `upper`, the size of the writable layer the root lies under, `/` an overlay by the magic number statfs(2) says and its size statvfs(3)'s fragments times their size -- is, as a share of `MemTotal` in `/proc/meminfo` rounded down to a whole percent, within the two |
 | `space-available` | path, bytes, then `at-least` or `less-than`; the claim is that the space free to an unprivileged writer on the file system the path is on, `statvfs(3)`'s available fragments, is that many bytes or more, or fewer |
@@ -563,12 +565,15 @@ about something not built yet as the claim inside it:
 | `timezone` | Another zone, whose offset is no other zone's |
 | `keymap` | Another keymap |
 | `machine-id-kept` | Another machine ID |
+| `kernel-setting` | The last setting the name matches, in the order of their paths -- an interface's where it matches every interface's, `all` and `default` sorting first -- given another value the kernel takes: a number one less, one more where it is nought or less, and for a text the word `atomos-broken`; and given back what it held -- and, for the forwarding of every interface, after it what the kernel derived from its change: each interface's `forwarding`, and for IPv4's `conf/all/accept_redirects`, which forwarding put back off turns on (Linux's `inet_forward_change` and `addrconf_fixup_forwarding`) |
+| `kernel-setting-not` | The last setting the name matches given the value itself, and given back what it held |
+| `systemd-setting` | A drop-in `/run/<file>.d/zz-atomos-broken.conf`, read after every other, that says another value of the key -- a number one less, one more where it is nought or less, and for a text the word `atomos-broken` -- and taken away; one there already is never written over |
 | `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes, in a table of the breaker's own -- but DHCP's, `udp/67`, on the network it serves, which the prober asks as a client does: broken as `leased` is, Kea's answers dropped as they leave, since Kea hears its client on a packet socket a drop on the way in never reaches (at 4ddb22d9 `services:dhcp/<network>` held while broken so) |
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
 | `echo-answered` | Its echo dropped as it arrives from the network, in a table of the breaker's own, as `port-open` |
 | `echo-unanswered` | Its echo let in from the network ahead of atomos's own rules, for the kernel to answer |
 | `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
-| `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross |
+| `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross; mended with forwarding put back and then `conf/all/accept_redirects`, which forwarding put back off turns on |
 | `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
 | `http`, `http-node` | Refused with a TCP reset on its way in at the page's port from the network it is asked from, in a table of the breaker's own -- the client hears it at once, where a drop would leave it waiting out its patience |
 | `tls`, `tls-audited` | Refused with a TCP reset on its way in from the network it is asked from, at the certificate's port or the audited server's, in a table of the breaker's own, as `http` -- a horizon too, which a certificate not served is not held to; and before that, a prober's horizon asked one second past the last instant it lasts ([`beyond <id>`](#asked-on-its-line)), where the `horizon` verb must say it does not |
@@ -656,7 +661,9 @@ The kinds that carry values, and which:
 
 | Kind | `expected` | `found` |
 | --- | --- | --- |
-| `file-equals` (an operator's `sysctl` test is one) | the contents | the contents, trimmed, at most 60 characters |
+| `file-equals` | the contents | the contents, trimmed, at most 60 characters |
+| `kernel-setting` (an operator's `sysctl` test is one) | the value, word by word | the value of the first setting the name matches that holds another, at most 60 characters |
+| `systemd-setting` | the value, word by word | the value of the last assignment, at most 60 characters |
 | `memory-available` | `at least` or `less than`, and the bytes | the bytes `MemAvailable` says |
 | `memory-share` | the least and the most share, `49 to 51 percent` | the share found, `48 percent` |
 | `sshd-reads` | each keyword and its values, `hostkey /run/a/key; hostkeyagent /run/a/socket` | what `sshd -T` read of those keywords, in the same form |
@@ -1001,7 +1008,10 @@ leased, the wire's address is defended (RFC 5227, 2.4) by a card of its own
 beside it, `defender` in the namespace named by the wire's and `-defender`:
 a `/32`, no subnet route, no IPv6, nothing listening, and `arp_ignore` 2, so
 that its kernel answers a probe of the address, from no address, and never a
-request from any other address. Nothing it says leaves the machine: the wire
+request from any other address -- both set by the daemon itself in that
+namespace, `ip netns exec <namespace> <program> set-kernel-setting
+<name>=<value>...`, which writes each setting a name matches under
+`/proc/sys`, as the namespace shows them to a process in it. Nothing it says leaves the machine: the wire
 drops every frame whose source is the defender's hardware address as it
 sends it (`tc`'s `clsact` and `flower`), and the defender's answers reach
 the prober's own cards from card to card. A router that probes the address

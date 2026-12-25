@@ -97,6 +97,36 @@ fn sets(settings: &str, key: &str, value: &str) -> bool {
     })
 }
 
+/// The hardening module's drop-in for systemd's crash handler, `image`'s,
+/// read as the claim `hardening:<rest>` reads it: in the configuration and
+/// the section it names, assigning `key` its `value`.
+fn told_to_the_crash_handler(
+    image: &atomos_modulekit::rootfs::Rootfs,
+    rest: &str,
+    (file, section): (&str, &str),
+    (key, value): (&str, &str),
+) {
+    let told = text(image, expectations::CORE_DUMP_SETTINGS);
+    assert_eq!(
+        (file, section),
+        expectations::CORE_DUMP_CONFIGURATION,
+        "hardening:{rest}"
+    );
+    assert!(
+        expectations::CORE_DUMP_SETTINGS
+            .strip_prefix("/etc/")
+            .is_some_and(|path| path.starts_with(&format!("{file}.d/"))),
+        "hardening:{rest} reads {file}, and the module writes {}",
+        expectations::CORE_DUMP_SETTINGS
+    );
+    assert!(
+        told.ends_with(expectations::CORE_DUMP_SETTINGS_CONTENTS)
+            && told.contains(&format!("\n[{section}]\n"))
+            && told.lines().any(|line| line == format!("{key}={value}")),
+        "hardening:{rest} claims {key}={value}, and the image tells it:\n{told}"
+    );
+}
+
 #[test]
 fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
     // The rule this file exists for. Each hardening expectation names a
@@ -193,27 +223,41 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 );
                 continue;
             }
-            // Every interface's value, asked of all of them at once: what says
-            // so is the line for every one.
-            if let Some(direction) = rest
-                .strip_prefix("redirects/")
-                .and_then(|rest| rest.strip_suffix("/everywhere"))
+            // What systemd's handler is told to keep of a crash: nothing,
+            // said by the module's drop-in in the section the claim reads.
+            if let Check::SystemdSetting {
+                file,
+                section,
+                key,
+                value,
+            } = &claim.check
             {
-                let line = format!("net.ipv4.conf.*.{direction}_redirects = 0");
-                assert!(
-                    settings.lines().any(|written| written == line),
-                    "hardening:{rest} claims no interface has it, and the image does not say \
-                     so:\n{settings}"
+                told_to_the_crash_handler(
+                    &image,
+                    rest,
+                    (file.as_str(), section.as_str()),
+                    (key.as_str(), value.as_str()),
                 );
                 continue;
             }
-            let Check::CommandOutputContains { argv, needle } = &claim.check else {
-                panic!("{} is not a sysctl claim any more", claim.id);
+            let Check::KernelSetting {
+                name,
+                value,
+                held: true,
+            } = &claim.check
+            else {
+                panic!("{} is not a kernel setting's claim any more", claim.id);
             };
-            let key = argv.last().expect("the setting it asks about");
+            // Where a crash is handed: systemd's handler, as its package's
+            // own file says, which the module installs (below).
+            if name == "kernel.core_pattern" {
+                assert_eq!(value, expectations::CRASH_HANDLER, "hardening:{rest}");
+                continue;
+            }
+            // Every interface's value too, by the line with its `*`.
             assert!(
-                sets(&settings, key, needle),
-                "hardening:{rest} claims {key} is {needle}, and the image does not say so:\n\
+                sets(&settings, name, value),
+                "hardening:{rest} claims {name} is {value}, and the image does not say so:\n\
                  {settings}"
             );
         }
@@ -221,35 +265,34 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
 }
 
 #[test]
-fn the_program_every_setting_is_read_back_with_is_installed_with_the_settings() {
-    // Requirement: a claim's command is a program the machine has
-    // (atomos-config's tests/commands.rs names `sysctl`'s package, procps),
-    // and the hardening claims read every setting back with `sysctl -n` on
-    // every machine -- so the module that makes them true installs it, not
-    // a package that happens to depend on it (chrony did, through ucf, until
-    // the time service took its place, decision 0207, and 37 claims then
-    // found no `sysctl`). Technique: a machine of each role, built with a
-    // sandbox that records what dpkg is handed. Oracle: the claims derived
-    // for it, and the packages handed.
+fn every_crash_is_handed_to_systemd_s_handler_which_is_installed_with_the_settings() {
+    // Requirement: a program that crashes leaves no copy of its memory, and
+    // is said in the journal (§12d; makeshift B3-30): the kernel hands it to
+    // systemd-coredump, as that package's own `50-coredump.conf` says, and
+    // the module installs the package, its one package, beside what tells
+    // the handler to keep nothing and the settings it reads after that file.
+    // Technique: a machine of each role, built with a sandbox that records
+    // what dpkg is handed. Oracle: the packages handed, exactly, and the
+    // files the module writes.
     for config in [consumer(), provider()] {
-        let reads_back = expectations::derive(&config).iter().any(|claim| {
-            use expectations::Check;
-            let (Check::CommandOutputContains { argv, .. }
-            | Check::CommandOutputExcludes { argv, .. }
-            | Check::CommandSucceeds { argv }) = &claim.check
-            else {
-                return false;
-            };
-            argv.first().is_some_and(|program| program == "sysctl")
-        });
-        assert!(reads_back, "a claim reads a setting back with sysctl");
         let sandbox = Recording::default();
-        common::build_config(&config, &sandbox);
-        let installed = sandbox.installed();
-        assert!(
-            installed.iter().any(|name| name == "procps"),
-            "{installed:?}"
-        );
+        let image = common::build_config(&config, &sandbox);
+        let handed: Vec<String> = sandbox
+            .installs()
+            .into_iter()
+            .filter(|names| names.iter().any(|name| name == "systemd-coredump"))
+            .flatten()
+            .collect();
+        assert_eq!(handed, ["systemd-coredump"]);
+        assert!(text(&image, expectations::CORE_DUMP_SETTINGS).ends_with(
+            "[Coredump]\n# No copy of a crash's memory: not on a disk, not in the \
+                            journal.\nStorage=none\n# Nor read: what is left is the line in the \
+                            journal that says it crashed.\nProcessSizeMax=0\n"
+        ));
+        // Read after systemd's file, which says `2` -- `sysctl.d(5)` reads
+        // every directory's files in the order of their names.
+        let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
+        assert!(sets(&settings, "fs.suid_dumpable", "0"), "{settings}");
     }
 }
 

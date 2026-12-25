@@ -1143,7 +1143,7 @@ mod tests {
     /// A machine's claims file, as the build writes it: one of each whose,
     /// of each form of origin, and of what each daemon answers.
     const CLAIMS: &str = "\
-        tests:forwarding-off\t4\ttests.forwarding-off:14:7\tfile-equals\t/proc/sys/net/ipv4/ip_forward\t0\n\
+        tests:forwarding-off\t4\ttests.forwarding-off:14:7\tkernel-setting\tnet.ipv4.ip_forward\t0\n\
         tests:portal\t4\ttests.portal:20:7\tport-open\tprivate\ttcp/443\tprivate\n\
         system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n\
         dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\

@@ -721,6 +721,25 @@ fn check(check: &Check) -> Vec<String> {
             &least.to_string(),
             &most.to_string(),
         ),
+        Check::KernelSetting { name, value, held } => two(
+            &either(*held, "kernel-setting", "kernel-setting-not"),
+            name,
+            value,
+        ),
+        Check::SystemdSetting {
+            file,
+            section,
+            key,
+            value,
+        } => [
+            "systemd-setting",
+            file.as_str(),
+            section.as_str(),
+            key.as_str(),
+            value.as_str(),
+        ]
+        .map(str::to_owned)
+        .to_vec(),
         Check::MemoryAvailable { bytes, at_least } => {
             two("memory-available", &bytes.to_string(), bound(*at_least))
         }

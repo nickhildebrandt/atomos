@@ -107,6 +107,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-jsonpath | yes | yes | yes | yes |
 | atomos-graph | yes | yes | yes | yes |
 | atomos-composition | yes | yes | yes | yes |
+| atomos-objects | yes | no -- the composition's integration tests declare every kind of resource keyed in its objects, and the test daemon's tests say a machine's sockets, bus names and kernel settings in them | no -- each spelling is held by its unit tests, and the composition's property tests carry every object through a catalogue's canonical text and back | yes |
 | atomos-programs | yes | yes | yes | no -- it reads no outside input when a program runs: its table is generated, and the manifests it is derived from are read by `atomos-epoch`'s reader, fuzzed as `read_cargo_manifest` |
 | atomos-graphics | yes | yes | yes | yes |
 | atomos-multiprecision | yes | yes | yes | yes |

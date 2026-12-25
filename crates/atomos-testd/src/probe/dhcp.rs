@@ -490,6 +490,8 @@ pub(super) fn defended_beside(
     let address = format!("{own}/32");
     let silent = format!("net.ipv6.conf.{DEFENDER}.disable_ipv6=1");
     let probes_only = format!("net.ipv4.conf.{DEFENDER}.arp_ignore=2");
+    // The daemon itself sets them, in the namespace it is run in.
+    let program = super::itself()?;
     let steps: [&[&str]; 6] = [
         &[
             "tc", "-n", namespace, "qdisc", "add", "dev", "wire", "clsact",
@@ -506,9 +508,8 @@ pub(super) fn defended_beside(
             "netns",
             "exec",
             &beside,
-            "sysctl",
-            "-q",
-            "-w",
+            &program,
+            "set-kernel-setting",
             &silent,
             &probes_only,
         ],
@@ -1727,8 +1728,12 @@ mod tests {
                 "tc -n probe1 filter add dev wire egress pref 1 protocol all flower src_mac \
                  7e:21:90:60:47:ad action drop",
                 "ip -n probe1 link set defender netns probe1-defender",
-                "ip netns exec probe1-defender sysctl -q -w net.ipv6.conf.defender.disable_ipv6=1 \
-                 net.ipv4.conf.defender.arp_ignore=2",
+                format!(
+                    "ip netns exec probe1-defender {} set-kernel-setting \
+                     net.ipv6.conf.defender.disable_ipv6=1 net.ipv4.conf.defender.arp_ignore=2",
+                    super::super::itself().expect("the daemon's path")
+                )
+                .as_str(),
                 "ip -n probe1-defender address add 192.0.2.151/32 dev defender",
                 "ip -n probe1-defender link set defender up",
             ]
@@ -2013,6 +2018,47 @@ exec sleep 600
         );
     }
 
+    /// The variable that makes this test binary the daemon's verb
+    /// `set-kernel-setting` in a lab's namespace: its assignments, one a line.
+    const ASSIGNING: &str = "ATOMOS_TESTD_LAB_ASSIGNING";
+
+    /// The test that is the verb's part.
+    const ASSIGNS: &str =
+        "a_lab_s_child_sets_the_settings_of_the_namespace_it_runs_in_when_it_is_one";
+
+    /// What the verb's part says once every setting is set.
+    const ASSIGNED: &str = "assigned";
+
+    /// The verb's part: the daemon's own `set-kernel-setting` -- the same
+    /// call its `main` makes -- with the assignments its variable hands,
+    /// saying [`ASSIGNED`] once they are set, and what went wrong where one
+    /// is not, ending with its status either way.
+    #[test]
+    fn a_lab_s_child_sets_the_settings_of_the_namespace_it_runs_in_when_it_is_one() {
+        if let Some(handed) = std::env::var_os(ASSIGNING) {
+            let assignments: Vec<String> = handed
+                .to_string_lossy()
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            match atomos_testd::setting::assigned(
+                std::path::Path::new(atomos_testd::setting::ROOT),
+                &assignments,
+            ) {
+                Ok(()) => {
+                    // On a line of its own, after the harness's name of
+                    // the test, which ends without one.
+                    println!("\n{ASSIGNED}");
+                    std::process::exit(0);
+                }
+                Err(error) => {
+                    eprintln!("{}", atomos_error::said(&error));
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+
     /// The router and the wire beside it of [`BESIDE_A_ROUTER`], held until
     /// it is dropped, and what is run there.
     struct Lab {
@@ -2113,6 +2159,44 @@ exec sleep 600
 
         /// What the prober runs, run in the lab ([`super::run`]).
         fn run(&self, argv: &[&str]) -> Result<String, String> {
+            // The daemon setting a kernel setting in a namespace, which this
+            // test's own program is not: the verb's own code, run where the
+            // daemon would be -- this program, for the test that is the
+            // verb's part ([`ASSIGNS`]) -- and said to have run there.
+            if let [
+                "ip",
+                "netns",
+                "exec",
+                namespace,
+                _,
+                "set-kernel-setting",
+                assignments @ ..,
+            ] = argv
+            {
+                let handed = format!("{ASSIGNING}={}", assignments.join("\n"));
+                let myself = super::super::itself()?;
+                let test = module_path!()
+                    .split_once("::")
+                    .map_or_default(|(_, path)| format!("{path}::{ASSIGNS}"));
+                let set = [
+                    handed.as_str(),
+                    "ip",
+                    "netns",
+                    "exec",
+                    namespace,
+                    &myself,
+                    "--exact",
+                    &test,
+                    "--test-threads=1",
+                    "--nocapture",
+                ];
+                let said = super::run(&super::words(&self.entered(&set)))?;
+                return if said.lines().any(|line| line == ASSIGNED) {
+                    Ok(said)
+                } else {
+                    Err(format!("{test} did not run in {namespace}: {said}"))
+                };
+            }
             super::run(&super::words(&self.entered(argv)))
         }
 

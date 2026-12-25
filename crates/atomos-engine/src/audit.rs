@@ -995,9 +995,28 @@ fn starts_what_the_image_has(
     contents: &[u8],
 ) -> Result<(), Carries> {
     let text = String::from_utf8_lossy(contents);
+    // A unit's own command a drop-in over it empties is never run: the
+    // drop-in's lines are asked as its own.
+    let emptied = match path.rsplit_once('/') {
+        Some((_, name)) if name.ends_with(".service") => {
+            crate::units::emptied_by_drop_ins(entries, name)
+        }
+        _ => std::collections::BTreeSet::new(),
+    };
     // A line only the machine decides is not this rule's to judge.
     let (started, _) = crate::edges::started(entries, path, &text);
-    for crate::edges::Started { program, found, .. } in started {
+    for crate::edges::Started {
+        line,
+        program,
+        found,
+    } in started
+    {
+        if line
+            .split_once('=')
+            .is_some_and(|(key, _)| emptied.contains(key.trim()))
+        {
+            continue;
+        }
         let why = match found.and_then(|at| crate::deliver::followed(entries, &at)) {
             // By its name, where every file of it is one no one may run.
             None if !program.contains('/')

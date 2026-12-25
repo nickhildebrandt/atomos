@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	e99b451eb9bbb04f
+inputs	9cb848a1b664808b
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -125,6 +125,7 @@ workspace	atomos-network-pppoe 0.1.0	-
 workspace	atomos-node 0.1.0	-
 workspace	atomos-notifications 0.1.0	-
 workspace	atomos-ntp 0.1.0	-
+workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
@@ -626,6 +627,7 @@ workspace-tests	atomos-network-pppoe 0.1.0	-
 workspace-tests	atomos-node 0.1.0	-
 workspace-tests	atomos-notifications 0.1.0	-
 workspace-tests	atomos-ntp 0.1.0	-
+workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
@@ -1061,6 +1063,7 @@ atomos-cli	atomos-netlink 0.1.0	-
 atomos-cli	atomos-network-plan 0.1.0	-
 atomos-cli	atomos-node 0.1.0	-
 atomos-cli	atomos-ntp 0.1.0	-
+atomos-cli	atomos-objects 0.1.0	-
 atomos-cli	atomos-oci 0.1.0	-
 atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
@@ -1233,6 +1236,7 @@ atomos-manual-build	atomos-netlink 0.1.0	-
 atomos-manual-build	atomos-network-plan 0.1.0	-
 atomos-manual-build	atomos-node 0.1.0	-
 atomos-manual-build	atomos-ntp 0.1.0	-
+atomos-manual-build	atomos-objects 0.1.0	-
 atomos-manual-build	atomos-oci 0.1.0	-
 atomos-manual-build	atomos-openssl 0.1.0	-
 atomos-manual-build	atomos-output 0.1.0	-

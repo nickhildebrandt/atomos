@@ -8,10 +8,11 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_composition::{Builder, Derivation, KernelModules, Tree, TreePath, Undrawn};
+use atomos_composition::{Builder, Derivation, KernelModules, Tree, Undrawn};
 use atomos_graph::{Relation, Strength};
 use atomos_kernel_modules::tree::Tree as ModuleTree;
 use atomos_kernel_modules::{Name, aliases, builtin, dependencies, soft};
+use atomos_objects::TreePath;
 
 use common::{node, reason};
 

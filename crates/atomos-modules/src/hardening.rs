@@ -79,9 +79,11 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    ADMISSION_UNIT, GRAPHICS_DEVICE_RULES, OPENING_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING,
-    graphics_device_rules, udisks_mount_options,
+    ADMISSION_UNIT, CORE_DUMP_SETTINGS, CORE_DUMP_SETTINGS_CONTENTS, GRAPHICS_DEVICE_RULES,
+    HARDENING_DROP_IN, OPENING_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING, graphics_device_rules,
+    udisks_mount_options,
 };
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -100,12 +102,43 @@ pub const ID: ModuleId = ModuleId::new("hardening");
 /// which is where a system's own answer belongs.
 const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 
-/// The package of `sysctl(8)`, which the claims read each setting back
-/// with (`sysctl -n`) and the breaking tests change one with, on every
-/// machine: installed by the module that makes the settings true, not left
-/// to whichever package happens to depend on it -- chrony did, through
-/// `ucf`, until the time service took its place (decision 0207).
-const PROCPS: &str = "procps";
+/// systemd's own handler of a program that crashes, `systemd-coredump`: the
+/// kernel hands it every crash
+/// ([`CRASH_HANDLER`](atomos_config::expectations::CRASH_HANDLER), its package's
+/// `50-coredump.conf`), and it says each in the journal -- the program, its
+/// user, its signal -- and keeps no copy of its memory, as
+/// [`CORE_DUMP_SETTINGS`] tells it. Which other fields its journal entry
+/// carries is not yet proven (crashsecrets).
+const CRASH_HANDLER_PACKAGE: &str = "systemd-coredump";
+
+/// The service the kernel's helper hands each crash to, over its socket:
+/// a package's, run as root for the seconds a crash takes, laid under the
+/// baseline here as every packaged daemon is (Q-091).
+const CRASH_HANDLER_SERVICE: systemd::Daemon<'static> = systemd::Daemon {
+    unit: "systemd-coredump@.service",
+    // What looks after the machine: a crash of any service, the base's
+    // among them, said in the journal (decision 0152).
+    layer: Layer::Agent,
+    because: &[
+        "systemd-coredump takes a crash from the kernel's helper over its socket, says it in",
+        "the journal and keeps no core (Storage=none, ProcessSizeMax=0). It speaks only over",
+        "local sockets, opens no device, and keeps of root's power what dropping to the",
+        "crashed program's user takes, as it does before it says the crash: its user and",
+        "group, and its own bounding set emptied (measured by a crash in QEMU, 2026-12-25).",
+    ],
+    families: &["AF_UNIX"],
+    capabilities: &[
+        systemd::Capability::SwitchUser,
+        systemd::Capability::DropCapabilities,
+    ],
+    writes: &[],
+    runtime: None,
+    state: None,
+    configuration_mode: None,
+    devices: &[],
+    system_calls: &[],
+    lifted: &[],
+};
 
 /// What every image gets, whatever it is for.
 ///
@@ -168,9 +201,11 @@ const ALWAYS: &[(&str, &str)] = &[
     ("kernel.yama.ptrace_scope", "2"),
     // A program that crashes leaves no copy of its memory behind: not a core
     // file beside it -- a file of its own (§12d), with whatever secret it
-    // held -- and not one of a program that changed its user. The kernel says
-    // that it crashed, in the journal.
-    ("kernel.core_pattern", "|/bin/false"),
+    // held -- and not one of a program that changed its user. The kernel
+    // hands every crash to systemd's handler, as its package says
+    // (`50-coredump.conf`), which says it in the journal and keeps no copy
+    // of its memory ([`CORE_DUMP_SETTINGS`]); and of a program that changed its user it
+    // hands nothing at all -- read after that file, which says `2`.
     ("fs.suid_dumpable", "0"),
     // What the Kernel Self-Protection Project recommends and nothing here
     // uses: no line discipline loaded for an account that asks, no other
@@ -257,9 +292,15 @@ impl Module for Hardening {
                 },
                 crate::limits::INSTALLS,
             ),
-            [PROCPS],
+            [CRASH_HANDLER_PACKAGE],
         )
         .writes(Place::path(SYSCTL))
+        .writes(Place::path(CORE_DUMP_SETTINGS))
+        .writes(Place::path(format!(
+            "{}/{}.d/{HARDENING_DROP_IN}",
+            systemd::DIRECTORY,
+            CRASH_HANDLER_SERVICE.unit
+        )))
         .writes(Place::path(UDISKS_MOUNT_OPTIONS))
         .writes(Place::path(GRAPHICS_DEVICE_RULES));
         let step = systemd::written_by(&admission(seated))
@@ -315,6 +356,16 @@ impl Module for Hardening {
             },
         )?;
 
+        systemfile::install(
+            image,
+            &SystemFile {
+                path: CORE_DUMP_SETTINGS.to_owned(),
+                contents: CORE_DUMP_SETTINGS_CONTENTS.to_owned(),
+                because: "§12: a crash leaves no copy of its memory, and is said in the journal"
+                    .to_owned(),
+            },
+        )?;
+
         // The text the claim holds the machine to, its header in it.
         systemfile::install_value(
             image,
@@ -342,7 +393,8 @@ impl Module for Hardening {
             .is_some_and(|seated| seated == "true");
         systemd::install(image, ID, &admission(seated))?;
         systemd::install(image, ID, &opening())?;
-        apt::install(build, &Request::of([PROCPS])?)
+        apt::install(build, &Request::of([CRASH_HANDLER_PACKAGE])?)?;
+        systemd::harden(build.image, &CRASH_HANDLER_SERVICE)
     }
 }
 

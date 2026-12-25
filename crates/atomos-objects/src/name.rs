@@ -477,6 +477,27 @@ impl SysctlKey {
             }
         }
     }
+
+    /// Its components as `/proc/sys` names the directories and the file it
+    /// is at, in order: the `/` within one the dot it stands for
+    /// (`net.ipv4.conf.eth0/1.rp_filter` is `net`, `ipv4`, `conf`, `eth0.1`,
+    /// `rp_filter`), a `*` the glob [`Self::matches`] reads.
+    #[must_use]
+    pub fn components(&self) -> Vec<String> {
+        self.0
+            .split('.')
+            .map(|component| component.replace('/', "."))
+            .collect()
+    }
+
+    /// Whether `entry`, the name of a directory or a file under `/proc/sys`,
+    /// is one `component` -- one of [`Self::components`] -- names, as
+    /// `sysctl.d(5)`'s glob matches it: `*` any run of characters, every
+    /// other character itself.
+    #[must_use]
+    pub fn matches(component: &str, entry: &str) -> bool {
+        glob(component, entry)
+    }
 }
 
 /// Whether `pattern`, where `*` stands for any run of characters, matches
@@ -605,7 +626,8 @@ impl PackageName {
 }
 
 /// Whether a text is a package's name in Debian Policy's characters.
-pub(crate) fn debian_name(text: &str) -> bool {
+#[must_use]
+pub fn debian_name(text: &str) -> bool {
     text.len() >= 2
         && text.starts_with(|first: char| first.is_ascii_lowercase() || first.is_ascii_digit())
         && text.chars().all(|character| {
@@ -1055,6 +1077,53 @@ mod tests {
         assert!(key("a.*b*c").includes(&key("a.xbyyc")));
         assert!(!key("a.*b*c").includes(&key("a.xbyyd")));
         assert!(key("a.**").includes(&key("a.x")));
+    }
+
+    /// Verifies: REQ-RESOURCE-2. Technique: equivalence classes of a key's
+    /// components -- plain, a VLAN's dot, a glob -- in both spellings, and
+    /// of an entry a component's glob matches or not. Oracle: specification
+    /// (sysctl.d(5): the path under `/proc/sys`, `*` within one component).
+    #[test]
+    fn a_sysctl_key_is_the_path_under_proc_sys_its_glob_matches_entries_of() {
+        let components = |text: &str| {
+            SysctlKey::read(text)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                .components()
+        };
+        assert_eq!(
+            components("net.ipv4.conf.eth0/10.rp_filter"),
+            ["net", "ipv4", "conf", "eth0.10", "rp_filter"]
+        );
+        assert_eq!(
+            components("net/ipv4/conf/eth0.10/rp_filter"),
+            ["net", "ipv4", "conf", "eth0.10", "rp_filter"]
+        );
+        assert_eq!(
+            components("net.ipv4.conf.*.accept_redirects"),
+            ["net", "ipv4", "conf", "*", "accept_redirects"]
+        );
+        assert_eq!(components("kernel"), ["kernel"]);
+        for (component, entry, matched) in [
+            ("*", "", true),
+            ("*", "eth0.10", true),
+            ("eth*", "eth0", true),
+            ("*0", "eth0", true),
+            ("e*h*0", "eth0", true),
+            ("e**0", "eth0", true),
+            ("eth0.10", "eth0.10", true),
+            ("eth", "eth0", false),
+            ("*1", "eth0", false),
+            ("a*b*c", "abxbc", true),
+            ("a*b*c", "abxbd", false),
+            ("", "", true),
+            ("", "a", false),
+        ] {
+            assert_eq!(
+                SysctlKey::matches(component, entry),
+                matched,
+                "{component:?} {entry:?}"
+            );
+        }
     }
 
     /// Verifies: REQ-RESOURCE-1, REQ-RESOURCE-2. Technique: metamorphic -- the

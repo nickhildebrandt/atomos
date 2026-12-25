@@ -10,15 +10,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::footprint::{Grants, Read};
-use crate::name::{
-    DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, ParameterName, ProjectPath,
-    SectionName, SysctlKey, UnitName, Variable, Word,
+use atomos_objects::{
+    Aggregate, DirectiveName, DropInTarget, HttpsUrl, Invalid, Line, ModuleName, Name, NormalPath,
+    Object, ParameterName, Port, ProjectPath, SectionName, SysctlKey, TreePath, UnitName, Variable,
+    Word,
 };
-use crate::object::{Aggregate, DropInTarget, Object};
-use crate::path::{NormalPath, TreePath};
+
+use crate::footprint::{Grants, Read};
 use crate::record_term::termed_record;
-use crate::socket::Port;
 use crate::term::{Fields, Term, Termed, atom, refused};
 
 /// A file's or a directory's permission bits: at most `07777`, written as
@@ -912,9 +911,10 @@ impl Termed for Read {
 
 #[cfg(test)]
 mod tests {
+    use atomos_objects::Invalid;
+
     use super::{Content, Format, Identifier, Mode, Output, Piece, Setting, Start, Structured};
     use crate::footprint::Read;
-    use crate::name::Invalid;
     use crate::term::{Term, Termed};
 
     /// Verifies: REQ-RESOURCE-2. Technique: boundary value analysis (07777,

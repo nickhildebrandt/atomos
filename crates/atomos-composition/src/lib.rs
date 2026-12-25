@@ -16,9 +16,11 @@
 //!   Debian package, a package atomos builds, a module's resource, a build
 //!   product, a crate --, interfaces a need names and providers meet,
 //!   owned objects one resource decides, and files.
-//! - [`Namespace`] and [`Role`]: the one table that says, for each
-//!   namespace of keys, whether its keys are interfaces, owned objects or
-//!   both.
+//! - The one table that says, for each namespace of keys, whether its keys
+//!   are interfaces, owned objects or both, and the owned objects and the
+//!   words they are spelled in: `atomos-objects`, a leaf of their own,
+//!   which a booted machine's inventory says its sockets in too (roadmap
+//!   M3.170).
 //! - [`Reason`] and [`Derivation`]: why each edge is drawn, with its
 //!   evidence, and the grammar of which derivation may draw which edge.
 //! - [`Composition`] and [`Builder`]: the graph on `atomos-graph` (decision
@@ -32,11 +34,11 @@
 //!   the derivations `kernel-dependency`, `softdep`, `weakdep` and
 //!   `firmware` (roadmap M15.71).
 //! - [`Resource`] and [`module@resource`]: the closed set of what a module
-//!   declares, each kind's parameters validated ([`Name`], [`UnitName`],
-//!   [`NormalPath`], [`SocketKey`] and the rest; never a bare string), its
-//!   [`Footprint`] -- the [`Object`]s it claims, what it [`Read`]s, the
+//!   declares, each kind's parameters validated (`atomos-objects`'s
+//!   names, paths, socket keys and the rest; never a bare string), its
+//!   [`Footprint`] -- the owned objects it claims, what it [`Read`]s, the
 //!   interfaces it needs -- its [`Place`] and [`Grants`] derived, never
-//!   written; the locked [`Core`] marked.
+//!   written; the locked core marked ([`atomos_objects::Core`]).
 //! - [`Catalogue`]: a machine's declarations with their [`Provenance`] in
 //!   one canonical text and its SHA-256; [`Effect`]: what publication does
 //!   outside the image.
@@ -48,17 +50,11 @@ mod declaration;
 mod effect;
 mod footprint;
 mod kernel;
-mod name;
-mod namespace;
 mod node;
-mod number;
-mod object;
-mod path;
 mod reason;
 mod record;
 mod record_term;
 pub mod resource;
-mod socket;
 mod term;
 
 pub use accounts::{Accounts, NoAccounts};
@@ -66,19 +62,9 @@ pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resou
 pub use effect::{Authentication, Effect, Method, Request, Status};
 pub use footprint::{Claim, Footprint, Grants, Need, Place, Read};
 pub use kernel::{KernelModules, Undrawn};
-pub use name::{
-    BusName, DeviceName, DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, PackageName,
-    ParameterName, ProjectPath, SectionName, SysctlKey, UnitName, UnitType, Variable, Word,
-};
-pub use namespace::{Namespace, NoNamespace, Role};
 pub use node::{
     Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Package,
     ResourceIdentity, ResourceKind, Slot, Tree,
 };
-pub use object::{Aggregate, Aspect, Bus, Core, DbusName, DropInTarget, Lock, Object};
-pub use path::{NormalPath, TreePath, Unspelled};
 pub use reason::{Derivation, Field, NoReason, Priority, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};
-pub use socket::{
-    AbstractName, Endpoint, NetworkNamespace, Port, SocketKey, SocketPath, Transport,
-};

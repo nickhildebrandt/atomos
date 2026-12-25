@@ -296,6 +296,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-graph",
  "atomos-kernel-modules",
+ "atomos-objects",
  "hex",
  "thiserror",
 ]
@@ -543,6 +544,7 @@ dependencies = [
  "atomos-init",
  "atomos-kernel-modules",
  "atomos-modulekit",
+ "atomos-objects",
  "atomos-oci",
  "atomos-pki",
  "atomos-programs",
@@ -764,6 +766,7 @@ dependencies = [
  "atomos-node",
  "atomos-notifications",
  "atomos-ntp",
+ "atomos-objects",
  "atomos-oci",
  "atomos-openraster",
  "atomos-password-policy",
@@ -1275,6 +1278,13 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-secret",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-objects"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -1930,6 +1940,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-netlink",
  "atomos-ntp",
+ "atomos-objects",
  "atomos-peer",
  "atomos-secret",
  "atomos-signer",

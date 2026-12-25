@@ -96,6 +96,9 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
 enum Undo {
     /// The file's content as it was.
     Write(PathBuf, Vec<u8>),
+    /// Each file's content as it was, put back in order: a kernel setting,
+    /// and what the kernel derived from its change after it.
+    Writes(Vec<(PathBuf, Vec<u8>)>),
     /// A path moved aside, moved back.
     Rename { aside: PathBuf, back: PathBuf },
     /// A link pointed elsewhere, pointed where it did.
@@ -122,6 +125,9 @@ impl Undo {
                     said(&error)
                 )
             }),
+            Self::Writes(contents) => contents
+                .into_iter()
+                .try_for_each(|(path, content)| Self::Write(path, content).apply()),
             // Over what may have been made there since: the path is put back
             // as it was, as a directory copied aside is filled again.
             Self::Rename { aside, back } => {
@@ -271,6 +277,25 @@ enum ByItsKind {
     /// another: the prober's kinds, which a firewall and the kernel's tables
     /// decide.
     Scripted { breaks: String, mends: String },
+    /// The kernel settings a name matches under a root -- `/proc/sys` --,
+    /// held to a value -- or, not `held`, to another -- the last of them
+    /// given another value, or that one, and the value it held given back.
+    Set {
+        root: PathBuf,
+        name: String,
+        value: String,
+        held: bool,
+    },
+    /// A key of one of systemd's configuration files given another value
+    /// than the claim's by a drop-in under the root's `/run`, read after
+    /// every other, and the drop-in taken away again.
+    DroppedIn {
+        root: PathBuf,
+        file: String,
+        section: String,
+        key: String,
+        value: String,
+    },
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
@@ -312,6 +337,19 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             )
         }
         ("keymap", [_]) => ByItsKind::Keymap,
+        ("systemd-setting", [file, section, key, value]) => ByItsKind::DroppedIn {
+            root: PathBuf::from("/"),
+            file: (*file).to_owned(),
+            section: (*section).to_owned(),
+            key: (*key).to_owned(),
+            value: (*value).to_owned(),
+        },
+        (kind @ ("kernel-setting" | "kernel-setting-not"), [name, value]) => ByItsKind::Set {
+            root: PathBuf::from(atomos_testd::setting::ROOT),
+            name: (*name).to_owned(),
+            value: (*value).to_owned(),
+            held: kind == "kernel-setting",
+        },
         ("machine-id-kept", []) => ByItsKind::Replaced(
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
@@ -341,6 +379,70 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             ));
         }
     })
+}
+
+/// A claim that the settings `name` matches under `root` hold `value` --
+/// or, not `held`, hold another -- broken: the last of them, in the order
+/// of their paths -- an interface's where the name matches every
+/// interface's, `all` and `default` sorting first -- given another value
+/// ([`atomos_testd::setting::another`]), or the value itself; and what it
+/// held, to give it back -- with what the kernel derives from its change
+/// ([`atomos_testd::setting::derived`]) as it was, given back after it.
+fn set_otherwise(root: &Path, name: &str, value: &str, held: bool) -> Result<Undo, String> {
+    let last = atomos_testd::setting::settings(name, root)
+        .map_err(|error| said(&error))?
+        .last;
+    let value = if held {
+        atomos_testd::setting::another(value)
+    } else {
+        atomos_testd::setting::words(value)
+    };
+    let was = std::fs::read(&last)
+        .map_err(|error| format!("reading {}: {}", last.display(), said(&error)))?;
+    let mut held = vec![(last.clone(), was)];
+    for derived in atomos_testd::setting::derived(root, &last) {
+        let was = std::fs::read(&derived)
+            .map_err(|error| format!("reading {}: {}", derived.display(), said(&error)))?;
+        held.push((derived, was));
+    }
+    atomos_testd::setting::write(&last, &value).map_err(|error| said(&error))?;
+    Ok(Undo::Writes(held))
+}
+
+/// The drop-in a claim of a key of systemd's configuration is broken by:
+/// under `/run`, which systemd reads beside `/etc`, and named to sort after
+/// every drop-in a package or a module writes.
+const BROKEN_DROP_IN: &str = "zz-atomos-broken.conf";
+
+/// A claim that `key` in `[section]` of systemd's configuration `file`
+/// holds `value` broken: a drop-in under `root`'s `/run` that says another
+/// value ([`atomos_testd::setting::another`]), read after every other
+/// drop-in; and taken away to mend it. One that is there already is never
+/// overwritten, so that taking it away takes nothing of anybody else's.
+fn dropped_in_otherwise(
+    root: &Path,
+    file: &str,
+    section: &str,
+    key: &str,
+    value: &str,
+) -> Result<Undo, String> {
+    let directory = root.join("run").join(format!("{file}.d"));
+    let path = directory.join(BROKEN_DROP_IN);
+    if path.exists() {
+        return Err(format!("{} is there already", path.display()));
+    }
+    std::fs::create_dir_all(&directory)
+        .and_then(|()| {
+            std::fs::write(
+                &path,
+                format!(
+                    "[{section}]\n{key}={}\n",
+                    atomos_testd::setting::another(value)
+                ),
+            )
+        })
+        .map_err(|error| format!("{} could not be written: {}", path.display(), said(&error)))?;
+    Ok(Undo::Remove(path))
 }
 
 /// Break a claim as its kind says to, and how to put it back.
@@ -404,6 +506,19 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
         ByItsKind::Keymap => keymap_broken(Path::new(answer::CONSOLE_SETUP), KEYMAP_BROKEN),
         ByItsKind::Scripted { breaks, mends } => scripted(&breaks, mends),
+        ByItsKind::Set {
+            root,
+            name,
+            value,
+            held,
+        } => set_otherwise(&root, &name, &value, held),
+        ByItsKind::DroppedIn {
+            root,
+            file,
+            section,
+            key,
+            value,
+        } => dropped_in_otherwise(&root, &file, &section, &key, &value),
     }
 }
 
@@ -453,6 +568,18 @@ const PUT_BACK_RULESET: &str = "{ echo 'add table inet atomos'; echo 'delete tab
 
 /// Where a breaker keeps whether the machine forwarded before it was told to.
 const SAVED_FORWARDING: &str = "/run/atomos-broken-forwarding";
+
+/// Whether the machine forwards, the kernel's setting itself.
+const FORWARDING: &str = "/proc/sys/net/ipv4/ip_forward";
+
+/// Where a breaker keeps whether the machine took redirects before it was
+/// told to forward: forwarding put back off, the kernel turns them on
+/// (`atomos_testd::setting::derived`), and the breaker puts them back.
+const SAVED_REDIRECTS: &str = "/run/atomos-broken-redirects";
+
+/// Whether the machine takes redirects on every interface, which a change
+/// of [`FORWARDING`] derives.
+const REDIRECTS: &str = "/proc/sys/net/ipv4/conf/all/accept_redirects";
 
 /// The port a breaker answers on where a closed one is asked: one no service
 /// of atomos's has.
@@ -656,15 +783,15 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         // networks of other people's.
         ("no-route", [from, to, ..]) => ByItsKind::Scripted {
             breaks: format!(
-                "sysctl -n net.ipv4.ip_forward > {SAVED_FORWARDING} && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && {SAVE_RULESET} && nft insert rule \
-                 inet atomos forward iifname {} oifname {} accept",
+                "cat {FORWARDING} > {SAVED_FORWARDING} && cat {REDIRECTS} > {SAVED_REDIRECTS} \
+                 && echo 1 > {FORWARDING} && {SAVE_RULESET} && nft insert rule inet atomos \
+                 forward iifname {} oifname {} accept",
                 device(from)?,
                 device(to)?
             ),
             mends: format!(
-                "{PUT_BACK_RULESET} && sysctl -q -w \
-                 net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
+                "{PUT_BACK_RULESET} && cat {SAVED_FORWARDING} > {FORWARDING} && cat \
+                 {SAVED_REDIRECTS} > {REDIRECTS} && rm {SAVED_FORWARDING} {SAVED_REDIRECTS}"
             ),
         },
         ("answers-not-for", [network, address]) => {
@@ -973,8 +1100,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, by_its_kind,
-        declared, keymap_broken, run_over,
+        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, applied, broken,
+        by_its_kind, declared, keymap_broken, run_over, set_otherwise,
     };
     use super::{KEYMAP_BROKEN, aside_of, copied_aside_s, loaded_back};
     use crate::answer::{self, Answer};
@@ -1350,6 +1477,184 @@ mod tests {
     }
 
     #[test]
+    fn a_systemd_setting_is_said_otherwise_by_a_drop_in_and_the_drop_in_taken_away() {
+        // Requirement: a claim of a key of systemd's configuration is broken
+        // as its kind is (docs/boot/testd.md, "How each claim is broken"): a
+        // drop-in under /run read after every other says another value, and
+        // is taken away again. Technique: a tree standing for the machine's
+        // root, the claim asked before, during and after. Oracle: the
+        // daemon's own reading of the configuration
+        // (`atomos_testd::configuration`), as the claim reads it.
+        let root = scratch("configuration");
+        let fields = ["systemd/coredump.conf", "Coredump", "ProcessSizeMax", "0"];
+        assert_eq!(
+            by_its_kind("systemd-setting", &fields),
+            Ok(ByItsKind::DroppedIn {
+                root: PathBuf::from("/"),
+                file: fields[0].to_owned(),
+                section: fields[1].to_owned(),
+                key: fields[2].to_owned(),
+                value: fields[3].to_owned(),
+            })
+        );
+        let modules = root.path().join("etc/systemd/coredump.conf.d");
+        std::fs::create_dir_all(&modules).expect("made");
+        std::fs::write(
+            modules.join("atomos.conf"),
+            "[Coredump]\nStorage=none\nProcessSizeMax=0\n",
+        )
+        .expect("written");
+        let in_effect = |key: &str| {
+            atomos_testd::configuration::in_effect(
+                root.path(),
+                "systemd/coredump.conf",
+                "Coredump",
+                key,
+            )
+            .expect("read")
+            .map(|(value, _)| value)
+        };
+        let plan = |key: &str, value: &str| ByItsKind::DroppedIn {
+            root: root.path().to_owned(),
+            file: "systemd/coredump.conf".to_owned(),
+            section: "Coredump".to_owned(),
+            key: key.to_owned(),
+            value: value.to_owned(),
+        };
+        let undo = applied(plan("ProcessSizeMax", "0")).expect("broken");
+        assert_eq!(in_effect("ProcessSizeMax"), Some("1".to_owned()));
+        assert_eq!(in_effect("Storage"), Some("none".to_owned()));
+        // One broken already is never written over.
+        let why = applied(plan("Storage", "none"))
+            .map(|_| ())
+            .expect_err("there already");
+        assert!(
+            why.ends_with("zz-atomos-broken.conf is there already"),
+            "{why}"
+        );
+        undo.apply().expect("mended");
+        assert_eq!(in_effect("ProcessSizeMax"), Some("0".to_owned()));
+        let undo = applied(plan("Storage", "none")).expect("broken");
+        assert_eq!(in_effect("Storage"), Some("atomos-broken".to_owned()));
+        undo.apply().expect("mended");
+        // Where nothing can be written: no breaker, and why.
+        let blocked = scratch("blocked");
+        std::fs::write(blocked.path().join("run"), "a file").expect("written");
+        let why = applied(ByItsKind::DroppedIn {
+            root: blocked.path().to_owned(),
+            file: "systemd/coredump.conf".to_owned(),
+            section: "Coredump".to_owned(),
+            key: "Storage".to_owned(),
+            value: "none".to_owned(),
+        })
+        .map(|_| ())
+        .expect_err("no directory");
+        assert!(why.contains("could not be written"), "{why}");
+    }
+
+    #[test]
+    fn a_kernel_setting_is_given_another_value_on_its_last_match_and_given_back() {
+        // Requirement: a kernel setting's claim is broken as its kind is
+        // (docs/boot/testd.md, "How each claim is broken"), on the last
+        // setting its name matches, and mended to what it held. Technique: a
+        // tree standing for /proc/sys. Oracle: the files' contents.
+        assert_eq!(
+            by_its_kind("kernel-setting", &["net.ipv4.conf.*.send_redirects", "0"]),
+            Ok(ByItsKind::Set {
+                root: PathBuf::from("/proc/sys"),
+                name: "net.ipv4.conf.*.send_redirects".to_owned(),
+                value: "0".to_owned(),
+                held: true,
+            })
+        );
+        assert_eq!(
+            by_its_kind("kernel-setting-not", &["kernel.sysrq", "1"]),
+            Ok(ByItsKind::Set {
+                root: PathBuf::from("/proc/sys"),
+                name: "kernel.sysrq".to_owned(),
+                value: "1".to_owned(),
+                held: false,
+            })
+        );
+        let root = scratch("setting");
+        let card = |name: &str| {
+            root.path()
+                .join(format!("net/ipv4/conf/{name}/send_redirects"))
+        };
+        for name in ["all", "eth0.10", "lo"] {
+            std::fs::create_dir_all(card(name).parent().expect("a parent")).expect("made");
+            std::fs::write(card(name), "0\n").expect("written");
+        }
+        let undo = applied(ByItsKind::Set {
+            root: root.path().to_owned(),
+            name: "net.ipv4.conf.*.send_redirects".to_owned(),
+            value: "0".to_owned(),
+            held: true,
+        })
+        .expect("broken");
+        // The last, by its path: the loopback's.
+        let held = |name: &str| std::fs::read_to_string(card(name)).expect("read");
+        assert_eq!(
+            [held("all"), held("eth0.10"), held("lo")],
+            ["0\n", "0\n", "1\n"]
+        );
+        undo.apply().expect("mended");
+        assert_eq!(held("lo"), "0\n");
+        // Held to another: given the value itself.
+        let undo = set_otherwise(
+            root.path(),
+            "net/ipv4/conf/eth0.10/send_redirects",
+            "1",
+            false,
+        )
+        .expect("broken");
+        assert_eq!(held("eth0.10"), "1\n");
+        undo.apply().expect("mended");
+        assert_eq!(held("eth0.10"), "0\n");
+        // IPv4's forwarding of every interface: put back, and after it what
+        // its change derives -- here the redirects the kernel turns on as
+        // forwarding goes back off, written as the kernel would.
+        for (path, value) in [
+            ("net/ipv4/ip_forward", "0\n"),
+            ("net/ipv4/conf/all/accept_redirects", "0\n"),
+        ] {
+            std::fs::write(root.path().join(path), value).expect("written");
+        }
+        let undo = set_otherwise(root.path(), "net.ipv4.ip_forward", "0", true).expect("broken");
+        let setting = |path: &str| std::fs::read_to_string(root.path().join(path)).expect("read");
+        assert_eq!(setting("net/ipv4/ip_forward"), "1\n");
+        std::fs::write(
+            root.path().join("net/ipv4/conf/all/accept_redirects"),
+            "1\n",
+        )
+        .expect("written");
+        undo.apply().expect("mended");
+        assert_eq!(
+            [
+                setting("net/ipv4/ip_forward"),
+                setting("net/ipv4/conf/all/accept_redirects")
+            ],
+            ["0\n", "0\n"]
+        );
+        // A name that matches nothing, and a setting the kernel refuses: no
+        // breaker, and why.
+        let why = set_otherwise(root.path(), "net.ipv4.conf.wg*.send_redirects", "0", true)
+            .map(|_| ())
+            .expect_err("nothing to break");
+        assert!(why.contains("matches no setting under"), "{why}");
+        std::fs::write(root.path().join("held"), "0\n").expect("written");
+        std::fs::set_permissions(
+            root.path().join("held"),
+            std::fs::Permissions::from_mode(0o000),
+        )
+        .expect("a mode");
+        let why = set_otherwise(root.path(), "held", "0", true)
+            .map(|_| ())
+            .expect_err("not readable");
+        assert!(why.starts_with("reading "), "{why}");
+    }
+
+    #[test]
     fn a_file_s_claim_fails_while_its_file_is_broken_and_holds_again_once_mended() {
         let temporary = scratch("file");
         let at = temporary.path();
@@ -1647,18 +1952,21 @@ mod tests {
             breaks.ends_with("iifname '\"guests\"' oifname '\"private\"' accept"),
             "{breaks}"
         );
-        // Forwarded at all for the moment, and as it was again.
+        // Forwarded at all for the moment, and as it was again -- and then
+        // the redirects, which forwarding put back off turns on.
         assert!(
             breaks.starts_with(
-                "sysctl -n net.ipv4.ip_forward > /run/atomos-broken-forwarding && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && "
+                "cat /proc/sys/net/ipv4/ip_forward > /run/atomos-broken-forwarding && cat \
+                 /proc/sys/net/ipv4/conf/all/accept_redirects > /run/atomos-broken-redirects \
+                 && echo 1 > /proc/sys/net/ipv4/ip_forward && "
             ),
             "{breaks}"
         );
         assert!(
             mends.ends_with(
-                "sysctl -q -w net.ipv4.ip_forward=\"$(cat /run/atomos-broken-forwarding)\" && rm \
-                 /run/atomos-broken-forwarding"
+                "cat /run/atomos-broken-forwarding > /proc/sys/net/ipv4/ip_forward && cat \
+                 /run/atomos-broken-redirects > /proc/sys/net/ipv4/conf/all/accept_redirects \
+                 && rm /run/atomos-broken-forwarding /run/atomos-broken-redirects"
             ),
             "{mends}"
         );

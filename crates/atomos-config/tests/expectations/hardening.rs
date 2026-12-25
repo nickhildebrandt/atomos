@@ -257,13 +257,16 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
         .iter()
         .find(|expectation| expectation.id == "hardening:ip_forward")
         .expect("the forwarding claim");
-    let Check::CommandOutputContains { needle, .. } = &claim.check else {
-        panic!("expected a command check");
-    };
     assert_eq!(
-        needle, "0",
+        claim.check,
+        Check::KernelSetting {
+            name: "net.ipv4.ip_forward".to_owned(),
+            value: "0".to_owned(),
+            held: true,
+        },
         "a machine that runs no network does not forward"
     );
+    assert_eq!(claim.breaker, Breaker::OfItsKind);
 
     let router = claims_on(
         indoc! {"
@@ -290,10 +293,15 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
         .iter()
         .find(|expectation| expectation.id == "hardening:ip_forward")
         .expect("the forwarding claim");
-    let Check::CommandOutputContains { needle, .. } = &claim.check else {
-        panic!("expected a command check");
-    };
-    assert_eq!(needle, "1", "a machine that runs a network is a router");
+    assert_eq!(
+        claim.check,
+        Check::KernelSetting {
+            name: "net.ipv4.ip_forward".to_owned(),
+            value: "1".to_owned(),
+            held: true,
+        },
+        "a machine that runs a network is a router"
+    );
 }
 
 /// The claim that no snakeoil pair is there, as every image derives it.

@@ -1002,17 +1002,15 @@ fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker: super::reassigned(
-                &format!("net/ipv4/conf/{name}/ignore_routes_with_linkdown"),
-                "1",
-            ),
+            breaker: Breaker::OfItsKind,
             id: format!("networks:linkdown_ignored/{name}"),
             level: Level::Two,
             origin,
-            check: Check::FileEquals {
-                path: format!("/proc/sys/net/ipv4/conf/{name}/ignore_routes_with_linkdown"),
-                content: "1".to_owned(),
-            },
+            // By its path: a network's interface may hold a dot.
+            check: super::kernel_setting(
+                &format!("net/ipv4/conf/{name}/ignore_routes_with_linkdown"),
+                "1",
+            ),
         },
     ]
 }
