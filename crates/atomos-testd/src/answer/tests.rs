@@ -7,6 +7,23 @@
 #![cfg(test)]
 
 #[test]
+fn a_failed_call_says_what_was_not_done_and_why() {
+    // Equivalence partitions of the error: the kernel's number, and the
+    // standard library's.
+    assert_eq!(
+        super::failed("its pidfd was not opened")(atomos_syscall_process::Errno::SRCH),
+        format!(
+            "its pidfd was not opened: {}",
+            atomos_error::said(&atomos_syscall_process::Errno::SRCH)
+        )
+    );
+    let why = super::failed(format_args!("{} was not read", "the record"))(std::io::Error::from(
+        std::io::ErrorKind::BrokenPipe,
+    ));
+    assert!(why.starts_with("the record was not read: "), "{why}");
+}
+
+#[test]
 fn a_program_talked_to_hears_and_answers_a_line_at_a_time_and_says_how_it_ended() {
     use std::io::{BufRead, Read, Write};
     let mut cat = super::talk_to(&["cat"]).expect("cat started");
@@ -1223,7 +1240,7 @@ fn a_command_that_does_not_answer_is_stopped_and_named() {
     let why = super::output_within(&["sleep", "30"], std::time::Duration::from_secs(1))
         .expect_err("it does not finish in time");
     assert!(
-        why.contains("sleep 30 did not answer within 1 seconds"),
+        why.contains("sleep 30: did not answer within 1 seconds"),
         "{why}"
     );
     assert!(started.elapsed() < std::time::Duration::from_secs(10));

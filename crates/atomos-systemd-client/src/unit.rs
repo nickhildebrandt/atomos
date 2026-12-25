@@ -6,7 +6,8 @@
 
 use std::fmt;
 
-use atomos_dbus::message::Message;
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::Value;
@@ -365,6 +366,46 @@ impl Listed {
             },
         })
     }
+}
+
+/// The rule of the changes to every unit's own interface, sent by the
+/// manager (`PropertiesChanged` of `org.freedesktop.systemd1.Unit`): what
+/// a caller that waits for a unit's state -- its `ActiveState` among them
+/// -- is woken by. The manager sends them only while a client is subscribed
+/// ([`crate::manager::subscribe`]).
+///
+/// # Errors
+///
+/// [`Error::Rule`]: never, for its fixed names.
+pub fn changes() -> Result<MatchRule, Error> {
+    Ok(MatchRule::new()
+        .kind(Kind::Signal)
+        .sender(NAME)
+        .and_then(|rule| rule.interface(PROPERTIES.word()))
+        .and_then(|rule| rule.member("PropertiesChanged"))
+        .and_then(|rule| rule.argument(0, UNIT))?)
+}
+
+/// The unit `message` says changed, where it is the manager's
+/// `PropertiesChanged` of a unit's own interface sent by `manager`, its
+/// unique name ([`changes`]).
+#[must_use]
+pub fn changed(message: &Message, manager: &str) -> Option<UnitPath> {
+    let told = message.kind() == Kind::Signal
+        && message.sender().is_some_and(|sender| *sender == manager)
+        && message
+            .interface()
+            .is_some_and(|interface| *interface == PROPERTIES)
+        && message
+            .member()
+            .is_some_and(|member| *member == "PropertiesChanged")
+        && message
+            .body()
+            .is_ok_and(|body| body.first().and_then(Value::string) == Some(UNIT));
+    message
+        .path()
+        .filter(|_| told)
+        .and_then(|path| UnitPath::read(path))
 }
 
 /// A unit's state of activation.

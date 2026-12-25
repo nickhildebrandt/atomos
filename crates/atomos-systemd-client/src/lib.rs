@@ -20,8 +20,8 @@
 //!   by a process's pidfd, started, stopped, restarted, frozen and thawed,
 //!   listed --, its signal of a job's end, and its own properties.
 //! - [`unit`](mod@unit): a unit's object, at its name escaped as systemd
-//!   escapes it, what the manager says of a unit, and the properties every
-//!   unit has.
+//!   escapes it, what the manager says of a unit, the properties every
+//!   unit has, and the change of them a wait for a unit's state hears.
 //! - [`service`] and [`timer`]: the properties of a service's and a
 //!   timer's own interface, and the change that says a service's main
 //!   process ended.

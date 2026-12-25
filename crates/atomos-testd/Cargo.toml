@@ -48,7 +48,9 @@ atomos-crc = { workspace = true }
 # program alone enables it, which the `deps` stage's rule C-CRYPTO-2
 # holds (decision 0074).
 atomos-cryptography = { features = ["audit"], workspace = true }
-# The system bus, which systemd's manager is asked on (`service-manager`).
+# The system bus, which systemd's manager is asked on (`service-manager`),
+# and on which a wait for a unit is told its changes once subscribed
+# (src/unit_state.rs).
 atomos-dbus = { workspace = true }
 # A desktop entry and a `mimeapps.list` read as GIO reads them, and an
 # entry's Exec read as atomos's launcher reads it, by the one reader of

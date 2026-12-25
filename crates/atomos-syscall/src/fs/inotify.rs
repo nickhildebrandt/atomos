@@ -96,6 +96,7 @@ mod tests {
                 | WatchFlags::MOVED_FROM
                 | WatchFlags::MODIFY
                 | WatchFlags::CLOSE_WRITE
+                | WatchFlags::CLOSE_NOWRITE
                 | WatchFlags::DELETE
                 | WatchFlags::ATTRIB,
         )

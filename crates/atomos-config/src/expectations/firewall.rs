@@ -1168,7 +1168,7 @@ fn pooled(target: &str, fixed: Fixed, kea: &[String]) -> Breaker {
     let breaks = format!(
         "{SAVE} && nft insert rule inet atomos input iifname '\"{target}\"' udp dport {DHCP} \
          accept && systemd-run --quiet --unit={BROKEN_DHCP} {testd} serve-dhcp {target} {own} \
-         {offered} {prefix} /run/atomos-broken-dhcp.lease",
+         {offered} {prefix}",
         testd = super::reading::TESTD,
         prefix = fixed.prefix(),
     );
