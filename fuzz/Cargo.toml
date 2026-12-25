@@ -214,7 +214,8 @@ atomos-ingress = { path = "../crates/atomos-ingress" }
 # OpenTelemetry's logs as the agent writes them and a receiver's answer as it
 # reads it (`read_otlp_request`, `read_otlp_answer`), a journal file's
 # entries as it reads them (`read_journal_entries`), and its settings and
-# cursor (`read_shipper_state`).
+# cursor (`read_shipper_state`), and the observer of isolation's settings
+# (`read_isolation_settings`).
 atomos-node = { path = "../crates/atomos-node" }
 # The PPPoE client a dialled line runs, driven by `dial_pppoe`.
 atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
@@ -2127,3 +2128,7 @@ path = "targets/read_s3_encoded_words.rs"
 [[bin]]
 name = "read_s3_bodies"
 path = "targets/read_s3_bodies.rs"
+
+[[bin]]
+name = "read_isolation_settings"
+path = "targets/read_isolation_settings.rs"

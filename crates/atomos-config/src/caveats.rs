@@ -89,9 +89,12 @@ fn pppoe_password_in_the_clear(config: &Config) -> Vec<Warning> {
 /// The wired networks this machine keeps the clients of apart (Q-492), said
 /// once for the machine (Q-338): their clients are apart only where what one
 /// sends another passes it, and on a wire that is where the switch keeps its
-/// ports apart -- which nothing detects until the wiring is known at run
-/// time (M5.74). Until then this machine answers there for no address but
-/// its own, as a switch that does not keep its ports apart would turn such
+/// ports apart -- which an observer at run time can disprove, never prove:
+/// an administrator's signed statement that it does, watched by the
+/// isolation-leak finding and revoked by a leak it finds, is what lets this
+/// machine answer for its clients there (M5.74, built with the
+/// acknowledgement of findings at run time). Until then it answers there
+/// for no address but its own, as a switch that does not keep its ports apart would turn such
 /// answers into connections that hang (the coordinator's decision of
 /// 2026-12-22): an operational finding, about the wiring the configuration
 /// cannot describe, never acknowledged.
@@ -110,7 +113,8 @@ fn clients_isolated_on_a_wire(config: &Config) -> Option<Warning> {
              machine, and on a wire it passes only where the switch keeps its ports apart -- \
              protected ports, an isolated private VLAN: on any other switch they reach each \
              other directly. Isolation there depends on the switch, and atomos enforces it \
-             once the wiring is detected (M5.74)",
+             once an administrator states, signed, that the switch keeps its ports apart, a \
+             statement a leak found at run time revokes (M5.74)",
             wires.join(", ")
         ),
     ))

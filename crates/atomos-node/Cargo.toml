@@ -6,13 +6,19 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base"
+description = "The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base; and the networks kept apart that the machine is a client of, observed without privilege for a device that reaches it directly past their provider"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 role = "service"
+
+# The observer of isolation against the kernel's own neighbour table, in a
+# user and a network namespace the target enters on its one thread.
+[[test]]
+harness = false
+name = "isolation"
 
 [dependencies]
 # The certificate the machine shows the receiver, issued by the internal CA
@@ -28,13 +34,17 @@ atomos-init = { workspace = true }
 # A line for the journal, and the journal's files read by the one reader of
 # their format (decision 0095).
 atomos-journal = { workspace = true }
+# The kernel's neighbour table dumped over route netlink and its entries
+# read, by the one reading of netlink (decision 0312).
+atomos-netlink = { workspace = true }
 # The certificate's key, read by the one reader of a credential straight
 # into the box every secret is held in, wiped and never printed (decision
 # 0156).
 atomos-secret = { workspace = true }
-# The journal's directory watched by inotify(7), the wait for it, and the
-# machine's name, which the standard library has no call for (decision
-# 0125), as atomos-ingress watches Kea's.
+# The journal's directory watched by inotify(7), the wait for it, the
+# machine's name, and the route netlink sockets the neighbour table is read
+# and its changes heard on, which the standard library has no call for
+# (decision 0125), as atomos-ingress watches Kea's.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The cluster's entry of the project's vault, read as the build wrote it
@@ -46,6 +56,11 @@ atomos-version = { workspace = true }
 hex = { workspace = true }
 # A field journald compressed with XZ, by Debian's liblzma (decision 0039).
 liblzma = { workspace = true }
+# The kernel's neighbour table, whose dump is framed and read by the one
+# reading of netlink, in netlink-packet-core's and -route's messages
+# (decisions 0121, 0312).
+netlink-packet-core = { workspace = true }
+netlink-packet-route = { workspace = true }
 thiserror = { workspace = true }
 ureq = { workspace = true }
 # A field journald compressed with Zstandard, its default, by Debian's
@@ -56,8 +71,13 @@ zstd = { workspace = true }
 # Journal files journald wrote, the tests' timeouts, and a receiver of
 # OpenTelemetry's logs a test stands up.
 atomos-testkit = { workspace = true }
+# The tests of the observer of isolation in a network namespace of their
+# own, entered before any thread is started (`tests/isolation.rs`): the
+# harness of decision 0104.
+libtest-mimic = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
-# fuzz/targets/read_otlp_*.rs and fuzz/targets/read_journal_entries.rs.
+# fuzz/targets/read_otlp_*.rs, fuzz/targets/read_journal_entries.rs and
+# fuzz/targets/read_isolation_settings.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

@@ -444,6 +444,8 @@ mod tests {
             resolver: "10.0.0.1".to_owned(),
             entered: crate::error::Location { line: 1, column: 1 },
             also: Vec::new(),
+
+            hardware: None,
             domain: None,
             clock: clock.map(str::to_owned),
         };

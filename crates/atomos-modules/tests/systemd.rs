@@ -130,6 +130,10 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
         // The machine's own interfaces, and no socket to reach anything on
         // them with (decision 0086).
         (Network::Interfaces, "none", false),
+        // The kernel's tables over netlink, and systemd and the journal
+        // told over local sockets, in the machine's own namespace: the
+        // observer of the networks kept apart (roadmap M5.74).
+        (Network::KernelAndUnix, "AF_UNIX AF_NETLINK", false),
         // A resolver: IPv4 and the local sockets, and nothing of IPv6's,
         // which every machine has off as a stack.
         (Network::Ipv4, "AF_UNIX AF_INET", false),

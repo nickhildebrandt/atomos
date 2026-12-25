@@ -351,6 +351,8 @@ crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(1)	a keepalive's in
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_micros(8_000_500)	a user timeout set, the call's subject: a fraction of a millisecond, which the kernel keeps rounded up to whole milliseconds
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(8001)	what a user timeout of 8,000,500 microseconds is kept as, the call's subject: rounded up into the next millisecond
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(32_768)	a keepalive's quiet time one second past the kernel's most (MAX_TCP_KEEPIDLE), the call's subject: refused
+crates/atomos-node/src/isolation/program.rs	Duration::from_millis(50)	a pace handed to the observer under test, so that its rounds wait it out between them
+crates/atomos-node/src/isolation/program.rs	Duration::from_millis(2)	a watchdog handed to the observer under test, so that its beats between rounds are short
 crates/atomos-node/src/program.rs	Duration::from_secs(7)	the receiver's Retry-After handed to the code, and the wait it is to come to
 crates/atomos-node/src/program.rs	Duration::from_millis(500)	the backoff's first wait at a draw of nought, which the round is to come to
 crates/atomos-node/src/program.rs	Duration::from_millis(2)	a pace and a watchdog handed to the code under test, so that its waits are short

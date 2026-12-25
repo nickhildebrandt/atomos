@@ -385,7 +385,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "networks",
-        claims: Claimed::Ids(&["networks:"]),
+        claims: Claimed::Ids(&["networks:", "isolation:leak/"]),
         oracle: Tests(&[
             "unbound_reads_every_file_this_build_writes_for_it",
             "kea_reads_every_file_this_build_writes_for_it",

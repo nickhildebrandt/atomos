@@ -595,6 +595,8 @@ fn the_time_service_asks_its_router_first_and_is_answered_by_it() {
         resolver: "192.168.10.1".to_owned(),
         entered: atomos_config::error::Location { line: 7, column: 5 },
         also: Vec::new(),
+
+        hardware: None,
         domain: None,
         clock: Some("gw.home.arpa".to_owned()),
     });
@@ -712,6 +714,8 @@ fn a_router_that_serves_time_asks_the_router_of_its_own_way_out_first() {
         resolver: "192.168.10.254".to_owned(),
         entered: atomos_config::error::Location { line: 9, column: 5 },
         also: Vec::new(),
+
+        hardware: None,
         domain: None,
         clock: Some("up.home.arpa".to_owned()),
     });

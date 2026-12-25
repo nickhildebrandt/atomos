@@ -40,7 +40,10 @@
 //!
 //! The program itself is not written here: it is one of the programs atomos
 //! ships for the target, beside the keyring, and the build puts it into the
-//! image with the vault it needs.
+//! image with the vault it needs -- where the machine ships its journal, and
+//! where it observes a network kept apart (`atomos-node observe-isolation`,
+//! whose settings and unit are the networks module's), as this module runs
+//! it for either.
 
 use atomos_config::layers::Layer;
 use atomos_config::project::Trust;
@@ -165,9 +168,13 @@ impl Module for Telemetry {
         }]
     }
 
-    /// Where the machine ships its journal, the condition its units are
-    /// written on, or is a member of a site's cluster, whose units of k3s's
-    /// run it to lay the cluster's authorities down (decision 0148).
+    /// Where the machine runs the agent: where it ships its journal, the
+    /// condition this module's units are written on; where it observes a
+    /// network kept apart, whose unit the networks module writes
+    /// (`crate::networks`); or where it is a member of a site's cluster,
+    /// whose units of k3s's run it to lay the cluster's authorities down
+    /// (decision 0148). One module lays the program, whichever of its parts
+    /// the machine runs.
     fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
         config.runs_node()
     }

@@ -1722,6 +1722,18 @@ fn a_client_kept_apart_on_a_wire_reaches_what_a_machine_opens_there_with_the_rou
         1,
         "{said}"
     );
+    // The file server, a client of the network kept apart, watches it for a
+    // device that reaches it past the router (roadmap M5.74): a neighbour
+    // with a hardware address not the router's, made stale on the wire,
+    // is said in its journal as an isolation leak, under the observer's
+    // ceiling. The router, the network's provider, observes nothing.
+    for claim in [
+        "isolation:leak/lan",
+        "hardening:confined/atomos-node-isolation.service",
+        "hardening:running/atomos-node-isolation.service",
+    ] {
+        assert_eq!(held_when_first_told(&said, claim), 1, "{claim}:\n{said}");
+    }
     assert!(said.contains("clients-isolated-on-a-wire"), "{said}");
 }
 

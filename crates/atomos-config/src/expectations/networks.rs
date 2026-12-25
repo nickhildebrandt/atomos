@@ -93,7 +93,38 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     out.extend(lease_names(config));
     out.extend(paired(config));
+    out.extend(observed(config));
     out
+}
+
+/// What a client of a network its provider keeps apart claims of it
+/// (research network-isolation §6.5, roadmap M5.74): a device that reaches
+/// this machine directly there is said as an isolation leak, the journal
+/// catalogue's `isolation-leak`, by the observer's present run. Broken by
+/// the observer stopped and held stopped, which then says nothing.
+fn observed(config: &Config) -> Vec<Expectation> {
+    use crate::schema::networks::OBSERVER_UNIT;
+    config
+        .observed_apart()
+        .into_iter()
+        .map(|(network, provider)| Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "systemctl stop {OBSERVER_UNIT} && systemctl mask --runtime {OBSERVER_UNIT}"
+                ),
+                mends: format!(
+                    "systemctl unmask --runtime {OBSERVER_UNIT} && systemctl start {OBSERVER_UNIT}"
+                ),
+            },
+            id: format!("isolation:leak/{}", network.name.value),
+            level: Level::Three,
+            origin: Origin::declared("networks.network", network.name.defined.line()),
+            check: Check::IsolationLeakSaid {
+                network: network.name.value.clone(),
+                provider: provider.to_owned(),
+            },
+        })
+        .collect()
 }
 
 /// What a member of a router pair claims of the pair (decision 0128): that

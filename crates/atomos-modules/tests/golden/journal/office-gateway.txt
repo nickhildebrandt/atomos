@@ -33,6 +33,7 @@ Description=Keep the journal for the security evidence's period by the clock the
 
 [Service]
 Type=oneshot
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-time retain-journal 90 steered /var/log/journal -/run/log/journal
 Restart=no
 # As root (§12b): this unit removes the journal's files once the security evidence's period has passed, from journald's directories, which are root's: never a user's of the moment, whose uid the next service is given.
@@ -446,6 +447,22 @@ Defined-By: atomos
 The writer of the ingress program's clients could not watch Kea's state directory, or the directory above it, by inotify -- the entry gives the cause -- and ended. Its unit fails and is started again after a wait that grows; meanwhile the table keeps what it was last told, and a client whose lease ends stays known.
 
 What to do: Read the cause. Kea's state directory, /var/lib/kea, has to be readable by Kea's group, _kea, which the writer is a member of.
+
+-- ddde7bb8294af65ab4d6ee38578b1b48
+Subject: A device reaches this machine directly on a network kept apart
+Defined-By: atomos
+
+On a network whose provider keeps its clients apart, every neighbour this machine has resolves to the provider's own hardware address: what one client sends another passes the provider, which forwards only what a machine of the project opens there. This machine's neighbour table holds a neighbour on the network, in a state the kernel confirmed, under a hardware address the provider does not answer with: a frame went between this machine and that device directly, so the switch or access point between them does not keep its ports apart, and the network's isolation does not hold there. ATOMOS_NETWORK names the network, ATOMOS_PEER_ADDRESS and ATOMOS_PEER_HARDWARE_ADDRESS the first such neighbour, ATOMOS_PROVIDER_HARDWARE_ADDRESSES what the provider answers with. It is said once for the network in a run of the observer, however many such neighbours there are, until a look at the table finds none; a new run says it again while it lasts.
+
+What to do: Keep the clients apart on the switch or access point the network runs over: protected ports or an isolated private VLAN, the provider's port the one that reaches every other; client isolation on an access point, across its access points too. Until then the devices on that switch reach each other and this machine directly, past the provider's firewall. The finding is about the wiring and changes nothing on the network. The kernel keeps the entry that proves it while it holds few neighbours, until the interface goes down: once the ports are kept apart, ip neigh flush dev and the network's name let it learn its neighbours anew, and the finding ends.
+
+-- 059dcaaaaa8465956cca1f5eaeeead94
+Subject: No device reaches this machine directly on a network kept apart
+Defined-By: atomos
+
+The isolation leak said earlier for the network ATOMOS_NETWORK names has ended: every neighbour this machine still has there in a state the kernel confirmed resolves to the provider's own hardware address. It says that no direct path is known now, not that the switch keeps its ports apart: a device that reaches this machine directly again raises the leak again.
+
+What to do: Nothing, where the switch or access point was set to keep its ports apart. Where nothing was changed, the kernel forgot the device that reached this machine, and the leak is said again when it reaches it directly once more.
 
 -- a012e87076194b73a602fc08562cf018
 Subject: A partition marked as a pool's member was passed over
@@ -1564,3 +1581,97 @@ Defined-By: atomos
 The program accepted a connection after a run of failures to accept, whose number the entry says: the run is over.
 
 What to do: Nothing.
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+enable fstrim.timer
+
+# The units the firewall module runs:
+enable atomos-connection-table.service
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-memory-errors.timer
+enable atomos-sensors.service
+enable smartmontools.service
+
+# The units the ingress module runs:
+enable atomos-ingress-assessment.service
+enable atomos-ingress.service
+enable run-atomos\x2dingress-bpf.mount
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the kea module runs:
+enable atomos-kea@.service private
+enable atomos-lease-names.service
+
+# The units the keyboard module runs:
+enable console-setup.service
+enable keyboard-setup.service
+
+# The units the keyring module runs:
+enable atomos-keyring.service
+enable atomos-vault-mark.service
+enable atomos-vault-open.service
+enable atomos-vault-seal.service
+
+# The units the networks module runs:
+enable NetworkManager-dispatcher.service
+enable NetworkManager-wait-online.service
+enable NetworkManager.service
+enable unbound.service
+
+# The units the ssh module runs:
+enable ssh.service
+enable sshd-keygen.service
+
+# The units the storage module runs:
+enable atomos-device-errors-system.timer
+enable atomos-pool-create-system.service
+enable atomos-pool-import-system.service
+enable atomos-pool-reserve-system.service
+enable atomos-pool-room-system.timer
+enable atomos-scrub-system.timer
+enable atomos-trim-system.timer
+enable atomos-zfs-arc.service
+enable srv.mount
+enable var-lib-atomos\x2dfeeds.mount
+enable var-lib-atomos\x2dkeyring-vault.mount
+enable var-lib-kea.mount
+enable var-lib-systemd-timers.mount
+enable var-lib-systemd-timesync.mount
+enable var-log-journal.mount
+enable zfs-zed.service
+enable zfs.target
+
+# The units the systemd-unit module runs:
+enable getty@.service tty1
+enable remote-fs.target
+enable systemd-pstore.service
+
+# The units the threats module runs:
+enable atomos-feeds-load.path
+enable atomos-feeds-sets.path
+enable atomos-feeds-sets.service
+enable atomos-feeds.service
+enable atomos-feeds.timer
+
+# The units the time module runs:
+enable atomos-time-serve.service
+enable atomos-time-serve.socket
+enable atomos-time-steer.socket
+enable atomos-time-wait.service
+enable atomos-time.service
+
+# The units the updates module runs:
+enable systemd-boot-check-no-failures.service
+
+disable *

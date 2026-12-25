@@ -33,6 +33,13 @@ project says of each network and of the domain:
   [`kea`](kea.md), with a router, a resolver and a clock. A `consumer` network gets nothing,
   and that is the claim worth making: a DHCP server on somebody else's uplink
   breaks their network and is invisible from ours.
+- **On a client of a network kept apart** -- a network a machine of the
+  project provides and keeps its clients apart on, the standard (Q-492) --
+  the agent observes it for a device that reaches this machine directly,
+  past the provider: `atomos-node observe-isolation`, its settings and its
+  unit ([below](#isolation-leaks-found-at-run-time), roadmap M5.74). It
+  reads the kernel's neighbour table and says what it finds; it changes
+  nothing on the network.
 - **On a member of a router pair** (`instances: pair`, Q-378,
   [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)):
   on each network the pair provides, the address the project gives the
@@ -64,6 +71,7 @@ The build log shows it as these steps, in this order:
 | `Configure DHCP (Kea) on: <a>, <b>` | A `provider` network has `dhcp` | Kea is one server for every network it hands addresses out on; on a member of a router pair the step also says each network's failover, a line each |
 | `Configure DHCP and DNS for network <name>`, or `Configure DNS for …` without a pool | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
 | `Order the ways out: <first>, then <next>` | The machine goes out by several networks (Q-272, multi-WAN) | One file for the machine, `/etc/sysctl.d/70-atomos-ways-out.conf`: a way out whose link is down is left off the routes (`ignore_routes_with_linkdown`), each by name |
+| `Observe <network>, <network> for a device that reaches this machine directly` | The machine is a client of a network a machine of its project provides and keeps apart | One file for the machine, `/etc/atomos/isolation` -- each such network and its provider's address there -- and the observer's unit |
 | `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `socket:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again. A WireGuard network of its own is on no socket, and its profile is bound whichever networks the settings put where; a network with a wire that an access joins gets the tunnel's profile beside the wire's |
 
 ## Parameters
@@ -219,6 +227,13 @@ that only joins does not ([`hardening`](hardening.md)).
   the profile writer and the plan write and atomos's own client keeps.
 - **IPv4 only.** An address is an IPv4 address with a prefix length. IPv6 is
   off as a stack rather than partly supported.
+- **The observer of a network kept apart reads, and holds no privilege.**
+  `atomos-node-isolation.service` runs as a user systemd makes up for it,
+  in the machine's own network namespace with netlink and local sockets its
+  only address families, no address of IP's and no capability: the
+  neighbour table and its announcements are any process's to read.
+  `systemd-analyze security` scores it 1.2; it is held under 1.5
+  (`hardening:confined/atomos-node-isolation.service`).
 - **The internet is behind a network we join.** A network whose `internet` is
   `outbound` or `exposed` is a `consumer`. Several are ordered by their
   `priority`, each its own place (Q-272), and two that are `exposed` are
@@ -233,6 +248,92 @@ that only joins does not ([`hardening`](hardening.md)).
   and the network says no `range`, its subnet is not known when the image is
   built, and the check refuses the service and asks for the range, e.g.
   `range: 192.168.1.0/24`.
+
+## Isolation leaks found at run time
+
+On a network whose provider keeps its clients apart (Q-492), what one
+client sends another is to pass the provider. Over a wire, that holds only
+where the switch keeps its ports apart, and over the air only where the
+access point keeps its clients apart -- a fact of the wiring, which no line
+of the configuration states. So every machine of the project that is a
+client of such a network watches it, without privilege, for the evidence
+that it does not hold (research network-isolation §6.1, roadmap M5.74):
+
+- **The evidence is the kernel's neighbour table.** On a network kept
+  apart, every neighbour this machine has there resolves to a hardware
+  address the provider answers with: a client asking for a peer's address is
+  answered by the provider, where it answers for its clients
+  (`proxy_arp_pvlan`), or by nobody, never by the peer. A neighbour in a
+  state the kernel confirmed by a frame that came for it -- reachable,
+  stale, delay or probe -- under any other hardware address proves that the
+  frame came directly, past the provider. One being resolved or one that
+  failed proves nothing, and neither does an entry written by hand
+  (permanent) or one of a card without neighbours (noarp). An access point
+  that answers for its stations with their own hardware addresses (the
+  proxy ARP of Hotspot 2.0) makes such an entry without a frame of the
+  station's: on a network kept apart that is the provider's to answer, and
+  the access point's answering is to be off.
+- **What the provider answers with** is what the build knows it answers
+  with: the hardware address its socket on the network is named by (Q-119),
+  which the project tells the client (`/etc/atomos/isolation`, `answers`).
+  Where the build knows it, every neighbour is judged by it alone, so an
+  entry for the provider's own address under any other hardware address is
+  a leak too: a device answering for the provider. Where the build knows
+  none -- the provider's socket named by a bus path or by nothing, or a
+  network a pair provides, whose clients are told the pair's virtual
+  address alone (roadmap M21.11) -- it is learned at run time: the hardware
+  address the kernel holds for the provider's address on the network.
+  Where that is not resolved -- the moment after the card comes up, before
+  the machine first reached its router or resolver, or while the provider
+  is away -- nothing is judged, and a finding open stays open: nothing
+  proves the leak ended.
+- **One finding for each network and run of the observer**, raised while
+  any neighbour proves it and cleared once a round finds none, as the
+  journal catalogue's
+  [`isolation-leak` and `isolation-leak-cleared`](journal.md#the-catalogue-of-messages):
+  the network, the first such neighbour's address and hardware address,
+  and the provider's hardware addresses, each a field; the message counts
+  the others that prove it as well.
+  `journalctl -x MESSAGE_ID=ddde7bb8294af65ab4d6ee38578b1b48` explains it.
+  A run of the unit starts with none open and reads the table anew: a leak
+  that lasts is said again by the next run, and one that ended while no run
+  was there is cleared by none -- what is open is what the present run
+  (`_SYSTEMD_INVOCATION_ID`) raised and did not clear.
+- **It never acts on the network** (research §6.2): the finding is said,
+  and nothing is shut. The entry that proves it stays as long as the
+  kernel keeps it, which on a machine that holds fewer than 128
+  neighbours of the family (`gc_thresh1`) is until the card goes down: once
+  the switch keeps its ports apart, `ip neigh flush dev <network>` lets the
+  kernel learn the network's neighbours anew, and the finding clears at the
+  first round after the machine reached its provider again.
+
+**The observer** is `atomos-node observe-isolation`, a unit of its own,
+`atomos-node-isolation.service`: a user of the moment, the machine's own
+network namespace with netlink and local sockets its only address families
+-- the kernel's table read, systemd and the journal told -- no address of
+IP's and no capability. It joins the kernel's announcements of the
+neighbour table before it first reads it, and reads it again after each
+change announced, at most once a second.
+
+**What this cannot see.** The evidence is a client's own: where no machine
+of the project is a client of the network, nothing watches it, and two
+foreign devices that reach each other directly past the provider leave no
+trace in any atomos machine's table. Nor does the absence of a leak prove
+that a switch keeps its ports apart: a device that never spoke to an atomos
+machine left no entry. And where the build knows no hardware address of
+the provider's, the measure is what the kernel last heard for the
+provider's address: a device that answers for that address itself -- ARP
+spoofing, which only a switch that does not keep its ports apart lets reach
+the machine -- becomes the measure, and is no leak of its own; naming the
+provider's socket by its card's hardware address closes that. That is why
+the provider still answers on a wire for no address but its own, and says
+so as [`clients-isolated-on-a-wire`](../warnings/clients-isolated-on-a-wire.md):
+an observer without privilege can prove a leak, never the isolation of
+every port of a switch it does not manage. What lets it answer for its
+clients there (`proxy_arp_pvlan`) is an administrator's signed statement
+that the switch keeps its ports apart, watched by this finding and revoked
+by a leak it finds (roadmap M5.74), built with the acknowledgement of
+findings at run time.
 
 ## Tests
 
@@ -271,6 +372,7 @@ level is the one the code assigns:
 | `networks:isolation/<network>` | L2 | For a `provider`: `nft list ruleset` holds the network's accept back into itself, `iifname "<network>" oifname "<network>" accept`, where it isolates nothing, and holds none where it keeps them apart, the standard -- broken there by inserting that accept at the head of the forward chain, ahead of the drop, where it takes effect |
 | `networks:peers_counted/<network>` | L2 | Where its clients are kept apart: `nft list ruleset` holds the drop of what one client sends another, its sender counted in the set `network.<network>.peer_attempts` -- `update @network.<network>.peer_attempts { ip saddr counter` -- each sender kept ten minutes after its last attempt, for the monitoring to read (Q-492) |
 | `networks:reached_apart/<network>/tcp/<port>` | L4 | On a machine a network's provider keeps apart from the network's other clients (Q-492), with an address of its own there: each TCP port it opens to the network -- but one narrowed to one sender -- reached by [the prober](../planning/the-prober.md) as a client that takes the latest answer for a neighbour, as Windows and macOS do, and what it sends acknowledged. Asked with the provider beside, it finds a provider that answers on the wire for the machine's address, whose path would carry the client one way and drop the rest of its connection (the coordinator's decision of 2026-12-22). Broken by the machine's input dropping the port |
+| `isolation:leak/<network>` | L3 | On a client of a network its provider keeps apart, which therefore observes it: with the observer running, `atomos-testd` makes a neighbour of a hardware address not the provider's stale on the network -- after one empty datagram to the provider's address, which says nothing in the clear, so that the kernel holds the provider's -- and finds `isolation-leak` with the network's name in the journal of the observer's current run, explained by `journalctl --catalog` with the catalogue's subject -- of that neighbour, or of any other that proves the leak, as one finding stands for a network (Q-338): on a test's switch, which keeps no ports apart, the prober's own frames may have raised it first; then takes the neighbour away. Broken by the observer stopped and masked: no one says it |
 | `networks:subdomain/<network>` | L1 | The resolver's file says `local-zone: "<the full subdomain>." static` -- the declared one, or the network's name where it has a pool and declares none |
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |

@@ -1292,7 +1292,7 @@ can test.
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
 | `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers |
-| `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base |
+| `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base; and the networks kept apart that the machine is a client of, observed without privilege for a device that reaches it directly past their provider |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-template` | Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config` |
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
@@ -1653,15 +1653,18 @@ inherited from the workspace, each by the crate it is:
   machine's certificate, on `atomos-cryptography`, whose TLS holds that
   certificate and its key, on `atomos-journal`, whose reader of journald's
   files it reads the journal with, on `atomos-version`, on `atomos-vault`,
-  whose reader of the project's vault reads the cluster's entry, and on
+  whose reader of the project's vault reads the cluster's entry, on
   `atomos-init`'s library, whose arithmetic of the layers' bounds (decision
-  0152) the kubelet's reservation of a cluster member is worked out by. It
-  runs on the target, as the unit of the `telemetry` module asks it
-  (roadmap M7.5) and as k3s's units ask it on a member of a cluster
-  (`cluster-authorities`, `cluster-join`, `cluster-pods`; decision 0148).
-  `atomos-modules` reads its writer of the shipper's settings and the name
-  of its credential -- pure functions and data -- so that what the build
-  writes and what the shipper reads are one format.
+  0152) the kubelet's reservation of a cluster member is worked out by, and
+  on `atomos-netlink`, with `netlink-packet-core` and `netlink-packet-route`,
+  by which the observer of the networks kept apart reads the kernel's
+  neighbour table (decision 0312, roadmap M5.74). It runs on the target, as
+  the units of the `telemetry` and `networks` modules ask it (roadmap M7.5)
+  and as k3s's units ask it on a member of a cluster (`cluster-authorities`,
+  `cluster-join`, `cluster-pods`; decision 0148). `atomos-modules` reads its
+  writers of the shipper's and the observer's settings and the name of its
+  credential -- pure functions and data -- so that what the build writes and
+  what the program reads are one format.
 - `atomos-hotplug` depends on `atomos-init`, whose decision of which
   interface of a USB device gets its driver and whose reading and writing
   of the kernel's switches PID 1 makes too, so that one decision holds

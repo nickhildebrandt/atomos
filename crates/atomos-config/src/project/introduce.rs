@@ -121,6 +121,12 @@ pub struct NamedBy {
     /// one lease -- the first to ask for it while that lease lasts -- and the
     /// resolver answers it with that lease's address, on whichever of them.
     pub also: Vec<String>,
+    /// The hardware address it answers with on the network, where its
+    /// socket there is named by one (Q-119) and the address it serves is its
+    /// own rather than a pair's: what the observer of isolation judges every
+    /// neighbour's by (research network-isolation §6.1). None elsewhere,
+    /// where the observer learns it from the kernel.
+    pub hardware: Option<String>,
     /// The domain the names on the network live under, where it hands
     /// addresses out ([`crate::schema::networks::Network::names_domain`]):
     /// what a lease's name is qualified with, the name a class's device
@@ -208,6 +214,16 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                 .domain
                 .as_ref()
                 .and_then(|instance| network.names_domain(&instance.value));
+            let hardware = network
+                .hardware_address()
+                .filter(|_| {
+                    provider
+                        .pair
+                        .as_ref()
+                        .and_then(|pair| pair.on(on))
+                        .is_none()
+                })
+                .map(str::to_owned);
             let clock = crate::schema::time::certified_names(provider)
                 .and(crate::schema::time::reached(provider))
                 .and_then(|_| crate::schema::time::served_name(provider, network));
@@ -235,6 +251,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                             resolver: resolver.clone(),
                             entered: at(&runs.name),
                             also: Vec::new(),
+                            hardware: hardware.clone(),
                             domain: domain.clone(),
                             clock: clock.clone(),
                         },

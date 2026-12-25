@@ -381,3 +381,97 @@ fn clients_reaching_each_other_are_said_with_what_their_network_carries() {
             .all(|warning| warning.id() != "clients-not-isolated")
     );
 }
+
+#[test]
+fn a_client_kept_apart_observes_its_network_and_claims_a_leak_said_with_the_provider_s_address() {
+    // Research network-isolation §6.1 and §6.5 (roadmap M5.74): a machine
+    // that is a client of a network a machine of its project provides and
+    // keeps apart observes it, judged by the provider's address there, the
+    // one the project tells it; and claims a device that reaches it directly
+    // said as an isolation leak, broken by the observer stopped. Partitions:
+    // the client (observed, claimed, runs the agent), the provider (neither:
+    // it is no client), the network saying `none` (neither).
+    let machines = office_with(NAS);
+    let files = named(&machines, "files");
+    let observed: Vec<(&str, &str)> = files
+        .observed_apart()
+        .into_iter()
+        .map(|(network, provider)| (network.name.value.as_str(), provider))
+        .collect();
+    assert_eq!(observed, [("lan", "192.168.10.1")]);
+    assert!(files.runs_node());
+    let claims = expectations::derive(files);
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "isolation:leak/lan")
+        .unwrap_or_else(|| panic!("claimed: {claims:#?}"));
+    assert_eq!(
+        claim.check,
+        Check::IsolationLeakSaid {
+            network: "lan".to_owned(),
+            provider: "192.168.10.1".to_owned(),
+        }
+    );
+    assert_eq!(claim.origin.field, "networks.network");
+    let expectations::Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("broken by commands: {claim:?}");
+    };
+    assert_eq!(
+        (breaks.as_str(), mends.as_str()),
+        (
+            "systemctl stop atomos-node-isolation.service && systemctl mask --runtime \
+             atomos-node-isolation.service",
+            "systemctl unmask --runtime atomos-node-isolation.service && systemctl start \
+             atomos-node-isolation.service"
+        )
+    );
+    // Confined and running, as every daemon of atomos's own is claimed.
+    for id in [
+        "hardening:confined/atomos-node-isolation.service",
+        "hardening:running/atomos-node-isolation.service",
+    ] {
+        assert!(claims.iter().any(|claim| claim.id == id), "{id}");
+    }
+    let gw = named(&machines, "gw");
+    assert!(gw.observed_apart().is_empty());
+    assert!(
+        !expectations::derive(gw)
+            .iter()
+            .any(|claim| claim.id.starts_with("isolation:leak/"))
+    );
+    let together = OFFICE.replace("    vlan: 10\n", "    vlan: 10\n    isolation: none\n");
+    let machines = office_of(&together, &[("gw", ROUTER), ("files", NAS)]).expect("assembles");
+    let files = named(&machines, "files");
+    assert!(files.observed_apart().is_empty());
+    assert!(!files.runs_node());
+}
+
+#[test]
+fn a_client_is_told_the_hardware_address_its_provider_s_socket_is_named_by() {
+    // The brief's provider set (roadmap M5.74): any address the build knows
+    // the provider answers with -- its socket named by its card (Q-119) --
+    // is told to the client, which judges every neighbour by it alone; a
+    // provider whose socket names no card tells none, and the client
+    // learns it from the kernel. Partition over the provider's socket.
+    let named_card = ROUTER.replace(
+        "    role: provider\n",
+        "    role: provider\n    socket: \"52:54:00:00:10:01\"\n    tagged: false\n",
+    );
+    for (router, told) in [
+        (named_card.as_str(), Some("52:54:00:00:10:01")),
+        (ROUTER, None),
+    ] {
+        let machines = office_of(OFFICE, &[("gw", router), ("files", NAS)]).expect("assembles");
+        let files = named(&machines, "files");
+        let lan = files
+            .networks
+            .iter()
+            .find(|network| network.name.value == "lan")
+            .expect("on lan");
+        assert_eq!(
+            lan.named_by.as_ref().and_then(|by| by.hardware.as_deref()),
+            told,
+            "{router}"
+        );
+    }
+}

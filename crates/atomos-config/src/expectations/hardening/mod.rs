@@ -270,6 +270,16 @@ pub const TELEMETRY_EXPOSURE: u32 = 20;
 /// room a systemd update moving a weight needs, as the other ceilings do.
 pub const K3S_AUTHORITIES_EXPOSURE: u32 = 14;
 
+/// The ceiling for `atomos-node-isolation`, the observer of the networks
+/// kept apart that a machine is a client of (roadmap M5.74), in tenths: a
+/// unit of atomos's own, written through the unit module and so under its
+/// baseline, scoring 1.2 -- a user systemd makes up for it, the machine's
+/// network namespace, netlink and local sockets alone, no address of IP's,
+/// no capability (systemd 257, `systemd-analyze security --offline`,
+/// 2026-12-25). 1.5 leaves the room a systemd update moving a weight needs,
+/// as the other ceilings do.
+pub const ISOLATION_EXPOSURE: u32 = 15;
+
 /// The ceiling for `atomos-feeds`, the fetcher of the DNS threat feeds
 /// (decision 0089), in tenths: a unit of atomos's own, written through the
 /// unit module and so under its baseline, scoring 1.6 -- its own account,
@@ -1273,6 +1283,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-ingress-clients.service"),
     unprofiled("atomos-dyndns.service"),
     unprofiled("atomos-node-journal.service"),
+    unprofiled(crate::schema::networks::OBSERVER_UNIT),
     unprofiled("atomos-lease-names.service"),
     unprofiled("atomos-kea@*.service"),
     unprofiled("atomos-reflect@*.service"),
@@ -1807,6 +1818,14 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         daemons.push((
             crate::schema::telemetry::UNIT.to_owned(),
             TELEMETRY_EXPOSURE,
+        ));
+    }
+    // And the observer of the networks kept apart it is a client of,
+    // where there is one (roadmap M5.74).
+    if !config.observed_apart().is_empty() {
+        daemons.push((
+            crate::schema::networks::OBSERVER_UNIT.to_owned(),
+            ISOLATION_EXPOSURE,
         ));
     }
     // And the grant of realtime scheduling and the session manager of the

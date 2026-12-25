@@ -337,7 +337,10 @@ iifname "private" oifname "private" update @network.private.peer_attempts { ip s
   them, an operational finding
   ([`clients-isolated-on-a-wire`](../warnings/clients-isolated-on-a-wire.md)):
   isolation on them depends on a switch that keeps its ports apart, and atomos
-  enforces it once the wiring is detected. Behind such a switch a client
+  enforces it once an administrator states, signed, that the switch keeps
+  its ports apart -- a statement the
+  [isolation-leak finding](networks.md#isolation-leaks-found-at-run-time)
+  watches, and a leak it finds revokes (roadmap M5.74). Behind such a switch a client
   meanwhile reaches no peer at all, what a machine opens there included, as
   nobody answers it for the peer's address.
 - **Over the air, the access point's isolation and the provider's answer.**

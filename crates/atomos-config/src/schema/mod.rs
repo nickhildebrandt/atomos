@@ -717,14 +717,33 @@ impl Config {
             && self.vault.is_some()
     }
 
+    /// The networks this machine is a client of whose provider keeps their
+    /// clients apart (Q-492), each with the provider's address there, which
+    /// the project tells it: what `atomos-node observe-isolation` watches
+    /// for a device that reaches this machine directly (research
+    /// network-isolation §6.1, roadmap M5.74). None outside a project,
+    /// where no provider is known.
+    #[must_use]
+    pub fn observed_apart(&self) -> Vec<(&networks::Network, &str)> {
+        self.networks
+            .iter()
+            .filter(|network| network.kept_apart_by_its_provider)
+            .filter_map(|network| {
+                let provider = network.named_by.as_ref()?;
+                Some((network, provider.resolver.as_str()))
+            })
+            .collect()
+    }
+
     /// Whether its image carries `atomos-node`, the agent every machine of
     /// a project runs where it has a job for it: shipping the journal
-    /// ([`Self::ships_its_journal`]), or, on a member of a site's cluster,
+    /// ([`Self::ships_its_journal`]); observing a network kept apart
+    /// ([`Self::observed_apart`]); or, on a member of a site's cluster,
     /// laying the cluster's authorities down and telling k3s how it joins
     /// (decision 0148) -- whose vault opens at boot, as a member's must.
     #[must_use]
     pub fn runs_node(&self) -> bool {
-        self.ships_its_journal() || self.cluster.is_some()
+        self.ships_its_journal() || self.cluster.is_some() || !self.observed_apart().is_empty()
     }
 
     /// How many days the journal keeps an entry: the security evidence's

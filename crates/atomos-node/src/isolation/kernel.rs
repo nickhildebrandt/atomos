@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The kernel's neighbour table, as a process without privilege reads it:
+//! dumped over route netlink (`RTM_GETNEIGH`, rtnetlink(7)), framed and read
+//! by atomos-netlink, the one reading of netlink (decision 0312), and its
+//! changes waited for as the kernel announces them to the neighbours'
+//! group (`RTNLGRP_NEIGH`), which any process may join. No capability is
+//! asked for either, and nothing is written: the table is the kernel's, and
+//! the observer only reads it (research network-isolation §6.1).
+//!
+//! A dump is asked on a socket of its own, which never waits: the kernel
+//! queues the first part of its answer within the `sendto` that asks for it
+//! and each further part within the receive before it (`netlink_dump`), so
+//! an answer that stops short is a fault of the kernel's, said at once,
+//! never a wait (CONTRIBUTING §5d rules 35 and 38).
+
+use std::ops::ControlFlow;
+use std::os::fd::{AsFd as _, OwnedFd};
+use std::time::Duration;
+
+use atomos_netlink::route::KernelNeighbour;
+use atomos_netlink::{Answer, Heard, Requests};
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::net::netlink::SocketAddrNetlink;
+use atomos_syscall::net::{RecvFlags, Waiting};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
+use netlink_packet_core::NLM_F_DUMP;
+use netlink_packet_route::RouteNetlinkMessage;
+use netlink_packet_route::neighbour::NeighbourMessage;
+
+/// `RTMGRP_NEIGH`: the group the kernel announces each neighbour added,
+/// changed or removed to (rtnetlink(7)).
+pub const NEIGHBOURS: u32 = 0x4;
+
+/// The most one datagram of a dump holds: the kernel fills a dump's
+/// datagram to 32 KiB at most (`netlink_dump`), which this room holds
+/// whole.
+const DATAGRAM: usize = 32 * 1024;
+
+/// The most datagrams of announcements one wait reads away: a segment
+/// whose neighbours change without pause -- a flood of ARP where nothing
+/// keeps the ports apart -- still has its table read every round.
+const DRAINED: usize = 64;
+
+/// Why the table could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The kernel refused a call.
+    #[error("the kernel refused {call}")]
+    Refused {
+        /// What was asked.
+        call: &'static str,
+        /// What it said.
+        #[source]
+        errno: Errno,
+    },
+    /// The kernel's answer could not be read, or it refused the dump.
+    #[error("the kernel's neighbour table cannot be read")]
+    Unread(#[source] atomos_netlink::Error),
+    /// The kernel changed the table during every dump of it.
+    #[error("the kernel's neighbour table changed during every dump of it")]
+    Unsettled(#[source] atomos_netlink::Interrupted),
+    /// An answer the kernel stopped before its end.
+    #[error("the kernel's answer to a dump stopped before its end")]
+    Unended,
+}
+
+impl From<atomos_netlink::Interrupted> for Error {
+    fn from(interrupted: atomos_netlink::Interrupted) -> Self {
+        Self::Unsettled(interrupted)
+    }
+}
+
+/// A call the kernel refused, named.
+fn refused(call: &'static str) -> impl FnOnce(Errno) -> Error {
+    move |errno| Error::Refused { call, errno }
+}
+
+/// Every entry of the kernel's neighbour table now, of every link and
+/// family -- a bridge's forwarding entries and proxy entries are no
+/// neighbours, and are not among them.
+///
+/// # Errors
+///
+/// [`Error`]: what the kernel refused, or an answer it did not end.
+pub fn neighbours() -> Result<Vec<KernelNeighbour>, Error> {
+    let socket =
+        atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, Waiting::Returns)
+            .map_err(refused("a route netlink socket"))?;
+    atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))
+        .map_err(refused("binding the route netlink socket"))?;
+    let mut requests = Requests::default();
+    let mut buffer = vec![0_u8; DATAGRAM];
+    atomos_netlink::redumped(|| {
+        let request = requests.framed(
+            RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
+            NLM_F_DUMP,
+        );
+        atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
+            .map_err(refused("asking for the neighbour table"))?;
+        let mut answer = request.answer();
+        let mut found = Vec::new();
+        loop {
+            let read_now = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty());
+            let received = received(read_now.map(|(size, _)| size))?;
+            if read(&mut answer, &buffer[..received], &mut found).map_err(Error::Unread)? {
+                return Ok((found, answer));
+            }
+        }
+    })
+}
+
+/// What one read of a dump's socket gave: the size of the datagram read,
+/// or the end that never came -- the socket is not waited on, and the
+/// kernel queues a dump's datagrams before it is read.
+///
+/// # Errors
+///
+/// [`Error::Unended`] where nothing was queued; what the kernel refused.
+fn received(read_now: Result<usize, Errno>) -> Result<usize, Error> {
+    match read_now {
+        Ok(size) => Ok(size),
+        Err(Errno::AGAIN) => Err(Error::Unended),
+        Err(errno) => Err(refused("reading the neighbour table")(errno)),
+    }
+}
+
+/// The neighbours one datagram of a dump's `answer` holds, added to
+/// `found`: whether the dump is done.
+///
+/// # Errors
+///
+/// What the kernel answered instead of its neighbours
+/// ([`atomos_netlink::Error`]).
+pub fn read(
+    answer: &mut Answer,
+    datagram: &[u8],
+    found: &mut Vec<KernelNeighbour>,
+) -> Result<bool, atomos_netlink::Error> {
+    let heard = answer.read(datagram, |message| {
+        if let RouteNetlinkMessage::NewNeighbour(message) = message {
+            found.extend(atomos_netlink::route::neighbour(&message));
+        }
+    })?;
+    Ok(heard != Heard::Continues)
+}
+
+/// The index of the interface `name` now: none where it is not there.
+///
+/// # Errors
+///
+/// What the kernel refused, but that there is no such interface.
+pub fn link(name: &str) -> Result<Option<u32>, Error> {
+    let socket =
+        atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, Waiting::Returns)
+            .map_err(refused("a route netlink socket"))?;
+    // Asked of the kernel each round, over the socket at hand (netdevice(7):
+    // any socket answers): an interface made again -- a VLAN, a card that
+    // came back -- has another index under the same name.
+    indexed(atomos_syscall::net::netdevice::name_to_index(&socket, name))
+}
+
+/// What the kernel answered for an interface's index: none where there is
+/// no such interface.
+///
+/// # Errors
+///
+/// What the kernel refused.
+fn indexed(answered: Result<u32, Errno>) -> Result<Option<u32>, Error> {
+    match answered {
+        Ok(index) => Ok(Some(index)),
+        Err(Errno::NODEV) => Ok(None),
+        Err(errno) => Err(refused("naming an interface's index")(errno)),
+    }
+}
+
+/// The kernel's announcements of the neighbour table's changes, joined.
+#[derive(Debug)]
+pub struct Announcements {
+    socket: OwnedFd,
+}
+
+impl Announcements {
+    /// Listening, before the table is first dumped: a change between the
+    /// two is announced rather than missed.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel refused.
+    pub fn joined() -> Result<Self, Error> {
+        let socket = atomos_syscall::net::netlink::socket(
+            atomos_syscall::net::netlink::ROUTE,
+            Waiting::Returns,
+        )
+        .map_err(refused("a route netlink socket"))?;
+        atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, NEIGHBOURS))
+            .map_err(refused("joining the neighbours' announcements"))?;
+        Ok(Self { socket })
+    }
+
+    /// Until the kernel announces a change of the table, or `longest`
+    /// passes: whether it announced one. The announcements already queued
+    /// are read away with the first, so that a burst of them is one round --
+    /// 64 datagrams at the most, so that a flood of them still lets the
+    /// round come, the rest read with the next wait;
+    /// announcements lost to a full queue (`ENOBUFS`) say that the table
+    /// changed, and are answered as one is, by a dump; so is a signal, as
+    /// a unit frozen and thawed sends, since a change may have come while
+    /// the process stood.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel refused.
+    pub fn waited(&self, longest: Duration) -> Result<bool, Error> {
+        let timeout = Timespec::from(longest);
+        let mut watched = [PollFd::new(&self.socket, PollFlags::IN)];
+        let mut heard = polled(atomos_syscall::event::poll(&mut watched, Some(&timeout)))?;
+        let mut queue = vec![0_u8; DATAGRAM];
+        for _ in 0..DRAINED {
+            let read_now =
+                atomos_syscall::net::recv(self.socket.as_fd(), &mut queue, RecvFlags::empty());
+            match drained(read_now.map(|(size, _)| size), heard) {
+                ControlFlow::Continue(now) => heard = now,
+                ControlFlow::Break(answer) => return answer,
+            }
+        }
+        Ok(true)
+    }
+}
+
+/// What a wait on the announcements gave: whether one is queued -- or may
+/// be, after a signal, as a unit frozen and thawed sends.
+///
+/// # Errors
+///
+/// What the kernel refused.
+fn polled(ready: Result<usize, Errno>) -> Result<bool, Error> {
+    match ready {
+        Ok(ready) => Ok(ready > 0),
+        Err(Errno::INTR) => Ok(true),
+        Err(errno) => Err(refused("waiting for the neighbours' announcements")(errno)),
+    }
+}
+
+/// One read of the announcements' queue, after whether one was `heard`:
+/// read on, or the wait's answer -- every one read away, or some lost to a
+/// full queue, which says that the table changed.
+fn drained(read_now: Result<usize, Errno>, heard: bool) -> ControlFlow<Result<bool, Error>, bool> {
+    match read_now {
+        Ok(_) => ControlFlow::Continue(true),
+        Err(Errno::INTR) => ControlFlow::Continue(heard),
+        Err(Errno::NOBUFS) => ControlFlow::Break(Ok(true)),
+        Err(Errno::AGAIN) => ControlFlow::Break(Ok(heard)),
+        Err(errno) => {
+            ControlFlow::Break(Err(refused("reading the neighbours' announcements")(errno)))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ops::ControlFlow;
+    use std::time::Duration;
+
+    use atomos_netlink::NeighbourState;
+    use atomos_netlink::Requests;
+    use atomos_syscall_process::Errno;
+    use netlink_packet_core::{
+        DoneMessage, NLM_F_DUMP, NLM_F_MULTIPART, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+    };
+    use netlink_packet_route::link::LinkMessage;
+    use netlink_packet_route::neighbour::{NeighbourAddress, NeighbourAttribute, NeighbourMessage};
+    use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
+
+    use super::{Announcements, Error, drained, indexed, neighbours, polled, read, received};
+
+    /// `messages` of the dump of sequence 1, as the kernel writes them.
+    fn datagram(messages: Vec<NetlinkPayload<RouteNetlinkMessage>>) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for payload in messages {
+            let mut header = NetlinkHeader::default();
+            header.sequence_number = 1;
+            header.flags = NLM_F_MULTIPART;
+            let mut message = NetlinkMessage::new(header, payload);
+            message.finalize();
+            let mut buffer = vec![0; message.buffer_len()];
+            message.serialize(&mut buffer);
+            bytes.extend_from_slice(&buffer);
+        }
+        bytes
+    }
+
+    /// Verifies: a dump's neighbours are read with their link, address,
+    /// hardware address and state, and the dump's end ends the reading.
+    /// Technique: scenario over a dump of two datagrams. Oracle:
+    /// rtnetlink(7)'s neighbour message.
+    #[test]
+    fn a_dump_s_neighbours_are_read_until_its_end() {
+        let mut message = NeighbourMessage::default();
+        message.header.family = AddressFamily::Inet;
+        message.header.ifindex = 3;
+        message.header.state = NeighbourState::Stale;
+        message.attributes = vec![
+            NeighbourAttribute::Destination(NeighbourAddress::Inet([192, 168, 10, 23].into())),
+            NeighbourAttribute::LinkLayerAddress(vec![2, 0, 0, 0, 0, 23]),
+        ];
+        let request = Requests::default().framed(
+            RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
+            NLM_F_DUMP,
+        );
+        let mut answer = request.answer();
+        let mut found = Vec::new();
+        let first = datagram(vec![NetlinkPayload::InnerMessage(
+            RouteNetlinkMessage::NewNeighbour(message),
+        )]);
+        assert!(!read(&mut answer, &first, &mut found).expect("read"));
+        let end = datagram(vec![NetlinkPayload::Done(DoneMessage::default())]);
+        assert!(read(&mut answer, &end, &mut found).expect("read"));
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            (found[0].link, found[0].address.to_string(), found[0].state),
+            (3, "192.168.10.23".to_owned(), NeighbourState::Stale)
+        );
+        assert_eq!(
+            found[0].link_layer.as_deref(),
+            Some(&[2, 0, 0, 0, 0, 23][..])
+        );
+    }
+
+    /// Verifies: the kernel's own table is dumped to its end without
+    /// privilege, and what it holds of the loopback -- which resolves no
+    /// neighbour, its entries `noarp` where it has any -- is no evidence of
+    /// a frame seen. Technique: scenario on the test's own network.
+    /// Oracle: the kernel (`RTM_GETNEIGH` dumps to any process; a link
+    /// without ARP holds its entries `NUD_NOARP`).
+    #[test]
+    fn the_kernel_s_table_is_dumped_without_privilege() {
+        let table = neighbours().expect("the kernel's neighbour table");
+        let lo = super::link("lo").expect("the loopback's index");
+        assert!(lo.is_some());
+        assert!(
+            table
+                .iter()
+                .filter(|neighbour| Some(neighbour.link) == lo)
+                .all(|neighbour| !crate::isolation::evidence::confirmed(neighbour.state)),
+            "{table:?}"
+        );
+        assert_eq!(super::link("atomos-none").expect("asked"), None);
+    }
+
+    /// Verifies: each answer of the kernel's to the observer's calls is
+    /// what the call's contract makes of it -- the dump unended where its
+    /// socket is empty, no interface where there is none, a signal taken as
+    /// a change, a full queue as a change, an empty one as the end of the
+    /// wait -- and every other refusal named by its call. Technique:
+    /// partition over the errno each call can return. Oracle: recv(2),
+    /// poll(2), netdevice(7) and rtnetlink(7)'s `ENOBUFS`.
+    #[test]
+    fn each_answer_of_the_kernel_is_taken_as_its_call_says() {
+        let named = |error: Error| atomos_error::said(&error);
+        assert_eq!(received(Ok(40)).expect("read"), 40);
+        assert!(matches!(received(Err(Errno::AGAIN)), Err(Error::Unended)));
+        assert!(
+            named(received(Err(Errno::NOMEM)).expect_err("refused"))
+                .contains("reading the neighbour table")
+        );
+        assert_eq!(indexed(Ok(3)).expect("asked"), Some(3));
+        assert_eq!(indexed(Err(Errno::NODEV)).expect("asked"), None);
+        assert!(
+            named(indexed(Err(Errno::INVAL)).expect_err("refused"))
+                .contains("naming an interface's index")
+        );
+        assert!(polled(Ok(1)).expect("waited"));
+        assert!(!polled(Ok(0)).expect("waited"));
+        assert!(polled(Err(Errno::INTR)).expect("waited"));
+        assert!(
+            named(polled(Err(Errno::INVAL)).expect_err("refused"))
+                .contains("waiting for the neighbours' announcements")
+        );
+        assert!(matches!(
+            drained(Ok(64), false),
+            ControlFlow::Continue(true)
+        ));
+        assert!(matches!(
+            drained(Err(Errno::INTR), false),
+            ControlFlow::Continue(false)
+        ));
+        assert!(matches!(
+            drained(Err(Errno::INTR), true),
+            ControlFlow::Continue(true)
+        ));
+        assert!(matches!(
+            drained(Err(Errno::NOBUFS), false),
+            ControlFlow::Break(Ok(true))
+        ));
+        assert!(matches!(
+            drained(Err(Errno::AGAIN), false),
+            ControlFlow::Break(Ok(false))
+        ));
+        assert!(matches!(
+            drained(Err(Errno::AGAIN), true),
+            ControlFlow::Break(Ok(true))
+        ));
+        let ControlFlow::Break(Err(error)) = drained(Err(Errno::BADF), true) else {
+            panic!("a refusal is the wait's answer");
+        };
+        assert!(named(error).contains("reading the neighbours' announcements"));
+        let unsettled = Error::from(atomos_netlink::Interrupted);
+        assert!(named(unsettled).contains("changed during every dump"));
+    }
+
+    /// Verifies: a message of a dump that is no neighbour -- a link the
+    /// kernel says among them -- is passed over. Technique: error guessing.
+    /// Oracle: rtnetlink(7): `RTM_NEWNEIGH` alone carries a neighbour.
+    #[test]
+    fn a_message_of_a_dump_that_is_no_neighbour_is_passed_over() {
+        let request = Requests::default().framed(
+            RouteNetlinkMessage::GetNeighbour(NeighbourMessage::default()),
+            NLM_F_DUMP,
+        );
+        let mut answer = request.answer();
+        let mut found = Vec::new();
+        let other = datagram(vec![NetlinkPayload::InnerMessage(
+            RouteNetlinkMessage::NewLink(LinkMessage::default()),
+        )]);
+        assert!(!read(&mut answer, &other, &mut found).expect("read"));
+        assert_eq!(found.len(), 0, "{found:?}");
+    }
+
+    /// Verifies: the neighbours' announcements are joined without
+    /// privilege, and a wait of no time ends at once. Technique: scenario.
+    /// Oracle: rtnetlink(7) (any process may join `RTNLGRP_NEIGH`); that an
+    /// announcement wakes a wait is `tests/isolation.rs`'s, in a network of
+    /// the test's own.
+    #[test]
+    fn announcements_are_joined_without_privilege() {
+        let announcements = Announcements::joined().expect("joined");
+        announcements.waited(Duration::ZERO).expect("waited");
+    }
+}

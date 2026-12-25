@@ -73,16 +73,16 @@ pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE, DHCP_EXPOSURE,
     DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt, Excepted, GRAPHICS_DEVICE_RULES,
     HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
-    K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE,
-    NOTHING_DENIED, PERSON_UNITS, REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE,
-    REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT,
-    Researched, SCAN_EXPOSURE, SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE,
-    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE,
-    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE,
-    TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES,
-    UDISKS_MOUNT_OPTIONS, UNHELD, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, ZED_EXPOSURE,
-    ceilings, graphics_device_rules, holding, pattern_matches, researched, udisks_mount_options,
-    unprofiled_on,
+    ISOLATION_EXPOSURE, K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING,
+    NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, REALTIME_EXPOSURE, REALTIME_UNIT,
+    REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE,
+    RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE, SESSION_MANAGER_EXPOSURE,
+    SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE,
+    THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE,
+    TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE,
+    UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS, UNHELD, UNPROFILED, UNPROFILED_SERVICES, UnitHolding,
+    ZED_EXPOSURE, ceilings, graphics_device_rules, holding, pattern_matches, researched,
+    udisks_mount_options, unprofiled_on,
 };
 pub use health::CRASH_STORE;
 pub use networks::{
@@ -987,6 +987,26 @@ pub enum Check {
         network: String,
         /// The TCP port this machine opens there.
         port: Port,
+    },
+    /// This machine, a client of `network`, whose provider keeps its
+    /// clients apart, says a device that reaches it directly there as an
+    /// isolation leak (research network-isolation §6.5, roadmap M5.74):
+    /// the journal catalogue's `isolation-leak`, said by the observer's
+    /// present run.
+    ///
+    /// Asked of the machine itself, with a neighbour written where a
+    /// device that reaches it directly leaves one -- in its neighbour table,
+    /// under a hardware address of its own -- and the provider's address
+    /// resolved, which the rule judges every other neighbour by: no device
+    /// on a test's wire is bound to reach the machine before the claim is
+    /// asked, and the claim is about what the machine says of one that
+    /// does. Whether a switch keeps its ports apart is the wiring's, which
+    /// a test's switch does not.
+    IsolationLeakSaid {
+        /// The network.
+        network: String,
+        /// The provider's address on it.
+        provider: String,
     },
     /// Traffic sent from one network does **not** reach the other.
     ///

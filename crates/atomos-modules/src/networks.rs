@@ -15,6 +15,13 @@
 //! the claim worth making: a DHCP server on somebody else's uplink breaks
 //! their network and is invisible from ours.
 //!
+//! One thing is built for a network it joins: where a machine of its
+//! project provides it and keeps its clients apart (Q-492), the agent
+//! observes it for a device that reaches this machine directly, past the
+//! provider -- `atomos-node observe-isolation`, its settings and its unit
+//! ([`observer`], roadmap M5.74). It reads the kernel's neighbour table and
+//! says what it finds; it changes nothing on the network.
+//!
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use std::fmt::Write as _;
@@ -549,6 +556,179 @@ fn ordered(config: &Config) -> Step {
     .with(WAYS_OUT, ways.join(" "))
 }
 
+/// The input of the step that has the agent observe the networks kept
+/// apart: its settings, as their file holds them.
+const OBSERVED: &str = "observed";
+
+/// How long the observer may go without a sign of life before systemd
+/// takes it for hung: it says one at every round and every half of this
+/// while it waits for the kernel's next announcement.
+const OBSERVER_WATCHDOG: &str = "3min";
+
+/// The most memory the observer holds: the program's own pages and one
+/// dump of the neighbour table, whose datagrams are 32 KiB each and whose
+/// entries the kernel holds to `gc_thresh3` (1,024 for each family).
+const OBSERVER_MEMORY: &str = "32M";
+
+/// How the observer is started again after it failed or hung: soon, and
+/// never given up.
+const OBSERVER_RECOVERY: systemd::Recovery = systemd::Recovery {
+    first: "1s",
+    steps: 6,
+    last: "1min",
+};
+
+/// The unit of `atomos-node observe-isolation` (research network-isolation
+/// §6.1, roadmap M5.74): a user of the moment, the machine's own network
+/// namespace, netlink -- the kernel's neighbour table read and its
+/// announcements heard, which any process may -- and local sockets, over
+/// which it tells systemd it is ready and alive and the journal what it
+/// found; no socket a packet leaves by, and no capability.
+#[must_use]
+pub fn observer() -> systemd::Service {
+    use atomos_config::schema::networks::OBSERVER_UNIT;
+    systemd::Service {
+        kind: systemd::Kind::Notify,
+        watchdog: Some(OBSERVER_WATCHDOG.to_owned()),
+        restart: systemd::Restart::Recovering(OBSERVER_RECOVERY),
+        user: systemd::User::Dynamic,
+        limits: systemd::Limits {
+            memory: Some(OBSERVER_MEMORY.to_owned()),
+            ..systemd::Limits::default()
+        },
+        ..systemd::Service::new(
+            OBSERVER_UNIT.trim_end_matches(".service"),
+            "Observe the networks kept apart for a device that reaches this machine directly",
+        )
+        .running(&[
+            atomos_config::schema::telemetry::PROGRAM,
+            "observe-isolation",
+        ])
+        .reaching(systemd::Network::KernelAndUnix)
+        .wanted_by("multi-user.target")
+    }
+}
+
+/// The observer's settings for `config`: each network this machine is a
+/// client of whose provider keeps their clients apart, the provider's
+/// address there and, where the project names its socket by one, the
+/// hardware address it answers with -- none where there is no such network.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where a provider's address is no IP address, or
+/// its hardware address none: a mistake of the project's assembly, which
+/// tells a client its provider's served address and its socket.
+pub fn observed(
+    config: &Config,
+) -> Result<Option<atomos_node::isolation::settings::Settings>, Error> {
+    use atomos_node::isolation::evidence::HardwareAddress;
+    use atomos_node::isolation::settings::{Kept, Settings};
+    let networks = config
+        .observed_apart()
+        .into_iter()
+        .map(|(network, provider)| {
+            let address = provider.parse().map_err(|_| Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "{provider:?}, the provider's address on {}, is no IP address",
+                    network.name.value
+                ),
+            })?;
+            // What the provider answers with, where the project names its
+            // socket by it: the observer judges by it alone.
+            let answers = network
+                .named_by
+                .as_ref()
+                .and_then(|by| by.hardware.as_deref())
+                .map(|hardware| {
+                    HardwareAddress::read(hardware).ok_or_else(|| Error::Unsupported {
+                        module: ID,
+                        problem: format!(
+                            "{hardware:?}, the provider's hardware address on {}, is no \
+                             hardware address",
+                            network.name.value
+                        ),
+                    })
+                })
+                .transpose()?;
+            Ok(Kept {
+                network: network.name.value.clone(),
+                providers: vec![address],
+                answers: answers.into_iter().collect(),
+            })
+        })
+        .collect::<Result<Vec<Kept>, Error>>()?;
+    Ok((!networks.is_empty()).then_some(Settings { networks }))
+}
+
+/// The step that has the agent observe the networks kept apart that this
+/// machine is a client of: its settings and its unit, declared at the
+/// first such network.
+fn observing(config: &Config) -> Result<Option<Step>, Error> {
+    use atomos_config::schema::networks::OBSERVER_UNIT;
+    use atomos_node::isolation::settings::FILE;
+    let Some(settings) = observed(config)? else {
+        return Ok(None);
+    };
+    let names: Vec<&str> = settings
+        .networks
+        .iter()
+        .map(|kept| kept.network.as_str())
+        .collect();
+    let first = config
+        .observed_apart()
+        .first()
+        .map(|(network, _)| at(&network.name));
+    let mut step = Step::new(
+        ID,
+        format!(
+            "Observe {} for a device that reaches this machine directly",
+            names.join(", ")
+        ),
+        crate::limits::WRITES,
+    )
+    .reads(Place::path(format!(
+        "{}/{OBSERVER_UNIT}",
+        systemd::PACKAGED
+    )))
+    .writes(Place::path(FILE))
+    .declared("networks.network", first)
+    .with(OBSERVED, settings.written());
+    for place in systemd::written_by(&observer()) {
+        step = step.writes(place);
+    }
+    // The observer's line in the preset, added to the preset as the steps
+    // before it left it (Q-106).
+    Ok(Some(systemd::presets::deciding(step)))
+}
+
+/// Write the observer's settings, held to the program's own reader, and
+/// its unit.
+fn observe(build: &mut Build<'_>, written: &str) -> Result<(), Error> {
+    use atomos_node::isolation::settings::{FILE, Settings};
+    // What the program would refuse at its start is refused here, before an
+    // image carries it.
+    Settings::read(written).map_err(|error| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the observer's settings, as planned, are ones it refuses: {}",
+            atomos_error::said(&error)
+        ),
+    })?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: FILE.to_owned(),
+            contents: written.to_owned(),
+            because: "the networks kept apart atomos-node observes, and their provider's \
+                      addresses (networks)"
+                .to_owned(),
+        },
+    )?;
+    systemd::install(build.image, ID, &observer())
+}
+
 /// Write the sysctl drop-in for the ways out the step names, apart by
 /// spaces.
 fn leave_aside_when_down(build: &mut Build<'_>, ways: &str) -> Result<(), Error> {
@@ -773,6 +953,11 @@ impl Module for Networks {
             steps.push(ordered(config));
         }
 
+        // Each network this machine is a client of whose provider keeps
+        // their clients apart, observed for a device that reaches it
+        // directly (roadmap M5.74).
+        steps.extend(observing(config)?);
+
         // Which socket each network is on, when the build is for one machine
         // whose wiring it was given (Q-052): the profiles the installer would
         // write, written now. Each one is in the step, so a changed binding
@@ -853,6 +1038,11 @@ impl Module for Networks {
         // serves.
         if let Some(ways) = step.inputs.get(WAYS_OUT) {
             return leave_aside_when_down(build, ways);
+        }
+
+        // The step that has the agent observe the networks kept apart.
+        if let Some(written) = step.inputs.get(OBSERVED) {
+            return observe(build, written);
         }
 
         // The step that says where to ask, which names no network.

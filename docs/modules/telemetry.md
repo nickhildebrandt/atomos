@@ -141,6 +141,11 @@ Decided here and not offered:
 - **Nothing** without a `telemetry` block, or on a class's machine: the
   warning [`unbuilt-telemetry`](../warnings/unbuilt-telemetry.md) says so, and
   per-device certificates end it (roadmap M18.7, M18.10).
+- **The program alone** on a machine that observes a network kept apart
+  ([`networks`](networks.md#isolation-leaks-found-at-run-time),
+  `atomos-node observe-isolation`) and ships no journal: the image holds
+  `atomos-node`, and nothing of this module's is written. Its settings and
+  unit are the networks module's.
 
 ## Declared ports
 

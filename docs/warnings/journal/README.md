@@ -50,6 +50,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`lease-holders-told`](#lease-holders-told) | `atomos-ingress` | The ingress program knows the clients that hold a lease |
 | [`lease-holders-not-told`](#lease-holders-not-told) | `atomos-ingress` | The ingress program is not told every client that holds a lease |
 | [`leases-not-watched`](#leases-not-watched) | `atomos-ingress` | Kea's leases cannot be watched |
+| [`isolation-leak`](#isolation-leak) | `atomos-node` | A device reaches this machine directly on a network kept apart |
+| [`isolation-leak-cleared`](#isolation-leak-cleared) | `atomos-node` | No device reaches this machine directly on a network kept apart |
 | [`pool-member-passed-over`](#pool-member-passed-over) | `atomos-pools` | A partition marked as a pool's member was passed over |
 | [`pool-member-external`](#pool-member-external) | `atomos-pools` | A pool's member was taken from a disk anybody can take out |
 | [`pool-not-answered`](#pool-not-answered) | `atomos-pools` | A pool's members could not be settled |
@@ -717,6 +719,30 @@ The writer of the ingress program's clients could not watch Kea's state director
 ### What to do
 
 Read the cause. Kea's state directory, /var/lib/kea, has to be readable by Kea's group, _kea, which the writer is a member of.
+
+## isolation-leak
+
+**A device reaches this machine directly on a network kept apart.** · Said by `atomos-node` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ddde7bb8294af65ab4d6ee38578b1b48`
+
+### What it says
+
+On a network whose provider keeps its clients apart, every neighbour this machine has resolves to the provider's own hardware address: what one client sends another passes the provider, which forwards only what a machine of the project opens there. This machine's neighbour table holds a neighbour on the network, in a state the kernel confirmed, under a hardware address the provider does not answer with: a frame went between this machine and that device directly, so the switch or access point between them does not keep its ports apart, and the network's isolation does not hold there. ATOMOS_NETWORK names the network, ATOMOS_PEER_ADDRESS and ATOMOS_PEER_HARDWARE_ADDRESS the first such neighbour, ATOMOS_PROVIDER_HARDWARE_ADDRESSES what the provider answers with. It is said once for the network in a run of the observer, however many such neighbours there are, until a look at the table finds none; a new run says it again while it lasts.
+
+### What to do
+
+Keep the clients apart on the switch or access point the network runs over: protected ports or an isolated private VLAN, the provider's port the one that reaches every other; client isolation on an access point, across its access points too. Until then the devices on that switch reach each other and this machine directly, past the provider's firewall. The finding is about the wiring and changes nothing on the network. The kernel keeps the entry that proves it while it holds few neighbours, until the interface goes down: once the ports are kept apart, ip neigh flush dev and the network's name let it learn its neighbours anew, and the finding ends.
+
+## isolation-leak-cleared
+
+**No device reaches this machine directly on a network kept apart.** · Said by `atomos-node` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=059dcaaaaa8465956cca1f5eaeeead94`
+
+### What it says
+
+The isolation leak said earlier for the network ATOMOS_NETWORK names has ended: every neighbour this machine still has there in a state the kernel confirmed resolves to the provider's own hardware address. It says that no direct path is known now, not that the switch keeps its ports apart: a device that reaches this machine directly again raises the leak again.
+
+### What to do
+
+Nothing, where the switch or access point was set to keep its ports apart. Where nothing was changed, the kernel forgot the device that reached this machine, and the leak is said again when it reaches it directly once more.
 
 ## pool-member-passed-over
 

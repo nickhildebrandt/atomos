@@ -189,6 +189,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = crate::journal::about(kind, &fields) {
         return answer;
     }
+    if let Some(answer) = crate::isolation::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = crate::ingress::about(kind, &fields) {
         return answer;
     }
@@ -1652,6 +1655,21 @@ mod tests {
         std::fs::write(&path, contents).expect("a writable temporary directory");
         scratch.path = path.to_string_lossy().into_owned();
         scratch
+    }
+
+    /// Verifies: a claim of the isolation leak reaches its own answer, which
+    /// refuses fields it does not take before it asks the machine anything.
+    /// Technique: error guessing. Oracle: the wire's two fields, the network
+    /// and its provider's address.
+    #[test]
+    fn a_claim_of_the_isolation_leak_is_answered_by_its_own_module() {
+        let Answer::Failed(why) = about(&claim("isolation-leak-said", &["lan"])) else {
+            panic!("one field taken for two");
+        };
+        assert!(
+            why.contains("takes a network and its provider's address"),
+            "{why}"
+        );
     }
 
     #[test]

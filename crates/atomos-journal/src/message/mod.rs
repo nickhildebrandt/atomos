@@ -34,6 +34,7 @@ pub mod hardware_harness;
 pub mod hotplug;
 pub mod ingress;
 pub mod journal;
+pub mod node;
 pub mod pools;
 pub mod printd;
 pub mod realtime;
@@ -101,6 +102,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-ingress",
         messages: ingress::MESSAGES,
+    },
+    Program {
+        name: "atomos-node",
+        messages: node::MESSAGES,
     },
     Program {
         name: "atomos-pools",

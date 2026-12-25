@@ -169,6 +169,12 @@ pub struct Network {
     pub address_derived: bool,
 }
 
+/// The unit of `atomos-node observe-isolation`, which watches the networks
+/// a machine is a client of whose provider keeps their clients apart for a
+/// device that reaches it directly ([`crate::schema::Config::observed_apart`],
+/// roadmap M5.74).
+pub const OBSERVER_UNIT: &str = "atomos-node-isolation.service";
+
 /// How far apart two ways out's default routes are for one place between
 /// their priorities (Q-272): a round hundred, NetworkManager's own for a
 /// wired network.
