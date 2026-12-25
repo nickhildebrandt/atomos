@@ -18,6 +18,7 @@ needs = ["atomos-realtime"]
 profile = "release-compositor"
 role = "service"
 serves = ["Compositor"]
+undumpable = true
 
 [package.metadata.atomos.origin]
 kind = "ported"
