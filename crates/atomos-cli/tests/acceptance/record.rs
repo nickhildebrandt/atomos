@@ -385,7 +385,7 @@ fn built_from_the_list_beside_it(component: &atomos_json::Value, name: &str) {
              {}",
             list.display(),
             atomos_error::said(&error),
-            crate::common::released::LAY
+            crate::common::released::lay()
         )
     });
     let listed = atomos_engine::sbom::crates::read(&text)
