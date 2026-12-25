@@ -108,6 +108,7 @@ pub mod commits;
 pub mod conservation;
 pub mod continuous;
 pub mod control_groups;
+pub mod coverage;
 pub mod cryptography;
 pub mod deadline;
 pub mod deps;
