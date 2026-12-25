@@ -81,7 +81,6 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-document-scanner-model | no -- every module held through its public interface, by the tests of `tests/`, as the app and the fuzz targets use it | yes | yes | yes |
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model and atomos-files-thumbnailer |
 | atomos-files-model | yes | yes | yes | yes |
-| atomos-name-order | no -- one function and its key held through its public interface, by the tests of `tests/`, as Files's and the Image Viewer's models use them | yes | yes | no -- it reads no input of a format: a name is any text, and its property test holds the order total over the characters the key weighs |
 | atomos-files-thumbnailer | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
 | atomos-conformance | yes | yes | yes | yes |
 | atomos-secret-patterns | yes | no -- each function reads a string or a file's bytes handed to it, held by its unit tests; its readers hold it in theirs: the secrets stage, the test kit's records, the image's audit, the test daemon's `no-private-keys`, the configuration's check of an SSH key and a variable's value | yes | yes |
