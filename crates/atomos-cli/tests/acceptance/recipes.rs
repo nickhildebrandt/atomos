@@ -21,9 +21,10 @@ const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/cli.md");
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
 
 /// The transcript of `--recipes-only` run in `at` by a reader whose cache is
-/// the one every test shares, warmed first by the same command -- whatever
-/// it finds there -- as the page shows a cache that holds them: each
-/// command's status and output held to the page's.
+/// the one every test shares, which the effect stage's recipes job warmed
+/// and the test only reads (its recipes served only), run once first as
+/// the page shows a cache that holds them: each command's status and output
+/// held to the page's.
 pub(crate) fn said_as_the_page_shows(at: &Path) {
     let text = std::fs::read_to_string(PAGE).expect("docs/cli.md");
     let blocks = blocks_of(Path::new(PAGE), &text);

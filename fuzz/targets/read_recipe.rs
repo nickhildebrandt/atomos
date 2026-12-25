@@ -9,6 +9,9 @@
 //!   without a panic, and the same each time;
 //! - a recipe read has a plan and a key, worked out without a panic and the
 //!   same each time: the plan is a function of the recipe and its line;
+//! - given an artefact for each input it declares, it is keyed, and its
+//!   build is laid with exactly those inputs, a `link` input where nothing
+//!   runs; an artefact it does not declare is refused;
 //! - its compile line, where it has one, begins with the line's baseline,
 //!   which no recipe can name;
 //! - every switch it holds is one its build system spells;
@@ -17,9 +20,13 @@
 //!
 //! Checksums: none.
 
+use std::collections::BTreeMap;
+
+use atomos_recipe::input::Use;
+use atomos_recipe::key::{Compilers, Digests, Environment, Given};
 use atomos_recipe::line::BASE;
 use atomos_recipe::plan::{Step, plan};
-use atomos_recipe::{Inputs, read};
+use atomos_recipe::read;
 
 /// One run.
 fn exercise(data: &[u8]) {
@@ -36,11 +43,52 @@ fn exercise(data: &[u8]) {
     };
     let planned = plan(&recipe, &BASE);
     assert_eq!(planned, plan(&recipe, &BASE), "a plan is a function");
-    let inputs = Inputs {
-        environment: &[0; 32],
-        epoch: b"fuzzed",
+    let environment = Environment {
+        output: [1; 32],
+        description: [2; 32],
     };
-    assert_eq!(recipe.key(&BASE, inputs), recipe.key(&BASE, inputs));
+    let compilers = Compilers {
+        clang: [3; 32],
+        gcc: [4; 32],
+        rust: [5; 32],
+    };
+    let inputs: BTreeMap<String, Digests> = recipe
+        .inputs
+        .iter()
+        .map(|input| {
+            let digests = Digests {
+                output: [6; 32],
+                interface: [7; 32],
+            };
+            (input.recipe.to_string(), digests)
+        })
+        .collect();
+    let given = |inputs| Given {
+        protocol: &[0; 32],
+        environment: &environment,
+        compilers: &compilers,
+        inputs,
+    };
+    let keyed = recipe
+        .keyed(&BASE, &given(&inputs))
+        .expect("every input given");
+    assert_eq!(Ok(&keyed), recipe.keyed(&BASE, &given(&inputs)).as_ref());
+    assert_eq!(keyed.places().len(), recipe.inputs.iter().count());
+    for (place, input) in keyed.places().iter().zip(&recipe.inputs) {
+        assert_eq!(place.recipe, input.recipe);
+        assert_eq!(place.executable, input.used == Use::Run);
+    }
+    let mut more = inputs.clone();
+    more.insert(
+        "undeclared-by-any".to_owned(),
+        Digests {
+            output: [8; 32],
+            interface: [9; 32],
+        },
+    );
+    if recipe.inputs.of("undeclared-by-any").is_none() {
+        assert!(recipe.keyed(&BASE, &given(&more)).is_err());
+    }
     if let Some((_, flags)) = planned
         .environment
         .iter()
