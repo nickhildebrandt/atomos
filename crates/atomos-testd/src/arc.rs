@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use crate::answer::{Answer, memory_said};
+use crate::answer::{Answer, memory_said, value};
 
 /// The kind it answers.
 pub(crate) const KIND: &str = "arc-limits";
@@ -76,7 +76,8 @@ fn limits(share: &str, meminfo: &str, arcstats: Result<String, String>) -> Answe
     let expected = format!("c_min {least} c_max {most}");
     let found = format!("c_min {found_least} c_max {found_most}");
     if (found_most, found_least) == (most, least) {
-        Answer::Ok
+        // What it held by: the bounds the kernel's statistics said.
+        Answer::Ok(value(found))
     } else {
         Answer::compared(
             false,
@@ -117,7 +118,7 @@ fn statistic(statistics: &str, name: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::{KIND, LEAST_FLOOR, about, least_beside, limits, read, statistic};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, value};
 
     /// `/proc/meminfo` as the kernel writes it, of a machine of 2 GiB less
     /// what its firmware keeps, its first lines.
@@ -151,7 +152,7 @@ mod tests {
         let least = MEMORY / 32;
         assert_eq!(
             limits("50", MEMINFO, Ok(arcstats_of(most, least))),
-            Answer::Ok
+            Answer::Ok(value(format!("c_min {least} c_max {most}")))
         );
     }
 
@@ -239,7 +240,10 @@ mod tests {
         let arcstats = scratch.path().join("arcstats");
         std::fs::write(&meminfo, MEMINFO).expect("written");
         std::fs::write(&arcstats, arcstats_of(MEMORY / 2, MEMORY / 32)).expect("written");
-        assert_eq!(read("50", &meminfo, &arcstats), Answer::Ok);
+        assert_eq!(
+            read("50", &meminfo, &arcstats),
+            Answer::Ok(value(format!("c_min {} c_max {}", MEMORY / 32, MEMORY / 2)))
+        );
         let missing = scratch.path().join("none");
         let Answer::Failed(why) = read("50", &meminfo, &missing) else {
             panic!("no statistics are no cache");
