@@ -711,11 +711,16 @@ impl<'a> Round<'a> {
             let Some(link) = self.observed.indexed(found.link) else {
                 continue;
             };
-            let intended = intended
+            let intended_here = intended
                 .addresses
                 .iter()
                 .any(|address| address.link.word() == link.name && address.local == found.local);
-            if found.protocol == PROTOCOL && !intended && !departed.contains(found) {
+            // A learnt network's last lease, kept until it is known.
+            let held = intended
+                .held
+                .iter()
+                .any(|held| held.link.word() == link.name);
+            if found.protocol == PROTOCOL && !intended_here && !held && !departed.contains(found) {
                 self.plan(
                     Phase::Unaddress,
                     Action::DeleteAddress {
@@ -827,10 +832,23 @@ impl<'a> Round<'a> {
             if deferred.iter().any(|route| same_key(found, route)) {
                 continue;
             }
-            if self.prune {
+            if self.prune && !self.held_route(found, intended) {
                 self.plan(Phase::Unroute, Action::DeleteRoute(*found));
             }
         }
+    }
+
+    /// Whether `found` is a route of a learnt network's last lease, kept
+    /// until the lease is known: in its table, by its link.
+    fn held_route(&self, found: &KernelRoute, intended: &Intended) -> bool {
+        let link = found
+            .link
+            .and_then(|index| self.observed.indexed(index))
+            .map(|link| link.name.as_str());
+        intended
+            .held
+            .iter()
+            .any(|held| held.table == found.table && link == Some(held.link.word()))
     }
 
     /// The rules to add, those of atomos's own to take away when pruning,
@@ -867,7 +885,11 @@ impl<'a> Round<'a> {
         }
         if self.prune {
             for found in marked(observed) {
+                // A rule that asks a learnt network's table is kept with
+                // the routes of its last lease.
+                let held = intended.held.iter().any(|held| held.table == found.table);
                 if found.protocol == PROTOCOL
+                    && !held
                     && !intended.rules.iter().any(|rule| is_rule(found, rule))
                 {
                     self.plan(Phase::Unroute, Action::DeleteRule(*found));

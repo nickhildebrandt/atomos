@@ -33,7 +33,7 @@ use atomos_network_plan::{BondMode, Family};
 use atomos_testkit::timeout::Timeout;
 use serde_json::Value;
 
-use common::{CARDS, Fake, KERNEL, Keeping, Told, gateway, leased, lineage, name, prefix};
+use common::{CARDS, Fake, KERNEL, Keeping, Told, gateway, ip, leased, lineage, name, prefix};
 
 /// Set where a test runs inside its namespace.
 const INSIDE: &str = "ATOMOS_NETWORK_MANAGER_KERNEL_INSIDE";
@@ -72,21 +72,6 @@ fn namespaced(name: &str, inside: fn()) {
     );
     assert!(out.status.success(), "{said}");
     assert!(said.contains("1 passed"), "{said}");
-}
-
-/// `ip` with `arguments`, which has to succeed; what it wrote.
-fn ip(arguments: &[&str]) -> String {
-    let out = atomos_testkit::run::command("ip")
-        .args(arguments)
-        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
-        .output()
-        .expect("ip is installed");
-    assert!(
-        out.status.success(),
-        "ip {arguments:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 /// What `ip -json` says to `arguments`.

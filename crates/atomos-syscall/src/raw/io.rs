@@ -21,11 +21,12 @@ pub(crate) fn read(file: BorrowedFd<'_>, buffer: &mut [u8]) -> Result<usize, Err
 }
 
 /// `fcntl(F_DUPFD_CLOEXEC)`: a new descriptor of the same open file, closed
-/// on `exec`.
-pub(crate) fn dup(file: BorrowedFd<'_>) -> Result<OwnedFd, Errno> {
+/// on `exec`, at the lowest free number from `lowest` on -- never one that
+/// is open, so the copy is owned once.
+pub(crate) fn dup(file: BorrowedFd<'_>, lowest: libc::c_int) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-2, SC-5; the lowest number the copy may take is an
-    // integer.
-    owned(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) })
+    // integer, and the kernel takes a free one.
+    owned(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_DUPFD_CLOEXEC, lowest) })
 }
 
 /// `fcntl(F_GETFD)`: the descriptor's own flags.

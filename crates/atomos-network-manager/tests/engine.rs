@@ -1,0 +1,1030 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A link's engine measured against the kernel (roadmap M21.6, "measured:
+//! a packet socket can no longer reach another link"): two pairs of
+//! virtual wire in a user and network namespace of each test's own, `a0`
+//! to `a1` and `b0` to `b1`, and a packet socket bound to `a0` placed at
+//! the engine's slot, in a process of its own for each attempt.
+//!
+//! Unconfined, the kernel sends a packet socket's frame by whichever card
+//! the address of `sendto(2)` or `sendmsg(2)` names, and binds it again to
+//! another card on `bind(2)` -- the breaker, which shows the hole the
+//! confinement closes. Confined as the engine confines itself
+//! (`engine::confinement`, laid by `atomos_confinement::layers::confine`),
+//! each of those ends the process at the call, and `b1` hears nothing of
+//! it: the first frame `b1` hears after the attempt is a sentinel sent
+//! after it, by the test, along the same wire. What the engine is to do
+//! still runs: a frame of its link read from its slot, a reply sent on its
+//! connection, a line said to its journal.
+//!
+//! The target is `harness = false` (decision 0104): an attempt is a run of
+//! the test's own program with [`ATTEMPT`] set, which confines itself on
+//! the one thread there is and never returns to a harness.
+
+mod common;
+
+use std::io::{BufRead as _, BufReader};
+use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::ExitStatusExt as _;
+use std::process::{Child, ExitCode, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use atomos_confinement::layers::{self, Confinement};
+use atomos_network_manager::engine::confinement::{LIMITS, allow_list};
+use atomos_network_manager::engine::interface::{REFUSED, serve_call};
+use atomos_network_manager::engine::lldp::MOST_MANAGEMENT_ADDRESSES;
+use atomos_network_manager::engine::neighbours::MOST;
+use atomos_network_manager::engine::serve::{self, FRAMES_A_TURN};
+use atomos_network_manager::engine::slot::{CONNECTION, Slot, place};
+use atomos_network_manager::netlink::{GROUPS, Socket};
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::net::filter::{Filter, Instruction};
+use atomos_syscall::net::netdevice::name_to_index;
+use atomos_syscall::net::{
+    self, AddressFamily, RecvFlags, SendFlags, SocketAddrLink, SocketType, Waiting, eth,
+};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
+use atomos_testkit::timeout::Timeout;
+use atomos_varlink::connection::{Connection, Descriptors, Filled};
+use atomos_varlink::message::{Message, Reply};
+use libtest_mimic::{Arguments, Failed, Trial};
+
+use common::{ip, name, tlv};
+
+/// Set where a test runs inside its namespace: the test's name.
+const INSIDE: &str = "ATOMOS_NETWORK_MANAGER_ENGINE_INSIDE";
+
+/// Set where the program is an attempt: what it attempts, and whether it is
+/// confined first.
+const ATTEMPT: &str = "ATOMOS_NETWORK_MANAGER_ENGINE_ATTEMPT";
+
+/// Set where the program is an engine: the socket it connects to, which
+/// stands in for systemd's accepting the reconciler's connection.
+const ENGINE: &str = "ATOMOS_NETWORK_MANAGER_ENGINE_SOCKET";
+
+/// What an attempt says on its standard error once it is confined.
+const CONFINED: &str = "confined";
+
+/// What an attempt says once its call returned.
+const ATTEMPTED: &str = "attempted";
+
+/// LLDP's group address of the nearest bridge, which every frame here is
+/// sent to.
+const NEAREST_BRIDGE: [u8; 6] = [0x01, 0x80, 0xc2, 0x00, 0x00, 0x0e];
+
+/// `SIGSYS`: the signal a seccomp filter ends a process with.
+const SIGSYS: i32 = 31;
+
+/// A frame of LLDP's protocol to the nearest bridge, from `source`,
+/// carrying `marker`: what tells the frames of a test apart.
+fn marked_frame(source: u8, marker: &[u8]) -> Vec<u8> {
+    let mut frame = Vec::with_capacity(60);
+    frame.extend_from_slice(&NEAREST_BRIDGE);
+    frame.extend_from_slice(&[0x02, 0, 0, 0, 0, source]);
+    frame.extend_from_slice(&0x88cc_u16.to_be_bytes());
+    frame.extend_from_slice(marker);
+    frame.resize(60, 0);
+    frame
+}
+
+/// The frame the engine's attempt sends.
+fn attempted_frame() -> Vec<u8> {
+    marked_frame(1, b"the engine's frame")
+}
+
+/// The frame the test sends after an attempt.
+fn sentinel() -> Vec<u8> {
+    marked_frame(9, b"the sentinel")
+}
+
+/// A packet socket of LLDP's protocol on `card`, hearing every frame of it.
+fn lldp_socket(card: &str, waiting: Waiting) -> OwnedFd {
+    let index = index_of(card);
+    let everything = Filter::new(&[Instruction::accept()]).expect("a filter");
+    net::packet_socket(
+        SocketType::RAW,
+        &SocketAddrLink::new(eth::LLDP, index, [0; 6]),
+        &everything,
+        waiting,
+    )
+    .expect("a packet socket in the namespace, whose root the test is")
+}
+
+/// `card`'s index.
+fn index_of(card: &str) -> u32 {
+    let asking = net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
+    name_to_index(&asking, card).expect("the card")
+}
+
+/// The address of LLDP's protocol on `card`, to the nearest bridge.
+fn lldp_address(card: &str) -> SocketAddrLink {
+    SocketAddrLink::new(eth::LLDP, index_of(card), NEAREST_BRIDGE)
+}
+
+/// The two wires, each end up, and each card's queue the kernel's own
+/// (`noqueue`) rather than the one a card has until the kernel's link
+/// watch takes it up (`noop`), which drops what is sent: looked at again
+/// at each of the kernel's announcements of a link, which the link watch
+/// makes after it took the queue up.
+fn two_wires() {
+    let mut announcements = Socket::announcements(GROUPS).expect("the kernel's announcements");
+    ip(&["link", "set", "lo", "up"]);
+    for (card, peer) in [("a0", "a1"), ("b0", "b1")] {
+        ip(&["link", "add", card, "type", "veth", "peer", "name", peer]);
+        // Room for a frame longer than an LLDP frame may be.
+        ip(&["link", "set", card, "mtu", "9000", "up"]);
+        ip(&["link", "set", peer, "mtu", "9000", "up"]);
+    }
+    let until = Instant::now() + Timeout::Answer.duration();
+    for card in ["a0", "a1", "b0", "b1"] {
+        loop {
+            let shown: serde_json::Value =
+                serde_json::from_str(&ip(&["-json", "link", "show", card])).expect("ip's JSON");
+            let link = &shown[0];
+            if link["operstate"] == "UP" && link["qdisc"] != "noop" {
+                break;
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            assert!(!left.is_zero(), "{card} never came up: {link}");
+            announcements.wait(&[], Some(left)).expect("waited");
+        }
+    }
+}
+
+/// The next frame `socket` hears within [`Timeout::Answer`].
+fn frame_heard(socket: &OwnedFd) -> Vec<u8> {
+    let mut ready = [PollFd::new(socket, PollFlags::IN)];
+    let within = Timespec::from(Timeout::Answer.duration());
+    assert_eq!(
+        poll(&mut ready, Some(&within)),
+        Ok(1),
+        "a frame within its timeout"
+    );
+    let mut buffer = vec![0; 1514];
+    let (taken, _) = net::recv(socket, &mut buffer, RecvFlags::DONTWAIT).expect("a frame");
+    buffer.truncate(taken);
+    buffer
+}
+
+/// An attempt started: the test's own program, `what` attempted on the
+/// slot's socket, confined first where `confined`.
+fn attempt_started(what: &str, confined: bool) -> Child {
+    atomos_testkit::run::command(std::env::current_exe().expect("the test's own program"))
+        .env(ATTEMPT, format!("{what} {confined}"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the attempt started")
+}
+
+/// The lines an attempt said, and how it ended: read until it said
+/// [`ATTEMPTED`], then ended by the test, or until it ended by itself.
+fn ended(mut child: Child) -> (Vec<String>, std::process::ExitStatus) {
+    let stderr = child.stderr.take().expect("its standard error");
+    let mut lines = Vec::new();
+    for line in BufReader::new(stderr).lines() {
+        let line = line.expect("a line");
+        let done = line.starts_with(ATTEMPTED);
+        lines.push(line);
+        if done {
+            // A confined engine never ends by itself (decision 0139).
+            child.kill().expect("ended");
+            break;
+        }
+    }
+    (lines, child.wait().expect("waited for"))
+}
+
+/// The process of an attempt: the slot's socket made on `a0` and placed,
+/// a connection placed at its number, confined where it is to be, then
+/// the attempt; it says how far it came on its standard error, and then
+/// waits to be ended.
+#[expect(
+    clippy::print_stderr,
+    reason = "an attempt's lines on its own standard error are what the test reads of how far it came, no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn attempt(what: &str, confined: bool) -> ! {
+    // The connection first, at the lowest free number: systemd's first.
+    let (connection, reconciler) =
+        net::socketpair(AddressFamily::UNIX, SocketType::STREAM, None).expect("a connection");
+    assert_eq!(
+        connection.as_raw_fd(),
+        CONNECTION,
+        "the connection's number"
+    );
+    let slot = place(lldp_socket("a0", Waiting::Blocks), Slot::Neighbours).expect("placed");
+    if confined {
+        let list = allow_list().expect("the engine's list");
+        layers::confine(&Confinement {
+            limits: LIMITS,
+            system_calls: &list,
+        });
+        eprintln!("{CONFINED}");
+    }
+    let frame = attempted_frame();
+    let outcome = match what {
+        "send" => net::send(&slot, &frame).map(drop),
+        "write" => std::io::Write::write(&mut std::fs::File::from(slot), &frame)
+            .map(drop)
+            .map_err(|error| Errno::from_io_error(&error).unwrap_or(Errno::IO)),
+        "sendto" => net::sendto(&slot, &frame, &lldp_address("b0")).map(drop),
+        "sendmsg" => net::sendmsg_to(&slot, &frame, &[], &lldp_address("b0")).map(drop),
+        "bind" => {
+            net::bind(&slot, &lldp_address("b0")).and_then(|()| net::send(&slot, &frame).map(drop))
+        }
+        "receive" => {
+            let mut buffer = vec![0; 1514];
+            net::recv(&slot, &mut buffer, RecvFlags::empty()).map(|(taken, _)| {
+                eprintln!("heard {taken}");
+            })
+        }
+        "answer" => {
+            net::sendmsg(&connection, b"a reply\0", &[], SendFlags::NOSIGNAL).and_then(|_| {
+                let mut buffer = [0_u8; 16];
+                net::recv(&reconciler, &mut buffer, RecvFlags::empty()).map(|(taken, _)| {
+                    eprintln!("answered {:?}", String::from_utf8_lossy(&buffer[..taken]));
+                })
+            })
+        }
+        other => panic!("no attempt {other}"),
+    };
+    eprintln!("{ATTEMPTED} {outcome:?}");
+    loop {
+        // Waited on nothing for ever: a confined engine does not end by
+        // itself.
+        let _ = poll(&mut [], None);
+    }
+}
+
+/// Verifies: REQ-NET-10. Technique: scenario. Oracle: observation.
+///
+/// The breaker: an unconfined holder of a packet socket bound to `a0`
+/// sends by `b0` where `sendto` or `sendmsg` names `b0`'s address, and
+/// after a `bind` to `b0` -- `b1` hears the frame first, before the
+/// sentinel.
+fn an_unconfined_packet_socket_sends_by_any_card_its_holder_names() {
+    two_wires();
+    let observer = lldp_socket("b1", Waiting::Returns);
+    let sender = lldp_socket("b0", Waiting::Blocks);
+    for what in ["sendto", "sendmsg", "bind"] {
+        let (lines, _) = ended(attempt_started(what, false));
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some(format!("{ATTEMPTED} Ok(())").as_str()),
+            "{what}: {lines:?}"
+        );
+        net::send(&sender, &sentinel()).expect("the sentinel sent");
+        assert_eq!(frame_heard(&observer), attempted_frame(), "{what}");
+        assert_eq!(frame_heard(&observer), sentinel(), "{what}");
+    }
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: observation.
+///
+/// Confined as the engine confines itself, every way the slot's socket
+/// could send -- `send` and `write` on a slot that only receives, `sendto`
+/// and `sendmsg` naming `b0`, `bind` to `b0` -- ends the process by `SIGSYS`
+/// at the call, before it returns; the first frame `b1` and `a1` hear
+/// after it is the sentinel sent after it.
+fn a_confined_engine_ends_at_every_way_its_slot_could_send() {
+    two_wires();
+    let observers = [
+        lldp_socket("b1", Waiting::Returns),
+        lldp_socket("a1", Waiting::Returns),
+    ];
+    let senders = [
+        lldp_socket("b0", Waiting::Blocks),
+        lldp_socket("a0", Waiting::Blocks),
+    ];
+    for what in ["send", "write", "sendto", "sendmsg", "bind"] {
+        let (lines, status) = ended(attempt_started(what, true));
+        assert_eq!(lines, [CONFINED], "{what}");
+        assert_eq!(status.signal(), Some(SIGSYS), "{what}: {status:?}");
+        for (sender, observer) in senders.iter().zip(&observers) {
+            net::send(sender, &sentinel()).expect("the sentinel sent");
+            assert_eq!(frame_heard(observer), sentinel(), "{what}");
+        }
+    }
+}
+
+/// Verifies: REQ-NET-10. Technique: scenario. Oracle: observation.
+///
+/// Confined, the engine still does its work: it reads a frame its link
+/// sent from its slot, sends a reply on its connection, and says so to its
+/// journal.
+fn a_confined_engine_reads_its_slot_and_answers_on_its_connection() {
+    two_wires();
+    let neighbour = lldp_socket("a1", Waiting::Blocks);
+    let child = attempt_started("receive", true);
+    let stderr_lines = {
+        let mut child = child;
+        let stderr = child.stderr.take().expect("its standard error");
+        let mut reader = BufReader::new(stderr);
+        let mut first = String::new();
+        reader.read_line(&mut first).expect("a line");
+        assert_eq!(first.trim_end(), CONFINED);
+        net::send(&neighbour, &sentinel()).expect("the neighbour's frame sent");
+        let mut lines = vec![first.trim_end().to_owned()];
+        for line in reader.lines() {
+            let line = line.expect("a line");
+            let done = line.starts_with(ATTEMPTED);
+            lines.push(line);
+            if done {
+                break;
+            }
+        }
+        child.kill().expect("ended");
+        let status = child.wait().expect("waited for");
+        assert_eq!(status.signal(), Some(9), "ended by the test: {status:?}");
+        lines
+    };
+    assert_eq!(
+        stderr_lines,
+        [
+            CONFINED.to_owned(),
+            "heard 60".to_owned(),
+            format!("{ATTEMPTED} Ok(())")
+        ]
+    );
+    let (lines, status) = ended(attempt_started("answer", true));
+    assert_eq!(
+        lines,
+        [
+            CONFINED.to_owned(),
+            "answered \"a reply\\0\"".to_owned(),
+            format!("{ATTEMPTED} Ok(())")
+        ]
+    );
+    assert_eq!(status.signal(), Some(9), "ended by the test: {status:?}");
+}
+
+/// Runs `inside` as root of a user and network namespace of its own: the
+/// test `name` runs the program again there.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's measured line, said inside its namespace, is shown with the test, no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn in_namespace(name: &str) -> Result<(), Failed> {
+    let out = atomos_testkit::run::command("timeout")
+        .args(["120", "unshare", "--map-root-user", "--net"])
+        .arg(std::env::current_exe().expect("the test's own program"))
+        .env(INSIDE, name)
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .output()
+        .map_err(|error| {
+            Failed::from(format!(
+                "timeout and unshare: {}",
+                atomos_error::said(&error)
+            ))
+        })?;
+    if out.status.success() {
+        // What a test measured and says on its standard output, shown.
+        print!("{}", String::from_utf8_lossy(&out.stdout));
+        Ok(())
+    } else {
+        Err(Failed::from(format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )))
+    }
+}
+
+/// The process of an engine: its connection made to `socket` and placed
+/// where systemd hands it, then served as the program serves it, and its
+/// status the program's.
+fn engine(socket: &str) -> ExitCode {
+    // At the lowest free number, systemd's first, as systemd hands it.
+    let connection = OwnedFd::from(UnixStream::connect(socket).expect("the test's socket"));
+    assert_eq!(
+        connection.as_raw_fd(),
+        CONNECTION,
+        "the connection's number"
+    );
+    // As the program's `engine` command keeps it: its standard error.
+    atomos_journal::keep_the_stream();
+    ExitCode::from(serve::serve(connection, &mut atomos_journal::Process))
+}
+
+/// A neighbour's LLDP frame from `a1` as a switch sends it (IEEE
+/// 802.1AB-2016 clause 8): its chassis by its MAC address, its port by its
+/// name, `time_to_live` seconds, its system's name, and the end.
+fn announced(time_to_live: u16) -> Vec<u8> {
+    announced_by(0x0a, time_to_live)
+}
+
+/// [`announced`] by the chassis whose MAC address ends in `chassis`.
+fn announced_by(chassis: u8, time_to_live: u16) -> Vec<u8> {
+    named_by(chassis, time_to_live, "core-switch")
+}
+
+/// [`announced_by`], its system named `system_name`.
+fn named_by(chassis: u8, time_to_live: u16, system_name: &str) -> Vec<u8> {
+    let mut frame = NEAREST_BRIDGE.to_vec();
+    frame.extend_from_slice(&[0x02, 0, 0, 0, 0, chassis]);
+    frame.extend_from_slice(&0x88cc_u16.to_be_bytes());
+    frame.extend(tlv(1, &[4, 0x02, 0, 0, 0, 0, chassis]));
+    frame.extend(tlv(2, b"\x05swp7"));
+    frame.extend(tlv(3, &time_to_live.to_be_bytes()));
+    frame.extend(tlv(5, system_name.as_bytes()));
+    frame.extend(tlv(0, &[]));
+    frame.resize(frame.len().max(60), 0);
+    frame
+}
+
+/// The fullest frame of the neighbour `index` for `round`: an LLDPDU of
+/// all of its 1,500 octets (IEEE 802.1AB-2016 clause 8.1), its chassis and
+/// port of one octet each, locally assigned, then -- where `texts` -- a
+/// port's description, a system's name and a system's description of 255
+/// octets each, and then as many management addresses of the fewest
+/// octets, eleven, as fill it; each the round's, so that each round
+/// changes every neighbour. With it, the number of its addresses.
+fn fullest(index: u8, round: u8, texts: bool) -> (Vec<u8>, usize) {
+    let mut lldpdu = [
+        tlv(1, &[7, index]),
+        tlv(2, &[7, index]),
+        tlv(3, &120_u16.to_be_bytes()),
+    ]
+    .concat();
+    if texts {
+        let text = vec![b'a' + round % 26; 255];
+        for kind in [4, 5, 6] {
+            lldpdu.extend(tlv(kind, &text));
+        }
+    }
+    let mut addresses = 0;
+    while lldpdu.len() + 11 <= 1500 {
+        // A one-octet address of IANA's family 6 (IEEE 802), its interface
+        // numbered by the round, and no object identifier.
+        lldpdu.extend(tlv(8, &[2, 6, index, 1, 0, 0, round, index, 0]));
+        addresses += 1;
+    }
+    let mut frame = NEAREST_BRIDGE.to_vec();
+    frame.extend_from_slice(&[0x02, 0, 0, 0, 1, index]);
+    frame.extend_from_slice(&0x88cc_u16.to_be_bytes());
+    frame.extend(lldpdu);
+    (frame, addresses)
+}
+
+/// The next reply on `connection`, within [`Timeout::Answer`].
+fn reply(connection: &mut Connection) -> Reply {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    loop {
+        if let Some(received) = connection.received().expect("a message") {
+            let Message::Reply(reply) = received.message else {
+                panic!("a call came from the engine");
+            };
+            return reply;
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        assert!(!left.is_zero(), "no reply within its timeout");
+        let file = connection.as_fd();
+        let mut ready = [PollFd::new(&file, PollFlags::IN)];
+        let _ = poll(&mut ready, Some(&Timespec::from(left)));
+        assert_ne!(
+            connection.fill().expect("read"),
+            Filled::Ended,
+            "the engine ended"
+        );
+    }
+}
+
+/// The facts of `reply`, which continues.
+fn facts(reply: &Reply) -> Vec<serde_json::Value> {
+    assert!(reply.continues, "{reply:?}");
+    assert_eq!(reply.error, None);
+    reply.parameters["facts"]
+        .as_array()
+        .expect("a list of facts")
+        .clone()
+}
+
+/// An engine started on a connection to `directory`'s socket, as systemd
+/// starts one for the reconciler's connection: its process, and the
+/// reconciler's end of the connection.
+fn engine_connected(directory: &std::path::Path) -> (Connection, Child) {
+    engine_connected_with(directory, None)
+}
+
+/// [`engine_connected`], the engine's descriptors below `descriptors`
+/// where a limit is given (`prlimit(1)`).
+fn engine_connected_with(
+    directory: &std::path::Path,
+    descriptors: Option<u32>,
+) -> (Connection, Child) {
+    let path = directory.join("engine");
+    // The socket of an engine started before in the directory, gone.
+    if path.exists() {
+        std::fs::remove_file(&path).expect("the last socket removed");
+    }
+    let listener = UnixListener::bind(&path).expect("bound");
+    let program = std::env::current_exe().expect("the test's own program");
+    let mut command = match descriptors {
+        None => atomos_testkit::run::command(program),
+        Some(most) => {
+            let mut limited = atomos_testkit::run::command("prlimit");
+            limited.arg(format!("--nofile={most}:{most}")).arg(program);
+            limited
+        }
+    };
+    let child = command
+        .env(ENGINE, &path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the engine started");
+    let (stream, _) = listener.accept().expect("its connection");
+    (
+        Connection::new(stream, 64 * 1024, Descriptors::Refused),
+        child,
+    )
+}
+
+/// An engine started for `a0`'s neighbours, its call made with its socket:
+/// the connection, the engine's process and its first reply.
+fn engine_started(directory: &std::path::Path) -> (Connection, Child, Reply) {
+    let (mut connection, child) = engine_connected(directory);
+    let socket = lldp_socket("a0", Waiting::Returns);
+    connection.send(
+        &serve_call(&name("a0"), &[Slot::Neighbours]).json(),
+        vec![socket],
+    );
+    assert!(connection.flush().expect("sent"));
+    let first = reply(&mut connection);
+    (connection, child, first)
+}
+
+/// The most address space `child` has had (`VmPeak` of
+/// `proc_pid_status(5)`), in bytes; none once it ended, when its status
+/// holds no memory.
+fn peak(child: &Child) -> Option<u64> {
+    let status = std::fs::read_to_string(format!("/proc/{}/status", child.id())).ok()?;
+    let kib = status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmPeak:"))
+        .and_then(|value| value.trim().strip_suffix("kB"))
+        .and_then(|value| value.trim().parse::<u64>().ok())?;
+    Some(kib << 10)
+}
+
+/// What an ended engine said on its standard error.
+fn engine_said(child: &mut Child) -> String {
+    let mut said = String::new();
+    std::io::Read::read_to_string(&mut child.stderr.take().expect("its stderr"), &mut said)
+        .expect("read");
+    said
+}
+
+/// Verifies: REQ-NET-10, REQ-NET-11. Technique: scenario, state-transition. Oracle: observation.
+///
+/// An engine, its connection handed to it as systemd hands it, serves its
+/// link's neighbours confined: first what it holds, nothing; a neighbour's
+/// frame, a neighbour present; the same frame again, nothing new; two
+/// frames that are no LLDP data unit, refused and said once, and a frame
+/// longer than an LLDP frame may be, refused and said; the neighbour's shutdown
+/// frame, the neighbour gone; and when the reconciler ends the connection,
+/// the engine ends with 0.
+fn an_engine_tells_its_link_s_neighbours_until_its_connection_ends() {
+    two_wires();
+    let directory = tempfile::tempdir().expect("a directory");
+    let (mut connection, mut child, first) = engine_started(directory.path());
+    assert_eq!(facts(&first), Vec::<serde_json::Value>::new());
+    let neighbour = lldp_socket("a1", Waiting::Blocks);
+    net::send(&neighbour, &announced(120)).expect("sent");
+    let present = facts(&reply(&mut connection));
+    assert_eq!(
+        present,
+        [serde_json::json!({ "neighbour": {
+            "chassisSubtype": "macAddress",
+            "chassisIdentifier": "02000000000a",
+            "portSubtype": "interfaceName",
+            "portIdentifier": "73777037",
+            "chassis": "02:00:00:00:00:0a",
+            "port": "swp7",
+            "timeToLive": 120,
+            "systemName": "core-switch",
+            "managementAddresses": [],
+        }})]
+    );
+    net::send(&neighbour, &announced(120)).expect("sent again");
+    net::send(&neighbour, &marked_frame(10, b"no LLDP data unit")).expect("sent");
+    net::send(&neighbour, &marked_frame(11, b"no LLDP data unit")).expect("sent");
+    let mut long = marked_frame(12, b"");
+    long.resize(2014, 0);
+    net::send(&neighbour, &long).expect("a long frame sent");
+    net::send(&neighbour, &announced(0)).expect("the shutdown sent");
+    // The frame told again and the refused frame changed nothing: the next
+    // reply is the shutdown's.
+    let gone = facts(&reply(&mut connection));
+    assert_eq!(
+        gone,
+        [serde_json::json!({ "neighbourGone": {
+            "chassisSubtype": "macAddress",
+            "chassisIdentifier": "02000000000a",
+            "portSubtype": "interfaceName",
+            "portIdentifier": "73777037",
+        }})]
+    );
+    drop(connection);
+    let status = child.wait().expect("the engine ended");
+    let said = engine_said(&mut child);
+    assert_eq!(status.code(), Some(0), "{status:?}: {said}");
+    assert!(said.contains("serving a0 confined"), "{said}");
+    assert_eq!(
+        said.matches("is refused, as each of its kind will be: the TLV")
+            .count(),
+        1,
+        "{said}"
+    );
+    assert!(
+        said.contains("an LLDP frame is 14 to 1514 bytes, and this one is 2014"),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-NET-11. Technique: boundary, state-transition. Oracle: specification.
+///
+/// A neighbour whose frames stop is gone once its time to live has passed
+/// (IEEE 802.1AB-2016 clause 9.2.7.7.2, `rxInfoAge`): told present with a
+/// time to live of one second, it is told gone with no frame after it, no
+/// sooner than that second.
+fn a_neighbour_is_gone_when_its_time_to_live_passes() {
+    two_wires();
+    let directory = tempfile::tempdir().expect("a directory");
+    let (mut connection, mut child, _) = engine_started(directory.path());
+    let neighbour = lldp_socket("a1", Waiting::Blocks);
+    let told = Instant::now();
+    net::send(&neighbour, &announced(1)).expect("sent");
+    let present = facts(&reply(&mut connection));
+    assert_eq!(present[0]["neighbour"]["timeToLive"], 1);
+    let gone = facts(&reply(&mut connection));
+    assert!(
+        told.elapsed() >= Duration::from_secs(1),
+        "{:?}",
+        told.elapsed()
+    );
+    assert_eq!(gone[0]["neighbourGone"]["portIdentifier"], "73777037");
+    drop(connection);
+    let status = child.wait().expect("ended");
+    assert_eq!(
+        status.code(),
+        Some(0),
+        "{status:?}: {}",
+        engine_said(&mut child)
+    );
+}
+
+/// Verifies: REQ-NET-11. Technique: boundary. Oracle: specification.
+///
+/// A link of one neighbour more than an engine's table holds: the first
+/// 32 told present, the frames of the 33rd passed over -- said once, at
+/// notice, however often they come -- until one of the 32 leaves, after
+/// which the 33rd is told. What the facts tell, applied in order, is the
+/// 32 the link holds then: the first gone, the 33rd in its place.
+fn a_link_of_more_neighbours_than_the_table_holds_is_said_once() {
+    two_wires();
+    let directory = tempfile::tempdir().expect("a directory");
+    let (mut connection, mut child, _) = engine_started(directory.path());
+    let neighbours = lldp_socket("a1", Waiting::Blocks);
+    for chassis in 0..=32 {
+        net::send(&neighbours, &announced_by(chassis, 120)).expect("sent");
+    }
+    net::send(&neighbours, &announced_by(32, 120)).expect("sent again");
+    net::send(&neighbours, &announced_by(0, 0)).expect("the shutdown sent");
+    net::send(&neighbours, &announced_by(32, 120)).expect("sent once more");
+    let mut told = Vec::new();
+    while !told
+        .iter()
+        .any(|fact: &serde_json::Value| fact["neighbour"]["chassis"] == "02:00:00:00:00:20")
+    {
+        told.extend(facts(&reply(&mut connection)));
+    }
+    let mut held = std::collections::BTreeSet::new();
+    for fact in &told {
+        if let Some(present) = fact["neighbour"]["chassisIdentifier"].as_str() {
+            held.insert(present.to_owned());
+        } else {
+            // Told present and gone in one turn, a neighbour is told gone
+            // alone: its last change.
+            let gone = fact["neighbourGone"]["chassisIdentifier"].as_str();
+            assert!(gone.is_some(), "a fact: {fact}");
+            held.retain(|kept| Some(kept.as_str()) != gone);
+        }
+    }
+    let link: std::collections::BTreeSet<String> = (1..=32_u8)
+        .map(|chassis| format!("0200000000{chassis:02x}"))
+        .collect();
+    assert_eq!(held, link, "{told:?}");
+    drop(connection);
+    let status = child.wait().expect("ended");
+    let said = engine_said(&mut child);
+    assert_eq!(status.code(), Some(0), "{status:?}: {said}");
+    assert_eq!(
+        said.matches("<5>atomos-network-manager engine: the link has more than 32 neighbours")
+            .count(),
+        1,
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
+///
+/// A connection carries one call: a message sent with it ends the engine
+/// -- before it places a socket where the two come in one read, or at once
+/// where the second comes after.
+fn an_engine_ends_at_a_message_sent_with_its_call() {
+    two_wires();
+    let directory = tempfile::tempdir().expect("a directory");
+    let (mut connection, mut child) = engine_connected(directory.path());
+    let call = serve_call(&name("a0"), &[Slot::Neighbours]).json();
+    connection.send(&call, vec![lldp_socket("a0", Waiting::Returns)]);
+    connection.send(&call, Vec::new());
+    assert!(connection.flush().expect("sent"));
+    let status = child.wait().expect("ended");
+    let said = engine_said(&mut child);
+    assert_eq!(status.code(), Some(1), "{status:?}: {said}");
+    assert!(said.contains("second message"), "{said}");
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
+///
+/// An engine with no call it can serve ends without confining itself to
+/// serve: a reply where the call is awaited, a connection ended before a
+/// call, no call within ten seconds, and a socket it cannot place at its
+/// slot -- its descriptors limited below the slot's number --, answered
+/// with `Refused`.
+fn an_engine_ends_without_a_call_it_can_serve() {
+    two_wires();
+    let directory = tempfile::tempdir().expect("a directory");
+    let ended = |child: &mut Child| {
+        let status = child.wait().expect("ended");
+        let said = engine_said(child);
+        assert_eq!(status.code(), Some(1), "{status:?}: {said}");
+        assert!(!said.contains("confined"), "{said}");
+        said
+    };
+    let (mut connection, mut child) = engine_connected(directory.path());
+    connection.send(&facts_reply(), Vec::new());
+    assert!(connection.flush().expect("sent"));
+    assert!(ended(&mut child).contains("a reply came where the reconciler's call was awaited"));
+    let (connection, mut child) = engine_connected(directory.path());
+    drop(connection);
+    assert!(ended(&mut child).contains("the connection ended before a call"));
+    let (_connection, mut child) = engine_connected(directory.path());
+    assert!(ended(&mut child).contains("no call came within 10s"));
+    let (mut connection, mut child) = engine_connected_with(directory.path(), Some(12));
+    connection.send(
+        &serve_call(&name("a0"), &[Slot::Neighbours]).json(),
+        vec![lldp_socket("a0", Waiting::Returns)],
+    );
+    assert!(connection.flush().expect("sent"));
+    let refused = reply(&mut connection);
+    assert_eq!(refused.error.as_deref(), Some(REFUSED), "{refused:?}");
+    assert!(ended(&mut child).contains("the socket of slot neighbours cannot be placed"));
+}
+
+/// A reply, which no reconciler sends an engine.
+fn facts_reply() -> Vec<u8> {
+    Reply::new(serde_json::Map::new()).json()
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
+///
+/// A call an engine cannot serve -- a slot named with no socket beside it --
+/// is answered with the protocol's error naming the parameter, and the
+/// engine ends with 1, never confined on a slot it could not place.
+fn an_engine_refuses_a_call_whose_sockets_are_not_its_slots() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let (mut connection, mut child) = engine_connected(directory.path());
+    connection.send(
+        &serve_call(&name("a0"), &[Slot::Neighbours]).json(),
+        Vec::new(),
+    );
+    assert!(connection.flush().expect("sent"));
+    let refused = reply(&mut connection);
+    assert_eq!(
+        refused.error.as_deref(),
+        Some("org.varlink.service.InvalidParameter")
+    );
+    assert_eq!(refused.parameters["parameter"], "slots");
+    let status = child.wait().expect("ended");
+    let said = engine_said(&mut child);
+    assert_eq!(status.code(), Some(1), "{status:?}: {said}");
+    assert!(said.contains("refused"), "{said}");
+}
+
+/// The key a fact tells, of a neighbour present or gone: its chassis's
+/// and its port's identifier.
+fn key_told(fact: &serde_json::Value) -> (String, String) {
+    let told = if fact["neighbour"].is_object() {
+        &fact["neighbour"]
+    } else {
+        &fact["neighbourGone"]
+    };
+    (
+        told["chassisIdentifier"].to_string(),
+        told["portIdentifier"].to_string(),
+    )
+}
+
+/// Verifies: REQ-NET-10, REQ-NET-11. Technique: scenario. Oracle: observation.
+///
+/// A flood on the link -- one neighbour's frames, each renaming it, sent
+/// as fast as a thread of the test sends -- never keeps the engine from
+/// its connection or its neighbours' ages: another neighbour, told with a
+/// time to live of one second before the flood, is told gone while it
+/// lasts, and each reply tells each neighbour once at most, its last
+/// change.
+fn a_flood_of_frames_never_keeps_an_engine_from_answering() {
+    two_wires();
+    let directory = tempfile::tempdir().expect("a directory");
+    let (mut connection, mut child, _) = engine_started(directory.path());
+    let neighbour = lldp_socket("a1", Waiting::Blocks);
+    net::send(&neighbour, &announced_by(0x0b, 1)).expect("sent");
+    let flooding = Arc::new(AtomicBool::new(true));
+    let flood = {
+        let flooding = Arc::clone(&flooding);
+        std::thread::spawn(move || {
+            let mut sent = 0_usize;
+            while flooding.load(Ordering::Relaxed) {
+                // A frame the kernel could not queue is a frame of the
+                // flood all the same.
+                let _ = net::send(&neighbour, &named_by(0x0a, 120, &format!("flood {sent}")));
+                sent += 1;
+            }
+            sent
+        })
+    };
+    let mut replies = 0;
+    loop {
+        let told = facts(&reply(&mut connection));
+        replies += 1;
+        let keys: Vec<(String, String)> = told.iter().map(key_told).collect();
+        let distinct: std::collections::BTreeSet<&(String, String)> = keys.iter().collect();
+        assert_eq!(distinct.len(), keys.len(), "once each: {told:?}");
+        if told
+            .iter()
+            .any(|fact| fact["neighbourGone"]["chassisIdentifier"] == "02000000000b")
+        {
+            break;
+        }
+    }
+    flooding.store(false, Ordering::Relaxed);
+    let sent = flood.join().expect("the flood ended");
+    assert!(sent > FRAMES_A_TURN, "a flood: {sent} frames");
+    assert!(replies >= 2, "{replies} replies");
+    drop(connection);
+    let status = child.wait().expect("ended");
+    assert_eq!(
+        status.code(),
+        Some(0),
+        "{status:?}: {}",
+        engine_said(&mut child)
+    );
+}
+
+/// Verifies: REQ-NET-10, REQ-PERM-186. Technique: boundary. Oracle: observation.
+///
+/// The most an engine holds, measured against its limit
+/// (`engine::confinement::LIMITS`): a full table, every one of its 32
+/// neighbours told by the fullest frame there is -- first with three texts
+/// of 255 octets and the addresses that still fit, then with the most
+/// management addresses a frame holds --, and then its replies left
+/// unread, the neighbours told otherwise round after round, until what it
+/// holds unsent passes `serve::UNSENT` and it ends, saying so. Its address
+/// space, sampled after each round, stays below half its limit. The
+/// sampling misses at most the last round's growth -- one reply, and the
+/// queue's last doubling, below a MiB --, well inside the other half.
+#[expect(
+    clippy::print_stdout,
+    reason = "the measured peak is the test's own line, which the harness shows with the test, no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn an_engine_holding_its_most_stays_below_half_its_address_space() {
+    two_wires();
+    let directory = tempfile::tempdir().expect("a directory");
+    let (mut connection, mut child, _) = engine_started(directory.path());
+    let neighbours = lldp_socket("a1", Waiting::Blocks);
+    let most = u8::try_from(MOST).expect("a few");
+    let mut longest = 0;
+    for (round, texts) in [(0, true), (1, false)] {
+        for index in 0..most {
+            let (frame, addresses) = fullest(index, round, texts);
+            if !texts {
+                assert_eq!(addresses, MOST_MANAGEMENT_ADDRESSES);
+            }
+            net::send(&neighbours, &frame).expect("sent");
+        }
+        let mut told = 0;
+        while told < MOST {
+            let answered = reply(&mut connection);
+            longest = longest.max(answered.json().len());
+            told += facts(&answered).len();
+        }
+        assert_eq!(told, MOST, "every neighbour told once");
+    }
+    let mut held = peak(&child).expect("the engine serving");
+    for round in 2..=u8::MAX {
+        for index in 0..most {
+            net::send(&neighbours, &fullest(index, round, round % 2 == 0).0).expect("sent");
+        }
+        let Some(now) = peak(&child) else {
+            break;
+        };
+        held = held.max(now);
+        if child.try_wait().expect("asked").is_some() {
+            break;
+        }
+    }
+    let status = child.wait().expect("the engine ended");
+    let said = engine_said(&mut child);
+    assert_eq!(status.code(), Some(1), "{status:?}: {said}");
+    assert!(said.contains("reads no more"), "{said}");
+    println!(
+        "the engine's address space at its peak: {} KiB; its longest reply {longest} bytes",
+        held >> 10
+    );
+    assert!(
+        held <= LIMITS.address_space / 2,
+        "{held} bytes, above half the engine's limit"
+    );
+    drop(connection);
+}
+
+/// The tests, by name.
+const TESTS: [(&str, fn()); 11] = [
+    (
+        "a_flood_of_frames_never_keeps_an_engine_from_answering",
+        a_flood_of_frames_never_keeps_an_engine_from_answering,
+    ),
+    (
+        "an_engine_holding_its_most_stays_below_half_its_address_space",
+        an_engine_holding_its_most_stays_below_half_its_address_space,
+    ),
+    (
+        "an_engine_ends_without_a_call_it_can_serve",
+        an_engine_ends_without_a_call_it_can_serve,
+    ),
+    (
+        "an_engine_ends_at_a_message_sent_with_its_call",
+        an_engine_ends_at_a_message_sent_with_its_call,
+    ),
+    (
+        "a_link_of_more_neighbours_than_the_table_holds_is_said_once",
+        a_link_of_more_neighbours_than_the_table_holds_is_said_once,
+    ),
+    (
+        "an_engine_tells_its_link_s_neighbours_until_its_connection_ends",
+        an_engine_tells_its_link_s_neighbours_until_its_connection_ends,
+    ),
+    (
+        "a_neighbour_is_gone_when_its_time_to_live_passes",
+        a_neighbour_is_gone_when_its_time_to_live_passes,
+    ),
+    (
+        "an_engine_refuses_a_call_whose_sockets_are_not_its_slots",
+        an_engine_refuses_a_call_whose_sockets_are_not_its_slots,
+    ),
+    (
+        "an_unconfined_packet_socket_sends_by_any_card_its_holder_names",
+        an_unconfined_packet_socket_sends_by_any_card_its_holder_names,
+    ),
+    (
+        "a_confined_engine_ends_at_every_way_its_slot_could_send",
+        a_confined_engine_ends_at_every_way_its_slot_could_send,
+    ),
+    (
+        "a_confined_engine_reads_its_slot_and_answers_on_its_connection",
+        a_confined_engine_reads_its_slot_and_answers_on_its_connection,
+    ),
+];
+
+fn main() -> ExitCode {
+    if let Ok(socket) = std::env::var(ENGINE) {
+        return engine(&socket);
+    }
+    if let Ok(attempted) = std::env::var(ATTEMPT) {
+        let (what, confined) = attempted
+            .split_once(' ')
+            .expect("what and whether confined");
+        attempt(what, confined == "true");
+    }
+    if let Ok(name) = std::env::var(INSIDE) {
+        let (_, inside) = TESTS
+            .iter()
+            .find(|(test, _)| *test == name)
+            .expect("one of the tests");
+        inside();
+        return ExitCode::SUCCESS;
+    }
+    let trials = TESTS
+        .iter()
+        .map(|&(name, _)| Trial::test(name, move || in_namespace(name)))
+        .collect();
+    libtest_mimic::run(&Arguments::from_args(), trials).exit_code()
+}

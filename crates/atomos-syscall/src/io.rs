@@ -46,8 +46,39 @@ pub fn read(file: impl AsFd, buffer: &mut [u8]) -> Result<usize, Errno> {
 ///
 /// What the kernel answered.
 pub fn dup(file: impl AsFd) -> Result<OwnedFd, Errno> {
-    raw::io::dup(file.as_fd())
+    raw::io::dup(file.as_fd(), 0)
 }
+
+/// `fcntl(F_DUPFD_CLOEXEC)` from `slot` on: a second descriptor of the
+/// same open file at exactly the number `slot`, closed when the process
+/// executes a program -- a descriptor placed where a program's seccomp
+/// filter knows it by its number (roadmap M21.6). The kernel gives the
+/// lowest free number from `slot` on and never replaces an open one, so
+/// no two `OwnedFd`s are made of one number.
+///
+/// # Errors
+///
+/// [`Errno::BUSY`] where `slot` is open already -- the copy the kernel
+/// made at a higher number is closed again --; [`Errno::INVAL`] for a
+/// negative number or one past the process's limit; what else the kernel
+/// answered.
+pub fn dup_at_slot(file: impl AsFd, slot: i32) -> Result<OwnedFd, Errno> {
+    if slot < 0 {
+        return Err(Errno::INVAL);
+    }
+    let copy = raw::io::dup(file.as_fd(), slot)?;
+    if copy.as_raw_fd() == slot {
+        Ok(copy)
+    } else {
+        Err(Errno::BUSY)
+    }
+}
+
+/// `fcntl(2)`'s command that asks a descriptor's own flags, as a seccomp
+/// filter compares `fcntl`'s second argument with it: the one command a
+/// confined program that must never copy a descriptor is allowed (roadmap
+/// M21.6).
+pub const F_GETFD: i32 = libc::F_GETFD;
 
 /// `fcntl(F_GETFD)`: the descriptor's own flags.
 ///
@@ -286,6 +317,36 @@ mod tests {
         let mut buffer = [0_u8; 2];
         assert_eq!(super::read(&reader, &mut buffer), Ok(2));
         assert_eq!(&buffer, b"cw");
+    }
+
+    /// Verifies: SC-2, SC-5. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A copy placed at a slot is at that number, of the same file; a slot
+    /// that is open is refused and left as it was, and a negative one
+    /// refused before the kernel is asked.
+    #[test]
+    fn a_copy_is_placed_at_its_slot_and_an_open_slot_is_refused() {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        // A number far above what the test process has open.
+        let slot = 900;
+        let placed = super::dup_at_slot(&writer, slot).expect("placed");
+        assert_eq!(placed.as_raw_fd(), slot);
+        assert!(
+            super::fcntl_getfd(&placed)
+                .expect("its flags")
+                .contains(FdFlags::CLOEXEC)
+        );
+        assert_eq!(
+            super::dup_at_slot(&reader, slot).map(drop),
+            Err(Errno::BUSY)
+        );
+        let mut placed = std::fs::File::from(placed);
+        placed.write_all(b"p").expect("written");
+        writer.write_all(b"w").expect("written");
+        let mut buffer = [0_u8; 2];
+        assert_eq!(super::read(&reader, &mut buffer), Ok(2));
+        assert_eq!(&buffer, b"pw");
+        assert_eq!(super::dup_at_slot(&reader, -1).map(drop), Err(Errno::INVAL));
     }
 
     /// Whether descriptor `stream` of this process is `file`, as `/proc`

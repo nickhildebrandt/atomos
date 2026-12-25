@@ -11,7 +11,10 @@ rules (2026-12-20) · **Amended by:** [0247](0247-the-decode-helper.md)
 [0293](0293-the-graphics-device-s-five-rules.md) (SC-12's load of the low
 half of a call's second argument),
 [0254](0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md)
-(the PDF renderer helper's threads, as the decode helper's)
+(the PDF renderer helper's threads, as the decode helper's); the amendment
+of 2026-12-24 below (roadmap M21.6: a call restricted by its arguments,
+SC-12's loads of any argument, and the Network Manager's engines confined
+by these layers)
 
 ## Context
 
@@ -395,3 +398,54 @@ tests: the 95th percentile of 40 confinements at most 3 ms.
 - `atomos-testd` depends on this crate for the Landlock ABI a helper
   needs, and starts no helper.
 - The name `atomos-sandbox` stays the engine's (M3.96).
+
+## Amendment (2026-12-24, block netengines, roadmap M21.6): a call restricted by its arguments, and the Network Manager's engines
+
+**What changes.** A program's allow-list may restrict a call on it by its
+arguments, in the program's code and never in the list's file:
+`system_calls::Restriction` names the call and, for some of its six
+arguments, the 64-bit values each may have; the filter lets the call run
+only where every such argument has one of its values, and ends the process
+at any other making of it, as at an unlisted call. A restriction of a call
+the list does not hold, of `clone` (whose rule is the list's own), with no
+condition or a condition of no value, with an argument held twice, or
+longer than an 8-bit jump of classic BPF passes, is refused. SC-12 gains
+the loads it needs: either half of any of a call's six arguments
+(`Instruction::load_argument`, in place of the three loads of the first and
+second argument it had).
+
+**Why.** The atomos Network Manager's engines (research
+atomos-network-manager §4.4) are programs of atomos's own that parse what a
+link's parties send, with sockets the reconciler made for them -- the same
+kind of process as a helper, so they confine themselves by these layers,
+one mechanism. A packet socket is bound to its card for what it hears,
+never for what it sends: `sendto` and `sendmsg` naming another card's
+address send by that card, and `bind` moves it, neither needing a
+capability (`packet_snd`, measured by the Network Manager's
+`tests/engine.rs`). A filter that reads only a call's number cannot keep an
+engine from that; one keyed by the descriptor a call is made on -- its
+first argument -- and by the address it names can. systemd's
+`SystemCallFilter=` reads no arguments.
+
+**How an engine is keyed.** Every descriptor of an engine sits at a number
+fixed before it reads a byte of its link (its *slot*,
+`atomos_syscall::io::dup_at_slot`, which never replaces an open number),
+and its list holds no call that makes a copy at another number (`dup`,
+`dup2`, `dup3`; `fcntl` restricted to `F_GETFD`, which the standard
+library asks of a descriptor it closes in a build with debug assertions),
+so a number means one descriptor for the engine's life; the reconciler
+hands descriptors beside its one call alone and takes none from an engine,
+so that no later descriptor lands at a number an engine closed. Its list
+holds no `bind`, `connect`, `sendto`, `sendmmsg`, `setsockopt` or `ioctl`,
+holds `sendmsg` restricted to its connection and `write` restricted to its
+standard error, and so the packet sockets of its slots are only read. A
+slot that sends (DHCP's, ARP's, PPPoE discovery's) is to get `sendto`
+restricted to its numbers with the fifth and sixth arguments nought -- no
+address named -- when its engine comes (roadmap M21.8, M21.9).
+
+**What stays.** The layers, their order, the list's file and its trace,
+`REFUSED`, and every helper's filter: a list without restrictions makes the
+same program as before. The research's suggestion of `seccompiler` for
+the engines' filter is not taken: decision 0125 makes `atomos-syscall` the
+one way to the kernel, and this crate the one way to confine.
+

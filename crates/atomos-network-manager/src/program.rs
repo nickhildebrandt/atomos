@@ -65,6 +65,7 @@ use atomos_varlink::message::Reply;
 use serde_json::{Map, Value};
 
 use crate::control::REFUSED;
+use crate::intended::awaited;
 use crate::kernel::Kernel;
 use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
 use crate::netlink::{Error, GROUPS, Rtnetlink, Socket};
@@ -918,9 +919,14 @@ pub fn serve(
             return 1;
         }
     };
-    let Some((mut model, layers)) = started(inherited, keeper, journal) else {
+    let Some((mut model, mut layers)) = started(inherited, keeper, journal) else {
         return 1;
     };
+    // What the kernel holds of a learnt network's last lease stays until
+    // its engine tells the lease, wherever what was kept -- if anything was
+    // -- holds none (roadmap M21.6): a restart during the wait keeps
+    // waiting.
+    layers.facts.awaited = awaited(&plan, &layers.facts);
     let mut transactions = Transactions::new(plan, places.container.exists(), layers);
     run(
         &mut transactions,
