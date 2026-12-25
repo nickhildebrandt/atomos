@@ -373,11 +373,12 @@ fn failovers(said: &str) -> Result<Vec<kea::Failover>, Error> {
                 return Err(missing(FAILOVER));
             };
             // Which member it is, and nothing else: a letter of neither is
-            // no member to guess the role of.
+            // no member to guess the role of. The one that does not stand
+            // by is Kea's primary.
             let Some(primary) = atomos_config::project::Member::BOTH
                 .into_iter()
                 .find(|both| both.word() == *letter)
-                .map(|both| both == atomos_config::project::Member::A)
+                .map(|both| !both.stands_by())
             else {
                 return Err(missing(FAILOVER));
             };

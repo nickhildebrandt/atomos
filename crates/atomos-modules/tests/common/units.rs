@@ -33,7 +33,9 @@ pub(crate) fn plain() -> Service {
 
 /// Unbound's unit, atomos's own, as the build writes it and the running
 /// machine's claim asks systemd for it.
-pub(crate) const UNBOUND_UNIT: &str = atomos_config::expectations::RESOLVER_UNIT;
+pub(crate) fn unbound_unit() -> String {
+    atomos_config::expectations::resolver_unit_file()
+}
 
 /// The words that start a daemon an oracle starts in the sandbox of `unit`
 /// as far as the address families it may open: the last
