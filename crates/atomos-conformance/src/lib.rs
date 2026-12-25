@@ -52,6 +52,7 @@ mod catalogue;
 mod change;
 pub mod character_database;
 mod checksums;
+mod closure;
 pub mod commits;
 pub mod cryptography;
 mod data_places;
@@ -430,8 +431,8 @@ pub enum Set {
     /// technology choices.
     Docs,
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
-    /// configuration, as the index holds them, and the direction between
-    /// the crates.
+    /// configuration, as the index holds them, the direction between the
+    /// crates, and the closure of the CI's driver.
     Deps,
 }
 
@@ -582,6 +583,7 @@ pub const RULES: &[Rule] = &[
     manifests::CRATE_TABLE,
     manifests::WORKSPACE_NAMES,
     direction::RULE,
+    closure::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
     domains::DECLARED,
@@ -974,6 +976,7 @@ mod tests {
                 "C-CRATES-1",
                 "C-WORKSPACE-1",
                 "C-CRATES-2",
+                "C-CRATES-4",
                 "C-DEPS-2",
                 "C-MANIFEST-1",
                 "C-CRATES-3",

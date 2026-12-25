@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	dee655b7ab2b554d
+inputs	3b60f0993a9aec0a
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -477,10 +477,10 @@ workspace	scopeguard 1.2.0	-
 workspace	serde 1.0.228	default,derive,serde_derive,std
 workspace	serde_bytes 0.11.19	default,std
 workspace	serde_core 1.0.228	alloc,result,std
+workspace	serde_core 1.0.228	alloc,std
 workspace	serde_derive 1.0.228	default
 workspace	serde_json 1.0.157	default,float_roundtrip,std
 workspace	serde_spanned 1.1.3	alloc,serde,std
-workspace	serde_spanned 1.1.3	alloc,std
 workspace	sha2 0.11.3	alloc,default,oid
 workspace	sharded-slab 0.1.7	-
 workspace	shlex 2.0.1	default,std
@@ -513,8 +513,8 @@ workspace	thiserror-impl 2.0.21	-
 workspace	thread_local 1.1.10	-
 workspace	tinyvec 1.13.3	alloc,default
 workspace	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
-workspace	toml 1.2.3+spec-1.1.0	parse,std
-workspace	toml_datetime 1.1.3+spec-1.1.0	alloc,default,std
+workspace	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
+workspace	toml_datetime 1.1.3+spec-1.1.0	alloc,default,serde,std
 workspace	toml_datetime 1.1.3+spec-1.1.0	alloc,serde,std
 workspace	toml_edit 0.25.22+spec-1.1.0	parse
 workspace	toml_parser 1.1.7+spec-1.1.0	alloc,default,std
@@ -1046,7 +1046,6 @@ workspace-tests	serde_core 1.0.228	alloc,result,std
 workspace-tests	serde_derive 1.0.228	default
 workspace-tests	serde_json 1.0.157	default,float_roundtrip,std
 workspace-tests	serde_spanned 1.1.3	alloc,serde,std
-workspace-tests	serde_spanned 1.1.3	alloc,std
 workspace-tests	sha2 0.11.3	alloc,default,oid
 workspace-tests	sharded-slab 0.1.7	-
 workspace-tests	shlex 2.0.1	default,std
@@ -1079,8 +1078,8 @@ workspace-tests	thiserror-impl 2.0.21	-
 workspace-tests	thread_local 1.1.10	-
 workspace-tests	tinyvec 1.13.3	alloc,default
 workspace-tests	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
-workspace-tests	toml 1.2.3+spec-1.1.0	parse,std
-workspace-tests	toml_datetime 1.1.3+spec-1.1.0	alloc,default,std
+workspace-tests	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
+workspace-tests	toml_datetime 1.1.3+spec-1.1.0	alloc,default,serde,std
 workspace-tests	toml_datetime 1.1.3+spec-1.1.0	alloc,serde,std
 workspace-tests	toml_edit 0.25.22+spec-1.1.0	parse
 workspace-tests	toml_parser 1.1.7+spec-1.1.0	alloc,default,std
@@ -1288,9 +1287,10 @@ atomos-cli	quote 1.0.47	default,proc-macro
 atomos-cli	roff 1.1.1	-
 atomos-cli	scopeguard 1.2.0	-
 atomos-cli	serde 1.0.228	default,derive,serde_derive,std
-atomos-cli	serde_core 1.0.228	result,std
+atomos-cli	serde_core 1.0.228	alloc,result,std
 atomos-cli	serde_derive 1.0.228	default
 atomos-cli	serde_json 1.0.157	default,float_roundtrip,std
+atomos-cli	serde_spanned 1.1.3	alloc,serde,std
 atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
 atomos-cli	strsim 0.11.1	-
@@ -1300,6 +1300,10 @@ atomos-cli	thiserror 2.0.21	default,std
 atomos-cli	thiserror-impl 2.0.21	-
 atomos-cli	thread_local 1.1.10	-
 atomos-cli	tinyvec 1.13.3	alloc,default
+atomos-cli	toml 1.2.3+spec-1.1.0	display,parse,preserve_order,serde,std
+atomos-cli	toml_datetime 1.1.3+spec-1.1.0	alloc,serde,std
+atomos-cli	toml_parser 1.1.7+spec-1.1.0	alloc,std
+atomos-cli	toml_writer 1.2.0+spec-1.1.0	alloc,std
 atomos-cli	tracing 0.1.44	std
 atomos-cli	tracing-core 0.1.36	once_cell,std
 atomos-cli	tracing-subscriber 0.3.23	alloc,registry,sharded-slab,std,thread_local
@@ -1309,6 +1313,7 @@ atomos-cli	ureq 3.4.2	-
 atomos-cli	ureq-proto 0.6.4	client
 atomos-cli	utf8-zero 0.8.1	default,std
 atomos-cli	vcpkg 0.2.15	-
+atomos-cli	winnow 1.0.5	-
 atomos-cli	zerocopy 0.8.66	derive,zerocopy-derive
 atomos-cli	zerocopy-derive 0.8.66	-
 atomos-cli	zeroize 1.9.2	alloc,default
@@ -1579,7 +1584,7 @@ atomos-manual-build	thiserror 2.0.21	default,std
 atomos-manual-build	thiserror-impl 2.0.21	-
 atomos-manual-build	thread_local 1.1.10	-
 atomos-manual-build	tinyvec 1.13.3	alloc,default
-atomos-manual-build	toml 1.2.3+spec-1.1.0	default,display,parse,serde,std
+atomos-manual-build	toml 1.2.3+spec-1.1.0	default,display,parse,preserve_order,serde,std
 atomos-manual-build	toml_datetime 1.1.3+spec-1.1.0	alloc,serde,std
 atomos-manual-build	toml_parser 1.1.7+spec-1.1.0	alloc,std
 atomos-manual-build	toml_writer 1.2.0+spec-1.1.0	alloc,std

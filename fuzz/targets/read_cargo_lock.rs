@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A `Cargo.lock`, as `atomos-cargo` reads the versions the modules' cache
-//! epochs pin (decision 0159; CONTRIBUTING.md 7: every parser boundary --
+//! A `Cargo.lock`, as `atomos-cargo` reads it for the versions the modules'
+//! cache epochs pin (decision 0159), a fold's merge and the crates the image
+//! programs' build fetches (CONTRIBUTING.md 7: every parser boundary --
 //! the workspace's lock, which every dependency change rewrites). What is
 //! checked, and nothing more:
 //!
@@ -9,22 +10,30 @@
 //!   without a panic, and the same each time;
 //! - what is read, written again as Cargo writes a lock, reads as the same
 //!   packages: no field and no dependency is lost or made up;
-//! - every package read has its name and version, and a dependency
-//!   resolved is a package of the name it names.
+//! - every package read has its name and version, which make one folder
+//!   and one address -- no separator, no `..` -- as the image programs'
+//!   build lays and fetches its crate, and a dependency resolved is a
+//!   package of the name it names.
+//!
+//! A seed is this workspace's own lock, cut short, and one with a crate
+//! from a git repository.
 //!
 //! Checksums: none.
 
 use atomos_cargo::lock::{self, Lock};
 
-/// A string as TOML's basic strings write it.
+/// A string as TOML's basic strings write it: a quote, a backslash and
+/// every control character escaped, which TOML holds no string to as
+/// written.
 fn quoted(text: &str) -> String {
     let mut written = String::from('"');
     for character in text.chars() {
         match character {
             '"' => written.push_str("\\\""),
             '\\' => written.push_str("\\\\"),
-            '\n' => written.push_str("\\n"),
-            '\t' => written.push_str("\\t"),
+            control if control.is_control() => {
+                written.push_str(&format!("\\u{:04X}", u32::from(control)));
+            }
             other => written.push(other),
         }
     }
@@ -71,6 +80,11 @@ fn exercise(data: &[u8]) {
         assert!(
             !package.name.is_empty() && !package.version.is_empty(),
             "{package:?} has its name and version"
+        );
+        let folder = format!("{}-{}", package.name, package.version);
+        assert!(
+            !folder.contains('/') && !package.name.contains(".."),
+            "{package:?} makes one folder and one address, as the image programs' build lays it"
         );
         for dependency in &package.dependencies {
             if let Some(at) = read.resolve(dependency) {
