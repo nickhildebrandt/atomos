@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Verifies: REQ-REPLICATION-11. Technique: property. Oracle: invariant.
 //! A replicated volume's generation as a dataset's property and a copy's
 //! list carry it (decision 0127, §7: every parser boundary). Whatever the
 //! bytes are, the reader refuses them or reads a generation whose written

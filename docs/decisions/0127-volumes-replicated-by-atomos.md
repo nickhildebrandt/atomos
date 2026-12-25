@@ -79,7 +79,7 @@ proves them.
    later than the belief ends, because it was last pinged when a whole
    watchdog interval of belief remained. A healthy one fences itself first:
    its workload killed (`cgroup.kill`) within half the watchdog's interval,
-   then the volume sealed while it pings again -- so the watchdog never
+   then the volume quiesced while it pings again -- so the watchdog never
    kills a healthy agent, which the review found it always would on
    expiry when the fence waited for the belief's end. The review's rule,
    `w < m_stop`, contradicted its own standard; this one asks
@@ -95,16 +95,46 @@ proves them.
    `resourceVersion`, raising the generation by one. A record no holder
    names -- one never taken -- is taken without the verdict and the wait.
    A successor never acts on expiry alone.
+   **Amended 2026-12-25** (staleleader, roadmap M5.181; the builder's
+   mechanism): the copies are weighed only as the machines answer a
+   question the successor asks once the first two hold -- each machine's
+   own word on its pool, heard within a watchdog's interval of asking --
+   never as a watch or a cache held them, and the compare-and-swap is sent
+   on hearing them. The record and the verdict may be read at any age: the
+   compare-and-swap fails where the record moved, and a verdict is one on
+   the record it came with. The newest copy is an absence -- no machine
+   reports a newer one -- which a stale read cannot vouch for and no write
+   fences: rule 12's draws found a successor whose watch had stopped take
+   over behind a copy reported newer by the time its compare-and-swap was
+   applied. The question and its answers travel through the cluster's API,
+   as the Lease does, so that a machine that cannot reach the API is
+   silent to it, as it could take nothing over itself; each answer names
+   the question it answers. Raft's read index orders a read the same way,
+   after a round of answers to a question sent after the read arrived, but
+   waits for a majority; this question waits for none, as a machine silent
+   when asked is silent to the takeover (rule 11). Carrying the reports on
+   the Lease, so that one compare-and-swap fences both, was weighed and
+   not taken: a report kept there outlives its machine's silence, so rule
+   11's takeover behind a silent newer copy would need the silence written
+   to the Lease as well, each a write on the record the holder renews by
+   compare-and-swap. Each answer is a promise (rule 12's amendment of
+   2026-12-25).
 
-6. **Every stop is followed by a seal, and every start begins with one,
-   so that no copy is ever received by `zfs receive -F`.** The seal sets
+6. **Every stop is followed by quiescing the volume, and every start
+   begins with it, so that no copy is ever received by `zfs receive -F`.**
+   Quiescing sets
    the volume's datasets read-only and snapshots whatever was written since
    the newest snapshot: after a fence's kill, by the agent itself; after a
    watchdog's kill, by the agent started anew, as its first step, before
    it reads the Lease. A former holder's last writes are so always in a
    snapshot of its own generation, which the new holder never had: the
    copy it becomes sets that tail aside (rule 9) and never rolls it back.
-   A copy is pulled into only while its agent is a sealed copy.
+   A copy is pulled into only while its agent is a quiesced copy.
+   **Amended 2026-12-25** (staleleader, roadmap M5.181; archreview-r42
+   R42-16 item 4): called quiescing, the storage word for bringing a
+   volume to rest at a consistent snapshot, where it was called a seal --
+   which names the TPM's binding and authenticated encryption in atomos
+   (the manual's terminology, *sealing*); the rule is unchanged.
 
 7. **The agent confirms before it promotes, and only a write that moved
    the record buys belief.** A starting agent the Lease names writes the
@@ -126,6 +156,11 @@ proves them.
    nothing. Every moment handed in is the boot clock's: a write's read
    before its request leaves, a read's after its response arrived, so that
    a belief starts no later and a record's age no earlier than the truth.
+   **Amended 2026-12-25** (staleleader, the fix round of roadmap M5.181):
+   before it writes the record again, the agent asks the machines for
+   their copies -- about no holder, so that nobody promises anything -- and
+   confirms only where its copy is the newest they answer; where another's
+   is newer, it releases the Lease (rule 12's amendment of 2026-12-25).
 
 8. **The drain moves a volume without loss**: the holder stops its
    workload, takes a final snapshot, asks the target to pull it, and hands
@@ -137,6 +172,10 @@ proves them.
    still itself, and it writes the handover again -- or by a renewal
    written after it, which proves it was not applied and never will be:
    the drain returns to the pull, and to its bound.
+   **Amended 2026-12-25** (staleleader, roadmap M5.181): the target's
+   report is its answer to a question the holder asks, as rule 5's
+   amendment has the copies answer a successor's, heard within a
+   watchdog's interval; a holder asks while no write of its own is out.
 
 9. **Copies are pulled, never pushed, and only from the Lease's holder.**
    A pull is refused where the source is not the holder the Lease names,
@@ -200,13 +239,13 @@ proves them.
     watchdog; and no copy received over writes no snapshot holds -- never
     `zfs receive -F`. And seventeen mutants, each one rule taken away --
     the self-fence, the fence a watchdog's time early (with the pings to
-    the belief's end, or without), the seal at a start and at a fence, the
-    verdict, the wait, the boot clock, the drift and margins (client-go's
-    rule), the compare-and-swap, the admission policy with it, the
-    confirmation, the token on the data path, the newest-copy rule, the
-    pulled final snapshot, the `renewTime`, the check of an answered
-    version with it -- each break the property it protects. The figures
-    are [measurement 0113](../measurements/0113-the-replication-model-check.md).
+    the belief's end, or without), the quiescing at a start and at a
+    fence, the verdict, the wait, the boot clock, the drift and margins
+    (client-go's rule), the compare-and-swap, the admission policy with
+    it, the confirmation, the token on the data path, the newest-copy
+    rule, the pulled final snapshot, the `renewTime`, the check of an
+    answered version with it -- each break the property it protects. The
+    figures are [measurement 0113](../measurements/0113-the-replication-model-check.md).
 
     **Amended 2026-12-23** (faultsimulation, roadmap M0.139; the builder's
     proof): the model check runs on `atomos_testkit::simulation` and meets
@@ -224,10 +263,52 @@ proves them.
     found rule 5 broken under stale reads: the compare-and-swap fences the
     record, not the copies' reports weighed beside it, so a successor that
     read them before a newer copy reappeared takes over behind it (roadmap
-    M5.181, open). The steps are the wall clock's alone: the shipped agent
-    reads the boot clock, and the kit's rates hold it only running -- the
-    boot clock that stands still across a hypervisor's pause (rule 13) is
-    not simulated (roadmap M0.139, left).
+    M5.181; mended by rule 5's amendment of 2026-12-25, whose mutant -- the
+    copies weighed as the watches held them -- breaks property 3 under the
+    schedules the draws found, written out, and whose shipped rules keep
+    every property through four million drawn seeds). The steps are the
+    wall clock's alone: the shipped agent reads the boot clock, and the
+    kit's rates hold it only running -- the boot clock that stands still
+    across a hypervisor's pause (rule 13) is not simulated (roadmap M0.139,
+    left).
+
+    **Amended 2026-12-25** (staleleader, the fix round of roadmap M5.181;
+    the coordinator's ruling on the independent review): **an answer to a
+    takeover's question is a promise**, as a vote is in Raft, which grants
+    one vote a term and keeps to it so that no two leaders are elected on
+    it. Between an answer and the takeover's application, the former holder
+    -- fenced, its final snapshot taken -- may still serve that snapshot
+    while the Lease names it; a copy that received it would be newer than
+    its answer, and the takeover applied behind it. So the machine that
+    answers receives nothing from the holder the question named until a
+    watchdog's interval after its answer, stretched by the drift so that it
+    outlasts the successor's window on any two clocks, `w/(1 - d)·(1 + d)`
+    on its own (`Timing::promise`); a receive from that holder under way is
+    aborted before the pool is read for the answer, and every receive is
+    held to the promise as it commits. The successor promotes on its
+    takeover's own answer only where it hears it within its question's
+    watchdog's interval -- applied, then, while every answer binds; a
+    takeover answered later or not at all is confirmed as a restart and a
+    handover are (rule 7's amendment), only on the machines' answers to a
+    question of its own, which weighs every copy, the former holder's among
+    them, and where another's copy is newer the Lease is released -- left
+    to nobody, one generation on -- for the newest to take at once, as a
+    record no holder names is taken (rule 5). A node agent started anew has
+    forgotten its answers and receives nothing for that span from its
+    start. A copy asked again and again receives nothing of the holder
+    while successors keep asking: they ask only while the Lease's own
+    conditions hold and no takeover was applied, a question unanswered at
+    most once a watchdog's interval and again after each refusal, and a
+    round in which the newest copy hears every answer ends in its takeover,
+    after which no question names the former holder. What that holder alone
+    held is passed over, as its copy always is. The model pulls after the
+    agents acted in a tick, before its writes are applied, so that a pull
+    falls between a question's answers and the compare-and-swap; a mutant
+    whose answers promise nothing breaks property 3 under four faults
+    written out, and under the drawn seed 263101, beyond the gate's 20,000.
+    Property 3 holds a takeover to the copies of the machines that answered
+    its question, as they are when it is applied: one silent then is passed
+    over (rule 11).
 
 13. **What the model check does not prove.** Its writes are applied at a
     tick's end and answered, and seen by the others, at the next: up to a
@@ -246,7 +327,21 @@ proves them.
     outlived its hold runs its workload until its agent's first tick
     stops it, and clients may have writes acknowledged there in that
     moment, which the fencing token keeps out of every copy but which are
-    lost to them.
+    lost to them. **Amended 2026-12-25** (staleleader, roadmap M5.181, and
+    its fix round): the machines answer a successor's question about their
+    copies within the tick it asks in, as a read sees the tick's state, and
+    the tick's pulls come after; its writes are applied within the tick, so
+    a takeover applied after its answers' promises lapsed, and the release
+    that follows, are shown by the unit tests alone; its pulls are whole
+    within a tick, so a receive that spans an answer is not reached, and
+    the rule that aborts it is the node agent's (roadmap M5.114). The
+    successor's window of a watchdog's interval, which the promise is
+    sized to, is read on its boot clock: a virtual machine paused with its
+    clock stood still would hear its takeover's answer in time after the
+    promises lapsed, as it would believe on, and is decided with the same
+    tests. In a machine, one silent when asked and back before the
+    takeover is applied is a newer copy taken over behind -- the loss rule
+    11 accepts.
 
 ## What the model check found
 
@@ -257,7 +352,7 @@ proves them.
   without its fence, and its unsnapshotted writes would have needed
   `zfs receive -F` on its next pull. Rules 4 and 6 are the fix; with the
   watchdog over every agent the model now holds both, and the mutants
-  that fence at the belief's end or skip either seal break properties 8
+  that fence at the belief's end or skip either quiescing break properties 8
   and 9.
 - **A late confirmation promoted a stale holder.** An agent restarted
   after a hang confirmed the Lease, was frozen before the answer arrived,
@@ -287,6 +382,13 @@ proves them.
   holds this fix, not the model. Property 7 was added so that a rule which
   stops every workload no longer passes -- the mutant that writes no
   `renewTime` breaks it.
+- **A stale read of the copies took a volume over behind a newer one**
+  (the drawn schedules of 2026-12-23, roadmap M5.181). A successor whose
+  watch had stopped while the newest copy's machine was cut off waited the
+  Lease out on that read; its compare-and-swap succeeded, as the record
+  had not moved, while that machine, back by then, reported its newer
+  copy. Rule 5's amendment of 2026-12-25 is the fix: the copies are
+  weighed only as the machines answer the successor's own question.
 - **The verdict is a property of a record, not of a moment.** A successor
   may act on a verdict its watch delivered late; what it may never do is
   take over a record whose holder's node was not declared lost since that
@@ -319,14 +421,14 @@ proves them.
   `TimeoutAbortSec=` -- and the workloads it starts in a slice of its own
   that its `ExecStopPost=` empties by `cgroup.kill`, which kills at once,
   and sets the datasets read-only; the snapshot of what was written is the
-  restarted agent's seal (rule 6). `BindsTo=` alone would stop the
+  restarted agent's quiescing (rule 6). `BindsTo=` alone would stop the
   workloads by their ordinary stop, within `TimeoutStopSec=`, far beyond
   the holder's margin. That the kill lands within the margin is measured
   in the virtual-machine fault tests.
 
 - What is built is the decision core. The node agent (`atomos-holder`:
   the Kubernetes client, `cgroup.kill`, the watchdog unit, the units it
-  starts over D-Bus, the seal, the scheduling gate), the copy programs
+  starts over D-Bus, the quiescing, the scheduling gate), the copy programs
   (the endpoint's `copy` scope, `pull-a-copy`, the hub's volume-centric
   layout, the resumable inter-site receive), the CSI driver, the
   configuration (`volumes.machines`, the derived class, the continuity
