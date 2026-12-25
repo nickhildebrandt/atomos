@@ -77,7 +77,8 @@ and `zfs` would do, it asks ZFS's libraries.
 
 It is two crates. `atomos-pools-model` (`crates/atomos-pools-model`) decides
 — the members, the labels, the signatures, the record, the layout, the
-acts' words and what each makes of ZFS's answers — and links no ZFS.
+acts' words and what each makes of ZFS's answers, the ARC's most and the
+host ID — and links no ZFS.
 `atomos-pools` (`crates/atomos-pools`) is the program alone, `src/main.rs`
 and the calls of each act through `atomos-zfs` (`src/acted/`). The build,
 the installer, the engine and the fuzz targets link the model alone, for the
@@ -343,7 +344,7 @@ ID, in `src/hostid.rs`: the rule and that it is never nought, by partition
 and property tests; the file written as `gethostid(3)` reads it, the empty
 one read as none; each way none is written, said. The C library itself reads
 back what `atomos-pools` writes, a group whose highest bit is set among the
-machine IDs, in `crates/atomos-pools/tests/hostid.rs` (an oracle). The unit and the empty
+machine IDs, in `crates/atomos-pools-model/tests/hostid.rs` (an oracle). The unit and the empty
 file, in `crates/atomos-modules/tests/storage.rs`, and the unit under its
 exposure ceiling by `systemd-analyze security`. On a running machine, the
 claim with its breaker; the pool's label, read off its member by `zdb`,
@@ -356,10 +357,10 @@ signatures, the arguments and the record are fuzzed
 (`fuzz/targets/read_esp.rs`). Each act's words are read in
 `crates/atomos-pools-model/src/acts/`, and what each act decides of ZFS's
 answers is tested there without ZFS; the program's arguments that ask for
-nothing in `crates/atomos-pools/tests/program.rs`, and what it is linked
-against in `crates/atomos-pools/tests/linked.rs`. What the acts do on a
-machine, through ZFS's libraries, is the pools' QEMU tests'
-([REQ-ZFS](../specification/zfs.md)).
+nothing in `crates/atomos-pools/tests/program.rs`. What it is linked
+against is its crate's `libraries`, held on the release's bytes by the
+effect stage. What the acts do on a machine, through ZFS's libraries, is
+the pools' QEMU tests' ([REQ-ZFS](../specification/zfs.md)).
 
 ## Related
 
