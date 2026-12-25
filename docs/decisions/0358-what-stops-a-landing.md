@@ -1,0 +1,181 @@
+# 0358 -- What stops a landing: the change's own lines, a slowness seen twice, a chance red on a list with an end
+
+**Date:** 2026-12-25 · **Status:** accepted: the three rules the owner's
+decisions of 2026-12-25 (04:39, D-20261225-0439, D-20261225-0439-2,
+D-20261225-0439-3); a fourth -- new work waits while blocks wait to land --
+declined by the same answer, new work goes on however many blocks wait;
+the mechanism, the numbers it is held to and what it replaces the lane's
+(landingrules, roadmap M0.411); on the review of the block, the
+coordinator's rulings of 2026-12-25 -- a slow test or stage run again at
+once on the same tree by the gate itself, and a gap's row a landing
+touches said, lowered after the daily run · **Amends:**
+[0200](0200-the-ci-in-rust.md) (the judge's six spreads and a
+minute, which no longer fail a run),
+[0259](0259-the-test-strategy-requirements-traced-designed-judged.md) §9 (the quarantine's
+proof and its bound) · **Paragraphs:** §7, §7a rule 15, §10 ·
+[`docs/ci.md`](../ci.md#what-stops-a-landing) · requirements REQ-CI-778
+to REQ-CI-781
+
+## Context
+
+Blocks waited for landing longer than they took to build
+(the coordinator's measurement of 2026-12-24 and 2026-12-25). Three causes
+stood out, each a gate failing a block for something the block did not
+do:
+
+1. **Coverage judged the whole tree.** The coverage stage held every
+   file's uncovered lines to its row of `ci/coverage-gaps.tsv`. A file
+   whose count rose by a line another block left, or by one a test reached
+   by chance in the run before, failed every block whose scope held it,
+   whether it touched the file or not; the block that went red was the
+   next to land, not the one that lost the line.
+2. **One slow run failed the run.** A test's time was failed at six
+   spreads and a minute above its level, from one run, on a machine
+   twenty gates shared. A loaded host made a block red that had not
+   changed the test.
+3. **Chance reds had five lists.** The quarantine (decision 0259 §9), the
+   coordinator's prose list of known flakes, a list of known failures,
+   `known-defects.tsv` and each lane's "Foreign reds" section all named
+   reds a gate should not count, each by its own rule and none with an
+   end. And the quarantine's own proof read two capture names, not a tree
+   without the change, and its security rule read a table header no page
+   of the specification has, so it refused every test outside its closed
+   set.
+
+## Decision
+
+1. **A landing judges its own lines** (D-20261225-0439). In stage 2, the
+   coverage stage judges every line the change adds or alters against its
+   base (`git diff --unified=0 --find-renames` from the base the driver
+   names, `ATOMOS_AFFECTED_BASE`, and every line of a file not yet
+   tracked): each line that the host's measure counts is covered, or
+   granted by `ci/coverage-exceptions.tsv` -- a whole file or the lines
+   its `lines:` names -- or by `ci/coverage-machines.tsv` where only the
+   host's tests ran. A row of `ci/coverage-gaps.tsv` is no grant to a
+   change's line: the list is the whole tree's debt, not a licence to add
+   to it. No row of the gaps stops a landing: one of a file the change
+   touches, short by fewer lines than it allows, is said (unless a test
+   reaches the file by its timing), and lowered after the daily run from
+   that run's measure (`ATOMOS_COVERAGE_GAPS=write`) -- what the host's
+   tests measured of a file at a landing is no whole count, and a row
+   lowered by a line another block's test or a test's timing reached
+   would fail the daily run as a loss, the first cause again. A source of the
+   change no program held is named; a measure of no file fails. The lists
+   themselves are held in every scope: one missing or not read, a core of
+   no file, a core path on a list, a file on two, a row of the exceptions
+   or the machines naming no file fail. The exceptions stay the owner's
+   grants.
+2. **The whole tree is judged after the landing**, by the stage named
+   alone and by stage 3: the scheduled job `coverage` runs `cargo xtask
+   ci coverage` over the newest `develop` every 24 hours on the release
+   VM (`atomos-build4`), and stage 3 does at each run. The job runs in a
+   checkout of its own, brought to the newest `develop` before each run,
+   and its unit reports a red run to the coordinator with the files it
+   names (`docs/ci.md`, "Scheduled jobs"; the coordinator's to install). A
+   loss -- a file short of more lines than its row allows, or short and
+   on no list -- is a failure there, named with its file, and is
+   reported, not hidden; it gets an owner and is mended within a day. A
+   row short by fewer than it allows is a gain, said there and lowered
+   from that run's measure by the coordinator, never a failure -- else
+   every landing that covered a line would turn the daily run red.
+3. **Slowness stops a landing only when seen twice** (D-20261225-0439-2).
+   A test more than twice its level (its time above `2 x level`, by the
+   logarithm, never at it, whatever its spread) is said, `slow`; a second
+   run **of the same tree** above twice its level fails, `slow-again` --
+   judged before three runs that agree move the level, so that a slowness
+   seen twice is never taken for the test's new level. The second run is
+   the gate's own: a stage that compiles nothing, `slow` in a run whose
+   jobs all passed, the driver runs again at once on the same tree, and an
+   acceptance test so its stage (`acceptance_again`), each judged with the
+   first run kept before it, both times said -- since nothing else runs a
+   tree twice on the same host and tier, a lane's stage 2 and the landing's
+   run keeping different histories. A tree is git's name
+   of the working tree the run gated (`git write-tree` of a copy of the
+   index with every file added), which the driver gives the stages as
+   `ATOMOS_CI_TREE` and the history keeps in its third column; a run
+   outside the driver keeps `-`, which never counts as the same tree. A
+   level stays per host -- each machine keeps its own history -- and per
+   tier; per features too, since a test program is built with one
+   feature set (`atomos_ci::suites`). A level moved by three runs that
+   agree is said as before. An absolute deadline of a security or
+   real-time property is a claim of a test, not a duration the judge
+   reads, and stays as it is; so does stage 1's bound of processor time
+   (`ci/stage-one.tsv`), a budget of the stage, not a test's level.
+4. **Chance reds go on one list with an end** (D-20261225-0439-3).
+   `ci/quarantine.tsv` is that list, and no other: a row names the test
+   (crate, program, name, the failure's signature), the evidence that it
+   is chance (`failed:` and `runs:` under one `condition:`, `captured:`
+   the commit the proof ran on and two runs of it that differ in
+   outcome), its owner, the day it entered and its last day -- exactly
+   seven days later. A listed test that fails is run again, five times
+   in all, and named: its job is quarantined and the run exits 2, never
+   0, so that it is never counted silently green. Past its last day the
+   row stops landings again (C-LISTS-1's debt). **A test of a security
+   property can never be on it**: its registry class refuses it -- a
+   guarded crate's, program's or module's (C-QUARANTINE-2's closed set)
+   unless its trace names only requirements outside security, and any
+   other test whose trace names a requirement of the quality `security`
+   or an id of `REQ-SEC-`/`STD-SEC-` -- and a test whose trace is not
+   found or not read whole, since a class unread may be security's. The
+   type the driver judges with,
+   `Admitted`, is built only by that refusal (`quarantine::admit`), so
+   no row reaches the verdict past it. **An entry needs proof on a tree
+   without the change**: the driver honours a row only where its proof's
+   commit is of the base's history, which no change's own commit is.
+
+## What it replaces
+
+- `ci/coverage.py`, the whole-tree judge of every landing: ported to
+  `atomos_ci::coverage` (the scopes) and
+  `atomos_conformance::coverage` (the lists and the test code's lines),
+  and deleted.
+- The judge's failure at six spreads and a minute: gone; the six-spread
+  margin, never reached by a run under twice its level, is not kept.
+- The history's `commit` column (a short hash of HEAD, which two runs of
+  one uncommitted tree shared with every other tree on that commit): the
+  tree's name. No history is migrated ([decision 0082](0082-no-compatibility-before-1-0.md)): a row of before
+  names a commit where a tree is read, which matches no tree, so that an
+  old slow run never makes a new one `slow-again`.
+- The other lists of chance reds -- outside this repository, the
+  coordinator's to fold into the one table (the lane's report names
+  each).
+
+`ci/flakes.py`, which hunts flaky tests in stage 3, stays: it finds
+candidates for the list, it is not one.
+
+## Consequences
+
+- A block is held to what it wrote; the whole tree's coverage is held a
+  day later, by the job that runs on `develop`, whose failure names the
+  file and is mended by its owner within the day.
+- A run never fails on one loaded moment of its host; a test truly slower
+  fails the gate that found it, by the run again at once on the same tree,
+  which costs that gate the slow test's time once more. A stage that
+  compiles is said, not failed, until M0.213.
+- A change that deletes or narrows a test loses the lines it no longer
+  reaches unseen at its landing: they are no lines it adds or alters. The
+  daily run finds them as a loss a day later, and their owner mends them
+  -- the cost of judging a block by its own lines alone, taken so that no
+  block fails for another's line.
+- A chance red is named and bounded, never silent: the list says who
+  mends it by when, the run that met it exits 2, and on its eighth day it
+  fails every gate.
+- QA's landing refuses a run that exits 2 and every row of the quarantine
+  today; the coordinator decides whether it honours this list.
+
+## Alternatives not taken
+
+- **The whole tree at each landing with a tolerance** -- a line or two of
+  drift allowed: it still fails a block for another's line, only less
+  often, and it lets a block lose lines unseen -- as the rule taken does
+  where a change deletes or narrows a test (Consequences), which leaves
+  them to the daily run without failing anyone else's block.
+- **The gaps' rows as grants to a change's lines**: a file on the list
+  could take new uncovered code until its count was reached; the list
+  would grow in all but its numbers.
+- **Slowness judged against a fixed margin in seconds**: one number for a
+  test of 50 ms and one of 50 min; the level and twice it hold both.
+- **Rerunning a red until it passes**: forbidden by §7a rule 15; a rerun
+  here only classifies.
+- **Blocking new work while blocks wait** (the fourth rule): declined by
+  the owner.
