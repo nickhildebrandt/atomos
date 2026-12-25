@@ -84,6 +84,17 @@ pub const JOURNAL_SEALING: Part = Part {
     granted: None,
 };
 
+/// The escrow of the keys a backed-up machine's backups open with, where
+/// its TPM opens its vault, which nothing carries with them until the
+/// escrow of every key is built (M10.16). It stands by the owner's grant,
+/// Q-719 (D-20261227-2253-13).
+pub const KEY_ESCROW: Part = Part {
+    entry: &warnings::UNBUILT_KEY_ESCROW,
+    until: "2027-03-22",
+    row: "M10.16",
+    granted: Some("Q-719"),
+};
+
 /// The journal shipped to the project's receiver, which waits for the key
 /// a machine's TPM makes for it (M18.10).
 pub const TELEMETRY: Part = Part {
@@ -151,6 +162,7 @@ pub const PARTS: &[&Part] = &[
     &TPM_STAGING,
     &RECEIVER,
     &JOURNAL_SEALING,
+    &KEY_ESCROW,
     &TELEMETRY,
     &PASSWORD_POLICY,
     &WORKLOADS,
@@ -247,6 +259,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     }
     out.extend(receiver(config));
     out.extend(journal_seal(config));
+    out.extend(key_escrow(config));
     out.extend(telemetry(config));
     out.extend(passwords(config));
     out.extend(roles(config));
@@ -295,6 +308,37 @@ pub fn journal_seal(config: &Config) -> Option<Unbuilt> {
         } else {
             KEPT_ALONE
         },
+    })
+}
+
+/// The escrow of a backed-up machine's keys, where its TPM opens its vault:
+/// its pools' keys are derived from its installation's own key
+/// (D-20261224-0120), and nothing carries them with its backups until the
+/// escrow of every key is built (roadmap M10.16) -- as every command says it,
+/// so that a backup is never taken for one a new installation opens. None
+/// where no hub backs the machine up -- a hub's own data never goes to
+/// itself -- or where it opens its vault another way, whose keys are the
+/// image's until it is sealed too (D-20261224-0120, Q2 of devicekey).
+#[must_use]
+pub fn key_escrow(config: &Config) -> Option<Unbuilt> {
+    let opened_by_its_tpm = config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| vault.value.unlock.value == Unlock::Tpm);
+    let backed_up = config
+        .backup
+        .as_ref()
+        .is_some_and(|backup| backup.to.is_some());
+    (opened_by_its_tpm && backed_up).then_some(Unbuilt {
+        at: None,
+        part: &KEY_ESCROW,
+        about: "the escrow of the keys a backup opens with",
+        instead: "each installation's pools are encrypted with keys of its own \
+                  (D-20261224-0120), and nothing escrows them with its backups until the escrow \
+                  of every key is built (M10.16) -- until then a backup opens on the \
+                  installation that made it, or with that installation's key recovered by the \
+                  project's recovery key from the escrow on its disk; a machine installed anew, \
+                  or one lost with its disk, leaves backups that open with nothing",
     })
 }
 

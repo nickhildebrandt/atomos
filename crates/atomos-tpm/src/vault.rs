@@ -193,8 +193,15 @@ fn agreed(computed: [u8; 32], reckoned: [u8; 32]) -> Result<(), Error> {
 /// beside it under a name of its own, synced, given `place`'s name and the
 /// directory synced -- FAT renames nothing atomically, so a rename cut
 /// short finds the new file whole. No mode is given: FAT keeps none of a
-/// file's own, its mount's masks say it.
-fn put(place: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
+/// file's own, its mount's masks say it. The one way a file of the vault's
+/// is put on an ESP: the seal, and the device's master wrap and escrow
+/// beside it (D-20261224-0120).
+///
+/// # Errors
+///
+/// What the file system said where the file or a directory above it could
+/// not be made, written, synced or renamed.
+pub fn put(place: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     let directory = place.parent().unwrap_or(Path::new("."));
     // Each directory made here kept by its parent too: a name on FAT is
     // an entry of the directory above it.
