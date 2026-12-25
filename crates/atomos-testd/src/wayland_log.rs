@@ -299,6 +299,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         // Requirement: every message libwayland logs is read back as the
         // message it is, whatever its interface, object, name, queue and
         // arguments, in the forms of 1.22 and 1.23. Technique: property

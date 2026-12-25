@@ -43,6 +43,10 @@ mod module;
 #[path = "sandbox/kept.rs"]
 mod kept;
 
+/// What a program leaves running: ended with it, and said.
+#[path = "sandbox/left.rs"]
+mod left;
+
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
@@ -192,7 +196,11 @@ const TESTS: &[(&str, Test)] = &[
     ("no device is made in the tree", no_device_made),
     (
         "what a program leaves running ends with it and is said",
-        left_running_ends_with_it,
+        left::left_running_ends_with_it,
+    ),
+    (
+        "a child that is ending as its program ends is no finding",
+        left::ending_children_are_no_finding,
     ),
     ("a program asked a question answers it", answers),
     (
@@ -1937,43 +1945,6 @@ fn no_device_made(work: &Path) {
     let said = String::from_utf8_lossy(produced.read("/said").expect("written")).into_owned();
     assert!(said.contains("Permission denied"), "{said}");
     assert!(said.ends_with("status 1\n"), "{said}");
-}
-
-/// Verifies: REQ-PERM-192. Technique: state-transition -- started, ended
-/// with a child alive, ended. Oracle: the child's process is gone when
-/// the second program looks, and one finding names the first and it.
-///
-/// The child is a shell that says its process ID through one FIFO and
-/// waits on a second no one writes, its builtins making no process: the
-/// first program ends after its child has said so.
-fn left_running_ends_with_it(work: &Path) {
-    let sandbox = sandbox_in(work);
-    let mut commands = shell(
-        "busybox mkfifo /there /held
-         busybox sh -c 'echo $$ > /there; read held < /held' &
-         read there < /there
-         echo \"$there\" > /child",
-    );
-    commands.extend(shell(
-        "busybox rm /there /held; child=$(busybox cat /child)
-         test -n \"$child\" && test ! -e \"/proc/$child\" && echo gone > /left",
-    ));
-    let produced = sandbox
-        .ran(with_a_shell(), &commands, &path_only())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(
-        produced.read("/left").expect("written"),
-        b"gone\n",
-        "the second program found the first's child ended"
-    );
-    let left = sandbox.left_running();
-    assert_eq!(left.len(), 1, "{left:?}");
-    assert!(
-        left[0].starts_with("/usr/bin/busybox left ")
-            && left[0].contains("read held < /held")
-            && left[0].ends_with(" running, which ended with it"),
-        "{left:?}"
-    );
 }
 
 /// What a program says on its standard output comes back as the answer --
