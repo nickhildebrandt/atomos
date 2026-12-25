@@ -28,27 +28,38 @@
 //! atomos-acceptance-<shell>-<n>.scope  the run, delegated
 //! |-- runner/                    the stage's shell that starts the tests
 //! |-- tests/   cpu.weight 1000   a group each test: the test's process,
-//! |   `-- <test>/                the machines it boots, the stand-ins
-//! |                              they reach, and all else it starts
+//! |   `-- <test>/                the machines it boots itself, the
+//! |                              stand-ins they reach, and all else it
+//! |                              starts
 //! `-- builds/  cpu.weight 100,   a group each test: the programs it runs
 //!     |        cpu.max 3/4       to their end -- `atomos build`, above all
-//!     `-- <test>/
+//!     `-- <test>/                -- and `atomos test`, with the machines
+//!                                it boots (roadmap M0.410)
 //! ```
 //!
-//! A test's process enters its group under `tests/` before it starts
-//! anything ([`enter`]), so that everything it starts is born there; the
-//! programs it runs to their end through atomos-testkit's run module move
-//! themselves to its group under `builds/` before they run, so that all
-//! they start is born there too; the test is told the group in
-//! `ATOMOS_ACCEPTANCE_BUILDS`. When it ends, whatever it left running in
-//! either group is killed and waited for ([`end`]).
+//! The machines `atomos test` boots belong under `tests/` as well, and are
+//! not there yet: the command is a program the test runs to its end, so it
+//! and every QEMU it starts are born in the test's group under `builds/`,
+//! at a tenth of the weight and below the builds' ceiling. Roadmap M0.410
+//! moves them.
+//!
+//! A test's program is born in its group under `tests/`: the run
+//! ([`crate::admission`]) starts the driver for it, which enters the group
+//! ([`enter`]) and becomes the program (`control-groups exec`), so that
+//! everything it starts is born there; the programs it runs to their end
+//! through atomos-testkit's run module move themselves to its group under
+//! `builds/` before they run, so that all they start is born there too;
+//! the test is told the group in `ATOMOS_ACCEPTANCE_BUILDS`. When it ends,
+//! whatever it left running in either group is killed and waited for
+//! ([`end`]).
 //!
 //! Two settings, each for a cause measured (the effect run of 2026-12-22
 //! on atomos-build2, its desktop booting beside nineteen builds):
 //!
 //! - **The weights**, [`TESTS_WEIGHT`] and [`BUILDS_WEIGHT`], a tenth
 //!   apart: where both want every processor the run is given, the tests'
-//!   groups -- their machines among them -- are given ten in eleven, and the
+//!   groups -- the machines they boot themselves among them -- are given
+//!   ten in eleven, and the
 //!   builds one; where the tests want fewer, as they mostly do, the builds
 //!   take the rest. Before, a booting machine's two processors were two
 //!   threads among a build's hundreds, all at the same niceness; weighed
@@ -398,9 +409,9 @@ pub fn lay(
 }
 
 /// Test `test` of the run laid in `scope` entered: its two groups made,
-/// under [`TESTS`] and [`BUILDS`], and `pid` -- the test's shell, whose
-/// every process after it is born there -- moved into the first. The
-/// builds' group is answered.
+/// under [`TESTS`] and [`BUILDS`], and `pid` -- the driver that becomes
+/// the test's program, whose every process is born there -- moved into the
+/// first. The builds' group is answered.
 ///
 /// # Errors
 ///
@@ -458,8 +469,8 @@ pub fn end(scope: &Path, test: &str, patience: Duration) -> Result<(), Error> {
     Ok(())
 }
 
-/// `cargo xtask control-groups <lay|enter|end> ...`: the stage's shell's
-/// three steps, each said in what it answers or why it failed.
+/// `cargo xtask control-groups <lay|exec> ...`: the stage's shell's step
+/// and the run's, each said in what it answers or why it failed.
 pub fn main(arguments: &[String]) -> ExitCode {
     answered(&Hierarchy::system(), std::process::id(), arguments)
 }
@@ -471,21 +482,18 @@ fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String]) -> ExitCode {
     let done = match words.as_slice() {
         ["lay", runner, processors] => pid(runner)
             .and_then(|runner| lay(hierarchy, (runner, own), counted(processors)?))
-            .map(|scope| Some(scope.display().to_string())),
-        ["enter", scope, test, shell] => pid(shell)
-            .and_then(|shell| enter(Path::new(scope), test, shell))
-            .map(|builds| Some(builds.display().to_string())),
-        ["end", scope, test] => end(Path::new(scope), test, EMPTIED_WITHIN).map(|()| None),
+            .map(|scope| scope.display().to_string()),
+        ["exec", scope, test, "--", program, rest @ ..] => {
+            return born(&output, (Path::new(scope), test, own), program, rest);
+        }
         _ => {
             output.error(USAGE);
             return ExitCode::from(crate::task::USAGE);
         }
     };
     match done {
-        Ok(answer) => {
-            if let Some(answer) = answer {
-                atomos_output::answer(&format!("{answer}\n"));
-            }
+        Ok(scope) => {
+            atomos_output::answer(&format!("{scope}\n"));
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -496,7 +504,44 @@ fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String]) -> ExitCode {
 }
 
 /// What a misused `control-groups` says.
-pub const USAGE: &str = "control-groups takes lay <shell> <processors>, enter <scope> <test> <shell> or end <scope> <test>: the control groups of a run of acceptance tests";
+pub const USAGE: &str = "control-groups takes lay <shell> <processors> or exec <scope> <test> -- <program> [<argument>...]: the control groups of a run of acceptance tests";
+
+/// `program`, given `arguments`, born in the group of `test` under
+/// [`TESTS`] of the run laid in `scope`: the driver, `own`, enters the
+/// group ([`enter`]) and becomes the program, which is told its group under
+/// [`BUILDS`] in [`crate::admission::BUILDS`], so that everything it starts
+/// is born in its groups from its first instruction. Answers only where it
+/// could not: 2 where the group could not be entered, 127 where the
+/// program could not be run.
+fn born(
+    output: &Output,
+    (scope, test, own): (&Path, &str, u32),
+    program: &str,
+    arguments: &[&str],
+) -> ExitCode {
+    match enter(scope, test, own) {
+        Ok(builds) => {
+            let error = crate::process::Program::new(program)
+                .args(arguments)
+                .env(crate::admission::BUILDS, builds)
+                .replace();
+            output.error(&atomos_error::said(&error));
+            ExitCode::from(UNRUN)
+        }
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            ExitCode::from(UNENTERED)
+        }
+    }
+}
+
+/// What `control-groups exec` ends with where its group could not be
+/// entered.
+pub const UNENTERED: u8 = 2;
+
+/// What `control-groups exec` ends with where its program could not be
+/// run: a shell's for a program it cannot run.
+pub const UNRUN: u8 = 127;
 
 /// A process's ID as a command line names it.
 fn pid(word: &str) -> Result<u32, Error> {
@@ -878,21 +923,13 @@ mod tests {
         );
         assert_eq!(read(&scope.join(BUILDS).join("cpu.max")), "4800000 100000");
         let place = scope.display().to_string();
+        // `exec` becomes another program in this process, which std's
+        // exec leaves with SIGPIPE's default even where it fails: a test of
+        // the driver as a program of its own holds it
+        // (atomos-xtask's tests/ci.rs).
         assert_eq!(
-            main(&words(&["enter", &place, "a_test", "4200"])),
-            ExitCode::SUCCESS
-        );
-        for group in [TESTS, BUILDS] {
-            std::fs::write(
-                scope.join(group).join("a_test").join("cgroup.events"),
-                "populated 0\n",
-            )
-            .expect("written");
-        }
-        assert_eq!(main(&words(&["end", &place, "a_test"])), ExitCode::SUCCESS);
-        assert_eq!(
-            main(&words(&["enter", &place, "a_test", "nought"])),
-            ExitCode::FAILURE
+            main(&words(&["exec", &place, "a_test", "no-such-program"])),
+            ExitCode::from(crate::task::USAGE)
         );
         assert_eq!(main(&words(&["lay", "nought", "64"])), ExitCode::FAILURE);
         assert_eq!(main(&words(&["lay", "1", "none"])), ExitCode::FAILURE);

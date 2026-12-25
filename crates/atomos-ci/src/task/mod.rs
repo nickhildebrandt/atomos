@@ -39,9 +39,11 @@
 //!   each name on standard input, as the shell script's test steps and
 //!   acceptance tests ask it; `deadlines --replay <history>...` -- stage
 //!   histories replayed against the deadlines of the driver's jobs;
-//! - `cargo xtask control-groups lay|enter|end ...` -- the control groups
+//! - `cargo xtask control-groups lay|exec ...` -- the control groups
 //!   of a run of acceptance tests, its guests weighed above its builds
 //!   ([`crate::control_groups`]);
+//! - `cargo xtask acceptance ...` -- a run of acceptance tests, admitted
+//!   by the memory their machines are given ([`crate::admission`]);
 //! - `cargo xtask adopted register|lock <root>`, `adopted unjudged <root>
 //!   [<index>]` and `adopted advisories <root> <report.json>` -- adopted
 //!   code's register and lock, what the advisory snapshot cannot judge and the
@@ -184,6 +186,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "suites" => suites(rest),
         "programs" => crate::programs::main(rest),
         "control-groups" => crate::control_groups::main(rest),
+        "acceptance" => crate::admission::main(rest),
         "adopted" => crate::adopted::main(rest),
         "conservation" => conservation(rest),
         "shares" => shares(rest),
@@ -261,9 +264,12 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    the deadline of each name on standard input, by its runs\n\
     \x20 deadlines --replay <history>...\n\
     \x20                    stage histories replayed against the deadlines of the jobs\n\
-    \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
+    \x20 control-groups lay <shell> <processors>, exec <scope> <test> -- <program> [<argument>...]\n\
     \x20                    the control groups of a run of acceptance tests: its guests\n\
-    \x20                    weighed above its builds, each test's killed when it ends\n\
+    \x20                    weighed above its builds, a test born in its own\n\
+    \x20 acceptance <memory> <tier> <jobs> <room> <scope|-> <directory> <binary> <results>\n\
+    \x20   [--ignored]      the tests on standard input run, admitted by what their machines\n\
+    \x20                    are given, each machine started once its memory is reserved\n\
     \x20 adopted register|lock <root>, adopted unjudged <root> [<index>],\n\
     \x20 adopted advisories <root> <report.json>\n\
     \x20                    adopted code's register, what the advisory snapshot cannot judge,\n\
