@@ -253,6 +253,26 @@ Both are named by the coordinator (2026-12-22, 14:50).
   separate build would compile the shared crates under other feature sets
   than the effect stage tested, and would be a second way of building the
   release.
+
+  **Amended 2026-12-25** (releaseroot; archreview-r9 R9-3, r16 R16-4, r37
+  R37-7; the coordinator's ruling on R9-3, "the release set becomes a root,
+  read from 18-imageprograms' table"): built. 18-imageprograms' table had
+  landed, so the set is read from it as this record asks, and from nothing
+  else: `atomos_ci::release::set` derives it from the command line (the
+  package the Debian package is), the table's programs `beside` it and the
+  Desktop's of the release profile (`crates/atomos-programs/programs.tsv`),
+  and each package declaring `host = "release-tool"`, every manifest read
+  by the one reader of Cargo's files. `cargo xtask features regenerate`
+  records what cargo resolves for exactly that set, in one invocation, as
+  the root `release` of `resolved-features.tsv`, and writes the set beside
+  it (`crates/atomos-epoch/data/release-set.tsv`); the deps stage holds
+  both to the tree, and the effect stage and the release step build the
+  set's packages from that file alone (`ci/release-flags.sh`'s
+  `release_package_arguments`), each other profile's Desktop programs in
+  an invocation of its own. The test of the case above is the metamorphic
+  one in `atomos-xtask`'s `tests/features.rs` (REQ-CI-784). Whatever later
+  changes where the table or the set is read from keeps the root's name,
+  `release`, which `atomos_ci::release::held` refuses to sign without.
 - **The digest guard.** Its own brief, 05-digestconstruction, which comes
   after this one. The guard that every digest key goes through the one
   framing is a scan today, a pattern over the source with `ci/digests.tsv`
