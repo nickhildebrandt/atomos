@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The Console on a desktop machine: a folder opened in it from Files's
+//! context menu, by the action the Console declares (decision 0329), and
+//! the person's shell its host service starts there, a command typed into
+//! its window running in it (roadmap M22.411).
+
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
+use std::path::Path;
+use std::time::Instant;
+
+use atomos_testkit::qemu::Machine;
+use atomos_testkit::timeout::Timeout;
+
+use super::desktop::{
+    LAUNCHER_WAITS, as_ada, as_ada_until, every_app_stopped, held_to_reference,
+    owned_from_its_unit, ran_in_its_unit, settled,
+};
+
+/// An action an app offers on files, chosen in Files's context menu
+/// (decision 0329): with Files and the Console closed, Files is asked by
+/// its own name to show a folder that holds a folder alone, and started by
+/// the bus; in its window the folder is selected, `Ctrl+A`, and its context
+/// menu opened, `Shift+F10`, which offers the Console's "Open in Console"
+/// from the Console's installed desktop entry -- the menu held to its
+/// reference picture -- and the action chosen with the keys, `Down` and
+/// `Return`, as a person chooses it. Files hands the folder to the
+/// Console's own action; the bus starts the Console by its own unit, which
+/// owns its name -- without the loader's variable set in `ada`'s service
+/// manager's environment -- within the 25 s a launcher waits. And the
+/// Console's shell runs there (roadmap M22.411): the bus starts the
+/// Console's host service by its own unit, which owns the host's name
+/// without the loader's variable; the host starts ada's shell in the
+/// folder as a terminal's unit of its own; and a command typed into the
+/// Console's window, `mkdir shell`, makes its folder there: a Console that
+/// says its shell failed to start starts no terminal's unit and makes no
+/// folder.
+pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port: u16, key: &Path) {
+    const CONSOLE: &str = "de.ts13.atomos.Console";
+    const FILES: &str = "de.ts13.atomos.Files";
+    const HOST: &str = "de.ts13.atomos.ConsoleHost";
+    let console = format!("app-{CONSOLE}.service");
+    let files = format!("app-{FILES}.service");
+    let host = format!("{}.service", atomos_programs::CONSOLE_HOST.name);
+    every_app_stopped(machine, port, key);
+    as_ada(
+        port,
+        key,
+        "mkdir -p ~/Acted/inside && \
+         systemctl --user set-environment LD_PRELOAD=/nonexistent/preloaded.so",
+        "the folder could not be made",
+    );
+    as_ada(
+        port,
+        key,
+        &format!(
+            "busctl --user --timeout={} call {FILES} {} org.freedesktop.Application Open \
+             'asa{{sv}}' 1 file:///home/ada/Acted 0",
+            Timeout::Start.duration().as_secs(),
+            atomos_activation::object_path(FILES)
+        ),
+        "Files was not asked to show the folder",
+    );
+    held_to_reference(machine, "files-acted-folder", &[]);
+    held_to_reference(machine, "files-acted-selected", &["ctrl", "a"]);
+    machine
+        .press_together(&["shift", "f10"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    held_to_reference(machine, "files-actions-menu", &[]);
+    let asked = Instant::now();
+    for step in [["down"], ["ret"]] {
+        machine
+            .press_together(&step)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    as_ada_until(
+        port,
+        key,
+        &format!("systemctl --user is-active {console} || true"),
+        "Files started no Console",
+        |state| state.trim() == "active",
+    );
+    let answered = asked.elapsed();
+    println!(
+        "Files opened the folder in the Console in {:.1} s, the bus starting it",
+        answered.as_secs_f64()
+    );
+    assert!(
+        answered < LAUNCHER_WAITS,
+        "Files would have given up on the Console"
+    );
+    ran_in_its_unit(port, key, CONSOLE, &console);
+    the_console_s_shell_runs_in_the_folder(machine, port, key, (HOST, &host));
+    as_ada(
+        port,
+        key,
+        &format!(
+            "systemctl --user unset-environment LD_PRELOAD && \
+             systemctl --user stop {console} {files}"
+        ),
+        "the apps could not be stopped",
+    );
+    let _ = settled(machine, "the apps gone");
+}
+
+/// The Console's shell, opened in `~/Acted/inside` (roadmap M22.411): the
+/// host service's name `host` owned from its own unit `unit`, without the
+/// loader's variable the step set in the service manager's environment; a
+/// terminal's unit of the host's in `app.slice` running ada's shell in the
+/// folder; and, once the screen is still, `mkdir shell` typed into the
+/// folder's window, making its folder there.
+///
+/// Started by the bus, the Console shows a window of her home first, from
+/// its command line, and the folder's window after it, from the `Open` the
+/// bus hands it (decision 0239, whose open item `--gapplication-service`
+/// ends the first): the folder's window, shown last, takes the keyboard,
+/// and the step asks nothing of the home's -- it holds whether the Console
+/// shows one window or two. Keys that reach the home's shell instead make
+/// `~/shell`, which the step names when it fails.
+fn the_console_s_shell_runs_in_the_folder(
+    machine: &Machine,
+    port: u16,
+    key: &Path,
+    (host, unit): (&str, &str),
+) {
+    const FOLDER: &str = "/home/ada/Acted/inside";
+    // Each terminal's unit the host started, a line each: its name, its
+    // shell's working directory and its slice.
+    let shells = as_ada_until(
+        port,
+        key,
+        &format!(
+            "for shell in $(systemctl --user list-units --plain --no-legend --state=active \
+             '{}*' | cut -d' ' -f1); do echo \"$shell \
+             $(readlink /proc/$(systemctl --user show -P MainPID $shell)/cwd) \
+             $(systemctl --user show -P Slice $shell)\"; done",
+            atomos_peer::unit::TERMINAL_PREFIX
+        ),
+        "the Console's host started no shell in the folder",
+        |listed| {
+            listed
+                .lines()
+                .any(|line| line.ends_with(&format!(" {FOLDER} app.slice")))
+        },
+    );
+    let shell = shells
+        .lines()
+        .find(|line| line.ends_with(&format!(" {FOLDER} app.slice")))
+        .and_then(|line| line.split_whitespace().next())
+        .unwrap_or_default();
+    assert!(
+        atomos_peer::unit::is_terminal(shell),
+        "{shell:?} is no terminal's unit:\n{shells}"
+    );
+    owned_from_its_unit(port, key, host, unit);
+    // Typed once the screen is still: a window takes the keyboard a moment
+    // after it draws, and a key pressed before is lost. Letters the
+    // layouts the machine may have agree on.
+    let _ = settled(machine, "the Console's shell");
+    machine
+        .press(&[
+            "m", "k", "d", "i", "r", "spc", "s", "h", "e", "l", "l", "ret",
+        ])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Where the command made its folder: in the folder, or in her home,
+    // where the keys went to the home's window.
+    let made = as_ada_until(
+        port,
+        key,
+        &format!(
+            "test -d {FOLDER}/shell && echo folder; test -d /home/ada/shell && echo home; true"
+        ),
+        &format!(
+            "the command typed into the Console made no folder, in the folder or in her \
+             home: no window's shell read the keys:\n{shells}"
+        ),
+        |said| !said.trim().is_empty(),
+    );
+    assert_eq!(
+        made.trim(),
+        "folder",
+        "the command typed into the Console ran in her home's window, not the folder's: the \
+         keys went to a window other than the one shown last:\n{shells}"
+    );
+    println!("typed into the Console, its shell {shell}: made in the folder");
+}

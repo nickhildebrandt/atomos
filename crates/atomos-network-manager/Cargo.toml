@@ -15,6 +15,7 @@ description = "The atomos Network Manager (decision 0121): the one writer of a m
 carried = false
 domain = "network"
 role = "service"
+serves = ["NetworkManager"]
 
 [package.metadata.atomos.origin]
 kind = "own"
