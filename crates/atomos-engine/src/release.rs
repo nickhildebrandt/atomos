@@ -34,13 +34,13 @@
 //!
 //! [decision 0024]: ../../../docs/decisions/0024-a-verifier-of-our-own.md
 
-use std::io::Read as _;
+use std::io::{self, Read as _};
 use std::time::SystemTime;
 
 use atomos_recipe::source::{Authentication, Signed, Source, Tag};
 use atomos_recipe::value::{Moment, Sha256};
 
-use crate::openpgp::{Keyring, verify as verify_cleartext, verify_detached};
+use crate::openpgp::{DetachedVerifier, Keyring, verify as verify_cleartext, verify_detached};
 
 /// The largest release decompressed for a signature over its uncompressed
 /// bytes: kernel.org's linux tarball is about 1.5 GiB uncompressed.
@@ -210,8 +210,11 @@ pub fn verify(
         ..
     } = &source.authentication
     {
-        let decompressed = decompressed(file, &url, LARGEST_DECOMPRESSED)?;
-        verify_detached(&keyring, &decompressed, said, now).map_err(refused)?
+        // The file's bytes decompressed go to the check alone, as they come,
+        // and nowhere else: nothing reads them, and none is held.
+        let mut verifier = DetachedVerifier::new(&keyring, said, now).map_err(refused)?;
+        decompress_into(file, &url, LARGEST_DECOMPRESSED, &mut verifier)?;
+        verifier.finish().map_err(refused)?
     } else {
         verify_detached(&keyring, file, said, now).map_err(refused)?
     };
@@ -326,41 +329,58 @@ fn names(list: &str, sha256: &str, name: &str) -> bool {
 }
 
 /// `file`, fetched from `url`, decompressed by its format's magic -- xz or
-/// gzip -- to at most `largest` bytes.
-fn decompressed(file: &[u8], url: &str, largest: u64) -> Result<Vec<u8>, Unverified> {
+/// gzip -- into `into` as it comes, to at most `largest` bytes.
+fn decompress_into(
+    file: &[u8],
+    url: &str,
+    largest: u64,
+    into: &mut impl io::Write,
+) -> Result<(), Unverified> {
     let disagrees = |why: String| Unverified::Disagrees {
         url: url.to_owned(),
         why,
     };
-    let mut out = Vec::new();
     // Every stream of the file, as tar's own decompression reads it: a
     // decoder that stopped after the first would check a signature over
     // that one and build what follows it unsigned.
-    let read = if file.starts_with(b"\xfd7zXZ\x00") {
-        liblzma::read::XzDecoder::new_multi_decoder(file)
-            .take(largest + 1)
-            .read_to_end(&mut out)
+    let written = if file.starts_with(b"\xfd7zXZ\x00") {
+        io::copy(
+            &mut liblzma::read::XzDecoder::new_multi_decoder(file).take(largest + 1),
+            into,
+        )
     } else if file.starts_with(b"\x1f\x8b") {
-        flate2::read::MultiGzDecoder::new(file)
-            .take(largest + 1)
-            .read_to_end(&mut out)
+        io::copy(
+            &mut flate2::read::MultiGzDecoder::new(file).take(largest + 1),
+            into,
+        )
     } else {
         return Err(disagrees(
             "it is signed decompressed, and is neither xz nor gzip".to_owned(),
         ));
     };
-    read.map_err(|error| {
-        disagrees(format!(
-            "it does not decompress: {}",
-            atomos_error::said(&error)
-        ))
+    // A refusal of the check's own, carried through the copy, is said as
+    // what it is -- a signature not checked -- and not as the decoder's.
+    let written = written.map_err(|error| {
+        match error
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<crate::openpgp::Error>())
+        {
+            Some(refusal) => Unverified::Signature {
+                url: url.to_owned(),
+                why: atomos_error::said(refusal),
+            },
+            None => disagrees(format!(
+                "it does not decompress: {}",
+                atomos_error::said(&error)
+            )),
+        }
     })?;
-    if out.len() as u64 > largest {
+    if written > largest {
         return Err(disagrees(format!(
             "it decompresses past the {largest} bytes a release is"
         )));
     }
-    Ok(out)
+    Ok(())
 }
 
 /// Why a tag object is not taken.
@@ -412,7 +432,14 @@ fn tagged(
 mod tests {
     use std::io::Write as _;
 
-    use super::{Unverified, decompressed};
+    use super::{Unverified, decompress_into};
+
+    /// `file` decompressed into a buffer of the test's own, to at most
+    /// `largest` bytes.
+    fn decompressed(file: &[u8], largest: u64) -> Result<Vec<u8>, Unverified> {
+        let mut out = Vec::new();
+        decompress_into(file, "u", largest, &mut out).map(|()| out)
+    }
 
     /// Requirement: a release signed decompressed is refused where it does
     /// not decompress, or decompresses past what a release is -- read no
@@ -424,18 +451,51 @@ mod tests {
         let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
         encoder.write_all(&[0; 100]).expect("written");
         let gzip = encoder.finish().expect("compressed");
-        assert_eq!(
-            decompressed(&gzip, "u", 100).expect("at the bound"),
-            [0; 100]
-        );
+        assert_eq!(decompressed(&gzip, 100).expect("at the bound"), [0; 100]);
         assert!(matches!(
-            decompressed(&gzip, "u", 99),
+            decompressed(&gzip, 99),
             Err(Unverified::Disagrees { why, .. })
                 if why == "it decompresses past the 99 bytes a release is"
         ));
         assert!(matches!(
-            decompressed(b"\xfd7zXZ\x00 and nothing of xz", "u", 99),
+            decompressed(b"\xfd7zXZ\x00 and nothing of xz", 99),
             Err(Unverified::Disagrees { why, .. }) if why.starts_with("it does not decompress: ")
         ));
+    }
+
+    /// A check that refuses every byte it is given, as the verifier does
+    /// where OpenSSL will not digest them.
+    #[derive(Debug)]
+    struct Refusing;
+
+    impl std::io::Write for Refusing {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other(crate::openpgp::Error::Uncomputed(
+                "refused".to_owned(),
+            )))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Requirement: a check that refuses the bytes decompressed is said as
+    /// a signature not checked, never as a file that does not decompress --
+    /// the file is intact. Technique: fault injection at the check's
+    /// writer. Oracle: the refusal's own words, as `verify` says a
+    /// refusal at the check's end.
+    #[test]
+    fn a_check_refusing_the_bytes_decompressed_is_a_signature_not_checked() {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        encoder.write_all(&[0; 100]).expect("written");
+        let gzip = encoder.finish().expect("compressed");
+        assert_eq!(
+            decompress_into(&gzip, "u", 100, &mut Refusing),
+            Err(Unverified::Signature {
+                url: "u".to_owned(),
+                why: "the digest a signature is over was not computed: refused".to_owned(),
+            })
+        );
     }
 }

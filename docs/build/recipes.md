@@ -290,7 +290,11 @@ recipe names:
   kernel.org release sign the uncompressed tar, and the `.tar.xz` is
   checked through it). Every stream of the file is decompressed, as tar's
   own decompression reads it: a stream appended after the signed one would
-  otherwise be built unsigned;
+  otherwise be built unsigned. The decompressed bytes go to the check alone,
+  as they come, and are never held or read by anything else: what is
+  trusted after a good verdict is the pinned file, and a check of a release
+  of a gigabyte holds no more of it than the decoder's window -- the xz
+  dictionary, up to 64 MiB at `xz -9` (measurement 0375);
 - **`checksums`**: a clear-signed list naming the file's SHA-256
   (OpenZFS); `release::listed` checks it without the release, so a
   list that does not hold costs no download;

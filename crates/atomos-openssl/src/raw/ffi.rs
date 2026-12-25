@@ -1587,6 +1587,11 @@ unsafe extern "C" {
         key: *mut ::std::os::raw::c_uchar,
         keylen: usize,
     ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_PKEY_CTX_set_signature_md`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_CTX_set_signature_md(
+        ctx: *mut EVP_PKEY_CTX,
+        md: *const EVP_MD,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_PKEY_CTX_new`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_CTX_new(pkey: *mut EVP_PKEY, engine: *mut ENGINE) -> *mut EVP_PKEY_CTX;
     /// OpenSSL's `EVP_PKEY_CTX_new_id`, declared in `<openssl/evp.h>`.
@@ -1645,6 +1650,16 @@ unsafe extern "C" {
         pkey: *const EVP_PKEY,
         pub_: *mut ::std::os::raw::c_uchar,
         len: *mut usize,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_PKEY_verify_init`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_verify_init(ctx: *mut EVP_PKEY_CTX) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_PKEY_verify`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_verify(
+        ctx: *mut EVP_PKEY_CTX,
+        sig: *const ::std::os::raw::c_uchar,
+        siglen: usize,
+        tbs: *const ::std::os::raw::c_uchar,
+        tbslen: usize,
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_PKEY_derive_init`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_derive_init(ctx: *mut EVP_PKEY_CTX) -> ::std::os::raw::c_int;

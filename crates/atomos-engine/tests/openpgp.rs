@@ -17,7 +17,7 @@ mod common;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use atomos_engine::openpgp::{Error, Keyring, verify, verify_detached};
+use atomos_engine::openpgp::{DetachedVerifier, Error, Keyring, verify, verify_detached};
 
 fn debian() -> Keyring {
     let mut keyring = Keyring::default();
@@ -181,6 +181,97 @@ fn a_binary_detached_signature_verifies_as_its_armour_does() {
         verify_detached(&keyring, &release, &signature[..9], when_detached()),
         Err(Error::Malformed(_))
     ));
+}
+
+/// Requirement: a detached signature is checked over its file fed in
+/// parts as it is read, holding none of it (roadmap M4.158): the verdict is
+/// the file's whole, whatever its parts, and a byte changed in the first,
+/// a middle or the last part, or nothing fed, is a forgery. Technique:
+/// equivalence over every split into three parts at a stride, and a
+/// breaker per part. Oracle: the one-part verdict, itself held to `gpgv`'s
+/// signers above -- Debian's two RSA 4096 keys over SHA-512.
+#[test]
+fn a_detached_signature_holds_over_its_file_in_any_parts_and_a_changed_part_is_a_forgery() {
+    let keyring = debian();
+    let release = common::fixture("openpgp", "trixie-updates.Release");
+    let signature = common::fixture("openpgp", "trixie-updates.Release.gpg");
+    let whole = verify_detached(&keyring, &release, &signature, when_detached()).expect("signed");
+    let fed = |parts: &[&[u8]]| {
+        let mut verifier =
+            DetachedVerifier::new(&keyring, &signature, when_detached()).expect("a signature");
+        for part in parts {
+            verifier.update(part).expect("fed");
+        }
+        verifier.finish()
+    };
+    let stride = release.len() / 7;
+    for first in (0..=release.len()).step_by(stride) {
+        for second in (first..=release.len()).step_by(stride) {
+            let parts = [
+                &release[..first],
+                &release[first..second],
+                &release[second..],
+            ];
+            assert_eq!(fed(&parts).as_ref(), Ok(&whole), "{first} {second}");
+        }
+    }
+    let (first, second) = (release.len() / 3, 2 * release.len() / 3);
+    for at in [0, release.len() / 2, release.len() - 1] {
+        let mut changed = release.clone();
+        changed[at] ^= 1;
+        let parts = [
+            &changed[..first],
+            &changed[first..second],
+            &changed[second..],
+        ];
+        assert!(matches!(fed(&parts), Err(Error::Forged(_))), "{at}");
+    }
+    assert!(matches!(fed(&[]), Err(Error::Forged(_))), "nothing fed");
+    // Written to as a stream is fed in parts as well.
+    let mut written =
+        DetachedVerifier::new(&keyring, &signature, when_detached()).expect("a signature");
+    std::io::copy(&mut &release[..], &mut written).expect("written");
+    std::io::Write::flush(&mut written).expect("flushed");
+    assert_eq!(written.finish(), Ok(whole));
+}
+
+/// Requirement: a signature by a trusted key with a critical field this
+/// does not understand is no good signature (RFC 9580, 5.2.3.7) and
+/// refuses the file before a byte of it is read; the same field not
+/// critical is passed over and the signature holds. Technique: a breaker
+/// in the hashed area, the field a notation (20) with the critical bit and
+/// without. Oracle: RFC 9580, 5.2.3.7, over signatures made here as a
+/// signer makes them.
+#[test]
+fn a_critical_field_not_understood_refuses_the_file_before_it_is_read() {
+    let now = SystemTime::now();
+    for (field, holds) in [(0x14, true), (0x94, false)] {
+        let (key, signature) = common::signer::signed(&[2, field, 0], |digest| {
+            digest.update(b"a file").expect("fed");
+        });
+        let mut keyring = Keyring::default();
+        keyring.read(&key).expect("a key");
+        let pin = keyring.pins().remove(0);
+        let keyring = Keyring::pinned(&key, &[&pin]).expect("pinned");
+        let verified = DetachedVerifier::new(&keyring, &signature, now)
+            .and_then(|mut verifier| verifier.update(b"a file").and_then(|()| verifier.finish()));
+        if holds {
+            assert_eq!(
+                verified.map(|held| held.signers),
+                Ok(keyring.fingerprints()),
+                "{field:#x}"
+            );
+        } else {
+            assert!(
+                matches!(
+                    DetachedVerifier::new(&keyring, &signature, now),
+                    Err(Error::Forged(_))
+                ),
+                "{field:#x}: refused before the file"
+            );
+            assert!(matches!(verified, Err(Error::Forged(_))), "{field:#x}");
+        }
+    }
 }
 
 #[test]

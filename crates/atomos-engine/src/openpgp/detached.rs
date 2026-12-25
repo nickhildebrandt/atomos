@@ -5,21 +5,24 @@
 //! carry (Q-212), and Debian's `Release.gpg` beside its `Release` -- or
 //! binary, as freedesktop.org's release tarballs carry it beside them.
 //!
-//! The file is not changed or read here: its bytes are signed as they are,
-//! with no lines to canonicalise and nothing in it to take apart, so what a
-//! caller reads after a good verdict is exactly what was signed. Nor is it
-//! bounded here -- what reads it bounds it ([`crate::release`]) --, so that
-//! a release's tarball is checked as a manifest is (the recipes of the base
-//! line, decision 0300). It is hashed in one piece, with each signature's
-//! trailer after it, so a check holds the file twice while it lasts: the
-//! digests of atomos-cryptography take their bytes at once (until roadmap
-//! M4.158). The signature, which is parsed, is bounded.
+//! The file is not changed or taken apart here: its bytes are signed as
+//! they are, with no lines to canonicalise and nothing in it to read, so
+//! what a caller reads after a good verdict is exactly what was signed. Nor
+//! is it bounded here -- what reads it bounds it ([`crate::release`]) --,
+//! so that a release's tarball is checked as a manifest is (the recipes of
+//! the base line, decision 0300). It is fed in its parts as it comes
+//! ([`DetachedVerifier`]), each signature's digest taking them where they
+//! lie and its trailer after them, so a check holds nothing of the file: a
+//! file in memory is held once, by its caller, and one decompressed as it
+//! is read is never held whole (roadmap M4.158). The signature, which is
+//! parsed, is bounded.
 
+use std::io;
 use std::time::SystemTime;
 
 use super::key::Keyring;
 use super::signature::Kind;
-use super::{Error, LARGEST_MESSAGE};
+use super::{Error, Judging, LARGEST_MESSAGE};
 
 const SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----";
 
@@ -37,37 +40,97 @@ pub struct Held {
 
 /// Verify `signature`, armoured or binary, over `data`, against the keys an image
 /// trusts, as of `now`: the fingerprints of the keys whose signatures hold,
-/// and when it was signed.
-///
-/// The rule is the clear-signed message's: good when one of its signatures
-/// was made by a key in `keyring` that may sign at `now`, and holds; a
-/// signature by a key it does not hold counts for nothing; one that names a
-/// trusted key and does not verify refuses the file.
+/// and when it was signed. [`DetachedVerifier`] fed `data` in one part.
 ///
 /// # Errors
 ///
-/// [`Error::Malformed`] for a signature that is not one, or one larger than
-/// this reads; [`Error::Forged`] for a bad signature by a trusted key;
-/// [`Error::Unsigned`] when no signature holds, with each and why.
+/// As [`DetachedVerifier::new`] and [`DetachedVerifier::finish`].
 pub fn verify_detached(
     keyring: &Keyring,
     data: &[u8],
     signature: &[u8],
     now: SystemTime,
 ) -> Result<Held, Error> {
-    if signature.len() > LARGEST_MESSAGE {
-        return Err(Error::Malformed(format!(
-            "a signature past the {LARGEST_MESSAGE} bytes this reads"
-        )));
+    let mut verifier = DetachedVerifier::new(keyring, signature, now)?;
+    verifier.update(data)?;
+    verifier.finish()
+}
+
+/// A detached signature's check over a file fed in its parts as it is
+/// read -- from memory, or decompressed (`io::Write`) -- holding none of it.
+///
+/// The rule is the clear-signed message's: good when one of its signatures
+/// was made by a key in the keyring that may sign at the moment given, and
+/// holds; a signature by a key it does not hold counts for nothing; one
+/// that names a trusted key and does not verify refuses the file. Nothing
+/// of the verdict is known before [`DetachedVerifier::finish`]: what was
+/// fed is trusted by nobody until then.
+#[derive(Debug)]
+pub struct DetachedVerifier<'k> {
+    judging: Judging<'k>,
+}
+
+impl<'k> DetachedVerifier<'k> {
+    /// The check of `signature`, armoured or binary, against the keys of
+    /// `keyring` that may sign at `now`, before a byte of the file is fed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Malformed`] for a signature that is not one, or one larger
+    /// than this reads, or one that is not over a file's bytes;
+    /// [`Error::Forged`] for one by a trusted key that cannot be good, with
+    /// a critical field this does not understand; [`Error::Uncomputed`]
+    /// where OpenSSL would not set up a digest.
+    pub fn new(keyring: &'k Keyring, signature: &[u8], now: SystemTime) -> Result<Self, Error> {
+        if signature.len() > LARGEST_MESSAGE {
+            return Err(Error::Malformed(format!(
+                "a signature past the {LARGEST_MESSAGE} bytes this reads"
+            )));
+        }
+        let now = super::seconds(now)?;
+        let block = if binary(signature) {
+            signature.to_vec()
+        } else {
+            armoured(signature)?
+        };
+        let signatures = super::signatures(&block)?;
+        Ok(Self {
+            judging: Judging::new(keyring, signatures, (Kind::Binary, "a file"), now)?,
+        })
     }
-    let now = super::seconds(now)?;
-    let block = if binary(signature) {
-        signature.to_vec()
-    } else {
-        armoured(signature)?
-    };
-    let signatures = super::signatures(&block)?;
-    super::judged(keyring, &signatures, (Kind::Binary, "a file"), data, now)
+
+    /// The file's next `bytes`, after what was fed before.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Uncomputed`] where OpenSSL refused them.
+    pub fn update(&mut self, bytes: &[u8]) -> Result<(), Error> {
+        self.judging.update(bytes)
+    }
+
+    /// Who signed all that was fed, and when ([`Held`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Forged`] for a bad signature by a trusted key;
+    /// [`Error::Unsigned`] when no signature holds, with each and why;
+    /// [`Error::Uncomputed`] where OpenSSL would not finish a digest.
+    pub fn finish(self) -> Result<Held, Error> {
+        self.judging.verdict()
+    }
+}
+
+impl io::Write for DetachedVerifier<'_> {
+    /// Every byte taken: a check is never full, and refuses only what
+    /// OpenSSL would not digest.
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.update(bytes).map_err(io::Error::other)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 /// Whether `signature` is binary: its first byte a packet's tag, whose high
