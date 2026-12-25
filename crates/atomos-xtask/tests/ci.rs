@@ -462,6 +462,9 @@ impl Fixture {
             ("CONTRIBUTING.md", "# Contributing\n"),
             ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
             ("ci/oracles/packages.lock", "# The oracles' lock list.\n"),
+            // The oracle groups, none, and the packages pinned for them.
+            ("ci/oracles.tsv", "# No oracle group.\n"),
+            ("ci/oracles/packages", "# None pinned.\n"),
             ("docs/planning/roadmap.md", "# Roadmap\n"),
             ("docs/decisions/README.md", DECISIONS),
             ("docs/measurements/README.md", "# Measurements\n"),
@@ -1736,6 +1739,38 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
             "{said:?}"
         );
     }
+}
+
+/// Verifies: REQ-CI-787. Technique: partition (a run of the mechanism
+/// stage, the setup). Oracle: specification (the need named, no job run).
+#[test]
+fn a_program_an_oracle_group_runs_that_the_list_does_not_declare_starts_no_job() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.write(
+        "ci/oracles.tsv",
+        "atomos-a\tatomos-no-such-program\tfilter: a_\twhy\n",
+    );
+    let said = fixture.xtask(&["ci", "mechanism"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    for said in [
+        "1 thing(s) the oracle groups of ci/oracles.tsv run are not declared in ci/tools.tsv, \
+         so the run starts no job:",
+        "atomos-no-such-program: not on this machine; needed by atomos-a (a_)",
+    ] {
+        assert!(all.contains(said), "{all}");
+    }
+    assert!(!all.contains("== "), "no stage ran: {all}");
+    // The setup says the same, and fails, whatever it can install.
+    let said = fixture.xtask(&["setup", "--check", "--for", "mechanism"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("atomos-no-such-program: not on this machine"),
+        "{said:?}"
+    );
+    // A stage that runs no oracle group is not held to them.
+    assert_eq!(fixture.xtask(&["ci", "clippy"], &[]).code, Some(0));
 }
 
 /// A case of a run that cannot start: what the stand-ins are told, what

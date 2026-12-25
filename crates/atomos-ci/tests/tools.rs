@@ -8,7 +8,7 @@
 //!
 //! `cargo xtask generate host-tools` writes the page again.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_ci::model::Stage;
 use atomos_ci::tools::{self, Kind, Tool};
@@ -80,7 +80,13 @@ fn the_list_reads_and_names_every_kind_a_stage_needs() {
         );
     }
     for tool in &tools {
-        assert!(!tool.stages.is_empty(), "{} names no stage", tool.name);
+        // A row names a stage, or is a tool of a measurement done by hand,
+        // which no stage asks for.
+        assert!(
+            !tool.stages.is_empty() || tool.written == "by-hand",
+            "{} names no stage",
+            tool.name
+        );
         assert_eq!(
             tool.version.is_some(),
             matches!(tool.kind, Kind::Cargo | Kind::Program),
@@ -151,27 +157,44 @@ fn the_root_s_script_installs_the_list_s_packages_and_no_list_of_its_own() {
         "ci/host-setup.sh reads its packages from ci/tools.tsv"
     );
     // No package of the list is installed by a command of the script's own:
-    // no line outside its comments names one.
-    let commands: Vec<&str> = script
+    // no line outside its comments names one, but as what the script asks
+    // of it -- whether it is a row named (`named`), or installed
+    // (`installed`, dpkg's word).
+    let words: Vec<&str> = script
         .lines()
         .filter(|line| !line.trim_start().starts_with('#'))
+        .flat_map(|line| {
+            line.split(|character: char| character.is_whitespace() || character == ';')
+        })
+        .filter(|word| !word.is_empty())
         .collect();
+    let asked = |at: usize| {
+        at.checked_sub(1)
+            .and_then(|before| words.get(before))
+            .is_some_and(|before| ["named", "installed"].contains(before))
+    };
     for tool in listed().iter().filter(|tool| tool.kind == Kind::Package) {
-        let named = commands
+        let named = words
             .iter()
-            .flat_map(|line| line.split(|character: char| character.is_whitespace()))
-            .any(|word| word == tool.name);
+            .enumerate()
+            .any(|(at, word)| *word == tool.name && !asked(at));
         assert!(!named, "ci/host-setup.sh names {} itself", tool.name);
     }
 }
 
-/// The commands of the root's script, found on its `PATH`, that need root
-/// or change the machine, each replaced by a stand-in that notes its call:
-/// `id` answers as root, `runuser` notes the directory its command would
-/// run in, and the rest do nothing. The steps of the rows not named -- the
-/// files under `/etc` and Vale's installer -- are not run at all.
-const ROOT_S_COMMANDS: [&str; 8] = [
+/// The commands of the root's script, found on its `PATH`, that need root,
+/// change the machine or read its state, each replaced by a stand-in that
+/// notes its call: `id` answers as root, `getent` finds the group lanes
+/// where the run says so, `dpkg-query` says installed the packages the run
+/// had before and those `apt-get` installed since, `loginctl` lists two
+/// slots' managers, `runuser` notes the directory its command would run in,
+/// and the rest do nothing. The steps of the rows not named -- the files
+/// under `/etc` and Vale's installer -- are not run at all.
+const ROOT_S_COMMANDS: [&str; 11] = [
     "id",
+    "getent",
+    "dpkg-query",
+    "loginctl",
     "apt-get",
     "systemctl",
     "runuser",
@@ -184,7 +207,9 @@ const ROOT_S_COMMANDS: [&str; 8] = [
 /// The account the stand-ins' run is set up for, as `sudo` names it.
 const SETUP_ACCOUNT: &str = "atomos-host-setup-test";
 
-/// The variable that names the file the stand-ins note their calls in.
+/// The variable that names the file the stand-ins note their calls in;
+/// beside it, `<file>.installed` holds the packages installed, a line each,
+/// and `<file>.lanes` is there where the machine has the group lanes.
 const NOTED: &str = "ATOMOS_HOST_SETUP_CALLS";
 
 /// The user ID the stand-in of `id` gives the person.
@@ -198,6 +223,12 @@ const PERSON_ID: u32 = 4242;
 fn stand_in(command: &str) -> String {
     let after = match command {
         "id" => format!("if [ $# -eq 1 ]; then echo 0; else echo {PERSON_ID}; fi\n"),
+        "getent" => format!("[ -e \"${NOTED}.lanes\" ]\n"),
+        "dpkg-query" => format!(
+            "if grep -qx -- \"${{!#}}\" \"${NOTED}.installed\"; then printf installed; else exit 1; fi\n"
+        ),
+        "apt-get" => format!("printf '%s\\n' \"${{@:4}}\" >> \"${NOTED}.installed\"\n"),
+        "loginctl" => "printf '1001 lane01 yes active\\n1002 lane02 yes active\\n'\n".to_owned(),
         "runuser" => format!(
             "before=${{4%%cd *}}\n\
              change=${{4#\"$before\"}}\n\
@@ -209,26 +240,31 @@ fn stand_in(command: &str) -> String {
     format!("#!/bin/bash\nprintf '%s\\n' \"${{0##*/}} $*\" >> \"${NOTED}\"\n{after}")
 }
 
-#[test]
-fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
-    // The script under `set -u`, run to its end for one package row, with
-    // the root's commands replaced by stand-ins on the `PATH` that note
-    // each call. The oracle is the calls in their order: the packages
-    // installed from the list, then the advisory snapshot refreshed and
-    // its timer installed as the person, in the checkout the script is part
-    // of; no row's own step not named runs, and no variable is found unset
-    // on the way. An unset variable inside a command substitution ends only
-    // that subshell, and the command runs with the value empty: the
-    // checkout's, unset until 2026-12-22, sent the snapshot's commands to
-    // the person's home (`cd` with no directory), which the directory the
-    // `runuser` stand-in resolves finds. A row's other steps are not run
-    // here: each needs root and writes under `/etc` or `/usr/local`.
+/// `ci/host-setup.sh` run under `set -u` to its end for the rows `named`,
+/// with the root's commands replaced by [`stand_in`]s on the `PATH`, on a
+/// machine that has the packages `before` installed and is a gate host
+/// where `gate_host`: the calls noted, in order, and the checkout the
+/// script is part of. The run must succeed, say no unset variable and end
+/// with its last word.
+fn set_up(named: &[&str], before: &[&str], gate_host: bool) -> (Vec<String>, PathBuf) {
     let place = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory");
     let stand_ins = place.path().join("bin");
     std::fs::create_dir(&stand_ins).expect("its directory of stand-ins");
     let noted = place.path().join("calls");
+    let state = |ending: &str| PathBuf::from(format!("{}.{ending}", noted.display()));
+    std::fs::write(
+        state("installed"),
+        before
+            .iter()
+            .flat_map(|package| [*package, "\n"])
+            .collect::<String>(),
+    )
+    .expect("the packages there before");
+    if gate_host {
+        std::fs::write(state("lanes"), "").expect("the group lanes");
+    }
     for command in ROOT_S_COMMANDS {
         atomos_testkit::executable::write(stand_ins.join(command), stand_in(command), 0o755);
     }
@@ -236,10 +272,11 @@ fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
     let checkout = script
         .parent()
         .and_then(Path::parent)
-        .expect("the checkout the script is in");
+        .expect("the checkout the script is in")
+        .to_owned();
     let path = std::env::var("PATH").unwrap_or_default();
     let ran = atomos_testkit::run::Run::new("/bin/bash")
-        .args([script.as_os_str(), std::ffi::OsStr::new("pipewire")])
+        .args(std::iter::once(script.as_os_str()).chain(named.iter().map(std::ffi::OsStr::new)))
         .env("PATH", format!("{}:{path}", stand_ins.display()))
         .env("SUDO_USER", SETUP_ACCOUNT)
         .env(NOTED, &noted)
@@ -252,21 +289,55 @@ fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
     assert!(!said.contains("unbound variable"), "{said}");
     assert!(said.ends_with("host-setup: done\n"), "{said}");
     let calls = std::fs::read_to_string(&noted).expect("the calls noted");
-    let calls: Vec<&str> = calls.lines().collect();
-    // Root asked for, the package installed, the person's own user ID asked,
-    // and the snapshot's commands run as the person with the runtime
-    // directory of that ID -- the person's user manager, which installs the
-    // timer, is reached through it -- in the checkout.
-    assert_eq!(calls.len(), 5, "{calls:#?}");
-    assert_eq!(calls[0], "id -u");
+    (calls.lines().map(str::to_owned).collect(), checkout)
+}
+
+/// The calls of the setup up to the snapshot's, the person's user ID asked
+/// first: what the machine's own rows made of it.
+fn before_the_snapshot(calls: &[String]) -> &[String] {
+    let at = calls
+        .iter()
+        .position(|call| *call == format!("id -u {SETUP_ACCOUNT}"))
+        .unwrap_or_else(|| panic!("the person's ID is asked: {calls:#?}"));
+    &calls[..at]
+}
+
+#[test]
+fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
+    // The oracle is the calls in their order: the packages installed from
+    // the list, then the advisory snapshot refreshed and its timer
+    // installed as the person, in the checkout the script is part of; no
+    // row's own step not named runs, and no variable is found unset on the
+    // way. An unset variable inside a command substitution ends only that
+    // subshell, and the command runs with the value empty: the checkout's,
+    // unset until 2026-12-22, sent the snapshot's commands to the person's
+    // home (`cd` with no directory), which the directory the `runuser`
+    // stand-in resolves finds. A row's other steps are not run here: each
+    // needs root and writes under `/etc` or `/usr/local`.
+    let (calls, checkout) = set_up(&["pipewire"], &[], false);
+    // Root asked for; whether the machine is a gate host and had PipeWire,
+    // asked before anything is installed; the package installed; and, as
+    // this setup brought PipeWire, its session units masked.
     assert_eq!(
-        calls[1],
-        "apt-get install -y --no-install-recommends pipewire"
+        before_the_snapshot(&calls),
+        [
+            "id -u",
+            "getent group lanes",
+            "dpkg-query -W -f=${db:Status-Status} pipewire",
+            "apt-get install -y --no-install-recommends pipewire",
+            "dpkg-query -W -f=${db:Status-Status} pipewire",
+            "systemctl --global mask pipewire.socket pipewire.service",
+        ]
     );
-    assert_eq!(calls[2], format!("id -u {SETUP_ACCOUNT}"));
+    // The person's own user ID asked, and the snapshot's commands run as
+    // the person with the runtime directory of that ID -- the person's user
+    // manager, which installs the timer, is reached through it -- in the
+    // checkout.
+    assert_eq!(calls.len(), 9, "{calls:#?}");
+    assert_eq!(calls[6], format!("id -u {SETUP_ACCOUNT}"));
     // The command as bash runs it: the script's line breaks inside it are
     // continuations, its indentation spaces between words.
-    let command = calls[3].split_whitespace().collect::<Vec<_>>().join(" ");
+    let command = calls[7].split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
         command.starts_with(&format!(
             "runuser -l {SETUP_ACCOUNT} -c export XDG_RUNTIME_DIR=/run/user/{PERSON_ID} && cd "
@@ -275,17 +346,81 @@ fn the_root_s_script_sets_up_a_package_row_and_the_snapshot_in_its_checkout() {
     );
     let resolved = format!("in {}:", checkout.display());
     assert!(
-        calls[4].starts_with(&resolved),
+        calls[8].starts_with(&resolved),
         "{} is not {resolved}...",
-        calls[4]
+        calls[8]
     );
     for step in [
         "cargo xtask schedule run advisory-snapshot .",
         "cargo xtask schedule run toolchain-snapshot",
         "cargo xtask schedule install",
     ] {
-        assert!(calls[4].contains(step), "{} runs no {step}", calls[4]);
+        assert!(calls[8].contains(step), "{} runs no {step}", calls[8]);
     }
+}
+
+/// Verifies: REQ-CI-379. Technique: decision table (a gate host or not;
+/// PipeWire there before or brought now). Oracle: specification (a gate
+/// host's session units masked whatever was there before, and stopped in
+/// every manager that runs them; a person's own machine keeps the sound it
+/// had).
+#[test]
+fn a_gate_host_s_pipewire_is_masked_and_stopped_whatever_was_there_before() {
+    let (calls, _) = set_up(&["pipewire"], &["pipewire"], true);
+    assert_eq!(
+        before_the_snapshot(&calls),
+        [
+            "id -u",
+            "getent group lanes",
+            "dpkg-query -W -f=${db:Status-Status} pipewire",
+            "apt-get install -y --no-install-recommends pipewire",
+            "dpkg-query -W -f=${db:Status-Status} pipewire",
+            "systemctl --global mask pipewire.socket pipewire.service",
+            "loginctl list-users --no-legend",
+            "systemctl --user --machine=lane01@ stop pipewire.socket pipewire.service",
+            "systemctl --user --machine=lane02@ stop pipewire.socket pipewire.service",
+        ]
+    );
+    // No gate host, and PipeWire there before: its sound kept.
+    let (calls, _) = set_up(&["pipewire"], &["pipewire"], false);
+    assert!(
+        !before_the_snapshot(&calls)
+            .iter()
+            .any(|call| call.starts_with("systemctl") || call.starts_with("loginctl")),
+        "{calls:#?}"
+    );
+}
+
+/// Verifies: REQ-CI-379. Technique: partition (the SSH server brought now,
+/// or there before). Oracle: specification (a machine is never made to
+/// listen for logins by a server this setup brings: masked for the boot
+/// before its package can start it, then disabled; one that served SSH
+/// before keeps it).
+#[test]
+fn an_ssh_server_the_setup_brings_never_listens() {
+    let (calls, _) = set_up(&["openssh-server"], &[], false);
+    assert_eq!(
+        before_the_snapshot(&calls),
+        [
+            "id -u",
+            "getent group lanes",
+            "dpkg-query -W -f=${db:Status-Status} pipewire",
+            "dpkg-query -W -f=${db:Status-Status} openssh-server",
+            "systemctl mask --runtime ssh.service ssh.socket",
+            "apt-get install -y --no-install-recommends openssh-server",
+            "systemctl unmask --runtime ssh.service ssh.socket",
+            "dpkg-query -W -f=${db:Status-Status} openssh-server",
+            "systemctl disable ssh.service ssh.socket",
+            "dpkg-query -W -f=${db:Status-Status} pipewire",
+        ]
+    );
+    let (calls, _) = set_up(&["openssh-server"], &["openssh-server"], false);
+    assert!(
+        !before_the_snapshot(&calls)
+            .iter()
+            .any(|call| call.starts_with("systemctl")),
+        "{calls:#?}"
+    );
 }
 
 #[test]

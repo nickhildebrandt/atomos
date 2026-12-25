@@ -325,6 +325,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/listing.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §5d; REQ-CI-498 | lists the tests a stage runs from each program; a test left off the list never runs and the gate passes without it |
 | crates/atomos-ci/src/machine.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-353; REQ-CI-354; REQ-CI-389 | the cores and memory the kernel grants the run; a wrong measure misplans, visibly |
 | crates/atomos-ci/src/model.rs | critical | [0059](../decisions/0059-the-test-strategy.md); CONTRIBUTING §10; REQ-CI-330; REQ-CI-331; REQ-CI-333; REQ-CI-340; REQ-CI-390; REQ-CI-14 | the stages and which tier runs each; a stage dropped from a tier lets that tier pass unchecked |
+| crates/atomos-ci/src/oracle_tools.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-787 | traces every program an oracle group runs to a package the list brings; one undeclared fails the run, visibly |
 | crates/atomos-ci/src/plan.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-330; REQ-CI-351; REQ-CI-352; REQ-CI-354; REQ-CI-357; REQ-CI-8; REQ-CI-9; REQ-CI-558 | every job a run takes from its tier and stages; a job left out is a check never run |
 | crates/atomos-ci/src/process.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §15; REQ-CI-350; REQ-CI-359; REQ-CI-363; REQ-CI-364; REQ-CI-365; REQ-CI-12; REQ-CI-13 | starts every program of the run and reads its exit status; a misread status passes a failed check |
 | crates/atomos-ci/src/reaper.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-366; REQ-CI-367 | no job outlives the run; a fault leaves processes behind, visibly |
@@ -678,6 +679,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/module_contract.rs | critical | Q-230; CONTRIBUTING §7 | the module contract, every module its row of tests; a false pass lets a module go untested |
 | crates/atomos-conformance/src/motion.rs | critical | [0257](../decisions/0257-the-desktop-s-one-motion.md); CONTRIBUTING §5d | the rule of the desktop's one motion; a false pass lets the gate pass a departure |
 | crates/atomos-conformance/src/names/ | critical | CONTRIBUTING §5d; REQ-CI-40; REQ-CI-43; REQ-CI-45; REQ-CI-47 | the rules of names; a false pass lets the gate pass a name the rules refuse |
+| crates/atomos-conformance/src/oracles.rs | critical | CONTRIBUTING §5d; REQ-CI-42; REQ-CI-787 | the one reader of the oracle groups' rows; a row read wrongly lets the rule of §5d rule 33 pass an oracle test no group runs |
 | crates/atomos-conformance/src/order/ | minor | REQ-CI-544; REQ-CI-545 | derive and import order |
 | crates/atomos-conformance/src/owners/ | critical | CONTRIBUTING §7a; REQ-CI-57; REQ-CI-59 | the one owner table and the refusals it generates; a false pass lets a refused method or crate through |
 | crates/atomos-conformance/src/pages.rs | critical | CONTRIBUTING §8 | the rule that every page is reached by links; a false pass lets a page fall out of the brain |

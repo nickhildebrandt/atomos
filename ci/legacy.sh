@@ -5911,10 +5911,42 @@ stage_effect() {
     fi
 }
 
+# The memory free to this run, in MiB: the least of the machine's available
+# memory (`MemAvailable` of the meminfo file $1) and the room under each memory
+# bound of the control group the cgroup file $3 names and of every group
+# above it, under the control-group root $2 -- a bound's room the bound
+# (`memory.max`) less what the group holds (`memory.current`), its inactive
+# file pages not counted (`memory.stat`'s inactive_file, which the kernel
+# takes back before it kills). A run is a unit of its own slice, bounded
+# (vm-lib.sh, vmtools 2026-12-25): the machine's free memory beyond that
+# bound is not the run's, and the machines it boots past it are killed.
+# Nothing where the meminfo file says no MemAvailable and no group is bounded.
+memory_room() {
+    local least group max current inactive room
+    least=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' "$1" 2>/dev/null)
+    group=$(sed -n 's/^0:://p' "$3" 2>/dev/null)
+    while [ -n "$group" ] && [ "$group" != / ]; do
+        max=$(cat "$2$group/memory.max" 2>/dev/null)
+        case "$max" in
+            '' | max | *[!0-9]*) ;;
+            *)
+                current=$(cat "$2$group/memory.current" 2>/dev/null)
+                inactive=$(awk '$1 == "inactive_file" { print $2 }' "$2$group/memory.stat" 2>/dev/null)
+                room=$(( (max - ${current:-0} + ${inactive:-0}) / 1048576 ))
+                [ "$room" -ge 0 ] || room=0
+                if [ -z "$least" ] || [ "$room" -lt "$least" ]; then least=$room; fi
+                ;;
+        esac
+        group=${group%/*}
+    done
+    [ -z "$least" ] || printf '%s\n' "$least"
+}
+
 # How many acceptance tests run at once, and in how much memory (Q-188, round
 # 15's 3.3, Q-288): three threads of the machine's each, one at least -- five
 # at a time on sixteen, seven per cent more work for six minutes less
-# (measurement 0076); and the memory free as a target's tests start, less
+# (measurement 0076); and the memory free to the run as a target's tests
+# start (memory_room: the machine's, and no more than its slice's bound), less
 # four gigabytes kept for the rest of the machine, shared out by the most
 # each test held at once before -- ten gigabytes for one never measured, a
 # little above the heaviest (measurement 0075). ATOMOS_ACCEPTANCE_JOBS says
@@ -5935,7 +5967,7 @@ acceptance_room() {
             exit 3
             ;;
     esac
-    free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)"
+    free="$(memory_room /proc/meminfo /sys/fs/cgroup "/proc/$BASHPID/cgroup")"
     threads="$(nproc 2>/dev/null || printf 4)"
     ACCEPTANCE_JOBS=$(( threads / 3 < 1 ? 1 : threads / 3 ))
     ACCEPTANCE_MEMORY=$(( ${free:-13312} - reserve ))
@@ -6059,6 +6091,23 @@ needs_of() {
         }' "$file" -
 }
 
+# The slice of the unit the process whose control group file is $1
+# (`/proc/<pid>/cgroup`) runs in, by its name (`atomos-run-x.slice`):
+# empty where the group's parent is no slice. Every scope the stages start
+# is put there, not in the user manager's app.slice, so that the memory
+# bound of the run that started it -- the run's own slice, vm-lib.sh's --
+# holds for its scopes too, and the kernel's kills for memory in it are
+# the run's (archreview-r55).
+run_slice() {
+    local group parent
+    group=$(sed -n 's/^0:://p' "$1" 2>/dev/null)
+    parent=${group%/*}
+    parent=${parent##*/}
+    case "$parent" in
+        *.slice) printf '%s\n' "$parent" ;;
+    esac
+}
+
 # Whether a scope of the person's own bounds a program's memory, asked in
 # the job's environment, where both buses are closed (atomos_ci::task::
 # NO_BUS): `systemd-run --user --scope` reaches the service manager through
@@ -6071,10 +6120,10 @@ needs_of() {
 # `unbounded` where the scope runs without its bound.
 user_scope_bound() {
     local said
-    if said="$(systemd-run --user --scope -q -p MemoryMax=64M -- \
+    if said="$(systemd-run --user --scope --slice-inherit -q -p MemoryMax=64M -- \
         sh -c 'cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max"' 2>/dev/null)"; then
         if [ "$said" = 67108864 ]; then echo bounded; else echo unbounded; fi
-    elif env -u DBUS_SESSION_BUS_ADDRESS systemd-run --user --scope -q true 2>/dev/null; then
+    elif env -u DBUS_SESSION_BUS_ADDRESS systemd-run --user --scope --slice-inherit -q true 2>/dev/null; then
         echo blocked
     else
         echo none
@@ -6102,13 +6151,17 @@ user_scope_bound() {
 # CI's own, and busctl speaks only to a bus, never to the manager's
 # private socket, which systemd-run and systemctl reach without one.
 delegated_scope() {
-    local unit="$1.scope" self="$BASHPID" listed="" until=$((SECONDS + 10))
+    local unit="$1.scope" self="$BASHPID" listed="" until=$((SECONDS + 10)) slice
     local weight=$(( $2 * 100 > 10000 ? 10000 : $2 * 100 ))
+    # In the slice of the run that asks (run_slice), where it runs in one.
+    local properties=(4 PIDs au 1 "$self" Delegate b true CollectMode s inactive-or-failed
+        CPUWeight t "$weight")
+    slice=$(run_slice "/proc/$self/cgroup")
+    if [ -n "$slice" ]; then properties[0]=5; properties+=(Slice s "$slice"); fi
     if ! busctl --address="unix:path=$XDG_RUNTIME_DIR/bus" --quiet call \
         org.freedesktop.systemd1 /org/freedesktop/systemd1 \
         org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' "$unit" fail \
-        4 PIDs au 1 "$self" Delegate b true CollectMode s inactive-or-failed \
-        CPUWeight t "$weight" 0; then
+        "${properties[@]}" 0; then
         printf 'the user'"'"'s service manager made no scope %s for the acceptance tests\n' "$unit" >&2
         return 1
     fi
@@ -6903,7 +6956,7 @@ stage_mutation() {
     local status=0 scope="atomos-mutation-$$"
     # The kernel stops the one program past the bound, and the scope goes on:
     # systemd would otherwise stop all of it with that one.
-    systemd-run --user --scope -q --unit="$scope" \
+    systemd-run --user --scope --slice-inherit -q --unit="$scope" \
         -p MemoryMax="$MUTATION_MEMORY" -p MemorySwapMax=0 -p OOMPolicy=continue -- \
         env CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
         HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
