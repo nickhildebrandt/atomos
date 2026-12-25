@@ -366,7 +366,7 @@ fn changes_at_once_are_each_kept_and_an_unchanged_list_is_not_written() {
     // that cannot be written, read as empty, is left without a word.
     let closed = directory.path().join("closed");
     fs::create_dir(&closed).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o500))
+    atomos_testkit::mode::set(&closed, 0o500)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let unwritable = closed.join("starred");
     assert!(

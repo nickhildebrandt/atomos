@@ -179,6 +179,10 @@ fn work(directory: &Path, asked: &mpsc::Receiver<Job>) {
 /// # Errors
 ///
 /// [`Error::File`] where the directory or a file cannot be written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a draft's pages and index are the person's alone at 0600: pictures, never programs"
+)]
 pub fn keep(
     directory: &Path,
     pages: &[Drafted],

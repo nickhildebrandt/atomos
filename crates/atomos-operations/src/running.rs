@@ -31,9 +31,10 @@ use std::time::Duration;
 
 use atomos_confinement::launch::{self, Helper, Program};
 use atomos_confinement::layers::{self, Beneath, Confinement, Limits};
-use atomos_confinement::system_calls::AllowList;
+use atomos_confinement::system_calls::{AllowList, Condition, Restriction};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::landlock::AccessFs;
+use atomos_syscall::seccomp::{Argument, SystemCall};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -623,12 +624,40 @@ pub fn given(count: usize) -> Result<Given, io::Error> {
     })
 }
 
-/// The helper's list: [`SYSTEM_CALLS`] read. A list that did not read
-/// would be no list at all -- every call ends the helper -- and the tests
-/// read it, so that none ships.
+/// The helper's list: [`SYSTEM_CALLS`] read, and `fcntl` on it restricted
+/// to the two commands the helper makes (`descriptors_copied`), so that
+/// a lock or a lease on a file it copies, a file's status flags read or
+/// changed, seals or pipe sizes set end the helper (decision 0139). The
+/// restriction is laid here, in the helper's code, as every program lays
+/// its own (`AllowList::restricted`). A list not made holds why, and the
+/// helper's start ends with it (`AllowList::made`).
 #[must_use]
 pub fn system_calls() -> AllowList {
-    AllowList::read(SYSTEM_CALLS).unwrap_or_else(|_| AllowList::of([]))
+    AllowList::made(SYSTEM_CALLS, [descriptors_copied()])
+}
+
+/// `fcntl` run only with the two commands the helper makes:
+/// `F_DUPFD_CLOEXEC`, the standard library's copy of a descriptor
+/// (`try_clone`, `try_clone_to_owned`) -- the journal and the folders
+/// anchored for a run, the channel for the threads that hear the service
+/// and tell it how far the run is, a folder emptied to be removed --, and
+/// `F_GETFD`, its check in a build with debug assertions that a descriptor
+/// it closes is open. None where `fcntl` has no name, and the helper's
+/// start ends.
+fn descriptors_copied() -> Option<Restriction> {
+    Some(Restriction {
+        call: "fcntl".parse::<SystemCall>().ok()?,
+        conditions: vec![Condition {
+            argument: Argument::Second,
+            values: [
+                atomos_syscall::io::F_DUPFD_CLOEXEC,
+                atomos_syscall::io::F_GETFD,
+            ]
+            .into_iter()
+            .map(|command| u64::from(command.unsigned_abs()))
+            .collect(),
+        }],
+    })
 }
 
 /// The grants beneath what the helper of `operation` was handed: the
@@ -711,6 +740,10 @@ pub fn serve(given: &mut Given, operation: Operation, proven: AccessFs) -> ! {
     let told = {
         let (control, channel) = (Arc::clone(&control), Arc::clone(&channel));
         std::thread::spawn(move || {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the work's progress told every tick until it ends: the tick is the report's pace"
+            )]
             while let Err(RecvTimeoutError::Timeout) = ended.recv_timeout(TICK) {
                 tell(&channel, &Report::Progress(control.progress()));
             }
@@ -851,6 +884,30 @@ mod tests {
                 assert_eq!(laid, expected, "{operation:?} of {proven:?}");
             }
         }
+    }
+
+    /// Verifies: REQ-OPS-5. Technique: specification-based. Oracle:
+    /// fcntl(2) -- `F_GETFD` is 1, `F_DUPFD_CLOEXEC` 1030 -- and the rule
+    /// of decision 0139 that a list holding `fcntl` says how it is
+    /// restricted.
+    ///
+    /// The helper's list is made, says each commanded call it holds, and
+    /// lets `fcntl` run with the two commands the helper makes alone.
+    #[test]
+    fn the_helper_s_list_lets_fcntl_copy_a_descriptor_and_read_its_flags_alone() {
+        let list = super::system_calls();
+        assert_eq!(list.unmade(), None);
+        assert_eq!(list.unsaid(), None);
+        let fcntl = "fcntl".parse().expect("fcntl is named");
+        assert_eq!(
+            list.restriction(fcntl),
+            Some(
+                &[super::Condition {
+                    argument: super::Argument::Second,
+                    values: [1, 1030].into(),
+                }][..]
+            )
+        );
     }
 
     /// Verifies: REQ-OPS-5. Technique: equivalence partitioning (each

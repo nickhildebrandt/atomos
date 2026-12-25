@@ -533,7 +533,7 @@ mod tests {
             atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited for"),
             "it did not end"
         );
-        let status = child.wait().expect("its status");
+        let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("its status");
         // Ended by the signal, SIGTERM's 15: nothing of its own closed it.
         assert_eq!(
             std::os::unix::process::ExitStatusExt::signal(&status),

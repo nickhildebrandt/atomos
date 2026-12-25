@@ -1130,6 +1130,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_escl::client::Patience as _;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::message::Reply;
     use serde_json::json;
@@ -1509,7 +1510,10 @@ mod tests {
         // name as well as any scanner's: never admitted, local as it is.
         let probe = std::net::UdpSocket::bind(("0.0.0.0", 0)).expect("a socket");
         probe.connect(("192.0.2.1", 9)).expect("a route out");
-        let own = probe.local_addr().expect("its address").ip();
+        let own = Port::of_datagrams(&probe)
+            .expect("its address")
+            .address()
+            .ip();
         assert!(!network.admits(own), "{own}");
     }
 
@@ -1534,11 +1538,9 @@ mod tests {
         let (letting, gate) = std::sync::mpsc::channel::<()>();
         stopping.run(move || {
             told.send(std::thread::current().id()).expect("told");
-            let _ = gate.recv_timeout(Timeout::Answer.duration());
+            let _ = atomos_testkit::waited::received(&gate, Timeout::Answer);
         });
-        let own = ran
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("it ran");
+        let own = atomos_testkit::waited::received(&ran, Timeout::Answer).expect("it ran");
         assert_ne!(own, here, "a thread of its own");
         assert_eq!(
             stopping.0.load(std::sync::atomic::Ordering::SeqCst),

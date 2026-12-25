@@ -973,7 +973,7 @@ pub(crate) fn said_in_the_journal_of(
             at
         });
     let _killed = follow.kill();
-    let _ = follow.wait();
+    let _ = atomos_testkit::run::reaped(&mut follow, Timeout::Answer);
     found.unwrap_or_else(|| {
         panic!(
             "{words:?} was not said within {within:?} from {since}:\n{}",

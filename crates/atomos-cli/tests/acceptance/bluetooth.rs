@@ -561,7 +561,7 @@ pub(crate) fn bridged(port: u16, key: &Path) -> Bridged {
         carry(&mut from, &mut writing);
         let _ = writing.shutdown(std::net::Shutdown::Both);
         let _ = carried.join();
-        let _ = ssh.wait();
+        let _ = atomos_testkit::run::reaped(&mut ssh, atomos_testkit::timeout::Timeout::Answer);
     });
     Bridged {
         address: format!("unix:path={path}"),
@@ -934,6 +934,6 @@ fn a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairin
     says(&supplicant, "refusals-read: 1");
     says(&supplicant, "with-debian-s-grant: s \"info\"");
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }

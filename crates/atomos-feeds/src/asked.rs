@@ -291,6 +291,7 @@ mod tests {
     use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 
     use atomos_dns::Fault;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
     use proptest::prelude::{any, proptest};
 
@@ -495,7 +496,8 @@ mod tests {
         answering: fn(usize, &[u8]) -> Option<Vec<u8>>,
     ) -> (SocketAddrV4, std::thread::JoinHandle<()>) {
         let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
-        let SocketAddr::V4(address) = socket.local_addr().expect("its address") else {
+        let SocketAddr::V4(address) = Port::of_datagrams(&socket).expect("its port").address()
+        else {
             panic!("an IPv4 socket");
         };
         let serving = std::thread::spawn(move || {

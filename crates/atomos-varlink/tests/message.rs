@@ -66,9 +66,11 @@ fn replies() -> impl Strategy<Value = Reply> {
 }
 
 proptest! {
-    // A message is read and written in microseconds: more cases than the
-    // tier's, for the reader every caller of every service goes through.
-    #![proptest_config(atomos_testkit::properties::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        512,
+        "A message is read and written in microseconds: more cases than the tier's, for the \
+        reader every caller of every service goes through."
+    ))]
 
     #[test]
     fn a_call_written_reads_back_as_itself(call in calls()) {

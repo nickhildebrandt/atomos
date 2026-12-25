@@ -234,9 +234,11 @@ fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
 }
 
 proptest::proptest! {
-    // Each case starts a shell to read the file back, so it runs fewer
-    // than a tier's count: 64 still reach both forms' lengths.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Each case starts a shell to read the file back, so it runs fewer than a tier's \
+        count: 64 still reach both forms' lengths."
+    ))]
 
     /// Requirement: M24.56, one source of the version. Technique: property
     /// over versions of os-release(5)'s `VERSION_ID` form and names of the

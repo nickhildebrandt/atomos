@@ -236,7 +236,7 @@ fn stops(multiplexer: Multiplexer) -> bool {
         drop(multiplexer);
         stopped.send(()).expect("the test still waits");
     });
-    told.recv_timeout(within()).is_ok()
+    atomos_testkit::waited::received(&told, Timeout::Answer).is_ok()
 }
 
 #[test]

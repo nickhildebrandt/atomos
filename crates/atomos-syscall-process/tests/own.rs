@@ -12,7 +12,6 @@ use std::io::{BufRead as _, BufReader, Read as _};
 use std::net::UdpSocket;
 use std::os::unix::fs::MetadataExt as _;
 use std::process::Stdio;
-use std::time::Duration;
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::netdevice::{self, InterfaceFlags};
@@ -20,13 +19,11 @@ use atomos_syscall_process::process::{
     self, Pid, Signal, WaitId, WaitIdOptions, kill_process, note_signals, noted_signal,
 };
 use atomos_syscall_process::thread::{self, UnshareFlags};
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 /// What a child of this program is to be: the role it is started in.
 const ROLE: &str = "ATOMOS_SYSCALL_PROCESS_ROLE";
-
-/// How long a process a claim waits for may take: far beyond what it
-/// takes, short beside a run's deadline.
-const WITHIN: Duration = Duration::from_secs(30);
 
 fn main() {
     if std::env::var_os(ROLE).is_some_and(|role| role == "heir") {
@@ -95,7 +92,9 @@ fn namespaced() {
         "{up:?}"
     );
     let receiver = UdpSocket::bind("127.0.0.1:0").expect("its address once it is up");
-    let to = receiver.local_addr().expect("its port");
+    // Its port, read while the socket stays bound wherever it is moved.
+    let receiving = atomos_testkit::port::Port::of_datagrams(&receiver).expect("its port");
+    let to = receiving.address();
     // The datagram read by a thread of its own and handed over, waited for
     // until the claim's deadline: a process that ends on a failed claim
     // ends the thread with it.
@@ -110,13 +109,17 @@ fn namespaced() {
     });
     let sender = UdpSocket::bind("127.0.0.1:0").expect("its address");
     sender.send_to(b"atomos", to).expect("sent");
-    let (arrived, from) = arrival
-        .recv_timeout(WITHIN)
+    let (arrived, from) = waited::received(&arrival, Timeout::Answer)
         .expect("arrived within the deadline")
         .expect("read");
     assert_eq!(
         (arrived.as_slice(), from),
-        (&b"atomos"[..], sender.local_addr().expect("its port"))
+        (
+            &b"atomos"[..],
+            atomos_testkit::port::Port::of_datagrams(&sender)
+                .expect("its port")
+                .address()
+        )
     );
 
     // And down again, by the set it read: the flag taken away.
@@ -222,11 +225,15 @@ fn every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now() {
         let _ = said.send(text);
     });
     assert_eq!(
-        heard.recv_timeout(WITHIN).as_deref(),
+        waited::received(&heard, Timeout::Answer).as_deref(),
         Ok("marked\n"),
         "the inheritor's claims failed, or it never ended"
     );
-    assert!(inheritor.wait().expect("reaped").success());
+    assert!(
+        atomos_testkit::run::reaped(&mut inheritor, Timeout::Answer)
+            .expect("reaped")
+            .success()
+    );
 }
 
 fn a_noted_signal_is_kept_rather_than_ending_the_process() {
@@ -333,8 +340,12 @@ fn an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end() {
     // this process, which reaps it -- or it runs on, and the deadline
     // fails the claim.
     shell.kill().expect("killed");
-    shell.wait().expect("reaped");
-    assert_eq!(end.recv_timeout(WITHIN), Ok(0), "the heir never ended");
+    atomos_testkit::run::reaped(&mut shell, Timeout::Answer).expect("reaped");
+    assert_eq!(
+        waited::received(&end, Timeout::Answer),
+        Ok(0),
+        "the heir never ended"
+    );
     assert_eq!(
         process::waitid(WaitId::All, WaitIdOptions::EXITED),
         Ok(Some(heir)),

@@ -210,6 +210,10 @@ fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, String> {
     let mut times = Vec::with_capacity(TIMED);
     for _ in 0..TIMED {
         let started = std::time::Instant::now();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a connection not made within CONNECTED_WITHIN is none, the probe's own bound on what it times"
+        )]
         let connected = std::net::TcpStream::connect_timeout(&at.into(), CONNECTED_WITHIN)
             .map_err(|error| {
                 format!(
@@ -228,6 +232,8 @@ fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, String> {
 mod tests {
     use std::cell::RefCell;
     use std::net::Ipv4Addr;
+
+    use atomos_testkit::port::Port;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Prober, Side, Stand};
@@ -378,7 +384,8 @@ mod tests {
     #[test]
     fn a_connection_is_timed_as_the_middle_of_five_and_none_is_said() {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let std::net::SocketAddr::V4(at) = listener.local_addr().expect("its address") else {
+        let bound = Port::of_listener(&listener).expect("its port");
+        let std::net::SocketAddr::V4(at) = bound.address() else {
             panic!("an IPv4 address");
         };
         let micros = super::middle_of(at).expect("connections are made");

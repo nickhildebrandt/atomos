@@ -266,8 +266,7 @@ impl Secure {
 
 impl Drop for Secure {
     fn drop(&mut self) {
-        let _ = self.server.kill();
-        let _ = self.server.wait();
+        atomos_testkit::run::stopped(&mut self.server);
     }
 }
 

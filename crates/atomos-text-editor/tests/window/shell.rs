@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -26,7 +26,7 @@ use atomos_desktop_testkit::session::{Answer, Inhibition, Request as SessionRequ
 use atomos_desktop_testkit::wait::completed;
 use atomos_desktop_testkit::{accessibility, activation, picture};
 use atomos_gettext::Message;
-use atomos_testkit::run::{self, Run};
+use atomos_testkit::run::{self, Command, Run};
 use atomos_testkit::timeout::Timeout;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::keys;
@@ -1342,8 +1342,7 @@ fn unchecked_kept_while_save_fails() {
     until("the draft written", || draft.exists());
     refused.document().insert_at_cursor("more ");
     let mode = |path: &Path, mode: u32| {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::set(path, mode).unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     mode(&shut.join("refused.txt"), 0o444);
     mode(&shut, 0o555);
@@ -1400,8 +1399,7 @@ fn save_fails() {
     let (held, _) = opened(&window, &locked, "held.txt", b"held\n");
     held.document().insert_at_cursor("changed ");
     let mode = |path: &Path, mode: u32| {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::set(path, mode).unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     mode(&locked.join("held.txt"), 0o400);
     mode(&locked, 0o500);
@@ -1466,8 +1464,7 @@ fn draft_saved_on_closing() {
         remove(&numbered(number));
     }
     let mode = |mode: u32| {
-        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::set(&folder, mode).unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     let before = std::fs::metadata(&folder)
         .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -2127,10 +2124,13 @@ impl Launched {
 
     /// How it ended, once it has.
     fn exit(&self) -> Option<std::process::ExitStatus> {
-        self.child
-            .borrow_mut()
-            .try_wait()
+        let mut child = self.child.borrow_mut();
+        run::has_ended(&child)
             .unwrap_or_else(|error| panic!("{}", said(&error)))
+            .then(|| {
+                run::reaped(&mut child, Timeout::Answer)
+                    .unwrap_or_else(|error| panic!("{}", said(&error)))
+            })
     }
 
     /// Holds that it still runs.
@@ -2154,11 +2154,7 @@ impl Launched {
 
 impl Drop for Launched {
     fn drop(&mut self) {
-        let child = self.child.get_mut();
-        if child.try_wait().ok().flatten().is_none() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        run::stopped(self.child.get_mut());
     }
 }
 
@@ -2446,8 +2442,7 @@ fn reserved_names() {
 
     // A save that fails: the reservation goes with it.
     let mode = |path: &Path, mode: u32| {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::set(path, mode).unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     let before = std::fs::metadata(&folder)
         .unwrap_or_else(|error| panic!("{}", said(&error)))

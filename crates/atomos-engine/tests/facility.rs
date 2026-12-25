@@ -432,6 +432,26 @@ fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
     std::fs::write(directory.join(format!("made-{name}")), format!("{made:?}")).expect("said");
 }
 
+/// Where this test's binary was started as a builder ([`BUILDER`]): the
+/// build it was given made, and true.
+fn built_as_asked() -> bool {
+    let Some(given) = std::env::var_os(BUILDER) else {
+        return false;
+    };
+    let given = given.into_string().expect("ASCII");
+    let mut fields = given.split('\n');
+    let (Some(directory), Some(name), Some(key)) = (fields.next(), fields.next(), fields.next())
+    else {
+        panic!("{given}: a directory, a name and a key");
+    };
+    a_builder(
+        std::path::Path::new(directory),
+        name,
+        key.parse().expect("a byte"),
+    );
+    true
+}
+
 /// Two builds that ask for one recipe at once build it once --
 /// the second waits for the key and finds the result kept -- and a builder
 /// killed while it holds the key holds nobody up: the one that waited
@@ -440,19 +460,7 @@ fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
 /// locks, and the holder killed as a build is.
 #[test]
 fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nobody_up() {
-    if let Some(given) = std::env::var_os(BUILDER) {
-        let given = given.into_string().expect("ASCII");
-        let mut fields = given.split('\n');
-        let (Some(directory), Some(name), Some(key)) =
-            (fields.next(), fields.next(), fields.next())
-        else {
-            panic!("{given}: a directory, a name and a key");
-        };
-        a_builder(
-            std::path::Path::new(directory),
-            name,
-            key.parse().expect("a byte"),
-        );
+    if built_as_asked() {
         return;
     }
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
@@ -471,7 +479,7 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
             .spawn()
             .expect("started")
     };
-    let patience = atomos_testkit::timeout::Timeout::Start.duration();
+    let patience = atomos_testkit::timeout::Timeout::Start;
     // A builder began building once it has made its file: the file's
     // making, as inotify says it in the directory.
     let began = |name: &str| {
@@ -493,7 +501,7 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
         })
     };
     let waits = |name: &str, pid: u32| {
-        let by = std::time::Instant::now() + patience;
+        let by = std::time::Instant::now() + patience.duration();
         while !blocked(pid) {
             assert!(
                 std::time::Instant::now() < by,
@@ -520,9 +528,9 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
         !at.join("building-second").exists(),
         "nor builds while it waits"
     );
-    first.kill().expect("killed");
-    let _ = first.wait().expect("ended");
-    let ended = second.wait_with_output().expect("ended");
+    atomos_testkit::run::stopped(&mut first);
+    let ended = atomos_testkit::run::finished(second, atomos_testkit::timeout::Timeout::Answer)
+        .expect("ended");
     assert!(ended.status.success(), "the second went on: {ended:?}");
     assert_eq!(said("second").as_deref(), Some("Built"));
     assert_eq!(said("first"), None, "the first was killed before it said");
@@ -534,8 +542,14 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
     let fourth = builder("fourth", 2, std::process::Stdio::null());
     waits("fourth", fourth.id());
     drop(third.stdin.take());
-    assert!(third.wait().expect("ended").success(), "the third built");
-    let ended = fourth.wait_with_output().expect("ended");
+    assert!(
+        atomos_testkit::run::reaped(&mut third, atomos_testkit::timeout::Timeout::Answer)
+            .expect("ended")
+            .success(),
+        "the third built"
+    );
+    let ended = atomos_testkit::run::finished(fourth, atomos_testkit::timeout::Timeout::Answer)
+        .expect("ended");
     assert!(ended.status.success(), "the fourth went on: {ended:?}");
     assert_eq!(said("third").as_deref(), Some("Built"));
     assert_eq!(said("fourth").as_deref(), Some("Kept"));
@@ -579,15 +593,15 @@ impl Heard {
 
     /// Whether `what` is heard within `within`: looked for at once, and
     /// again as each word is heard.
-    fn awaited(&self, what: &str, within: Duration) -> bool {
+    fn awaited(&self, what: &str, within: atomos_testkit::timeout::Timeout) -> bool {
         let words = self
             .words
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let (words, _) = self
-            .said
-            .wait_timeout_while(words, within, |words| !words.contains(&what))
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (words, _) = atomos_testkit::waited::notified(&self.said, words, within, |words| {
+            !words.contains(&what)
+        })
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
         words.contains(&what)
     }
 }
@@ -736,7 +750,7 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
                 )
             })
         });
-        let patience = atomos_testkit::timeout::Timeout::Start.duration();
+        let patience = atomos_testkit::timeout::Timeout::Start;
         assert!(
             heard.awaited("waits", patience),
             "the asking build waits within {patience:?}: {:?}",

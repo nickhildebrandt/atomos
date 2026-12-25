@@ -53,9 +53,7 @@ fn said_by_the_start(address: &str) -> Vec<(Priority, String)> {
 
 /// The manager's next `StartUnit`, once it came.
 fn the_start_asked(asked: &mpsc::Receiver<Message>) -> Message {
-    asked
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the manager was asked")
+    atomos_testkit::waited::received(asked, Timeout::Answer).expect("the manager was asked")
 }
 
 /// How often [`asked_once_shown`] turns the session at most: a headless
@@ -78,12 +76,16 @@ fn asked_once_shown(session: &mut Session<Headless>, asked: &mpsc::Receiver<Mess
         let now_us = session.now_us().expect("the clock");
         session.advance(now_us).expect("a turn");
         let Some(deadline) = session.deadline() else {
-            return asked
-                .recv_timeout(Timeout::Answer.duration())
+            return atomos_testkit::waited::received(asked, Timeout::Answer)
                 .expect("the start asked once the first frame was shown");
         };
         let until = Duration::from_micros(u64::try_from(deadline - now_us).unwrap_or(0));
-        if let Ok(call) = asked.recv_timeout(until) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a window that is the case's subject: the session's own deadline to its next frame, each turn, which only its turns as time passes reach"
+        )]
+        let call = asked.recv_timeout(until);
+        if let Ok(call) = call {
             return call;
         }
     }
@@ -140,9 +142,7 @@ fn a_manager_not_yet_on_the_bus_is_waited_for_and_asked_once_it_came() {
     });
     // Nobody holds the manager's name: that it waits is said, and nothing
     // more until the manager came.
-    let waiting = said
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the wait said");
+    let waiting = atomos_testkit::waited::received(&said, Timeout::Answer).expect("the wait said");
     assert_eq!(
         waiting,
         (
@@ -160,8 +160,7 @@ fn a_manager_not_yet_on_the_bus_is_waited_for_and_asked_once_it_came() {
         [TARGET.into(), "replace".into()]
     );
     assert_eq!(
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("the start said"),
+        atomos_testkit::waited::received(&said, Timeout::Answer).expect("the start said"),
         starts()
     );
     start.join().expect("the start ended");
@@ -223,8 +222,7 @@ fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_e
     });
     let waiting_one = the_next_connection(&mut watcher);
     assert_eq!(
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("the wait said"),
+        atomos_testkit::waited::received(&said, Timeout::Answer).expect("the wait said"),
         (
             Priority::Notice,
             String::from(
@@ -253,6 +251,10 @@ fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_e
         );
         talker.send(&other, REPLY_TIMEOUT).expect("sent");
         sent += 1;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a window that is the case's subject: a message of another name each 50 ms while the start's bound runs, which only traffic over time can show does not renew it"
+        )]
         match said.recv_timeout(Duration::from_millis(50)) {
             Ok(line) => break line,
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -342,8 +344,7 @@ fn its_session_s_display_server_begins_the_start_on_a_thread_of_its_own() {
         [TARGET.into(), "replace".into()]
     );
     assert_eq!(
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("the start said"),
+        atomos_testkit::waited::received(&said, Timeout::Answer).expect("the start said"),
         starts()
     );
 }
@@ -380,8 +381,7 @@ fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked
         [TARGET.into(), "replace".into()]
     );
     assert_eq!(
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("the start said"),
+        atomos_testkit::waited::received(&said, Timeout::Answer).expect("the start said"),
         starts()
     );
     assert!(session.desktop().is_locked(), "the lock stays up");
@@ -418,8 +418,7 @@ fn a_session_away_from_the_front_asks_its_start_at_once() {
         [TARGET.into(), "replace".into()]
     );
     assert_eq!(
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("the start said"),
+        atomos_testkit::waited::received(&said, Timeout::Answer).expect("the start said"),
         starts()
     );
 }

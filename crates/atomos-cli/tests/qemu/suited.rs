@@ -53,7 +53,8 @@ fn a_machine_of_the_test_world_runs_a_person_s_suite_and_each_case_is_recorded()
         "sensor-nginx.conf",
         "state.json",
     ] {
-        std::fs::copy(Path::new(SUITED).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(SUITED).join(file), project.join(file))
+            .expect("the fixture");
     }
     // The suite, compiled as its people would compile it: the test's file.
     let compiled = atomos_testkit::run::command("rustc")

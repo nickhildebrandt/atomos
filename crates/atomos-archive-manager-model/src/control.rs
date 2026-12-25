@@ -73,6 +73,10 @@ impl Control {
     /// that has nothing to do but wait, woken by [`Control::cancel`] rather
     /// than looking at the flag again after a while. Whether it was
     /// stopped.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "work that has nothing to do but wait waits for its cancel, within the bound its caller keeps: the operation's own wait"
+    )]
     #[must_use]
     pub fn cancelled_within(&self, within: Duration) -> bool {
         let (looking, stopped) = &self.stopping;

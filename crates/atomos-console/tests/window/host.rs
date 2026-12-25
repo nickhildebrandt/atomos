@@ -35,6 +35,7 @@ use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_systemd_client::unit::{ActiveState, LoadState, Unit};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited::received;
 
 /// The person's service manager's name.
 const SYSTEMD: &str = "org.freedesktop.systemd1";
@@ -78,6 +79,13 @@ pub(crate) struct State {
     pub(crate) unit: Unit,
     /// The unique name the service has on the bus now.
     pub(crate) owner: String,
+    /// How many times the manager was asked to describe the service's unit
+    /// (`GetAll`), the last step of the app's check of the service's owner:
+    /// counted as it is answered, before the answer is sent.
+    pub(crate) described: usize,
+    /// How many `Inspect` calls were answered, counted as each is, before
+    /// its answer is sent.
+    pub(crate) inspected: usize,
     /// Where it is to end and start again, with another unique name: who
     /// is told once it has.
     restart: Option<std::sync::mpsc::Sender<()>>,
@@ -136,14 +144,12 @@ impl Host {
             state.restart = Some(told);
             state.owner.clone()
         };
-        restarted
-            .recv_timeout(Timeout::Answer.duration())
-            .unwrap_or_else(|error| {
-                panic!(
-                    "the service did not start again: {}",
-                    atomos_error::said(&error)
-                )
-            });
+        received(&restarted, Timeout::Answer).unwrap_or_else(|error| {
+            panic!(
+                "the service did not start again: {}",
+                atomos_error::said(&error)
+            )
+        });
         assert_ne!(self.state().owner, before, "the service kept its name");
     }
 
@@ -159,8 +165,7 @@ impl Host {
         state.fault = Fault::None;
         state.unit = installed();
         for (_, mut child) in state.children.drain(..) {
-            let _ = child.kill();
-            let _ = child.wait();
+            atomos_testkit::run::stopped(&mut child);
         }
     }
 }
@@ -181,6 +186,8 @@ fn start() -> Host {
         fault: Fault::None,
         unit: installed(),
         owner: String::new(),
+        described: 0,
+        inspected: 0,
         restart: None,
         children: Vec::new(),
         home: directory.path().to_path_buf(),
@@ -217,9 +224,7 @@ fn start() -> Host {
             }
         }
     });
-    named
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the service started");
+    received(&named, Timeout::Answer).expect("the service started");
     host
 }
 
@@ -290,7 +295,13 @@ fn ended(state: &Mutex<State>) -> Vec<Message> {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut signals = Vec::new();
     state.children.retain_mut(|(unit, child)| {
-        let Ok(Some(status)) = child.try_wait() else {
+        // Reaped already where its status was kept: no process to look at.
+        if !atomos_testkit::run::has_ended(child).unwrap_or(true) {
+            return true;
+        }
+        let Ok(status) =
+            atomos_testkit::run::reaped(child, atomos_testkit::timeout::Timeout::Answer)
+        else {
             return true;
         };
         let (code, status) = match (status.code(), status.signal()) {
@@ -334,7 +345,10 @@ fn answer(state: &Mutex<State>, call: &Message) -> Message {
             "asked by the service's name, not by the owner checked",
         ),
         "GetUnitByPIDFD" => unit_by_pidfd(call),
-        "GetAll" => described(call, &state.unit),
+        "GetAll" => {
+            state.described += 1;
+            described(call, &state.unit)
+        }
         interface::OPEN => {
             if let Some(refusal) = state.refusal.clone() {
                 return Message::error(call, specified::FAILED, &refusal).expect("an error");
@@ -354,7 +368,10 @@ fn answer(state: &Mutex<State>, call: &Message) -> Message {
             if state.fault == Fault::AnswerAfterEnd {
                 // Its status is kept, and read below by the look that
                 // sends `Exited`.
-                let _ = child.wait();
+                let _ = atomos_testkit::run::reaped(
+                    &mut child,
+                    atomos_testkit::timeout::Timeout::Answer,
+                );
             }
             let unit = format!("app-test-shell-{}.service", state.opened.len());
             state.children.push((unit.clone(), child));
@@ -374,6 +391,7 @@ fn answer(state: &Mutex<State>, call: &Message) -> Message {
                 .map(|answer| answer.with_fds(handed))
         }
         interface::INSPECT => {
+            state.inspected += 1;
             if let Some(refusal) = state.inspect_refusal.clone() {
                 return Message::error(call, specified::FAILED, &refusal).expect("an error");
             }

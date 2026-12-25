@@ -1074,8 +1074,7 @@ fn fcitx5_composes_dead_keys_and_a_compose_sequence_over_the_input_method() {
     turned_until(&mut world, home.path(), &|server| {
         commits(server) == 3 && server.keys.len() >= 4
     });
-    let _ = fcitx5.kill();
-    let _ = fcitx5.wait();
+    atomos_testkit::run::stopped(&mut fcitx5);
     // What composes nothing comes back through its virtual keyboard, of the
     // seat's keymap; a key it composed with -- its release too -- does not.
     assert_eq!(world.server.refused, 0);

@@ -621,7 +621,11 @@ fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_w
         .expect("its input")
         .write_all(script.as_bytes())
         .expect("written");
-    assert!(sfdisk.wait().expect("ran").success());
+    assert!(
+        atomos_testkit::run::reaped(&mut sfdisk, atomos_testkit::timeout::Timeout::Answer)
+            .expect("ran")
+            .success()
+    );
     let listed = |at: &str| {
         let produced = atomos_testkit::run::pinned("/usr/sbin/sfdisk")
             .args(["--dump", at])

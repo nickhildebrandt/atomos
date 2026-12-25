@@ -700,6 +700,7 @@ mod tests {
             logins: Some("root\tkey\n"),
             stood: Some(&stood),
             left_out: Some("disturbing:x\n"),
+            unbroken: None,
             provided: Some("lan\tgw\n"),
             besides: Some(&besides),
             unasked: true,
@@ -810,14 +811,14 @@ mod tests {
              configuration it is beside"
         );
         let mut asked = plainly;
-        asked.vault = Some(&built_with);
+        asked.vault = Some(crate::vault::BuiltWith::File(&built_with));
         asked.opened = Some(&wrong);
         let unopened = refused(super::copied(&asked, &carried, "gw"));
         assert!(
-            unopened.starts_with(&format!(
-                "gw: the test's copy of its vault: opening {}",
-                built_with.display()
-            )),
+            unopened.starts_with(
+                "gw: the test's copy of its vault: opening the vault: this passphrase does not \
+                 open the vault"
+            ),
             "{unopened}"
         );
         asked.opened = Some(&passphrase);

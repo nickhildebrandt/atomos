@@ -25,7 +25,6 @@ use std::fs;
 use std::io;
 use std::num::NonZeroU32;
 use std::os::fd::{AsFd as _, OwnedFd};
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -33,12 +32,13 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Flags, Kind as MessageKind, Message};
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::Value;
 use atomos_event_loop::{EventLoop, PingSource, Signals, make_ping};
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_namespace::ReverseDomainName;
 use atomos_operations::copying::{self, Task};
 use atomos_operations::interface::{self, CHANGED, INTERFACE, NAME, PATH, REMOVED};
 use atomos_operations::journal::{Boot, Identity, Outcome, Owner, Record};
@@ -126,8 +126,7 @@ impl Gated {
     /// Waits while `call` is closed, and as long as a test is waited for
     /// at the most.
     fn pass(&self, call: &'static str) {
-        let started = Instant::now();
-        let mut closed = self.closed();
+        let closed = self.closed();
         if closed.contains(call) {
             self.reached
                 .lock()
@@ -135,22 +134,21 @@ impl Gated {
                 .insert(call);
             self.arrived.notify_all();
         }
-        while closed.contains(call) && started.elapsed() < PATIENCE {
-            closed = self
-                .opened
-                .wait_timeout(closed, PATIENCE)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
-        }
+        let _opened =
+            atomos_testkit::waited::notified(&self.opened, closed, Timeout::Answer, |closed| {
+                closed.contains(call)
+            })
+            .unwrap_or_else(PoisonError::into_inner);
     }
 
     /// Waits until a job has come to `call` while it is closed, since the
     /// last wait for it, as long as a test is waited for at the most.
     fn reach(&self, call: &'static str) {
         let reached = self.reached.lock().unwrap_or_else(PoisonError::into_inner);
-        let (mut reached, _) = self
-            .arrived
-            .wait_timeout_while(reached, PATIENCE, |reached| !reached.contains(call))
+        let (mut reached, _) =
+            atomos_testkit::waited::notified(&self.arrived, reached, Timeout::Answer, |reached| {
+                !reached.contains(call)
+            })
             .unwrap_or_else(PoisonError::into_inner);
         assert!(reached.remove(call), "no job came to {call}");
     }
@@ -466,7 +464,7 @@ fn service(place: &Place, runner: &Arc<Gated>, boot: Boot) -> (Service<Gated>, E
 /// descriptors, as the bus hands it over from `sender`: with its serial.
 fn call_from(
     sender: &str,
-    interface: &str,
+    interface: ReverseDomainName,
     member: &str,
     body: Vec<Value>,
     descriptors: usize,
@@ -688,7 +686,7 @@ fn eventually(what: &str, folder: &Path, check: impl Fn() -> bool) {
                 | WatchFlags::DELETE
                 | WatchFlags::MOVED_FROM
                 | WatchFlags::MOVED_TO,
-            PATIENCE,
+            Timeout::Answer,
             check,
         ),
         "{what}"
@@ -740,7 +738,13 @@ fn each_method_applies_to_work_in_the_states_it_names_and_is_refused_in_the_othe
         ask(&mut service, "Pause", vec![first.as_str().into()]),
         Err("org.freedesktop.DBus.Error.UnknownMethod".to_owned())
     );
-    let other = call_from(":1.7", "de.ts13.atomos.Other1", "List", Vec::new(), 0);
+    let other = call_from(
+        ":1.7",
+        atomos_namespace::name!("Other1"),
+        "List",
+        Vec::new(),
+        0,
+    );
     assert_eq!(
         replied(&service.answer(&other, Vec::new(), Ok(judged(app())))),
         Err("org.freedesktop.DBus.Error.UnknownMethod".to_owned())
@@ -1270,8 +1274,8 @@ fn asks_the_person(notice: &Message, id: &str) {
         ),
         (
             Some(NOTIFICATIONS_PATH.to_owned()),
-            Some(NOTIFICATIONS.to_owned()),
-            Some(NOTIFICATIONS.to_owned()),
+            Some(NOTIFICATIONS.word().to_owned()),
+            Some(NOTIFICATIONS.word().to_owned()),
             true
         )
     );
@@ -1539,9 +1543,9 @@ fn journals_that_cannot_be_written_are_said_and_refuse_what_needs_them() {
         .open(&torn_path)
         .and_then(|mut file| io::Write::write_all(&mut file, b"torn"))
         .expect("torn");
-    fs::set_permissions(&torn_path, fs::Permissions::from_mode(0o400)).expect("read-only");
+    atomos_testkit::mode::set(&torn_path, 0o400).expect("read-only");
     fs::write(place.journals().join("0000000000000003.journal"), b"none").expect("written");
-    fs::set_permissions(place.journals(), fs::Permissions::from_mode(0o500)).expect("read-only");
+    atomos_testkit::mode::set(place.journals(), 0o500).expect("read-only");
     let (mut service, mut ends) = self::service(&place, &runner, BOOT);
     let _ = service.recover(Vec::new());
     idle(&mut service, &mut ends);
@@ -1602,7 +1606,7 @@ fn journals_that_cannot_be_written_are_said_and_refuse_what_needs_them() {
     assert_eq!(state_of(&mut service, &torn), "interrupted");
     idle(&mut service, &mut ends);
     assert_eq!(place.copied(), Vec::<String>::new());
-    fs::set_permissions(place.journals(), fs::Permissions::from_mode(0o700)).expect("writable");
+    atomos_testkit::mode::set(place.journals(), 0o700).expect("writable");
 }
 
 /// Verifies: REQ-OPS-14. Technique: error guessing. Oracle: specification
@@ -1799,22 +1803,25 @@ fn a_connection_is_gone_only_where_the_bus_says_its_name_lost_its_owner() {
             .expect("a signal")
     };
     assert_eq!(
-        service::left(&owner_changed(BUS, "NameOwnerChanged", "")),
+        service::left(&owner_changed(BUS.word(), "NameOwnerChanged", "")),
         Some(":1.5".to_owned())
     );
     assert_eq!(
-        service::left(&owner_changed(BUS, "NameOwnerChanged", ":1.5")),
+        service::left(&owner_changed(BUS.word(), "NameOwnerChanged", ":1.5")),
         None
     );
     assert_eq!(
         service::left(&owner_changed(":1.9", "NameOwnerChanged", "")),
         None
     );
-    assert_eq!(service::left(&owner_changed(BUS, "NameAcquired", "")), None);
+    assert_eq!(
+        service::left(&owner_changed(BUS.word(), "NameAcquired", "")),
+        None
+    );
     let call = call_from(":1.7", INTERFACE, "List", Vec::new(), 0);
     assert_eq!(service::left(&call), None);
     let strange = Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
-        .and_then(|signal| signal.with_sender(BUS))
+        .and_then(|signal| signal.with_sender(BUS.word()))
         .expect("a signal");
     assert_eq!(service::left(&strange), None);
 }
@@ -2055,7 +2062,7 @@ fn served(
 fn owned_until(bus: &Bus, name: &str, owned: bool) {
     let mut asking = bus.connect();
     let rule = MatchRule::new()
-        .sender(BUS)
+        .sender(BUS.word())
         .and_then(|rule| rule.member("NameOwnerChanged"))
         .and_then(|rule| rule.argument(0, name))
         .expect("a rule");
@@ -2202,7 +2209,7 @@ fn signals_until(bus: &mut Connection, last: impl Fn(&Message) -> bool) -> Vec<M
             .expect("received")
             .expect("a signal in time");
         if message.kind() == MessageKind::Signal
-            && message.interface().map(ToString::to_string).as_deref() == Some(INTERFACE)
+            && message.interface().map(ToString::to_string).as_deref() == Some(INTERFACE.word())
         {
             let done = last(&message);
             signals.push(message);
@@ -2292,11 +2299,7 @@ fn work_that_waits_for_the_person_is_announced_to_the_notification_server_as_the
     let mut server = bus.connect();
     assert_eq!(
         server
-            .request_name(
-                ReverseDomainName::standard(Standard::Gtk, NOTIFICATIONS),
-                4,
-                PATIENCE
-            )
+            .request_name(NOTIFICATIONS, 4, PATIENCE)
             .expect("the name"),
         1
     );
@@ -2475,7 +2478,7 @@ fn journals_that_refuse_writing_are_said_as_a_work_is_cancelled_discarded_or_int
     let running = copy(&mut service, &place);
     let waiting = copy(&mut service, &place);
     let journal = |id: &str| place.journals().join(format!("{id}.journal"));
-    fs::set_permissions(journal(&waiting), fs::Permissions::from_mode(0o400)).expect("read-only");
+    atomos_testkit::mode::set(journal(&waiting), 0o400).expect("read-only");
     let refused = ask(&mut service, "Cancel", vec![waiting.as_str().into()]);
     assert_eq!(refused, Err("org.freedesktop.DBus.Error.Failed".to_owned()));
     assert_eq!(state_of(&mut service, &waiting), "queued");
@@ -2491,7 +2494,7 @@ fn journals_that_refuse_writing_are_said_as_a_work_is_cancelled_discarded_or_int
     idle(&mut service, &mut ends);
     // Discarded with its journals' folder read-only: its staging removed,
     // its journal not, and it stays shown as left.
-    fs::set_permissions(place.journals(), fs::Permissions::from_mode(0o500)).expect("read-only");
+    atomos_testkit::mode::set(place.journals(), 0o500).expect("read-only");
     discard(&mut service, &place, &running).expect("discarded");
     idle(&mut service, &mut ends);
     let listed = listed(&mut service);
@@ -2504,7 +2507,7 @@ fn journals_that_refuse_writing_are_said_as_a_work_is_cancelled_discarded_or_int
         left.2.ends_with(": its journal could not be removed"),
         "{left:?}"
     );
-    fs::set_permissions(place.journals(), fs::Permissions::from_mode(0o700)).expect("writable");
+    atomos_testkit::mode::set(place.journals(), 0o700).expect("writable");
 }
 
 /// Verifies: REQ-OPS-13. Technique: attack (an app whose own confinement

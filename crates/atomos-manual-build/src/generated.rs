@@ -532,7 +532,7 @@ pub(crate) mod tests {
         for (name, path) in &READS[1..4] {
             let to = root.join(name);
             std::fs::create_dir_all(to.parent().expect("a directory")).expect("made");
-            std::fs::copy(path, to).expect("copied");
+            atomos_testkit::mode::copied(path, to).expect("copied");
         }
         crate::wayland::tests::protocols_crate(&root.join(crate::wayland::CRATE), "9.0.0");
         let (_, s3) = READS[READS.len() - 1];
@@ -542,7 +542,8 @@ pub(crate) mod tests {
             .expect("the model's files listed")
         {
             let from = entry.expect("a file of the model").path();
-            std::fs::copy(&from, model.join(from.file_name().expect("a name"))).expect("copied");
+            atomos_testkit::mode::copied(&from, model.join(from.file_name().expect("a name")))
+                .expect("copied");
         }
         let registry = root.join(REGISTRY);
         std::fs::create_dir_all(registry.parent().expect("a directory")).expect("made");

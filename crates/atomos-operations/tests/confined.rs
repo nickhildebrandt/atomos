@@ -34,7 +34,7 @@ use atomos_confinement::launch::{self, Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
-use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
+use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_operations::copying::{End, Settings};
@@ -48,6 +48,7 @@ use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::process::Signal;
+use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 use tempfile::TempDir;
@@ -211,7 +212,7 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
         "traced" => {
             layers::confine(&Confinement {
                 limits: LIMITS,
-                system_calls: &every_call(),
+                system_calls: &AllowList::traced_run(),
                 beneath: &running::grants(&given.files, Operation::Copy, AccessFs::all()),
             });
             Ok(())
@@ -251,17 +252,6 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
             Ok(())
         }
     }
-}
-
-/// A list of every call Linux 6.12 knows but those no helper may make: the
-/// list of the run the helper's list is traced from.
-fn every_call() -> AllowList {
-    AllowList::of(
-        (0..=u32::from(u16::MAX))
-            .filter_map(SystemCall::from_number)
-            .filter(|call| REFUSED.iter().all(|&(name, _)| name != call.word()))
-            .map(|call| Entry { call, reason: None }),
-    )
 }
 
 // ---------------------------------------------------------------------------
@@ -349,7 +339,7 @@ fn said_on(channel: &UnixStream, helper: &mut Helper) -> Option<String> {
         let _ =
             sender.send((!line.is_empty()).then(|| String::from_utf8_lossy(&line).into_owned()));
     });
-    let Ok(said) = receiver.recv_timeout(Timeout::Answer.duration()) else {
+    let Ok(said) = atomos_testkit::waited::received(&receiver, Timeout::Answer) else {
         let ended = helper.end();
         panic!(
             "the probe said nothing within {:?}: {ended:?}",
@@ -591,30 +581,35 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
     let made: Vec<SystemCall> = made.into_iter().collect();
     let list =
         AllowList::read(running::SYSTEM_CALLS).map_err(|error| atomos_error::said(&error))?;
-    let comparison = list.compared(&made);
-    if comparison.agrees() {
-        return Ok(());
-    }
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE);
-        fs::write(&path, list.regenerated(&made).to_string()).expect("written");
-        return Ok(());
-    }
-    Err(format!(
-        "the copy's work made calls its list does not hold: {:?}; and the list holds calls it \
-         no longer made: {:?}; ATOMOS_BLESS=1 writes {LIST_FILE} from the trace",
-        comparison
-            .new
-            .iter()
-            .map(|call| call.word())
-            .collect::<Vec<_>>(),
-        comparison
-            .unused
-            .iter()
-            .map(|call| call.word())
-            .collect::<Vec<_>>(),
-    )
-    .into())
+    // The list file held to the trace: alike where it holds the same calls,
+    // however it is written.
+    atomos_testkit::golden::held_by(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE),
+        list.regenerated(&made).to_string(),
+        |golden| {
+            let golden = AllowList::read(std::str::from_utf8(golden).ok()?).ok()?;
+            let comparison = golden.compared(&made);
+            Some(if comparison.agrees() {
+                Judged::Alike("the same calls, written otherwise".to_owned())
+            } else {
+                Judged::Differs(format!(
+                    "the copy's work made calls its list does not hold: {:?}; and the list \
+                     holds calls it no longer made: {:?}",
+                    comparison
+                        .new
+                        .iter()
+                        .map(|call| call.word())
+                        .collect::<Vec<_>>(),
+                    comparison
+                        .unused
+                        .iter()
+                        .map(|call| call.word())
+                        .collect::<Vec<_>>(),
+                ))
+            })
+        },
+    );
+    Ok(())
 }
 
 /// Verifies: REQ-OPS-5. Technique: breaker with its control. Oracle:

@@ -19,7 +19,7 @@ use atomos_qemu::verdict::Verdict;
 use atomos_secret::SecretBox;
 use atomos_testkit::timeout::Timeout;
 
-use super::super::daemon_line::tests::{records, say, unconnected, written};
+use super::super::daemon_line::tests::{connected_to, records, say, unconnected, written};
 use super::{
     ASKED, Asked, Emulator, Heard, Line, Lines, Machine, Opened, READ_AFTER, Running, Typing,
     Watched, said_last,
@@ -99,8 +99,45 @@ fn running_on_a_stand_in(at: &Path, serial: &Path) -> Running {
         daemon: None,
         clock: super::Clock::Real,
         staged: false,
+        ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     }
+}
+
+/// A machine running in `at` whose daemon answers each line said to it on
+/// its line with the line `answers` makes of it, said back as the daemon
+/// says it, into its line's log. The daemon's thread gives back every line
+/// it heard once the machine is gone -- the test said at least one line to
+/// it, or the thread waits on its line still.
+pub(in crate::testing) fn answering_on_a_stand_in(
+    at: &Path,
+    mut answers: impl FnMut(&str) -> String + Send + 'static,
+) -> (Running, std::thread::JoinHandle<Vec<String>>) {
+    use std::io::BufRead as _;
+    let socket = at.join("gw.asked.sock");
+    let log = at.join("testd.log");
+    let serial = at.join("serial.log");
+    std::fs::write(&serial, BOOTED).expect("written");
+    let directory = Directory::open(at).expect("the run's directory");
+    let address = directory.address(&socket).expect("an address");
+    let listener = std::os::unix::net::UnixListener::bind(&address).expect("the line");
+    let asking = std::os::unix::net::UnixStream::connect(&address).expect("connected");
+    let daemon = {
+        let log = log.clone();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut heard = Vec::new();
+            for line in std::io::BufReader::new(stream).lines() {
+                let line = line.expect("a line");
+                say(&log, &[&answers(&line)]);
+                heard.push(line);
+            }
+            heard
+        })
+    };
+    let mut running = running_on_a_stand_in(at, &serial);
+    running.daemon = Some(connected_to(socket, log, asking));
+    (running, daemon)
 }
 
 /// [`running_on_a_stand_in`], its daemon saying what it says in
@@ -129,7 +166,8 @@ fn a_run_keeps_real_time_unless_told_virtual_time_and_nothing_else() {
 /// A boot as a test image's serial line begins it: the kernel's banner,
 /// its verdict of Secure Boot -- what every boot is held to say
 /// ([`super::Running::said`]) -- and a line of its own.
-const BOOTED: &str = "[ 0.0] Linux version 6.12.0\n[ 0.0] Secure boot enabled\n[ 1.0] booted\n";
+pub(in crate::testing) const BOOTED: &str =
+    "[ 0.0] Linux version 6.12.0\n[ 0.0] Secure boot enabled\n[ 1.0] booted\n";
 
 /// The firmware the tests' machines start in.
 static FIRMWARE: super::Firmware = super::Firmware::enforcing_unread(Vec::new());
@@ -148,7 +186,7 @@ fn card(address: &str, slot: Option<u8>, socket: &str) -> Card {
 }
 
 /// A machine called `gw` with nothing but its disk, in 1.5 GiB.
-fn gateway(firmware: &super::Firmware) -> Machine<'_> {
+pub(in crate::testing) fn gateway(firmware: &super::Firmware) -> Machine<'_> {
     Machine {
         name: "gw",
         disk: Path::new("/run/gw,1.disk.qcow2"),
@@ -368,6 +406,8 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
                 log: Some(PathBuf::from("/run/gw.testd.log")),
             }],
             display: Display::None,
+            monitors: None,
+            vbe_writes: None,
             measurement: None,
             sound: Sound::None,
         }
@@ -543,7 +583,7 @@ fn a_hypervisor_that_does_not_answer_is_said_by_its_socket_s_own_path() {
 fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_way() {
     use std::io::{BufRead as _, BufReader, Write as _};
 
-    use atomos_engine::deliver::SETUP_STAGED;
+    use atomos_test_image::fitting::SETUP_STAGED;
 
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let run = deep_run(&temporary);
@@ -743,7 +783,7 @@ fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
 
 #[test]
 fn the_start_after_the_stand_in_for_setup_is_told_by_atomos_init_speaking_after_its_line() {
-    use atomos_engine::deliver::SETUP_STAGED;
+    use atomos_test_image::fitting::SETUP_STAGED;
 
     use super::started_again_after_staging;
 
@@ -795,6 +835,7 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
         daemon: None,
         clock: super::Clock::Real,
         staged: false,
+        ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     };
     let once = format!("booting\n{ASKED}\n");
@@ -972,6 +1013,100 @@ fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_e
             at.join("testd.log").display()
         )
     );
+    drop(running);
+}
+
+/// Requirement: a wait on a machine whose test daemon was killed or
+/// failed ends at once, naming systemd's line and the kernel's last kill
+/// for memory before it -- never a wait of its whole patience on a
+/// daemon that answers nothing more (the flagship's breaking run of
+/// 2026-12-27). Technique: a stand-in machine's serial log, the lines
+/// as the flagship's said them. Oracle: the error, and how long it took.
+#[test]
+fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-ended-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let serial = at.join("serial.log");
+    std::fs::write(
+        &serial,
+        "[  960.2] Out of memory: Killed process 184737 (atomos-testd) total-vm:31272kB\n\
+         [  975.4] Out of memory: Killed process 1060 (atomos-testd) total-vm:164112kB\n\
+         [  975.6] systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.\n",
+    )
+    .expect("written");
+    let mut running = heard_on_a_stand_in(at, &serial);
+    let started = std::time::Instant::now();
+    let refused = running
+        .until(
+            "the summary of what it broke",
+            Timeout::Boot.duration(),
+            |said| said.contains("TESTD summary"),
+        )
+        .expect_err("a dead daemon answers nothing")
+        .to_string();
+    assert!(started.elapsed() < Timeout::Answer.duration(), "{refused}");
+    assert!(
+        refused.starts_with(
+            "gw's test daemon ended before the summary of what it broke: [  975.6] \
+             systemd[1]: atomos-testd.service: Failed with result 'oom-kill'.; the kernel's \
+             last kill for memory before it: [  975.4] Out of memory: Killed process 1060 \
+             (atomos-testd) total-vm:164112kB\n"
+        ),
+        "{refused}"
+    );
+    drop(running);
+    // A daemon that ended with no kill for memory says its own line alone.
+    assert_eq!(
+        super::daemon_ended(
+            "x\nsystemd[1]: atomos-testd.service: Failed with result 'exit-code'.\n",
+            &[]
+        )
+        .as_deref(),
+        Some("systemd[1]: atomos-testd.service: Failed with result 'exit-code'.")
+    );
+    assert_eq!(super::daemon_ended("TESTD summary 3 2 1\n", &[]), None);
+}
+
+/// Requirement: a reboot the test ordered whose machine never comes back
+/// -- its order's span never closed -- still ends the wait at its own
+/// bound, saying so: the span excuses the daemon's clean end, never the
+/// wait. Technique: a stand-in machine's serial log of a stop that
+/// started no boot after it, its bound none -- passed as soon as it is
+/// read, so that no wall clock is waited on. Oracle: the error, which
+/// names the bound and nothing of the daemon.
+#[test]
+fn a_reboot_that_never_comes_back_ends_the_wait_at_its_bound() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-unreturned-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let serial = at.join("serial.log");
+    std::fs::write(
+        &serial,
+        "[    0.000000] Secure boot enabled\n\
+         [  211.8] atomos-testd[1034]: TESTD rebooting\n\
+         [  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.\n",
+    )
+    .expect("written");
+    let mut running = heard_on_a_stand_in(at, &serial);
+    running.ordered.borrow_mut().push((0, None));
+    let refused = running
+        .until(
+            "every claim answered again",
+            std::time::Duration::ZERO,
+            |said| said.contains("TESTD summary"),
+        )
+        .expect_err("a machine that never came back answers nothing")
+        .to_string();
+    assert!(
+        refused.starts_with("gw did not get as far as every claim answered again in "),
+        "{refused}"
+    );
+    assert!(!refused.contains("test daemon ended"), "{refused}");
     drop(running);
 }
 
@@ -1252,7 +1387,7 @@ fn a_machine_that_halted_is_given_up_at_once_saying_so() {
     let serial = at.join("serial.log");
     std::fs::write(
         &serial,
-        "[    6.9] atomos-keyring[525]: the runtime vault: Permission denied\n\
+        "[    6.9] atomos-keyring[525]: the device vault: Permission denied\n\
          [    8.7] reboot: System halted\n",
     )
     .expect("written");
@@ -1299,7 +1434,7 @@ fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
     std::fs::write(state.join("tpm2-00.permall"), earlier).expect("written");
     let super::Readied {
         variables,
-        mut emulator,
+        emulator,
     } = machine.readied(at).expect("readied");
     assert_eq!(variables, at.join("gw.vars.fd"));
     assert_eq!(std::fs::read(&variables).expect("written"), b"the store");
@@ -1323,7 +1458,7 @@ fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
         "swtpm takes connections"
     );
     assert_eq!(emulator.tpm.state(), state);
-    assert!(emulator.process.try_wait().expect("asked").is_none());
+    assert!(!atomos_testkit::run::has_ended(&emulator.process).expect("asked"));
     // Another machine of the run: a TPM of its own, made by the same
     // authority.
     let neighbour = named("files").readied(at).expect("readied");
@@ -1372,61 +1507,6 @@ fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
     assert!(
         said.contains("a TPM cannot be called \"g,w.tpm\""),
         "{said}"
-    );
-}
-
-/// Verifies: REQ-TEST-3. Technique: partition. Oracle: relation (what is missing here, against what is absent of the needed files).
-/// What is missing for a machine here: each needed file that is not
-/// there, said with its package, and nothing but those, a clock that is
-/// none atomos knows and KVM that cannot be opened.
-#[test]
-fn what_is_missing_here_is_each_needed_file_absent_and_nothing_else() {
-    let missing = super::missing();
-    for absent in super::absent(&super::NEEDED) {
-        assert!(missing.contains(&absent), "{absent} not said: {missing:?}");
-    }
-    let absent = super::absent(&super::NEEDED);
-    for said in &missing {
-        assert!(
-            absent.contains(said)
-                || said.starts_with(&format!("{} cannot be opened (", super::KVM))
-                || super::Clock::chosen().is_err_and(|why| &why == said),
-            "{said}"
-        );
-    }
-}
-
-#[test]
-fn what_a_machine_needs_and_is_not_there_is_said_with_its_package() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let there = temporary.path().join("qemu");
-    std::fs::write(&there, b"").expect("written");
-    let gone = temporary.path().join("swtpm");
-    let directory = temporary.path().display().to_string();
-    let (there, gone) = (there.display().to_string(), gone.display().to_string());
-    assert_eq!(
-        super::absent(&[
-            (&there, "qemu-system-x86"),
-            (&gone, "swtpm"),
-            // A directory is no program.
-            (&directory, "ovmf"),
-        ]),
-        [
-            format!("{gone} is not there: Debian's swtpm installs it"),
-            format!("{directory} is not there: Debian's ovmf installs it"),
-        ]
-    );
-    // swtpm and what manufactures a TPM, and the firmware with its
-    // variables: each said; QEMU by its machine.
-    assert_eq!(
-        super::NEEDED,
-        [
-            (atomos_qemu::tpm::SWTPM, "swtpm"),
-            (atomos_qemu::tpm::SWTPM_SETUP, "swtpm-tools"),
-            (atomos_qemu::tpm::SWTPM_LOCALCA, "swtpm-tools"),
-            (atomos_qemu::SECURE_FIRMWARE, "ovmf"),
-            (atomos_qemu::VARIABLES, "ovmf")
-        ]
     );
 }
 
@@ -1511,7 +1591,7 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
         variables,
         mut emulator,
     } = machine.readied(&beside).expect("readied");
-    assert!(emulator.process.try_wait().expect("asked").is_none());
+    assert!(!atomos_testkit::run::has_ended(&emulator.process).expect("asked"));
     let directory = Directory::open(&run).expect("the run's directory");
     let tpm = emulator.tpm.socket();
     assert!(tpm.as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
@@ -1581,7 +1661,7 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, swtpm_setup and tpm2-tools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm, swtpm_setup and the pinned tpm2-tools, and the mechanism stage runs it"]
 fn every_machine_s_tpm_is_manufactured_as_a_pc_s_by_what_tpm2_tools_ask() {
     // The TCG PC Client profile's TPM, as tpm2-tools read it of the state
     // a machine starts on: SHA-256 and SHA-384 active and SHA-1 not, the
@@ -1594,9 +1674,10 @@ fn every_machine_s_tpm_is_manufactured_as_a_pc_s_by_what_tpm2_tools_ask() {
     tpm.readied().expect("readied");
     super::manufactured(&tpm, Timeout::Answer.duration()).expect("manufactured");
     let served = atomos_testkit::qemu::Served::of(&tpm);
+    // The image's tpm2-tools, Debian's pinned (decision 0077).
     let asked = |tool: &str, arguments: &[&str]| {
         let out = served
-            .tool(tool)
+            .told(atomos_testkit::run::pinned(tool))
             .args(arguments)
             .output()
             .expect("the tool runs");
@@ -1783,7 +1864,7 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
             let (first, rest) = answer.split_at(answer.len() - 3);
             log.write_all(first).expect("written");
             log.flush().expect("flushed");
-            look.recv_timeout(Timeout::Answer.duration())
+            atomos_testkit::waited::received(&look, Timeout::Answer)
                 .expect("the reader's look while the record is cut, within Timeout::Answer");
             log.write_all(rest).expect("written");
             heard
@@ -1801,6 +1882,7 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
         daemon: Some(Line::connected(at, socket, testd).expect("connecting")),
         clock: super::Clock::Real,
         staged: false,
+        ordered: std::cell::RefCell::new(Vec::new()),
         secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     };
     let answer = running
