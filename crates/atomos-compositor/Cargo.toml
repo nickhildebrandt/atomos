@@ -17,6 +17,7 @@ domain = "desktop/session/compositor"
 needs = ["atomos-realtime"]
 profile = "release-compositor"
 role = "service"
+serves = ["Compositor"]
 
 [package.metadata.atomos.origin]
 kind = "ported"

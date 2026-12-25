@@ -14,7 +14,7 @@ atomos-clocks-alarms	atomos-clocks-alarms	usr/lib/atomos	release	desktop
 atomos-compositor	atomos-compositor	usr/lib/atomos	release-compositor	desktop
 atomos-connection-table	atomos-connection-table	usr/lib/atomos	release	beside
 atomos-console	atomos-console	usr/bin	release	desktop
-atomos-console-host	atomos-console-host	usr/lib/atomos	release	none
+atomos-console-host	atomos-console-host	usr/lib/atomos	release	desktop
 atomos-device-signer	atomos-device-signer	usr/lib/atomos	release	tested
 atomos-document-scanner	atomos-document-scanner	usr/bin	release	none
 atomos-dyndns	atomos-dyndns	usr/lib/atomos	release	beside
