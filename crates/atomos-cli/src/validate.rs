@@ -64,6 +64,7 @@ pub(crate) fn every(
         reminders,
         acknowledged,
         project,
+        ..
     } = crate::reading::located(config)?;
     let unread = needs_judged(&places)?;
     let mut public = Vec::new();
@@ -189,6 +190,90 @@ fn said(held: &[anyhow::Error], output: &Output) {
     }
 }
 
+/// A machine's configuration read as a build reads it, and the plan a build
+/// of it would take: what `validate` says, and what `diff` compares.
+pub(crate) struct ReadAndPlanned {
+    /// The configuration's file, as the command names it.
+    pub(crate) display: String,
+    /// The configuration, bound as the build binds it.
+    pub(crate) read: reading::Read,
+    /// Its claims and protection matrix, derived once, of the configuration
+    /// as bound.
+    pub(crate) claimed: crate::claiming::Claimed,
+    /// The steps a build would take.
+    pub(crate) plan: atomos_engine::plan::Plan,
+    /// The modules the plan's steps are of, each with why it is there.
+    pub(crate) modules: atomos_modulekit::instances::Instances,
+}
+
+/// The machine at `place` read, bound by what `keys` hold and by the
+/// settings at `settings` where they are named, as the build binds it
+/// ([`crate::claiming::bound`]), and planned on `route` -- six steps, put on
+/// the route before the first runs -- as a build reads, binds and plans it,
+/// and nothing built: its own keys, for `validate`; the project's, for both
+/// sides of `atomos diff`, whose baseline is a checkout, which has none.
+///
+/// # Errors
+///
+/// What reading, binding, gathering or planning it refuses.
+pub(crate) fn read_and_planned(
+    place: &Place,
+    keys: &reading::Keys,
+    settings: Option<&std::path::PathBuf>,
+    route: &atomos_output::Route,
+) -> Result<ReadAndPlanned, Error> {
+    let reading = Reading::on(route);
+    let gathering = route.add("Gather the files and values the build reads");
+    let deriving = route.add("Derive build plan");
+    route.plan();
+
+    let (display, mut read) = reading::checked(place, route, &reading)?;
+    // Bound as the build binds it, by the one function -- the root it
+    // trusts, the host certificate kept for it, what the configuration
+    // binds itself, and the settings where they are named -- making
+    // nothing, so that its claims, its protection matrix and its plan are
+    // the build's, and what the build would refuse of the files is refused
+    // here: a stateless image's network bound nowhere among it. What a
+    // machine that is installed leaves is the installer's.
+    let binding = crate::claiming::Binding {
+        keys: vec![keys.shared.clone()],
+        machine_keys: keys.machine.clone(),
+        settings,
+    };
+    let (claimed, ()) = crate::claiming::bound(&display, &mut read, &binding, |_| Ok(()))?;
+    let config = &read.config;
+
+    // Everything that can still fail comes before the summary: a source the
+    // build cannot read is found by reading it, the way the build will, and a
+    // "valid" above that error would be the one line a script looks for.
+    let registry = atomos_modules::registry().context("building the module registry")?;
+    let sources = crate::program::sources_beside(place.file());
+    // Against no material: validating makes no key, because a command that
+    // reads a configuration should not leave a private key on the disk. A
+    // generated key is therefore absent from this plan and present in the
+    // build's, which is why the modules are told which of the two they are
+    // planning for (`Generated::unknown`).
+    let nothing_generated = atomos_modulekit::material::Generated::unknown();
+    let aux = route.run(gathering, || {
+        atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
+            .with_context(|| format!("{display}: reading what the build would read"))
+    })?;
+    let plan = route.run(deriving, || {
+        atomos_engine::plan::derive(config, &registry, &aux)
+            .with_context(|| format!("{display}: working out what a build would do"))
+    })?;
+    // The steps `derive` planned just now, asked again: a module that
+    // refuses the configuration was said there, with the file's line.
+    let modules = atomos_engine::plan::modules(config, &registry, &nothing_generated)?;
+    Ok(ReadAndPlanned {
+        display,
+        read,
+        claimed,
+        plan,
+        modules,
+    })
+}
+
 /// What [`validate`] found of one machine that is said of the project.
 pub(crate) struct Validated {
     /// The machine's name and what the internet reaches of it (Q-336), for
@@ -211,50 +296,14 @@ pub(crate) fn validate(
     once: &mut Once,
 ) -> Result<Validated, Error> {
     let route = output.route(format!("Validate {}", place.file().display()));
-    let reading = Reading::on(&route);
-    let gathering = route.add("Gather the files and values the build reads");
-    let deriving = route.add("Derive build plan");
-    route.plan();
-
-    let (display, mut read) = reading::checked(place, &route, &reading)?;
-    // Bound as the build binds it, by the one function -- the root it
-    // trusts, the host certificate kept for it, what the configuration
-    // binds itself, and the settings where they are named -- making
-    // nothing, so that its claims, its protection matrix and its plan are
-    // the build's, and what the build would refuse of the files is refused
-    // here: a stateless image's network bound nowhere among it. What a
-    // machine that is installed leaves is the installer's.
-    let (claimed, ()) = crate::claiming::bound(
-        &display,
-        &mut read,
-        &crate::claiming::Binding::beside(place, settings),
-        |_| Ok(()),
-    )?;
+    let ReadAndPlanned {
+        display,
+        read,
+        claimed,
+        plan,
+        modules,
+    } = read_and_planned(place, &place.bound_by(), settings, &route)?;
     let config = &read.config;
-
-    // Everything that can still fail comes before the summary: a source the
-    // build cannot read is found by reading it, the way the build will, and a
-    // "valid" above that error would be the one line a script looks for.
-    let registry = atomos_modules::registry().context("building the module registry")?;
-    let sources = crate::program::sources_beside(place.file());
-    // Against no material: validating makes no key, because a command that
-    // reads a configuration should not leave a private key on the disk. A
-    // generated key is therefore absent from this plan and present in the
-    // build's, which is why the modules are told which of the two they are
-    // planning for (`Generated::unknown`).
-    let nothing_generated = atomos_modulekit::material::Generated::unknown();
-    let aux = route.run(gathering, || {
-        atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
-            .with_context(|| format!("{display}: reading what the build would read"))
-    })?;
-    let plan = route.run(deriving, || {
-        atomos_engine::plan::derive(config, &registry, &aux)
-            .with_context(|| format!("{display}: working out what a build would do"))
-    })?;
-
-    // The steps `derive` planned just now, asked again: a module that
-    // refuses the configuration was said there, with the file's line.
-    let modules = atomos_engine::plan::modules(config, &registry, &nothing_generated)?;
 
     let claims = &claimed.claims;
     let mut summary = Summary::new("Configuration valid");
