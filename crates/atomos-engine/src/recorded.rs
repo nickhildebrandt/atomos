@@ -128,6 +128,8 @@ struct Whole {
     _hardware_warnings: IgnoredAny,
     #[serde(rename = "services")]
     _services: IgnoredAny,
+    #[serde(rename = "hardware_configuration")]
+    _hardware_configuration: IgnoredAny,
 }
 
 impl From<Whole> for Recorded {
