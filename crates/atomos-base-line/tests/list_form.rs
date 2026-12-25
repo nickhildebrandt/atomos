@@ -17,7 +17,7 @@ fn read_as_the_line(
     recipes: &[Recipe],
     modules: &[ModuleRecipe],
 ) -> Result<RecipeList, Refused> {
-    atomos_recipe::list::read(text, recipes, modules, &atomos_base_line::BASE.layout)
+    atomos_recipe::list::read(text, recipes, modules, &atomos_recipe::BASE.layout)
 }
 
 /// The line's recipes by their names.

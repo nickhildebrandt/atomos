@@ -182,6 +182,10 @@ atomos-peer = { workspace = true }
 # What the test world's certificates and the Secure Boot signer's say:
 # their profiles (decision 0346).
 atomos-pki = { workspace = true }
+# The plugin registries of an image's libraries, each read by its one
+# reader, whose entries draw the composition's registry edges (roadmap
+# M15.63); and PAM's stacks a unit's program is read from.
+atomos-plugin-registries = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
