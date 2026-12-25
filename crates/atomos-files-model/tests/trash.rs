@@ -230,6 +230,7 @@ fn a_file_on_another_file_system_is_refused_with_its_own_error() {
     sure(fs::write(&path, b"a"));
     let root = scratch();
     let trash = Trash::home(&root.path().join("data"));
+    assert!(!trash.takes(&path));
     let refused = trash.put(&path, &when());
     let Err(error) = refused else {
         panic!("refused")
@@ -237,6 +238,34 @@ fn a_file_on_another_file_system_is_refused_with_its_own_error() {
     assert!(matches!(&error, Error::OtherFileSystem { path: refused } if *refused == path));
     assert_eq!(error.text(), Text::of(ERROR_WHILE_TRASHING));
     assert!(path.exists());
+}
+
+/// Partitions of `takes`, by `put` as the oracle: a file of the trash's
+/// file system is taken before the trash or its data folder is made and
+/// after, and is then put; a link is asked of itself, not of what it
+/// names; a path that cannot be read is not taken.
+#[test]
+fn the_trash_takes_what_it_would_put() {
+    let other = tempfile::Builder::new()
+        .prefix("files-trash-")
+        .tempdir()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let elsewhere = other.path().join("elsewhere");
+    sure(fs::write(&elsewhere, b"e"));
+    let root = scratch();
+    let trash = Trash::home(&root.path().join("data"));
+    let path = root.path().join("a");
+    sure(fs::write(&path, b"a"));
+    let link = root.path().join("link");
+    sure(std::os::unix::fs::symlink(&elsewhere, &link));
+    assert!(trash.takes(&path), "before the trash is made");
+    assert!(trash.takes(&link), "a link is asked of itself");
+    assert!(!trash.takes(&root.path().join("missing")));
+    assert!(trash.put(&path, &when()).is_ok());
+    sure(fs::write(&path, b"a again"));
+    assert!(trash.files().is_dir());
+    assert!(trash.takes(&path), "once the trash is made");
+    assert!(trash.put(&link, &when()).is_ok());
 }
 
 #[test]
