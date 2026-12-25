@@ -29,6 +29,7 @@ use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
+use atomos_update::braked::Clocks;
 use atomos_update::machine::Restart;
 use atomos_update::manifest::{Declared, Part};
 use atomos_update::program::{
@@ -117,10 +118,11 @@ fn pushed_context(machine: &Machine) -> Context {
         today: today(),
         idle: Timeout::Answer.duration(),
         credentials: None,
-        clocks: common::clocks(true),
+        clocks: Clocks::read,
         boottime: atomos_update::braked::boottime,
         peak: common::held,
-        wait_for_the_clock: common::never_waited,
+        clock: common::clock(true),
+        kernel: common::kernel_agrees,
         tpm: common::NO_TPM,
         trigger: None,
         floor_read: common::as_left,
@@ -752,10 +754,14 @@ fn approval_of(
 /// families over `io.systemd.Metrics`, the boot and the TPM's clock read;
 /// `brake anchor`, which reaches no TPM here, fails and leaves the anchor
 /// unknown rather than the reading before; and where its output goes away,
-/// `brake` fails.
+/// `brake` fails. A person's view and monitoring's ask the time service
+/// whether the clock is set, its first answer; the anchor asks nothing of
+/// the clocks (D-20261224-1329-4).
 fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
+    common::asked_within();
     let (status, text) = shown(machine, &["brake"]);
     assert_eq!(status, 0);
+    assert_eq!(common::asked_within(), [std::time::Duration::ZERO]);
     assert!(
         text.contains(&format!(
             "`atomos approve {}`",
@@ -769,11 +775,33 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
     );
     machine.sensed("6f1c2e0a9b4d4c7e8a352d0b9e7f41c6", Some(60_000));
     brake_metrics_published(machine);
+    // The metrics' unit reaches no socket at all, the time service's
+    // neither: never asked, the wall clock taken as not set -- answered
+    // all the same where the service would not answer, as it never can
+    // there.
+    assert_eq!(common::asked_within(), []);
+    let unanswered = Context {
+        clock: common::clock_unsaid,
+        ..pushed_context(machine)
+    };
+    let mut answers = Vec::new();
+    assert_eq!(
+        run_with(
+            ["atomos-update", "brake", "metrics"].map(OsString::from),
+            &unanswered,
+            &mut &reading_calls()[..],
+            &mut answers
+        ),
+        0
+    );
+    atomos_metrics::record::read(atomos_brake::metrics::INTERFACE, &answers).expect("a reading");
+    assert_eq!(common::asked_within(), []);
     // `brake anchor` asks the TPM itself: with none reached, it fails, says
     // nothing on its output, and leaves the anchor unknown for the pass --
-    // what an earlier run left taken away.
+    // what an earlier run left taken away -- asking nothing of the clock.
     machine.anchor(7);
     assert_eq!(shown(machine, &["brake", "anchor"]), (1, String::new()));
+    assert_eq!(common::asked_within(), []);
     let anchor = machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
     assert!(!anchor.join(atomos_update::kept::ANCHOR_READING).exists());
     assert!(anchor.join(atomos_update::kept::ANCHOR_FAILED).exists());
@@ -787,6 +815,22 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
         ),
         1
     );
+    // The boot's clock unread: nothing counted by it is shown.
+    let unclocked = Context {
+        clocks: |_| Err(atomos_syscall_process::Errno::INVAL),
+        ..pushed_context(machine)
+    };
+    let mut text = Vec::new();
+    assert_eq!(
+        run_with(
+            ["atomos-update", "brake"].map(OsString::from),
+            &unclocked,
+            &mut &b""[..],
+            &mut text
+        ),
+        1
+    );
+    assert_eq!(text, b"");
 }
 
 /// Requirement: decision 0097 -- a push the velocity brake passes is
@@ -970,7 +1014,7 @@ fn the_brake_s_keeper_keeps_the_ledger_for_its_period_and_exits_as_its_unit_expe
     // tile closed, the block still waiting carried, everything below
     // taken away.
     machine.ledger_taken_away();
-    let now = atomos_update::braked::Clocks::read().expect("the clocks");
+    let now = atomos_update::braked::Clocks::read(true).expect("the clocks");
     let then = atomos_brake::clock::Reading {
         wall: now.wall - 200 * 86_400_000,
         synchronised: true,
@@ -1025,7 +1069,7 @@ fn the_brake_s_keeper_keeps_the_ledger_for_its_period_and_exits_as_its_unit_expe
     std::fs::remove_file(machine.esp().join(atomos_update::ledger::LOG)).expect("taken away");
     // Clocks that do not read: nothing kept.
     let unclocked = Context {
-        clocks: || Err(atomos_syscall_process::Errno::INVAL),
+        clocks: |_| Err(atomos_syscall_process::Errno::INVAL),
         ..pushed_context(&machine)
     };
     let arguments = ["atomos-update", "brake", "keep", "90"].map(OsString::from);
@@ -1046,19 +1090,111 @@ fn the_brake_s_keeper_keeps_the_ledger_for_its_period_and_exits_as_its_unit_expe
     assert!(atomos.is_file());
 }
 
+/// Verifies: REQ-UPDATE-103 as amended 2026-12-31. Technique: fault
+/// injection -- a time service that says the clock is synchronised where
+/// the kernel's flag is set, or where the kernel will not say. Oracle:
+/// decision 0078 as amended 2026-12-31 (the coordinator's rulings on
+/// clockjudge: a check is not weakened by a tidy-up) -- what is taken away
+/// is gone for good, so the service's word is believed only with the
+/// kernel's flag beside it: nothing of the ledger taken away or moved, 1,
+/// both answers said, and nothing added by a push refused by the same
+/// clock, round after round; and with the two agreeing, the same ledger
+/// kept.
+#[test]
+fn the_brake_s_keeper_takes_nothing_away_where_the_kernel_does_not_believe_the_service() {
+    let machine = Machine::new(None);
+    std::fs::remove_dir_all(machine.path(atomos_image::floor::DIRECTORY.trim_start_matches('/')))
+        .expect("the minimum's directory taken away");
+    // The machine's ledger taken away and begun by a round with nothing to
+    // take away, as the keeper's own test begins it.
+    machine.ledger_taken_away();
+    assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 0);
+    // An entry two hundred days old by a wall clock NTS set, then and now.
+    let now = atomos_update::braked::Clocks::read(true).expect("the clocks");
+    let then = atomos_brake::clock::Reading {
+        wall: now.wall - 200 * 86_400_000,
+        synchronised: true,
+        boot: None,
+        tpm: None,
+    };
+    let (mut ledger, _, mut held) =
+        atomos_update::ledger::written(&machine.esp(), then).expect("a ledger");
+    ledger
+        .append(
+            then,
+            atomos_brake::ledger::Record::Act(atomos_brake::ledger::Acted {
+                class: atomos_brake::class::Class::Publications,
+                actor: "nick".to_owned(),
+                weight: 1,
+                objects: vec![RUNNING.to_owned()],
+                statement: [1; 32],
+                outcome: atomos_brake::ledger::Outcome::Blocked(
+                    atomos_brake::ledger::Block::Consent,
+                ),
+            }),
+        )
+        .expect("appended");
+    held.keep(&ledger, None).expect("kept");
+    drop(held);
+    let before = (machine.ledger().from(), machine.ledger().length());
+    let unsynchronised: fn() -> Result<bool, atomos_syscall_process::Errno> = || Ok(false);
+    let unread: fn() -> Result<bool, atomos_syscall_process::Errno> =
+        || Err(atomos_syscall_process::Errno::PERM);
+    let arguments = ["atomos-update", "brake", "keep", "90"].map(OsString::from);
+    let update = Update::of(NEWER, &machine.key);
+    for kernel in [unsynchronised, unread] {
+        let lying = Context {
+            kernel,
+            ..pushed_context(&machine)
+        };
+        // Round after round, and a push between: the keeper takes nothing
+        // away, and the writer, refusing before the brake's pass, appends
+        // nothing -- so a clock that never agrees grows the ledger not at
+        // all, and its one bound, the ESP's room, is never come nearer.
+        for _ in 0..3 {
+            assert_eq!(
+                run_with(arguments.clone(), &lying, &mut &b""[..], &mut Vec::new()),
+                1
+            );
+            let (status, _) = pushed_by(&lying, &machine, "b", served(&machine, &update));
+            assert_eq!(status, REFUSED);
+            assert_eq!(
+                (machine.ledger().from(), machine.ledger().length()),
+                before,
+                "nothing taken away, moved or added"
+            );
+        }
+    }
+    // The service and the kernel agreeing: the entry past its days taken
+    // away.
+    assert_eq!(shown(&machine, &["brake", "keep", "90"]).0, 0);
+    assert_eq!(machine.ledger().from(), atomos_update::ledger::TILE);
+}
+
 #[test]
 fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arrives() {
-    // Decision 0098: the kernel does not say the clock is set as the push
-    // arrives -- it is refused before anything of it is asked or judged,
-    // and nothing is written. Technique: state transition, the clock unset
-    // then set on one machine. Oracle: the verdict and the slot's bytes.
+    // Decision 0098, D-20261224-1329-4: the time service does not say the
+    // clock is set as the push arrives -- asked once, its first answer,
+    // the push waits for no clock -- and it is refused before anything of
+    // it is asked or judged, nothing written; or it would not say at all,
+    // and the writer fails, said at an alert's priority, as a push refused
+    // for a service out of reach and nobody told would be no update.
+    // Technique: state transition, the clock unset, unsaid, then set on one
+    // machine, in virtual time. Oracle: the verdict, its status (3 a
+    // refusal its unit counts a success, 1 a failure), the span each push
+    // gave the service, and the slot's bytes.
     let machine = Machine::new(None);
     let unset = Context {
-        clocks: common::clocks(false),
+        clock: common::clock(false),
+        ..pushed_context(&machine)
+    };
+    let unsaid = Context {
+        clock: common::clock_unsaid,
         ..pushed_context(&machine)
     };
     let before = machine.slot_b();
     let update = Update::of(NEWER, &machine.key);
+    common::asked_within();
     let (status, verdict) = pushed_by(&unset, &machine, "b", served(&machine, &update));
     assert_eq!(status, REFUSED);
     assert_eq!(
@@ -1066,6 +1202,87 @@ fn nothing_is_judged_by_a_clock_not_set_and_the_clock_is_asked_as_each_push_arri
         Verdict::Refused {
             said: atomos_update::program::UNSET_CLOCK.to_owned()
         }
+    );
+    assert_eq!(common::asked_within(), [std::time::Duration::ZERO]);
+    assert_eq!(machine.slot_b(), before);
+    let (status, verdict) = pushed_by(&unsaid, &machine, "b", served(&machine, &update));
+    assert_eq!(status, 1, "{verdict:?}");
+    assert!(
+        matches!(&verdict, Ok(Verdict::Failed { said }) if said.ends_with(
+            "the time service gave no answer within 10 s: whether the clock is set is not \
+             known, so nothing is judged and nothing is written"
+        )),
+        "{verdict:?}"
+    );
+    assert_eq!(common::asked_within(), [std::time::Duration::ZERO]);
+    assert_eq!(machine.slot_b(), before);
+    // Set, but the boot's clock, which the velocity brake counts by, does
+    // not read: nothing is judged, and nothing written.
+    let unclocked = Context {
+        clocks: |_| Err(atomos_syscall_process::Errno::INVAL),
+        ..pushed_context(&machine)
+    };
+    let (status, verdict) = pushed_by(&unclocked, &machine, "b", served(&machine, &update));
+    assert_eq!(status, 1, "{verdict:?}");
+    assert!(
+        matches!(&verdict, Ok(Verdict::Failed { said }) if said.contains("reading the boot's clock")),
+        "{verdict:?}"
+    );
+    assert_eq!(machine.slot_b(), before);
+    // Said set by a service that lies -- the firmware's clock set back, the
+    // kernel's flag still marking it unsynchronised, which only the
+    // steerer clears -- or with the flag unread: a version older than one
+    // taken could be written by such a clock, so the push is refused,
+    // both answers named, nothing written (decision 0078 as amended
+    // 2026-12-31, the coordinator's ruling on clockjudge).
+    let unsynchronised: fn() -> Result<bool, atomos_syscall_process::Errno> = || Ok(false);
+    let unread: fn() -> Result<bool, atomos_syscall_process::Errno> =
+        || Err(atomos_syscall_process::Errno::PERM);
+    for (kernel, said) in [
+        (
+            unsynchronised,
+            "the time service says the clock is synchronised, but the kernel marks it \
+             unsynchronised",
+        ),
+        (
+            unread,
+            "the time service says the clock is synchronised, but the kernel would not say how \
+             it marks the clock",
+        ),
+    ] {
+        let lying = Context {
+            kernel,
+            ..pushed_context(&machine)
+        };
+        let (status, verdict) = pushed_by(&lying, &machine, "b", served(&machine, &update));
+        assert_eq!(status, REFUSED, "{verdict:?}");
+        assert!(
+            matches!(&verdict, Ok(Verdict::Refused { said: refused })
+            if refused.starts_with(said)
+                && refused.ends_with(
+                    "the clock is not believed, so nothing is judged and nothing is written"
+                )),
+            "{verdict:?}"
+        );
+        assert_eq!(machine.slot_b(), before);
+    }
+    // Set, by a clock the time service stepped a year past the day the
+    // program began on: judged by the day the clock gave once the service
+    // said so, by which the manifest's thirty days are long past -- refused,
+    // nothing written, where the day the program began on would take it.
+    let stepped = Context {
+        clock: |context, _| {
+            Ok(atomos_update::floor::Clock::Synchronised(
+                context.today.days_later(365),
+            ))
+        },
+        ..pushed_context(&machine)
+    };
+    let (status, verdict) = pushed_by(&stepped, &machine, "b", served(&machine, &update));
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert!(
+        matches!(verdict, Ok(Verdict::Refused { .. })),
+        "{verdict:?}"
     );
     assert_eq!(machine.slot_b(), before);
     // Set since -- hours after the boot, as the time service's first
