@@ -821,7 +821,12 @@ fn planned(asked: &Asked) -> Result<(Plan, PathBuf), Error> {
     let here = std::env::current_dir().map_err(Error::Unplaced)?;
     let root = crate::repository::root(&here)?;
     let machine = machine::measured(&Told::from_environment())?;
-    Ok((plan::plan(asked, &machine), root))
+    let mut plan = plan::plan(asked, &machine);
+    // A stage the change does not concern is spared before the preflight,
+    // which then asks for none of its tools (crate::protocol_models).
+    let named = std::env::var(crate::repository::BASE).ok();
+    crate::protocol_models::spare(&mut plan, &root, named.as_deref());
+    Ok((plan, root))
 }
 
 /// A run of the pipeline: its status.
@@ -1383,6 +1388,9 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
             log,
             crate::replay::BOUNDS,
         ),
+        // ProVerif's models handed to it in a path of the run's own,
+        // removed after.
+        Work::Models => crate::protocol_models::run(root, &within.run.join("models"), log),
         Work::Deps(job) => crate::deps::run(
             *job,
             root,

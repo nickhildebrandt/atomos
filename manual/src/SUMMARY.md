@@ -184,6 +184,7 @@
   - [How a build fetches](concepts/how-a-build-fetches.md)
 - [Security model and hardening](concepts/security-model.md)
   - [How atomos compares](concepts/atomos-compared.md)
+  - [Formal models of the link](concepts/formal-models-of-the-link.md)
 
 # Reference
 

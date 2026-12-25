@@ -42,6 +42,7 @@ left out, not in the commit tier:
   clippy           run in: feature, release
   docbuild         run in: feature, release
   replay           run in: feature, release
+  models           run in: feature, release
   affected         run in: feature
   mechanism        run in: release
   coverage         run in: feature, release

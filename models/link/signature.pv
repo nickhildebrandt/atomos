@@ -1,0 +1,158 @@
+(* SPDX-License-Identifier: Apache-2.0 *)
+
+(* The dual signature (the owner's D-20261224-1337): every quote of a
+   device's TPM is accompanied by an ML-DSA-87 signature of the device's
+   post-quantum key (PQ key) over a message the device signer builds
+   itself from the quote it has just obtained: a fixed prefix, the label
+   atomos-attestation-pq, the quote's TPMS_ATTEST and q. At a re-key the
+   signer makes a new PQ key and signs it with the old one (label
+   atomos-attestation-pq-rotate, with the LAK's name), beside a quote of
+   the LAK over its hash; a judge accepts the new key only through that
+   chain from the key the admission act names.
+
+   The attacker has a quantum computer: it holds every classical private
+   key -- each device's LAK and endorsement key. It does not hold a PQ
+   key. The act, signed by the administrator, carries the PQ key; while
+   the act's signature is post-quantum (roadmap M4.20) the attacker
+   cannot forge it -- the guard composite-act -- and a judge holds the
+   acts it read. A compromised link service on a device asks the signer
+   for quotes over any q it chooses.
+
+   Abstracted: the signatures are ideal; byte encodings are tuples, so
+   that two messages are equal only if built alike -- the label is what
+   keeps them apart where the encoding would not. The TPM's own ML-DSA
+   attestation keys, where a TPM offers them, are not modelled: they are
+   the same two signatures over the same quote. *)
+
+type skey.
+type pkey.
+
+free c: channel.
+
+fun pk(skey): pkey.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; checksign(sign(m, k), pk(k)) = m.
+reduc forall m: bitstring, k: skey; getmess(sign(m, k)) = m.
+(* ML-DSA-87. *)
+fun pqpk(skey): pkey.
+fun pqsign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; pqcheck(pqsign(m, k), pqpk(k)) = m.
+
+fun hk(pkey): bitstring.
+fun name(pkey): bitstring.
+(* A key's bytes, as a message holds them. *)
+fun bytes(pkey): bitstring [data].
+(* The TPM's TPMS_ATTEST of a quote: the device's state and q. *)
+fun attest(bitstring, bitstring): bitstring [data].
+
+const prefix, l_attest, l_rotate: bitstring.
+const A, B: bitstring.
+
+fun laksk(bitstring): skey [private].
+fun eksk(bitstring): skey [private].
+fun pqsk(bitstring): skey [private].
+fun state(bitstring): bitstring [private].
+free adminsk: skey [private].
+
+letfun lak(d: bitstring) = pk(laksk(d)).
+letfun ek(d: bitstring) = pk(eksk(d)).
+letfun act(d: bitstring) = sign((ek(d), lak(d), pqpk(pqsk(d))), adminsk).
+
+event Signed(pkey, pkey, bitstring).
+event Rotated(pkey, pkey, pkey).
+event Accepted(pkey, pkey, bitstring).
+event RotationAccepted(pkey, pkey).
+
+(* The act's signature is post-quantum: the attacker cannot forge it. *)
+(* guard composite-act *)
+let forger = 0.
+(* breaker composite-act
+let forger = out(c, adminsk).
+*)
+
+(* The PQ messages: each use its label, and the signer builds the
+   attestation's message itself from the quote it just obtained -- no
+   general signing oracle. *)
+(* guard domain *)
+letfun attestation(at: bitstring, q: bitstring) = (prefix, l_attest, at, q).
+letfun rotation(p: pkey, n: bitstring) = (prefix, l_rotate, bytes(p), n).
+let attestations(d: bitstring, k: skey) =
+  !in(c, q: bitstring);
+  let at = attest(state(d), q) in
+  event Signed(ek(d), pqpk(k), q);
+  out(c, (at, sign(at, laksk(d)), pqsign(attestation(at, q), k))).
+(* breaker domain
+letfun attestation(at: bitstring, q: bitstring) = (prefix, at, q).
+letfun rotation(p: pkey, n: bitstring) = (prefix, bytes(p), n).
+let attestations(d: bitstring, k: skey) =
+  !in(c, (at: bitstring, q: bitstring));
+  event Signed(ek(d), pqpk(k), q);
+  out(c, (sign(at, laksk(d)), pqsign((prefix, at, q), k))).
+*)
+
+(* The judge requires the PQ signature beside the quote. *)
+(* guard pq-check *)
+letfun pq(s: bitstring, p: pkey, m: bitstring) = (pqcheck(s, p) = m).
+(* breaker pq-check
+letfun pq(s: bitstring, p: pkey, m: bitstring) = true.
+*)
+
+(* A new PQ key is accepted only by the old one's signature. *)
+(* guard chain *)
+letfun chained(s: bitstring, p: pkey, m: bitstring) = (pqcheck(s, p) = m).
+(* breaker chain
+letfun chained(s: bitstring, p: pkey, m: bitstring) = true.
+*)
+
+(* A judge accepts a quote of a device and a PQ key only where the
+   device's signer signed it with that key: forging the TPM's ECDSA is
+   not enough. *)
+(* query dual: true; broken by pq-check, domain, chain, composite-act *)
+query e: pkey, p: pkey, q: bitstring; event(Accepted(e, p, q)) ==> event(Signed(e, p, q)).
+(* A replaced PQ key is accepted only through its chain from the act's,
+   never on the LAK's certification alone. *)
+(* query chain: true; broken by chain, domain *)
+query e: pkey, p: pkey, o: pkey; event(RotationAccepted(e, p)) ==> event(Rotated(e, p, o)).
+(* Executability: a judge accepts a quote, and a replaced key. *)
+(* query accepting: false *)
+query e: pkey, p: pkey, q: bitstring; event(Accepted(e, p, q)).
+(* query replacing: false *)
+query e: pkey, p: pkey; event(RotationAccepted(e, p)).
+
+(* The device signer of d: attestations with its PQ key, then one re-key
+   and attestations with the new key. *)
+let signer(d: bitstring) =
+  attestations(d, pqsk(d))
+  | ( new k: skey;
+      event Rotated(ek(d), pqpk(k), pqpk(pqsk(d)));
+      out(c, (pqpk(k), sign(attest(state(d), hk(pqpk(k))), laksk(d)),
+              pqsign(rotation(pqpk(k), name(lak(d))), pqsk(d))));
+      attestations(d, k) ).
+
+(* The PQ keys a judge holds for an endorsement key. *)
+table keys(pkey, pkey).
+
+(* A judge: it reads an act, then judges quotes over its own nonce, and
+   replaced keys. *)
+let judge =
+  in(c, m: bitstring);
+  let (e: pkey, l: pkey, p0: pkey) = checksign(m, pk(adminsk)) in
+  insert keys(e, p0);
+  ( ( new n: bitstring; out(c, n);
+      in(c, (at: bitstring, qs: bitstring, ps: bitstring, p: pkey));
+      get keys(=e, =p) in
+      if checksign(qs, l) = at then
+      let attest(st: bitstring, =n) = at in
+      if pq(ps, p, attestation(at, n)) then
+      event Accepted(e, p, n) )
+  | ( in(c, (p2: pkey, qs: bitstring, rs: bitstring, p: pkey));
+      get keys(=e, =p) in
+      let attest(st2: bitstring, =hk(p2)) = checksign(qs, l) in
+      if chained(rs, p, rotation(p2, name(l))) then
+      event RotationAccepted(e, p2);
+      insert keys(e, p2) ) ).
+
+process
+  out(c, laksk(A)); out(c, eksk(A)); out(c, laksk(B)); out(c, eksk(B));
+  out(c, pk(adminsk)); out(c, act(A)); out(c, act(B));
+  ( forger | signer(A) | signer(B) | !judge )

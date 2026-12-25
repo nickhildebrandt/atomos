@@ -92,6 +92,9 @@ pub enum Work {
     /// Every fuzz target built and run once over every committed input of
     /// its corpus, by the driver's own program ([`crate::replay`]).
     Replay,
+    /// Every formal model run by `ProVerif` as written and without each of
+    /// its guards, by the driver's own program ([`crate::protocol_models`]).
+    Models,
     /// A job of the deps stage's own: the graph, cargo-deny, cargo-audit or
     /// cargo-machete, started by the driver's own program ([`crate::deps`]).
     Deps(crate::deps::Job),
@@ -234,6 +237,9 @@ impl Job {
                 "every fuzz target built, and run once over each committed input of its corpus"
                     .to_owned()
             }
+            Work::Models => "every formal model proven by ProVerif as written and without each \
+                             of its guards"
+                .to_owned(),
             Work::Deps(job) => job.does().to_owned(),
             Work::Binding => {
                 "atomos-openssl's binding generated again and compared byte for byte".to_owned()
@@ -275,6 +281,10 @@ pub struct Plan {
     /// The stages a whole run of the tier does not run, each with the
     /// tiers that do.
     pub left_out: Vec<Stage>,
+    /// The stages the tier runs and this run spares, as nothing they
+    /// depend on changed, each with why: their jobs are not planned, and
+    /// the preflight asks for none of their tools.
+    pub spared: Vec<(Stage, String)>,
 }
 
 /// What a stage of the shell script needs of the machine in `tier`.
@@ -336,6 +346,12 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         Stage::Replay => Need {
             memory: 8 * GIB,
             build: Some(crate::replay::BUILD),
+            ..light
+        },
+        // ProVerif, one model at a time, each run bounded by the kernel
+        // (crate::protocol_models): nothing compiled.
+        Stage::Models => Need {
+            memory: 8 * GIB,
             ..light
         },
         Stage::Affected | Stage::Mechanism => tests,
@@ -492,6 +508,9 @@ fn jobs_of(
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
         Stage::Replay => vec![job("corpus", Work::Replay, need_of(stage, tier, machine))],
+        // The driver's alone: the formal models, where what they depend on
+        // changed, and in the release tier always (crate::protocol_models).
+        Stage::Models => vec![job("proverif", Work::Models, need_of(stage, tier, machine))],
         // The script's checks beside the driver's own: its audit of
         // cryptography (slice CI-5c), which reads what Cargo resolved and
         // builds nothing, its job of the toolchain's currency, which reads
@@ -556,10 +575,20 @@ pub fn plan(asked: &Asked, machine: &Machine) -> Plan {
         machine: machine.clone(),
         jobs,
         left_out,
+        spared: Vec::new(),
     }
 }
 
 impl Plan {
+    /// The plan without `stage`'s jobs, spared for `why`; none where it
+    /// plans no job of it.
+    pub fn spare(&mut self, stage: Stage, why: String) {
+        if self.jobs.iter().any(|job| job.stage == stage) {
+            self.jobs.retain(|job| job.stage != stage);
+            self.spared.push((stage, why));
+        }
+    }
+
     /// The plan as `--plan` says it: the machine, each job with what it
     /// does, needs and why it runs, and what is left out -- the same text
     /// for the same plan, whatever the order anything was found in.
@@ -612,6 +641,12 @@ impl Plan {
                 job.why,
             );
             let _ = writeln!(said, "      {:wide$}  {}", "", job.does());
+        }
+        if !self.spared.is_empty() {
+            let _ = writeln!(said, "\nspared, as nothing they depend on changed:");
+            for (stage, why) in &self.spared {
+                let _ = writeln!(said, "  {:wide$}  {why}", stage.word());
+            }
         }
         if !self.left_out.is_empty() {
             let _ = writeln!(said, "\nleft out, not in the {} tier:", self.tier.word());
@@ -714,7 +749,7 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 16);
+        assert_eq!(planned.left_out.len(), 17);
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
@@ -1114,6 +1149,26 @@ mod tests {
     }
 
     #[test]
+    fn the_models_job_is_the_driver_s_own_and_says_what_it_does() {
+        let models = jobs_of(
+            Stage::Models,
+            Tier::Feature,
+            &machine(8, 16),
+            Vec::new(),
+            "named",
+        );
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].work, Work::Models);
+        assert_eq!(
+            models[0].does(),
+            "every formal model proven by ProVerif as written and without each of its guards, \
+             the driver's own program: cargo xtask job models/proverif"
+        );
+        assert_eq!(models[0].need.memory, 8 * GIB);
+        assert_eq!(models[0].need.build, None);
+    }
+
+    #[test]
     fn sizes_are_said_in_gibibytes() {
         assert_eq!(gibibytes(16 * GIB), "16 GiB");
         assert_eq!(gibibytes(GIB / 4), "0.25 GiB");
@@ -1135,6 +1190,7 @@ mod tests {
         assert!(list.contains("  flakes       release\n"), "{list}");
         assert!(list.contains("  measurements release\n"), "{list}");
         assert!(list.contains("  replay       feature release\n"), "{list}");
+        assert!(list.contains("  models       feature release\n"), "{list}");
         assert!(list.contains("  bench        release\n"), "{list}");
         assert_eq!(list.lines().count(), 1 + Stage::ALL.len());
     }

@@ -114,6 +114,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |
 | `xz-utils` | Debian 13's | package | xz, which ci/package-check.sh reads the package's members with (decision 0069) |
 | `diffoscope-minimal` | Debian 13's | package | diffoscope, whose report on the first artefact two builders made differently the release VM keeps when a release is refused, in a unit of its own and never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115) |
+| `ocaml` | Debian 13's | models | the OCaml compiler `cargo xtask setup` builds ProVerif with (ProVerif itself Debian does not package) |
 
 ## Programs cargo installs
 
@@ -128,11 +129,12 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `cargo-mutants` | 27.1.0 | mutation | the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059) |
 | `cargo-deb` | 3.8.0 | package | the release's Debian package (decision 0069) |
 
-## Programs a script installs
+## Programs the setup installs
 
 | Name | Version | Stages | Why |
 | --- | --- | --- | --- |
 | `vale` | 3.31.0 | docs, docbuild | the manual's style (decision 0073), installed by ci/install-vale.sh, which Debian does not package |
+| `proverif` | 2.05 | models | the formal models of the protocols atomos composes itself, proven with their breakers (CONTRIBUTING section 7, D-20261224-1337); Debian does not package it, so `cargo xtask setup` builds it from its source release with Debian's OCaml, the archive held to its SHA-256 (atomos-ci's tools::BUILT, opam-repository's the same); GPL-2.0-or-later, a tool of the checks no release ships |
 
 ## Devices
 

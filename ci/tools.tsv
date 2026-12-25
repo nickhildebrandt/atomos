@@ -125,6 +125,7 @@ package	dpkg-dev	-	package	dpkg-shlibdeps, which reads the release package's dep
 package	mmdebstrap	-	package	the new Debian 13 the release package is installed on and lintian runs in (decision 0069)
 package	xz-utils	-	package	xz, which ci/package-check.sh reads the package's members with (decision 0069)
 package	diffoscope-minimal	-	package	diffoscope, whose report on the first artefact two builders made differently the release VM keeps when a release is refused, in a unit of its own and never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115)
+package	ocaml	-	models	the OCaml compiler `cargo xtask setup` builds ProVerif with (ProVerif itself Debian does not package)
 cargo	cargo-deny	0.20.2	deps,tests	licences, bans, duplicates and advisories (CONTRIBUTING section 4); the deps stage's tests judge its constructions by it
 cargo	cargo-audit	0.22.2	deps	known vulnerabilities (CONTRIBUTING section 4)
 cargo	cargo-machete	0.9.2	deps	unused dependencies (CONTRIBUTING section 4)
@@ -134,6 +135,7 @@ cargo	cargo-afl	0.18.2	fuzz	the fuzz targets, built with AFL's instrumentation (
 cargo	cargo-mutants	27.1.0	mutation	the mutants of the code, the router VM's, installed as the person there, who has no root (decision 0059)
 cargo	cargo-deb	3.8.0	package	the release's Debian package (decision 0069)
 program	vale	3.31.0	docs,docbuild	the manual's style (decision 0073), installed by ci/install-vale.sh, which Debian does not package
+program	proverif	2.05	models	the formal models of the protocols atomos composes itself, proven with their breakers (CONTRIBUTING section 7, D-20261224-1337); Debian does not package it, so `cargo xtask setup` builds it from its source release with Debian's OCaml, the archive held to its SHA-256 (atomos-ci's tools::BUILT, opam-repository's the same); GPL-2.0-or-later, a tool of the checks no release ships
 device	/dev/kvm	-	effect,measurements,readme,bench	every acceptance test's machines run under KVM (section 15.9)
 device	/dev/vhost-net	-	effect,measurements,bench	the virtual 10 GbE links between test machines are fast only with vhost-net
 device	/dev/udmabuf	-	tests	the DMA-BUFs the compositor's, the importer's and the protocol's tests make of memory, as a client without a GPU does (decision 0113)

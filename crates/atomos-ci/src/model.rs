@@ -85,6 +85,9 @@ pub enum Stage {
     /// its corpus: an ordinary regression test, never fuzzing (§7,
     /// decision 0059).
     Replay,
+    /// The formal models of the protocols atomos composes itself, run by
+    /// `ProVerif`, each with its guards' breakers (§7; the owner's D-20261224-1337).
+    Models,
     /// The tests of the crates a block changed and of those depending on
     /// them.
     Affected,
@@ -118,7 +121,7 @@ pub enum Stage {
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -130,6 +133,7 @@ impl Stage {
         Self::Clippy,
         Self::Docbuild,
         Self::Replay,
+        Self::Models,
         Self::Affected,
         Self::Mechanism,
         Self::Coverage,
@@ -159,6 +163,7 @@ impl Stage {
             Self::Clippy => "clippy",
             Self::Docbuild => "docbuild",
             Self::Replay => "replay",
+            Self::Models => "models",
             Self::Affected => "affected",
             Self::Mechanism => "mechanism",
             Self::Coverage => "coverage",
@@ -187,9 +192,12 @@ impl Stage {
             | Self::Deps
             | Self::Secrets
             | Self::Docs => &[Tier::Commit, Tier::Feature, Tier::Release],
-            Self::Contract | Self::Clippy | Self::Docbuild | Self::Replay | Self::Coverage => {
-                &[Tier::Feature, Tier::Release]
-            }
+            Self::Contract
+            | Self::Clippy
+            | Self::Docbuild
+            | Self::Replay
+            | Self::Models
+            | Self::Coverage => &[Tier::Feature, Tier::Release],
             Self::Affected => &[Tier::Feature],
             Self::Mechanism
             | Self::Flakes
@@ -310,10 +318,12 @@ mod tests {
             in_tier(Tier::Feature),
             [
                 "commit", "format", "lint", "unsafe", "deps", "secrets", "docs", "contract",
-                "clippy", "docbuild", "replay", "affected", "coverage"
+                "clippy", "docbuild", "replay", "models", "affected", "coverage"
             ]
         );
-        assert_eq!(in_tier(Tier::Release).len(), 20);
+        assert_eq!(in_tier(Tier::Release).len(), 21);
+        // The formal models are proven in stages 2 and 3, where they change.
+        assert_eq!(Stage::Models.tiers(), [Tier::Feature, Tier::Release]);
         // The corpora are replayed in stages 2 and 3, and fuzzed in none.
         assert_eq!(Stage::Replay.tiers(), [Tier::Feature, Tier::Release]);
         assert!(Stage::Flakes.runs_in(Tier::Release) && !Stage::Flakes.runs_in(Tier::Feature));

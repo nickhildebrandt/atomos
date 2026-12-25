@@ -36,7 +36,9 @@
 //! rules, a stage's set each, their skips judged by the list
 //! ([`rules`], [`skips`]), the secrets scan ([`secrets`]), the manual's
 //! style by Vale ([`style`]), the doc tests, the fuzz targets' corpora
-//! replayed ([`replay`]), atomos-openssl's binding held to its generator
+//! replayed ([`replay`]), the formal models of the protocols proven by
+//! `ProVerif` with their breakers ([`protocol_models`]), atomos-openssl's
+//! binding held to its generator
 //! ([`binding`]), and the `contract` stage's audit of the one crate that
 //! chooses cryptography ([`cryptography`]) and its job of the toolchain's
 //! currency ([`toolchain`]), each the driver's own program started again
@@ -113,6 +115,7 @@ pub mod machine;
 pub mod model;
 pub mod plan;
 pub mod process;
+pub mod protocol_models;
 pub mod reaper;
 pub mod recipes;
 pub mod release;

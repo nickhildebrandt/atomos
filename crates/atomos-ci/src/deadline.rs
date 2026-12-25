@@ -350,7 +350,11 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
         // each committed input once, each bounded by its own
         // (crate::replay): 3 min 18 s from nothing on a loaded build VM,
         // 34 s built (2026-12-22).
-        Stage::Contract | Stage::Clippy | Stage::Docbuild | Stage::Replay => {
+        // The models stage runs ProVerif over every model and each of its
+        // breakers, one run at a time, each bounded by its own
+        // (crate::protocol_models): 430 s for 25 runs on a build VM
+        // (2026-12-24), its slowest run 226 s.
+        Stage::Contract | Stage::Clippy | Stage::Docbuild | Stage::Replay | Stage::Models => {
             Bounds::new(minutes(30), hours(1))
         }
         // The .deb built and installed in a machine of its own.

@@ -4838,6 +4838,54 @@ unassertable list, and the `contract` stage when a module is named by no test.
 The `effect` stage runs the L3 and L4 tests themselves, and the `replay` stage
 fails a target that has no committed corpus.
 
+### Formal models of the protocols atomos composes
+
+A protocol atomos composes itself out of standard parts -- the link
+attestation's TLS, exporters, quotes and WireGuard keys (the owner's
+D-20261224-1337) -- is proven, not only tested: a test shows that the code
+does what its author thought, a model shows that what the author thought
+holds against every attacker the model names. Each such protocol has a
+formal model, and the model is code like any other.
+
+- **One place.** The models live in `models/`, one directory per protocol
+  (`models/link/` for the link attestation), each model one file `*.pv` of
+  ProVerif's typed language, ASCII, opening with its SPDX line and a comment
+  that says what it models, what it abstracts and which attacker it names.
+- **One tool.** ProVerif, its version pinned as a program row of
+  `ci/tools.tsv`. It was chosen by measurement over Tamarin ([the models'
+  page](manual/src/concepts/formal-models-of-the-link.md#the-tool)): both
+  found the same attack on the composition reduced to its core, ProVerif in
+  a tenth of a second, Tamarin in seconds. Debian does not package it; `cargo xtask setup`
+  builds it from its pinned source release with Debian's OCaml.
+- **Every property is announced.** Each `query` statement follows a comment
+  `(* query <name>: <verdict>[; broken by <guard>, ...] *)`: the verdict
+  ProVerif must give -- `true` for a property, `false` for a reachability
+  that shows the model runs, or for a finding the model states -- and the
+  guards whose removal must turn it. "cannot be proved" is never a verdict
+  to expect.
+- **Every property has a breaker.** The lines a property rests on are a
+  guard, marked `(* guard <name> *)` and closed by the comment `(* breaker
+  <name>` whose lines, up to its closing `*)`, replace the guard's. A
+  property that its breaker does not break is no proof: a model whose guard
+  turns no query, or whose query names an unmarked guard, fails before
+  ProVerif runs.
+- **Every model shows that it runs.** A model whose honest parties never
+  reach their end proves every property vacuously; each has a query that
+  the honest run reaches, announced `false` (ProVerif's "not event ... is
+  false"), so a model that stops running fails. A model with no query
+  announced `false` fails before ProVerif runs.
+
+**Enforcement:** the `models` stage (§10), a job of the CI's driver
+(`crates/atomos-ci/src/protocol_models.rs`, class P of the conformance
+classes): every model is run as written, and once without each of its
+guards, holding only the queries that name that guard; each verdict is held
+to its announcement, each run to a bound of the processor and of the clock,
+so that a model that no longer terminates fails rather than waits. The
+feature tier plans it where the change touches the models, the record of
+the design they prove, the tools list or the job itself, and spares it
+otherwise, so that no block that touches no model needs ProVerif; the
+release tier runs it always.
+
 ## §7a The test strategy
 
 **Every test verifies a written requirement, by a named technique, against
@@ -6039,6 +6087,7 @@ than after a QEMU boot, and the tiers that run each:
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, release |
+| `models` | every formal model of `models/` proven by ProVerif as written and without each of its guards, each verdict its announcement's (§7 formal models); in the feature tier only where the change touches what the models depend on | feature, release |
 | `affected` | the tests of the crates a block changed and of those depending on them, their targets over the network among them | feature |
 | `mechanism` | every L1--L2 test, every target over the network among them | release |
 | `coverage` | §7's coverage; in the release tier with the machines of the tests `ci/coverage-machines.tsv` names, measured inside them | feature, release |
@@ -6471,7 +6520,7 @@ stage repeats the one below it over its own scope.
 | Stage | When, and where | What |
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; its jobs spend at most the bound of `ci/stage-one.tsv` of the processor together, a bound that fails it and steps down to 60 s, the clock's time said beside it (below) -- the processor's time and not the clock's, so that a machine's load is no fault of the commit, which F11's "said and kept, not failed" kept apart before the owner's grant of 2026-12-23; compiles nothing of the product, only the CI's own driver, so a commit may hold unfinished code | `commit`, `format`, `lint` -- the repository's rules among it, the records' (§8): every number unique, every reference resolving, the decisions level with their index; and stage 1's bound held to the change's base's --, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page |
-| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`). No virtual machine, no fuzzing, no mutation |
+| **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate depending on one; coverage of new and changed code to 100 %, but for a named list of lines only a virtual machine reaches; every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`); the formal models proven with their breakers where the block changed what they depend on (`models`). No virtual machine, no fuzzing, no mutation |
 | **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility on two machines; `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
 *(Decided 2026-12-20, lands with CI-5: Q-625, question 1.)* The owner

@@ -1,0 +1,213 @@
+(* SPDX-License-Identifier: Apache-2.0 *)
+
+(* The keyed Initial (the owner's D-20261224-1337): the link's QUIC
+   version, its Initial salt and its Retry integrity key are derived from
+   the project's contact key by HKDF; before atomos-quic parses a
+   datagram, the service's pre-filter takes it in steps 0 to 6.
+
+   Abstracted: HKDF-Extract keyed by the salt and AES-128-GCM are one
+   authenticated encryption under a key derived from the salt and the
+   destination connection ID; header protection is part of it. The
+   computational argument that this abstraction is sound is the manual's
+   page "Formal models of the link", section "Why a secret salt
+   authenticates". The Retry token is a MAC by
+   the service's own key over the client's address; its lifetime and the
+   budgets of step 6 are not modelled. Addresses are names the attacker
+   can put on any datagram it sends; it sees every datagram on the path.
+   TLS and the handshake past its first packet are composition.pv's.
+
+   The attacker does not hold the contact key: the model is of everyone
+   outside the project. The starter, at address pa, holds it and starts
+   a connection to the service at qa; both addresses run the service. *)
+
+type key.
+
+free c: channel.
+
+free contact: bitstring [private].
+fun derive(bitstring, bitstring): bitstring.
+const l_version, l_salt, l_retry: bitstring.
+letfun version() = derive(contact, l_version).
+(* QUIC version 1's public salt and Retry key. *)
+const v1salt, v1retry: bitstring.
+
+fun extract(bitstring, bitstring): key.
+fun aead(key, bitstring, bitstring): bitstring.
+reduc forall k: key, ad: bitstring, m: bitstring; open(k, ad, aead(k, ad, m)) = m.
+fun mac(bitstring, bitstring): bitstring.
+fun handshake_key(bitstring, bitstring): key.
+fun token_key(bitstring): bitstring [private].
+
+const t_initial, t_handshake, t_retry, t_negotiation, t_reset: bitstring.
+const nothing: bitstring.
+(* long(type, version, destination ID, source ID, token, payload) *)
+fun long(bitstring, bitstring, bitstring, bitstring, bitstring, bitstring): bitstring [data].
+(* short(destination ID, payload) *)
+fun short(bitstring, bitstring): bitstring [data].
+
+const pa, qa: bitstring.
+
+letfun destination(p: bitstring) =
+  let long(t: bitstring, v: bitstring, d: bitstring, s: bitstring, k: bitstring, b: bitstring) = p in d
+  else let short(d2: bitstring, b2: bitstring) = p in d2
+  else nothing.
+
+letfun salt(v: bitstring) = if v = version() then derive(contact, l_salt) else v1salt.
+
+event InitialMade(bitstring, bitstring).
+event Opened(bitstring, bitstring).
+event TokenedInitialMade(bitstring, bitstring).
+event StartedFrom(bitstring).
+event Handshake(bitstring, bitstring, bitstring).
+(* RetrySent(address, client's ID, Retry's ID, token); RetryAccepted
+   alike, by the starter at its address. *)
+event RetrySent(bitstring, bitstring, bitstring, bitstring).
+event RetryAccepted(bitstring, bitstring, bitstring, bitstring).
+event VersionNegotiationSent.
+event StatelessResetSent.
+event StarterCompleted(bitstring).
+
+(* Step 0: a datagram whose destination ID names a live connection of
+   the process is that connection's. No property of the gate rests on it;
+   the starter's run does, so its breaker turns the executability: without
+   it the Retry and the Handshake meet steps 1 to 5, which drop them. *)
+(* guard step-zero *)
+letfun handed(p: bitstring, s: bitstring) = (destination(p) = s).
+(* breaker step-zero
+letfun handed(p: bitstring, s: bitstring) = false.
+*)
+
+(* Step 1: the project's version, and no other. *)
+(* guard version *)
+letfun ours(v: bitstring) = (v = version()).
+(* breaker version
+letfun ours(v: bitstring) = true.
+*)
+
+(* Step 1, further: no Version Negotiation is sent. *)
+(* guard negotiation *)
+let unversioned(me: bitstring, src: bitstring, d: bitstring, s: bitstring) = 0.
+(* breaker negotiation
+let unversioned(me: bitstring, src: bitstring, d: bitstring, s: bitstring) =
+  event VersionNegotiationSent; out(c, (me, src, long(t_negotiation, nothing, s, d, nothing, version()))).
+*)
+
+(* Step 2: an Initial whose payload does not open is dropped. *)
+(* guard open *)
+letfun opened(k: key, header: bitstring, payload: bitstring) = open(k, header, payload).
+(* breaker open
+letfun opened(k: key, header: bitstring, payload: bitstring) = payload.
+*)
+
+(* Step 3: the token is valid for the address the Initial came from. *)
+(* guard token *)
+letfun token(me: bitstring, src: bitstring) = mac(token_key(me), src).
+(* breaker token
+letfun token(me: bitstring, src: bitstring) = mac(token_key(me), nothing).
+*)
+
+(* The Retry's integrity key is the project's. *)
+(* guard retry-key *)
+letfun retry_key() = derive(contact, l_retry).
+(* breaker retry-key
+letfun retry_key() = v1retry.
+*)
+
+(* Step 5: a short header of no live connection is dropped; no stateless
+   reset is sent. *)
+(* guard reset *)
+let unknown(me: bitstring, src: bitstring, d: bitstring) = 0.
+(* breaker reset
+let unknown(me: bitstring, src: bitstring, d: bitstring) =
+  event StatelessResetSent; new r: bitstring; out(c, (me, src, short(r, t_reset))).
+*)
+
+(* Without the contact key no datagram passes step 2: every Initial that
+   opens was made by a holder of the key. *)
+(* query opened: true; broken by version, open *)
+query d: bitstring, b: bitstring; event(Opened(d, b)) ==> event(InitialMade(d, b)).
+(* A handshake starts only on an Initial with a token, made by a holder
+   of the key: a replayed first Initial yields a Retry, never by itself a
+   handshake. *)
+(* query tokened: true; broken by version, open *)
+query a: bitstring, d: bitstring, h: bitstring;
+  event(Handshake(a, d, h)) ==> event(TokenedInitialMade(d, h)).
+(* The token binds the address: a handshake goes only to an address the
+   service sent a Retry. *)
+(* query address: true; broken by token *)
+query a: bitstring, d: bitstring, h: bitstring, s: bitstring, t: bitstring;
+  event(Handshake(a, d, h)) ==> event(RetrySent(a, s, d, t)).
+(* A Retry the starter accepts was sent by a service of the project. *)
+(* query retry: true; broken by retry-key *)
+query a: bitstring, s: bitstring, r: bitstring, t: bitstring, b: bitstring;
+  event(RetryAccepted(a, s, r, t)) ==> event(RetrySent(b, s, r, t)).
+(* No Version Negotiation and no stateless reset, ever. *)
+(* query no-negotiation: true; broken by negotiation *)
+query event(VersionNegotiationSent).
+(* query no-reset: true; broken by reset *)
+query event(StatelessResetSent).
+(* A finding: an observer on the path who replays a starter's first
+   Initial to a service from an address of its own, and the Retry to the
+   starter, gets the starter's second Initial with a token for that
+   address -- and one handshake sent there, which it cannot continue
+   without the contact key. *)
+(* query starter-only: false *)
+query a: bitstring, d: bitstring, h: bitstring;
+  event(Handshake(a, d, h)) ==> event(StartedFrom(a)).
+(* Executability: the starter completes its first flight. *)
+(* query completed: false; broken by step-zero *)
+query h: bitstring; event(StarterCompleted(h)).
+
+(* Steps 1 to 5 for a datagram to the service at me, any datagram: one a
+   live connection's step 0 takes is offered here too, which gives the
+   attacker more, never less. *)
+let service(me: bitstring) =
+  in(c, (src: bitstring, =me, p: bitstring));
+  let long(ty: bitstring, v: bitstring, d: bitstring, s: bitstring, tok: bitstring, body: bitstring) = p in
+  (
+    if not(ours(v)) then unversioned(me, src, d, s)
+    else if ty = t_initial then
+      let hello = opened(extract(salt(v), d), (ty, v, d, s, tok), body) in
+      event Opened(d, body);
+      if tok = token(me, src) then
+        event Handshake(src, d, hello);
+        new sc: bitstring;
+        out(c, (me, src, long(t_handshake, v, s, sc, nothing, aead(handshake_key(hello, sc), nothing, hello))))
+      else
+        new r: bitstring;
+        let t = token(me, src) in
+        event RetrySent(src, s, r, t);
+        out(c, (me, src, long(t_retry, v, s, r, t, mac(retry_key(), (d, s, r, t)))))
+    (* Step 4: every other long header is dropped. *)
+  )
+  else let short(d: bitstring, body: bitstring) = p in unknown(me, src, d).
+
+(* A starting end at pa: its connection's packets come to it by step 0
+   of its own service. *)
+let starter =
+  new d: bitstring; new s: bitstring; new hello: bitstring;
+  let v = version() in
+  let b1 = aead(extract(salt(v), d), (t_initial, v, d, s, nothing), hello) in
+  event InitialMade(d, b1);
+  out(c, (pa, qa, long(t_initial, v, d, s, nothing, b1)));
+  (* Precise: else ProVerif merges two Retries this input may take and
+     rebuilds no trace of the starter's run (measured 2026-12-24). *)
+  in(c, (qs: bitstring, =pa, retry: bitstring)) [precise];
+  if handed(retry, s) then
+  let long(=t_retry, =v, =s, r: bitstring, t: bitstring, tag: bitstring) = retry in
+  if tag = mac(retry_key(), (d, s, r, t)) then
+  event RetryAccepted(pa, s, r, t);
+  let b2 = aead(extract(salt(v), r), (t_initial, v, r, s, t), hello) in
+  event InitialMade(r, b2);
+  event TokenedInitialMade(r, hello);
+  event StartedFrom(pa);
+  out(c, (pa, qa, long(t_initial, v, r, s, t, b2)));
+  in(c, (hs: bitstring, =pa, answer: bitstring));
+  if handed(answer, s) then
+  let long(=t_handshake, =v, =s, sc: bitstring, =nothing, hb: bitstring) = answer in
+  if open(handshake_key(hello, sc), nothing, hb) = hello then
+  event StarterCompleted(hello).
+
+process
+  out(c, version());
+  ( !service(qa) | !service(pa) | !starter )

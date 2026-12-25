@@ -1,0 +1,100 @@
+(* SPDX-License-Identifier: Apache-2.0 *)
+
+(* The admission act and its activation (the owner's D-20261224-1337):
+   the administrator signs an act naming a device's endorsement key (EK),
+   certified by the TPM's maker, and its attestation key (LAK); at the
+   first proof a judge activates the act -- it encrypts a secret to the EK
+   bound to the LAK's name (TPM2_MakeCredential), which the device's TPM
+   releases only where it holds a key of that name (TPM2_ActivateCredential)
+   -- and then accepts quotes of that LAK as the device's.
+
+   The attacker may have an act signed over whatever it puts before the
+   administrator -- a harvested or misled enrolment: the act alone is no
+   proof that the LAK lives in the EK's TPM. It does not hold a TPM's keys
+   or the maker's. The composition of the link (composition.pv) takes an
+   activated act as given.
+
+   Abstracted: the credential is public-key encryption to the EK of the
+   secret and the LAK's name; the TPM's policy sessions and its
+   certificate chains are one signature of the maker. *)
+
+type skey.
+type pkey.
+
+free c: channel.
+
+fun pk(skey): pkey.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, k: skey; checksign(sign(m, k), pk(k)) = m.
+reduc forall m: bitstring, k: skey; getmess(sign(m, k)) = m.
+fun certify(pkey, skey): bitstring.
+reduc forall p: pkey, k: skey; checkcert(certify(p, k), pk(k)) = p.
+fun aenc(bitstring, pkey): bitstring.
+reduc forall m: bitstring, k: skey; adec(aenc(m, pk(k)), k) = m.
+fun name(pkey): bitstring.
+
+const A, B: bitstring.
+fun eksk(bitstring): skey [private].
+fun laksk(bitstring): skey [private].
+fun state(bitstring): bitstring [private].
+free makersk: skey [private].
+free adminsk: skey [private].
+
+letfun ek(d: bitstring) = pk(eksk(d)).
+letfun lak(d: bitstring) = pk(laksk(d)).
+
+event Quoted(pkey, pkey, bitstring).
+event Accepted(pkey, pkey, bitstring).
+
+(* The judge activates the act: the secret comes back. *)
+(* guard activation *)
+letfun activated(returned: bitstring, sent: bitstring) = (returned = sent).
+(* breaker activation
+letfun activated(returned: bitstring, sent: bitstring) = true.
+*)
+
+(* The EK is a TPM's: its maker certified it. *)
+(* guard endorsement *)
+letfun endorsed(cert: bitstring, e: pkey) = (checkcert(cert, pk(makersk)) = e).
+(* breaker endorsement
+letfun endorsed(cert: bitstring, e: pkey) = true.
+*)
+
+(* A judge accepts a quote as an EK's only where the LAK in that EK's
+   TPM made it. *)
+(* query agreement: true; broken by activation, endorsement *)
+query e: pkey, l: pkey, n: bitstring; event(Accepted(e, l, n)) ==> event(Quoted(e, l, n)).
+(* Executability: a judge accepts a device. *)
+(* query accepting: false *)
+query e: pkey, l: pkey, n: bitstring; event(Accepted(e, l, n)).
+
+(* A device: its act; its TPM releases a credential only for the LAK it
+   holds, and its LAK quotes any nonce it is asked to. *)
+let device(d: bitstring) =
+  out(c, sign((ek(d), lak(d), certify(ek(d), makersk)), adminsk));
+  ( (!in(c, credential: bitstring);
+      let (s: bitstring, held: bitstring) = adec(credential, eksk(d)) in
+      if held = name(lak(d)) then out(c, s))
+  | (!in(c, n: bitstring);
+      event Quoted(ek(d), lak(d), n);
+      out(c, sign((state(d), n), laksk(d)))) ).
+
+(* An administrator who signs whatever act is put before it. *)
+let misled =
+  !in(c, (e: pkey, l: pkey, cert: bitstring)); out(c, sign((e, l, cert), adminsk)).
+
+(* A judge: the act, its activation, then a quote over its nonce. *)
+let judge =
+  in(c, m: bitstring);
+  let (e: pkey, l: pkey, cert: bitstring) = checksign(m, pk(adminsk)) in
+  if endorsed(cert, e) then
+  new s: bitstring; new n: bitstring;
+  out(c, (aenc((s, name(l)), e), n));
+  in(c, (returned: bitstring, qs: bitstring));
+  if activated(returned, s) then
+  let (st: bitstring, =n) = checksign(qs, l) in
+  event Accepted(e, l, n).
+
+process
+  out(c, pk(adminsk)); out(c, pk(makersk));
+  ( device(A) | device(B) | misled | !judge )

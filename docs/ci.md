@@ -185,7 +185,7 @@ its two bounds, sized from what the stages took on the build machines
 |---|---|---|
 | commit, format, lint, secrets, docs, outstanding | 5 min | 30 min |
 | unsafe, deps | 15 min | 30 min |
-| contract, clippy, docbuild, replay | 30 min | 1 h |
+| contract, clippy, docbuild, replay, models | 30 min | 1 h |
 | package | 30 min | 2 h |
 | readme | 1 h | 2 h |
 | coverage | 1 h 15 min | 2 h |
@@ -337,6 +337,7 @@ stages, in execution order, and the tiers that run them:
   clippy       feature release
   docbuild     feature release
   replay       feature release
+  models       feature release
   affected     feature
   mechanism    release
   coverage     feature release
@@ -364,6 +365,27 @@ the finding says how many -- so that a loop every input drives it into costs
 the job one bound, not one an input. It is an ordinary regression test, never fuzzing: fuzzing is the
 router's, the `fuzz` stage, in no tier
 ([decision 0059](decisions/0059-the-test-strategy.md)).
+
+The formal models of the protocols atomos composes itself -- the link
+attestation's, `models/link/` (the owner's D-20261224-1337) -- are the
+`models` stage's: one job of the driver's own runs ProVerif over every
+model of `models/` the index holds, once as written and once without each
+of its guards, and holds every verdict to the comment that announces it
+([CONTRIBUTING §7](../CONTRIBUTING.md#formal-models-of-the-protocols-atomos-composes)).
+A model out of that form fails before ProVerif runs; a verdict not its
+announcement's, a breaker that does not turn the queries naming its guard,
+and a run without its summary each fail it, said with how to run it again.
+Each run is bounded as the replay's are: the processor by `prlimit(1)`'s
+`RLIMIT_CPU`, its address space by `RLIMIT_AS`, and the clock. In the
+feature tier the planner takes the job only where the change since the base
+touches what the models depend on -- `models/`, the device identity's
+record, the tools list or the job itself; elsewhere the plan spares it,
+saying why, before the preflight, which then asks for no ProVerif. A change
+of the link's code alone does not run them. The release tier runs them
+always. ProVerif is the one tool `cargo xtask setup` builds from source:
+Debian packages none, so the setup fetches its pinned release, holds it to
+its SHA-256, builds it with Debian's OCaml in `target/setup/` and puts it
+beside the programs cargo installs.
 
 ## The host's tools, checked first
 
