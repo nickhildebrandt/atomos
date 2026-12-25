@@ -19,10 +19,12 @@ atomos-http = { workspace = true }
 # A proxy's credentials are held as a secret: wiped when they go and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
-# A proxy's address that does not read, said as every library's error is
-# (§5d rule 22).
+# A request's failure, and a proxy's address that does not read, said as
+# every library's error is (§5d rule 22).
 thiserror = { workspace = true }
-# HTTP, with no TLS of its own: the TLS step is this crate's.
+# HTTP, with no TLS of its own: the TLS step is this crate's. This crate's
+# alone (deny.toml's wrapper, dependency audit D9): no type of it is part of
+# what the crate offers.
 ureq = { workspace = true }
 # Where a response over a link ends -- IPP over USB's interfaces never
 # close -- its head read by ureq's own reader (crate::framing).
@@ -32,7 +34,7 @@ ureq-proto = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7); and
-# a root, a server certificate and `openssl s_server`, the server the agent
+# a root, a server certificate and `openssl s_server`, the server the client
 # is asked against.
 atomos-testkit = { workspace = true }
 # An interface of IPP over USB as a channel of whole packets: the link the

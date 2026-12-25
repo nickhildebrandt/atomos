@@ -25,7 +25,7 @@ struct Probe<'a> {
 }
 
 fn bytes(field: &str) -> Option<Vec<u8>> {
-    (field != "-").then(|| hex::decode(field).expect("hexadecimal"))
+    (field != "-").then(|| atomos_hexadecimal::decode::<Vec<u8>>(field).expect("hexadecimal"))
 }
 
 fn probes(text: &str) -> Vec<Probe<'_>> {
@@ -45,7 +45,9 @@ fn probes(text: &str) -> Vec<Probe<'_>> {
                         .split(',')
                         .map(|hash| match hash {
                             "~" => Vec::new(),
-                            hash => hex::decode(hash).expect("hexadecimal"),
+                            hash => {
+                                atomos_hexadecimal::decode::<Vec<u8>>(hash).expect("hexadecimal")
+                            }
                         })
                         .collect()
                 },
@@ -141,20 +143,30 @@ fn a_log_of_rfc_6962_s_reference_leaves_reaches_every_reference_root() {
     let directory = tempfile::tempdir().expect("a directory");
     let store = Directory::open(&directory.path().join("log")).expect("a store");
     let mut log = Log::open(store, common::signer(), common::ORIGIN).expect("a log");
-    assert_eq!(hex::encode(log.reader().checkpoint().root), ROOTS[0]);
+    assert_eq!(
+        atomos_hexadecimal::encode(log.reader().checkpoint().root),
+        ROOTS[0]
+    );
     assert_eq!(log.reader().checkpoint().root, hash::EMPTY);
     let leaves: Vec<Vec<u8>> = LEAVES
         .iter()
-        .map(|leaf| hex::decode(leaf).expect("hexadecimal"))
+        .map(|leaf| atomos_hexadecimal::decode::<Vec<u8>>(leaf).expect("hexadecimal"))
         .collect();
     // One leaf an append, then the roots of every size read back.
     for (size, leaf) in leaves.iter().enumerate() {
         let head = log.append(&[leaf], None).expect("appended");
-        assert_eq!(hex::encode(head.root), ROOTS[size + 1], "{size}");
+        assert_eq!(
+            atomos_hexadecimal::encode(head.root),
+            ROOTS[size + 1],
+            "{size}"
+        );
     }
     for (size, root) in ROOTS.iter().enumerate() {
         let size = u64::try_from(size).expect("small");
-        assert_eq!(hex::encode(log.reader().root(size).expect("a root")), *root);
+        assert_eq!(
+            atomos_hexadecimal::encode(log.reader().root(size).expect("a root")),
+            *root
+        );
     }
     // The same leaves in one append reach the same root.
     let directory = tempfile::tempdir().expect("a directory");
@@ -162,7 +174,7 @@ fn a_log_of_rfc_6962_s_reference_leaves_reaches_every_reference_root() {
     let mut log = Log::open(store, common::signer(), common::ORIGIN).expect("a log");
     let borrowed: Vec<&[u8]> = leaves.iter().map(Vec::as_slice).collect();
     assert_eq!(
-        hex::encode(log.append(&borrowed, None).expect("appended").root),
+        atomos_hexadecimal::encode(log.append(&borrowed, None).expect("appended").root),
         ROOTS[8]
     );
 }

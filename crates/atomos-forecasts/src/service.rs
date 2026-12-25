@@ -827,7 +827,10 @@ mod tests {
 
     /// A fetcher that reaches nothing.
     fn nowhere() -> Fetcher {
-        Fetcher::new(atomos_https::agent(configuration()), "https://localhost:1")
+        Fetcher::new(
+            atomos_https::Client::new(configuration()),
+            "https://localhost:1",
+        )
     }
 
     fn oslo() -> Cell {
@@ -1097,7 +1100,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let said = Said::default();
         let fetcher = Fetcher::new(
-            atomos_https::agent_trusting_only(configuration(), published.pem()).expect("an agent"),
+            atomos_https::Client::trusting_only(configuration(), published.pem())
+                .expect("a client"),
             &published.url(path),
         );
         let service = Arc::new(service(directory.path(), fetcher, &said));

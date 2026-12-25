@@ -42,6 +42,9 @@ atomos-error = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # A head of HTTP/1.1's read by the one reader of them (decision 0336): the
 # answer of a server the TLS checker asks, which may send anything, and the
 # requests the world's page and provider answer.
@@ -104,9 +107,6 @@ atomos-time-record = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 # A page's answer read as JSON for a test's query, and the journal's
 # entries as `journalctl --output=json` writes them, a line each.
 serde_json = { workspace = true }
@@ -125,8 +125,8 @@ atomos-dyndns = { workspace = true }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { workspace = true }
-# The agent the provider's tests ask its HTTPS answers with, trusting the
-# world's own root alone.
+# The client the provider's tests ask its HTTPS answers with, trusting the
+# world's own root alone: the one HTTPS client atomos-dyndns asks with.
 atomos-https = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
 # is asked through runs on (src/dns.rs).
@@ -150,9 +150,6 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
-# The HTTP client atomos-dyndns asks with, given the world's authority to
-# trust (tests/provider.rs).
-ureq = { workspace = true }
 
 [lints]
 workspace = true

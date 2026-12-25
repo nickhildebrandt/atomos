@@ -238,7 +238,7 @@ proptest! {
         let mut digest = *source.source.sha256.bytes();
         digest[flip] ^= 1;
         source.source.sha256 =
-            atomos_recipe::value::Sha256::try_from(hex::encode(digest)).expect("a digest");
+            atomos_recipe::value::Sha256::try_from(atomos_hexadecimal::encode(digest)).expect("a digest");
         prop_assert_ne!(base, key(&source, &BASE, &environment, &epoch));
         let mut sized = recipe.clone();
         sized.source.size += 1;
@@ -249,10 +249,10 @@ proptest! {
         let written = file_of(&recipe);
         // A crate a cargo build compiles, by its pin, as written.
         if let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build {
-            let pinned = hex::encode(cargo.crates()[0].sha256.bytes());
+            let pinned = atomos_hexadecimal::encode(cargo.crates()[0].sha256.bytes());
             let mut digest = *cargo.crates()[0].sha256.bytes();
             digest[flip] ^= 1;
-            let repinned = written.replacen(&pinned, &hex::encode(digest), 1);
+            let repinned = written.replacen(&pinned, &atomos_hexadecimal::encode(digest), 1);
             prop_assert_ne!(&repinned, &written);
             let repinned = read(recipe.name.as_str(), &repinned).expect("a recipe");
             prop_assert_ne!(base, key(&repinned, &BASE, &environment, &epoch));

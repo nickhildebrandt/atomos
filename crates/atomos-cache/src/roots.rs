@@ -257,8 +257,8 @@ impl Root {
             |project| {
                 format!(
                     "{} {}",
-                    hex::encode(project.file.as_os_str().as_bytes()),
-                    hex::encode(project.name.as_bytes())
+                    atomos_hexadecimal::encode(project.file.as_os_str().as_bytes()),
+                    atomos_hexadecimal::encode(project.name.as_bytes())
                 )
             },
         ));
@@ -321,7 +321,10 @@ pub fn read(text: &str) -> Result<Root, Malformed> {
 /// <name>`.
 pub(crate) fn anchor_line(anchor: &Anchor) -> String {
     match anchor {
-        Anchor::File(path) => format!("anchor {}", hex::encode(path.as_os_str().as_bytes())),
+        Anchor::File(path) => format!(
+            "anchor {}",
+            atomos_hexadecimal::encode(path.as_os_str().as_bytes())
+        ),
         Anchor::Named(name) => format!("named {name}"),
     }
 }
@@ -346,7 +349,7 @@ pub(crate) fn anchor_read(line: &str, number: usize) -> Result<Anchor, Malformed
 /// and a space between: the name any text but the empty one.
 fn project_read(text: &str) -> Option<Project> {
     let (file, name) = text.split_once(' ')?;
-    let name = String::from_utf8(hex::decode(name).ok()?).ok()?;
+    let name = String::from_utf8(atomos_hexadecimal::decode::<Vec<u8>>(name).ok()?).ok()?;
     (!name.is_empty()).then_some(Project {
         file: path_read(file)?,
         name,
@@ -355,7 +358,7 @@ fn project_read(text: &str) -> Option<Project> {
 
 /// An absolute path, its bytes in hexadecimal.
 fn path_read(text: &str) -> Option<PathBuf> {
-    let path = hex::decode(text).ok()?;
+    let path: Vec<u8> = atomos_hexadecimal::decode(text).ok()?;
     (path.first() == Some(&b'/') && !path.contains(&0))
         .then(|| PathBuf::from(std::ffi::OsStr::from_bytes(&path)))
 }
@@ -375,7 +378,7 @@ fn identity_line(identity: Option<&Identity>) -> String {
             )
         },
     );
-    format!("{} {seen}", hex::encode(identity.digest))
+    format!("{} {seen}", atomos_hexadecimal::encode(identity.digest))
 }
 
 /// [`identity_line`] read: `None` for `none`, and nothing at all for what
@@ -389,10 +392,7 @@ fn identity_read(text: &str) -> Option<Option<Identity>> {
         return Some(None);
     }
     let (digest, seen) = text.split_once(' ')?;
-    if digest.len() != 2 * DIGEST || digest.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        return None;
-    }
-    let digest: [u8; DIGEST] = hex::decode(digest).ok()?.try_into().ok()?;
+    let digest: [u8; DIGEST] = atomos_hexadecimal::decode(digest).ok()?;
     let seen = match seen {
         "unseen" => None,
         seen => Some(seen_read(seen)?),
@@ -702,7 +702,7 @@ fn file_name(root: &Root) -> String {
     let mut said = anchor_line(&root.anchor);
     if let Some(identity) = &root.identity {
         said.push(' ');
-        said.push_str(&hex::encode(identity.digest));
+        said.push_str(&atomos_hexadecimal::encode(identity.digest));
     }
     let hash = said.bytes().fold(OFFSET, |hash, byte| {
         (hash ^ u128::from(byte)).wrapping_mul(PRIME)
@@ -800,7 +800,9 @@ mod tests {
 
     #[test]
     fn a_root_atomos_did_not_write_is_refused_at_its_line() {
-        let path = hex::encode("/r");
+        let path = atomos_hexadecimal::encode("/r");
+        let office = atomos_hexadecimal::encode("office");
+        let upper = atomos_hexadecimal::encode_upper("office");
         let digest = "ab".repeat(32);
         for (text, line, why) in [
             ("", 1, "no line that says what the root is anchored at"),
@@ -838,12 +840,12 @@ mod tests {
             // A name, and no file; a relative file; a name that is no text,
             // or none at all.
             (
-                format!("named scan\nproject {}\n", hex::encode("office")).as_str(),
+                format!("named scan\nproject {office}\n").as_str(),
                 2,
                 "not an absolute path and a name apart by a space",
             ),
             (
-                format!("named scan\nproject 72 {}\n", hex::encode("office")).as_str(),
+                format!("named scan\nproject 72 {office}\n").as_str(),
                 2,
                 "not an absolute path and a name apart by a space",
             ),
@@ -854,6 +856,12 @@ mod tests {
             ),
             (
                 format!("named scan\nproject {path} zz\n").as_str(),
+                2,
+                "not an absolute path and a name apart by a space",
+            ),
+            (
+                // The name as atomos writes it, in lower case alone.
+                format!("named scan\nproject {path} {upper}\n").as_str(),
                 2,
                 "not an absolute path and a name apart by a space",
             ),

@@ -89,7 +89,10 @@ fn heard(protocol: &str, hearing: u64, device: &[&str]) -> (Vec<String>, Vec<(St
     for line in said.lines() {
         match line.split_once('\t') {
             Some((word @ ("heard" | "answered"), bytes)) => {
-                client_heard.push((word.to_owned(), hex::decode(bytes).expect("hexadecimal")));
+                client_heard.push((
+                    word.to_owned(),
+                    atomos_hexadecimal::decode::<Vec<u8>>(bytes).expect("hexadecimal"),
+                ));
             }
             _ => device_said.push(line.to_owned()),
         }

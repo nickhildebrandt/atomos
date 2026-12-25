@@ -31,7 +31,7 @@ pub(crate) fn gzipped(bytes: &[u8]) -> Vec<u8> {
 
 /// The SHA-256 of `bytes`, in lowercase hexadecimal.
 pub(crate) fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(bytes))
 }
 
 /// A document of `body`, tagged `tag`.
@@ -62,9 +62,9 @@ pub(crate) fn addresses(published: &Published) -> Addresses {
 
 /// A keeper in `directory`, fetching from `published` and trusting it alone.
 pub(crate) fn keeper(directory: &Path, published: &Published) -> Keeper {
-    let agent =
-        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
-    Keeper::open(directory, &usage(), agent, addresses(published)).expect("a keeper")
+    let client =
+        atomos_https::Client::trusting_only(Keeper::config(), published.pem()).expect("a client");
+    Keeper::open(directory, &usage(), client, addresses(published)).expect("a keeper")
 }
 
 /// What a test's keeper notes the feeds it takes and keeps in.

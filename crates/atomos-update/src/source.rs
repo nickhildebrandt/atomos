@@ -50,7 +50,9 @@ impl Request {
         match self {
             Self::Manifest => "manifest".to_owned(),
             Self::Part { version, part } => part.file(version),
-            Self::Approval { statement } => format!("approval.{}", hex::encode(statement)),
+            Self::Approval { statement } => {
+                format!("approval.{}", atomos_hexadecimal::encode(statement))
+            }
         }
     }
 
@@ -67,7 +69,7 @@ impl Request {
         }
         if let Some(statement) = asked
             .strip_prefix("approval.")
-            .and_then(crate::manifest::sha256)
+            .and_then(|digits| atomos_hexadecimal::decode(digits).ok())
         {
             return Ok(Self::Approval { statement });
         }

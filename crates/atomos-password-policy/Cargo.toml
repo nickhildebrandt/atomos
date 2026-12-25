@@ -24,9 +24,9 @@ thiserror = { workspace = true }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
-# The digests the list's record holds, written as hex in the one way
+# Bytes written and read as hexadecimal -- a digest, a key, an id
 # (decision 0053).
-hex = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # The policy, the list's reader and the attempts' reader held to any input
 # (§7).
 proptest = { workspace = true }

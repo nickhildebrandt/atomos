@@ -190,6 +190,7 @@ members = [
     "crates/atomos-pdf-syntax",
     "crates/atomos-ipp",
     "crates/atomos-printd",
+    "crates/atomos-hexadecimal",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -272,7 +273,6 @@ gstreamer = { version = "0.25.4", features = ["v1_26"] }
 gstreamer-base = { version = "0.25.4", features = ["v1_26"] }
 gstreamer-pbutils = { version = "0.25.4", features = ["v1_26"] }
 gstreamer-video = { version = "0.25.4", features = ["v1_26"] }
-hex = "0.4.3"
 html5ever = "0.39.0"
 # The reference atomos-http's reader is held to in its tests, never linked
 # by a crate (decision 0336).
@@ -361,7 +361,6 @@ thiserror = "2.0.21"
 # in is kept, which §5d rule 2's order of dependencies is held by.
 toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "preserve_order", "serde", "std"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
-tracing-subscriber = { version = "0.3.23", default-features = false }
 # VTE, the terminal widget the Console is built on: Debian 13's 0.80,
 # linked dynamically through pkg-config (decision 0039); the terminal
 # emulation, its escape sequences and its PTY reading are VTE's.
@@ -428,6 +427,7 @@ atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
 atomos-error = { path = "crates/atomos-error", version = "0.1.0" }
 atomos-catalogue = { path = "crates/atomos-catalogue", version = "0.1.0" }
+atomos-hexadecimal = { path = "crates/atomos-hexadecimal", version = "0.1.0" }
 atomos-event-loop = { path = "crates/atomos-event-loop", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
 atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }

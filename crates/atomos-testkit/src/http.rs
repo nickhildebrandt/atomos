@@ -37,7 +37,9 @@
 //! and closed after its answer otherwise, which the answer says. Every
 //! request the origin answers is recorded ([`Record`]) before its answer
 //! goes out, marked written once all of it went and settled once its
-//! writing is over, whole or not; one the server
+//! writing is over, whole or not -- after its client may hold all of it,
+//! so that a reader of the marks waits for them
+//! ([`Server::record_settled`]); one the server
 //! refuses before its origin sees it -- a body past its bound (`413`) or
 //! sent in chunks (`411`) -- is not. The server stops when it is dropped,
 //! every connection it holds ended; it can go away and come back on the
@@ -509,6 +511,15 @@ impl<O: Origin> Server<O> {
         self.serving.record(read)
     }
 
+    /// What `read` makes of what it heard once every answer's writing is
+    /// over ([`Exchange::settled`]), or once [`Timeout::Answer`] is over
+    /// without: what a test reads right after its client had an answer
+    /// whole, which the server's thread marks only after.
+    #[must_use]
+    pub fn record_settled<T>(&self, read: impl FnOnce(&Record) -> T) -> T {
+        self.serving.record_settled(read)
+    }
+
     /// What `read` makes of what it heard, once `ready` holds of it -- each
     /// change waited for as the serving threads make it, never looked at
     /// again on a clock -- or once `patience` is over without.
@@ -648,6 +659,16 @@ impl<O: Origin> Serving<O> {
             .wait_timeout_while(locked(&self.record), patience, |record| !ready(record))
             .unwrap_or_else(PoisonError::into_inner);
         read(&record)
+    }
+
+    /// What `read` makes of what was heard once no answer is still being
+    /// sent ([`Server::record_settled`]).
+    pub(crate) fn record_settled<T>(&self, read: impl FnOnce(&Record) -> T) -> T {
+        self.record_when(
+            |record| record.exchanges.iter().all(|exchange| exchange.settled),
+            Timeout::Answer.duration(),
+            read,
+        )
     }
 
     /// `change` made to what was heard, and told to whoever waits for it.

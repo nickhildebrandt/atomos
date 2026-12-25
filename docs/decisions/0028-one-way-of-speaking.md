@@ -20,6 +20,22 @@ with no bar (Q-221) · **Paragraphs:** §4, §5, §6b · **Supersedes in part:**
 > longer through the `rustix` crate this record names; what it says of the
 > calls themselves stands.
 
+> **Amended 2026-12-24** (dependency audit D2, accepted by the coordinator
+> 2026-12-22; roadmap M3.236): **the log is received by `atomos-output`'s
+> display itself, a `tracing::Subscriber`, in place of
+> `tracing-subscriber`'s registry** -- the last of what Q-205 ("the
+> `--verbose` logger ... written here") left. The display lays out lines
+> and keeps only the spans a command's timeline times (roadmap M15.49) --
+> an identity of its own for each, counted by its handles and written to
+> the timeline when the last goes -- so the registry -- span storage,
+> sharded slabs and per-thread state, four crates and some 16 k lines in
+> the host's command line -- carried nothing it needed. The subscriber
+> says the same lines on the same terms: interest per call site, the
+> switch's level as its hint, a line inside a span heard as any other and
+> a span no line, each held by the crate's tests; `atomos-testkit`'s
+> listener was written the same way before. The owner table refuses
+> `tracing-subscriber` to every crate (cargo-deny).
+
 ## Context
 
 The owner set four rules as fixed parts of the contract (CONTRIBUTING §6b): one

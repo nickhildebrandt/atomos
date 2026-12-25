@@ -164,7 +164,16 @@ against it, and 64 of 205 network devices sane-airscan's users report
   (roadmap M22.95): it needs the usbfs calls in `atomos-syscall`, the
   device's interfaces claimed at their alternate setting 1, and HTTP over
   their bulk endpoints -- `atomos-escl` is written over any agent, so that
-  transport is one connector more.
+  transport is one connector more. *Amended 2026-12-24* (smallcrates,
+  dependency audit D9): `atomos-escl` is written over an
+  `atomos_https::Client`, which `atomos-https` alone makes, and depends on
+  `atomos-https` for it; over USB the scan service hands it the client
+  `atomos-https` makes over a device's IPP-USB links (`Client::over`,
+  decision 0305). A scanner's answer framed more than one way or in none
+  the client reads is refused as any server's is (`Error::Unframed`,
+  decision 0074's amendment of 2026-12-24): no recording of a device's
+  answers holds `Transfer-Encoding` beside `Content-Length` or `chunked`
+  in HTTP/1.0, and sane-airscan's own reader refuses the first.
 - The service is not in an image yet: its units (a stream socket at
   `/run/atomos-scand/de.ts13.atomos.Scanner`, `StandardInput=socket`, its own
   user, no capabilities, `StandardOutput=journal` and

@@ -162,7 +162,7 @@ impl Keyring {
     pub fn fingerprints(&self) -> Vec<String> {
         self.certificates
             .iter()
-            .map(|certificate| hex::encode_upper(certificate.primary.fingerprint))
+            .map(|certificate| atomos_hexadecimal::encode_upper(certificate.primary.fingerprint))
             .collect()
     }
 
@@ -172,7 +172,7 @@ impl Keyring {
     pub fn pins(&self) -> Vec<String> {
         self.certificates
             .iter()
-            .map(|certificate| hex::encode(certificate.primary.pin))
+            .map(|certificate| atomos_hexadecimal::encode(certificate.primary.pin))
             .collect()
     }
 
@@ -225,7 +225,7 @@ impl Keyring {
         let (certificates, unread) = certificates(&decoded(file)?)?;
         let found: Vec<String> = certificates
             .iter()
-            .map(|certificate| hex::encode(certificate.primary.pin))
+            .map(|certificate| atomos_hexadecimal::encode(certificate.primary.pin))
             .collect();
         let mut held = found.clone();
         let mut named: Vec<String> = pins.iter().map(|pin| pin.to_ascii_lowercase()).collect();

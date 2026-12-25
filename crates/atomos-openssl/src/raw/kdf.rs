@@ -165,9 +165,9 @@ mod tests {
     /// HKDF-SHA-256 of `key`, `salt` and `info`, as long as `expected`, in
     /// hexadecimal.
     fn hkdf_sha256(key: &str, salt: Option<&str>, info: Option<&str>, expected: &str) -> String {
-        let key = hex::decode(key).expect("hex");
-        let salt = salt.map(|salt| hex::decode(salt).expect("hex"));
-        let info = info.map(|info| hex::decode(info).expect("hex"));
+        let key = atomos_hexadecimal::decode::<Vec<u8>>(key).expect("hex");
+        let salt = salt.map(|salt| atomos_hexadecimal::decode::<Vec<u8>>(salt).expect("hex"));
+        let info = info.map(|info| atomos_hexadecimal::decode::<Vec<u8>>(info).expect("hex"));
         let mut out = vec![0; expected.len() / 2];
         hkdf(
             Md::sha256(),
@@ -177,7 +177,7 @@ mod tests {
             &mut out,
         )
         .expect("derived");
-        hex::encode(out)
+        atomos_hexadecimal::encode(out)
     }
 
     #[test]
@@ -227,12 +227,12 @@ mod tests {
         )
         .expect("derived");
         assert_eq!(
-            hex::encode(out),
+            atomos_hexadecimal::encode(out),
             "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659"
         );
         argon2id(b"", &[2; 16], None, None, 3, 4, 32, &mut out).expect("derived");
         assert_eq!(
-            hex::encode(out),
+            atomos_hexadecimal::encode(out),
             "0a34f1abde67086c82e785eaf17c68382259a264f4e61b91cd2763cb75ac189a"
         );
     }

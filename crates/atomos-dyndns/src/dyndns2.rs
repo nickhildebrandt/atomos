@@ -20,20 +20,22 @@ pub const LATER: Duration = Duration::from_mins(30);
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// It could not be asked.
-    #[error("asking {server}: {why}")]
+    #[error("asking {server}")]
     Unasked {
         /// The provider's server.
         server: String,
         /// What the client said.
-        why: ureq::Error,
+        #[source]
+        why: atomos_https::Error,
     },
     /// Its answer could not be read.
-    #[error("reading what {server} answered: {why}")]
+    #[error("reading what {server} answered")]
     Unread {
         /// The provider's server.
         server: String,
         /// What the client said.
-        why: ureq::Error,
+        #[source]
+        why: atomos_https::Error,
     },
 }
 
@@ -91,7 +93,7 @@ pub fn outcome(answer: &str) -> Outcome {
 /// error other than the refusal of the account, which is an
 /// [`Outcome::Stop`], and too many requests, which is an [`Outcome::Later`].
 pub fn send(
-    agent: &ureq::Agent,
+    client: &atomos_https::Client,
     server: &str,
     (username, password): (&str, &str),
     domain: &str,
@@ -104,21 +106,21 @@ pub fn send(
         pair.expose_secret().as_bytes(),
     ));
     let authorization = SecretString::from(["Basic ", credentials.expose_secret()].concat());
-    let answered = agent
+    let answered = client
         .get(&url(server, domain, address))
         .header("User-Agent", crate::USER_AGENT)
         .header("Authorization", authorization.expose_secret())
         .call();
     let mut answer = match answered {
         Ok(answer) => answer,
-        Err(ureq::Error::StatusCode(401)) => {
+        Err(atomos_https::Error::Status(401)) => {
             return Ok(Outcome::Stop(
                 "HTTP 401: the account and password are not one the provider knows",
             ));
         }
         // Asked again a minute later, a provider that is counting would only
         // count on.
-        Err(ureq::Error::StatusCode(429)) => {
+        Err(atomos_https::Error::Status(429)) => {
             return Ok(Outcome::Later(
                 LATER,
                 "HTTP 429: the provider asks to be asked less often",
@@ -131,15 +133,10 @@ pub fn send(
             });
         }
     };
-    let body = answer
-        .body_mut()
-        .with_config()
-        .limit(4096)
-        .read_to_string()
-        .map_err(|why| Error::Unread {
-            server: server.to_owned(),
-            why,
-        })?;
+    let body = answer.text(4096).map_err(|why| Error::Unread {
+        server: server.to_owned(),
+        why,
+    })?;
     Ok(outcome(&body))
 }
 

@@ -136,25 +136,25 @@ method	atomos_cryptography::tls::Socket::set_write_timeout	crates/atomos-cryptog
 # take a proxy from the environment and read through ureq's transport,
 # which a signal fails. A configuration is begun anywhere and finished
 # by atomos-https alone, so that no Config exists to turn into an agent.
-method	ureq::get	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::post	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::put	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::delete	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::head	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::options	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::connect	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::patch	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::trace	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::run	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::new_with_defaults	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::new_with_config	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::with_parts	crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent is made by atomos-https alone, over its own TCP step (CONTRIBUTING.md §5d rule 38)
-method	ureq::Agent::config	crates/atomos-escl/src/client.rs,crates/atomos-feeds/src/fetch.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/tests/link.rs,crates/atomos-oci/src/client/mod.rs,crates/atomos-oci/src/fetch/transfer.rs	where-depended	an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
-method	ureq::config::Config::new_agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::get	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::post	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::put	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::delete	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::head	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::options	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::connect	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::patch	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::trace	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::run	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::agent	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::new_with_defaults	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::new_with_config	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::with_parts	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent is made by atomos-https alone, over its own TCP step (CONTRIBUTING.md §5d rule 38)
+method	ureq::Agent::config	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs	where-depended	an agent's configuration is atomos-https's: a copy of it would make an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
+method	ureq::config::Config::new_agent	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
 method	ureq::config::Config::builder	crates/atomos-https/src/tcp.rs	where-depended	a configuration is begun with ureq::Agent::config_builder and finished by atomos-https (CONTRIBUTING.md §5d rule 38)
-method	ureq::config::ConfigBuilder::build	crates/atomos-escl/src/client.rs,crates/atomos-feeds/src/fetch.rs,crates/atomos-forecasts/src/fetch.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs,crates/atomos-https/tests/link.rs,crates/atomos-ipp/src/client.rs,crates/atomos-oci/src/client/mod.rs,crates/atomos-oci/src/fetch/transfer.rs	where-depended	a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)
-method	ureq::RequestExt::with_default_agent	-	where-depended	an agent is atomos-https's: atomos_https::agent (CONTRIBUTING.md §5d rule 38)
+method	ureq::config::ConfigBuilder::build	crates/atomos-https/src/lib.rs,crates/atomos-https/src/request.rs,crates/atomos-https/src/resolver.rs,crates/atomos-https/src/tcp.rs	where-depended	a configuration is finished by atomos-https, which takes no proxy (CONTRIBUTING.md §5d rule 38)
+method	ureq::RequestExt::with_default_agent	-	where-depended	an agent is atomos-https's: atomos_https::Client (CONTRIBUTING.md §5d rule 38)
 # The desktop's rulebook, R23.15 (decision 0209): what a person's work
 # holds off is held by the kit's one inhibitor, which lets go on drop.
 method	gtk4::prelude::GtkApplicationExt::inhibit	crates/atomos-desktop-kit/src/inhibit.rs	where-depended	an app holds the session off by atomos_desktop_kit::inhibit::Inhibitor, let go on its drop (the desktop's rulebook, R23.15)
@@ -165,7 +165,7 @@ method	gtk4::prelude::GtkApplicationExt::uninhibit	crates/atomos-desktop-kit/src
 # (a test's, C-TEST-44) or ci/polls.tsv (a program's poll, C-CODE-44), for
 # as long as the row stands; a pause that is a test's subject, or a backoff
 # no event can end, by its file named in its row of ci/owners.tsv.
-method	std::thread::sleep	ci/pauses.tsv:path,ci/polls.tsv:path,crates/atomos-bluetooth/tests/client.rs,crates/atomos-cache/src/arriving.rs,crates/atomos-ci/tests/sweep.rs,crates/atomos-cli/src/publish/mod.rs,crates/atomos-cli/src/testing/breaking.rs,crates/atomos-cli/src/testing/building.rs,crates/atomos-cli/src/testing/switch.rs,crates/atomos-cli/tests/acceptance/mirrored.rs,crates/atomos-cli/tests/acceptance/pointer.rs,crates/atomos-cli/tests/qemu/clocked.rs,crates/atomos-confinement/src/trace.rs,crates/atomos-confinement/tests/confinement.rs,crates/atomos-desktop-testkit/src/display.rs,crates/atomos-dyndns/src/main.rs,crates/atomos-engine/src/sandbox/kept.rs,crates/atomos-engine/src/snapshot.rs,crates/atomos-escl/tests/client.rs,crates/atomos-forecasts/src/program.rs,crates/atomos-hardware-harness/src/pace.rs,crates/atomos-https/src/link.rs,crates/atomos-https/tests/link.rs,crates/atomos-init/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-keyring/src/early.rs,crates/atomos-keyring/src/give.rs,crates/atomos-keyring/src/keep.rs,crates/atomos-keyring/src/watch.rs,crates/atomos-location/src/program.rs,crates/atomos-modules/tests/kiosk.rs,crates/atomos-node/src/program.rs,crates/atomos-output/src/board.rs,crates/atomos-output/src/timeline.rs,crates/atomos-printd/src/serving.rs,crates/atomos-printd/tests/serving.rs,crates/atomos-scand/src/serving.rs,crates/atomos-syscall/src/event/epoll.rs,crates/atomos-testd/src/breaking.rs,crates/atomos-testd/src/dns.rs,crates/atomos-testd/src/full.rs,crates/atomos-testd/src/ingress/held.rs,crates/atomos-testd/src/nts.rs,crates/atomos-testd/src/probe/audits.rs,crates/atomos-testd/src/probe/clock.rs,crates/atomos-testd/src/probe/crossing.rs,crates/atomos-testd/src/probe/forged.rs,crates/atomos-testd/src/probe/lookup.rs,crates/atomos-testd/src/probe/mod.rs,crates/atomos-testd/src/probe/reflect.rs,crates/atomos-testd/src/provider.rs,crates/atomos-testd/src/settling.rs,crates/atomos-testkit/src/http.rs,crates/atomos-testkit/src/ippusb.rs,crates/atomos-testkit/src/own_time.rs,crates/atomos-testkit/src/screen.rs,crates/atomos-time/src/serve.rs,crates/atomos-time/src/synchronise/clock.rs,crates/atomos-time/tests/lookup.rs,crates/atomos-time/tests/serve.rs,crates/atomos-time/tests/steered.rs,crates/atomos-time/tests/stopped.rs,crates/atomos-usb/src/device.rs,crates/atomos-usb/src/ippusb/channel.rs,crates/atomos-wake/src/serving.rs,crates/atomos-wayland/tests/clients.rs,crates/atomos-xtask/tests/advisory_snapshot.rs	everywhere	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
+method	std::thread::sleep	ci/pauses.tsv:path,ci/polls.tsv:path,crates/atomos-bluetooth/tests/client.rs,crates/atomos-cache/src/arriving.rs,crates/atomos-ci/tests/sweep.rs,crates/atomos-cli/src/publish/mod.rs,crates/atomos-cli/src/testing/breaking.rs,crates/atomos-cli/src/testing/building.rs,crates/atomos-cli/src/testing/switch.rs,crates/atomos-cli/tests/acceptance/mirrored.rs,crates/atomos-cli/tests/acceptance/pointer.rs,crates/atomos-cli/tests/qemu/clocked.rs,crates/atomos-confinement/src/trace.rs,crates/atomos-confinement/tests/confinement.rs,crates/atomos-desktop-testkit/src/display.rs,crates/atomos-dyndns/src/main.rs,crates/atomos-engine/src/sandbox/kept.rs,crates/atomos-engine/src/snapshot.rs,crates/atomos-escl/tests/client.rs,crates/atomos-forecasts/src/program.rs,crates/atomos-hardware-harness/src/pace.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/resolver.rs,crates/atomos-https/tests/link.rs,crates/atomos-init/src/main.rs,crates/atomos-init/src/sys.rs,crates/atomos-keyring/src/early.rs,crates/atomos-keyring/src/give.rs,crates/atomos-keyring/src/keep.rs,crates/atomos-keyring/src/watch.rs,crates/atomos-location/src/program.rs,crates/atomos-modules/tests/kiosk.rs,crates/atomos-node/src/program.rs,crates/atomos-output/src/board.rs,crates/atomos-output/src/timeline.rs,crates/atomos-printd/src/serving.rs,crates/atomos-printd/tests/serving.rs,crates/atomos-scand/src/serving.rs,crates/atomos-syscall/src/event/epoll.rs,crates/atomos-testd/src/breaking.rs,crates/atomos-testd/src/dns.rs,crates/atomos-testd/src/full.rs,crates/atomos-testd/src/ingress/held.rs,crates/atomos-testd/src/nts.rs,crates/atomos-testd/src/probe/audits.rs,crates/atomos-testd/src/probe/clock.rs,crates/atomos-testd/src/probe/crossing.rs,crates/atomos-testd/src/probe/forged.rs,crates/atomos-testd/src/probe/lookup.rs,crates/atomos-testd/src/probe/mod.rs,crates/atomos-testd/src/probe/reflect.rs,crates/atomos-testd/src/provider.rs,crates/atomos-testd/src/settling.rs,crates/atomos-testkit/src/http.rs,crates/atomos-testkit/src/ippusb.rs,crates/atomos-testkit/src/own_time.rs,crates/atomos-testkit/src/screen.rs,crates/atomos-time/src/serve.rs,crates/atomos-time/src/synchronise/clock.rs,crates/atomos-time/tests/lookup.rs,crates/atomos-time/tests/serve.rs,crates/atomos-time/tests/steered.rs,crates/atomos-time/tests/stopped.rs,crates/atomos-usb/src/device.rs,crates/atomos-usb/src/ippusb/channel.rs,crates/atomos-wake/src/serving.rs,crates/atomos-wayland/tests/clients.rs,crates/atomos-xtask/tests/advisory_snapshot.rs	everywhere	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
 method	std::thread::sleep_until	-	where-depended	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
 method	std::thread::park_timeout	-	everywhere	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
 
@@ -179,7 +179,7 @@ type	glib::object::SendWeakRef	crates/atomos-desktop-kit/src/worker.rs	where-dep
 # §5d rule 38: ureq's own connectors read a socket given a timeout bare,
 # and its configuration is finished by atomos-https alone; its TCP
 # connector is refused by ureq's path, atomos-https's own shares the name.
-type	ureq::config::Config	crates/atomos-escl/tests/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/tcp.rs,crates/atomos-oci/src/client/mod.rs	where-depended	a configuration is finished by atomos-https, so that none is made an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
+type	ureq::config::Config	crates/atomos-https/src/client.rs,crates/atomos-https/src/lib.rs,crates/atomos-https/src/link.rs,crates/atomos-https/src/resolver.rs,crates/atomos-https/src/tcp.rs	where-depended	a configuration is finished by atomos-https, so that none is made an agent of ureq's own (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::DefaultConnector	-	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::TcpConnector	crates/atomos-https/src/lib.rs,crates/atomos-https/src/tcp.rs	where-depended	an agent connects over atomos-https's own TCP step (CONTRIBUTING.md §5d rule 38)
 type	ureq::unversioned::transport::RustlsConnector	-	where-depended	TLS is atomos-cryptography's, over atomos-https's TCP step (CONTRIBUTING.md §5d rule 38)
@@ -225,6 +225,26 @@ crate	zlib-rs	-	-	a zlib beside Debian's, which atomos links (decision 0039, dec
 # `Zeroizing`, a second secret type: every secret is held in atomos-secret's
 # types by construction, and none is checked for by reading the code.
 crate	zeroize	atomos-secret	-	the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone (decision 0156)
+# And the small crates atomos's own code replaced (dependency audit D7, D1
+# and D2; decisions 0053, 0125 and 0028, amended 2026-12-24): hex,
+# unmaintained since 2021, which atomos-hexadecimal replaced and mdBook's
+# renderer alone still brings; socket2, whose socket options atomos-syscall
+# sets; and tracing-subscriber, whose registry atomos-output's own subscriber
+# replaced. No crate of atomos's can depend on any of them again.
+crate	hex	mdbook-html	-	bytes written and read as hexadecimal are atomos-hexadecimal's: hex is mdBook's renderer's alone (dependency audit D7, decision 0053)
+crate	socket2	-	-	a socket's options are set through atomos-syscall, the one system-call crate (dependency audit D1, decision 0125)
+crate	tracing-subscriber	-	-	the log is received by atomos-output's display, a subscriber of its own that keeps only the spans a command's timeline times (dependency audit D2, decision 0028)
+# And the crates the one HTTPS client wraps (dependency audit D9, decision
+# 0074, amended 2026-12-24): ureq, which atomos-https asks over and whose
+# types none of its own names -- a caller holds atomos-https's client,
+# request, answer and error -- and ureq-proto, the HTTP/1.1 framing beneath
+# it that atomos-https frames a device's link with. No other crate can
+# depend on either, so none can make an agent of ureq's own, which would
+# read its socket bare, take a proxy from the environment or speak TLS
+# outside atomos-cryptography: every request goes over atomos-https by
+# construction, and none is checked for by reading the code.
+crate	ureq	atomos-https	-	the one HTTPS client: ureq is atomos-https's alone, whose own types every caller asks with, so that no agent of ureq's own reads its socket bare or takes the environment's proxy (dependency audit D9, decision 0074)
+crate	ureq-proto	atomos-https,ureq	-	the one HTTPS client: the HTTP/1.1 framing beneath ureq is atomos-https's alone, which frames a device's link with it (dependency audit D9, decision 0074)
 # The terminal libraries (§6b, "One terminal interface"): whatever asks a
 # person is atomos-tui, whatever shows status is atomos-output, so a library
 # that draws on a terminal is theirs alone -- no other crate links one,

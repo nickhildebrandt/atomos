@@ -6,16 +6,21 @@
 //! failure said with the host alone -- never with the key.
 
 use atomos_http::Version;
+use atomos_https::{Client, Configuration, Timeouts};
 use atomos_location::asking::{Asker, Error};
 use atomos_location::lookup::{Answer, LARGEST_ANSWER, Query, request};
 use atomos_testkit::http::{self, Asked, Exchange, Origin, Server, Settings};
 use atomos_testkit::timeout::Timeout;
 
-/// An agent as the program's, bounded by the tests' answer time.
-fn agent() -> ureq::Agent {
-    atomos_https::agent(
-        ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration())),
-    )
+/// A client as the program's, bounded by the tests' answer time.
+fn client() -> Client {
+    Client::new(Configuration {
+        timeouts: Timeouts {
+            whole: Some(Timeout::Answer.duration()),
+            ..Timeouts::default()
+        },
+        ..Configuration::default()
+    })
 }
 
 /// A service on the loopback that answers every request with `status` and
@@ -47,7 +52,7 @@ fn a_position_is_asked_with_the_program_s_name_and_the_key_in_the_query() {
         200,
         br#"{"location":{"lat":52.52,"lng":13.405},"accuracy":120.0}"#.to_vec(),
     );
-    let asker = Asker::new(agent(), &url, Some("a-key_1"));
+    let asker = Asker::new(client(), &url, Some("a-key_1"));
     assert_eq!(format!("{asker:?}"), r#"Asker { host: "127.0.0.1", .. }"#);
     let answer = asker.ask(&request(Query::Address)).expect("an answer");
     let Answer::Found {
@@ -84,7 +89,7 @@ fn not_found_is_an_answer_and_a_service_without_a_key_is_asked_without_one() {
         404,
         br#"{"error":{"code":404,"message":"Not found"}}"#.to_vec(),
     );
-    let answer = Asker::new(agent(), &url, None)
+    let answer = Asker::new(client(), &url, None)
         .ask(b"{}")
         .expect("an answer");
     assert_eq!(answer, Answer::NotFound);
@@ -104,7 +109,7 @@ fn every_failure_is_said_with_the_host_and_never_with_the_key() {
     let said = |error: &Error| atomos_error::said(error);
     // Another status than an answer's.
     let (url, service) = answering(403, b"{}".to_vec());
-    let error = Asker::new(agent(), &url, Some("secret"))
+    let error = Asker::new(client(), &url, Some("secret"))
         .ask(b"{}")
         .expect_err("refused");
     heard(&service);
@@ -119,7 +124,7 @@ fn every_failure_is_said_with_the_host_and_never_with_the_key() {
         200,
         vec![b' '; usize::try_from(LARGEST_ANSWER).expect("a length") + 1],
     );
-    let error = Asker::new(agent(), &url, Some("secret"))
+    let error = Asker::new(client(), &url, Some("secret"))
         .ask(b"{}")
         .expect_err("too long");
     heard(&service);
@@ -131,7 +136,7 @@ fn every_failure_is_said_with_the_host_and_never_with_the_key() {
     );
     // An answer that is none.
     let (url, service) = answering(200, b"[]".to_vec());
-    let error = Asker::new(agent(), &url, Some("secret"))
+    let error = Asker::new(client(), &url, Some("secret"))
         .ask(b"{}")
         .expect_err("no answer");
     heard(&service);
@@ -143,7 +148,7 @@ fn every_failure_is_said_with_the_host_and_never_with_the_key() {
     // Nobody to ask.
     let (_held, refusing) = atomos_testkit::listening::refusing();
     let error = Asker::new(
-        agent(),
+        client(),
         &format!("http://{refusing}/v1/geolocate"),
         Some("secret"),
     )

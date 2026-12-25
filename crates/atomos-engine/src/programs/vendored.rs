@@ -322,7 +322,7 @@ mod tests {
         let locked = [Locked {
             name: "tiny".to_owned(),
             version: "1.0.0".to_owned(),
-            checksum: hex::encode(atomos_cryptography::digest::sha256(&fixture(
+            checksum: atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&fixture(
                 "crates/tiny/tiny-1.0.0.crate",
             ))),
         }];
@@ -387,7 +387,7 @@ mod tests {
             atomos_error::said(&why)
         );
         let broken = Locked {
-            checksum: hex::encode(atomos_cryptography::digest::sha256(b"not gzip")),
+            checksum: atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"not gzip")),
             ..other
         };
         let download = serving(BTreeMap::from([(

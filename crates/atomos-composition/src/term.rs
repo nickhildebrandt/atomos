@@ -423,21 +423,18 @@ impl Termed for NonZeroU32 {
 
 impl Termed for [u8; 32] {
     fn term(&self) -> Term {
-        Term::atom(&hex::encode(self))
+        Term::atom(&atomos_hexadecimal::encode(self))
     }
 
     fn from_term(term: &Term) -> Result<Self, Invalid> {
         let text = atom(term, "SHA-256 digest")?;
-        let mut digest = [0; 32];
-        if text.bytes().any(|byte| byte.is_ascii_uppercase())
-            || hex::decode_to_slice(text, &mut digest).is_err()
-        {
+        let Ok(digest) = atomos_hexadecimal::decode::<[u8; 32]>(text) else {
             return Err(refused(
                 term,
                 "SHA-256 digest",
                 "it is not 64 lower-case hexadecimal digits",
             ));
-        }
+        };
         Ok(digest)
     }
 }

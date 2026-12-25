@@ -150,7 +150,7 @@ pub fn unit_name(random: [u8; 16]) -> String {
     format!(
         "{}{}.service",
         atomos_peer::unit::TERMINAL_PREFIX,
-        hex::encode(random)
+        atomos_hexadecimal::encode(random)
     )
 }
 

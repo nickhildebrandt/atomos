@@ -35,12 +35,12 @@ fn fixtures() -> PathBuf {
 /// feeds, that `--feeds` takes them by.
 fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
     let published = Published::feeds(&fixtures());
-    let agent =
-        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent");
+    let client =
+        atomos_https::Client::trusting_only(Keeper::config(), published.pem()).expect("a client");
     let keeper = Keeper::open(
         &at.join("scan"),
         &atomos_cache::usage::Usage::new(),
-        agent,
+        client,
         Addresses {
             tracker: published.url("/tracker/data/json"),
             osv: published.url("/osv"),
@@ -291,7 +291,7 @@ fn tables_end_as_the_fixtures_say(tables: &str) {
     // When the tracker's export was fetched, and its digest on a line of
     // its own: the fixtures' export.
     let row = report_line(tables, "debian-security-tracker");
-    let digest = hex::encode(atomos_cryptography::digest::sha256(&tracker));
+    let digest = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(&tracker));
     let moments = row.strip_suffix(&format!(" {digest}")).unwrap_or_default();
     // When it was fetched, and the moment its content is of: its
     // publisher's Last-Modified, as it published the export.
@@ -500,7 +500,7 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
     let elsewhere = Keeper::open(
         &at.join("elsewhere/scan"),
         &atomos_cache::usage::Usage::new(),
-        atomos_https::agent_trusting_only(Keeper::config(), published.pem()).expect("an agent"),
+        atomos_https::Client::trusting_only(Keeper::config(), published.pem()).expect("a client"),
         Addresses {
             kev: published.url("/kev.json"),
             ..Addresses::default()

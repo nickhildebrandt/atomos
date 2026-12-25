@@ -33,8 +33,8 @@ fn every_client_s_transcript_is_written_back_byte_for_byte() {
         let transcript = Transcript::read(&text);
         assert!(!transcript.client.is_empty(), "{name}");
         assert_eq!(
-            hex::encode(transcript.replayed()),
-            hex::encode(&transcript.bus),
+            atomos_hexadecimal::encode(transcript.replayed()),
+            atomos_hexadecimal::encode(&transcript.bus),
             "{name}: {}",
             transcript.shows
         );

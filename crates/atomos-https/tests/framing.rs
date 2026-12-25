@@ -8,12 +8,12 @@
 //! exactly its bytes, however they are cut into the transfers that bring
 //! them, and with whatever came before and after them.
 
-use atomos_https::framing::{Framing, MOST_HEAD, MOST_STRAY, Unframed};
+use atomos_https::framing::{Framing, MOST_HEAD, MOST_STRAY, Unended};
 use proptest::prelude::*;
 
 /// What the framing of a response to `head_request` hands on of `pieces`,
 /// and whether it ended.
-fn framed(head_request: bool, pieces: &[&[u8]]) -> (Result<(), Unframed>, Vec<u8>, bool) {
+fn framed(head_request: bool, pieces: &[&[u8]]) -> (Result<(), Unended>, Vec<u8>, bool) {
     let mut framing = Framing::new(head_request);
     let mut out = Vec::new();
     for piece in pieces {
@@ -116,7 +116,7 @@ fn what_comes_before_a_status_line_or_after_an_end_is_passed_over() {
     let (taken, _, ended) = framed(false, &[&at_bound, b"\n", LENGTH]);
     assert_eq!((taken, ended), (Ok(()), true));
     let past = vec![b'x'; MOST_STRAY + 6];
-    assert_eq!(framed(false, &[&past]).0, Err(Unframed::Stray));
+    assert_eq!(framed(false, &[&past]).0, Err(Unended::Stray));
 }
 
 // Requirement: a response whose end cannot be known is refused, never
@@ -125,27 +125,27 @@ fn what_comes_before_a_status_line_or_after_an_end_is_passed_over() {
 #[test]
 fn a_response_whose_end_cannot_be_known_is_refused() {
     let unbounded = b"HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\n\r\n";
-    assert_eq!(framed(false, &[unbounded]).0, Err(Unframed::Unbounded));
+    assert_eq!(framed(false, &[unbounded]).0, Err(Unended::Unbounded));
     let not_a_number = b"HTTP/1.1 200 OK\r\nContent-Length: five\r\n\r\n";
-    assert_eq!(framed(false, &[not_a_number]).0, Err(Unframed::Unbounded));
+    assert_eq!(framed(false, &[not_a_number]).0, Err(Unended::Unbounded));
     let not_text = b"HTTP/1.1 200 OK\r\nContent-Length: \xff\r\n\r\n";
-    assert_eq!(framed(false, &[not_text]).0, Err(Unframed::Unbounded));
+    assert_eq!(framed(false, &[not_text]).0, Err(Unended::Unbounded));
     // Chunked as an earlier coding, not the last: no chunks to follow; and
     // a length beside a transfer coding not chunked last says nothing
     // (RFC 9112 6.3 rule 4).
     let earlier = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked, gzip\r\n\r\n";
-    assert_eq!(framed(false, &[earlier]).0, Err(Unframed::Unbounded));
+    assert_eq!(framed(false, &[earlier]).0, Err(Unended::Unbounded));
     let beside = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\nContent-Length: 5\r\n\r\nhello";
-    assert_eq!(framed(false, &[beside]).0, Err(Unframed::Unbounded));
+    assert_eq!(framed(false, &[beside]).0, Err(Unended::Unbounded));
     let no_head = b"HTTP/1.1 999999 Odd\r\n\r\n";
-    assert_eq!(framed(false, &[no_head]).0, Err(Unframed::Head));
+    assert_eq!(framed(false, &[no_head]).0, Err(Unended::Head));
     let long = [b"HTTP/1.1 200 OK\r\nX: ".as_slice(), &vec![b'a'; MOST_HEAD]].concat();
-    assert_eq!(framed(false, &[&long]).0, Err(Unframed::Head));
+    assert_eq!(framed(false, &[&long]).0, Err(Unended::Head));
     // A head past the bound that comes whole in one transfer, as one cut.
     let whole = [long.as_slice(), b"\r\nContent-Length: 0\r\n\r\n"].concat();
-    assert_eq!(framed(false, &[&whole]).0, Err(Unframed::Head));
+    assert_eq!(framed(false, &[&whole]).0, Err(Unended::Head));
     let (first, second) = whole.split_at(100);
-    assert_eq!(framed(false, &[first, second]).0, Err(Unframed::Head));
+    assert_eq!(framed(false, &[first, second]).0, Err(Unended::Head));
     // At the bound, whole.
     let at_bound = |filler: usize| {
         [
@@ -159,7 +159,7 @@ fn a_response_whose_end_cannot_be_known_is_refused() {
     assert_eq!(framed(false, &[&at_bound(MOST_HEAD - fixed)]).0, Ok(()));
     assert_eq!(
         framed(false, &[&at_bound(MOST_HEAD - fixed + 1)]).0,
-        Err(Unframed::Head)
+        Err(Unended::Head)
     );
     let chunks = |body: &[u8]| {
         let response = [
@@ -169,27 +169,27 @@ fn a_response_whose_end_cannot_be_known_is_refused() {
         .concat();
         framed(false, &[&response]).0
     };
-    assert_eq!(chunks(b"zz\r\n"), Err(Unframed::Chunks));
+    assert_eq!(chunks(b"zz\r\n"), Err(Unended::Chunks));
     // One hexadecimal digit or more and nothing before them: no sign, no
     // space, no empty size.
-    assert_eq!(chunks(b"+5\r\nhello\r\n0\r\n\r\n"), Err(Unframed::Chunks));
-    assert_eq!(chunks(b" 5\r\nhello\r\n0\r\n\r\n"), Err(Unframed::Chunks));
-    assert_eq!(chunks(b";x\r\n"), Err(Unframed::Chunks));
+    assert_eq!(chunks(b"+5\r\nhello\r\n0\r\n\r\n"), Err(Unended::Chunks));
+    assert_eq!(chunks(b" 5\r\nhello\r\n0\r\n\r\n"), Err(Unended::Chunks));
+    assert_eq!(chunks(b";x\r\n"), Err(Unended::Chunks));
     assert_eq!(chunks(b"5 \t;x\r\nhello\r\n0\r\n\r\n"), Ok(()));
-    assert_eq!(chunks(b"10000000000000000\r\n"), Err(Unframed::Chunks));
-    assert_eq!(chunks(b"\xff\r\n"), Err(Unframed::Chunks));
-    assert_eq!(chunks(b"5\nhello"), Err(Unframed::Chunks));
+    assert_eq!(chunks(b"10000000000000000\r\n"), Err(Unended::Chunks));
+    assert_eq!(chunks(b"\xff\r\n"), Err(Unended::Chunks));
+    assert_eq!(chunks(b"5\nhello"), Err(Unended::Chunks));
     assert_eq!(
         chunks(&[vec![b'0'; 21], b"5\r\n".to_vec()].concat()),
-        Err(Unframed::Chunks)
+        Err(Unended::Chunks)
     );
-    assert_eq!(chunks(b"5\r\nhelloXY\r\n"), Err(Unframed::Chunks));
+    assert_eq!(chunks(b"5\r\nhelloXY\r\n"), Err(Unended::Chunks));
     assert_eq!(
         chunks(&[b"0\r\nX: ".as_slice(), &vec![b'a'; 9000]].concat()),
-        Err(Unframed::Chunks)
+        Err(Unended::Chunks)
     );
     assert_eq!(
-        Unframed::Unbounded.to_string(),
+        Unended::Unbounded.to_string(),
         "the response does not say where it ends, which a link that never closes needs"
     );
 }

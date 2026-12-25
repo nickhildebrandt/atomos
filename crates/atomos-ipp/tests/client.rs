@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The client against the IPP Everywhere simulator
-//! (`atomos_testkit::ipp`) over TLS, through the one HTTPS client's agent
+//! (`atomos_testkit::ipp`) over TLS, through the one HTTPS client
 //! for a device: a printer described, a job validated, printed with its
 //! document streamed, followed and cancelled; a printer whose key nobody
 //! confirmed, an impostor and a printer without TLS never sent a job; and
@@ -37,8 +37,9 @@ fn simulated(device: Device, faults: Faults) -> simulator::Printer {
 
 /// A client of `simulated`, taking it by `confirmed`.
 fn client(simulated: &simulator::Printer, confirmed: Option<Fingerprint>) -> Printer {
-    let agent = atomos_https::agent_for_device(ureq::Agent::config_builder(), confirmed);
-    Printer::new(agent, &simulated.uri()).expect("an ipps address")
+    let client =
+        atomos_https::Client::for_device(atomos_https::Configuration::default(), confirmed);
+    Printer::new(client, &simulated.uri()).expect("an ipps address")
 }
 
 /// A client of `simulated`, taking it by the key it presents.
@@ -185,8 +186,7 @@ fn a_printer_whose_key_nobody_confirmed_is_shown_and_never_sent_a_request() {
     let Error::Unreachable(error) = &error else {
         panic!("unreachable: {}", atomos_error::said(&error));
     };
-    let Some(tls::Error::Unconfirmed { presented, .. }) = atomos_https::device_refusal(error)
-    else {
+    let Some(tls::Error::Unconfirmed { presented, .. }) = error.device_refusal() else {
         panic!("unconfirmed: {}", atomos_error::said(error));
     };
     assert_eq!(Some(presented.key), simulated.fingerprint());
@@ -210,7 +210,7 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
         panic!("unreachable: {}", atomos_error::said(&error));
     };
     assert!(matches!(
-        atomos_https::device_refusal(error),
+        error.device_refusal(),
         Some(tls::Error::Changed { .. })
     ));
     assert_eq!(simulated.jobs(), []);
@@ -219,17 +219,17 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
 
 #[test]
 fn a_printer_reached_without_tls_or_at_no_ipps_address_is_not_asked() {
-    let agent = || atomos_https::agent_for_device(ureq::Agent::config_builder(), None);
+    let client = || atomos_https::Client::for_device(atomos_https::Configuration::default(), None);
     let plain = simulator::Printer::start(Device::office(), Faults::default());
     assert!(plain.uri().starts_with("ipp://"));
     assert_eq!(plain.certificate(), "");
     assert_eq!(plain.fingerprint(), None);
     assert!(matches!(
-        Printer::new(agent(), &plain.uri()),
+        Printer::new(client(), &plain.uri()),
         Err(Error::Unencrypted { .. })
     ));
     assert!(matches!(
-        Printer::new(agent(), "https://localhost/ipp/print"),
+        Printer::new(client(), "https://localhost/ipp/print"),
         Err(Error::Address { .. })
     ));
     assert_eq!(plain.requests(), [] as [String; 0]);
@@ -447,5 +447,42 @@ fn a_document_that_cannot_be_read_is_said_as_the_document_s_failure() {
         panic!("the document's: {}", atomos_error::said(&error));
     };
     assert_eq!(cause.to_string(), "the disk failed");
+    assert_eq!(simulated.jobs(), []);
+}
+
+/// A document whose first `left` bytes are read, a part at a time, before
+/// it fails: a file cut off while it is sent.
+struct CutOff {
+    left: &'static [u8],
+}
+
+impl Read for CutOff {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.left.is_empty() {
+            return Err(std::io::Error::other("the file was cut off"));
+        }
+        let part = self.left.len().min(buffer.len()).min(16);
+        buffer[..part].copy_from_slice(&self.left[..part]);
+        self.left = &self.left[part..];
+        Ok(part)
+    }
+}
+
+// Requirement: decision 0249 -- a document is sent in chunks as it is read,
+// so that a file cut off while it is sent ends the request before its last
+// chunk: the printer is never handed half a document as a whole one, and
+// the job is refused as the document's failure. Technique: fault injection
+// after part of the document went; oracle the printer's jobs and the error.
+#[test]
+fn a_document_cut_off_while_it_is_sent_is_refused_and_never_printed_as_half() {
+    let simulated = simulated(Device::office(), Faults::default());
+    let printer = confirmed(&simulated);
+    let error = printer
+        .print(&ticket(), &mut CutOff { left: &PAGE[..64] })
+        .expect_err("cut off");
+    let Error::Document(cause) = &error else {
+        panic!("the document's: {}", atomos_error::said(&error));
+    };
+    assert_eq!(cause.to_string(), "the file was cut off");
     assert_eq!(simulated.jobs(), []);
 }

@@ -147,7 +147,7 @@ impl Guid {
             if reversed {
                 bytes.reverse();
             }
-            hex::encode(bytes)
+            atomos_hexadecimal::encode(bytes)
         };
         format!(
             "{}-{}-{}-{}-{}",

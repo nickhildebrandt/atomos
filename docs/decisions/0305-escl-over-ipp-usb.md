@@ -171,7 +171,12 @@ within the request's time to connect.
 
 - The owner's LiDE 400 is served over USB by the scan service as over the
   network; its quirks of stray bytes after a response and zero-length
-  packets are handled for every device.
+  packets are handled for every device. *Amended 2026-12-24* (smallcrates,
+  dependency audit D9): an answer on a link framed more than one way, or
+  one whose end the link's framing cannot know, is refused as
+  `Error::Unframed` (decision 0074's amendment of 2026-12-24), the link
+  drained by its framing or reset before it carries another; no recording
+  of a device's answers holds both framing fields.
 - The QEMU acceptance by a usbredir device and the LiDE 400 on the test
   laptop wait for the service in the image (M22.96) and are roadmap M22.260;
   the lines that only a device reaches -- a transfer that succeeded, an

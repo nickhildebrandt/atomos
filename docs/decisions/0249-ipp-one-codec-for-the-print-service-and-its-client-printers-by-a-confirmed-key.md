@@ -166,7 +166,12 @@ HTTPS client's (`atomos-https`, Q-237), handed in as an agent.
     is sent. The URI's host, port and path are taken whole or not at
     all: a query, a fragment, user information, an empty or zero port
     and an unbracketed IPv6 address are refused, so that the address
-    posted to is the one named.
+    posted to is the one named. *Amended 2026-12-24* (smallcrates,
+    dependency audit D9): the printer's client is handed an
+    `atomos_https::Client` -- `Client::for_device` in place of
+    `agent_for_device` -- its document sent by `Request::stream`, and
+    `atomos-ipp` and `atomos-printd` depend on `ureq` no more (decision
+    0074's amendment of 2026-12-24).
   - The target attributes are third and fourth, `printer-uri` and, for a
     job's operation, `job-id` (RFC 8011 section 4.1.5); requests are
     numbered 1 to 2^31 - 1 and round again.

@@ -673,7 +673,7 @@ fn identified(at: &Path) -> Result<Option<Vec<u8>>, Unread> {
     } else if let Some(eui) = bytes(&eui_at)? {
         let said = String::from_utf8_lossy(&eui);
         let eui = crate::sysfs::eui64(&said).ok_or_else(|| malformed(&eui_at, &said))?;
-        hex::encode(eui).into_bytes()
+        atomos_hexadecimal::encode(eui).into_bytes()
     } else if let Some(nsid) = said(&at.join("nsid"))? {
         nsid
     } else {

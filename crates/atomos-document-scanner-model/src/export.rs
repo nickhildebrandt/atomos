@@ -462,7 +462,7 @@ pub fn pdf(
     for offset in &file.offsets {
         let _ = writeln!(table, "{offset:010} 00000 n ");
     }
-    let identifier = hex::encode_upper(saving.identifier);
+    let identifier = atomos_hexadecimal::encode_upper(saving.identifier);
     let _ = write!(
         table,
         "trailer\n<< /Size {} /Root 1 0 R /Info 3 0 R /ID [<{identifier}> <{identifier}>] >>\nstartxref\n{start}\n%%EOF\n",

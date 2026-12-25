@@ -163,6 +163,26 @@ deny = [
     # `Zeroizing`, a second secret type: every secret is held in atomos-secret's
     # types by construction, and none is checked for by reading the code.
     { crate = "zeroize", wrappers = ["atomos-secret"], reason = "the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone (decision 0156)" },
+    # And the small crates atomos's own code replaced (dependency audit D7, D1
+    # and D2; decisions 0053, 0125 and 0028, amended 2026-12-24): hex,
+    # unmaintained since 2021, which atomos-hexadecimal replaced and mdBook's
+    # renderer alone still brings; socket2, whose socket options atomos-syscall
+    # sets; and tracing-subscriber, whose registry atomos-output's own subscriber
+    # replaced. No crate of atomos's can depend on any of them again.
+    { crate = "hex", wrappers = ["mdbook-html"], reason = "bytes written and read as hexadecimal are atomos-hexadecimal's: hex is mdBook's renderer's alone (dependency audit D7, decision 0053)" },
+    { crate = "socket2", reason = "a socket's options are set through atomos-syscall, the one system-call crate (dependency audit D1, decision 0125)" },
+    { crate = "tracing-subscriber", reason = "the log is received by atomos-output's display, a subscriber of its own that keeps only the spans a command's timeline times (dependency audit D2, decision 0028)" },
+    # And the crates the one HTTPS client wraps (dependency audit D9, decision
+    # 0074, amended 2026-12-24): ureq, which atomos-https asks over and whose
+    # types none of its own names -- a caller holds atomos-https's client,
+    # request, answer and error -- and ureq-proto, the HTTP/1.1 framing beneath
+    # it that atomos-https frames a device's link with. No other crate can
+    # depend on either, so none can make an agent of ureq's own, which would
+    # read its socket bare, take a proxy from the environment or speak TLS
+    # outside atomos-cryptography: every request goes over atomos-https by
+    # construction, and none is checked for by reading the code.
+    { crate = "ureq", wrappers = ["atomos-https"], reason = "the one HTTPS client: ureq is atomos-https's alone, whose own types every caller asks with, so that no agent of ureq's own reads its socket bare or takes the environment's proxy (dependency audit D9, decision 0074)" },
+    { crate = "ureq-proto", wrappers = ["atomos-https", "ureq"], reason = "the one HTTPS client: the HTTP/1.1 framing beneath ureq is atomos-https's alone, which frames a device's link with it (dependency audit D9, decision 0074)" },
     # The terminal libraries (§6b, "One terminal interface"): whatever asks a
     # person is atomos-tui, whatever shows status is atomos-output, so a library
     # that draws on a terminal is theirs alone -- no other crate links one,

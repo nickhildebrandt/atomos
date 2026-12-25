@@ -28,15 +28,15 @@
 //!   that does it.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::io::Write as _;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use tracing::span::{Attributes, Id};
-use tracing::{Level, Subscriber};
-use tracing_subscriber::layer::{Context, Layer};
+use tracing::span::Id;
+use tracing::{Level, Metadata};
 
 /// What a step is, for the timeline: the phase of a command's work it
 /// belongs to, and for a step of a build's plan the module that does it.
@@ -240,24 +240,42 @@ fn micros(took: Duration) -> u64 {
     u64::try_from(took.as_micros()).unwrap_or(u64::MAX)
 }
 
+/// The identifier of every span the timeline does not time: a span of
+/// another's, a quieter one, or any where no timeline is asked for. Nothing
+/// is kept of it, so none is told apart.
+pub(crate) const UNTIMED: u64 = 1;
+
 /// The timeline's ear for spans: every span of atomos's own, at the level of
-/// information or louder, as an event when it closes.
+/// information or louder, as an event when it closes -- when the last handle
+/// to it goes, however often it was cloned or entered, and not before the
+/// last timed span opened within it closed: a span within another holds it
+/// open, as a registry of spans holds a parent for its children.
 pub(crate) struct Spans {
     output: crate::Output,
-    /// Each open span it hears, by its identifier: when it opened, its name
-    /// and its target -- what its event says, kept from its metadata, so
-    /// that nothing need be looked up again when it closes.
-    opened: Mutex<HashMap<Id, Opened>>,
+    /// Each open span it times, by its identifier: how many handles to it
+    /// are held, when it opened, its name and its target -- what its event
+    /// says, kept from its metadata, so that nothing need be looked up
+    /// again when it closes.
+    opened: Mutex<HashMap<u64, Opened>>,
+    /// The next timed span's identifier, each its own: counted from above
+    /// [`UNTIMED`].
+    next: AtomicU64,
 }
 
 /// A span heard opening.
 struct Opened {
+    /// How many handles to it are held: one when it opens, one more for
+    /// each clone, one fewer for each that goes.
+    handles: usize,
     /// When.
     since: Instant,
     /// Its name.
     name: &'static str,
     /// Its target: the module that opened it.
     target: &'static str,
+    /// The timed span it opened within, which it holds open until it
+    /// closes itself.
+    within: Option<u64>,
 }
 
 impl Spans {
@@ -266,38 +284,70 @@ impl Spans {
         Self {
             output,
             opened: Mutex::new(HashMap::new()),
+            next: AtomicU64::new(UNTIMED + 1),
         }
     }
-}
 
-impl<S: Subscriber> Layer<S> for Spans {
-    fn on_new_span(&self, attributes: &Attributes<'_>, id: &Id, _: Context<'_, S>) {
-        let metadata = attributes.metadata();
+    /// The identifier of a span opening with `metadata` within the span
+    /// `within`: one of its own, and the span kept -- holding `within` open,
+    /// where the timeline times that one too -- where the timeline times
+    /// it; [`UNTIMED`] otherwise.
+    pub(crate) fn opened(&self, metadata: &'static Metadata<'static>, within: Option<u64>) -> Id {
         if *metadata.level() > Level::INFO || !metadata.target().starts_with("atomos") {
-            return;
+            return Id::from_u64(UNTIMED);
         }
-        let opened = Opened {
-            since: Instant::now(),
-            name: metadata.name(),
-            target: metadata.target(),
-        };
-        self.opened
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id.clone(), opened);
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let mut opened = self.opened.lock().unwrap_or_else(PoisonError::into_inner);
+        let within = within.and_then(|parent| {
+            let held = opened.get_mut(&parent)?;
+            held.handles += 1;
+            Some(parent)
+        });
+        opened.insert(
+            id,
+            Opened {
+                handles: 1,
+                since: Instant::now(),
+                name: metadata.name(),
+                target: metadata.target(),
+                within,
+            },
+        );
+        Id::from_u64(id)
     }
 
-    fn on_close(&self, id: Id, _: Context<'_, S>) {
-        let opened = self
+    /// Another handle to the span `id` is held.
+    pub(crate) fn cloned(&self, id: &Id) {
+        if let Some(opened) = self
             .opened
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .remove(&id);
-        // None for a span it does not time: another's, or a quieter one.
-        if let Some(opened) = opened {
-            self.output
-                .timed(|timeline| timeline.span((opened.name, opened.target), opened.since));
+            .get_mut(&id.into_u64())
+        {
+            opened.handles += 1;
         }
+    }
+
+    /// A handle to the span `id` went: where it was the last of a span the
+    /// timeline times, the span closed, written as an event -- and `true`.
+    pub(crate) fn closed(&self, id: &Id) -> bool {
+        let mut opened = self.opened.lock().unwrap_or_else(PoisonError::into_inner);
+        let Entry::Occupied(mut open) = opened.entry(id.into_u64()) else {
+            // A span it does not time: another's, or a quieter one.
+            return false;
+        };
+        open.get_mut().handles -= 1;
+        if open.get().handles > 0 {
+            return false;
+        }
+        let closed = open.remove();
+        drop(opened);
+        self.output
+            .timed(|timeline| timeline.span((closed.name, closed.target), closed.since));
+        if let Some(within) = closed.within {
+            self.closed(&Id::from_u64(within));
+        }
+        true
     }
 }
 
@@ -312,7 +362,6 @@ mod tests {
     use std::sync::PoisonError;
 
     use proptest::prelude::{any, prop, proptest};
-    use tracing_subscriber::layer::SubscriberExt as _;
 
     use super::Timed;
     use crate::{Ended, Output};
@@ -512,8 +561,7 @@ mod tests {
         let path = directory.path().join("timeline.json");
         let (output, _kept) = Output::kept(false);
         output.timed_into(&path).expect("made");
-        let subscriber = tracing_subscriber::registry().with(super::Spans::new(output.clone()));
-        tracing::subscriber::with_default(subscriber, || {
+        tracing::subscriber::with_default(crate::log::Log::new(output.clone()), || {
             drop(tracing::info_span!(target: "atomos_engine::run", "resolve").entered());
             drop(tracing::debug_span!(target: "atomos_engine::run", "quiet").entered());
             drop(tracing::info_span!(target: "ureq::unit", "foreign").entered());
@@ -524,6 +572,130 @@ mod tests {
         assert_eq!(resolved[0]["cat"], "span");
         assert_eq!(resolved[0]["args"]["target"], "atomos_engine::run");
         assert!(complete(&read, "quiet").is_empty() && complete(&read, "foreign").is_empty());
+    }
+
+    /// The timeline at `path`, asked for of a display that then listens
+    /// to the log, its one subscriber, while `log` runs.
+    fn spans_timed(path: &Path, log: impl FnOnce()) {
+        let (output, _kept) = Output::kept(false);
+        output.timed_into(path).expect("made");
+        tracing::subscriber::with_default(crate::log::Log::new(output), log);
+    }
+
+    #[test]
+    fn a_span_is_written_once_when_the_last_of_its_handles_goes() {
+        // Technique: state transition of a span's handles -- opened,
+        // cloned, entered twice, one handle gone, the last gone. Oracle:
+        // tracing's contract (a span closes when its last handle is
+        // dropped) and the format's complete event, one per span.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("timeline.json");
+        spans_timed(&path, || {
+            let span = tracing::info_span!(target: "atomos_engine::run", "shared");
+            let other = span.clone();
+            drop(span.enter());
+            drop(other.enter());
+            drop(span);
+            let text = std::fs::read_to_string(&path).expect("the timeline");
+            assert!(
+                !text.contains("shared"),
+                "written while a handle is held: {text}"
+            );
+            drop(other);
+        });
+        let read = events(&path);
+        assert_eq!(complete(&read, "shared").len(), 1, "{read:?}");
+    }
+
+    #[test]
+    fn nested_spans_are_each_written_the_inner_within_the_outer() {
+        // Technique: example. Oracle: the format's complete events, the
+        // inner one's start and end inside the outer one's.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("timeline.json");
+        spans_timed(&path, || {
+            let _outer = tracing::info_span!(target: "atomos_engine::run", "outer").entered();
+            drop(tracing::warn_span!(target: "atomos_engine::run", "inner").entered());
+        });
+        let read = events(&path);
+        let (outer, inner) = (complete(&read, "outer"), complete(&read, "inner"));
+        assert_eq!((outer.len(), inner.len()), (1, 1), "{read:?}");
+        let bounds = |event: &serde_json::Value| {
+            let start = event["ts"].as_u64().expect("a start");
+            (start, start + event["dur"].as_u64().expect("a duration"))
+        };
+        let ((outer_start, outer_end), (inner_start, inner_end)) =
+            (bounds(outer[0]), bounds(inner[0]));
+        assert!(
+            inner_start >= outer_start && inner_end <= outer_end,
+            "{read:?}"
+        );
+    }
+
+    #[test]
+    fn a_span_is_written_only_after_every_span_opened_within_it() {
+        // Technique: state transition -- the outer span's last handle gone
+        // while a span opened within it, by the thread's place or named as
+        // its parent, is open; then that one gone. Oracle: a registry of
+        // spans, which holds a parent for its children (tracing-subscriber,
+        // which the timeline was written on), and the format's complete
+        // events, the inner one's end inside the outer one's.
+        for named in [false, true] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let path = directory.path().join("timeline.json");
+            spans_timed(&path, || {
+                let outer = tracing::info_span!(target: "atomos_engine::run", "outer");
+                let inner = if named {
+                    tracing::info_span!(target: "atomos_engine::run", parent: &outer, "inner")
+                } else {
+                    let _in = outer.enter();
+                    tracing::info_span!(target: "atomos_engine::run", "inner")
+                };
+                drop(outer);
+                let text = std::fs::read_to_string(&path).expect("the timeline");
+                assert!(!text.contains("outer"), "written before its inner: {text}");
+                drop(inner);
+            });
+            let read = events(&path);
+            let (outer, inner) = (complete(&read, "outer"), complete(&read, "inner"));
+            assert_eq!((outer.len(), inner.len()), (1, 1), "{read:?}");
+            let end = |event: &serde_json::Value| {
+                event["ts"].as_u64().expect("a start") + event["dur"].as_u64().expect("a duration")
+            };
+            assert!(end(inner[0]) <= end(outer[0]), "{read:?}");
+        }
+    }
+
+    #[test]
+    fn a_span_is_told_apart_only_where_a_timeline_times_it() {
+        // Technique: partition -- a timeline or none; a span it times or
+        // another. Oracle: the identities tracing hands out, one of its own
+        // for each timed span, the one untimed identity for every other.
+        let untimed = Some(tracing::span::Id::from_u64(super::UNTIMED));
+        let (output, _kept) = Output::kept(false);
+        tracing::subscriber::with_default(crate::log::Log::new(output), || {
+            let span = tracing::info_span!(target: "atomos_engine::run", "unasked");
+            assert_eq!(span.id(), untimed);
+            assert_eq!(span.clone().id(), untimed);
+        });
+        let directory = tempfile::tempdir().expect("a directory");
+        spans_timed(&directory.path().join("timeline.json"), || {
+            let first = tracing::info_span!(target: "atomos_engine::run", "first");
+            let second = tracing::info_span!(target: "atomos_engine::run", "second");
+            let quiet = tracing::debug_span!(target: "atomos_engine::run", "quiet");
+            // Each timed span the next identity of the timeline's own, counted
+            // from above the untimed one.
+            let own = |span: &tracing::Span| span.id().map(|id| id.into_u64());
+            assert_eq!(own(&first), Some(super::UNTIMED + 1));
+            assert_eq!(own(&second), Some(super::UNTIMED + 2));
+            assert_eq!(quiet.id(), untimed);
+            // A clone of an untimed span is the untimed one still; a root
+            // span opened within a timed one is told apart as any other.
+            assert_eq!(quiet.clone().id(), untimed);
+            let _in = first.enter();
+            let root = tracing::info_span!(target: "atomos_engine::run", parent: None, "root");
+            assert_eq!(own(&root), Some(super::UNTIMED + 3));
+        });
     }
 
     proptest! {

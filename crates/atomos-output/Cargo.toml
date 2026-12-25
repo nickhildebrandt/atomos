@@ -31,10 +31,9 @@ serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 # The timeline's error, each condition a variant (§5d rule 22).
 thiserror = { workspace = true }
-# What every part of atomos says about itself, received and laid out here:
-# decision 0028.
+# What every part of atomos says about itself, received and laid out here
+# by the display, the process's subscriber itself: decision 0028.
 tracing = { workspace = true }
-tracing-subscriber = { features = ["registry", "std"], workspace = true }
 
 [dev-dependencies]
 # Every word of a wrapped line comes back whole, whatever the width.

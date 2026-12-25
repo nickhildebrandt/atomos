@@ -11,6 +11,9 @@ description = "The one place atomos's own code chooses cryptography (decision 00
 [dependencies]
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 # Every algorithm the policy names, OpenSSL 3.5's libcrypto and libssl (Q-204,
 # decision 0040), through their binding, rust-openssl adopted: the only
 # crate that may depend on it (decision 0261), which the `deps` stage's
@@ -20,10 +23,6 @@ atomos-openssl = { workspace = true }
 # wiped and never printed (decision 0156): its API names these types, and
 # re-exports none of them (§5d rule 11).
 atomos-secret = { workspace = true }
-# A device's key and certificate written in hex as browsers and devices
-# write their digests (decision 0224); and the tests' known answers, written
-# as their documents write them (decision 0053).
-hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

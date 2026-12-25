@@ -8,7 +8,7 @@
 //! atomos's TLS reads the peer's `close_notify` alone as the end of a
 //! stream (decision 0261, amended 2026-12-23): a stream that ends without
 //! it, or is reset, may be cut short at any byte (RFC 8446 section 6.1),
-//! and is an error. Between atomos's own programs that stays so: an agent
+//! and is an error. Between atomos's own programs that stays so: a client
 //! of atomos's own endpoints, which trusts roots atomos holds, follows its
 //! responses strictly ([`Closure::strict`]), and any end without the
 //! closure it reads is [`Incomplete`], whatever the framing says (the
@@ -30,7 +30,7 @@
 //! whole by its framing -- `ureq` then ends the body by its own framing, a
 //! trailer cut after the terminal chunk included; anywhere else as
 //! [`Incomplete`], an error `ureq` does not take for the end. A caller
-//! tells a response cut short either way by [`cut_short`].
+//! tells a response cut short either way by [`crate::Error::cut_short`].
 
 use std::io;
 
@@ -144,25 +144,11 @@ impl Closure {
     }
 }
 
-/// Whether `error`, a request's, is its response cut short: ended before
-/// the end its framing says, as `ureq` says it (`UnexpectedEof`), or by a
-/// connection over TLS that ended without the closure before the response
-/// was whole ([`Incomplete`]).
-#[must_use]
-pub fn cut_short(error: &ureq::Error) -> bool {
-    matches!(error, ureq::Error::Io(error)
-        if error.kind() == io::ErrorKind::UnexpectedEof
-            || error
-                .get_ref()
-                .and_then(|inner| inner.downcast_ref::<Incomplete>())
-                .is_some())
-}
-
 #[cfg(test)]
 mod tests {
     use std::io;
 
-    use super::{Closure, Incomplete, cut_short};
+    use super::{Closure, Incomplete};
 
     /// The ends of a connection `ureq` takes for its close.
     const CUTS: [io::ErrorKind; 3] = [
@@ -287,23 +273,5 @@ mod tests {
             is_incomplete(&at(&closure, eof)),
             "a connection whose response has no end is not asked again"
         );
-    }
-
-    /// Partition of a request's failures: cut short by `ureq`'s framing or
-    /// by the incomplete close, or neither.
-    #[test]
-    fn a_response_cut_short_is_told_by_either_end() {
-        let ended = ureq::Error::Io(io::Error::new(
-            io::ErrorKind::UnexpectedEof,
-            "Peer disconnected",
-        ));
-        assert!(cut_short(&ended));
-        let incomplete = ureq::Error::Io(io::Error::other(Incomplete(
-            io::ErrorKind::ConnectionReset.into(),
-        )));
-        assert!(cut_short(&incomplete));
-        let reset = ureq::Error::Io(io::ErrorKind::ConnectionReset.into());
-        assert!(!cut_short(&reset));
-        assert!(!cut_short(&ureq::Error::BodyStalled));
     }
 }

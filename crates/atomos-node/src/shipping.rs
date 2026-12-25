@@ -158,11 +158,11 @@ pub fn draw() -> f64 {
     })
 }
 
-/// `body`, a request of OpenTelemetry's logs, sent to `url` by `agent`:
+/// `body`, a request of OpenTelemetry's logs, sent to `url` by `client`:
 /// what came of it.
 #[must_use]
-pub fn sent(agent: &ureq::Agent, url: &str, body: &[u8], now: u64) -> Outcome {
-    let answered = agent
+pub fn sent(client: &atomos_https::Client, url: &str, body: &[u8], now: u64) -> Outcome {
+    let answered = client
         .post(url)
         .header("Content-Type", otlp::CONTENT_TYPE)
         .send(body);
@@ -175,22 +175,11 @@ pub fn sent(agent: &ureq::Agent, url: &str, body: &[u8], now: u64) -> Outcome {
             };
         }
     };
-    let status = answer.status().as_u16();
-    let header = |name: &str| {
-        answer
-            .headers()
-            .get(name)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned)
-    };
+    let status = answer.status();
+    let header = |name: &str| answer.header(name).map(str::to_owned);
     let (retry_after, content_type) = (header("retry-after"), header("content-type"));
     // What a receiver says back is small; more is not read.
-    let body = answer
-        .body_mut()
-        .with_config()
-        .limit(ANSWER)
-        .read_to_vec()
-        .unwrap_or_default();
+    let body = answer.body(ANSWER).unwrap_or_default();
     judged(
         status,
         (&body, content_type.as_deref()),
@@ -202,16 +191,21 @@ pub fn sent(agent: &ureq::Agent, url: &str, body: &[u8], now: u64) -> Outcome {
 /// The most of a receiver's answer read.
 const ANSWER: u64 = 64 << 10;
 
-/// What every agent the shipper sends with is configured with: HTTPS
+/// What every client the shipper sends with is configured with: HTTPS
 /// alone, a status an answer read here, and each batch given a minute.
 #[must_use]
 pub fn configuration() -> atomos_https::Configuration {
-    ureq::Agent::config_builder()
-        .https_only(true)
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_global(Some(Duration::from_secs(60)))
+    atomos_https::Configuration {
+        https_only: true,
+        redirects: 0,
+        status_as_error: false,
+        timeouts: atomos_https::Timeouts {
+            whole: Some(Duration::from_secs(60)),
+            connect: Some(Duration::from_secs(10)),
+            ..atomos_https::Timeouts::default()
+        },
+        ..atomos_https::Configuration::default()
+    }
 }
 
 #[cfg(test)]

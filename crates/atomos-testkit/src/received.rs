@@ -31,7 +31,6 @@ use std::time::Duration;
 use atomos_cryptography::tls::Server;
 
 use crate::http::{self, Answer, Asked, Greeting, Origin, Record, Settings};
-use crate::timeout::Timeout;
 
 /// The most bytes of a request's body kept: what one request of the
 /// shipper's carries at most, and some.
@@ -144,11 +143,10 @@ impl Received {
     /// The bodies of the requests it answered, in order, each with the
     /// status it was answered: once every answer's writing is over, as the
     /// serving threads mark it -- a shipper reads its answer a moment
-    /// before its server marks it written.
+    /// before its server marks it written ([`http::Server::record_settled`]).
     #[must_use]
     pub fn bodies(&self) -> Vec<(u16, Vec<u8>)> {
-        self.server
-            .record_when(settled, Timeout::Answer.duration(), bodies)
+        self.server.record_settled(bodies)
     }
 
     /// How many connections completed no handshake so far: a client
@@ -192,13 +190,8 @@ fn server(certificate: &[u8], key: &[u8], client_roots: &[u8]) -> Server {
         .expect("a server of the certificate, its key and the clients' roots")
 }
 
-/// Whether every answer `record` holds has been written, or failed to be.
-fn settled(record: &Record) -> bool {
-    record.exchanges.iter().all(|exchange| exchange.settled)
-}
-
 /// The body of each request `record` holds answered, in order, with the
-/// status it was answered: where the answer was written. A request that
+/// status it was answered: where the answer was written whole. A request that
 /// ended early, or one whose answer could not be written, is the shipper's
 /// to send again, and nothing of it is kept.
 fn bodies(record: &Record) -> Vec<(u16, Vec<u8>)> {
@@ -388,6 +381,104 @@ mod tests {
     /// `futex`, numbered as x86-64 numbers it.
     const FUTEX: &str = "202";
 
+    /// Returned once the thread of `task` (its entry under `/proc`) is
+    /// listed by the kernel in a futex wait with a deadline, which only a
+    /// condition variable's timed wait makes -- a lock it might block on
+    /// first is waited for without one.
+    ///
+    /// # Panics
+    ///
+    /// Where it never waits within an answer's patience.
+    fn waits(task: &std::path::Path) {
+        let syscall = std::path::Path::new("/proc").join(task).join("syscall");
+        let waiting = || {
+            let said = std::fs::read_to_string(&syscall).expect("its system call");
+            let fields: Vec<&str> = said.split_whitespace().collect();
+            // futex(2), numbered as x86-64 numbers it (the one architecture
+            // atomos builds for, §5); its fourth argument the deadline's
+            // address.
+            fields.first() == Some(&FUTEX) && fields.get(4).is_some_and(|at| *at != "0x0")
+        };
+        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+        while !waiting() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the waiter never waited"
+            );
+            std::thread::yield_now();
+        }
+    }
+
+    /// A connection whose answer is flushed -- all of it with its client --
+    /// and then held until the test lets it go: the moment before the
+    /// server's thread marks it sent.
+    struct Held<'a> {
+        sent: &'a [u8],
+        flushed: std::sync::mpsc::Sender<()>,
+        go: std::sync::mpsc::Receiver<()>,
+    }
+
+    impl Read for Held<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            self.sent.read(buffer)
+        }
+    }
+
+    impl Write for Held<'_> {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.flushed.send(()).expect("the test listens");
+            self.go
+                .recv_timeout(Timeout::Start.duration())
+                .expect("let go");
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_bodies_are_read_once_an_answer_its_client_holds_is_marked_sent() {
+        // The shipper holds its answer whole the moment it is flushed; the
+        // receiver's thread marks it after. A test that reads the bodies
+        // in between waits for the mark, and is let go only once it waits.
+        let serving = serving(&[]);
+        std::thread::scope(|scope| {
+            let (flushed_told, flushed) = std::sync::mpsc::channel();
+            let (go_told, go) = std::sync::mpsc::channel();
+            let serving = &serving;
+            scope.spawn(move || {
+                serving.conversed(&mut Held {
+                    sent: b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc",
+                    flushed: flushed_told,
+                    go,
+                });
+            });
+            flushed
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("the answer flushed");
+            let (task_told, task) = std::sync::mpsc::channel();
+            let (answer_told, answer) = std::sync::mpsc::channel();
+            scope.spawn(move || {
+                let task = std::fs::read_link("/proc/thread-self").expect("its own entry");
+                task_told.send(task).expect("the test listens");
+                answer_told
+                    .send(serving.record_settled(bodies))
+                    .expect("the test listens");
+            });
+            let task = task
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("the reader's entry");
+            waits(&task);
+            go_told.send(()).expect("the server waits");
+            assert_eq!(
+                answer.recv_timeout(Timeout::Answer.duration()),
+                Ok(vec![(200, b"abc".to_vec())])
+            );
+        });
+    }
+
     #[test]
     fn a_refusal_counted_while_one_waits_for_it_ends_the_wait() {
         // The waiter's patience is longer than the test waits for its
@@ -412,23 +503,7 @@ mod tests {
             let task = task
                 .recv_timeout(Timeout::Answer.duration())
                 .expect("the waiter's entry");
-            let syscall = std::path::Path::new("/proc").join(task).join("syscall");
-            let waits = || {
-                let said = std::fs::read_to_string(&syscall).expect("its system call");
-                let fields: Vec<&str> = said.split_whitespace().collect();
-                // futex(2), numbered as x86-64 numbers it (the one
-                // architecture atomos builds for, §5); its fourth argument
-                // the deadline's address.
-                fields.first() == Some(&FUTEX) && fields.get(4).is_some_and(|at| *at != "0x0")
-            };
-            let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-            while !waits() {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "the waiter never waited"
-                );
-                std::thread::yield_now();
-            }
+            waits(&task);
             // A client that shows nothing, refused on the receiver's thread.
             drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
             assert_eq!(answer.recv_timeout(Timeout::Answer.duration()), Ok(1));

@@ -54,15 +54,8 @@ pub fn read(shown: &str) -> Result<[u8; 32], Error> {
     let digits = identifier
         .strip_prefix(PREFIX)
         .ok_or_else(|| Error::Foreign(identifier.to_owned()))?;
-    let mut root_hash = [0u8; 32];
-    // Lower case alone, as `atomos-init` writes it: the hexadecimal reader
-    // takes either.
-    if digits.bytes().any(|byte| byte.is_ascii_uppercase())
-        || hex::decode_to_slice(digits, &mut root_hash).is_err()
-    {
-        return Err(Error::Digest(identifier.to_owned()));
-    }
-    Ok(root_hash)
+    // Lower case alone, as `atomos-init` writes it.
+    atomos_hexadecimal::decode(digits).map_err(|_| Error::Digest(identifier.to_owned()))
 }
 
 #[cfg(test)]
@@ -81,8 +74,7 @@ mod tests {
     #[test]
     fn the_identifier_the_kernel_shows_gives_the_root_hash_or_is_refused_with_its_reason() {
         let shown = format!("{PREFIX}{ROOT_HASH}\n");
-        let mut digest = [0u8; 32];
-        hex::decode_to_slice(ROOT_HASH, &mut digest).expect("hexadecimal");
+        let digest: [u8; 32] = atomos_hexadecimal::decode(ROOT_HASH).expect("hexadecimal");
         assert_eq!(read(&shown), Ok(digest));
         let said = |shown: &str| atomos_error::said(&read(shown).expect_err("refused"));
         assert_eq!(

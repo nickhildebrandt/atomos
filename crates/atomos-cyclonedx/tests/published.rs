@@ -20,7 +20,7 @@ const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/exam
 
 /// The SHA-256 of `bytes`, in hexadecimal.
 fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(bytes))
 }
 
 /// Every line of a `SHA256SUMS` text, as the file each names and its hash.

@@ -41,7 +41,7 @@ const REQUEST: &str = "opentelemetry.proto.collector.logs.v1.ExportLogsServiceRe
 
 /// The SHA-256 of `bytes`, in hexadecimal.
 fn sha256(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(bytes))
 }
 
 /// The schema's files held to `SHA256SUMS`: every file it names is the one

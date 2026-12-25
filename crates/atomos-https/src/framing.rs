@@ -19,7 +19,7 @@
 //! bytes, as `ureq` reads it; else `Content-Length`. A response with
 //! neither -- or with a transfer coding whose last is not `chunked`, rule
 //! 4 -- ends only when its connection does, which a USB interface never
-//! does, and is refused ([`Unframed::Unbounded`]).
+//! does, and is refused ([`Unended::Unbounded`]).
 //!
 //! A connection over TLS that ends without TLS's closure -- RFC 9112
 //! section 9.8's incomplete close -- is followed the same way
@@ -59,9 +59,10 @@ const STATUS: &[u8] = b"HTTP/";
 /// chunk with the end of an empty trailer, `\r\n0\r\n\r\n`.
 const LAST_CHUNK: u64 = 7;
 
-/// Why a response's end cannot be known.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unframed {
+/// Why a response's end on a link cannot be known: a request over the
+/// links fails with it as [`crate::Unframed::Unended`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unended {
     /// More than [`MOST_STRAY`] bytes came before a status line.
     #[error("the device sent more than {MOST_STRAY} bytes before a response")]
     Stray,
@@ -150,7 +151,7 @@ impl Framing {
     /// lets a client take it: as much as its `Content-Length` said, or its
     /// terminal chunk (the trailer after it may be cut), or none after
     /// `HEAD`, a `204` or a `304` -- its end reached. A response that says
-    /// neither is refused by [`Framing::take`] ([`Unframed::Unbounded`]),
+    /// neither is refused by [`Framing::take`] ([`Unended::Unbounded`]),
     /// and is complete only with the closure.
     #[must_use]
     pub fn complete_by_its_framing(&self) -> bool {
@@ -186,8 +187,8 @@ impl Framing {
     ///
     /// # Errors
     ///
-    /// [`Unframed`], where the response's end cannot be known.
-    pub fn take<O>(&mut self, mut bytes: &[u8], out: &mut O) -> Result<(), Unframed>
+    /// [`Unended`], where the response's end cannot be known.
+    pub fn take<O>(&mut self, mut bytes: &[u8], out: &mut O) -> Result<(), Unended>
     where
         O: for<'byte> Extend<&'byte u8>,
     {
@@ -217,7 +218,7 @@ impl Framing {
         bytes: &'a [u8],
         started: bool,
         out: &mut O,
-    ) -> Result<&'a [u8], Unframed>
+    ) -> Result<&'a [u8], Unended>
     where
         O: for<'byte> Extend<&'byte u8>,
     {
@@ -230,7 +231,7 @@ impl Framing {
             self.stray += at;
             self.held.drain(..at);
             if self.stray > MOST_STRAY {
-                return Err(Unframed::Stray);
+                return Err(Unended::Stray);
             }
             if !self.held.starts_with(STATUS) {
                 return Ok(&[]);
@@ -238,16 +239,16 @@ impl Framing {
             self.state = State::Head { started: true };
         }
         let parsed = ureq_proto::parser::try_parse_response::<MOST_FIELDS>(&self.held)
-            .map_err(|_| Unframed::Head)?;
+            .map_err(|_| Unended::Head)?;
         let Some((length, response)) = parsed else {
             if self.held.len() > MOST_HEAD {
-                return Err(Unframed::Head);
+                return Err(Unended::Head);
             }
             return Ok(&[]);
         };
         // Held whole or cut anywhere, a head is held to the same bound.
         if length > MOST_HEAD {
-            return Err(Unframed::Head);
+            return Err(Unended::Head);
         }
         // A head held before this call was not whole: it ends in these
         // bytes, and what follows it is theirs.
@@ -264,7 +265,7 @@ impl Framing {
         chunk: Chunk,
         bytes: &'a [u8],
         out: &mut O,
-    ) -> Result<&'a [u8], Unframed>
+    ) -> Result<&'a [u8], Unended>
     where
         O: for<'byte> Extend<&'byte u8>,
     {
@@ -289,7 +290,7 @@ impl Framing {
                 out.extend(&bytes[..=line_end]);
                 self.line_within(chunk)?;
                 let line = std::mem::take(&mut self.held);
-                let line = line.strip_suffix(b"\r\n").ok_or(Unframed::Chunks)?;
+                let line = line.strip_suffix(b"\r\n").ok_or(Unended::Chunks)?;
                 self.state = match chunk {
                     Chunk::Size => match size(line)? {
                         0 => State::Chunked(Chunk::Trailer),
@@ -306,7 +307,7 @@ impl Framing {
     }
 
     /// Whether the line held is within its kind's bound.
-    fn line_within(&self, chunk: Chunk) -> Result<(), Unframed> {
+    fn line_within(&self, chunk: Chunk) -> Result<(), Unended> {
         let most = match chunk {
             // Its digits, extension and line's end.
             Chunk::Size => MOST_SIZE_LINE + 2,
@@ -314,7 +315,7 @@ impl Framing {
             Chunk::Trailer | Chunk::Data(_) => MOST_TRAILER_LINE,
         };
         if self.held.len() > most {
-            return Err(Unframed::Chunks);
+            return Err(Unended::Chunks);
         }
         Ok(())
     }
@@ -332,23 +333,23 @@ fn status_line(bytes: &[u8]) -> Option<usize> {
 /// A chunk's size, from its size line without the line's end: one
 /// hexadecimal digit or more (RFC 9112 section 7.1), spaces or tabs after
 /// them, an extension after a `;` passed over.
-fn size(line: &[u8]) -> Result<u64, Unframed> {
+fn size(line: &[u8]) -> Result<u64, Unended> {
     let digits = line.split(|byte| *byte == b';').next().unwrap_or_default();
     let mut digits = digits;
     while let [rest @ .., b' ' | b'\t'] = digits {
         digits = rest;
     }
     if digits.is_empty() || !digits.iter().all(u8::is_ascii_hexdigit) {
-        return Err(Unframed::Chunks);
+        return Err(Unended::Chunks);
     }
     std::str::from_utf8(digits)
         .ok()
         .and_then(|digits| u64::from_str_radix(digits, 16).ok())
-        .ok_or(Unframed::Chunks)
+        .ok_or(Unended::Chunks)
 }
 
 /// Where the body of `response`, to a `HEAD` where `head_request`, ends.
-fn body(head_request: bool, response: &ureq::http::Response<()>) -> Result<State, Unframed> {
+fn body(head_request: bool, response: &ureq::http::Response<()>) -> Result<State, Unended> {
     let status = response.status().as_u16();
     if (100..200).contains(&status) {
         // An interim response: the final one follows.
@@ -369,17 +370,17 @@ fn body(head_request: bool, response: &ureq::http::Response<()>) -> Result<State
             .last()
             .is_some_and(|coding| coding.trim().eq_ignore_ascii_case("chunked"));
         if !chunked {
-            return Err(Unframed::Unbounded);
+            return Err(Unended::Unbounded);
         }
         return Ok(State::Chunked(Chunk::Size));
     }
     let length = headers
         .get(ureq::http::header::CONTENT_LENGTH)
-        .ok_or(Unframed::Unbounded)?
+        .ok_or(Unended::Unbounded)?
         .to_str()
         .ok()
         .and_then(|value| value.trim().parse::<u64>().ok())
-        .ok_or(Unframed::Unbounded)?;
+        .ok_or(Unended::Unbounded)?;
     Ok(match length {
         0 => State::Ended,
         length => State::Length(length),

@@ -106,7 +106,7 @@ impl Zone {
                     .ok()
                     .zip(kind.parse::<u16>().ok())
                     .zip(ttl.parse::<u32>().ok())
-                    .zip(unhex(data))
+                    .zip(atomos_hexadecimal::decode::<Vec<u8>>(data).ok())
                     .map(|(((owner, kind), ttl), data)| (owner, kind, ttl, data)),
                 _ => None,
             };
@@ -336,19 +336,6 @@ fn record(owner: &Name, kind: u16, ttl: u32, data: &[u8]) -> Record {
             data: data.to_vec(),
         },
     }
-}
-
-/// Hex, two digits a byte, as the signer writes data.
-pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
-    text.len()
-        .is_multiple_of(2)
-        .then(|| {
-            (0..text.len())
-                .step_by(2)
-                .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
-                .collect()
-        })
-        .flatten()
 }
 
 /// Where a resolver answers: DNS's port, over UDP and TCP, and DNS over

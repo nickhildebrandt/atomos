@@ -437,7 +437,7 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
             Some(result)
         }
         Err(error) => {
-            let key = hex::encode(key);
+            let key = atomos_hexadecimal::encode(key);
             tracing::info!(
                 "a result kept under {key}: unread, built again: {}",
                 atomos_error::said(&error)
@@ -468,7 +468,7 @@ pub fn recipe(
 ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
     let held = cache.recipe_making(key);
     let _recipe = tracing::info_span!("recipe").entered();
-    let named = hex::encode(key);
+    let named = atomos_hexadecimal::encode(key);
     if let Some(result) = built(cache, key) {
         tracing::info!("the recipe {what} ({named}): in the cache");
         return Ok((result, Made::Kept));
@@ -489,7 +489,7 @@ pub fn keep(cache: &Cache, key: &[u8; 32], result: &Rootfs) {
     let every: BTreeSet<String> = result.entries().keys().cloned().collect();
     let bytes = crate::layer::encode(result, &every, &BTreeSet::new());
     if let Err(error) = cache.keep_recipe_result(key, &bytes) {
-        let key = hex::encode(key);
+        let key = atomos_hexadecimal::encode(key);
         tracing::info!(
             "a result built under {key}: not kept, built again next time: {}",
             atomos_error::said(&error)
@@ -545,7 +545,7 @@ mod tests {
     fn a_fetched_file_is_kept_only_when_it_is_the_one_pinned() {
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
         let pinned = ("https://example.org/release.tar.gz", sha256.as_str(), 7);
         let answering = |body: &'static [u8]| {
@@ -596,7 +596,7 @@ mod tests {
         use atomos_cache::collection::Policy;
         let directory = tempfile::TempDir::new().expect("a directory");
         let file = |text: &[u8]| {
-            let sha256 = hex::encode(atomos_cryptography::digest::sha256(text));
+            let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(text));
             let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
             (sha256, digest)
         };
@@ -684,7 +684,7 @@ mod tests {
     #[test]
     fn a_file_fetched_for_a_pin_needs_a_cache_to_arrive_in_and_bytes_that_read() {
         let directory = tempfile::TempDir::new().expect("a directory");
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
         let url = "https://example.org/release.tar.gz";
         let unreadable = Unreadable(directory.path().to_owned());
@@ -725,7 +725,7 @@ mod tests {
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
                 .expect("read-only");
         }
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
         let pinned = Pinned {
             url: "https://example.org/release.tar.gz",
@@ -769,7 +769,7 @@ mod tests {
         assert!(
             said(&format!(
                 "a result built under {}: not kept",
-                hex::encode([3; 32])
+                atomos_hexadecimal::encode([3; 32])
             ))
             .contains("Permission denied"),
             "{heard:?}"
@@ -779,11 +779,11 @@ mod tests {
         assert_eq!(
             said(&format!(
                 "a result kept under {}: unread",
-                hex::encode([4; 32])
+                atomos_hexadecimal::encode([4; 32])
             )),
             &format!(
                 "a result kept under {}: unread, built again: {}",
-                hex::encode([4; 32]),
+                atomos_hexadecimal::encode([4; 32]),
                 atomos_error::said(&unread)
             )
         );
@@ -838,7 +838,12 @@ mod tests {
             super::recipe(&cache, (what, &[6; 32]), &mut || Ok(result())).expect("built");
         assert_eq!(made, Made::Built);
         let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
-        let named = |key: u8| format!("the recipe {what} ({}): ", hex::encode([key; 32]));
+        let named = |key: u8| {
+            format!(
+                "the recipe {what} ({}): ",
+                atomos_hexadecimal::encode([key; 32])
+            )
+        };
         let built_in = |line: &String, key| {
             line.strip_prefix(&named(key))
                 .and_then(|rest| rest.strip_prefix("built in "))

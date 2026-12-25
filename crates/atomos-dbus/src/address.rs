@@ -189,9 +189,9 @@ fn unescaped(value: &str) -> Option<Vec<u8>> {
     let mut at = 0;
     while let Some(&byte) = bytes.get(at) {
         if byte == b'%' {
-            let mut decoded = [0_u8; 1];
-            hex::decode_to_slice(bytes.get(at + 1..at + 3)?, &mut decoded).ok()?;
-            out.push(decoded[0]);
+            let [decoded] =
+                atomos_hexadecimal::decode_either_case(bytes.get(at + 1..at + 3)?).ok()?;
+            out.push(decoded);
             at += 3;
         } else {
             out.push(byte);
@@ -215,7 +215,7 @@ impl fmt::Display for Address {
                 if plain(byte) {
                     write!(formatter, "{}", char::from(byte))?;
                 } else {
-                    write!(formatter, "%{}", hex::encode([byte]))?;
+                    write!(formatter, "%{}", atomos_hexadecimal::encode([byte]))?;
                 }
             }
         }
@@ -361,7 +361,7 @@ mod tests {
             let mut written = String::from("unix:path=");
             for byte in &path {
                 written.push('%');
-                written.push_str(&hex::encode([*byte]));
+                written.push_str(&atomos_hexadecimal::encode([*byte]));
             }
             let read_back = read(&written).expect("good");
             prop_assert_eq!(read_back[0].value("path"), Some(&path[..]));

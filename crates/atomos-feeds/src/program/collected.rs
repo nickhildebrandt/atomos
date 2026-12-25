@@ -46,7 +46,7 @@ pub(super) fn collected(
             .filter(|left| !left.is_zero())
             .ok_or(Failure::Slow)?;
         let (text, added_last) = match fetch::page(
-            &context.agent,
+            &context.client,
             (located, authorization.expose_secret()),
             continued.as_ref(),
             context.now,
@@ -803,7 +803,7 @@ mod tests {
         });
         let (_, said) = world.run(NOW);
         assert!(
-            said.contains("the response body is larger than request limit: 8388608"),
+            said.contains("the answer is longer than the 8388608 bytes it may be"),
             "{said}"
         );
     }

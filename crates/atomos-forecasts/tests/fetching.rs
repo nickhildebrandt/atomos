@@ -103,11 +103,11 @@ fn a_precise_position_never_reaches_met_and_the_test_would_see_one() {
     assert!(!said.lines().contains("59.913"), "{}", said.lines());
     // The control: a request that carries a precise position is seen.
     let precise = atomos_forecasts::fetch::Fetcher::new(
-        atomos_https::agent_trusting_only(
+        atomos_https::Client::trusting_only(
             atomos_forecasts::fetch::configuration(),
             published.pem(),
         )
-        .expect("an agent"),
+        .expect("a client"),
         &published.url(&format!("{PATH}?lat=59.913868&lon=10.752245&at")),
     );
     let _ = precise.fetch(&oslo(), None, NOW);

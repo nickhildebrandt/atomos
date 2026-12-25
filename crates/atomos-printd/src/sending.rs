@@ -302,3 +302,22 @@ fn follow(service: &Arc<Service>, job: &Job, remote: i32, since: Option<Instant>
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use atomos_ipp::client;
+
+    use super::{Failed, failed};
+
+    /// A document that could not be read while it was sent -- a file cut
+    /// off -- aborts its job: never sent again as though the printer were
+    /// busy, and never taken as printed.
+    #[test]
+    fn a_document_cut_off_while_it_is_sent_aborts_its_job() {
+        let cut = client::Error::Document(std::io::Error::other("the file was cut off"));
+        let Failed::Abort(why) = failed(&cut) else {
+            panic!("aborted: {}", atomos_error::said(&cut));
+        };
+        assert_eq!(why, "the document could not be read: the file was cut off");
+    }
+}

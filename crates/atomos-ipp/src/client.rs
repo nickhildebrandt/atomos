@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A printer asked over IPPS through an agent of the one HTTPS client
-//! (decision 0249): described, a job validated, printed with its document
+//! A printer asked over IPPS through the one HTTPS client (decision
+//! 0249): described, a job validated, printed with its document
 //! streamed, followed and cancelled.
 //!
 //! **IPPS alone** (roadmap M12.2): a printer is named by an `ipps` URI,
 //! which RFC 7472 maps to `https` at port 631 where it names none; an
 //! `ipp` URI is refused before anything is sent, and so is any other. The
-//! agent decides whom TLS takes the printer for -- the key a person
-//! confirmed (`atomos_https::agent_for_device`), or the project's
+//! client decides whom TLS takes the printer for -- the key a person
+//! confirmed (`atomos_https::Client::for_device`), or the project's
 //! authority for the print service -- and this module never reaches a
 //! printer past it.
 //!
@@ -36,6 +36,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use atomos_https::{Client, Step};
+
 use crate::Unusable;
 use crate::job::{self, Job};
 use crate::message::{self, Attribute, Group, Message, Tag, Value};
@@ -56,10 +58,10 @@ pub const LONGEST_ANSWER: u64 = 4 * 1024 * 1024;
 /// The port an `ipps` URI names where it names none (RFC 7472 section 4).
 const PORT: u16 = 631;
 
-/// A printer at one `ipps` address, asked through one agent.
+/// A printer at one `ipps` address, asked through one client.
 #[derive(Debug)]
 pub struct Printer {
-    agent: ureq::Agent,
+    client: Client,
     uri: String,
     address: String,
     request: AtomicU32,
@@ -83,9 +85,9 @@ pub enum Error {
         uri: String,
     },
     /// No answer: the printer could not be connected to, the connection
-    /// failed, or the agent refused the printer's key.
+    /// failed, or the client refused the printer's key.
     #[error("the printer could not be reached")]
-    Unreachable(#[source] ureq::Error),
+    Unreachable(#[source] atomos_https::Error),
     /// The document could not be read from the caller.
     #[error("the document could not be read")]
     Document(#[source] std::io::Error),
@@ -121,16 +123,15 @@ pub enum Error {
 }
 
 impl Printer {
-    /// The printer at `uri`, an `ipps` URI, asked through `agent`, which
-    /// `atomos_https` made.
+    /// The printer at `uri`, an `ipps` URI, asked through `client`.
     ///
     /// # Errors
     ///
     /// [`Error::Unencrypted`] for an `ipp` URI, [`Error::Address`] for any
     /// other that is no `ipps` URI with a host.
-    pub fn new(agent: ureq::Agent, uri: &str) -> Result<Self, Error> {
+    pub fn new(client: Client, uri: &str) -> Result<Self, Error> {
         Ok(Self {
-            agent,
+            client,
             uri: uri.to_owned(),
             address: address(uri)?,
             request: AtomicU32::new(0),
@@ -285,10 +286,6 @@ impl Printer {
 
     /// The answer to `operation` with its `operation` and `job`
     /// attributes, `document` after them where there is one.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "configures one request of an agent atomos-https made; an agent's own configuration is atomos-https's (CONTRIBUTING.md §5d rule 38)"
-    )]
     fn asked(
         &self,
         code: Operation,
@@ -317,34 +314,25 @@ impl Printer {
             failure: Rc::clone(&failure),
         });
         let sent = self
-            .agent
+            .client
             .post(&self.address)
-            .config()
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .timeout_connect(Some(self.answer))
-            .timeout_send_request(Some(self.answer))
-            .timeout_send_body(Some(self.document))
-            .timeout_recv_response(Some(self.answer))
-            .timeout_recv_body(Some(self.answer))
-            .build()
+            .answered_as_it_is()
+            .timeout(Step::Connect, self.answer)
+            .timeout(Step::SendRequest, self.answer)
+            .timeout(Step::SendBody, self.document)
+            .timeout(Step::ReceiveResponse, self.answer)
+            .timeout(Step::ReceiveBody, self.answer)
             .header("Content-Type", "application/ipp")
-            .send(ureq::SendBody::from_reader(&mut body));
+            .stream(&mut body);
         if let Some(error) = failure.borrow_mut().take() {
             return Err(Error::Document(error));
         }
         let mut response = sent.map_err(Error::Unreachable)?;
-        match response.status().as_u16() {
+        match response.status() {
             200 => {}
             status => return Err(Error::Answered { status }),
         }
-        let bytes = response
-            .body_mut()
-            .with_config()
-            .limit(LONGEST_ANSWER)
-            .read_to_vec()
-            .map_err(received)?;
+        let bytes = response.body(LONGEST_ANSWER).map_err(received)?;
         let answer = message::read(&bytes).map_err(Unusable::Malformed)?;
         if answer.request != request {
             return Err(Error::Mismatched {
@@ -357,7 +345,7 @@ impl Printer {
 }
 
 /// A caller's document, read through, its first failure kept for the
-/// caller: told apart from the connection's, which the agent says too.
+/// caller: told apart from the connection's, which the client says too.
 struct Watched<'a> {
     inner: &'a mut dyn Read,
     failure: Rc<RefCell<Option<std::io::Error>>>,
@@ -441,11 +429,11 @@ fn address(uri: &str) -> Result<String, Error> {
 /// What a failure to read an answer's body is: one longer than its limit,
 /// one cut short -- before the end its framing says, or, over TLS, by a
 /// connection that ended without TLS's closure before it was whole
-/// ([`atomos_https::cut_short`]) -- or a connection that failed.
-fn received(error: ureq::Error) -> Error {
+/// ([`atomos_https::Error::cut_short`]) -- or a connection that failed.
+fn received(error: atomos_https::Error) -> Error {
     match error {
-        ureq::Error::BodyExceedsLimit(_) => Error::Oversized,
-        error if atomos_https::cut_short(&error) => Error::Truncated,
+        atomos_https::Error::BodyTooLong(_) => Error::Oversized,
+        error if error.cut_short() => Error::Truncated,
         error => Error::Unreachable(error),
     }
 }
@@ -519,21 +507,24 @@ mod tests {
     #[test]
     fn a_body_that_could_not_be_read_is_said_by_why() {
         assert!(matches!(
-            received(ureq::Error::BodyExceedsLimit(1)),
+            received(atomos_https::Error::BodyTooLong(1)),
             Error::Oversized
         ));
         let cut = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "cut");
-        assert!(matches!(received(ureq::Error::Io(cut)), Error::Truncated));
+        assert!(matches!(
+            received(atomos_https::Error::Io(cut)),
+            Error::Truncated
+        ));
         let incomplete = std::io::Error::other(atomos_https::Incomplete(
             std::io::ErrorKind::ConnectionReset.into(),
         ));
         assert!(matches!(
-            received(ureq::Error::Io(incomplete)),
+            received(atomos_https::Error::from(incomplete)),
             Error::Truncated
         ));
         let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
         assert!(matches!(
-            received(ureq::Error::Io(reset)),
+            received(atomos_https::Error::Io(reset)),
             Error::Unreachable(_)
         ));
     }

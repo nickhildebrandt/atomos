@@ -242,7 +242,7 @@ impl Module for Ingress {
             .writes(Place::path(VLAN_OFFLOADS[1]))
             .writes(Place::path(FOLLOWING))
             .with("attachments", said.join(" "))
-            .with("sources", hex::encode(sources_hash()));
+            .with("sources", atomos_hexadecimal::encode(sources_hash()));
         Ok(vec![step])
     }
 
@@ -288,7 +288,7 @@ impl Ingress {
         laid.map_err(|error| Error::tree(ID, "the XDP program's object", error))?;
         let said = format!(
             "ingress: the XDP program, {from} ({}), {} bytes, SHA-256 {pinned}",
-            hex::encode(key),
+            atomos_hexadecimal::encode(key),
             object.len()
         );
         tracing::info!("{said}");
@@ -341,7 +341,7 @@ impl Ingress {
 fn held_to(object: &[u8], pinned: &str) -> Result<(), Error> {
     let mut hasher = atomos_cryptography::digest::Sha256::new();
     hasher.update(object);
-    let digest = hex::encode(hasher.finish());
+    let digest = atomos_hexadecimal::encode(hasher.finish());
     if digest == pinned {
         return Ok(());
     }
@@ -892,7 +892,7 @@ mod tests {
     fn digest(object: &[u8]) -> String {
         let mut hasher = atomos_cryptography::digest::Sha256::new();
         hasher.update(object);
-        hex::encode(hasher.finish())
+        atomos_hexadecimal::encode(hasher.finish())
     }
 
     /// `step` run with `facility`, a compile held to the digest of the

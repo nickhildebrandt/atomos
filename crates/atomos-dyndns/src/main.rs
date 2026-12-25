@@ -205,7 +205,7 @@ fn serve(
         }
         Source::Asked { .. } => None,
     };
-    let agent = agent();
+    let client = client();
     let mut record = Record::default();
     let kept = Kept {
         source: &settings.source,
@@ -213,10 +213,10 @@ fn serve(
     };
     loop {
         record.looked(
-            learn(&settings.source, &agent),
+            learn(&settings.source, &client),
             kept,
             clock(),
-            &mut |address| keeper.keep(&settings.domain, address, &agent),
+            &mut |address| keeper.keep(&settings.domain, address, &client),
             journal,
         );
         match (&settings.source, &watch) {
@@ -397,7 +397,7 @@ impl Record {
 }
 
 /// The address now, where there is one.
-fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, Error> {
+fn learn(source: &Source, client: &atomos_https::Client) -> Result<Option<Ipv4Addr>, Error> {
     match source {
         Source::Interface(name) => address::of_interface(name)
             .map(|found| {
@@ -411,7 +411,7 @@ fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, Error
                 name: name.clone(),
                 why,
             }),
-        Source::Asked { url, .. } => Ok(Some(address::asked(agent, url)?)),
+        Source::Asked { url, .. } => Ok(Some(address::asked(client, url)?)),
     }
 }
 
@@ -431,12 +431,15 @@ fn secret(directory: Option<&std::path::Path>) -> Result<SecretString, Error> {
 /// An HTTP client with the machine's own trust store, over OpenSSL (Q-237),
 /// and over HTTPS alone: a provider that redirects to plain HTTP would be
 /// handed the account's password in the clear.
-fn agent() -> ureq::Agent {
-    atomos_https::agent(
-        ureq::Agent::config_builder()
-            .timeout_global(Some(PATIENCE))
-            .https_only(true),
-    )
+fn client() -> atomos_https::Client {
+    atomos_https::Client::new(atomos_https::Configuration {
+        https_only: true,
+        timeouts: atomos_https::Timeouts {
+            whole: Some(PATIENCE),
+            ..atomos_https::Timeouts::default()
+        },
+        ..atomos_https::Configuration::default()
+    })
 }
 
 /// How the record is kept.
@@ -480,14 +483,14 @@ impl Keeper {
         &mut self,
         domain: &str,
         address: Ipv4Addr,
-        agent: &ureq::Agent,
+        client: &atomos_https::Client,
     ) -> Result<Outcome, Error> {
         match self {
             Self::Dyndns2 {
                 server,
                 account: (user, password),
             } => dyndns2::send(
-                agent,
+                client,
                 server,
                 (user, password.expose_secret()),
                 domain,
@@ -560,6 +563,23 @@ mod tests {
         fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
             self.0.push(format!("{}{}", entry.priority, entry.message));
         }
+    }
+
+    /// The provider is asked over HTTPS alone: a plain address is refused
+    /// before anything is sent, so that a redirect to one would never hand
+    /// the provider's password over in the clear (the oracle is the error's
+    /// kind).
+    #[test]
+    fn the_provider_is_asked_over_https_alone() {
+        let refused = super::client()
+            .get("http://127.0.0.1:9/nic/update")
+            .call()
+            .expect_err("plain HTTP");
+        assert!(
+            matches!(refused, atomos_https::Error::HttpsRequired),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 
     /// The secret is read as systemd hands it, one line's end taken off;
@@ -1057,8 +1077,8 @@ mod tests {
             .expect("a key"),
             zone: None,
         };
-        let agent = super::agent();
-        let kept = keeper.keep("office.example.com", Ipv4Addr::new(203, 0, 113, 7), &agent);
+        let client = super::client();
+        let kept = keeper.keep("office.example.com", Ipv4Addr::new(203, 0, 113, 7), &client);
         serving.join().expect("served");
         let Err(error) = kept else {
             panic!("an update believed that nobody signed");

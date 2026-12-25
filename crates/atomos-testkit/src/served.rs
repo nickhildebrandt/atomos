@@ -75,7 +75,7 @@ impl Served {
     /// directory -- was fetched whole: a `GET` answered to the end.
     #[must_use]
     pub fn fetched(&self, name: &str) -> usize {
-        self.server.record(|record| {
+        self.server.record_settled(|record| {
             fetched(record)
                 .iter()
                 .filter(|&fetched| fetched == name)
@@ -88,7 +88,7 @@ impl Served {
     /// matters.
     #[must_use]
     pub fn every_fetched(&self) -> std::collections::BTreeMap<String, usize> {
-        self.server.record(|record| {
+        self.server.record_settled(|record| {
             let mut counted = std::collections::BTreeMap::new();
             for path in fetched(record) {
                 *counted.entry(path).or_insert(0) += 1;

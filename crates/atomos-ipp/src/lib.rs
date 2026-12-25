@@ -16,8 +16,8 @@
 //! - [`job`]: what a printer says of a job: its number, its state and why.
 //! - [`ticket`]: the job a client asks for, held to what the printer says
 //!   it supports -- refused, never substituted, where it does not.
-//! - [`client`]: a printer asked over IPPS alone (RFC 7472) through an
-//!   agent of `atomos-https`: described, a job validated, printed with its
+//! - [`client`]: a printer asked over IPPS alone (RFC 7472) through the
+//!   one client of `atomos-https`: described, a job validated, printed with its
 //!   document streamed, followed and cancelled.
 //! - [`dnssd`]: the printers a DNS-SD browse found under `_ipps._tcp` and
 //!   `_ipp._tcp`, read from their TXT records (PWG 5100.14, Apple's

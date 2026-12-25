@@ -16,6 +16,9 @@ role = "service"
 
 [dependencies]
 atomos-error = { workspace = true }
+# Bytes written and read as hexadecimal -- a digest, a key, an id
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
 atomos-journal = { workspace = true }
 # The kernel's modules as `depmod` describes them, read as the build lays
 # them into the initramfs: one reader, and the order `modprobe` loads a
@@ -32,9 +35,6 @@ atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
 # Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
 # built, and nothing in the program.
 thiserror = { workspace = true }

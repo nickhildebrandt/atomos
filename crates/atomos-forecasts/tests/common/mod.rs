@@ -143,7 +143,7 @@ pub(crate) fn status(status: u16) -> Document {
 /// A fetcher that asks `published`, trusting it alone.
 pub(crate) fn fetcher(published: &Published) -> Fetcher {
     Fetcher::new(
-        atomos_https::agent_trusting_only(configuration(), published.pem()).expect("an agent"),
+        atomos_https::Client::trusting_only(configuration(), published.pem()).expect("a client"),
         &published.url(PATH),
     )
 }
