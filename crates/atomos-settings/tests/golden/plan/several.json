@@ -368,14 +368,16 @@
       "over": "backup_port",
       "username": "backup@provider",
       "authentication": "chap",
-      "password": "backup"
+      "password": "backup",
+      "renewal": "23:00-01:00"
     },
     {
       "network": "external",
       "over": "external_vlan",
       "username": "isp-user@provider",
       "authentication": "chap",
-      "password": "isp"
+      "password": "isp",
+      "renewal": "learnt"
     }
   ],
   "wlans": [
@@ -392,5 +394,6 @@
       "passphrase": "office-wlan"
     }
   ],
-  "vrrp": []
+  "vrrp": [],
+  "vetoes": []
 }

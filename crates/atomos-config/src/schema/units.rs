@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The values every block writes alike: sizes, durations, rates, line
-//! speeds and times of day, each a type with one reader ([the
-//! rules](../../../../docs/schema/rules.md#values)).
+//! The values every block writes alike: sizes, durations, rates and line
+//! speeds, each a type with one reader ([the
+//! rules](../../../../docs/schema/rules.md#values)). A time of day, and the
+//! span of the day two of them make, has its one reader in the network plan
+//! ([`atomos_network_plan::minute_of_day`], [`atomos_network_plan::Span`]),
+//! which the configuration reads a weekly time and a session's renewal by,
+//! and the Network Manager a session's renewal.
 //!
 //! A field that holds one of these holds the type, never text it reads
 //! itself, so that `8GiB` is a size wherever it is written and one reader
@@ -130,19 +134,6 @@ where
     T: FromStr,
 {
     deserializer.deserialize_any(Text(expecting, PhantomData))
-}
-
-/// Read a value of a kind that is never a number from the word a field
-/// holds, as that kind: a time of day, `22:00`, which YAML 1.1 reads as a
-/// number of base 60, is read as the field says its kind, unquoted, as the
-/// rulebook writes it (Q-525; atomos-yaml reads a word another reader takes
-/// for a number as text where a field asks for text).
-fn read_word<'de, D, T>(deserializer: D, expecting: &'static str) -> Result<T, D::Error>
-where
-    D: Deserializer<'de>,
-    T: FromStr,
-{
-    deserializer.deserialize_str(Text(expecting, PhantomData))
 }
 
 /// How much room something takes: a whole number and a binary unit, `512MiB`.
@@ -641,62 +632,6 @@ impl<'de> Deserialize<'de> for Speed {
     }
 }
 
-/// A time of day, `HH:MM` on a clock of 24 hours, in the machine's timezone.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct TimeOfDay {
-    hour: u8,
-    minute: u8,
-}
-
-impl TimeOfDay {
-    /// What a time of day is.
-    pub const EXPECTED: &'static str = "a time of day: HH:MM on 24 hours -- 03:30, 22:00";
-
-    /// The hour, 0 to 23.
-    #[must_use]
-    pub fn hour(self) -> u8 {
-        self.hour
-    }
-
-    /// The minute, 0 to 59.
-    #[must_use]
-    pub fn minute(self) -> u8 {
-        self.minute
-    }
-}
-
-impl FromStr for TimeOfDay {
-    type Err = Malformed;
-
-    /// Read one from its text.
-    fn from_str(text: &str) -> Result<Self, Malformed> {
-        let two = |digits: &str| {
-            (digits.len() == 2 && digits.bytes().all(|byte| byte.is_ascii_digit()))
-                .then(|| digits.parse::<u8>().ok())
-                .flatten()
-        };
-        text.split_once(':')
-            .and_then(|(hour, minute)| Some((two(hour)?, two(minute)?)))
-            .filter(|(hour, minute)| *hour < 24 && *minute < 60)
-            .map(|(hour, minute)| Self { hour, minute })
-            .ok_or(Malformed {
-                expected: Self::EXPECTED,
-            })
-    }
-}
-
-impl fmt::Display for TimeOfDay {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{:02}:{:02}", self.hour, self.minute)
-    }
-}
-
-impl<'de> Deserialize<'de> for TimeOfDay {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read_word(deserializer, Self::EXPECTED)
-    }
-}
-
 /// A program to run: a list, the program by its absolute path first, then
 /// each argument, as it is handed to the program -- no shell reads it, so a
 /// space, a quote or a `|` in an argument is that character and nothing else.
@@ -890,7 +825,7 @@ mod tests {
 
     use super::{
         Counted, Distance, Duration, Limit, MAIL, Malformed, NETWORK_NAME, Per, Rate, Share, Size,
-        Speed, TimeOfDay, is_mail, is_name,
+        Speed, is_mail, is_name,
     };
 
     #[test]
@@ -1223,48 +1158,6 @@ mod tests {
                 "{refused}"
             );
         }
-    }
-
-    #[test]
-    fn a_time_of_day_is_two_digits_each_on_a_clock_of_twenty_four_hours() {
-        assert_eq!(
-            "03:30"
-                .parse::<TimeOfDay>()
-                .ok()
-                .map(|at| (at.hour(), at.minute())),
-            Some((3, 30))
-        );
-        assert_eq!(
-            "23:59".parse::<TimeOfDay>().ok().map(|at| at.to_string()),
-            Some("23:59".into())
-        );
-        for refused in ["3:30", "24:00", "12:60", "03:30:00", "3am", "0330"] {
-            assert_eq!(
-                refused.parse::<TimeOfDay>(),
-                Err(Malformed {
-                    expected: TimeOfDay::EXPECTED
-                }),
-                "{refused}"
-            );
-        }
-    }
-
-    /// A time of day is written as the rulebook's table of values writes
-    /// it, unquoted -- `at: [03:30]` -- although YAML 1.1 reads `22:00` as
-    /// a number of base 60, as the field says its kind (Q-525; the timers'
-    /// grammar, decision 0282's layout L3).
-    ///
-    /// Verifies: S-VALUE-1. Technique: boundary. Oracle: specification.
-    #[test]
-    fn a_time_of_day_is_written_unquoted_in_a_field_that_says_its_kind() {
-        let read: Vec<TimeOfDay> =
-            atomos_yaml::read("[03:30, 22:00]").expect("a list of times of day");
-        assert_eq!(
-            read.iter()
-                .map(|at| (at.hour(), at.minute()))
-                .collect::<Vec<_>>(),
-            [(3, 30), (22, 0)]
-        );
     }
 
     #[test]
