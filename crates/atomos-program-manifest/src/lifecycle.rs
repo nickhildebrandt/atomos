@@ -29,6 +29,12 @@ pub enum Kind {
     /// render node, open until the session's compositor has the card --
     /// let go as soon as that one has ended for good, however it ended.
     Holding,
+    /// As `Notify`, and reloaded by systemd's `SIGHUP` (`Type=notify-reload`):
+    /// it says `RELOADING=1` with the monotonic clock's time as it begins
+    /// and `READY=1` once done, and the reload is done only then -- no
+    /// program run for it, and nothing ordered after the reload that runs
+    /// before it is over. For a service whose reload is its own work.
+    NotifyReload,
     /// It is up once the program systemd started has handed itself to a
     /// child and exited (`Type=forking`): a daemon's own way of saying it is
     /// ready, for one with no other -- `ssh-agent`, which binds its socket
@@ -190,6 +196,7 @@ impl Kind {
             Self::Exec => "exec",
             Self::Oneshot | Self::Standing | Self::Held => "oneshot",
             Self::Notify | Self::Holding => "notify",
+            Self::NotifyReload => "notify-reload",
             Self::Forking => "forking",
         }
     }

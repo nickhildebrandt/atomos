@@ -892,3 +892,5 @@ crates/atomos-testkit/src/budget/mod.rs	Duration::from_nanos(100)	an absolute bu
 crates/atomos-testkit/src/budget/mod.rs	Duration::from_millis(3)	a percentile budget's limit, the subject the made-up runs are judged against
 crates/atomos-calculator-answers/tests/confined.rs	Duration::from_millis(250)	the deadline under test, the Calculator's own wait, which a silent helper outlasts: its running out the test's subject
 crates/atomos-calculator/tests/window/provider.rs	Duration::from_secs(1)	the shell's deadline for a provider's answer (decision 0262 point 6), which the provider's own wait is held under; nothing waits for it
+crates/atomos-lease-names/src/program/tests.rs	Duration::from_secs(100)	the time to the first lease's end, set a hundred seconds after the test's start, which bounds each wait the program is given: the subject, computed, never waited for
+crates/atomos-lease-names/src/program/tests.rs	Duration::from_secs(90)	the least each wait the first lease's end bounds may be, the round's own time apart: the subject, computed, never waited for
