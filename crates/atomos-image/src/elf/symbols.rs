@@ -43,6 +43,10 @@ pub struct Symbol {
     pub name: String,
     /// The version it is defined at or required of, where it has one.
     pub version: Option<Version>,
+    /// Of a symbol at a version the object requires rather than defines:
+    /// the library it requires the version of, as its `DT_VERNEED` names
+    /// it.
+    pub library: Option<String>,
     /// What it is.
     pub kind: Kind,
     /// How it binds.
@@ -202,12 +206,15 @@ pub(super) fn read(dynamic: &Dynamic<'_>) -> Result<Symbols, Error> {
         ..Symbols::default()
     };
     // Each version by its index, an own one before a required one of the
-    // same index, and whether it is the object's own.
+    // same index, and the library a required one is required of: none for
+    // the object's own.
     let mut by_index = BTreeMap::new();
-    for (number, version) in requirements.iter().flat_map(|(_, versions)| versions) {
-        by_index
-            .entry(*number)
-            .or_insert_with(|| (version.clone(), false));
+    for (library, versions) in &requirements {
+        for (number, version) in versions {
+            by_index
+                .entry(*number)
+                .or_insert_with(|| (version.clone(), Some(library.clone())));
+        }
     }
     for (number, found) in &definitions {
         let version = Version {
@@ -215,7 +222,7 @@ pub(super) fn read(dynamic: &Dynamic<'_>) -> Result<Symbols, Error> {
             hidden: false,
             weak: false,
         };
-        by_index.insert(*number, (version, true));
+        by_index.insert(*number, (version, None));
     }
     // The first symbol is the null one, which stands for none.
     for (index, entry) in bytes.as_chunks::<24>().0.iter().enumerate().skip(1) {
@@ -229,19 +236,21 @@ pub(super) fn read(dynamic: &Dynamic<'_>) -> Result<Symbols, Error> {
         // A symbol at a version its object defines, or requires: an object
         // a program copies out of a library (a copy relocation) is defined
         // in the program at the version it requires of the library.
-        let version = match index_version.map(|raw| (raw & !HIDDEN, raw & HIDDEN != 0)) {
-            None | Some((0 | 1, _)) => None,
+        let (version, library) = match index_version.map(|raw| (raw & !HIDDEN, raw & HIDDEN != 0)) {
+            None | Some((0 | 1, _)) => (None, None),
             Some((wanted, hidden)) => {
-                let (version, own) = by_index.get(&wanted).ok_or(Error::VersionUnknown)?;
-                Some(Version {
-                    hidden: hidden && *own,
+                let (version, library) = by_index.get(&wanted).ok_or(Error::VersionUnknown)?;
+                let version = Version {
+                    hidden: hidden && library.is_none(),
                     ..version.clone()
-                })
+                };
+                (Some(version), library.clone())
             }
         };
         let one = Symbol {
             name: name.to_owned(),
             version,
+            library,
             kind: kind(info & 0xf),
             binding: binding(info >> 4),
             visibility: visibility(other),
@@ -643,10 +652,19 @@ mod tests {
                 hidden,
                 weak,
             }),
+            library: None,
             kind,
             binding: Binding::Global,
             visibility: Visibility::Default,
             size: 0,
+        }
+    }
+
+    /// `symbol` at a version required of `library`.
+    fn of(library: &str, symbol: Symbol) -> Symbol {
+        Symbol {
+            library: Some(library.to_owned()),
+            ..symbol
         }
     }
 
@@ -753,19 +771,28 @@ mod tests {
                         Visibility::Default
                     ),
                     sized(
-                        symbol("stdout", Some(("GLIBC_2.2.5", false, false)), Kind::Object),
+                        of(
+                            "libc.so.6",
+                            symbol("stdout", Some(("GLIBC_2.2.5", false, false)), Kind::Object)
+                        ),
                         8,
                         global.0,
                         global.1
                     ),
                 ],
                 undefined: vec![
-                    symbol(
-                        "malloc",
-                        Some(("GLIBC_2.2.5", false, false)),
-                        Kind::Function
+                    of(
+                        "libc.so.6",
+                        symbol(
+                            "malloc",
+                            Some(("GLIBC_2.2.5", false, false)),
+                            Kind::Function
+                        )
                     ),
-                    symbol("dlopen", Some(("GLIBC_2.34", false, true)), Kind::Function),
+                    of(
+                        "libc.so.6",
+                        symbol("dlopen", Some(("GLIBC_2.34", false, true)), Kind::Function)
+                    ),
                     sized(
                         symbol("__gmon_start__", None, Kind::Untyped),
                         0,
@@ -1073,5 +1100,58 @@ mod tests {
         assert!(taking("dlopen").opens_libraries());
         assert!(!taking("dlsym").opens_libraries());
         assert_eq!(symbols(&Builder::new().bytes()), Ok(Symbols::default()));
+    }
+
+    /// Verifies: REQ-IMAGE-3. Technique: partition -- symbols at one
+    /// version's name required of two libraries, one of them copied out of
+    /// its library, and one at a version of the object's own. Oracle: the
+    /// LSB's symbol versioning: a symbol's version index names one
+    /// `Vernaux`, which lies under the `Verneed` of its library.
+    #[test]
+    fn a_symbol_at_a_required_version_names_the_library_it_is_required_of() {
+        use atomos_testkit::elf::{Taken, interface};
+        let take = |symbol, library, version, copied| Taken {
+            symbol,
+            library,
+            version: Some(version),
+            weak: false,
+            copied,
+        };
+        let bytes = interface(
+            Some("libx.so.1"),
+            None,
+            &["libc.so.6", "libm.so.6"],
+            &[("own", "X_1")],
+            &[
+                take("malloc", "libc.so.6", "GLIBC_2.2.5", false),
+                take("exp", "libm.so.6", "GLIBC_2.29", false),
+                take("cos", "libm.so.6", "GLIBC_2.2.5", false),
+                take("environ", "libc.so.6", "GLIBC_2.2.5", true),
+            ],
+        )
+        .bytes();
+        let read = symbols(&bytes).expect("read");
+        let libraries: Vec<(&str, &str, Option<&str>)> = read
+            .undefined
+            .iter()
+            .chain(&read.defined)
+            .map(|symbol| {
+                let version = symbol
+                    .version
+                    .as_ref()
+                    .map_or("", |version| version.name.as_str());
+                (symbol.name.as_str(), version, symbol.library.as_deref())
+            })
+            .collect();
+        assert_eq!(
+            libraries,
+            [
+                ("malloc", "GLIBC_2.2.5", Some("libc.so.6")),
+                ("exp", "GLIBC_2.29", Some("libm.so.6")),
+                ("cos", "GLIBC_2.2.5", Some("libm.so.6")),
+                ("own", "X_1", None),
+                ("environ", "GLIBC_2.2.5", Some("libc.so.6")),
+            ]
+        );
     }
 }

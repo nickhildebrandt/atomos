@@ -1,0 +1,46 @@
+What glibc 2.40 defines for x86-64, as glibc's own lists say it: the oldest
+glibc among the newest releases of the systems atomos runs on (the floor,
+D-20261223-2358: openSUSE Leap 16.1's), each library's `*.abilist`, which
+glibc's `check-abi` holds every build of the release to.
+
+Release:   https://ftp.gnu.org/gnu/glibc/glibc-2.40.tar.xz
+SHA-256:   19a890175e9263d748f627993de6f4b1af9cd21e03f080e4bfb3a1fac10205a2
+Size:      18752204
+Signature: glibc-2.40.tar.xz.sig, verified by gpgv against GNU's keyring
+           (https://ftp.gnu.org/gnu/gnu-keyring.gpg); gpgv's VALIDSIG:
+           7273542B39962DF7B299931416792B4EA25340F8, made 2024-07-22
+           (Carlos O'Donell)
+Taken:     2026-12-25 on atomos-build14, by
+           tar -xJf glibc-2.40.tar.xz --wildcards '*.abilist'
+           and each file below copied byte for byte; nothing is generated
+           or edited. Fetched, verified and extracted a second time the
+           same day: the same SHA-256 for the release and every file.
+
+Each file, the library whose soname it lists, where it is in the release,
+and its SHA-256 (the crate's tests hold each file to this line):
+
+ld.abilist          ld-linux-x86-64.so.2  sysdeps/unix/sysv/linux/x86_64/64/ld.abilist          ffc7f6d3865598d026a26e6056084397084456a113854bb3e24bebc8ac49f391
+libc.abilist        libc.so.6             sysdeps/unix/sysv/linux/x86_64/64/libc.abilist        62afedbe53b04b100da0e5cb76921755b37c16f4f6c672570fd418bc33bc3a24
+libm.abilist        libm.so.6             sysdeps/unix/sysv/linux/x86_64/64/libm.abilist        b70920055d8e4a0a9cab7ea7fac5d42d576d388b2a3920c20aef8966fb1de8d8
+libmvec.abilist     libmvec.so.1          sysdeps/unix/sysv/linux/x86_64/libmvec.abilist        ea95231e411b0f5a50d4e1d670a2cacafd450ce63e55218c316dcbbf9c7b32ab
+libpthread.abilist  libpthread.so.0       sysdeps/unix/sysv/linux/x86_64/64/libpthread.abilist  f1d8ebf57471cb7f67e99c0d03447b92f15ca965b1a9ea86cdd517b55f95b26a
+libdl.abilist       libdl.so.2            sysdeps/unix/sysv/linux/x86_64/64/libdl.abilist       f72dd737dbb3f63aa69da947e9eb3bd6ca5ad04bf641982bf06c89b813fe7bee
+librt.abilist       librt.so.1            sysdeps/unix/sysv/linux/x86_64/64/librt.abilist       a904db2c753d768c64dc3907f7637667a0240616b27094fb24e381fe02d04824
+libresolv.abilist   libresolv.so.2        sysdeps/unix/sysv/linux/x86_64/64/libresolv.abilist   e8c8b932f5bdfc248472cdde0089776d1cc8d9e386c3a1416930e30e31810b3c
+libutil.abilist     libutil.so.1          sysdeps/unix/sysv/linux/x86_64/64/libutil.abilist     ac357b8ae937d07ac6c7bad6cedb561b633e8bddcb54ffe54440143fd352ff7e
+libanl.abilist      libanl.so.1           sysdeps/unix/sysv/linux/x86_64/64/libanl.abilist      a34e4744a0340040b5fd428daa17f829825b19fac8b2d4b9b5dd3fbc390bd783
+
+The sonames are glibc's `shlib-versions` (libc=6, libm=6, libdl=2,
+libresolv=2, librt=1, libutil=1, libanl=1, libmvec=1, nptl's
+libpthread=0, and ld=ld-linux-x86-64.so.2 for x86-64).
+
+Of the release's x86-64 lists, left out because a supported system need
+not install their library, or no program links it: libnsl.abilist
+(`--enable-obsolete-nsl`), libBrokenLocale.abilist,
+libc_malloc_debug.abilist and libthread_db.abilist. The release holds no
+libcrypt list.
+
+A version defined without a symbol is in no list. The release's
+`Versions` files define two: `GLIBC_ABI_DT_RELR` (elf/Versions, libc),
+which the code adds to libc's versions (`UNLISTED`), and `GLIBC_PRIVATE`,
+glibc's inside, which the check refuses.
