@@ -72,8 +72,9 @@
 
 use std::time::{Duration, SystemTime};
 
-use atomos_archive::tar::{Kind, Reader};
+use atomos_archive::tar::Kind;
 use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, Xz, decode};
+use atomos_archive_read::tar::Reader;
 use atomos_recipe::source::{Authentication, Pin, Signed, Source, Tag};
 use atomos_recipe::value::{Moment, Sha256};
 
