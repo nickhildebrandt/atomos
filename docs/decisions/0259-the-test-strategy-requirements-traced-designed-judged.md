@@ -643,7 +643,8 @@ its steps. Mutation testing tests the tests.
   2026-12-20: at least 36 hours of machine time on the virtual clock for
   every image kind, nightly in the release tier (M0.78). This adds no run
   of its own; M0.138 judges the long run's resource samples by their
-  slope. It boots on a build VM, as Q-516 has every machine booted
+  slope ([how](../planning/the-long-run.md#its-resources-judged-by-their-slope);
+  CONTRIBUTING §7's budget of test time says the long run's 36 hours). It boots on a build VM, as Q-516 has every machine booted
   there, not on the router's VM, which the brief named.
 - A survivor of critical code is the next task with a red run's priority;
   mutation still runs in no stage.

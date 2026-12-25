@@ -20,6 +20,7 @@ use anyhow::Error;
 use atomos_output::{Output, Summary};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::endurance;
 
 use super::failing_over;
 use super::impairment::{Conditions, Impairment};
@@ -217,6 +218,12 @@ const RECOVERING: Duration = Duration::from_mins(5);
 /// hours (measurement 0108).
 const LIVED: Duration = Duration::from_mins(45);
 
+/// How long the machine's daemon is given to say it samples its
+/// resources, and to judge each by its slope once told the long run is
+/// over (roadmap M0.138): a few hundred series of a few hundred samples,
+/// on a processor emulated on the virtual clock.
+const JUDGED: Duration = Duration::from_mins(5);
+
 /// How long an operator's own test is given, asked once more.
 const A_TEST: Duration = Duration::from_mins(2);
 
@@ -267,6 +274,43 @@ pub(crate) struct Disturbed {
     /// and in the round after it: each claim's answer again, which the
     /// run's record reads.
     said: String,
+    /// Of the long run: its resources judged by their slope.
+    endured: Option<Endurance>,
+}
+
+/// The long run's resources, each judged by its slope (roadmap M0.138).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Endurance {
+    /// How many of its judgements came to each verdict, as the daemon
+    /// counted them.
+    counted: endurance::Summary,
+    /// What did not show that the machine lasts, each by the resource and
+    /// whose, and why.
+    unproven: Vec<(String, String)>,
+}
+
+impl Endurance {
+    /// What the daemon said of its resources, `endured`, and its summary:
+    /// every judgement it counted read, or the lines lost said too.
+    fn of(endured: &[endurance::Endured], summary: endurance::Summary) -> Self {
+        let mut unproven = endurance::unproven(endured);
+        let said = summary.total();
+        if said != Some(endured.len()) {
+            let said =
+                said.map_or_else(|| "more than can be counted".to_owned(), |n| n.to_string());
+            unproven.push((
+                "its judgements".to_owned(),
+                format!(
+                    "{said} said, {} read: the console lost the rest",
+                    endured.len()
+                ),
+            ));
+        }
+        Self {
+            counted: summary,
+            unproven,
+        }
+    }
 }
 
 impl Disturbed {
@@ -277,6 +321,10 @@ impl Disturbed {
                 .meanwhile
                 .as_ref()
                 .is_none_or(|meanwhile| meanwhile.lost.is_empty())
+            && self
+                .endured
+                .as_ref()
+                .is_none_or(|endured| endured.unproven.is_empty())
     }
 
     /// The `--leave-out` word of what was done, which the record names the
@@ -438,17 +486,36 @@ pub(crate) fn disturbed(
     Ok(out)
 }
 
-/// The long run: `image` left to itself for [`LIVED`], and then asked every
-/// claim again -- the world keeping its clock all along, as the prober
-/// keeps the machine's time on the virtual clock (decision 0132).
-fn lived(image: &mut Running) -> Result<(), Error> {
+/// The long run: `image` left to itself for `how_long` -- [`LIVED`] -- its
+/// resources sampled meanwhile by its daemon and judged by their slope once
+/// it is over (roadmap M0.138), and then asked every claim again -- the
+/// world keeping its clock all along, as the prober keeps the machine's
+/// time on the virtual clock (decision 0132).
+///
+/// # Errors
+///
+/// The daemon did not sample, or did not judge what it sampled in time.
+fn lived(image: &mut dyn Asked, how_long: Duration) -> Result<Endurance, Error> {
+    let begun = image.told("sample", JUDGED, &|line| line.contains("TESTD sampling"))?;
+    if !begun.contains("TESTD sampling every ") {
+        anyhow::bail!("the machine's resources are not sampled: {begun}");
+    }
     #[expect(
         clippy::disallowed_methods,
         reason = "the long run itself: the machine left to itself for LIVED, the time that passes \
                   being the disturbance, which no event ends"
     )]
-    std::thread::sleep(LIVED);
-    image.tell("ask")
+    std::thread::sleep(how_long);
+    let from = image.said()?.len();
+    image.tell("endured")?;
+    let judged = |said: &str| said.get(from..).and_then(endurance::read);
+    let said = image.until("each resource judged by its slope", JUDGED, &|said| {
+        judged(said).is_some()
+    })?;
+    let (endured, summary) =
+        judged(&said).ok_or_else(|| anyhow::anyhow!("the daemon's judgements were not said"))?;
+    image.tell("ask")?;
+    Ok(Endurance::of(&endured, summary))
 }
 
 /// Another member of its cluster, `member`, stopped where it is and gone
@@ -486,6 +553,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         .map(|(_, provider)| provider.machine_at())
         .collect();
     let mut took = None;
+    let mut endured = None;
     match what {
         // A degraded link: every claim of both machines asked while it is,
         // and again once it is clear.
@@ -500,7 +568,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
             )
             .map(|came| came.of(what));
         }
-        Disturbance::Time => lived(image)?,
+        Disturbance::Time => endured = Some(lived(image, LIVED)?),
         Disturbance::Uplink => {
             took = Some(failing_over::failed_over(
                 image,
@@ -569,6 +637,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         meanwhile: None,
         took,
         said: again,
+        endured,
     })
 }
 
@@ -648,6 +717,7 @@ impl Degraded {
             meanwhile: Some(self.meanwhile),
             took: Some(self.counted),
             said: self.said,
+            endured: None,
         }
     }
 }
@@ -990,6 +1060,14 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
     summary.row(["Image", display]);
     for done in disturbed {
         let mut came: Vec<String> = done.took.iter().cloned().collect();
+        if let Some(endured) = &done.endured {
+            let counted = endured.counted;
+            came.push(format!(
+                "{} resources last thirty days by their slope, {} exhaust, {} lived too short to \
+                 judge",
+                counted.lasting, counted.exhausting, counted.unjudged
+            ));
+        }
         if let Some(meanwhile) = &done.meanwhile {
             came.push(if meanwhile.lost.is_empty() {
                 "every claim held meanwhile".to_owned()
@@ -1029,6 +1107,13 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
             .map(|(id, origin)| [id.clone(), origin.clone(), done.what.done()])
             .collect()
     });
+    section("Not shown to last thirty days", &|done| {
+        done.endured
+            .iter()
+            .flat_map(|endured| &endured.unproven)
+            .map(|(what, why)| [what.clone(), why.clone(), done.what.done()])
+            .collect()
+    });
     section("Not to hold on a degraded link", &|done| {
         done.meanwhile
             .iter()
@@ -1063,6 +1148,7 @@ impl failing_over::Wire for Running {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::time::Duration;
 
     use atomos_output::Summary;
 
@@ -1196,6 +1282,7 @@ mod tests {
                 }),
                 took: None,
                 said: "TESTD ok tests:a [tests.a:1:3]\n".to_owned(),
+                endured: None,
             };
             assert_eq!(done.word().parse::<LeftOut>(), Ok(what.left_out_by()));
             let lost: Vec<String> = done.lost_ids().into_iter().collect();
@@ -1303,6 +1390,7 @@ mod tests {
             took: None,
             said: "TESTD failed a:one [a.one:1]\t/a holds \"0\"\nTESTD ok a:two [a.two:2]\n"
                 .to_owned(),
+            endured: None,
         }];
         let after: Vec<(String, Phase, Outcome, String)> =
             super::after_each(&done, &subject, &first)
@@ -1559,6 +1647,7 @@ mod tests {
                 meanwhile: None,
                 took: None,
                 said: String::new(),
+                endured: None,
             },
             Disturbed {
                 what: Disturbance::Reset,
@@ -1569,6 +1658,7 @@ mod tests {
                 meanwhile: None,
                 took: None,
                 said: String::new(),
+                endured: None,
             },
             Disturbed {
                 what: Disturbance::Uplink,
@@ -1576,6 +1666,7 @@ mod tests {
                 meanwhile: None,
                 took: Some("out by lte in 2.1 s, back by fibre in 1.0 s".to_owned()),
                 said: String::new(),
+                endured: None,
             },
         ];
         let mut expected = Summary::new("Disturbing FAILED");
@@ -1665,6 +1756,7 @@ mod tests {
                 }),
                 took: Some("812 frames held 75 to 124 ms, 100 ms on average".to_owned()),
                 said: String::new(),
+                endured: None,
             },
             Disturbed {
                 what: Disturbance::Degraded(Impairment::LOSS),
@@ -1675,6 +1767,7 @@ mod tests {
                 }),
                 took: Some("9 of 900 frames lost, 1.00 %".to_owned()),
                 said: String::new(),
+                endured: None,
             },
         ];
         assert!(came[0].recovered(), "what cannot hold fails nothing");
@@ -1774,6 +1867,166 @@ mod tests {
                 .map(str::to_owned)
                 .ok_or_else(|| anyhow::anyhow!("{line}: not answered"))
         }
+    }
+
+    /// What a daemon says of its long run where its resources last: the
+    /// machine's own, a unit's memory and descriptors, the journal and a
+    /// file system, and the summary.
+    const LASTING: &str = "TESTD endured lasts memory machine\tlevel and slope\n\
+        TESTD endured lasts threads machine\tlevel and slope\n\
+        TESTD endured lasts memory system.slice/a.service\tlevel and slope\n\
+        TESTD endured lasts descriptors system.slice/a.service\tlevel and slope\n\
+        TESTD endured lasts journal /var/log/journal\tlevel and slope\n\
+        TESTD endured lasts disk /\tlevel and slope\n\
+        TESTD endured summary 6 last, 0 exhausts, 0 unjudged\n";
+
+    /// And where the machine's memory is exhausted, no file system was
+    /// judged, and the summary counts a judgement more than was said.
+    const EXHAUSTING: &str = "TESTD endured exhausts memory machine\tlevel and slope\n\
+        TESTD endured lasts threads machine\tlevel and slope\n\
+        TESTD endured lasts memory system.slice/a.service\tlevel and slope\n\
+        TESTD endured lasts descriptors system.slice/a.service\tlevel and slope\n\
+        TESTD endured lasts journal /var/log/journal\tlevel and slope\n\
+        TESTD endured summary 5 last, 1 exhausts, 0 unjudged\n";
+
+    #[test]
+    fn the_long_run_samples_the_machine_judges_its_resources_and_asks_every_claim_again() {
+        // Requirement (M0.138): through the long run each resource sampled,
+        // each judged by its slope; a growth that would exhaust its budget
+        // within thirty days fails. Technique: state transition over the
+        // daemon's line -- sample, endured, ask. Oracle: the specification
+        // of the lines (docs/boot/testd.md).
+        let mut image =
+            Scripted::saying(&["TESTD sampling every 600 s\n", LASTING, "TESTD round 2\n"]);
+        let endured = super::lived(&mut image, Duration::ZERO).expect("lived");
+        assert_eq!(image.told, ["sample", "endured", "ask"]);
+        assert_eq!(
+            endured,
+            super::Endurance {
+                counted: atomos_test_world::endurance::Summary {
+                    lasting: 6,
+                    exhausting: 0,
+                    unjudged: 0,
+                },
+                unproven: Vec::new(),
+            }
+        );
+
+        // One exhausting, and a judgement the console lost.
+        let mut image = Scripted::saying(&["TESTD sampling every 600 s\n", EXHAUSTING]);
+        let endured = super::lived(&mut image, Duration::ZERO).expect("lived");
+        assert_eq!(endured.counted.lasting, 5);
+        assert_eq!(endured.unproven.len(), 3, "{:?}", endured.unproven);
+        assert_eq!(
+            endured.unproven[1],
+            ("disk".to_owned(), "judged of nothing".to_owned())
+        );
+        assert_eq!(
+            endured.unproven.first(),
+            Some(&(
+                "memory machine".to_owned(),
+                "exhausts: level and slope".to_owned()
+            ))
+        );
+        assert_eq!(
+            endured.unproven.last(),
+            Some(&(
+                "its judgements".to_owned(),
+                "6 said, 5 read: the console lost the rest".to_owned()
+            ))
+        );
+
+        // A summary whose counts no count holds: lost, never an overflow,
+        // which aborts the host's release build.
+        let beyond = super::Endurance::of(
+            &[],
+            atomos_test_world::endurance::Summary {
+                lasting: usize::MAX,
+                exhausting: 1,
+                unjudged: 0,
+            },
+        );
+        assert_eq!(
+            beyond.unproven.last(),
+            Some(&(
+                "its judgements".to_owned(),
+                "more than can be counted said, 0 read: the console lost the rest".to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_long_run_whose_daemon_does_not_sample_or_judge_is_no_long_run() {
+        // Technique: partition of the daemon's refusals. Oracle: no verdict
+        // without samples and their judgement.
+        let mut refusing = Scripted::saying(&["TESTD sampling\tno thread to sample in\n"]);
+        let refused = super::lived(&mut refusing, Duration::ZERO).expect_err("refused");
+        assert!(
+            atomos_error::said(refused.as_ref()).contains("not sampled: TESTD sampling\tno thread"),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+        let mut silent = Scripted::saying(&[
+            "TESTD sampling every 600 s\n",
+            "TESTD endured lasts memory machine\tx\n",
+        ]);
+        let silence = super::lived(&mut silent, Duration::ZERO).expect_err("not judged");
+        assert!(
+            atomos_error::said(silence.as_ref()).contains("each resource judged by its slope"),
+            "{}",
+            atomos_error::said(silence.as_ref())
+        );
+    }
+
+    #[test]
+    fn the_long_run_s_summary_says_what_lasts_and_names_what_does_not() {
+        // Technique: decision table -- every resource lasts, one does not.
+        // Oracle: the row's rule: one resource not shown to last fails the
+        // run, named with why.
+        let long_run = |unproven: Vec<(String, String)>| Disturbed {
+            what: Disturbance::Time,
+            lost: Vec::new(),
+            meanwhile: None,
+            took: None,
+            said: String::new(),
+            endured: Some(super::Endurance {
+                counted: atomos_test_world::endurance::Summary {
+                    lasting: 137 - unproven.len(),
+                    exhausting: unproven.len(),
+                    unjudged: 3,
+                },
+                unproven,
+            }),
+        };
+        let lasting = [long_run(Vec::new())];
+        assert!(lasting[0].recovered());
+        let mut expected = Summary::new("Disturbing passed");
+        expected.row(["Image", "gw.qcow2"]).row([
+            "some eight hours of its own passed",
+            "137 resources last thirty days by their slope, 0 exhaust, 3 lived too short to judge; \
+             every claim held again",
+        ]);
+        assert_eq!(summary("gw.qcow2", &lasting), expected);
+        let exhausting = [long_run(vec![(
+            "descriptors system.slice/a.service".to_owned(),
+            "exhausts: gone in 3.0 days".to_owned(),
+        )])];
+        assert!(!exhausting[0].recovered());
+        let mut expected = Summary::new("Disturbing FAILED");
+        expected
+            .row(["Image", "gw.qcow2"])
+            .row([
+                "some eight hours of its own passed",
+                "136 resources last thirty days by their slope, 1 exhaust, 3 lived too short to \
+                 judge; every claim held again",
+            ])
+            .section("Not shown to last thirty days")
+            .row([
+                "descriptors system.slice/a.service",
+                "exhausts: gone in 3.0 days",
+                "some eight hours of its own passed",
+            ]);
+        assert_eq!(summary("gw.qcow2", &exhausting), expected);
     }
 
     #[test]

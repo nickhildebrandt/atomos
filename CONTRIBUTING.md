@@ -1220,7 +1220,7 @@ can test.
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
-| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, and the long run's resources judged by their slope with the line each judgement is said in: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the CI's driver and the recipes read with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
@@ -5350,8 +5350,14 @@ What follows from it:
   and power taken away while the machine runs, and the recovery asked.
 - **Golden files for everything a build generates**, blessed on purpose.
 - **Test time is measured** — per test, per run, with its trend — and held to
-  budgets: the whole suite under an hour, the long run well under half; each
-  section runnable alone; everything as parallel as the machine allows.
+  budgets: the whole suite under an hour; the long run, in the release tier,
+  at least 36 hours of the machine's own on the virtual clock for every image
+  kind (Q-266 as the owner widened it on 2026-12-20, M0.78), its resources
+  judged by their slope ([M0.138](docs/planning/the-long-run.md#its-resources-judged-by-their-slope))
+  -- about eighty minutes of the host's at the 26.7 to one measured
+  ([measurement 0166](docs/measurements/0166-what-wakes-an-idle-router.md)),
+  outside the hour; each section runnable alone; everything as parallel as
+  the machine allows.
 - **A flaky test is fixed, never repeated until it passes**: its cause shown.
   The repetitions of §7a rule 15 classify a failure, broken or flaky, and
   never turn it green: a run in which a test failed never exits 0.
@@ -5594,7 +5600,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    | golden and reference picture | the exact artefact, approved | for every artefact whose exact form is the requirement |
    | fault injection | what holds when the world fails | for every module (the module contract) and every I/O path |
    | performance and resources | a budget held, no regression beyond noise | for every requirement with a budget |
-   | endurance | no resource grows over the long run | for every image kind: the long run of at least 36 hours of machine time (Q-266, M0.78), its slopes judged (M0.138) |
+   | endurance | no resource grows over the long run | for every image kind: the long run of at least 36 hours of machine time (Q-266, M0.78), its slopes judged ([M0.138](docs/planning/the-long-run.md#its-resources-judged-by-their-slope)) |
    | mutation | the tests notice a change of the code | for all code, on the router's VM (§7) |
 
 6. **The techniques** (29119-4), and the coverage items each must
@@ -5740,7 +5746,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `safety` | safety: operational constraint, risk identification, fail safe, hazard warning, safe integration | the state a machine falls back to rather than run unverified, and what it says | `fault-injection`, `state-transition` into the safe state | `observation` | the `effect` stage | the claims |
     | `integrity` | data integrity | every byte checked where it is read: verity, seals, checksums | `property` over every single changed bit, `fault-injection` of corrupted blocks | `invariant` | L1--L4 | the trace |
     | `concurrency` | concurrency | what holds whatever the order of threads; every atomic ordering weaker than `SeqCst` with why, where it is written | a loom model of each critical lock-free protocol with such orderings; varied threads and loads | `invariant` | stage 2; stage 3 | the `flakes` stage (M0.100); review |
-    | `endurance` | long-running stability | no growth of memory, descriptors, threads, the journal or disk over the long run | the long run on the virtual clock, at least 36 hours of machine time with faults injected; the slope of each resource judged with its interval | `invariant` | stage 3, on a build VM | Q-266, M0.78, M0.138 |
+    | `endurance` | long-running stability | no growth of memory, descriptors, threads, the journal or disk over the long run | the long run on the virtual clock, at least 36 hours of machine time with faults injected; the slope of each resource judged with its interval ([how](docs/planning/the-long-run.md#its-resources-judged-by-their-slope)) | `invariant` | stage 3, on a build VM | Q-266, M0.78, M0.138 |
     | `localisation` | localisation | every string translated and nothing cut | every window in a language other than English, and in a pseudo-locale that lengthens and mirrors; plural forms held to CLDR's samples | `invariant` | window tests | R15.3, M0.141 |
     | `reproducibility` | reproducibility | the same image from the same inputs, byte for byte | two builds on two machines | `reference` (the other build), diffoscope on a difference | stage 3 | §13 |
 

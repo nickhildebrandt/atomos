@@ -786,6 +786,8 @@ air on
 full
 way 9.9.9.9
 tracked
+sample
+endured
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -929,6 +931,70 @@ and after it asks the prober each `synproxied` claim once more, and holds
 the rise to a sixteenth of the table: what the SYN proxy's thresholds keep
 a flood below every one of them to (measurement 0097). The prober sees what
 answers a flood; only the machine sees what it kept.
+
+**`sample`** begins the long run's sampling (Q-266, roadmap M0.138): what
+the machine holds, taken at once and every ten minutes of its own clock
+after -- on the virtual clock, ten minutes of the machine's -- in a thread
+of the daemon's own, and kept in its memory, never said meanwhile: the
+daemon's output goes to the journal too, which would grow with every line.
+It says `TESTD sampling every 600 s`, or after a tab why not -- that it
+samples already. Before it begins, it reads the share journald says each
+of its journals may take, from journald's own usage message (`MESSAGE_ID`
+`ec387f577b844b8fa948f33cad9a75e6`, its `JOURNAL_PATH` and `MAX_USE`).
+Each sample is a level and the ceiling it is exhausted at:
+
+| Resource | Of | Level | Ceiling |
+| --- | --- | --- | --- |
+| `memory` | `machine` | `MemTotal` less `MemAvailable` | `MemTotal` |
+| `threads` | `machine` | every task, `/proc/loadavg`'s count after its slash | the lower of `threads-max` and `pid_max` |
+| `memory` | each unit and scope | what its group cannot give back: `memory.current` less the page cache it may drop (`memory.stat`'s `file` but its `shmem`) and its `slab_reclaimable` | the lowest `memory.max` of its group and the slices above; where every one is `max`, the level and `MemAvailable` |
+| `threads` | each unit and scope | `pids.current` | the lowest `pids.max` so; where none is set, the level and what the machine's limit leaves |
+| `descriptors` | each unit and scope | the descriptors of its process nearest its open-file limit | that limit, the soft one, as prlimit(2) reads it |
+| `journal` | `/var/log/journal`, `/run/log/journal` | the bytes its files take on their disk | journald's share of their file system, `MAX_USE` |
+| `disk` | each file system mounted writable, by its first mount point; a ZFS pool by its name, its mounted datasets together | what of its capacity is not free now -- whatever takes its room, a pool's snapshots, volumes and unmounted datasets too -- less a journal's bytes on it | its capacity, less a journal's share: what an unprivileged writer could reach at its first sample, the bytes it held and what was free |
+| `inodes` | each such file system that counts them | its inodes in use | its inodes |
+
+The machine's own are less what the test's own slice holds
+(`atomos-test.slice`), whose units and scopes are not sampled: the daemon
+sampling is the test's, not the machine's. The machine's open files are
+not: systemd sets the kernel's `file-max` to 2^63 - 1, which nothing
+exhausts; a leak of descriptors exhausts its own process's limit, which
+each unit's line judges. A unit is named by its group's path below the
+hierarchy's root, `system.slice/chrony.service`; a file system by its
+mount point, a whitespace character in it written as mountinfo writes a
+space, `\040`.
+
+**`endured`** stops the sampling and judges each resource by its slope
+(`atomos_test_world::endurance`): Sen's slope over the samples after its
+own first hour -- every short period has run once by then -- with
+Kendall's interval at 99 %, widened where samples in a row go together
+(Hamed and Rao). A resource exhausts where its interval shows a growth
+that would use up what is left within thirty days -- its low end above the
+slope that does -- or where nothing is left; everything else lasts, a noisy
+flat series and a single step among it: no estimate without its interval
+fails anything. The journal is held to its share instead: journald removes
+its oldest files there (decision 0295), so a journal at its share lasts,
+and it exhausts only where it holds more than its share; its growth is
+judged with its file system's, whose ceiling the share is kept from. Fewer than ten samples after the
+hour judge nothing: a unit that came or went during the run is said so,
+and the machine's own -- which lasts the whole run -- fail then. A line
+each, a tab and why, with the figures, and a summary last:
+
+```
+TESTD endured lasts memory machine	431204352 of 2084925440 bytes held; 1203.4 bytes an hour, -88120.6 to 90211.0 at 99 %, of 42 samples: 1653721088 bytes left last 57258.6 days at its slope, 763.8 days at the steepest
+TESTD endured exhausts descriptors system.slice/unbound.service	412 of 1024 descriptors held; 6.0 descriptors an hour, 6.0 to 6.0 at 99 %, of 42 samples: 612 descriptors left are gone in 4.2 days at its slope, and in 4.2 days at the least its interval allows, within the thirty days a machine has to last
+TESTD endured unjudged memory system.slice/atomos-time-retain-journal.service	1 samples after the warm-up, of the 10 a slope is judged from
+TESTD endured summary 141 last, 1 exhausts, 3 unjudged
+```
+
+Where the sampling thread ended in a panic, `TESTD sampling` and after a
+tab why come first; told `endured` without `sample`, it says the summary
+alone. `atomos test` asks both of a machine on the virtual clock around
+[its long run](../cli.md#disturbing-it), and fails the run where any
+resource exhausts, where the machine's own memory or threads were not
+judged, where no unit's descriptors, no journal or no file system were, or
+where it read fewer lines than the summary counts -- or a summary whose
+counts no count holds, which it reads as none.
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own wherever it is

@@ -65,6 +65,12 @@ pub(crate) enum Command {
     /// many it may -- asked before and after the prober floods the machine
     /// (measurement 0097).
     Tracked,
+    /// `sample`: the machine's resources sampled from now, every ten
+    /// minutes of its own -- the long run's (Q-266, roadmap M0.138).
+    Sample,
+    /// `endured`: the sampling stopped, and each resource judged by its
+    /// slope.
+    Endured,
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -98,6 +104,8 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "reboot" => Some(Command::Reboot),
             "full" => Some(Command::Full),
             "tracked" => Some(Command::Tracked),
+            "sample" => Some(Command::Sample),
+            "endured" => Some(Command::Endured),
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
@@ -230,6 +238,8 @@ mod tests {
                 Some(Command::Full),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
                 Some(Command::Tracked),
+                Some(Command::Sample),
+                Some(Command::Endured),
             ]
         );
     }
@@ -253,6 +263,8 @@ mod tests {
             "touch a",
             "reboot now",
             "tracked now",
+            "sample now",
+            "endured all",
             "at external",
             "at external nowhere",
             "at  203.0.113.3",

@@ -22,7 +22,7 @@ crates/atomos-cli/src/reading.rs	8
 crates/atomos-cli/src/testing/booting.rs	382
 crates/atomos-cli/src/testing/breaking.rs	174
 crates/atomos-cli/src/testing/building.rs	44
-crates/atomos-cli/src/testing/disturbing.rs	190
+crates/atomos-cli/src/testing/disturbing.rs	188
 crates/atomos-cli/src/testing/handing.rs	90
 crates/atomos-cli/src/testing/mod.rs	102
 crates/atomos-cli/src/testing/plan.rs	3
