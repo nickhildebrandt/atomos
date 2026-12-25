@@ -674,7 +674,8 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         .unwrap_or_else(|| panic!("updates:writer_clock not answered:\n{}", tail(&sealed)));
     assert!(
         writer_clock.contains(
-            "the kernel does not say that the clock is set, so the writer, which starts after"
+            "the time service does not say that the clock is set, so the writer, which starts \
+             after"
         ),
         "{writer_clock}"
     );

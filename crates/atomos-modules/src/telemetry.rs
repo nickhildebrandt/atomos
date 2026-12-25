@@ -565,15 +565,17 @@ mod tests {
     use super::{STORES, Store, own_coding, provided};
 
     /// A provider whose service reads whether the clock is set is let
-    /// read it -- the brake's metrics, whose `atomos-update brake metrics`
-    /// counts the windows by the clocks (`clock_adjtime`, refused by the
-    /// baseline's filter as SIGSYS without the grant) --, and no other is.
-    /// Technique: partition of the declared providers by
-    /// `reads_clocks`. Oracle: decision 0207 (the clock read where it is
-    /// needed, nowhere else) and the refusal cut 7's QEMU run met.
+    /// read it (`clock_adjtime`, refused by the baseline's filter as SIGSYS
+    /// without the grant), and no other is: none now -- the brake's
+    /// metrics, `atomos-update brake metrics`, asks neither the time
+    /// service nor the kernel since clockjudge and counts by the wall
+    /// clock taken as not set. Technique: partition of the declared
+    /// providers by `reads_clocks`. Oracle: decision 0207 (the clock read
+    /// where it is needed, nowhere else) and the refusal cut 7's QEMU run
+    /// met.
     #[test]
     fn a_provider_that_reads_the_clocks_is_let_read_them_and_no_other() {
-        assert_eq!([BRAKE.reads_clocks, SETS.reads_clocks], [true, false]);
+        assert_eq!([BRAKE.reads_clocks, SETS.reads_clocks], [false, false]);
         for provider in PROVIDERS {
             let clock = provided(&provider).program.clock;
             assert_eq!(

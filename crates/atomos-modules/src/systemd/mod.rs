@@ -110,6 +110,51 @@ pub use timers::{
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("systemd-unit");
 
+/// The directories of `/run` the updater's units keep for one another, the
+/// one list of them: what a push's writer is shown of them beside the time
+/// service's socket in a `/run` of its own (`updates`), and all section 12b
+/// admits beside that socket for a unit of the updater's, root's, that asks
+/// the time service: the minimum's read, the hardware's record and the
+/// velocity brake's clock -- each the runtime directory of a unit of the
+/// updater's, written by those units alone, as `ProtectSystem=strict`
+/// leaves `/run` read-only to every other unit atomos writes. No socket is
+/// listened on in them: the updates module's tests hold every socket its
+/// units listen on outside them, on every kind of machine.
+pub const KEPT_BY_THE_UPDATER: [&str; 3] = [
+    atomos_image::floor::DIRECTORY,
+    atomos_hardware::inventory::RECORDED,
+    atomos_brake::clock::DIRECTORY,
+];
+
+/// The trees of the machine's file system a unit of the updater's that
+/// asks the time service never sees (`InaccessiblePaths=`), the one list
+/// of them, which section 12b requires of it beside a `/run` of its own:
+/// root that may open a local socket reaches a socket by its path, on a
+/// read-only mount as well, so every tree outside `/run` where another
+/// daemon keeps its state and may listen -- the kubelet's, the container
+/// network's and k3s's under `/var/lib` on a server of a cluster
+/// (`atomos_config::project::K3S_BESIDE`) among them -- or where a
+/// workload's or a person's files are mounted is taken away whole. None of
+/// those units reads anything there. `/var/tmp` alone of `/var` is left, to
+/// the unit's own temporary directories (`PrivateTmp=`), which systemd
+/// mounts on no path beneath one hidden; `/home` and `/root` the baseline
+/// hides already (`ProtectHome=yes`), `/usr` is the image's, read-only and
+/// verified, and `/proc`, `/sys`, `/dev` and `/tmp` hold no socket of
+/// another's in the unit's own namespaces.
+pub const HIDDEN_FROM_THE_UPDATER: [&str; 11] = [
+    "/var/lib",
+    "/var/cache",
+    "/var/log",
+    "/var/spool",
+    "/var/opt",
+    "/var/local",
+    "/srv",
+    "/workload",
+    "/opt",
+    "/mnt",
+    "/media",
+];
+
 /// Where units live. `/etc`, not `/usr`, because these are this machine's
 /// units and not the distribution's.
 pub(crate) const DIRECTORY: &str = "/etc/systemd/system";
