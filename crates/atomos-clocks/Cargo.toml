@@ -44,7 +44,7 @@ atomos-gettext = { workspace = true }
 atomos-journal = { workspace = true }
 # The label colours of the alarms, stopwatches and timers, and of a
 # stopwatch's live item (decisions 0262 and 0267).
-atomos-label-colour = { workspace = true }
+atomos-palette = { workspace = true }
 # The places a world clock is chosen from, their names' catalogue and the
 # sun's light and day at one (decision 0206).
 atomos-places = { workspace = true }

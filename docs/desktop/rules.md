@@ -2106,11 +2106,11 @@ own test.
   the dark style). A
   colour is never the only carrier of a meaning (WCAG 2.2, 1.4.1): the
   item keeps its name, and a colour adds to it. The palette is one type,
-  the leaf crate `atomos-label-colour`'s `Colour`, which the kit draws by
-  libadwaita's `--accent-<word>`; an item's live item carries its colour to the shell
+  `atomos-palette`'s `Accent`, beside each accent's sRGB bytes, which the
+  kit draws by libadwaita's `--accent-<word>`; an item's live item carries its colour to the shell
   (decision 0262's `colour`), whose top bar marks it with the kit's swatch
   alone, held to 3:1 on every fill of the bar's buttons, its text the
-  bar's white (amended 2026-12-23).
+  bar's white (amended 2026-12-23; the type 2026-12-25, block onepalette).
 - **R23.17 Actions apps offer on files** ([decision 0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)).
   Files's context menus, in one section after the menu's first, and the
   main menu of every app that shows a file -- the Text Editor, and a
