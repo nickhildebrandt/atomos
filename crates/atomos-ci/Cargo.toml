@@ -45,11 +45,20 @@ atomos-secret-patterns = { workspace = true }
 # atomos-syscall, so that the driver builds while atomos-syscall does not
 # (decisions 0059 and 0200).
 atomos-syscall-process = { workspace = true }
+# The answer line every test daemon says of a claim, read by its one
+# definition: the claims a run's machine tests kept in their records,
+# counted and held to their consoles (`cargo xtask claims`, roadmap
+# M0.268). A leaf of hex and thiserror alone, so that the driver still builds
+# while the product does not.
+atomos-test-world = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
 # a refresh of the adopted code run under, by the one reader of the pin --
 # the image programs' build reads the workspace's with it.
 atomos-toolchain-file = { workspace = true }
+# The records' consoles, kept gzip-compressed, read back to hold a test's
+# claims to what its machines said.
+flate2 = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
 # judged against the clock (decision 0200, Q3), and the times and days the
 # router's results and the tables of its finds write (`continuous`).

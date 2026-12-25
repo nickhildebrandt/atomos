@@ -10,14 +10,27 @@
 //!
 //! (each `<TAB>` a tab)
 //! The word after the prefix is the [`Verdict`]; the prober says `probed`
-//! before it ([`Speaker`]). Then the claim's id, its origin in brackets, and
+//! before it, and `atomos test`, of a claim it answers itself, `run`
+//! ([`Speaker`]). Then the claim's id, its origin in brackets, and
 //! -- after a tab, where there is anything to say -- the reason, then each
 //! value the answer has, `key=value`, in the order of [`Key`]: the network
-//! the claim was asked from, how long asking it took in milliseconds, and
-//! the value the claim expects and the one the machine was found to hold.
+//! the claim was asked from, how long asking it took in milliseconds, the
+//! value the claim expects and the one the machine was found to hold; and
+//! the evidence of the answer, which a daemon says of every claim it
+//! answers, held or not (roadmap M0.268): the claim's kind, what was asked
+//! -- its fields --, the raw answer the verdict was drawn from, and when the
+//! verdict was given, in milliseconds since the Unix epoch by the clock of
+//! whoever answered. What was asked and the raw answer are each said whole
+//! where they are a value of at most [`SHOWN`] bytes, and otherwise by their
+//! length and SHA-256 ([`Said`]): a file's contents or a command's output
+//! by those alone, since they may hold a secret beside what was sought.
 //! The reason and every value are escaped as a field of the claims file is
 //! ([`crate::escape`]), so that no output of the machine's -- a file's
 //! contents, a page's body -- breaks the line or reads as a field of its own.
+//!
+//! ```text
+//! TESTD ok system:hostname/live [hostname:4]<TAB><TAB>took=2<TAB>kind=file-equals<TAB>asked=/etc/hostname\tgw<TAB>raw=gw<TAB>at=1798134594000
+//! ```
 //!
 //! The line stands anywhere on a line of a serial console, after what the
 //! kernel or the journal put before it, and may end in the carriage return a
@@ -32,6 +45,10 @@ pub const PREFIX: &str = "TESTD ";
 
 /// The word the prober says after [`PREFIX`], before its verdict.
 pub const PROBED: &str = "probed ";
+
+/// The word `atomos test` says after [`PREFIX`], before the verdict of a
+/// claim it answers itself.
+pub const RUN: &str = "run ";
 
 /// What another writer's line begins with where a serial console puts it
 /// into an answer's: the kernel's time, `[    3.1]`, or systemd's status,
@@ -52,22 +69,30 @@ pub const THE_ATTACK_ROUND: &str =
     "the attack round's, which this start does not ask (decision 0152)";
 
 /// Who answered: the daemon inside the machine, of what can be asked from
-/// there, or the prober, of what is asked from a network.
+/// there; the prober, of what is asked from a network; or the run itself --
+/// `atomos test` -- of what neither daemon sees: the image it was handed,
+/// what crossed the wires.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Speaker {
     /// The daemon inside the machine: `TESTD <verdict> ...`.
     Machine,
     /// The prober: `TESTD probed <verdict> ...`.
     Prober,
+    /// The run: `TESTD run <verdict> ...`.
+    Run,
 }
 
 impl Speaker {
+    /// Every speaker.
+    pub const ALL: [Self; 3] = [Self::Machine, Self::Prober, Self::Run];
+
     /// What a line of this speaker's begins with.
     #[must_use]
     pub const fn prefix(self) -> &'static str {
         match self {
             Self::Machine => PREFIX,
             Self::Prober => "TESTD probed ",
+            Self::Run => "TESTD run ",
         }
     }
 }
@@ -120,11 +145,36 @@ pub enum Key {
     Expected,
     /// `found=`: the value the machine was found to hold.
     Found,
+    /// `kind=`: the claim's kind, as the claims file says it.
+    Kind,
+    /// `asked=`: what was asked, whole -- the claim's fields, a tab between
+    /// two.
+    Asked,
+    /// `asked-digest=`: what was asked, by its length and SHA-256.
+    AskedDigest,
+    /// `raw=`: the raw answer the verdict was drawn from, whole.
+    Raw,
+    /// `raw-digest=`: the raw answer, by its length and SHA-256.
+    RawDigest,
+    /// `at=`: when the verdict was given, in milliseconds since the Unix
+    /// epoch by the answerer's clock.
+    At,
 }
 
 impl Key {
     /// Every key, in the order they are written.
-    pub const ALL: [Self; 4] = [Self::From, Self::Took, Self::Expected, Self::Found];
+    pub const ALL: [Self; 10] = [
+        Self::From,
+        Self::Took,
+        Self::Expected,
+        Self::Found,
+        Self::Kind,
+        Self::Asked,
+        Self::AskedDigest,
+        Self::Raw,
+        Self::RawDigest,
+        Self::At,
+    ];
 
     /// The word before its `=`.
     #[must_use]
@@ -134,7 +184,109 @@ impl Key {
             Self::Took => "took",
             Self::Expected => "expected",
             Self::Found => "found",
+            Self::Kind => "kind",
+            Self::Asked => "asked",
+            Self::AskedDigest => "asked-digest",
+            Self::Raw => "raw",
+            Self::RawDigest => "raw-digest",
+            Self::At => "at",
         }
+    }
+}
+
+/// The most bytes a value is said whole in: what was asked of a claim and
+/// a raw answer longer than this are said by their length and digest alone,
+/// so that a round of several hundred claims stays a few hundred kilobytes
+/// on a serial line. A host name, an address, a mode, a symbolic link's
+/// target or a measurement fits; a file or a page does not, and is not
+/// meant to.
+pub const SHOWN: usize = 256;
+
+/// The length of a SHA-256 digest, in bytes.
+pub const DIGEST: usize = 32;
+
+/// What a daemon said of a value of an answer -- what was asked, or the raw
+/// answer: the value whole, or its length and SHA-256 (FIPS 180-4), which
+/// prove which bytes it was without holding them.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Said {
+    /// The value whole, at most [`SHOWN`] bytes of UTF-8.
+    Whole(String),
+    /// The value by its length in bytes and its digest.
+    Digest {
+        /// Its length, in bytes.
+        length: u64,
+        /// Its SHA-256.
+        sha256: [u8; DIGEST],
+    },
+}
+
+impl Said {
+    /// A value, said whole where it is text of at most [`SHOWN`] bytes and
+    /// otherwise by its length and the digest `sha256` makes of it: what a
+    /// claim asked, a mode found, a link's target, a measurement.
+    #[must_use]
+    pub fn value(bytes: &[u8], sha256: impl FnOnce(&[u8]) -> [u8; DIGEST]) -> Self {
+        match std::str::from_utf8(bytes) {
+            Ok(text) if text.len() <= SHOWN => Self::Whole(text.to_owned()),
+            _ => Self::content(bytes, sha256),
+        }
+    }
+
+    /// Content -- a file's, a command's output, a page -- said by its
+    /// length and the digest `sha256` makes of it alone, whatever its
+    /// length: it may hold a secret beside what was sought (decision 0277
+    /// §6, `file-contains`).
+    #[must_use]
+    pub fn content(bytes: &[u8], sha256: impl FnOnce(&[u8]) -> [u8; DIGEST]) -> Self {
+        Self::Digest {
+            length: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+            sha256: sha256(bytes),
+        }
+    }
+
+    /// Its length in bytes.
+    #[must_use]
+    pub fn length(&self) -> u64 {
+        match self {
+            Self::Whole(text) => u64::try_from(text.len()).unwrap_or(u64::MAX),
+            Self::Digest { length, .. } => *length,
+        }
+    }
+
+    /// The value of its key: the text whole, or `<length> sha256:<digest>`
+    /// in lower-case hexadecimal.
+    #[must_use]
+    pub fn written(&self) -> String {
+        match self {
+            Self::Whole(text) => text.clone(),
+            Self::Digest { length, sha256 } => {
+                format!("{length} sha256:{}", hex::encode(sha256))
+            }
+        }
+    }
+
+    /// The digest form `value` says, where it is one: a length in decimal
+    /// digits, a space, `sha256:` and 64 lower-case hexadecimal digits.
+    fn digest(value: &str) -> Option<Self> {
+        let (length, hex) = value.split_once(" sha256:")?;
+        if hex.len() != DIGEST * 2 {
+            return None;
+        }
+        // Lower case alone, the one form a digest is written in: the hex
+        // crate reads upper case too.
+        if !hex
+            .bytes()
+            .all(|digit| matches!(digit, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return None;
+        }
+        let mut sha256 = [0; DIGEST];
+        hex::decode_to_slice(hex, &mut sha256).ok()?;
+        Some(Self::Digest {
+            length: decimal(length)?,
+            sha256,
+        })
     }
 }
 
@@ -161,6 +313,17 @@ pub struct Answer {
     pub expected: Option<String>,
     /// The value the machine was found to hold, where its kind has one.
     pub found: Option<String>,
+    /// The claim's kind, as the claims file says it.
+    pub kind: Option<String>,
+    /// What was asked: the claim's fields, a tab between two.
+    pub asked: Option<Said>,
+    /// The raw answer the verdict was drawn from, where there was one: a
+    /// claim that held always has it; one that failed says what was found
+    /// in its reason.
+    pub raw: Option<Said>,
+    /// When the verdict was given, in milliseconds since the Unix epoch by
+    /// the clock of whoever answered.
+    pub at: Option<u64>,
 }
 
 impl Answer {
@@ -178,6 +341,10 @@ impl Answer {
             took: None,
             expected: None,
             found: None,
+            kind: None,
+            asked: None,
+            raw: None,
+            at: None,
         }
     }
 
@@ -217,11 +384,25 @@ impl Answer {
         Key::ALL
             .into_iter()
             .filter_map(|key| {
+                let whole = |said: &Option<Said>| match said {
+                    Some(Said::Whole(text)) => Some(text.clone()),
+                    Some(Said::Digest { .. }) | None => None,
+                };
+                let digest = |said: &Option<Said>| match said {
+                    Some(digest @ Said::Digest { .. }) => Some(digest.written()),
+                    Some(Said::Whole(_)) | None => None,
+                };
                 let value = match key {
                     Key::From => self.from.clone(),
                     Key::Took => self.took.map(|took| took.to_string()),
                     Key::Expected => self.expected.clone(),
                     Key::Found => self.found.clone(),
+                    Key::Kind => self.kind.clone(),
+                    Key::Asked => whole(&self.asked),
+                    Key::AskedDigest => digest(&self.asked),
+                    Key::Raw => whole(&self.raw),
+                    Key::RawDigest => digest(&self.raw),
+                    Key::At => self.at.map(|at| at.to_string()),
                 };
                 value.map(|value| (key, value))
             })
@@ -242,9 +423,12 @@ impl Answer {
     pub fn read(line: &str) -> Option<Self> {
         let line = line.trim_end_matches('\r');
         let rest = &line[line.find(PREFIX)? + PREFIX.len()..];
-        let (speaker, rest) = match rest.strip_prefix(PROBED) {
-            Some(rest) => (Speaker::Prober, rest),
-            None => (Speaker::Machine, rest),
+        let (speaker, rest) = if let Some(rest) = rest.strip_prefix(PROBED) {
+            (Speaker::Prober, rest)
+        } else if let Some(rest) = rest.strip_prefix(RUN) {
+            (Speaker::Run, rest)
+        } else {
+            (Speaker::Machine, rest)
         };
         let (word, rest) = rest.split_once(' ')?;
         let verdict = Verdict::named(word)?;
@@ -288,6 +472,14 @@ impl Answer {
             Key::Took => self.took = Some(decimal(&value)?),
             Key::Expected => self.expected = Some(value),
             Key::Found => self.found = Some(value),
+            Key::Kind => self.kind = Some(value),
+            Key::Asked => self.asked = Some(Said::Whole(value)),
+            // Said whole or by its digest, never both.
+            Key::AskedDigest if self.asked.is_none() => self.asked = Some(Said::digest(&value)?),
+            Key::Raw => self.raw = Some(Said::Whole(value)),
+            Key::RawDigest if self.raw.is_none() => self.raw = Some(Said::digest(&value)?),
+            Key::AskedDigest | Key::RawDigest => return None,
+            Key::At => self.at = Some(decimal(&value)?),
         }
         Some(())
     }
@@ -305,7 +497,7 @@ fn decimal(text: &str) -> Option<u64> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Answer, Key, Speaker, Verdict};
+    use super::{Answer, DIGEST, Key, SHOWN, Said, Speaker, Verdict};
 
     /// The answer lines of the specification, `docs/boot/testd.md`: the
     /// daemon's and the prober's examples, each line as it is written there.
@@ -360,11 +552,11 @@ mod tests {
 
     #[test]
     fn each_speaker_and_verdict_is_read_from_wherever_a_console_puts_it() {
-        // Technique: partition -- the two speakers by the four verdicts --
+        // Technique: partition -- the three speakers by the four verdicts --
         // with what a console puts around a line: the kernel's time and the
         // journal's prefix before it, a carriage return after it.
         // Oracle: the specification's grammar.
-        for speaker in [Speaker::Machine, Speaker::Prober] {
+        for speaker in Speaker::ALL {
             for verdict in Verdict::ALL {
                 let answer = Answer::new(speaker, verdict, "ssh:reachable/private", "ssh:20");
                 let line = format!("[   12.0] atomos-testd[431]: {}\r", answer.written());
@@ -373,6 +565,20 @@ mod tests {
             }
         }
         assert_eq!(Verdict::named("held"), None);
+        // The run's word is no verdict, and none of the daemon's other
+        // lines begins with it: each reads as no answer.
+        for line in [
+            "TESTD run summary 2 answered",
+            "TESTD round 2",
+            "TESTD rebooting",
+            "TESTD run",
+        ] {
+            assert_eq!(Answer::read(line), None, "{line}");
+        }
+        assert_eq!(
+            Answer::read("TESTD run ok uki:built [-]").map(|answer| answer.speaker),
+            Some(Speaker::Run)
+        );
     }
 
     #[test]
@@ -484,6 +690,99 @@ mod tests {
         answer.values().into_iter().map(|(key, _)| key).collect()
     }
 
+    /// A stand-in digest for the tests: the length's bytes, repeated. The
+    /// daemon's own is SHA-256 (atomos-testd's answer module, tested there
+    /// against FIPS 180-4's vectors).
+    fn stand_in(bytes: &[u8]) -> [u8; DIGEST] {
+        [u8::try_from(bytes.len() % 256).unwrap_or_default(); DIGEST]
+    }
+
+    #[test]
+    fn a_value_is_said_whole_up_to_its_bound_and_content_only_by_its_digest() {
+        // Technique: boundary value analysis at SHOWN, and partition by
+        // what a value is -- text, bytes that are no UTF-8, content.
+        // Oracle: the specification: whole where text of at most SHOWN
+        // bytes, else by length and digest; content always by its digest.
+        let at_bound = "a".repeat(SHOWN);
+        assert_eq!(
+            Said::value(at_bound.as_bytes(), stand_in),
+            Said::Whole(at_bound.clone())
+        );
+        let past = "a".repeat(SHOWN + 1);
+        let digested = Said::value(past.as_bytes(), stand_in);
+        assert_eq!(
+            digested,
+            Said::Digest {
+                length: 257,
+                sha256: [1; DIGEST]
+            }
+        );
+        assert_eq!(digested.length(), 257);
+        assert_eq!(Said::value(b"", stand_in), Said::Whole(String::new()));
+        assert!(matches!(
+            Said::value(&[0xff, 0xfe], stand_in),
+            Said::Digest { length: 2, .. }
+        ));
+        assert_eq!(
+            Said::content(b"gw", stand_in),
+            Said::Digest {
+                length: 2,
+                sha256: [2; DIGEST]
+            }
+        );
+        assert_eq!(Said::Whole("gw".to_owned()).length(), 2);
+    }
+
+    #[test]
+    fn the_evidence_of_an_answer_is_written_after_its_values_and_read_back() {
+        // Technique: specification-based, one line with every value, and
+        // partition of the digest's malformations. Oracle: the
+        // specification's order of keys and its digest form, `<length>
+        // sha256:<64 lower-case hexadecimal digits>`.
+        let answer = Answer {
+            took: Some(2),
+            kind: Some("file-equals".to_owned()),
+            asked: Some(Said::Whole("/etc/hostname\tgw".to_owned())),
+            raw: Some(Said::Digest {
+                length: 3,
+                sha256: [0xab; DIGEST],
+            }),
+            at: Some(1_798_134_594_000),
+            ..Answer::new(
+                Speaker::Machine,
+                Verdict::Ok,
+                "system:hostname/live",
+                "hostname:4",
+            )
+        };
+        let line = answer.written();
+        assert_eq!(
+            line,
+            format!(
+                "TESTD ok system:hostname/live [hostname:4]\t\ttook=2\tkind=file-equals\t\
+                 asked=/etc/hostname\\tgw\traw-digest=3 sha256:{}\tat=1798134594000",
+                "ab".repeat(DIGEST)
+            )
+        );
+        assert_eq!(Answer::read(&line), Some(answer));
+        for refused in [
+            // Both forms of one value.
+            "TESTD ok a:b [x]\t\traw=gw\traw-digest=2 sha256:".to_owned() + &"00".repeat(DIGEST),
+            "TESTD ok a:b [x]\t\tasked=x\tasked-digest=1 sha256:".to_owned() + &"00".repeat(DIGEST),
+            // A digest too short, upper-case, without its length or its name.
+            "TESTD ok a:b [x]\t\traw-digest=2 sha256:00".to_owned(),
+            "TESTD ok a:b [x]\t\traw-digest=2 sha256:".to_owned() + &"AB".repeat(DIGEST),
+            "TESTD ok a:b [x]\t\traw-digest= sha256:".to_owned() + &"00".repeat(DIGEST),
+            "TESTD ok a:b [x]\t\traw-digest=2 ".to_owned() + &"00".repeat(DIGEST),
+            // A time that is no whole number.
+            "TESTD ok a:b [x]\t\tat=soon".to_owned(),
+            // The evidence before the values it follows.
+            "TESTD ok a:b [x]\t\tkind=k\ttook=1".to_owned(),
+        ] {
+            assert_eq!(Answer::read(&refused), None, "{refused:?}");
+        }
+    }
+
     fn an_answer() -> impl Strategy<Value = Answer> {
         // A reason and a value hold any text: a tab, a line break and every
         // other control character among it, which the line escapes.
@@ -491,7 +790,7 @@ mod tests {
         let field = proptest::option::of(text);
         (
             (
-                prop_oneof![Just(Speaker::Machine), Just(Speaker::Prober)],
+                proptest::sample::select(Speaker::ALL.to_vec()),
                 proptest::sample::select(Verdict::ALL.to_vec()),
                 // An id and an origin as a claims file holds them: no
                 // control character, and no space in an id.
@@ -503,11 +802,21 @@ mod tests {
                 field.clone(),
                 proptest::option::of(any::<u64>()),
                 field.clone(),
+                field.clone(),
+            ),
+            (
                 field,
+                proptest::option::of(a_said()),
+                proptest::option::of(a_said()),
+                proptest::option::of(any::<u64>()),
             ),
         )
             .prop_map(
-                |((speaker, verdict, id, origin), (reason, from, took, expected, found))| Answer {
+                |(
+                    (speaker, verdict, id, origin),
+                    (reason, from, took, expected, found),
+                    (kind, asked, raw, at),
+                )| Answer {
                     speaker,
                     verdict,
                     id,
@@ -517,8 +826,21 @@ mod tests {
                     took,
                     expected,
                     found,
+                    kind,
+                    asked,
+                    raw,
+                    at,
                 },
             )
+    }
+
+    /// A value said whole, any text, or by any length and digest.
+    fn a_said() -> impl Strategy<Value = Said> {
+        prop_oneof![
+            "(?s).{0,32}".prop_map(Said::Whole),
+            (any::<u64>(), any::<[u8; DIGEST]>())
+                .prop_map(|(length, sha256)| Said::Digest { length, sha256 }),
+        ]
     }
 
     proptest! {

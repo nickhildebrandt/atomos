@@ -99,7 +99,7 @@ crates/atomos-provider-simulator/src/lib.rs	3
 crates/atomos-qemu/src/monitor.rs	5
 crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, which needs the mark of a whole file system that only the first user namespace's root may make, claimed on the image
 crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk transfer in or out and a control transfer out return once the kernel made them, which only a USB device reaches: the usbredir device in QEMU runs them; every request number, structure and refusal before the call is held by atomos-syscall's tests against the kernel
-crates/atomos-testd/src/answer/mod.rs	59
+crates/atomos-testd/src/answer/mod.rs	58
 crates/atomos-testd/src/answer/running.rs	1
 crates/atomos-testd/src/asked.rs	20
 crates/atomos-testd/src/breaking.rs	25
@@ -107,20 +107,20 @@ crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	11
 crates/atomos-testd/src/main.rs	28	open: M0.101, the daemon in a booted test image only: the breaking run after the round (187-188) breaks the units of the machine it runs on; the arms of the line from the host (203-250) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (254) ends the image's round; ask-time's answer (667) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
-crates/atomos-testd/src/probe/audits.rs	111
-crates/atomos-testd/src/probe/crossing.rs	59
-crates/atomos-testd/src/probe/dhcp.rs	133
+crates/atomos-testd/src/probe/audits.rs	101
+crates/atomos-testd/src/probe/crossing.rs	47
+crates/atomos-testd/src/probe/dhcp.rs	116
 crates/atomos-testd/src/probe/layout.rs	2
 crates/atomos-testd/src/probe/lookup.rs	60
 crates/atomos-testd/src/probe/mod.rs	123
 crates/atomos-testd/src/probe/pages.rs	30
-crates/atomos-testd/src/probe/ports.rs	38
+crates/atomos-testd/src/probe/ports.rs	36
 crates/atomos-testd/src/probe/provider.rs	90
-crates/atomos-testd/src/probe/ssh.rs	62
+crates/atomos-testd/src/probe/ssh.rs	61
 crates/atomos-testd/src/probe/standing.rs	214
-crates/atomos-testd/src/probe/timing.rs	72
+crates/atomos-testd/src/probe/timing.rs	71
 crates/atomos-testd/src/probe/tls.rs	63
-crates/atomos-testd/src/probe/tunnels.rs	179
+crates/atomos-testd/src/probe/tunnels.rs	170
 crates/atomos-testd/src/probe/world.rs	190
 crates/atomos-testd/src/provider.rs	10
 crates/atomos-testd/src/radios.rs	134

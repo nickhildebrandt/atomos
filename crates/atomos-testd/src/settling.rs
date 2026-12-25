@@ -166,6 +166,11 @@ pub(crate) mod tests {
     use super::{Clock, DAEMON_PAUSE, Monotonic, PROBER_PAUSE, SETTLING, Standing, settle};
     use crate::answer::Answer;
 
+    /// A claim's answer that held, with its raw answer: told as it came.
+    fn held() -> Answer {
+        Answer::Ok(crate::answer::value("held"))
+    }
+
     /// A pause the machine's own clock is made to take, brief so that the
     /// test is.
     const BRIEF: Duration = Duration::from_millis(5);
@@ -212,7 +217,7 @@ pub(crate) mod tests {
         let asked = RefCell::new(Vec::new());
         let mut told = Vec::new();
         let mut answers = vec![
-            ("held", Answer::Ok),
+            ("held", held()),
             ("late", Answer::Failed("not yet".to_owned())),
             ("third", Answer::Failed("not yet".to_owned())),
         ];
@@ -227,26 +232,22 @@ pub(crate) mod tests {
                 // its first.
                 let tries = asked.borrow().iter().filter(|id| *id == claim).count();
                 Some(if *claim == "late" || tries == 2 {
-                    Answer::Ok
+                    held()
                 } else {
                     Answer::Failed("still not".to_owned())
                 })
             },
             |claim, answer| told.push((*claim, answer.clone())),
         );
-        assert_eq!(answers[1].1, Answer::Ok);
-        assert_eq!(answers[2].1, Answer::Ok);
+        assert_eq!(answers[1].1, held());
+        assert_eq!(answers[2].1, held());
         // Only what failed is asked again, and only while it does.
         assert_eq!(*asked.borrow(), ["late", "third", "third"]);
         // Each told once, as soon as it was final: the one that held at once
         // first.
         assert_eq!(
             told,
-            [
-                ("held", Answer::Ok),
-                ("late", Answer::Ok),
-                ("third", Answer::Ok)
-            ]
+            [("held", held()), ("late", held()), ("third", held())]
         );
     }
 
@@ -299,7 +300,7 @@ pub(crate) mod tests {
         let clock = Moved::new();
         let started = clock.now();
         let mut told = Vec::new();
-        let mut answers = vec![("held", Answer::Ok), ("elsewhere", Answer::Ok)];
+        let mut answers = vec![("held", held()), ("elsewhere", held())];
         settle(
             &mut answers,
             DAEMON_PAUSE,
@@ -308,7 +309,7 @@ pub(crate) mod tests {
             |claim| panic!("{claim} asked again"),
             |claim, answer| told.push((*claim, answer.clone())),
         );
-        assert_eq!(told, [("held", Answer::Ok), ("elsewhere", Answer::Ok)]);
+        assert_eq!(told, [("held", held()), ("elsewhere", held())]);
         assert_eq!(clock.now(), started);
     }
 
@@ -321,7 +322,7 @@ pub(crate) mod tests {
         let started = clock.now();
         let mut told = Vec::new();
         let mut answers = vec![
-            ("held", Answer::Ok),
+            ("held", held()),
             ("sealed", Answer::Unbuilt("not built".to_owned())),
         ];
         settle(
@@ -335,7 +336,7 @@ pub(crate) mod tests {
         assert_eq!(
             told,
             [
-                ("held", Answer::Ok),
+                ("held", held()),
                 ("sealed", Answer::Unbuilt("not built".to_owned()))
             ]
         );
@@ -366,13 +367,13 @@ pub(crate) mod tests {
                 let tries = asked.borrow().iter().filter(|id| *id == claim).count();
                 Some(match *claim {
                     "lease" if tries < 3 => Answer::Failed("no lease".to_owned()),
-                    _ => Answer::Ok,
+                    _ => held(),
                 })
             },
             |claim, answer| told.push((*claim, answer.clone())),
         );
         assert_eq!(*asked.borrow(), ["lease", "lease", "lease", "sealed"]);
-        assert_eq!(told, [("lease", Answer::Ok), ("sealed", Answer::Ok)]);
+        assert_eq!(told, [("lease", held()), ("sealed", held())]);
         // Three pauses: the window ended when the lease came.
         assert_eq!(clock.now() - ended, DAEMON_PAUSE * 3);
     }
@@ -399,7 +400,7 @@ pub(crate) mod tests {
                     "synchronised" if clock.now() - ended < late => {
                         Answer::Failed("no source".to_owned())
                     }
-                    "synchronised" => Answer::Ok,
+                    "synchronised" => held(),
                     _ => Answer::Unbuilt("not built".to_owned()),
                 })
             },
@@ -408,7 +409,7 @@ pub(crate) mod tests {
         assert_eq!(
             told,
             [
-                ("synchronised", Answer::Ok),
+                ("synchronised", held()),
                 ("sealed", Answer::Unbuilt("not built".to_owned()))
             ]
         );

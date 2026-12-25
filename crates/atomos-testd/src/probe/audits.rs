@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::{PATIENCE, Prober, itself};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, Said, content, output_within};
 
 /// A TLS server an audit names, as `tls` writes one: its name, its port --
 /// 443 where none is written -- and how it is met, by the server of the
@@ -30,15 +30,39 @@ fn tls_target(target: &str) -> Option<(&str, u16, &'static str)> {
     Some((name, port, how))
 }
 
+/// What an audit that finished came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Audit {
+    /// Nothing weak: all the auditor said of the server, by its digest.
+    Clean(Said),
+    /// Something weak: what it found, a finding a line, `; ` between them.
+    Weak(String),
+}
+
 /// What an audit answers, from whether it `should` find nothing and what it
-/// found -- nothing, what it counts weak, or why it could not audit, which
-/// fails either way -- of what was `asked`.
-fn audit_answer(should: bool, found: Result<Option<String>, String>, asked: &str) -> Answer {
+/// came to -- nothing, what it counts weak, or why it could not audit, which
+/// fails either way -- of what was `asked`. Where it held, its raw answer is
+/// what the auditor said: all of it where it found nothing, its findings
+/// where it found something; both by their digest, as content.
+fn audit_answer(should: bool, found: Result<Audit, String>, asked: &str) -> Answer {
     match (should, found) {
-        (true, Ok(None)) | (false, Ok(Some(_))) => Answer::Ok,
-        (true, Ok(Some(found))) => Answer::Failed(found),
-        (false, Ok(None)) => Answer::Failed(format!("the audit of {asked} found nothing")),
-        (_, Err(why)) => Answer::Failed(why),
+        (true, found) => clean_held(found),
+        (false, Ok(Audit::Weak(found))) => Answer::Ok(content(found)),
+        (false, Ok(Audit::Clean(_))) => {
+            Answer::Failed(format!("the audit of {asked} found nothing"))
+        }
+        (false, Err(why)) => Answer::Failed(why),
+    }
+}
+
+/// What an audit that should find nothing answers, from what it `found`:
+/// held where it found nothing, its raw answer all the auditor said; failed
+/// with what it counts weak, or why it could not audit.
+fn clean_held(found: Result<Audit, String>) -> Answer {
+    match found {
+        Ok(Audit::Clean(said)) => Answer::Ok(said),
+        Ok(Audit::Weak(found)) => Answer::Failed(found),
+        Err(why) => Answer::Failed(why),
     }
 }
 
@@ -59,15 +83,14 @@ impl Prober {
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
         let found = match (target, tls_target(target)) {
-            ("ssh", _) => ssh_found(&from.namespace, address),
+            ("ssh", _) => ssh_found(audited(&from.namespace, address)),
             (_, Some((name, port, how))) => tls_found(
                 &from.namespace,
                 (address, port),
                 name,
                 self.roots().ok().as_deref().map(Path::new),
                 how,
-            )
-            .map(|counted| (!counted.is_empty()).then(|| counted.join("; "))),
+            ),
             (_, None) => Err(format!("not asked: {target:?} is no TLS server's name")),
         };
         audit_answer(
@@ -151,10 +174,23 @@ pub(super) fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
         "--port=22",
         &target,
     ];
-    match after_a_pause(output_within(&argv, PATIENCE), AUDIT_REFILL) {
-        Ok(ran) if ran.worked => Answer::Ok,
-        Ok(ran) => Answer::Failed(findings(&ran.said)),
-        Err(why) => Answer::Failed(why),
+    let ran = after_a_pause(output_within(&argv, PATIENCE), AUDIT_REFILL);
+    let ran = ran
+        .as_ref()
+        .map(|ran| (ran.worked, ran.printed.as_str(), ran.said.as_str()))
+        .map_err(String::as_str);
+    ssh_audit_answer(ran)
+}
+
+/// What `ssh-audit` answers, by what it did: whether it `worked` -- passed,
+/// warning about nothing -- what it `printed`, which is the raw answer where
+/// it passed, by its digest, and all it `said`, whose findings are the
+/// failure where it did not ([`findings`]); or why it could not be run.
+fn ssh_audit_answer(ran: Result<(bool, &str, &str), &str>) -> Answer {
+    match ran {
+        Ok((true, printed, _)) => Answer::Ok(content(printed)),
+        Ok((false, _, said)) => Answer::Failed(findings(said)),
+        Err(why) => Answer::Failed(why.to_owned()),
     }
 }
 
@@ -170,14 +206,14 @@ fn after_a_pause<T>(value: T, pause: Duration) -> T {
     value
 }
 
-/// What `ssh-audit` finds of the SSH server at `address`, asked from inside
-/// `namespace`: nothing, or what it marked -- or, where it marked nothing
+/// What `ssh-audit` found of an SSH server, by what it answered
+/// ([`audited`]): nothing, or what it marked -- or, where it marked nothing
 /// and did not pass either, why it could not audit.
-fn ssh_found(namespace: &str, address: Ipv4Addr) -> Result<Option<String>, String> {
-    match audited(namespace, address) {
-        Answer::Ok => Ok(None),
+fn ssh_found(answered: Answer) -> Result<Audit, String> {
+    match answered {
+        Answer::Ok(printed) => Ok(Audit::Clean(printed)),
         Answer::Failed(found) if found.contains("[fail]") || found.contains("[warn]") => {
-            Ok(Some(found))
+            Ok(Audit::Weak(found))
         }
         Answer::Failed(why) => Err(why),
         other => Err(format!("ssh-audit: {}", other.detail())),
@@ -200,23 +236,19 @@ fn tls_audited(
     root: Option<&Path>,
     how: &str,
 ) -> Answer {
-    match tls_found(namespace, at, name, root, how) {
-        Ok(found) if found.is_empty() => Answer::Ok,
-        Ok(found) => Answer::Failed(found.join("; ")),
-        Err(why) => Answer::Failed(why),
-    }
+    clean_held(tls_found(namespace, at, name, root, how))
 }
 
 /// What the TLS checker finds of the server for `name` at `at`, run inside
-/// `namespace` as this daemon again (`audit-tls`): each finding -- none
-/// where it found none -- or why it did not finish.
+/// `namespace` as this daemon again (`audit-tls`): its findings, or all it
+/// said where it found none -- or why it did not finish.
 fn tls_found(
     namespace: &str,
     (address, port): (Ipv4Addr, u16),
     name: &str,
     root: Option<&Path>,
     how: &str,
-) -> Result<Vec<String>, String> {
+) -> Result<Audit, String> {
     let program = itself()?;
     let (address, port) = (address.to_string(), port.to_string());
     let root = root.map_or_else(|| "-".to_owned(), |root| root.display().to_string());
@@ -237,10 +269,11 @@ fn tls_found(
     checked(&ran.said, ran.worked)
 }
 
-/// What the TLS checker said, as findings: none where it `worked`, a line
-/// each where it did not -- and where it said nothing, or not a finding,
-/// why it did not finish.
-fn checked(said: &str, worked: bool) -> Result<Vec<String>, String> {
+/// What the TLS checker came to, by all it `said`: nothing where it
+/// `worked`, all it said, by its digest, the raw answer; its findings where
+/// it did not, a line each, `; ` between them -- and where it said nothing,
+/// or not a finding, why it did not finish.
+fn checked(said: &str, worked: bool) -> Result<Audit, String> {
     let lines: Vec<String> = said
         .lines()
         .map(str::trim)
@@ -248,10 +281,10 @@ fn checked(said: &str, worked: bool) -> Result<Vec<String>, String> {
         .map(str::to_owned)
         .collect();
     match lines.first() {
-        _ if worked => Ok(Vec::new()),
+        _ if worked => Ok(Audit::Clean(content(said))),
         None => Err("the TLS checker found something and said nothing".to_owned()),
         Some(line) if line.starts_with("audit-tls: ") => Err(line.clone()),
-        Some(_) => Ok(lines),
+        Some(_) => Ok(Audit::Weak(lines.join("; "))),
     }
 }
 
@@ -276,8 +309,101 @@ pub(crate) fn findings(said: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{audit_answer, checked, findings, tls_target};
-    use crate::answer::Answer;
+    use super::{
+        Audit, audit_answer, checked, clean_held, findings, ssh_audit_answer, ssh_found, tls_target,
+    };
+    use crate::answer::{Answer, content};
+
+    /// Verifies: M0.268 (a passing claim keeps its evidence), `ssh-audited`
+    /// and `audited` of `ssh` (Q-249). Technique: equivalence partitions of
+    /// what `ssh-audit --batch` did -- passed, marked something, marked
+    /// nothing and failed, could not be run -- and of what its answer comes
+    /// to as an audit. Oracle: docs/boot/testd.md ("What it says") -- a
+    /// passed audit carries all it printed, by its digest; a failed one its
+    /// findings; ssh-audit's exit status, 0 where it warns about nothing.
+    #[test]
+    fn an_ssh_audit_that_passed_keeps_what_it_printed_and_one_that_did_not_its_findings() {
+        let printed = "(gen) banner: SSH-2.0-OpenSSH_10.0p2\n";
+        let marked = "(gen) banner: SSH-2.0-OpenSSH_10.0p2\n\
+                      (kex) curve25519-sha256 -- [warn] does not provide protection against \
+                      post-quantum attacks\n";
+        assert_eq!(
+            ssh_audit_answer(Ok((true, printed, printed))),
+            Answer::Ok(content(printed))
+        );
+        let weak = ssh_audit_answer(Ok((false, marked, marked)));
+        assert_eq!(
+            weak,
+            Answer::Failed(
+                "(kex) curve25519-sha256 -- [warn] does not provide protection against \
+                 post-quantum attacks"
+                    .to_owned()
+            )
+        );
+        let unconnected = ssh_audit_answer(Ok((false, "", "cannot connect to 10.0.0.1 port 22\n")));
+        assert_eq!(
+            unconnected,
+            Answer::Failed("ssh-audit: cannot connect to 10.0.0.1 port 22".to_owned())
+        );
+        let unrun = ssh_audit_answer(Err("ip could not be run: No such file or directory"));
+        assert_eq!(
+            unrun,
+            Answer::Failed("ip could not be run: No such file or directory".to_owned())
+        );
+
+        // As an audit: clean where it passed, weak where it marked
+        // something, and otherwise why it could not audit.
+        assert_eq!(
+            ssh_found(ssh_audit_answer(Ok((true, printed, printed)))),
+            Ok(Audit::Clean(content(printed)))
+        );
+        assert_eq!(
+            ssh_found(weak),
+            Ok(Audit::Weak(
+                "(kex) curve25519-sha256 -- [warn] does not provide protection against \
+                 post-quantum attacks"
+                    .to_owned()
+            ))
+        );
+        assert_eq!(
+            ssh_found(Answer::Failed(
+                "(key) ssh-rsa -- [fail] using SHA-1".to_owned()
+            )),
+            Ok(Audit::Weak(
+                "(key) ssh-rsa -- [fail] using SHA-1".to_owned()
+            ))
+        );
+        assert_eq!(
+            ssh_found(unconnected),
+            Err("ssh-audit: cannot connect to 10.0.0.1 port 22".to_owned())
+        );
+        assert_eq!(
+            ssh_found(Answer::Elsewhere("asked from a network")),
+            Err("ssh-audit: asked from a network".to_owned())
+        );
+    }
+
+    /// Verifies: M0.268 (a passing claim keeps its evidence), `tls-audited`
+    /// (Q-249). Technique: equivalence partitions of what the TLS checker
+    /// came to -- nothing weak, something, no audit. Oracle:
+    /// docs/boot/testd.md ("What it says") -- a held audit carries all the
+    /// checker said, by its digest; a failed one its findings or why it did
+    /// not finish.
+    #[test]
+    fn a_tls_audit_that_finds_nothing_holds_with_all_the_checker_said() {
+        let said = content("gw.example.org:443 met as a page: nothing weak\n");
+        assert_eq!(clean_held(Ok(Audit::Clean(said.clone()))), Answer::Ok(said));
+        assert_eq!(
+            clean_held(Ok(Audit::Weak("TLS 1.2 is agreed".to_owned()))),
+            Answer::Failed("TLS 1.2 is agreed".to_owned())
+        );
+        assert_eq!(
+            clean_held(Err(
+                "audit-tls: 10.0.0.1:x is no address and port".to_owned()
+            )),
+            Answer::Failed("audit-tls: 10.0.0.1:x is no address and port".to_owned())
+        );
+    }
 
     #[test]
     fn an_audit_waits_until_the_connections_it_took_are_given_back() {
@@ -338,15 +464,25 @@ mod tests {
     #[test]
     fn an_audit_holds_where_it_finds_what_it_should_and_fails_where_it_cannot_audit() {
         let asked = "gw:4460 at 10.0.0.1 from office";
-        let weak = || Ok(Some("TLS 1.2 is agreed".to_owned()));
-        assert_eq!(audit_answer(true, Ok(None), asked), Answer::Ok);
-        assert_eq!(audit_answer(false, weak(), asked), Answer::Ok);
+        let weak = || Ok(Audit::Weak("TLS 1.2 is agreed".to_owned()));
+        // What the auditor said where it found nothing is the raw answer
+        // as it came.
+        let printed = content("(gen) banner: SSH-2.0-OpenSSH_10.0p2\n");
+        let clean = || Ok(Audit::Clean(printed.clone()));
+        assert_eq!(
+            audit_answer(true, clean(), asked),
+            Answer::Ok(printed.clone())
+        );
+        assert_eq!(
+            audit_answer(false, weak(), asked),
+            Answer::Ok(content("TLS 1.2 is agreed"))
+        );
         assert_eq!(
             audit_answer(true, weak(), asked),
             Answer::Failed("TLS 1.2 is agreed".to_owned())
         );
         assert_eq!(
-            audit_answer(false, Ok(None), asked),
+            audit_answer(false, clean(), asked),
             Answer::Failed(format!("the audit of {asked} found nothing"))
         );
         for should in [true, false] {
@@ -390,16 +526,22 @@ mod tests {
 
     #[test]
     fn what_the_tls_checker_says_is_a_finding_a_line_unless_it_could_not_ask() {
-        assert_eq!(checked("", true), Ok(Vec::new()));
+        // Where it passed, all it said is the raw answer, by its digest.
+        assert_eq!(checked("", true), Ok(Audit::Clean(content(""))));
+        assert_eq!(
+            checked("gw.example.org:443 met as a page: nothing weak\n", true),
+            Ok(Audit::Clean(content(
+                "gw.example.org:443 met as a page: nothing weak\n"
+            )))
+        );
         assert_eq!(
             checked(
                 "TLS 1.2 is agreed\n\nthe group ffdhe2048 is agreed\n",
                 false
             ),
-            Ok(vec![
-                "TLS 1.2 is agreed".to_owned(),
-                "the group ffdhe2048 is agreed".to_owned()
-            ])
+            Ok(Audit::Weak(
+                "TLS 1.2 is agreed; the group ffdhe2048 is agreed".to_owned()
+            ))
         );
         assert_eq!(
             checked("", false),

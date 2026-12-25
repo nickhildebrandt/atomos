@@ -2597,6 +2597,7 @@ it, as its summary says. Each entry holds:
 | `reason` | Why, as the daemon said it |
 | `expected`, `found` | The value the claim expects and the one found, where its kind has them and the claim did not hold -- a latency's always: a file's contents, a page's status, a name's addresses, a latency, the room on a disk or in memory -- never a file's text a `contains` test looked for, which may hold a secret beside it ([the daemon's line](boot/testd.md#what-it-says)) |
 | `asked_by`, `from`, `duration_ms` | Who answered it -- `machine`, its daemon; `prober`, from the network `from` names; `run`, what crossed the wires or what the build wrote -- and how long asking took, where it was measured |
+| `asked`, `raw`, `at_ms` | The answer's evidence, held or not, as the daemon that answered said it (roadmap M0.268): what was asked -- the claim's fields, a tab between two -- and the raw answer a claim that held was drawn from, each `{"text": ...}` whole or `{"length": <bytes>, "sha256": "<hexadecimal>"}` by its digest -- content, a file's or what a command printed, always by its digest, a value whole where it is at most 256 bytes ([the daemon's line](boot/testd.md#what-it-says)) -- and when its verdict was given, in milliseconds since the Unix epoch by the answerer's clock. A claim the run answers itself (the image, what crossed the wires) carries them from the run's own line (`TESTD run`). A breaking run's entry says what the first round asked, the breaking verdict as its raw answer (`failed while broken: <why>`, `held while broken: ...`, `did not hold again once mended: ...`, `nothing broke it: ...`) and when. A round after a disturbance carries only its own line's, and none where the claim said nothing. The same values a machine test's record keeps of each answer in its `claims` ([the CI's](ci.md#where-a-qemu-tests-time-went)) |
 | `evidence` | The files kept of what failed (`failed`, `held_while_broken`), by their absolute paths: the daemon's serial console, and -- for what the prober or the run answered -- each card's frames (`card<N>.pcap`) and each provider's log (`provider<N>.log`, what the provider the run stood in front of saw); both consoles of the breaking run. A run's directory is kept only when something failed. A journal excerpt of its own is not attached yet: the console carries the journal's lines |
 | `rerun` | The command that runs the machine's test again: `atomos test '<file>'`. A claim cannot be asked alone yet: that waits for the selection of [filtersets](planning/roadmap.md) (M0.76), and no flag stands in for it |
 | `verifies` | The requirements it verifies, by their ids, where it names any; none names one yet |
@@ -2623,15 +2624,19 @@ it, as its summary says. Each entry holds:
 - **`junit=<file>`**: JUnit's XML in the flat form CIs read: a `testsuite`
   per machine, a `testcase` per entry -- its `classname` the machine and the
   claim's family, its `name` the claim's id and the phase after the first
-  round, `file` and `line` its place -- the evidence as
-  `[[ATTACHMENT|<path>]]` in its `system-out`; what stopped a machine's
+  round, `file` and `line` its place -- in its `system-out` the answer's
+  evidence, a line each (`asked:` or `asked digest:`, `raw:` or `raw
+  digest:`, `at_ms:`), then the evidence kept as
+  `[[ATTACHMENT|<path>]]`; what stopped a machine's
   test is a case named after the machine with an `error`, counted among
   the suite's `errors`, so that a CI reading this report alone does not
   take a machine that never answered for one that passed.
 - **`tap=<file>`**: TAP 14, a test point per entry described as its
   `testId`, `#` and `\` escaped, with a YAML block of its id, machine,
-  phase, outcome, place, reason and values -- each text a double-quoted
-  scalar; what stopped a machine's test is `Bail out!` and why.
+  phase, outcome, place, reason, values and evidence (`asked` or
+  `asked_digest`, `raw` or `raw_digest`, `at_ms`) -- each text a
+  double-quoted scalar; what stopped a machine's test is `Bail out!` and
+  why.
 - **`events=<file>`**: CTRF Stream 0.4.0, a JSON object a line, each
   written as it happens: `stream.started`; each claim as a daemon answers
   it, an `attempt.finished` -- a further one where a later answer, or the

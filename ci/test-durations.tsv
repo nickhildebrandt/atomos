@@ -16,8 +16,8 @@ crates/atomos-cache/tests/store.rs	Duration::from_hours(48)	a file's age, set as
 crates/atomos-cli/src/scan.rs	Duration::from_hours(48)	a feed's age, set as its modification time
 crates/atomos-calculator-model/tests/number_paths.rs	Duration::from_secs(2)	the claim: a million digits are read within it of the test's own time
 crates/atomos-cli/src/testing/building.rs	Duration::from_hours(24)	a day, the age a kept run is set to and the clock is moved by
-crates/atomos-cli/src/testing/record/mod.rs	Duration::from_millis(1500)	a moment after the epoch, which a record's milliseconds say
-crates/atomos-cli/src/testing/record/mod.rs	Duration::from_secs(1)	a moment before the epoch, which a record's milliseconds say as none
+crates/atomos-cli/src/testing/record/tests.rs	Duration::from_millis(1500)	a moment after the epoch, which a record's milliseconds say
+crates/atomos-cli/src/testing/record/tests.rs	Duration::from_secs(1)	a moment before the epoch, which a record's milliseconds say as none
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: no frame is to arrive within it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(4)	until: 2027-01-31	row: M0.162	a window: the screen is still once it stays the same for it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(200)	a pause between two pictures of a screen settling, shorter than the caret's shorter phase so that no state of a timer goes unseen
@@ -137,11 +137,12 @@ crates/atomos-output/src/look.rs	Duration::from_millis(59_940)	a value the code 
 crates/atomos-output/src/look.rs	Duration::from_secs(187)	a value the code under test writes
 crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: nothing is to come back within it
 crates/atomos-syscall/src/time.rs	Duration::from_millis(1)	the processor time a worker spins for until another thread sees its clock run; the test's subject
-crates/atomos-testd/src/answer/mod.rs	Duration::from_millis(7)	how long asking a claim took, which its line says
-crates/atomos-testd/src/answer/mod.rs	Duration::from_secs(1)	a limit handed to the code under test
-crates/atomos-testd/src/answer/mod.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a command past its limit is stopped within it
-crates/atomos-testd/src/answer/mod.rs	Duration::from_secs(130)	a value the code under test answers
-crates/atomos-testd/src/answer/mod.rs	Duration::from_secs(310)	a value the code under test answers
+crates/atomos-testd/src/answer/tests.rs	Duration::from_millis(2)	how long asking a claim took, which its line says
+crates/atomos-testd/src/answer/tests.rs	Duration::from_millis(7)	how long asking a claim took, which its line says
+crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(1)	a limit handed to the code under test
+crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a command past its limit is stopped within it
+crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(130)	a value the code under test answers
+crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(310)	a value the code under test answers
 crates/atomos-testd/src/breaking.rs	Duration::from_millis(100)	a time handed to the code under test
 crates/atomos-testd/src/systemd.rs	Duration::from_millis(100)	a limit handed to the code under test
 crates/atomos-testd/src/probe/audits.rs	Duration::from_millis(20)	a pause between looks

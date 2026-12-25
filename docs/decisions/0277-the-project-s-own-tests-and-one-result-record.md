@@ -299,7 +299,10 @@ values are said where the claim did not hold, `latency` always;
 secret beside it. `memory` and `disk` became kinds of their own
 (`memory-available`, `space-available`), answered by the daemon from the
 kernel rather than a script, so that their values are fields too. The place carries its column for the project's own tests; a
-derived claim names its field and line.
+derived claim names its field and line. Every answer, held or not, also
+carries its evidence as fields (amended 2026-12-24, below): the claim's
+kind, what was asked, the raw answer of one that held and when, and the
+record's entry `asked`, `raw` and `at_ms`.
 The evidence is the serial console of whoever answered, each card's
 capture and each provider's log for what the prober or the run answered,
 and both consoles of the breaking run; a journal excerpt of its own is
@@ -511,3 +514,58 @@ M5.34): roadmap M5.34 is dropped, and a person's software built from its
 source is a module added to a clone of atomos, tested as atomos's own.
 People's own tests in the project's YAML, coverage on request and before a
 publication and the one result record are unchanged.
+
+## Amended 2026-12-24: what a passing claim was answered by is kept
+
+A green gate could not be read back: the daemon said of a claim that held
+its verdict alone, and the effect stage kept nothing of a passing test's
+machines (the coordinator, stack 1's landing: `time:nts_served`'s leap
+indicator could not be shown; the owner's "known, not guessed"). The
+roadmap row M0.268 carries it (the brief passingproof). Since then:
+
+- **Every answer line says its evidence** (`docs/boot/testd.md`, "What it
+  says"): `kind=`, what was asked -- the claim's fields -- as `asked=` or
+  `asked-digest=`, the raw answer a claim that held was drawn from as
+  `raw=` or `raw-digest=`, and `at=`, when the verdict was given. A value
+  of at most 256 bytes is said whole; content -- a file's, what a command
+  printed -- by its length and SHA-256 alone, however short, as §6 already
+  kept `file-contains`'s text out for a secret beside it. The daemon's
+  answer type has no `ok` without its raw answer, so that no kind can hold
+  without saying what it held by.
+- **The record's entries carry it** as `asked`, `raw` and `at_ms`, in every
+  report written from it: under CTRF's `extra`, in JUnit's `system-out`,
+  in TAP's YAML block and in the event stream's attempts.
+- **A machine test keeps it, passed or failed**: atomos-testkit's record
+  of each QEMU test keeps every answer its machines said, in the answer
+  line's one form, as `claims` -- 2 MiB a test, 64 MiB a run's tests
+  together, read from each console redacted once as the record keeps it,
+  the run's room booked by what was kept and given back as a record is
+  replaced -- and the gate is to bring it home after a green run, without
+  the consoles and captures (the coordinator's change of its gate,
+  waiting as this is amended). The effect stage ends with the answers
+  counted by kind and verdict, and fails a test whose record does not
+  keep, in their order, the answers its consoles show its machines said, a
+  held answer without its kind, what was asked, its raw answer or its
+  time, and a stage that ran targets whose tests kept no record at all
+  (`cargo xtask claims counted`).
+- **Every claim a machine test judges leaves one record**: `atomos test`
+  says its own verdicts as answer lines of a speaker of its own (`TESTD
+  run`), kept as `atomos-test.serial.log` with the consoles, and the
+  breaking phase's entries carry what was asked, the breaking verdict as
+  the raw answer, and when.
+- **One record, its transport the answer line.** The record `atomos test`
+  offers its user is this decision's one result record, the CTRF file and
+  the reports written from it, which carry each answer's evidence as
+  fields; the answer line is how the evidence travels from whoever
+  answered to that record, and the form a machine test's `claims` keeps
+  it in for the CI, which reads it back by the same definition. The two
+  are one record in two places, not two records: every value of the one
+  is a value of the other.
+- **No content whole, asked or answered.** What was asked is the claim's
+  fields; a field that is content -- a page claim's request body, which
+  may be a password -- is said by its length and digest alone, however
+  short, as content answered is.
+
+What §6 said of values stands: `expected` and `found` are said where a
+claim did not hold, `latency`'s always; the raw answer is the evidence of
+one that held.

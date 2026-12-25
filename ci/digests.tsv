@@ -21,6 +21,7 @@ crates/atomos-cli/src/approve.rs	content	a planned record's or a manifest's file
 crates/atomos-cli/src/brake.rs	content	the statement an administrator signs, its own bytes
 crates/atomos-cli/src/lock.rs	content	a project's path, whose digest names its directory of images in the cache
 crates/atomos-cli/src/proof.rs	content	a UKI's bytes, as its proof names them
+crates/atomos-cli/src/testing/report.rs	content	the evidence of a verdict the run gives itself or of a breaking run's -- what was asked, the raw answer -- said by its length and digest where it is content or longer than its line shows whole (roadmap M0.268)
 crates/atomos-composition/src/declaration.rs	content	a declaration's and a catalogue's canonical text, each one value, its own bytes: equal texts, equal digests
 crates/atomos-composition/src/record.rs	content	a composition's canonical text, its own bytes, which names it in the build's record
 crates/atomos-config/src/accounts.rs	content	an account's name, whose digest is its number in the range (renumbering no account when another is added)
@@ -68,6 +69,7 @@ crates/atomos-s3/src/signature/payload.rs	content	a request body's bytes, read i
 crates/atomos-scan/src/fetch/arrival.rs	content	a feed's bytes as they arrive, held to the SHA-256 its metadata names
 crates/atomos-scand/src/found.rs	content	a device's instance name, whose digest is its id where it has no UUID
 crates/atomos-security-documents/src/evidence.rs	content	a security document's own bytes, or the artefact it names, by which a statement is bound to what it is about (decision 0281)
+crates/atomos-testd/src/answer/mod.rs	content	an answer's evidence -- what was asked, the raw answer -- said by its length and digest where it is content or longer than its line shows whole (roadmap M0.268)
 crates/atomos-testd/src/ingress/kernel.rs	content	the XDP object's bytes, compared with the one the image holds
 crates/atomos-testd/src/scanners/asking.rs	content	a scanned page's own bytes, read from the descriptor the scan service hands over, said for the acceptance to hold to the scanner's
 crates/atomos-testd/src/scanners/mod.rs	content	a simulated scanner's page, its own bytes, said as it stands so that a scan of it is held to them

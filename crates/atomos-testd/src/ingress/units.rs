@@ -223,11 +223,11 @@ pub(crate) fn undisturbed(
     Ok(())
 }
 
-/// A check's answer: held where it came to nothing wrong, else failed,
-/// saying why.
-pub(crate) fn answered(checked: Result<(), String>) -> crate::answer::Answer {
+/// A check's answer: held where it came to nothing wrong, with what it
+/// observed as its raw answer, else failed, saying why.
+pub(crate) fn answered(checked: Result<String, String>) -> crate::answer::Answer {
     match checked {
-        Ok(()) => crate::answer::Answer::Ok,
+        Ok(observed) => crate::answer::Answer::Ok(crate::answer::value(observed)),
         Err(why) => crate::answer::Answer::Failed(why),
     }
 }
@@ -416,7 +416,10 @@ pub(crate) mod tests {
 
     #[test]
     fn a_check_that_came_to_nothing_wrong_holds_and_one_that_did_says_why() {
-        assert_eq!(answered(Ok(())), Answer::Ok);
+        assert_eq!(
+            answered(Ok("2 frames passed".to_owned())),
+            Answer::Ok(crate::answer::value("2 frames passed"))
+        );
         assert_eq!(
             answered(Err("why".to_owned())),
             Answer::Failed("why".to_owned())

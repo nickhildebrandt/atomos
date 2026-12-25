@@ -422,8 +422,10 @@ dependencies = [
  "atomos-output",
  "atomos-secret-patterns",
  "atomos-syscall-process",
+ "atomos-test-world",
  "atomos-testkit",
  "atomos-toolchain-file",
+ "flate2",
  "jiff",
  "jobserver",
  "proptest",
@@ -3090,6 +3092,7 @@ name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
  "atomos-testkit",
+ "hex",
  "proptest",
  "thiserror",
 ]
@@ -3168,6 +3171,7 @@ dependencies = [
  "atomos-secret-patterns",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-world",
  "atomos-version",
  "flate2",
  "hex",
@@ -3539,6 +3543,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-testkit",
+ "flate2",
  "serde_json",
  "tempfile",
 ]

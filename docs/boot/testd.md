@@ -127,7 +127,7 @@ unescaped is part of the field it is in.
 | `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, the method, the request's media type or `-`, the file its content is read from or `-`, its content in base64 or `-`, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the instance's root where the prober has it -- with that method and that content, is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either. The content is the file `body` names, which the build never reads: the image carries `-`, and `atomos test` fills the content in when it tests the machine of a configuration, reading the file beside the file that names it -- the machine's or its project's, as the origin says. The prober writes it to a file of its own and hands curl that, never the line; a request whose content it was not handed -- an image tested on its own -- it does not ask |
 | `http-node`, `http-node-not` | the fields of `http` up to the content, then an RFC 9535 JSONPath query and a value where one is written (M3.150); the claim is that the page so asked is answered with the status and a JSON document in which the query selects a node -- with the value, one that is it: a string by its text, a number by its decimal form, `true`, `false`, `null` by that word -- or, `http-node-not`, with the status and a JSON document in which it selects none such. An answer of another status, or no JSON document, fails either |
 | `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the instance's root trusts, where the prober has it -- or, `tls-not`, one it does not trust. Trusted is a handshake OpenSSL's client says it established, held to the root and the name, whatever the server does after it: the clock's key exchange, `atomos-time serve`'s, completes its handshake with a client that offers no protocol by ALPN, as RFC 7301 allows, and closes the connection at once, as it serves `ntske/1` alone (RFC 8915 section 4). A port that serves no certificate fails either. A fifth field, seconds, is a horizon (`valid_for`, M3.150): the certificate a trusted handshake was served with is judged again by the daemon's own TLS checker, `atomos-testd horizon`, and holds where its `notAfter` is that many seconds from now at least |
-| `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time` -- or, `not-clocked`, that nothing answers |
+| `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time`, which prints what the clock answered (its leap indicator, stratum, mode and length) as the claim's raw answer -- or, `not-clocked`, that nothing answers |
 | `nts-time` | network, the name, the port; the claim is that the machine's clock, at its address on that network, serves a client there over NTS (RFC 8915) as a client takes it: the daemon, run again in the network's namespace as `ask-nts <address> <name> <port> <roots>`, agrees keys on the port naming the name, the server's certificate verified for it against the instance's root alone, and sends one time request with the first cookie the exchange handed, sealed under the client-to-server key -- its own client, composed of atomos-ntp's records and packets and atomos-cryptography's `NtsClient`, never the time service's synchroniser. It holds where the answer is authenticated -- opened under the server-to-client key, the request's unique identifier and origin back, and no negative acknowledgement (`NTSN`) -- its leap indicator not the alarm (3), its stratum 1 to 15 (one a clock read straight from a reference -- the world's true clock, or a machine's hypervisor's --, sixteen unsynchronised), its root distance -- its root dispersion and half its root delay -- within RFC 5905's MAXDIST of one second (section 7.2), beyond which no client takes a clock -- and within 100 ms at stratum 1, a machine on its hypervisor's clock, which leaves it no offset to slew once it is marked synchronised (decision 0207, amended 2026-12-24) --, and its offset (RFC 5905 section 8) within its root dispersion, half its root delay, half the round trip and the 10 ms the prober's clock is kept to of the true one ([the world's clock](#the-worlds-clock)); it fails saying which, and what the answer said. The connection, the key exchange and the time request are given ten seconds each. Asked only as a claim that should hold |
 | `leased`, `not-leased` | network, where the address is to be: `any`, or a run of addresses `first-last`; the claim is that a DHCP client on that network, busybox's, is handed an address within it by this machine -- or, `not-leased`, is handed none within it |
 | `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, the first to ask for it while that lease lasts, and a second device of the same name is answered by none |
@@ -632,14 +632,16 @@ itself.
 One line per claim on standard output — the answer, the claim, where in the
 configuration it came from in brackets, and after a tab what there is to say
 about it, then the values the answer has, how long asking took among them on
-every line the daemon writes — and a summary:
+every line the daemon writes, and the answer's evidence: the claim's kind,
+what was asked, the raw answer of one that held and when -- and a summary:
 
 ```
-TESTD ok system:hostname/live [hostname:4]		took=1
-TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"	took=2004
-TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here	took=0
-TESTD unbuilt example:claim [example.field:-]	what is not built yet, and what it waits for	took=2
-TESTD failed tests:forwarding-off [tests.sysctl:14:7]	/proc/sys/net/ipv4/ip_forward holds "1"	took=3	expected=0	found=1
+TESTD ok system:hostname/live [hostname:4]		took=1	kind=file-equals	asked=/etc/hostname\tgw	raw=gw	at=1798134594123
+TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"	took=2004	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127
+TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here	took=0	kind=port-open	asked=private\t22	at=1798134596128
+TESTD unbuilt example:claim [example.field:-]	what it waits for	took=2	kind=unbuilt	asked=what it waits for\tpath-is\t/srv/x\tanything	at=1798134596130
+TESTD failed tests:forwarding-off [tests.sysctl:14:7]	/proc/sys/net/ipv4/ip_forward holds "1"	took=3	expected=0	found=1	kind=file-equals	asked=/proc/sys/net/ipv4/ip_forward\t0	at=1798134596133
+TESTD ok networks:dns/lan [networks.dns:9]		took=12	kind=command-contains	asked=nameserver 10.0.0.1\tcat\t/etc/resolv.conf	raw-digest=57 sha256:99c6c08d24b77f11d7ad88454a3557c80f9caeb80b277d13524475ee895efd03	at=1798134596145
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
 
@@ -660,14 +662,57 @@ definition the daemon writes it by and `atomos test` reads it by):
     it was asked;
   - `expected=` -- the value the claim expects, where its kind has one;
   - `found=` -- the value the machine was found to hold, where its kind has
-    one.
+    one;
+  - `kind=` -- the claim's kind, as the claims file says it;
+  - `asked=` or `asked-digest=` -- what was asked: the claim's fields, a tab
+    between two, whole where they are at most 256 bytes of text, else by
+    their length and SHA-256, `<bytes> sha256:<64 lower-case hexadecimal
+    digits>`. A field that is content -- a page claim's request body, which
+    may carry a password -- stands among them by its digest alone, in that
+    form, whatever its length;
+  - `raw=` or `raw-digest=` -- the raw answer a claim that held was drawn
+    from, in the same two forms: a value it holds -- a mode, an owner, a
+    link's target, an address, a measurement, the value a `file-equals`
+    claim compared, which is the expected value already among what was
+    asked -- whole where it is short text, and content -- a file's
+    beyond that value, what a command printed and complained of, a page's
+    body -- by its length and SHA-256 alone, however short, since it may
+    hold what the machine keeps secret beside what was sought.
+    An answer that did not hold has none: its reason says what was found;
+  - `at=` -- when the verdict was given, in milliseconds since the Unix
+    epoch by the realtime clock of whoever answered: the machine's, the
+    clock its journal dates its lines by, for the daemon's lines, and the
+    prober's host's for a prober's.
+
+The evidence is said of every answer, held or not, so that a run that
+passed can be read back claim by claim -- what was asked and what was
+answered -- as well as one that failed (roadmap M0.268, decision 0277 §6):
+before it, a claim that held left its verdict alone. Every claim a type of
+the daemon's says held carries its raw answer by construction: its answer's
+type has no `ok` without one. A scenario the daemon runs -- a flood, the
+ingress program's frames, a refusal -- says as its raw answer what it saw
+of the machine when it held: the counts, verdicts and names its judgement
+rests on. A round of 400 claims says about 100 kB more on the serial line, about
+150 kB in all.
+
+`atomos test` says the verdicts it gives itself -- that the build wrote the
+UKI the machine started from, and what crossed the wires -- as lines of its
+own, `TESTD run <verdict> <id> [<origin>]`, with the same values and
+evidence: `kind=`, `asked=` (the claim's fields), `raw=` (for the image,
+that the machine started from it; for the wires, the record of the
+verdicts, `traffic.txt`, by its length and digest alone) and `at=`. It
+keeps them in the run's directory as `atomos-test.serial.log`, beside the
+machines' consoles, so that a machine test's record and its `claims` hold
+them: every claim a test judges leaves one record, whoever judged it.
 
 The reason and every value are escaped as a field of the claims file is (a
 backslash, a tab, a newline and a carriage return as `\\`, `\t`, `\n` and
 `\r`), so that what a machine holds -- a file's contents, a page's body --
 never breaks the line or reads as a field of its own. A line with a key of
 no other name, a key twice or out of its order, or a `took` that is not a
-whole number of digits is no answer; a reader that meets one says the claim
+whole number of digits is no answer, nor is one whose `at` is none, whose
+digest is not the form above, or that says a value both whole and by its
+digest; a reader that meets one says the claim
 was not answered, never that it held.
 
 **A line another writer broke into.** A serial console prints what the
@@ -696,7 +741,8 @@ A value is said where the claim did not hold, and `latency`'s found time
 where it did too. Every other kind says its reason alone -- `file-contains`
 among them, on purpose: a file's contents may hold what the machine keeps
 secret, and its answer says that no line matched the needle without
-printing what the file holds.
+printing what the file holds; where it held, its raw answer is the file's
+length and digest, never its text.
 
 A line of the claims file it cannot read is a failure of its own,
 `TESTD failed <line 7>` and why; a claims file it cannot open is
@@ -714,12 +760,18 @@ holding, asks it again, mends it and asks a third time, a line each, and a
 summary:
 
 ```
-TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test
-TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken
-TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "
-TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
+TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test	at=1798134601123
+TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken	at=1798134601240
+TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "	at=1798134601377
+TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot	at=1798134601380
 TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
 ```
+
+Each line ends, after a tab, with `at=` and when the breaking run judged
+the claim, in milliseconds since the Unix epoch by the machine's clock;
+the reason before it is empty where there is nothing to say. `atomos test`
+keeps it with what the first round asked and the breaking verdict as the
+entry's evidence (roadmap M0.268).
 
 `failed` is as it should be: the claim failed while it was broken and held
 again once mended, and it says why the claim failed while broken -- what it
@@ -795,8 +847,8 @@ two:
 
 ```
 TESTD round 2
-TESTD ok system:hostname/live [hostname:4]
-TESTD failed networks:up/private [networks.address:32]	nothing in the output matched "LOWER_UP"
+TESTD ok system:hostname/live [hostname:4]		took=1	kind=file-equals	asked=/etc/hostname\tgw	raw=gw	at=1798134654123
+TESTD failed networks:up/private [networks.address:32]	nothing in the output matched "LOWER_UP"	took=4	kind=command-contains	asked=LOWER_UP\tip\tlink\tshow\tprivate	at=1798134654131
 TESTD summary 40 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
 
@@ -987,9 +1039,9 @@ fifteen seconds after the router took its lease):
 
 ```
 TESTD probing: on every wire, waiting for the machine
-TESTD probed ok ssh:reachable/private [ssh.reachable_from:47]
-TESTD probed ok firewall:closed/uplink->private [firewall.routes:-]
-TESTD probed failed services:ntp/dmz [networks.role:31]	udp/123 at 172.16.20.1 does not answer from dmz
+TESTD probed ok ssh:reachable/private [ssh.reachable_from:47]		from=private	took=31	kind=port-open	asked=private\t22\tgw	raw=answers	at=1798134702311
+TESTD probed ok firewall:closed/uplink->private [firewall.routes:-]		from=uplink	took=3004	kind=port-closed	asked=uplink\t22\tprivate	raw=does not answer	at=1798134705320
+TESTD probed failed services:ntp/dmz [networks.role:31]	udp/123 at 172.16.20.1 does not answer from dmz	from=dmz	took=3002	kind=port-open	asked=dmz\tudp/123\tgw	at=1798134708324
 TESTD probed summary 45 answered, 1 failed
 ```
 

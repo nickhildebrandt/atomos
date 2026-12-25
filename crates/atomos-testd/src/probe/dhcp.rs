@@ -11,7 +11,7 @@ use std::time::Duration;
 use super::lookup::{dug, reversed};
 use super::world::zone;
 use super::{ARRIVING, Prober, RUN, Stand, itself, run};
-use crate::answer::{Answer, Ran, output_within};
+use crate::answer::{Answer, Ran, output_within, value};
 use crate::asked::Service;
 
 /// What a client of the prober's does with the address an exchange of
@@ -670,13 +670,19 @@ fn refused_to(
         Err(why) => return unasked(why),
     };
     match first {
-        Some(first) if addresses == [first] => Answer::Ok,
+        Some(first) if addresses == [first] => Answer::Ok(value(format!(
+            "{name} is answered with {}",
+            listed(&addresses)
+        ))),
         Some(first) => Answer::Failed(format!(
             "{name} is answered with {}, and not with {first} alone: the client that asked \
              for it first keeps it while its lease lasts, and {own} asked second",
             listed(&addresses)
         )),
-        None if !addresses.contains(&own) => Answer::Ok,
+        None if !addresses.contains(&own) => Answer::Ok(value(format!(
+            "{name} is answered with {}",
+            listed(&addresses)
+        ))),
         None => Answer::Failed(format!(
             "{name} is given to a client that asked for it, at {own}: {resolver} answers {}",
             listed(&addresses)
@@ -842,18 +848,7 @@ impl Prober {
             .ok()
             .and_then(|ran| reversed(&ran.printed))
         };
-        match (named(target), named(other)) {
-            (Some(one), Some(another)) if one != another => Answer::Ok,
-            (Some(one), Some(_)) => Answer::Failed(format!(
-                "{router} answers both devices, {target} and {other}, as {one}"
-            )),
-            (one, another) => Answer::Failed(format!(
-                "{router} answers {target} as {} and {other} as {}: a name is one lease's, and \
-                 the device that asked for it second is given none",
-                one.as_deref().unwrap_or("nothing"),
-                another.as_deref().unwrap_or("nothing")
-            )),
-        }
+        told_apart((*target, *other), &router, (named(target), named(other)))
     }
 
     /// Whether the machine's DHCP server answers at `address` on `network`,
@@ -926,26 +921,68 @@ impl Prober {
         let Some(inside) = range_of(within) else {
             return Answer::Failed(format!("not asked: {within:?} is no range"));
         };
-        let handed = match heard(asked_once(&side.namespace)) {
-            Ok(handed) => handed,
-            Err(why) => return Answer::Failed(format!("not asked: {why}")),
-        };
-        match (handed, should) {
-            (Some(address), true) if inside(address) => Answer::Ok,
-            (Some(address), false) if !inside(address) => Answer::Ok,
-            (None, false) => Answer::Ok,
-            (Some(address), _) => Answer::Failed(format!(
-                "{network} hands a client {address}, {} {within}",
-                if inside(address) {
-                    "within"
-                } else {
-                    "not within"
-                }
-            )),
-            (None, true) => {
-                Answer::Failed(format!("nothing hands a client an address on {network}"))
-            }
+        handed_within(
+            network,
+            (within, &*inside),
+            heard(asked_once(&side.namespace)),
+            should,
+        )
+    }
+}
+
+/// The answer to whether the router of `network`, asked for each of the two
+/// devices' addresses, `target` and `other`, names them apart: the `names` it
+/// answered with, none where it answered none. Where it held, both names are
+/// its raw answer.
+fn told_apart(
+    (target, other): (Ipv4Addr, Ipv4Addr),
+    router: &str,
+    names: (Option<String>, Option<String>),
+) -> Answer {
+    match names {
+        (Some(one), Some(another)) if one != another => {
+            Answer::Ok(value(format!("{target} is named {one}, {other} {another}")))
         }
+        (Some(one), Some(_)) => Answer::Failed(format!(
+            "{router} answers both devices, {target} and {other}, as {one}"
+        )),
+        (one, another) => Answer::Failed(format!(
+            "{router} answers {target} as {} and {other} as {}: a name is one lease's, and \
+             the device that asked for it second is given none",
+            one.as_deref().unwrap_or("nothing"),
+            another.as_deref().unwrap_or("nothing")
+        )),
+    }
+}
+
+/// The answer to whether a client on `network` is handed an address
+/// `within` a range, `inside` which says what is in it, by what it was
+/// `handed` -- an address, none, or why it was not asked ([`heard`]) -- held
+/// to whether it `should` be. Where it held, the address, or that none was
+/// handed, is its raw answer.
+fn handed_within(
+    network: &str,
+    (within, inside): (&str, &dyn Fn(Ipv4Addr) -> bool),
+    handed: Result<Option<Ipv4Addr>, String>,
+    should: bool,
+) -> Answer {
+    let handed = match handed {
+        Ok(handed) => handed,
+        Err(why) => return Answer::Failed(format!("not asked: {why}")),
+    };
+    match (handed, should) {
+        (Some(address), true) if inside(address) => Answer::Ok(value(address.to_string())),
+        (Some(address), false) if !inside(address) => Answer::Ok(value(address.to_string())),
+        (None, false) => Answer::Ok(value("no address handed")),
+        (Some(address), _) => Answer::Failed(format!(
+            "{network} hands a client {address}, {} {within}",
+            if inside(address) {
+                "within"
+            } else {
+                "not within"
+            }
+        )),
+        (None, true) => Answer::Failed(format!("nothing hands a client an address on {network}")),
     }
 }
 
@@ -958,9 +995,98 @@ mod tests {
 
     use super::{
         ASKED_EVERY, BOUND, Exchange, HANDED_TO, Lease, NAMED_WITHIN, defended_beside,
-        defended_on_the_wire, exchanged, heard, name_refused, range_of, scripts, server_in,
+        defended_on_the_wire, exchanged, handed_within, heard, name_refused, range_of, scripts,
+        server_in, told_apart,
     };
-    use crate::answer::{Answer, output_within};
+    use crate::answer::{Answer, output_within, value};
+
+    /// Verifies: M0.268 (a passing claim keeps its evidence), `leased` and
+    /// `not-leased`. Technique: decision table of whether an address should
+    /// be handed within the range and what was handed -- one inside, one
+    /// outside, none -- at the range's bounds, and a client that was not
+    /// asked. Oracle: docs/boot/testd.md ("What it says") -- a held answer
+    /// carries the address handed, or that none was; a failed one says what
+    /// was handed and where it stands to the range.
+    #[test]
+    fn an_address_handed_is_said_and_held_to_the_range_it_should_be_within() {
+        let within = "192.168.10.100-192.168.10.200";
+        let inside = range_of(within).expect("a range");
+        let at = |handed, should| handed_within("lan", (within, &*inside), handed, should);
+        let first = Some(std::net::Ipv4Addr::new(192, 168, 10, 100));
+        let past = Some(std::net::Ipv4Addr::new(192, 168, 10, 201));
+        assert_eq!(at(Ok(first), true), Answer::Ok(value("192.168.10.100")));
+        assert_eq!(at(Ok(past), false), Answer::Ok(value("192.168.10.201")));
+        assert_eq!(at(Ok(None), false), Answer::Ok(value("no address handed")));
+        assert_eq!(
+            at(Ok(past), true),
+            Answer::Failed(
+                "lan hands a client 192.168.10.201, not within 192.168.10.100-192.168.10.200"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            at(Ok(first), false),
+            Answer::Failed(
+                "lan hands a client 192.168.10.100, within 192.168.10.100-192.168.10.200"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            at(Ok(None), true),
+            Answer::Failed("nothing hands a client an address on lan".to_owned())
+        );
+        assert_eq!(
+            at(Err("the DHCP client did not end".to_owned()), true),
+            Answer::Failed("not asked: the DHCP client did not end".to_owned())
+        );
+    }
+
+    /// Verifies: M0.268 (a passing claim keeps its evidence), `apart`.
+    /// Technique: equivalence partitions of the router's two names -- two
+    /// apart, the same, one or both none. Oracle: docs/boot/testd.md ("What
+    /// it says") -- a held answer carries both addresses with their names; a
+    /// failed one says what the router answered for each.
+    #[test]
+    fn two_devices_named_apart_are_said_with_both_names() {
+        let target = std::net::Ipv4Addr::new(192, 168, 10, 30);
+        let other = std::net::Ipv4Addr::new(192, 168, 10, 31);
+        let named = |one: Option<&str>, another: Option<&str>| {
+            told_apart(
+                (target, other),
+                "192.168.10.1",
+                (one.map(str::to_owned), another.map(str::to_owned)),
+            )
+        };
+        assert_eq!(
+            named(Some("gw01.lan"), Some("gw02.lan")),
+            Answer::Ok(value(
+                "192.168.10.30 is named gw01.lan, 192.168.10.31 gw02.lan"
+            ))
+        );
+        assert_eq!(
+            named(Some("gw01.lan"), Some("gw01.lan")),
+            Answer::Failed(
+                "192.168.10.1 answers both devices, 192.168.10.30 and 192.168.10.31, as gw01.lan"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            named(Some("gw01.lan"), None),
+            Answer::Failed(
+                "192.168.10.1 answers 192.168.10.30 as gw01.lan and 192.168.10.31 as nothing: a \
+                 name is one lease's, and the device that asked for it second is given none"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            named(None, None),
+            Answer::Failed(
+                "192.168.10.1 answers 192.168.10.30 as nothing and 192.168.10.31 as nothing: a \
+                 name is one lease's, and the device that asked for it second is given none"
+                    .to_owned()
+            )
+        );
+    }
 
     /// What `dig` prints of an answer of `addresses` for `name` -- none,
     /// and the name is nobody's.
@@ -1071,7 +1197,10 @@ mod tests {
         // away.
         let world = World::new(vec![vec!["192.0.2.80"]]);
         let (answer, waited) = asked_of(&world, "wpad.lan.example.org", &[SECOND]);
-        assert_eq!(answer, Answer::Ok);
+        assert_eq!(
+            answer,
+            Answer::Ok(value("wpad.lan.example.org is answered with 192.0.2.80"))
+        );
         assert_eq!(waited, [NAMED_WITHIN]);
         let bound = format!("{}/bound", super::RUN);
         assert_eq!(
@@ -1118,7 +1247,12 @@ mod tests {
         // is -- then the second asking, and the first keeping it.
         let world = World::new(vec![vec![], vec!["192.0.2.150"], vec!["192.0.2.150"]]);
         let (answer, waited) = asked_of(&world, "atomos-prober.example.org", &[FIRST, SECOND]);
-        assert_eq!(answer, Answer::Ok);
+        assert_eq!(
+            answer,
+            Answer::Ok(value(
+                "atomos-prober.example.org is answered with 192.0.2.150"
+            ))
+        );
         assert_eq!(waited, [ASKED_EVERY, NAMED_WITHIN]);
         let asked = world.asked();
         let given_back: Vec<&String> = asked.iter().filter(|line| line.contains(" -R ")).collect();
@@ -1286,7 +1420,10 @@ mod tests {
             )
         );
         assert_eq!(world.asked(), Vec::<String>::new());
-        assert_eq!(ask(&prober, "private"), Answer::Ok);
+        assert_eq!(
+            ask(&prober, "private"),
+            Answer::Ok(value("wpad.example.org is answered with nothing"))
+        );
         assert!(
             world.asked().contains(
                 &"ip netns exec probe0 dig +time=2 +tries=2 @192.168.10.1 wpad.example.org A"

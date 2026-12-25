@@ -155,7 +155,8 @@ fn asked_and_recorded(
         })?;
     let said = (image_said.as_str(), prober_said.as_str());
     let here = answered_here(carried, run, capture)?;
-    let claims = report::answers(&carried.claims, said, (&left, &here));
+    let mut claims = report::answers(&carried.claims, said, (&left, &here));
+    told(&mut claims, carried, run, &display)?;
     let first = recorder.first(&claims)?;
     let failed = claims
         .iter()
@@ -280,6 +281,36 @@ fn answered_here(
         Answer::Failed(answered.findings.join("; "))
     };
     Ok(BTreeMap::from([(WIRES.to_owned(), answer)]))
+}
+
+/// The verdicts the run gave itself among `claims` -- the image it was
+/// handed, which the machine started from, and what crossed the wires --
+/// said as answer lines of its own (`TESTD run ...`, roadmap M0.268) into
+/// the run's console in `run` ([`report::RUN_CONSOLE`]), which is kept as
+/// the machines' consoles are, each with what it held by: what crossed the
+/// wires by the record of its verdicts (`traffic.txt`), by its length and
+/// digest; the image by its having started, `display`.
+fn told(
+    claims: &mut [report::Claim],
+    carried: &Carried,
+    run: &Path,
+    display: &str,
+) -> Result<(), Error> {
+    let traffic = std::fs::read(run.join("traffic.txt")).ok();
+    let lines = report::told_by_the_run(
+        claims,
+        &carried.claims,
+        |claim| match &traffic {
+            Some(record) if claim.id == WIRES => report::said_content(record),
+            _ => report::said_value(&format!("{display} started from the image it was handed")),
+        },
+        report::now(),
+    );
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let console = run.join(report::RUN_CONSOLE);
+    std::fs::write(&console, lines).with_context(|| format!("writing {}", console.display()))
 }
 
 /// The hardware address the machine itself sends from on `wire`: the
@@ -535,6 +566,60 @@ mod tests {
                 carried.wires[0].card
             )
         );
+    }
+
+    #[test]
+    fn what_the_run_answered_itself_is_kept_in_its_own_console_with_what_it_held_by() {
+        // Technique: example of a run that answered both claims of its own
+        // -- the image's, what crossed the wires -- and one a daemon did.
+        // Oracle: roadmap M0.268: the run's console holds a line of the
+        // run's each (`TESTD run`), what crossed the wires held by the
+        // record of its verdicts, by its digest alone; no console where the
+        // run answered nothing.
+        use atomos_test_world::answer::{Answer as Line, Speaker};
+
+        use crate::testing::report::{self, Answer, Claim};
+        let run = tempfile::Builder::new()
+            .prefix("atomos-running-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let claimed = format!(
+            "output:built/uki\t4\ttarget:2\tartefact\tuki\n\
+             {}\t4\ttraffic:-\twires-encrypted\t-;over-tls;-;-;-\n",
+            super::WIRES
+        );
+        let carried = wired("", &claimed, Vec::new());
+        let console = run.path().join(report::RUN_CONSOLE);
+        let mut daemons = vec![Claim::new("a:b", "a:1", Answer::Unasked("left".to_owned()))];
+        super::told(&mut daemons, &carried, run.path(), "gw").expect("nothing to tell");
+        assert!(!console.exists());
+        std::fs::write(run.path().join("traffic.txt"), "lan: dns over tls\n").expect("written");
+        let mut claims = vec![
+            Claim::new("output:built/uki", "target:2", Answer::Held),
+            Claim::new(super::WIRES, "traffic:-", Answer::Held),
+        ];
+        super::told(&mut claims, &carried, run.path(), "gw").expect("told");
+        let told: Vec<Line> = std::fs::read_to_string(&console)
+            .expect("kept")
+            .lines()
+            .filter_map(Line::read)
+            .collect();
+        assert_eq!(told.len(), 2, "{told:?}");
+        assert!(told.iter().all(|line| line.speaker == Speaker::Run));
+        assert_eq!(
+            told[0].raw,
+            Some(report::said_value(
+                "gw started from the image it was handed"
+            ))
+        );
+        assert_eq!(told[0].asked, Some(report::said_value("uki")));
+        assert_eq!(
+            told[1].raw,
+            Some(report::said_content(b"lan: dns over tls\n"))
+        );
+        assert_eq!(told[1].asked, Some(report::said_value("-;over-tls;-;-;-")));
+        assert!(told.iter().all(|line| line.at.is_some()));
+        assert_eq!(claims[1].said.as_deref(), Some(&told[1]));
     }
 
     #[test]

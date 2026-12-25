@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::{Address, CROSSING, Device, Joined, Network, Prober, RUN, Side, Stand, run};
-use crate::answer::Answer;
+use crate::answer::{Answer, value};
 
 /// The devices as `atomos test` hands them, a line each -- the network, the
 /// name, the address, the private half, the machine's public half, the port,
@@ -151,17 +151,28 @@ impl Prober {
         match self.stood_as(network, name) {
             Ok(joined) if !out => handshaken(joined),
             Ok(joined) => match self.world() {
-                Some(world) => match Self::reachable(&joined.namespace, world, CROSSING) {
-                    Ok(true) => Answer::Ok,
-                    Ok(false) => Answer::Failed(format!(
-                        "{CROSSING} at {world}, the world's, does not answer through the tunnel"
-                    )),
-                    Err(why) => Answer::Failed(why),
-                },
+                Some(world) => {
+                    through_the_tunnel(world, Self::reachable(&joined.namespace, world, CROSSING))
+                }
                 None => unasked("the prober is not the world beyond the machine".to_owned()),
             },
             Err(why) => unasked(why),
         }
+    }
+}
+
+/// The answer to whether the world, at `world`, answers a device through its
+/// tunnel: whether [`CROSSING`] there was `reached`, or why that could not be
+/// asked. Where it held, that it answers is its raw answer.
+fn through_the_tunnel(world: Ipv4Addr, reached: Result<bool, String>) -> Answer {
+    match reached {
+        Ok(true) => Answer::Ok(value(format!(
+            "{CROSSING} at {world}, the world's, answers through the tunnel"
+        ))),
+        Ok(false) => Answer::Failed(format!(
+            "{CROSSING} at {world}, the world's, does not answer through the tunnel"
+        )),
+        Err(why) => Answer::Failed(why),
     }
 }
 
@@ -273,13 +284,10 @@ fn handshaken(joined: &Joined) -> Answer {
     let started = std::time::Instant::now();
     while started.elapsed() < Duration::from_secs(10) {
         let _ = within(&["busybox", "ping", "-c", "1", "-W", "1", &target]);
-        if within(&["wg", "show", interface, "latest-handshakes"]).is_ok_and(|shown| {
-            shown
-                .split_whitespace()
-                .nth(1)
-                .is_some_and(|when| when != "0")
-        }) {
-            return Answer::Ok;
+        if let Ok(shown) = within(&["wg", "show", interface, "latest-handshakes"])
+            && let Some(made) = handshake_made(&shown)
+        {
+            return made;
         }
     }
     Answer::Failed(format!(
@@ -287,10 +295,84 @@ fn handshaken(joined: &Joined) -> Answer {
     ))
 }
 
+/// The answer that a handshake is made, by what `wg show <interface>
+/// latest-handshakes` `shown`: a peer's public key and the time of its latest
+/// handshake, which alone is the raw answer -- none where it says no time, or
+/// a time of 0, none made yet.
+fn handshake_made(shown: &str) -> Option<Answer> {
+    let when = shown.split_whitespace().nth(1)?;
+    (when != "0").then(|| {
+        Answer::Ok(value(format!(
+            "the latest handshake at {when} seconds since the epoch"
+        )))
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::devices;
+    use std::net::Ipv4Addr;
+
+    use super::{devices, handshake_made, through_the_tunnel};
+    use crate::answer::{Answer, value};
     use crate::probe::layout::networks;
+
+    /// Verifies: M0.268 (a passing claim keeps its evidence), `joined-out`.
+    /// Technique: equivalence partitions of the reaching -- answered, not
+    /// answered, not asked. Oracle: docs/boot/testd.md ("What it says") --
+    /// a held answer carries what answered through the tunnel, at the
+    /// world's address; a failed one says it did not, or why it was not
+    /// asked.
+    #[test]
+    fn the_world_reached_through_a_tunnel_is_said_with_its_address() {
+        let world = Ipv4Addr::new(203, 0, 113, 1);
+        assert_eq!(
+            through_the_tunnel(world, Ok(true)),
+            Answer::Ok(value(
+                "tcp/7 at 203.0.113.1, the world's, answers through the tunnel"
+            ))
+        );
+        assert_eq!(
+            through_the_tunnel(world, Ok(false)),
+            Answer::Failed(
+                "tcp/7 at 203.0.113.1, the world's, does not answer through the tunnel".to_owned()
+            )
+        );
+        assert_eq!(
+            through_the_tunnel(world, Err("ip: Cannot open network namespace".to_owned())),
+            Answer::Failed("ip: Cannot open network namespace".to_owned())
+        );
+    }
+
+    /// Verifies: M0.268 (a passing claim keeps its evidence), `joined`.
+    /// Technique: boundary of the latest handshake's time -- 0, none made,
+    /// and 1 -- and partitions of what `wg show` printed: a peer with a time,
+    /// one without, nothing. Oracle: wg(8) (`latest-handshakes`: a public
+    /// key and seconds since the epoch, 0 where none was made); a made one's
+    /// raw answer is its time.
+    #[test]
+    fn a_handshake_is_made_where_wg_shows_a_time_and_none_where_it_shows_0() {
+        assert_eq!(
+            handshake_made("xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\t1798300800\n"),
+            Some(Answer::Ok(value(
+                "the latest handshake at 1798300800 seconds since the epoch"
+            )))
+        );
+        assert_eq!(
+            handshake_made("xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\t1\n"),
+            Some(Answer::Ok(value(
+                "the latest handshake at 1 seconds since the epoch"
+            )))
+        );
+        assert_eq!(
+            handshake_made("xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\t0\n"),
+            None
+        );
+        assert_eq!(
+            handshake_made("xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\n"),
+            None
+        );
+        assert_eq!(handshake_made(""), None);
+    }
 
     #[test]
     fn a_device_is_stood_as_at_its_network_s_address_of_the_machine_s() {

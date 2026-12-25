@@ -300,6 +300,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/bench/ | major | [0200](../decisions/0200-the-ci-in-rust.md); M15.49 | develop's builds and test runs measured against the baseline; a wrong number is visible beside the run |
 | crates/atomos-ci/src/binding.rs | critical | REQ-CI-30 | the generated OpenSSL binding held to its generator; a binding edited by hand passing lets unchecked unsafe code through |
 | crates/atomos-ci/src/bless.rs | major | [0252](../decisions/0252-folding-a-batch-three-way.md); CONTRIBUTING §5d; REQ-CI-516 | rewrites golden files by a test's own run for review; a missed or extra file fails the next run, visibly |
+| crates/atomos-ci/src/claims.rs | major | M0.268; [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md), amended 2026-12-24 | fails the effect stage for a test whose record does not keep what its machines answered; one that fails open lets a green gate pass unread |
 | crates/atomos-ci/src/commits.rs | critical | REQ-CI-23 | the commit stage's judgement of every commit of the block; a false pass lets the gate pass a commit the rules refuse |
 | crates/atomos-ci/src/conservation.rs | critical | REQ-CI-415 | each process of a coverage run that ended inside a call evaluated alone; a count lost lets an untested line pass the coverage gate |
 | crates/atomos-ci/src/continuous/ | major | REQ-CI-431; REQ-CI-439; REQ-CI-440 | the router's fuzzing and mutation runs and how their finds come back; a find lost is seen in the next round |
@@ -1824,6 +1825,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/bus/ | minor | CONTRIBUTING §7 | a test's own D-Bus bus, its scripted services |
 | crates/atomos-testkit/src/case.rs | minor | M0.409 | the case a test picked as it ran, told to the run that times it |
 | crates/atomos-testkit/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
+| crates/atomos-testkit/src/claims.rs | minor | M0.268 | every answer a QEMU test's machines said, kept in its record within its bounds and redacted, passed or failed |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |

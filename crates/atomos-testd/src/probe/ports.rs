@@ -9,7 +9,7 @@ use std::time::Duration;
 use super::clock::emulated;
 use super::crossing::echoed;
 use super::{ECHO, Prober, run};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, output_within, value};
 
 /// What a probe of one port found, from what `nmap -oG -` printed.
 ///
@@ -85,7 +85,7 @@ fn scan_verdict(
         let mut wanted: Vec<String> = listed.iter().map(|port| (*port).to_owned()).collect();
         wanted.sort();
         if open == wanted {
-            Answer::Ok
+            Answer::Ok(value(said_of(&open)))
         } else {
             Answer::Failed(format!(
                 "{} answer {asked}, where {} are to",
@@ -100,7 +100,7 @@ fn scan_verdict(
             .map(|port| (*port).to_owned())
             .collect();
         if answering.is_empty() {
-            Answer::Ok
+            Answer::Ok(value(said_of(&open)))
         } else {
             Answer::Failed(format!("{} answer {asked}", answering.join(", ")))
         }
@@ -286,18 +286,7 @@ impl Prober {
         } else {
             Self::reachable(&from.namespace, address, port)
         };
-        match reached {
-            Ok(reached) if reached == should => Answer::Ok,
-            Ok(reached) => Answer::Failed(format!(
-                "{port} at {address} {} from {network}",
-                if reached {
-                    "answers"
-                } else {
-                    "does not answer"
-                }
-            )),
-            Err(why) => Answer::Failed(why),
-        }
+        port_answered((port, address, network), reached, should)
     }
 
     /// Whether the ports that answer at the machine's address on `on`, asked
@@ -340,12 +329,72 @@ impl Prober {
     }
 }
 
+/// The answer to whether `port` at `address`, asked from `network`,
+/// answered -- `reached`, or why that could not be asked -- held to whether
+/// it `should`: where it held, whether it answers is its raw answer.
+fn port_answered(
+    (port, address, network): (&str, Ipv4Addr, &str),
+    reached: Result<bool, String>,
+    should: bool,
+) -> Answer {
+    match reached {
+        Ok(reached) if reached == should => Answer::Ok(value(if reached {
+            "answers"
+        } else {
+            "does not answer"
+        })),
+        Ok(reached) => Answer::Failed(format!(
+            "{port} at {address} {} from {network}",
+            if reached {
+                "answers"
+            } else {
+                "does not answer"
+            }
+        )),
+        Err(why) => Answer::Failed(why),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
 
-    use super::{nmap_scanning, open_in, open_ports, reaching, scan_spec, scan_verdict};
-    use crate::answer::Answer;
+    use super::{
+        nmap_scanning, open_in, open_ports, port_answered, reaching, scan_spec, scan_verdict,
+    };
+    use crate::answer::{Answer, value};
+
+    /// Verifies: M0.268 (a passing claim keeps its evidence), `port-open`
+    /// and `port-closed`. Technique: decision table of whether the port
+    /// should answer and whether it did, and an asking that failed. Oracle:
+    /// docs/boot/testd.md ("What it says") -- a held answer carries whether
+    /// it answers; a failed one names the port, the address and the network.
+    #[test]
+    fn whether_a_port_answers_is_said_and_held_to_whether_it_should() {
+        let at = |reached, should| {
+            port_answered(
+                ("tcp/22", Ipv4Addr::new(192, 168, 10, 1), "lan"),
+                reached,
+                should,
+            )
+        };
+        assert_eq!(at(Ok(true), true), Answer::Ok(value("answers")));
+        assert_eq!(at(Ok(false), false), Answer::Ok(value("does not answer")));
+        assert_eq!(
+            at(Ok(false), true),
+            Answer::Failed("tcp/22 at 192.168.10.1 does not answer from lan".to_owned())
+        );
+        assert_eq!(
+            at(Ok(true), false),
+            Answer::Failed("tcp/22 at 192.168.10.1 answers from lan".to_owned())
+        );
+        for should in [true, false] {
+            assert_eq!(
+                at(Err("nmap said nothing about 22/tcp: ".to_owned()), should),
+                Answer::Failed("nmap said nothing about 22/tcp: ".to_owned())
+            );
+        }
+    }
 
     #[test]
     fn one_port_is_asked_on_the_clock_the_prober_keeps() {
@@ -449,7 +498,7 @@ mod tests {
         // Handed one: the ports are the listed ones, in their order.
         assert_eq!(
             scan_verdict(found(), true, (&listed, true), asked),
-            Answer::Ok
+            Answer::Ok(value("tcp/22, udp/53, udp/67"))
         );
         // Handed none: DHCP is missing, and said to be.
         assert_eq!(
@@ -471,7 +520,7 @@ mod tests {
         );
         assert_eq!(
             scan_verdict(Vec::new(), false, (&[], true), asked),
-            Answer::Ok
+            Answer::Ok(value("none"))
         );
         assert_eq!(
             scan_verdict(vec!["tcp/80".to_owned()], false, (&[], true), asked),
@@ -484,7 +533,7 @@ mod tests {
         );
         assert_eq!(
             scan_verdict(found(), false, (&["udp/67", "tcp/443"], false), asked),
-            Answer::Ok
+            Answer::Ok(value("tcp/22, udp/53"))
         );
     }
 

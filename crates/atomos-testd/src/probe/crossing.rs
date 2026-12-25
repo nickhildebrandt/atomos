@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use super::dhcp::Runner;
 use super::{ECHO, Prober, port, run};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, output_within, value};
 
 /// Whether `address` answers an echo sent from inside `namespace`: three, a
 /// second apart, each given two seconds -- one answer is enough.
@@ -125,18 +125,33 @@ impl Prober {
         } else {
             format!("a connection from {from} to {own} on {to}, port {port},")
         };
-        match Self::reachable(&source.namespace, *own, port) {
-            Ok(crossed) if crossed == should => Answer::Ok,
-            Ok(crossed) => Answer::Failed(format!(
-                "{sent} {}",
-                if crossed {
-                    "got through"
-                } else {
-                    "did not get through"
-                }
-            )),
-            Err(why) => Answer::Failed(why),
-        }
+        got_through(
+            &sent,
+            Self::reachable(&source.namespace, *own, port),
+            should,
+        )
+    }
+}
+
+/// The answer to whether what was `sent` across the machine -- an echo or a
+/// connection, as a person reads it -- `crossed` it, or why that could not be
+/// asked, held to whether it `should`: where it held, whether it got through
+/// is its raw answer.
+fn got_through(sent: &str, crossed: Result<bool, String>, should: bool) -> Answer {
+    let said = |crossed: bool| {
+        format!(
+            "{sent} {}",
+            if crossed {
+                "got through"
+            } else {
+                "did not get through"
+            }
+        )
+    };
+    match crossed {
+        Ok(crossed) if crossed == should => Answer::Ok(value(said(crossed))),
+        Ok(crossed) => Answer::Failed(said(crossed)),
+        Err(why) => Answer::Failed(why),
     }
 }
 
@@ -153,10 +168,24 @@ pub(super) fn answering(namespace: &str, own: Ipv4Addr, address: &str, should: b
         }
         Err(why) => return Answer::Failed(why),
     };
-    match neighbour(namespace, address) {
+    answered_for(address, &machine, neighbour(namespace, address), should)
+}
+
+/// The answer to whether the machine, answering for its own address as
+/// `machine`, answers for `address` too, by what `answered` for it -- a
+/// hardware address, none, or why that could not be asked -- held to
+/// whether it `should`: where it held, who answered or that none did is its
+/// raw answer.
+fn answered_for(
+    address: &str,
+    machine: &str,
+    answered: Result<Option<String>, String>,
+    should: bool,
+) -> Answer {
+    match answered {
         Ok(Some(answered)) if answered == machine => {
             if should {
-                Answer::Ok
+                Answer::Ok(value(format!("{address} is answered by {answered}")))
             } else {
                 Answer::Failed(format!("the machine answers for {address}, as {machine}"))
             }
@@ -167,7 +196,10 @@ pub(super) fn answering(namespace: &str, own: Ipv4Addr, address: &str, should: b
             }
             None => format!("nothing answers for {address}"),
         }),
-        Ok(_) => Answer::Ok,
+        Ok(answered) => Answer::Ok(value(match answered {
+            Some(other) => format!("{address} is answered by {other}"),
+            None => format!("nothing answers for {address}"),
+        })),
         Err(why) => Answer::Failed(why),
     }
 }
@@ -242,7 +274,9 @@ fn acknowledged(printed: &str, address: Ipv4Addr, port: &str) -> Answer {
         .filter_map(|count| count.parse::<usize>().ok())
         .max();
     match most {
-        Some(count) if count >= SENT.len() => Answer::Ok,
+        Some(count) if count >= SENT.len() => {
+            Answer::Ok(value(format!("{count} bytes acknowledged")))
+        }
         Some(count) => Answer::Failed(format!(
             "a connection to {address} on tcp/{port} was made, and of the {} bytes sent the \
              machine acknowledged {} -- what a client meets whose packets reach the machine one \
@@ -293,8 +327,100 @@ mod tests {
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
-    use super::{SENT, acknowledged, listen, reaching, replied, taken};
-    use crate::answer::Answer;
+    use super::{SENT, acknowledged, answered_for, got_through, listen, reaching, replied, taken};
+    use crate::answer::{Answer, value};
+
+    /// Verifies: M0.268 (a passing claim keeps its evidence), `routes`,
+    /// `no-route`, `echoed` and `not-echoed`. Technique: decision table of
+    /// whether it should cross and whether it did, and an asking that failed.
+    /// Oracle: docs/boot/testd.md ("What it says") -- a held answer carries
+    /// what was sent and whether it got through, as a person reads it; a
+    /// failed one says the same as its reason; one not asked, why.
+    #[test]
+    fn what_crossed_the_machine_is_said_as_it_was_sent_and_held_to_whether_it_should() {
+        let sent = "a connection from lan to 192.168.30.100 on dmz, port tcp/80,";
+        assert_eq!(
+            got_through(sent, Ok(true), true),
+            Answer::Ok(value(
+                "a connection from lan to 192.168.30.100 on dmz, port tcp/80, got through"
+            ))
+        );
+        assert_eq!(
+            got_through(sent, Ok(false), false),
+            Answer::Ok(value(
+                "a connection from lan to 192.168.30.100 on dmz, port tcp/80, did not get through"
+            ))
+        );
+        assert_eq!(
+            got_through(sent, Ok(false), true),
+            Answer::Failed(
+                "a connection from lan to 192.168.30.100 on dmz, port tcp/80, did not get through"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            got_through(sent, Ok(true), false),
+            Answer::Failed(
+                "a connection from lan to 192.168.30.100 on dmz, port tcp/80, got through"
+                    .to_owned()
+            )
+        );
+        for should in [true, false] {
+            assert_eq!(
+                got_through(sent, Err("\"tcp/x\" is no port".to_owned()), should),
+                Answer::Failed("\"tcp/x\" is no port".to_owned())
+            );
+        }
+    }
+
+    /// Verifies: M0.268 (a passing claim keeps its evidence), `answers-for`
+    /// and `answers-not-for`. Technique: equivalence partitions of what
+    /// answered for the address -- the machine, another, none, an asking
+    /// that failed -- each where it should and should not be the machine.
+    /// Oracle: docs/boot/testd.md ("What it says") -- a held answer carries
+    /// who answered, or that none did; a failed one says whom it found.
+    #[test]
+    fn who_answers_for_an_address_is_said_and_held_to_whether_it_should_be_the_machine() {
+        let machine = "52:54:00:00:30:02";
+        let other = || Ok(Some("52:54:00:00:31:07".to_owned()));
+        let at = |answered, should| answered_for("192.168.30.40", machine, answered, should);
+        assert_eq!(
+            at(Ok(Some(machine.to_owned())), true),
+            Answer::Ok(value("192.168.30.40 is answered by 52:54:00:00:30:02"))
+        );
+        assert_eq!(
+            at(Ok(Some(machine.to_owned())), false),
+            Answer::Failed(
+                "the machine answers for 192.168.30.40, as 52:54:00:00:30:02".to_owned()
+            )
+        );
+        assert_eq!(
+            at(other(), true),
+            Answer::Failed(
+                "192.168.30.40 is answered by 52:54:00:00:31:07, and the machine is \
+                 52:54:00:00:30:02"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            at(Ok(None), true),
+            Answer::Failed("nothing answers for 192.168.30.40".to_owned())
+        );
+        assert_eq!(
+            at(other(), false),
+            Answer::Ok(value("192.168.30.40 is answered by 52:54:00:00:31:07"))
+        );
+        assert_eq!(
+            at(Ok(None), false),
+            Answer::Ok(value("nothing answers for 192.168.30.40"))
+        );
+        for should in [true, false] {
+            assert_eq!(
+                at(Err("arping did not answer".to_owned()), should),
+                Answer::Failed("arping did not answer".to_owned())
+            );
+        }
+    }
 
     #[test]
     fn a_client_reaches_a_machine_apart_where_every_byte_it_sent_is_acknowledged() {
@@ -309,7 +435,10 @@ mod tests {
             SENT.len(),
             SENT.len() + 1
         );
-        assert_eq!(acknowledged(&all, address, "22"), Answer::Ok);
+        assert_eq!(
+            acknowledged(&all, address, "22"),
+            Answer::Ok(value(format!("{} bytes acknowledged", SENT.len() + 1)))
+        );
         let Answer::Failed(why) = acknowledged(
             "ESTAB 0 16 192.168.30.100:41234 192.168.30.20:22\n\t bytes_sent:16 \
              bytes_acked:1 unacked:1",
@@ -389,7 +518,7 @@ mod tests {
         };
         assert_eq!(
             prober.reached_apart("lan", "tcp/445", &answering),
-            Answer::Ok
+            Answer::Ok(value(format!("{} bytes acknowledged", SENT.len() + 1)))
         );
         assert_eq!(*asked.borrow(), ["ip netns exec probe0 sh"]);
         let Answer::Failed(why) = prober.reached_apart("office", "tcp/445", &answering) else {

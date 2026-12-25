@@ -571,7 +571,20 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
             let answer = fixtures::ask(claim);
             tell(claim, &answer, started.elapsed());
         }
-        None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
+        None => println!(
+            "{}",
+            atomos_test_world::answer::Answer {
+                reason: "not asked: no such claim".to_owned(),
+                at: Some(answer::now()),
+                ..atomos_test_world::answer::Answer::new(
+                    atomos_test_world::answer::Speaker::Machine,
+                    atomos_test_world::answer::Verdict::Failed,
+                    id,
+                    "-",
+                )
+            }
+            .written()
+        ),
     }
 }
 
@@ -588,7 +601,7 @@ fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration
         answer.line(
             atomos_test_world::answer::Speaker::Machine,
             claim,
-            (None, took)
+            (None, took, crate::answer::now())
         )
     );
 }
@@ -649,9 +662,12 @@ fn listening(arguments: &[String]) -> ExitCode {
 
 /// `ask-time <address>`: whether the clock there answers a time request,
 /// as a client asks it -- what the prober runs in a network's namespace to
-/// ask the machine's clock from there.
+/// ask the machine's clock from there. Where it answers, what it answered
+/// -- its leap indicator, stratum, mode and length -- is printed on a line
+/// of its own, the raw answer the prober's claim is drawn from.
 #[expect(
     clippy::print_stderr,
+    clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn asking_the_time(arguments: &[String]) -> ExitCode {
@@ -663,7 +679,10 @@ fn asking_the_time(arguments: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     };
     match answer::asked_for_the_time(std::net::SocketAddrV4::new(address, answer::NTP)) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(answered) => {
+            println!("{}", answered.written());
+            ExitCode::SUCCESS
+        }
         Err(why) => {
             eprintln!("{why}");
             ExitCode::FAILURE
@@ -768,9 +787,11 @@ mod tests {
                 "hardening:no_private_keys" => {
                     // The long run's took about 107 s, nearly twice the window.
                     clock.advance(SETTLING * 2);
-                    Answer::Ok
+                    Answer::Ok(crate::answer::value(
+                        "no file under / looks like a private key",
+                    ))
                 }
-                _ => Answer::Ok,
+                _ => Answer::Ok(crate::answer::value("synchronised")),
             });
         assert_eq!(held, [true, true]);
         assert_eq!(failed, 0);
@@ -830,7 +851,7 @@ mod tests {
             if id == "exhaustion:fork_bomb" {
                 Answer::Failed("the base stalled".to_owned())
             } else {
-                Answer::Ok
+                Answer::Ok(crate::answer::content(""))
             }
         });
         assert_eq!(held, [false, true, true]);
@@ -840,7 +861,9 @@ mod tests {
             ["system:hostname", "tests:reach", "exhaustion:fork_bomb"]
         );
         assert_eq!(took, std::time::Duration::ZERO, "not one pause");
-        let (held, failed, asked, _) = round_of(claims, ("", false), |_, _, _| Answer::Ok);
+        let (held, failed, asked, _) = round_of(claims, ("", false), |_, _, _| {
+            Answer::Ok(crate::answer::content(""))
+        });
         assert_eq!(held, [false, true, true]);
         assert_eq!(failed, 0);
         assert_eq!(asked, ["system:hostname", "tests:reach"]);
@@ -859,7 +882,7 @@ mod tests {
             if id == "backup:endpoint" {
                 Answer::Unbuilt("not built".to_owned())
             } else {
-                Answer::Ok
+                Answer::Ok(crate::answer::value("true"))
             }
         });
         assert_eq!(held, [false, true]);
@@ -879,7 +902,7 @@ mod tests {
             round_of(claims, ("", false), |id, before, _| match (id, before) {
                 ("networks:up/private", 0..=4) => Answer::Failed("no carrier".to_owned()),
                 ("backup:endpoint", 0) => Answer::Unbuilt("not built".to_owned()),
-                _ => Answer::Ok,
+                _ => Answer::Ok(crate::answer::value("up")),
             });
         assert_eq!(held, [true, true]);
         assert_eq!(failed, 0);

@@ -8,7 +8,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use super::{PATIENCE, Prober, RUN, run};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, output_within, value};
 use crate::claim::unescape;
 
 impl Prober {
@@ -81,12 +81,86 @@ fn logged_in(namespace: &str, address: Ipv4Addr, account: &str, key: &Path) -> A
         "id",
         "-un",
     ];
-    match output_within(&argv, PATIENCE) {
-        Ok(ran) if ran.worked && ran.printed.trim() == account => Answer::Ok,
-        Ok(ran) => Answer::Failed(format!(
+    let ran = output_within(&argv, PATIENCE);
+    let ran = ran
+        .as_ref()
+        .map(|ran| (ran.worked, ran.printed.as_str(), ran.said.as_str()))
+        .map_err(String::as_str);
+    let_in_as(account, address, ran)
+}
+
+/// The answer to whether the SSH server at `address` let `account` in, by
+/// what `ssh ... id -un` did: whether it `worked`, what it `printed` -- the
+/// account the server let in, which is the raw answer where it is `account`
+/// -- and all it `said`; or why it could not be run.
+fn let_in_as(account: &str, address: Ipv4Addr, ran: Result<(bool, &str, &str), &str>) -> Answer {
+    match ran {
+        Ok((true, printed, _)) if printed.trim() == account => Answer::Ok(value(printed.trim())),
+        Ok((_, _, said)) => Answer::Failed(format!(
             "{account} did not log in at {address} with the key the build made: {}",
-            ran.said.trim()
+            said.trim()
         )),
-        Err(why) => Answer::Failed(why),
+        Err(why) => Answer::Failed(why.to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::let_in_as;
+    use crate::answer::{Answer, value};
+
+    /// Verifies: M0.268 (a passing claim keeps its evidence), `logs-in`
+    /// (Q-159). Technique: equivalence partitions of what `ssh` did -- let
+    /// the account in, let another in, refused, could not be run. Oracle:
+    /// docs/boot/testd.md ("What it says") -- a held answer carries the
+    /// account the server said it let in; a failed one what `ssh` said.
+    #[test]
+    fn an_account_logged_in_is_held_by_the_account_the_server_let_in() {
+        let address = Ipv4Addr::new(192, 168, 10, 1);
+        assert_eq!(
+            let_in_as("admin", address, Ok((true, "admin\n", "admin\n"))),
+            Answer::Ok(value("admin"))
+        );
+        assert_eq!(
+            let_in_as("admin", address, Ok((true, "root\n", "root\n"))),
+            Answer::Failed(
+                "admin did not log in at 192.168.10.1 with the key the build made: root".to_owned()
+            )
+        );
+        assert_eq!(
+            let_in_as(
+                "admin",
+                address,
+                Ok((
+                    false,
+                    "",
+                    "admin@192.168.10.1: Permission denied (publickey).\n"
+                ))
+            ),
+            Answer::Failed(
+                "admin did not log in at 192.168.10.1 with the key the build made: \
+                 admin@192.168.10.1: Permission denied (publickey)."
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            let_in_as(
+                "admin",
+                address,
+                Ok((false, "admin\n", "admin\nConnection closed\n"))
+            ),
+            Answer::Failed(
+                "admin did not log in at 192.168.10.1 with the key the build made: admin\n\
+                 Connection closed"
+                    .to_owned()
+            ),
+            "a server that printed the account and failed did not let it in"
+        );
+        assert_eq!(
+            let_in_as("admin", address, Err("ssh could not be run: No such file")),
+            Answer::Failed("ssh could not be run: No such file".to_owned())
+        );
     }
 }

@@ -7,7 +7,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use super::{PATIENCE, Prober, itself};
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, content, output_within, value};
 
 impl Prober {
     /// Whether the machine's clock, at its address on `on`, answers a time
@@ -32,14 +32,12 @@ impl Prober {
             "ask-time",
             &at,
         ];
-        match output_within(&argv, PATIENCE) {
-            Ok(ran) if ran.worked == should => Answer::Ok,
-            Ok(ran) if should => Answer::Failed(ran.said.trim().to_owned()),
-            Ok(_) => Answer::Failed(format!(
-                "the clock at {address} answers a time request from {network}"
-            )),
-            Err(why) => Answer::Failed(why),
-        }
+        let clock = format!("the clock at {address}");
+        let ran = output_within(&argv, PATIENCE);
+        let ran = ran
+            .as_ref()
+            .map(|ran| (ran.worked, ran.printed.as_str(), ran.said.as_str()));
+        time_answered(should, ran.map_err(String::as_str), &clock, network)
     }
 
     /// Whether the machine's clock, at its own address on `network`, serves
@@ -140,6 +138,30 @@ impl Prober {
             micros,
             (within, should),
         )
+    }
+}
+
+/// The answer to whether `clock` answers a time request from `network` as
+/// it `should`, by what `ask-time` did: whether it `worked`, what it
+/// `printed` -- the raw answer it was given, a value -- and all it `said`;
+/// or why it could not be run, which fails either way. Where it held and
+/// was answered, its raw answer is what the clock answered; where it held
+/// by being refused, what `ask-time` said of it, by its digest.
+fn time_answered(
+    should: bool,
+    ran: Result<(bool, &str, &str), &str>,
+    clock: &str,
+    network: &str,
+) -> Answer {
+    let (worked, printed, said) = match ran {
+        Ok(ran) => ran,
+        Err(why) => return Answer::Failed(why.to_owned()),
+    };
+    match (should, worked) {
+        (true, true) => Answer::Ok(value(printed.trim())),
+        (false, false) => Answer::Ok(content(said)),
+        (true, false) => Answer::Failed(said.trim().to_owned()),
+        (false, true) => Answer::Failed(format!("{clock} answers a time request from {network}")),
     }
 }
 
@@ -276,6 +298,50 @@ mod tests {
                 "0.150 ms".to_owned()
             )
         );
+    }
+
+    #[test]
+    fn a_time_request_answered_keeps_what_the_clock_answered_as_its_raw_answer() {
+        // Technique: decision table of whether it should be answered and
+        // whether it was. Oracle: docs/boot/testd.md (`ntp-answers` from a
+        // network, "What it says"): a held answer carries its raw answer --
+        // what `ask-time` printed of the clock's, a value; a refusal that
+        // held, what was said of it by its digest -- and a failure its
+        // reason; one that could not be run, why, either way.
+        let clock = "the clock at 192.0.2.1";
+        let printed = "LI 0 stratum 3 mode 4, 48 bytes\n";
+        let refused = "no answer from 192.0.2.1:123 within 2 seconds\n";
+        let at = |should, ran| super::time_answered(should, ran, clock, "lan");
+        assert_eq!(
+            at(true, Ok((true, printed, printed))),
+            Answer::Ok(crate::answer::value("LI 0 stratum 3 mode 4, 48 bytes"))
+        );
+        assert_eq!(
+            at(false, Ok((false, "", refused))),
+            Answer::Ok(crate::answer::content(refused))
+        );
+        assert_eq!(
+            at(true, Ok((false, "", refused))),
+            Answer::Failed("no answer from 192.0.2.1:123 within 2 seconds".to_owned())
+        );
+        assert_eq!(
+            at(false, Ok((true, printed, printed))),
+            Answer::Failed("the clock at 192.0.2.1 answers a time request from lan".to_owned())
+        );
+        for should in [true, false] {
+            assert_eq!(
+                at(
+                    should,
+                    Err("ip could not be run: No such file or directory")
+                ),
+                Answer::Failed("ip could not be run: No such file or directory".to_owned())
+            );
+        }
+        // And what `ask-time` prints of an answer is the value the daemon
+        // drew from it, read back whole.
+        let drawn = crate::answer::value("LI 3 stratum 0 mode 4, 48 bytes");
+        let written = format!("{}\n", drawn.written());
+        assert_eq!(at(true, Ok((true, &written, ""))), Answer::Ok(drawn));
     }
 
     /// A prober that is a client on `lan`, in the namespace `probe0`, where
