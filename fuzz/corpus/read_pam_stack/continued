@@ -1,0 +1,3 @@
+auth optional \
+  pam_exec.so quiet /usr/bin/true # a comment \
+session required pam_env.so [a=\]b]
