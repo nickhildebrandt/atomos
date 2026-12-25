@@ -152,6 +152,7 @@ pub(crate) const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
     ),
     ("dns:validates", "nor any signed answer to check"),
     ("dns:refuses_forgeries", "nor a forged one to refuse"),
+    ("dns:explains_refusals", "nor a refusal of one to explain"),
     (
         "dns:threats/feodo",
         "nor a threat feed to fetch, which comes from the internet: the resolver loads no \

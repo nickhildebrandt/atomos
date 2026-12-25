@@ -29,6 +29,11 @@ pub const REBINDING: (&str, [u8; 4]) = ("rebinding.example", [192, 168, 1, 5]);
 /// -- which a test holds, trigger by trigger, as the resolver reads them.
 pub const FORGED: (&str, [u8; 4]) = ("bogus.example", [192, 88, 99, 67]);
 
+/// The reason a validating resolver gives in its answer when it refuses
+/// [`FORGED`], as `dig` prints it: Extended DNS Error 6, DNSSEC Bogus (RFC
+/// 8914), a line of its own (`dns:explains_refusals`, roadmap M5.199).
+pub const FORGERY_REASON: &str = "\n; EDE: 6 (DNSSEC Bogus)\n";
+
 /// A name the world answers with an address every DNS threat feed it serves
 /// lists (decision 0089): what a machine that fetches them refuses, by the
 /// name where a feed lists names and by its answer where a feed lists

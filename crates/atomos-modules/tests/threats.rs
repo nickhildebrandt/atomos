@@ -550,7 +550,9 @@ fn published(names: &[&str]) -> String {
 /// the internet on 127.0.0.2, which answers every test name, and the
 /// router's own Unbound on what the build wrote, the feeds' zones as the
 /// fetcher keeps them; asked from a client of `lan`, a printer on
-/// `printers`, and a client of `guests`.
+/// `printers`, a client of `guests`, and a stranger on `elsewhere`, a
+/// network the router does not serve. What an answer says of why it is
+/// what it is (an Extended DNS Error, RFC 8914) follows it as `ede=`.
 const ASKED: &str = "\
 ip link set lo up && ip link add lan type dummy && ip link set lan up
 ip address add 192.168.10.1/24 dev lan && ip address add 192.168.10.5/24 dev lan
@@ -558,13 +560,15 @@ ip link add printers type dummy && ip link set printers up
 ip address add 192.168.30.1/24 dev printers && ip address add 192.168.30.50/24 dev printers
 ip link add guests type dummy && ip link set guests up
 ip address add 192.168.20.1/24 dev guests && ip address add 192.168.20.5/24 dev guests
+ip link add elsewhere type dummy && ip link set elsewhere up
+ip address add 172.16.9.5/24 dev elsewhere
 mount -t tmpfs tmpfs /run && mkdir -p /run/unbound
 unbound -d -c /etc/unbound/internet.conf >/run/internet.log 2>&1 &
 unbound -d >/run/unbound.log 2>&1 &
 i=0; until unbound-control status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || exit 1; sleep 0.1; done
 asked() { r=$(dig +time=1 +tries=1 -b $2 @$3 $1); s=$(echo \"$r\" | sed -n 's/.*status: \\([A-Z]*\\).*/\\1/p'); \
 f=$(echo \"$r\" | sed -n 's/.*flags: \\([a-z ]*\\);.*/\\1/p'); a=$(echo \"$r\" | awk '/^[a-z].*IN.A/ {print $5}'); \
-echo \"$4=$s $f $a\"; }
+e=$(echo \"$r\" | sed -n 's/^; EDE: \\(.*\\)$/ ede=\\1/p'); echo \"$4=$s $f $a$e\"; }
 ";
 
 /// What the oracle's Unbound reads beside what the build wrote, beneath
@@ -677,6 +681,7 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
          asked rebinding.example.net 192.168.10.5 192.168.10.1 rebinding\n\
          asked feodotracker.abuse.ch 192.168.10.5 192.168.10.1 feed-host\n\
          asked neighbour.example.net 192.168.10.5 192.168.10.1 neighbour\n\
+         asked fine.example.net 172.16.9.5 192.168.10.1 stranger\n\
          echo version=$(dig +short +time=1 +tries=1 -b 192.168.10.5 @192.168.10.1 TXT \
          feodo.versions.threats.atomos.ts13.de)\n\
          sed -i 's/^evil.example.net CNAME .*$/fine.example.net CNAME ./' \
@@ -690,6 +695,8 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
          echo logged-address=$(grep -c 'rpz: applied \\[feodo\\] 45.33.32.156/32 rpz-nxdomain' \
          /run/unbound.log)\n\
          echo allowed-unlogged=$(grep -c 'rpz: applied \\[allow' /run/unbound.log)\n\
+         echo unexplained=$(unbound-control set_option ede: no)\n\
+         asked fine.example.net 172.16.9.5 192.168.10.1 stranger-unexplained\n\
          unbound-control stop >/dev/null",
         at = at.display()
     );
@@ -735,6 +742,9 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
             // address is refused.
             "feed-host=NOERROR qr rd ra 45.33.32.157",
             "neighbour=NXDOMAIN qr rd ra ",
+            // A stranger -- a client of no network the router serves -- is
+            // refused, and told why in the answer itself (M5.199).
+            "stranger=REFUSED qr rd ad  ede=18 (Prohibited)",
             // What the machine keeps, answered as local data.
             "version=\"since=5 entries=2\"",
             // A feed never fetched read again with the rest: the loader
@@ -746,6 +756,11 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
             "logged-address=1",
             // A name let through is answered, and nobody's question logged.
             "allowed-unlogged=0",
+            // The breaker: the resolver told to say nothing of why, and
+            // the stranger is refused as Unbound refuses without an
+            // Extended DNS Error -- no reason, and no `ad` echoed.
+            "unexplained=ok",
+            "stranger-unexplained=REFUSED qr rd ",
         ],
         "{said}"
     );

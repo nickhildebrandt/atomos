@@ -163,6 +163,17 @@ feed lists keeps recursion available, as Unbound answers response-IP
 refusals, and only the log tells it from a name that does not exist. A client of an allowance scoped to networks is told
 apart by a tag, its network's by its range.
 
+A client refused by the name it asked is told so by that flag alone, and one
+refused for an address in the answer by nothing at all: Unbound 1.26
+attaches no Extended DNS Error (RFC 8914) to an answer a response policy
+decides, by name or by address, under the action atomos writes
+(`rpz-action-override: nxdomain`; the others were not measured), nor to any
+refusing `local-zone` type -- measured with the pinned 1.26.3 and `ede: yes` ([measurement
+0374](../measurements/0374-extended-dns-errors-from-unbound-to-chromium.md),
+roadmap M5.199; [NLnet Labs' issue
+1191](https://github.com/NLnetLabs/unbound/issues/1191) asks for it). It
+says why where it has a reason of its own (below, under Hardening).
+
 ## Parameters
 
 Unbound has no block of its own. What it writes follows from these fields,
@@ -314,6 +325,18 @@ What the files apply:
   own default zones (RFC 6303) answer them without asking anybody, and serve
   the reverse of the networks it runs from their records.
 - **Nothing said about itself**: `hide-identity`, `hide-version`.
+- **Why an answer is what it is, said to the client that asked and to
+  nobody else**: `ede: yes` puts an Extended DNS Error (RFC 8914) into the
+  answer where Unbound has a reason -- a client of no network this machine
+  serves is refused with 18, Prohibited; a forged answer with 6, DNSSEC
+  Bogus; a signed answer stripped of a private address with 10, RRSIGs
+  Missing -- and `dns-error-reporting: no`, Unbound's default said so that no
+  default moves it, sends no report of a failure (RFC 9567) to the agent a
+  zone names, who would learn from it what was asked here: measured, a
+  forwarding Unbound told `yes` asks its upstream for
+  `_er.1.<name>.<code>._er.<agent>` after such a refusal, and told `no` asks
+  it nothing but the names its clients' questions need (roadmap M5.199,
+  [measurement 0374](../measurements/0374-extended-dns-errors-from-unbound-to-chromium.md)).
 - **Every hardening option said, not left to a default** -- as the EDNS size
   is, so that no default moves it: `harden-glue`, `harden-dnssec-stripped`,
   `harden-below-nxdomain`, `harden-unknown-additional`, `harden-short-bufsize`
@@ -345,7 +368,7 @@ of the DNS threat feeds, which speaks the control protocol itself
 
 ## Cut to atomos
 
-**Checked:** 2026-12-14
+**Checked:** 2026-12-14; 2026-12-25 for Extended DNS Errors (M5.199)
 
 What was read:
 
@@ -358,6 +381,8 @@ What was read:
   answer; RFC 6303 and RFC 6761, for the zones Unbound answers itself;
 - the cryptography standard's outbound default (O10) and
   [decision 0066](../decisions/0066-post-quantum-key-exchange.md), for TLS.
+- RFC 8914 (Extended DNS Errors) and RFC 9567 (DNS Error Reporting), for
+  what an answer says of its reason and to whom.
 
 What was decided:
 
@@ -366,6 +391,7 @@ What was decided:
 | Security | Validating, against `dns-root-data`'s static keys (Q-151, Q-191) | A forged answer is refused, for the machine and for every client it serves. Unbound refuses an unsigned answer where the zone above says it is signed, as dnsmasq's `dnssec-check-unsigned` did (Q-234) |
 | Security | `private-address` where every resolver is on the internet | As dnsmasq's `stop-dns-rebind` |
 | Security | TLS 1.3 alone, the 256-bit suites, the hybrid group first | The cryptography standard's outbound default (O10), as for every client of atomos's |
+| Privacy | `ede: yes`, `dns-error-reporting: no` | The reason for an answer goes to the client that asked, in the answer, and to nobody else (RFC 8914; RFC 9567's reports off) |
 | Stability | `ip-freebind` | Bound before the network's address is there, and still bound when it comes back (measurement 0058) |
 | Stability | `edns-buffer-size: 1232` | Unbound's default since 1.12, written so that no default moves it: an answer that would be fragmented is one a firewall may drop |
 | Speed | Unbound's own caches, 4 MiB of messages and 4 MiB of records | They kept every one of 2,000 names, as dnsmasq's 10,000 did; Unbound takes 17.5 MB at rest and 18.7 MB after them, against dnsmasq's 4.4 ([measurement 0094](../measurements/0094-unbound-and-kea.md)) |
@@ -398,6 +424,7 @@ and the modules against an in-memory image:
 | Its configuration reads `atomos.d` alone, with a pool or without | What atomos writes, and nothing Debian left beside it nor anything another service writes |
 | `private-address` for the nineteen networks; not with an office's resolver, with the reason | Rebinding refused where it is an attack |
 | Every `harden-*` option, `unwanted-reply-threshold` and `aggressive-nsec` said | No default moves them |
+| `ede: yes` and `dns-error-reporting: no` said | The reason for an answer goes to the client that asked, and to nobody else |
 | The anchor file, or `module-config: "iterator"` and no anchor | Checked unless the configuration says not |
 | `forward-tls-upstream`, `@853#<name>`, the bundle, TLS 1.3 and the suites; `openssl.cnf` with the groups, named by the unit; none of it in the clear | DoT, as the cryptography standard has it; the groups are `atomos_cryptography::tls::GROUPS` |
 | When the sandbox refuses to install anything, `unbound.conf` is not written; a tree that will not take a file names it | A configuration for a program that is not there is a file nothing reads |
@@ -437,12 +464,27 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 - `a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks`: the
   `networks:named` claim, asked across a pair of cards of a router running
   Unbound, broken and mended.
+- `unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed`
+  (the [threats](threats.md) module's): the router's Unbound on what the
+  build wrote, asked by `dig` from each network it serves and from a stranger
+  on a network it does not serve, which is refused and told why, Extended
+  DNS Error 18, Prohibited; its breaker, `unbound-control set_option ede: no`,
+  and the stranger is refused unexplained.
 - `unbound_validates_the_world_it_forwards_to_and_refuses_it_under_another_key`
   (`atomos-testd`): an Unbound as every machine runs it, forwarding to the
   world the prober serves -- authenticated answers and denials, the forged
   name refused, rebinding refused -- SERVFAIL checked, and NOERROR without
   the address unchecked, as `dns:refuses_rebinding` asks -- and nothing
-  passed on under another key.
+  passed on under another key; each refusal with its reason, 6 for the
+  forgery, 10 for the stripped answer, also from the cache in the order the
+  claims ask, and, told `ede: no`, without it.
+- `unbound_validates_and_reports_a_refusal_to_no_agent_its_answer_names`
+  (`atomos-testd`): the world's forged answer names an agent for error
+  reports (RFC 9567, option 18); the resolver refuses it with its reason,
+  and the world is asked for nothing but the names the client asked, the
+  zones above them and the resolver's signal of its keys (RFC 8145). Its
+  breaker, `dns-error-reporting: yes`: the world is asked for
+  `_er.1.bogus.example.6._er.agent.example`.
 
 **Derived claims.** Asked on the running machine
 ([§7](../../CONTRIBUTING.md#expectations-derived-from-the-configuration)):
@@ -465,6 +507,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, but where `dns.tls_name` is `none` -- answers `198.41.0.4`. Broken by dropping port 53, or 853, to it |
 | `dns:answers_for_the_world` | L4 | The same through this machine's resolver |
 | `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; for `bogus.example`, its forged address with checking disabled (the CD bit, RFC 4035, section 3.2.2) and `SERVFAIL` without -- a `SERVFAIL` alone is said by a resolver that reaches nothing as well. Broken by leaving the validator out, for a moment, `module-config: "respip iterator"`: the response policy zones need `respip`, and without it Unbound refuses its configuration |
+| `dns:explains_refusals` | L4 | Where it validates: `bogus.example`, asked as a client asks it, is refused with its reason in the answer, `; EDE: 6 (DNSSEC Bogus)` (RFC 8914, roadmap M5.199) -- which only a resolver that reached the world's forgery and refused it for its signature says. Broken by telling Unbound `ede: no`, its validation kept |
 | `dns:passes_answers_unchecked` | L2 | Where `dns.dnssec: false`: the modules Unbound runs, as `unbound-checkconf -o module-config` reads its configuration, hold no `validator`. Broken by telling it `module-config: "respip validator iterator"` |
 | `dns:refuses_rebinding` | L4 | `rebinding.example` answered -- NOERROR or NXDOMAIN -- with nothing of `192.168.1.5`. Asked with checking disabled (`dig +cd`, RFC 4035, 3.2.2): Unbound strips the address before it validates, and a signed answer stripped of its record is bogus, which a validating resolver says as SERVFAIL, the same as a resolver that reached nothing. Broken by declaring it a private domain, for a moment |
 | `networks:answers/…`, `networks:named/<network>`, `networks:apart/<network>` | L4 | The project's names, as [the networks page](networks.md) has them. A name is the lease's that asked for it first, while it lasts; a project machine's on DHCP is its card's alone ([`kea`](kea.md#the-names-of-the-leases)) |

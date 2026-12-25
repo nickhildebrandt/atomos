@@ -325,7 +325,8 @@ pub fn resolve(
 }
 
 /// What every Unbound atomos runs is, whatever it forwards to: its sockets,
-/// its user, what it says of itself, and what it refuses of an answer.
+/// its user, what it says of itself, what it refuses of an answer, and to
+/// whom it says why it answered so -- the client that asked, and nobody else.
 const SERVER: &str = "server:\n\
      \x20   # The machine asks its own resolver, on the loopback; every network it runs\n\
      \x20   # is answered on its own address, which that network's file binds.\n\
@@ -360,7 +361,13 @@ const SERVER: &str = "server:\n\
      \x20   unwanted-reply-threshold: 10000000\n\
      \x20   # A name proven not to exist proves every name under it absent, and a\n\
      \x20   # signed denial answers for the names between the two it names (RFC 8198).\n\
-     \x20   aggressive-nsec: yes\n";
+     \x20   aggressive-nsec: yes\n\
+     \x20   # Why an answer is what it is, said to the client that asked, in the answer\n\
+     \x20   # itself (Extended DNS Errors, RFC 8914), and to nobody else: a report of\n\
+     \x20   # it (RFC 9567) would tell the agent a zone names what was asked here, so\n\
+     \x20   # it is said no, so that no default moves it.\n\
+     \x20   ede: yes\n\
+     \x20   dns-error-reporting: no\n";
 
 /// Unbound's configuration: the machine's half, the networks' in
 /// [`FRAGMENTS`]. Said here, rather than only written, for the tests that run
