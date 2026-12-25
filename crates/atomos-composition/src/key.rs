@@ -69,7 +69,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use atomos_cryptography::digest::{Framed, SHA256, sha256};
+use atomos_cryptography::digest::{Framed, SHA256, content};
 use atomos_objects::{Name, Object, PackageName};
 
 use crate::declaration::Resource;
@@ -281,7 +281,7 @@ fn answered(key: &mut Framed, read: &Read, view: &mut dyn View) -> Result<(), Un
             optional(
                 key,
                 view.project(path)
-                    .map(|bytes| sha256(&bytes))
+                    .map(|bytes| content(&bytes))
                     .as_ref()
                     .map(<[u8; SHA256]>::as_slice),
             );
