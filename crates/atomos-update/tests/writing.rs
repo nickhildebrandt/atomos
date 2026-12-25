@@ -10,14 +10,18 @@
 
 mod common;
 
+use std::path::PathBuf;
+
 use atomos_image::disk;
+use atomos_init::esp::medium::Medium;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::esp;
 use atomos_update::judged::Refusal;
 use atomos_update::machine::SlotName;
-use atomos_update::manifest::Part;
+use atomos_update::manifest::{Held, Part};
+use atomos_update::prefix::{Begun, Prefix};
 use atomos_update::proof::Unproven;
-use atomos_update::written::{self, CLEARED, Device, Error, Newest};
+use atomos_update::written::{self, CLEARED, Error, Newest, TakenUp};
 use atomos_vault::administrator::PrivateKey;
 
 use common::{BEFORE, Handing, Machine, NEWER, RUNNING, Update};
@@ -33,6 +37,14 @@ enum Left {
     Cleared {
         /// Whether the version is noted.
         noted: bool,
+    },
+    /// Cut while the system was written: its first `bytes` kept in slot B
+    /// as the update's and noted on the ESP for the next push to take up,
+    /// the verity partition cleared, the ESP holding the running version's
+    /// UKI alone, and the version not noted.
+    Begun {
+        /// How many of the system's bytes.
+        bytes: u64,
     },
 }
 
@@ -101,6 +113,36 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
                 noted,
                 "{}: {failed:?}",
                 atomos_error::said(&error)
+            );
+        }
+        Left::Begun { bytes } => {
+            let update = Update::of(NEWER, &machine.key);
+            let (system, verity) = machine.slot_b();
+            let kept = usize::try_from(bytes).expect("small");
+            assert_eq!(system[..kept], update.system[..kept]);
+            assert!(verity.iter().all(|byte| *byte == 0), "verity B not cleared");
+            assert_eq!(
+                on_the_esp(&machine),
+                [
+                    format!("atomos_{RUNNING}.efi"),
+                    format!("atomos_{RUNNING}.manifest")
+                ]
+            );
+            let noted = esp::Esp::at(&machine.path("efi"))
+                .prefix()
+                .expect("read")
+                .expect("noted")
+                .expect("a note that reads");
+            assert_eq!(
+                noted,
+                Prefix {
+                    slot: SlotName::B,
+                    system: update.manifest.system,
+                    written: Held {
+                        bytes,
+                        sha256: atomos_cryptography::digest::sha256(&update.system[..kept]),
+                    },
+                }
             );
         }
     }
@@ -810,17 +852,271 @@ fn a_part_larger_than_its_partition_is_refused() {
     );
 }
 
+/// The ESP's note of a system's beginning on `machine`.
+fn note_of(machine: &Machine) -> PathBuf {
+    machine.path(&format!("efi/{}", esp::PREFIX))
+}
+
+/// `machine`'s update to [`NEWER`] cut after 1000 bytes of its system, and
+/// the pass after it: what it wrote, and what it asked, in order.
+fn taken_up_after_a_cut(
+    machine: &Machine,
+    between: impl FnOnce(&Machine),
+) -> (written::Written, Vec<String>) {
+    let update = Update::of(NEWER, &machine.key);
+    let cut = Handing::cutting(
+        update.served(&machine.key),
+        &format!("{NEWER}.root.raw"),
+        1000,
+    );
+    let error =
+        written::written(&machine.updater(), &cut, common::pass(), SlotName::B).expect_err("cut");
+    assert!(
+        matches!(error, Error::Cut { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    between(machine);
+    let handing = Handing::of(update.served(&machine.key));
+    let written = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect("written");
+    let (system, _) = machine.slot_b();
+    assert_eq!(&system[..update.system.len()], update.system.as_slice());
+    assert!(!note_of(machine).exists());
+    (written, handing.names())
+}
+
+/// Verifies: REQ-UPDATE-220. Technique: fault-injection, decision-table. Oracle: specification.
+///
+/// The pass after a cut takes the system up where the cut left it, and asks for
+/// the rest alone; one whose note or whose disk does not hold, or whose note is
+/// another slot's or another system's, writes the system from its start, and
+/// says why where it was to take one up. The fault: the note rewritten, the
+/// disk's kept bytes changed, between the two passes. Judged by: the lines the
+/// writer asked, [`written::TakenUp`], and the slot's bytes.
+#[test]
+fn the_pass_after_a_cut_takes_the_system_up_where_the_disk_holds_it_as_noted() {
+    let asked = |names: &[String]| names[1..].to_vec();
+    let machine = Machine::new(None);
+    let (written, names) = taken_up_after_a_cut(&machine, |_| {});
+    assert_eq!(written.taken_up, TakenUp::At(1000));
+    assert_eq!(
+        asked(&names),
+        [
+            format!("{NEWER}.root.raw 1000"),
+            format!("{NEWER}.root-verity.raw"),
+            format!("{NEWER}.efi")
+        ]
+    );
+    // A note that does not read.
+    let machine = Machine::new(None);
+    let (written, names) = taken_up_after_a_cut(&machine, |machine| {
+        std::fs::write(note_of(machine), b"atomos-update-prefix 2\n").expect("written");
+    });
+    assert!(
+        matches!(&written.taken_up, TakenUp::Unheld(why)
+            if why == "line 1 of the note of a system's beginning is not atomos-update-prefix 1: \
+                       the system is written from its start"),
+        "{:?}",
+        written.taken_up
+    );
+    assert_eq!(asked(&names)[0], format!("{NEWER}.root.raw"));
+    // The disk holding other bytes than the cut left there.
+    let machine = Machine::new(None);
+    let (written, names) = taken_up_after_a_cut(&machine, |machine| {
+        let mut system = std::fs::read(machine.path("dev/vda4")).expect("system B");
+        system[10] ^= 1;
+        std::fs::write(machine.path("dev/vda4"), system).expect("written");
+    });
+    assert!(
+        matches!(&written.taken_up, TakenUp::Unheld(why)
+            if why.starts_with("the first 1000 bytes of the system on ")
+                && why.ends_with("do not read back as they were written: the system is \
+                                  written from its start")),
+        "{:?}",
+        written.taken_up
+    );
+    assert_eq!(asked(&names)[0], format!("{NEWER}.root.raw"));
+    // A note of the other slot's, and of another system.
+    let others: [fn(&mut Prefix); 2] = [
+        |prefix| prefix.slot = SlotName::A,
+        |prefix| prefix.system.sha256[0] ^= 1,
+    ];
+    for other in others {
+        let machine = Machine::new(None);
+        let (written, names) = taken_up_after_a_cut(&machine, |machine| {
+            let mut prefix = esp::Esp::at(&machine.path("efi"))
+                .prefix()
+                .expect("read")
+                .expect("noted")
+                .expect("a note that reads");
+            other(&mut prefix);
+            std::fs::write(note_of(machine), prefix.text()).expect("written");
+        });
+        assert_eq!(written.taken_up, TakenUp::Start);
+        assert_eq!(asked(&names)[0], format!("{NEWER}.root.raw"));
+    }
+}
+
+/// Verifies: REQ-UPDATE-218. Technique: fault-injection. Oracle: specification.
+///
+/// A beginning that cannot be noted is not kept: the slot is cleared, as for
+/// any other failure, so that no partition holds bytes nothing names. The
+/// fault: a directory where the note goes, made as the system is asked for.
+/// Judged by: slot B's bytes and the ESP.
+#[test]
+fn a_cut_whose_beginning_cannot_be_noted_clears_the_slot() {
+    let error = refused(Left::Cleared { noted: false }, |machine| {
+        // The second question is the system's, once the pass read that
+        // nothing is noted.
+        let note = note_of(machine);
+        let questions = std::cell::Cell::new(0);
+        let mut handing = Handing::seeing(
+            Update::of(NEWER, &machine.key).served(&machine.key),
+            move || {
+                questions.set(questions.get() + 1);
+                if questions.get() == 2 {
+                    std::fs::create_dir_all(note.join("kept")).expect("made");
+                }
+                String::new()
+            },
+        );
+        handing.cut = Some((format!("{NEWER}.root.raw"), 1000));
+        handing
+    });
+    assert!(
+        matches!(error, Error::Cut { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+/// Verifies: REQ-UPDATE-218, REQ-UPDATE-221. Technique: fault-injection, decision-table. Oracle: specification.
+///
+/// A pass that takes a system up and is cut again: where more of it came,
+/// what came is noted on from the beginning taken up; where not a byte
+/// more came, it is refused, never noted again to be taken up as it was,
+/// and the slot cleared, the version not noted.
+#[test]
+fn a_pass_that_takes_a_system_up_and_is_cut_again_notes_on_only_where_more_came() {
+    let cut_after_1000 = |machine: &Machine| {
+        let cut = Handing::cutting(
+            Update::of(NEWER, &machine.key).served(&machine.key),
+            &format!("{NEWER}.root.raw"),
+            1000,
+        );
+        let error = written::written(&machine.updater(), &cut, common::pass(), SlotName::B)
+            .expect_err("cut");
+        assert!(
+            matches!(error, Error::Cut { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+    };
+    let error = refused(Left::Begun { bytes: 3000 }, |machine| {
+        cut_after_1000(machine);
+        Handing::cutting(
+            Update::of(NEWER, &machine.key).served(&machine.key),
+            &format!("{NEWER}.root.raw"),
+            2000,
+        )
+    });
+    assert!(
+        error
+            .to_string()
+            .contains("cut after 3000 of its 60000 bytes"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    let error = refused(Left::Cleared { noted: false }, |machine| {
+        cut_after_1000(machine);
+        Handing::cutting(
+            Update::of(NEWER, &machine.key).served(&machine.key),
+            &format!("{NEWER}.root.raw"),
+            0,
+        )
+    });
+    assert!(
+        matches!(error, Error::Resumed { from: 1000, .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(
+        error.to_string().starts_with(
+            "the system taken up at byte 1000, past what a push cut short left, does not \
+             complete it as the manifest says"
+        ),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+/// Verifies: REQ-UPDATE-218. Technique: boundary, fault-injection. Oracle: specification.
+///
+/// A connection cut after the system's last byte, before its end was said:
+/// all of it came, and there is no beginning to take up -- the slot
+/// cleared, as for any other cut, and the version not noted.
+#[test]
+fn a_system_that_all_came_cut_before_its_end_is_no_beginning() {
+    let error = refused(Left::Cleared { noted: false }, |machine| {
+        Handing::cutting(
+            Update::of(NEWER, &machine.key).served(&machine.key),
+            &format!("{NEWER}.root.raw"),
+            60_000,
+        )
+    });
+    assert!(
+        matches!(error, Error::Asked { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
 #[test]
 fn a_part_cut_short_is_tried_again() {
     // A connection that stops answering is no fault of the version's: it is
     // taken again when it is pushed again. A part whose connection is cut,
     // one the administrator's copy of is not all there, handed over whole,
     // and one the command does not have -- it hands nothing.
-    let error = refused(Left::Cleared { noted: false }, |machine| {
+    // Cut in the system: what was written of it kept (roadmap M9.82).
+    let error = refused(Left::Begun { bytes: 1000 }, |machine| {
         Handing::cutting(
             Update::of(NEWER, &machine.key).served(&machine.key),
             &format!("{NEWER}.root.raw"),
             1000,
+        )
+    });
+    assert!(
+        matches!(error, Error::Cut { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "asking for the {NEWER}.root.raw, cut after 1000 of its 60000 bytes: those are kept \
+             in the free slot for the next push to take up, and nothing starts the slot"
+        )
+    );
+    let error = refused(Left::Begun { bytes: 1000 }, |machine| {
+        let mut served = Update::of(NEWER, &machine.key).served(&machine.key);
+        served
+            .get_mut(&format!("{NEWER}.root.raw"))
+            .expect("served")
+            .truncate(1000);
+        Handing::of(served)
+    });
+    assert!(
+        matches!(error, Error::Cut { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    // Cut before a byte of the system came: nothing to keep.
+    let error = refused(Left::Cleared { noted: false }, |machine| {
+        Handing::cutting(
+            Update::of(NEWER, &machine.key).served(&machine.key),
+            &format!("{NEWER}.root.raw"),
+            0,
         )
     });
     assert!(
@@ -832,19 +1128,6 @@ fn a_part_cut_short_is_tried_again() {
         error
             .to_string()
             .starts_with(&format!("asking for the {NEWER}.root.raw")),
-        "{}",
-        atomos_error::said(&error)
-    );
-    let error = refused(Left::Cleared { noted: false }, |machine| {
-        let mut served = Update::of(NEWER, &machine.key).served(&machine.key);
-        served
-            .get_mut(&format!("{NEWER}.root.raw"))
-            .expect("served")
-            .truncate(1000);
-        Handing::of(served)
-    });
-    assert!(
-        matches!(error, Error::Asked { .. }),
         "{}",
         atomos_error::said(&error)
     );
@@ -1333,7 +1616,6 @@ enum Failing {
     Nothing,
     Settling,
     Loading,
-    Measuring,
 }
 
 /// A device that writes, and reads back what `spoiled` makes of it -- or
@@ -1344,7 +1626,7 @@ struct Spoiling {
     failing: Failing,
 }
 
-impl Device for Spoiling {
+impl Medium for Spoiling {
     fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
         self.file.store(bytes, at)
     }
@@ -1364,13 +1646,6 @@ impl Device for Spoiling {
         }
         self.file.settled()
     }
-
-    fn length(&self) -> std::io::Result<u64> {
-        if self.failing == Failing::Measuring {
-            return Err(std::io::Error::other("the disk went away"));
-        }
-        self.file.length()
-    }
 }
 
 #[test]
@@ -1389,8 +1664,14 @@ fn a_disk_that_reads_back_other_bytes_than_were_written_is_said() {
     };
     let at = machine.path("dev/vda4");
     let spoiled = partition(|bytes| bytes[0] ^= 1, Failing::Nothing);
-    let error = written::part_written((&spoiled, &at), &update.manifest, Part::System, &handing)
-        .expect_err("spoiled");
+    let error = written::part_written(
+        (&spoiled, &at),
+        &update.manifest,
+        Part::System,
+        &handing,
+        Begun::default(),
+    )
+    .expect_err("spoiled");
     assert!(
         matches!(error, Error::ReadBack { .. }),
         "{}",
@@ -1402,16 +1683,28 @@ fn a_disk_that_reads_back_other_bytes_than_were_written_is_said() {
         atomos_error::said(&error)
     );
     let unsettled = partition(|_| {}, Failing::Settling);
-    let error = written::part_written((&unsettled, &at), &update.manifest, Part::System, &handing)
-        .expect_err("gone");
+    let error = written::part_written(
+        (&unsettled, &at),
+        &update.manifest,
+        Part::System,
+        &handing,
+        Begun::default(),
+    )
+    .expect_err("gone");
     assert!(
         error.to_string().starts_with("settling"),
         "{}",
         atomos_error::said(&error)
     );
     let unread = partition(|_| {}, Failing::Loading);
-    let error = written::part_written((&unread, &at), &update.manifest, Part::System, &handing)
-        .expect_err("gone");
+    let error = written::part_written(
+        (&unread, &at),
+        &update.manifest,
+        Part::System,
+        &handing,
+        Begun::default(),
+    )
+    .expect_err("gone");
     assert!(
         error.to_string().starts_with("reading back"),
         "{}",
@@ -1424,8 +1717,14 @@ fn a_disk_that_reads_back_other_bytes_than_were_written_is_said() {
         spoiled: |_| {},
         failing: Failing::Nothing,
     };
-    let error = written::part_written((&short, &at), &update.manifest, Part::System, &handing)
-        .expect_err("short");
+    let error = written::part_written(
+        (&short, &at),
+        &update.manifest,
+        Part::System,
+        &handing,
+        Begun::default(),
+    )
+    .expect_err("short");
     assert!(
         error.to_string().starts_with("writing"),
         "{}",
@@ -1447,24 +1746,22 @@ fn a_slot_is_cleared_at_both_ends_and_no_further() {
     file.set_len(length).expect("its size");
     file.store(&vec![0xee; usize::try_from(length).expect("small")], 0)
         .expect("written");
-    written::cleared(&file).expect("cleared");
+    written::cleared(&file, length).expect("cleared");
     let bytes = std::fs::read(machine.path("dev/large")).expect("read");
     let cleared = usize::try_from(CLEARED).expect("small");
     assert!(bytes[..cleared].iter().all(|byte| *byte == 0));
     assert!(bytes[cleared..2 * cleared].iter().all(|byte| *byte == 0xee));
     assert!(bytes[2 * cleared..].iter().all(|byte| *byte == 0));
-    for failing in [Failing::Measuring, Failing::Settling] {
-        let device = Spoiling {
-            file: std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(machine.path("dev/large"))
-                .expect("a device"),
-            spoiled: |_| {},
-            failing,
-        };
-        assert!(written::cleared(&device).is_err());
-    }
+    let device = Spoiling {
+        file: std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(machine.path("dev/large"))
+            .expect("a device"),
+        spoiled: |_| {},
+        failing: Failing::Settling,
+    };
+    assert!(written::cleared(&device, length).is_err());
 }
 
 #[test]

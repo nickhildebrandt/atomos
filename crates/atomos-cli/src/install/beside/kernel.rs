@@ -12,11 +12,11 @@ use std::fs::File;
 use std::path::Path;
 
 use anyhow::Error;
+use atomos_init::direct::{self, Alignment};
 use atomos_syscall::fs::OFlags;
 
 use super::Plan;
 use crate::admission::{Disk, EspExclusive, Found};
-use crate::direct::{self, Alignment};
 
 /// The ESP of `disk`, the partition the kernel lists as `numbers`, found
 /// by them under `nodes` -- the link there followed -- and admitted as an
@@ -123,12 +123,13 @@ mod tests {
     use std::fs::File;
     use std::path::{Path, PathBuf};
 
+    use atomos_init::direct::Alignment;
+
     use super::super::Plan;
     use super::super::tests::{
         ESP, SECTORS, THEIRS, a_disk_beside_another_system, a_disk_beside_another_system_in,
     };
     use super::{esp_device, esp_known};
-    use crate::direct::Alignment;
 
     #[test]
     fn the_esp_is_the_partition_the_kernel_lists_where_the_table_puts_it() {

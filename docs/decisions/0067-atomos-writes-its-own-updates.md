@@ -106,6 +106,50 @@ starts the fallback rather than stopping the machine)
 > the real init: it still starts the machine again a minute after a failed
 > start on trial, and tells the kernel to start it again after a panic.
 
+> **Amended 2026-12-25** (D-20261224-0545-5, the owner's "look for old
+> technology and for speed to gain", 2026-12-24; block `updatewire`): **a
+> push cut while the system is written is taken up where it was cut, and a
+> slot written leaves nothing in the page cache.** Step 3's "from here a
+> failure zeroes both partitions' first and last mebibyte" holds for every
+> failure but one: where the connection stops answering while the system
+> is written -- more of it come than the pass took up, and not all of it --
+> the writer syncs what it wrote, clears the verity partition
+> -- the top block a slot is known by is still absent, so nothing takes the
+> slot for a system -- and notes on the ESP, as it notes a refused version
+> (`EFI/atomos/update-prefix`), the slot, the system's size and SHA-256 as
+> the manifest holds them, and how many bytes are written and their
+> SHA-256. Where the note cannot be written, both partitions are cleared as
+> before. The next pass that writes a system of that size and SHA-256 into
+> that slot -- whatever the version is called -- reads the beginning back
+> from the disk past the kernel's cache, holds it to the note, and asks the
+> administrator's command for the rest alone (0098's request with its
+> byte); the signed manifest is the `If-Range` of RFC 9110: the beginning
+> is taken up only for the very bytes it was written for, and the whole
+> part, beginning and rest, is held to the manifest's SHA-256 as before,
+> the slot to the root hash. A note that does not read, or a beginning the
+> disk does not hold as noted, is said and the system written from its
+> start; the note is taken away as a pass begins to write, so a beginning
+> is taken up once at most, and a power cut or a writer stopped from
+> outside leaves none. A part taken up whose whole is not the manifest's,
+> or whose rest stops before a byte of it came, is refused and never
+> stitched: the slot is cleared, and no version is
+> noted -- one source's beginning and another's rest may each have been
+> right -- so the next push writes it whole, and only a whole that fails
+> notes the version. Only the system is kept: the verity partition, 1.6 %
+> of the bytes, carries the slot's top block, and the UKI is staged on the
+> ESP. And step 3's "read back past the cache" is complete: the part is
+> read back from the disk and **leaves none of its pages in the page
+> cache**, so that an update does not push a small machine's services out
+> of memory. [Measurement 0371](../measurements/0371-the-update-s-slot-in-the-page-cache.md)
+> chose how, of four ways, by a database's refaulted pages in a 2 GiB
+> cgroup: the writer opens the free slot's partitions past the cache with
+> `O_DIRECT`, as the installer opens a device -- the module moved to
+> `atomos_init::direct`, the one way an image is written onto a device --
+> where a drop of the cache after writing and after reading back left the
+> database 10,867 to 40,733 pages refaulted and the cache full. The staged
+> UKI, a file on the ESP, is dropped from the cache after it is written and
+> after it is read back.
+
 ## Context
 
 A machine on a disk holds two slots ([decision 0061](0061-the-system-on-partitions-of-its-own.md)):

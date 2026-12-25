@@ -28,7 +28,7 @@
 //! to zero those ranges itself (`fallocate` with `FALLOC_FL_ZERO_RANGE`, the
 //! kernel's `BLKZEROOUT`), which a disk that knows how does without a byte of
 //! them crossing the bus. And it is written past the page cache, as the
-//! device says it is aligned ([`crate::direct`]).
+//! device says it is aligned ([`atomos_init::direct`]).
 
 use std::cell::Cell;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
@@ -39,12 +39,12 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error};
 use atomos_image::sector;
 use atomos_image::sparse::Extent;
+use atomos_init::direct::{self, Alignment};
 use atomos_mounts::Mount;
 use atomos_output::{Output, Route};
 use atomos_syscall::fs::{Mode, OFlags};
 
 use crate::admission::{Admitted, Disk, EspExclusive, WholeDiskExclusive, reopened};
-use crate::direct::{self, Alignment};
 use crate::install::finished::Held;
 
 /// How much is read and written at once.
@@ -1173,13 +1173,13 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_image::sector;
+    use atomos_init::direct::Alignment;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
         Device, IntoFile, Laid, Onto, Out, alone, esp_unopened, in_use, mounted, named, said,
         sector_of, sector_said, unopened, whole_disk,
     };
-    use crate::direct::Alignment;
 
     /// A block of the writes a test makes: a page, a multiple of every
     /// logical block a disk of Linux 6.12 has on x86-64.
@@ -1831,7 +1831,7 @@ pub(crate) mod tests {
             .write(true)
             .open(&path)
             .expect("opened");
-        let found = crate::direct::past_the_cache(&file).expect("asked");
+        let found = atomos_init::direct::past_the_cache(&file).expect("asked");
         let mut out = Out::new(file, found.unwrap_or(Alignment::CACHED));
         let direct = found.is_some();
         let mut storage = vec![0u8; 3 * ALIGNED];

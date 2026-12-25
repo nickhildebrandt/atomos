@@ -44,9 +44,12 @@ use common::{Closed, Machine, NEWER, RUNNING, Update, today};
 struct Served {
     version: String,
     files: BTreeMap<String, Vec<u8>>,
-    /// A part handed over in part, its first bytes alone, as a connection
-    /// cut.
-    cut: Option<Part>,
+    /// A part handed over in part, the first bytes from where it is asked
+    /// alone -- as many as said -- as a connection cut.
+    cut: Option<(Part, usize)>,
+    /// Each part asked for, and the byte it was asked from: what the
+    /// administrator's side counts.
+    asked: std::sync::Arc<std::sync::Mutex<Vec<(Part, u64)>>>,
 }
 
 impl Files for Served {
@@ -58,10 +61,14 @@ impl Files for Served {
         &self.files["manifest"]
     }
 
-    fn part(&self, part: Part) -> std::io::Result<Box<dyn std::io::Read>> {
-        let bytes = self.files[&part.file(&self.version)].clone();
-        if self.cut == Some(part) {
-            return Ok(Box::new(Cut(bytes[..100].to_vec(), 0)));
+    fn part(&self, part: Part, from: u64) -> std::io::Result<Box<dyn std::io::Read>> {
+        self.asked.lock().expect("the log").push((part, from));
+        let from = usize::try_from(from).expect("small");
+        let bytes = self.files[&part.file(&self.version)][from..].to_vec();
+        if let Some((cut, after)) = self.cut
+            && cut == part
+        {
+            return Ok(Box::new(Cut(bytes[..after].to_vec(), 0)));
         }
         Ok(Box::new(std::io::Cursor::new(bytes)))
     }
@@ -134,6 +141,7 @@ fn served(machine: &Machine, update: &Update) -> Served {
         version: update.manifest.version.clone(),
         files: update.served(&machine.key),
         cut: None,
+        asked: std::sync::Arc::default(),
     }
 }
 
@@ -513,6 +521,7 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
             version: later.to_owned(),
             files,
             cut: None,
+            asked: std::sync::Arc::default(),
         }
     };
     let held = |served| {
@@ -644,17 +653,26 @@ fn a_version_for_another_machine_or_into_the_running_slot_is_refused() {
     );
 }
 
+/// Verifies: REQ-UPDATE-218, REQ-UPDATE-220. Technique: fault-injection, scenario. Oracle: specification.
+///
+/// A push cut while the system is written leaves what was written of it, and
+/// the next push of the same system asks for the rest alone, the whole held to
+/// the manifest; nothing in the free slot starts meanwhile. The fault: a
+/// connection reset after 100 bytes of the system. Judged by: the parts the
+/// administrator's side was asked for and from where, the slot's bytes, the
+/// ESP's note, and the program's own lines.
 #[test]
-fn a_push_cut_short_clears_what_it_wrote_and_is_taken_again_at_once() {
+fn a_push_cut_short_keeps_what_it_wrote_and_the_next_asks_for_the_rest_alone() {
     let machine = Machine::new(None);
     let update = Update::of(NEWER, &machine.key);
     let cut = Served {
-        cut: Some(Part::System),
+        cut: Some((Part::System, 100)),
         ..served(&machine, &update)
     };
     let (status, verdict) = pushed(&machine, "b", cut);
     // The machine is not at fault: no failed unit, and nothing in the free
-    // slot that starts.
+    // slot that starts -- its verity partition, a slot's top block,
+    // cleared.
     assert_eq!(status, REFUSED);
     assert!(verdict.is_err(), "{verdict:?}");
     assert!(
@@ -662,9 +680,142 @@ fn a_push_cut_short_clears_what_it_wrote_and_is_taken_again_at_once() {
             .path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"))
             .exists()
     );
-    // Pushed again by the administrator, who is there: written at once.
-    let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
+    let (system, verity) = machine.slot_b();
+    assert_eq!(system[..100], update.system[..100]);
+    assert!(verity.iter().take(1 << 20).all(|byte| *byte == 0));
+    let note = machine.path(&format!("efi/{}", atomos_update::esp::PREFIX));
+    let noted = atomos_update::prefix::Prefix::read(&std::fs::read(&note).expect("noted"))
+        .expect("a note that reads");
+    assert_eq!(noted.written.bytes, 100);
+    assert_eq!(
+        noted.written.sha256,
+        atomos_cryptography::digest::sha256(&update.system[..100])
+    );
+    // Pushed again by the administrator, who is there: the system asked
+    // for from byte 100, written, the note taken away.
+    let again = served(&machine, &update);
+    let asked = std::sync::Arc::clone(&again.asked);
+    let (status, verdict) = pushed(&machine, "b", again);
     assert_eq!(status, 0, "{verdict:?}");
+    assert_eq!(
+        *asked.lock().expect("the log"),
+        [(Part::System, 100), (Part::Verity, 0), (Part::Uki, 0)]
+    );
+    let (system, _) = machine.slot_b();
+    assert_eq!(&system[..update.system.len()], update.system.as_slice());
+    assert!(!note.exists());
+}
+
+/// Verifies: REQ-UPDATE-221. Technique: fault-injection. Oracle: specification.
+///
+/// A push that takes a beginning up and whose connection is cut before a byte
+/// of the rest comes is the way failing, not the machine: refused, as the same
+/// cut is on a pass that took nothing up -- no failed unit -- the slot cleared,
+/// the note taken away and the version not noted. The fault: a connection reset
+/// before the first byte past the beginning. Judged by: the writer's exit
+/// status, the slot, and the ESP.
+#[test]
+fn a_push_that_takes_up_a_beginning_and_is_cut_at_once_is_refused_not_failed() {
+    let machine = Machine::new(None);
+    let update = Update::of(NEWER, &machine.key);
+    let cut = Served {
+        cut: Some((Part::System, 100)),
+        ..served(&machine, &update)
+    };
+    let (status, _) = pushed(&machine, "b", cut);
+    assert_eq!(status, REFUSED);
+    let cut_at_once = Served {
+        cut: Some((Part::System, 0)),
+        ..served(&machine, &update)
+    };
+    let asked = std::sync::Arc::clone(&cut_at_once.asked);
+    let (status, verdict) = pushed(&machine, "b", cut_at_once);
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert_eq!(asked.lock().expect("the log")[0], (Part::System, 100));
+    let (system, verity) = machine.slot_b();
+    assert!(system.iter().take(1 << 20).all(|byte| *byte == 0));
+    assert!(verity.iter().take(1 << 20).all(|byte| *byte == 0));
+    for left in [atomos_update::esp::PREFIX, atomos_update::esp::REFUSED] {
+        assert!(!machine.path(&format!("efi/{left}")).exists(), "{left}");
+    }
+}
+
+/// Verifies: REQ-UPDATE-221. Technique: fault-injection. Oracle: specification.
+///
+/// A part taken up whose rest the source hands over changed, under the same
+/// name, is refused and never stitched: the slot cleared, the version not noted
+/// as one whose bytes were not the manifest's, as which half was is not known,
+/// and the next push of the file as signed writes it whole. The fault: the
+/// system's bytes past the cut changed between two pushes. Judged by: the
+/// verdict's words, the slot's first mebibyte, the ESP, and where the third
+/// push is asked from.
+#[test]
+fn a_changed_rest_under_the_same_name_is_refused_and_never_stitched() {
+    let machine = Machine::new(None);
+    let update = Update::of(NEWER, &machine.key);
+    let cut = Served {
+        cut: Some((Part::System, 100)),
+        ..served(&machine, &update)
+    };
+    let (status, _) = pushed(&machine, "b", cut);
+    assert_eq!(status, REFUSED);
+    let mut changed = served(&machine, &update);
+    let file = Part::System.file(NEWER);
+    changed.files.get_mut(&file).expect("the system")[5_000] ^= 1;
+    let (status, verdict) = pushed(&machine, "b", changed);
+    assert_eq!(status, 1, "{verdict:?}");
+    assert!(
+        matches!(&verdict, Ok(Verdict::Failed { said })
+            if said.contains("taken up at byte 100")
+                && said.contains("is not taken, the slot is left cleared")
+                && said.contains("changed after it was signed")),
+        "{verdict:?}"
+    );
+    let (system, verity) = machine.slot_b();
+    assert!(system.iter().take(1 << 20).all(|byte| *byte == 0));
+    assert!(verity.iter().take(1 << 20).all(|byte| *byte == 0));
+    assert!(
+        !machine
+            .path(&format!("efi/{}", atomos_update::esp::PREFIX))
+            .exists()
+    );
+    assert!(
+        !machine
+            .path(&format!("efi/{}", atomos_update::esp::REFUSED))
+            .exists()
+    );
+    // The file as signed, pushed again: asked for from its start, written.
+    let again = served(&machine, &update);
+    let asked = std::sync::Arc::clone(&again.asked);
+    let (status, verdict) = pushed(&machine, "b", again);
+    assert_eq!(status, 0, "{verdict:?}");
+    assert_eq!(asked.lock().expect("the log")[0], (Part::System, 0));
+}
+
+/// Verifies: REQ-UPDATE-220. Technique: fault-injection. Oracle: specification.
+///
+/// A note of a system's beginning that does not read takes nothing up: the push
+/// writes the system from its start, and the note is taken away. The fault: a
+/// note in a form no writer writes. Judged by: where the administrator's side
+/// was asked the system from, and the ESP.
+#[test]
+fn a_note_that_does_not_read_takes_nothing_up() {
+    let machine = Machine::new(None);
+    let update = Update::of(NEWER, &machine.key);
+    machine.write(
+        &format!("efi/{}", atomos_update::esp::PREFIX),
+        "atomos-update-prefix 1\nslot b\n",
+    );
+    let served = served(&machine, &update);
+    let asked = std::sync::Arc::clone(&served.asked);
+    let (status, verdict) = pushed(&machine, "b", served);
+    assert_eq!(status, 0, "{verdict:?}");
+    assert_eq!(asked.lock().expect("the log")[0], (Part::System, 0));
+    assert!(
+        !machine
+            .path(&format!("efi/{}", atomos_update::esp::PREFIX))
+            .exists()
+    );
 }
 
 #[test]

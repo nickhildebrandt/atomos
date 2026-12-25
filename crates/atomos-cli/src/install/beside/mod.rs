@@ -64,7 +64,7 @@
 //! off, the summary says so.
 //!
 //! The disk and the ESP are read and written past the kernel's page cache
-//! ([`crate::direct`]), the ESP through its own partition's device where
+//! ([`atomos_init::direct`]), the ESP through its own partition's device where
 //! there is one, opened for this alone: a mount of it, or another program
 //! holding it, is refused. The kernel learns of the slots' partitions at
 //! the next start: telling it now takes an `ioctl` (`BLKPG`), which only
@@ -78,6 +78,7 @@ use atomos_image::disk::{self, Beside, Owner, Present};
 use atomos_image::gpt::{self, Found, Held, Kind};
 use atomos_image::load_option::{HardDrive, LoadOption, Node};
 use atomos_image::medium::{Journal, Pretend};
+use atomos_init::direct::{self, Alignment, Direct};
 use atomos_init::esp::medium::Medium;
 use atomos_init::esp::shared::Shared;
 use atomos_output::{Output, Summary};
@@ -86,7 +87,6 @@ use super::boot_entry::Efivars;
 use super::device_path;
 use super::firmware::{self, Firmware, SecureBoot};
 use crate::admission::{Disk, SharedDiskBeside};
-use crate::direct::{self, Alignment, Direct};
 use crate::program::Where;
 use crate::reading;
 use kernel::{esp_device, esp_known};
@@ -1026,6 +1026,7 @@ pub(crate) mod tests {
 
     use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
     use atomos_image::uki::{Section, open};
+    use atomos_init::direct::Alignment;
     use atomos_init::esp::medium::Medium;
     use atomos_init::esp::shared::Shared;
     use atomos_output::Output;
@@ -1034,7 +1035,6 @@ pub(crate) mod tests {
         Entry, Files, Ours, Plan, Starting, esp_read_back, finished, installed, prepared,
         slots_read_back, table_read_back, told, written,
     };
-    use crate::direct::Alignment;
     use crate::program::Where;
     use crate::reading;
     use crate::slot::tests::{a_uki_of, stub};

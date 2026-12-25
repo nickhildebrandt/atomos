@@ -30,8 +30,13 @@ impl Files for Version {
         b"atomos-update 1\n"
     }
 
-    fn part(&self, part: Part) -> std::io::Result<Box<dyn std::io::Read>> {
-        Ok(Box::new(std::io::Cursor::new(part.word().as_bytes())))
+    /// The part's word from `from`, and nothing past its end.
+    fn part(&self, part: Part, from: u64) -> std::io::Result<Box<dyn std::io::Read>> {
+        usize::try_from(from)
+            .ok()
+            .and_then(|from| part.word().as_bytes().get(from..))
+            .map(|rest| Box::new(std::io::Cursor::new(rest)) as Box<dyn std::io::Read>)
+            .ok_or_else(|| std::io::ErrorKind::InvalidInput.into())
     }
 
     /// An approval of one manifest alone, and nothing of any other.

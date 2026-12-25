@@ -3,7 +3,11 @@
 //! `atomos publish` pushing to a machine, stage 3 (decision 0098): a
 //! machine a generation behind pushed each barrier in turn, each hop
 //! started and marked good before the next; a publication cut off while it
-//! pushes and run again, going on where the machine is -- each hop a
+//! pushes and run again, going on where the machine is; a push whose
+//! line is cut in the middle of its system, taken up where it was cut by
+//! the next, which carries the rest alone, and one whose rest the
+//! publication hands over changed under the same name, refused and never
+//! stitched, the system written whole by the push after it -- each hop a
 //! reboot the administrator's client meets with the one key the project
 //! made for the machine's receiver, its identity, which no reboot changes;
 //! a publication for another machine of the project refused by the client
@@ -17,17 +21,19 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
+use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::line::Line;
+use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::broke_as_it_should;
-use crate::acceptance::booted::tail;
+use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
 use crate::acceptance::slots::{
-    Started, Update, a_generation_behind, after_the_last, held_with_the_updater, starting,
-    until_said, updated_breaking, writes_said,
+    Started, Update, Updated, a_generation_behind, after_the_last, held_with_the_updater, starting,
+    until_said, updated, updated_breaking, writes_said,
 };
 
 /// What a machine pushed to the version asked for holds besides the
@@ -84,8 +90,9 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() 
 #[test]
 fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine_is() {
     // Decision 0098: the run ended as an administrator's interrupt ends it
-    // once it began pushing the barrier -- what the machine was sent of it
-    // cleared, or written whole where it had all of it -- and run again:
+    // once it began pushing the barrier -- what the machine was sent of its
+    // system kept and taken up (0067 as amended 2026-12-25), or written
+    // whole where it had all of it -- and run again:
     // it waits for what the machine runs, pushes only the hops it still
     // needs, and ends on the version asked for.
     let at = workspace();
@@ -132,6 +139,255 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
         )),
         "{publication}"
     );
+}
+
+/// The files of `update`'s version the publication keeps once it laid it,
+/// beside the machine's keys, and where the build put them: its system,
+/// its verity partition and its UKI.
+fn kept_parts_of(update: &Updated) -> ([PathBuf; 3], [u64; 3]) {
+    let kept = update.second.join("keys/published").join(&update.after);
+    let files = ["root.raw", "root-verity.raw", "efi"]
+        .map(|extension| kept.join(format!("{}.{extension}", update.after)));
+    let sizes = ["root.raw", "root-verity.raw", "efi"].map(|extension| {
+        std::fs::metadata(update.image.with_extension(extension))
+            .expect("a part of the build")
+            .len()
+    });
+    (files, sizes)
+}
+
+/// `update` pushed to the machine behind `port` through a line cut once
+/// it carried half the system: the publication ended, unpublished, and the
+/// machine's writer said it kept what it wrote. What the machine said.
+fn cut_in_its_system(update: &Updated, machine: &Machine, port: u16) -> String {
+    let (_, [system, ..]) = kept_parts_of(update);
+    let line = Line::start(port, Some(system / 2));
+    let (published, publication) = update.publishing(line.port()).ended(Timeout::Scenario);
+    assert!(!published, "{publication}");
+    assert!(
+        line.carried().contains(&(system / 2)),
+        "{:?}",
+        line.carried()
+    );
+    let kept = format!("asking for the {}.root.raw, cut after ", update.after);
+    let said = plain(&machine.waiting_for(
+        &format!("{kept:?}"),
+        Timeout::Answer.duration(),
+        |said| plain(said).contains(&kept),
+    ));
+    assert!(said.contains(&kept), "{}", tail(&said));
+    said
+}
+
+/// What `update`'s publication said it handed over of its system past the
+/// beginning the machine holds: the bytes held, and those left.
+fn taken_up_at(publication: &str, update: &Updated, system: u64) -> (u64, u64) {
+    let file = format!("{}.root.raw", update.after);
+    let said = publication
+        .lines()
+        .find_map(|line| {
+            line.split_once("flipped holds the first ")
+                .map(|(_, said)| said.to_owned())
+        })
+        .unwrap_or_else(|| panic!("nothing taken up:\n{publication}"));
+    let held = format!(" of the {system} bytes of {file}: the ");
+    let (first, rest) = said.split_once(&held).unwrap_or_else(|| panic!("{said:?}"));
+    let left = rest
+        .strip_suffix(" left alone are handed over")
+        .unwrap_or_else(|| panic!("{said:?}"));
+    (
+        first.parse().expect("a byte"),
+        left.parse().expect("a count"),
+    )
+}
+
+/// Verifies: REQ-UPDATE-218, REQ-UPDATE-219, REQ-UPDATE-220. Technique: fault-injection, scenario. Oracle: observation.
+#[test]
+fn a_push_whose_line_is_cut_in_its_system_is_taken_up_and_the_rest_alone_carried() {
+    // Decisions 0067 and 0098 as amended 2026-12-25 (D-20261224-0545-5):
+    // the line between the publication and the machine cut once it carried
+    // half the system -- the writer keeps what it wrote, synced and noted
+    // on the ESP, and nothing starts the slot -- and the publication run
+    // again: the machine asks for the system from where it holds it, the
+    // publication says so, and the line carries the rest, the verity
+    // partition, the UKI and the conversation around them alone, counted
+    // at the line. The version is written once, starts and is marked good,
+    // every claim holding.
+    let at = workspace();
+    let update = updated(&at, Update::AsBuilt);
+    let Started { machine, port } = update.started(&at);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let said = cut_in_its_system(&update, &machine, port);
+    assert_eq!(writes_said(&said), 0, "{}", tail(&said));
+    let (_, [system, verity, uki]) = kept_parts_of(&update);
+    let line = Line::start(port, None);
+    let publishing = update.publishing(line.port());
+    let ended = starting(&update.after);
+    let said = plain(&machine.waiting_for(
+        &format!("TESTD summary after the last {ended:?}"),
+        Timeout::Scenario.duration() * 2,
+        |said| after_the_last(&plain(said), &ended).contains("TESTD summary"),
+    ));
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(published, "{publication}");
+    let (held, left) = taken_up_at(&publication, &update, system);
+    assert!(held > 0 && held <= system / 2, "{held} of {system}");
+    assert_eq!(held + left, system);
+    assert!(
+        said.contains(&format!(
+            "the system of {} was taken up at byte {held}",
+            update.after
+        )),
+        "{}",
+        tail(&said)
+    );
+    // Counted at the line: the push's connection carried the rest and the
+    // two other parts, framed in pieces and in TLS's records -- 24 bytes
+    // a record of 16 KiB at most, 4 a piece of a mebibyte -- and the
+    // conversation around them, never the system's beginning again.
+    let carried = line.carried().into_iter().max().expect("a connection");
+    let files = left + verity + uki;
+    assert!(
+        carried >= files && carried <= files + files / 256 + (1 << 20),
+        "{carried} carried for {files} bytes of files"
+    );
+    assert_eq!(writes_said(&said), 1, "{}", tail(&said));
+    let booted = after_the_last(&said, &ended);
+    held_with_the_updater(booted, &UPDATED);
+    every_claim_it_makes_about_itself(booted, &[], 20);
+    marked_good(&publication, &update);
+}
+
+/// That `publication` says the machine runs `update`'s version, proven
+/// and marked good.
+fn marked_good(publication: &str, update: &Updated) {
+    assert!(
+        publication.contains(&format!(
+            "flipped runs {}, proven and marked good",
+            update.after
+        )),
+        "{publication}"
+    );
+}
+
+/// The memory peaks in bytes, in order, that systemd says of the units and
+/// slices whose names hold one of `names` as each ends (`...: Consumed 695ms
+/// CPU time, 176.3M memory peak.`) in what a machine `said`.
+fn memory_peaks(said: &str, names: &[&str]) -> Vec<u64> {
+    said.lines()
+        .filter(|line| line.contains(": Consumed ") && names.iter().any(|name| line.contains(name)))
+        .filter_map(|line| {
+            let (before, _) = line.split_once(" memory peak")?;
+            let said = before.rsplit([' ', ',']).next()?;
+            let unit = said.chars().last()?;
+            let figure: f64 = said[..said.len() - 1].parse().ok()?;
+            let scale = match unit {
+                'B' => 1.0,
+                'K' => 1024.0,
+                'M' => 1024.0 * 1024.0,
+                'G' => 1024.0 * 1024.0 * 1024.0,
+                _ => return None,
+            };
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a memory peak systemd says, a positive figure far below u64's bound"
+            )]
+            Some((figure * scale) as u64)
+        })
+        .collect()
+}
+
+/// The byte at `at` of the file at `path` changed, or changed back.
+fn flipped_at(path: &Path, at: u64) {
+    use std::os::unix::fs::FileExt as _;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .expect("the publication's copy");
+    let mut byte = [0u8];
+    file.read_exact_at(&mut byte, at).expect("read");
+    byte[0] ^= 0xff;
+    file.write_all_at(&byte, at).expect("written");
+    file.sync_all().expect("synced");
+}
+
+/// Verifies: REQ-UPDATE-221, REQ-UPDATE-222. Technique: fault-injection, scenario. Oracle: observation.
+#[test]
+fn a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whole_after() {
+    // Decision 0067 as amended 2026-12-25: the line cut in the system, and
+    // the publication's own copy of the system changed past the cut before
+    // it runs again, under the same name and manifest -- the machine takes
+    // its beginning up, the whole is not the manifest's, and it is refused:
+    // the slot cleared, nothing written, nothing started, and the version
+    // not noted as one not to be taken again. The copy mended, the
+    // publication run a third time: the system asked from its start,
+    // written whole, started and marked good.
+    let at = workspace();
+    let update = updated(&at, Update::AsBuilt);
+    let Started { machine, port } = update.started(&at);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    cut_in_its_system(&update, &machine, port);
+    let ([kept, ..], [system, ..]) = kept_parts_of(&update);
+    flipped_at(&kept, system - 1);
+    let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
+    assert!(!published, "{publication}");
+    let refused = format!(
+        "flipped could not write {}: the system taken up at byte ",
+        update.after
+    );
+    assert!(
+        publication.contains(&refused)
+            && publication.contains("does not complete it as the manifest says"),
+        "{publication}"
+    );
+    taken_up_at(&publication, &update, system);
+    flipped_at(&kept, system - 1);
+    let publishing = update.publishing(port);
+    let ended = starting(&update.after);
+    let said = plain(&machine.waiting_for(
+        &format!("TESTD summary after the last {ended:?}"),
+        Timeout::Scenario.duration() * 2,
+        |said| after_the_last(&plain(said), &ended).contains("TESTD summary"),
+    ));
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(published, "{publication}");
+    assert!(
+        !publication.contains("flipped holds the first "),
+        "{publication}"
+    );
+    assert_eq!(writes_said(&said), 1, "{}", tail(&said));
+    assert_eq!(said.matches(&ended).count(), 1, "{}", tail(&said));
+    // Each of the three pushes' writers -- half the system, its rest
+    // refused, the whole -- wrote past the page cache (measurement 0371):
+    // none was charged as much memory as half the system, which a write
+    // through the cache is (176.3M and 89.3M, the writers of the run before
+    // 0371's choice). systemd says a unit's memory peak as it ends where it
+    // is worth a mention -- 64 MiB, or a second of the processor -- so a
+    // writer past the cache is said by its slice alone, or not at all; that
+    // it is said where it is, the update's other units show.
+    assert!(
+        !memory_peaks(
+            &said,
+            &["atomos-update-raise", "atomos\\x2dupdate\\x2dreceive"]
+        )
+        .is_empty(),
+        "{}",
+        tail(&said)
+    );
+    let peaks = memory_peaks(
+        &said,
+        &["atomos-update-push-", "atomos\\x2dupdate\\x2dpush"],
+    );
+    assert!(
+        peaks.iter().all(|peak| *peak < system / 2),
+        "{peaks:?} of a system of {system} bytes"
+    );
+    let booted = after_the_last(&said, &ended);
+    held_with_the_updater(booted, &UPDATED);
+    every_claim_it_makes_about_itself(booted, &[], 20);
+    marked_good(&publication, &update);
 }
 
 #[test]

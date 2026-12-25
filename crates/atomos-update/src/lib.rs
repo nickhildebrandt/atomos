@@ -16,7 +16,8 @@
 //! running machine, the minimum version its TPM holds ([`floor`]) and the
 //! day ([`judged`]), and only then streams each part into the free slot,
 //! its SHA-256 taken as it is written and again from the disk, and puts the
-//! UKI in place on the ESP last ([`written`]). The partition table is never
+//! UKI in place on the ESP last ([`written`]); a system a cut connection
+//! left begun it takes up where it was cut ([`prefix`]). The partition table is never
 //! written: each slot keeps the names it was laid out with. A failure once
 //! writing began leaves the slot cleared and nothing on the ESP that starts
 //! it. Before it pushes, and after each version until it runs proven and
@@ -38,6 +39,7 @@ pub mod floor;
 pub mod judged;
 pub mod machine;
 pub mod manifest;
+pub mod prefix;
 pub mod program;
 pub mod proof;
 pub mod push;

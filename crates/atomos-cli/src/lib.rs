@@ -27,7 +27,6 @@ mod cache;
 mod coverage;
 mod derived;
 mod device;
-mod direct;
 mod dns;
 mod doctor;
 mod fetching;

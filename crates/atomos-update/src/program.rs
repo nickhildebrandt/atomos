@@ -1138,6 +1138,18 @@ fn said_written(written: &written::Written) {
     for untidy in &written.untidy {
         say(Priority::Warning, untidy);
     }
+    match &written.taken_up {
+        written::TakenUp::Start => {}
+        written::TakenUp::At(at) => say(
+            Priority::Notice,
+            format_args!(
+                "the system of {} was taken up at byte {at}, where a push cut short left it, \
+                 read back as it was written",
+                written.version
+            ),
+        ),
+        written::TakenUp::Unheld(why) => say(Priority::Warning, why),
+    }
     passed_the_brake(&written.version, &written.braked);
     say(
         Priority::Notice,
@@ -1303,19 +1315,25 @@ pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who 
 
 /// Whether `error` is a refusal of what was pushed -- nothing written, and
 /// nothing wrong with the machine: what was pushed is not taken, or the
-/// connection it came over was cut, and what was written in part cleared --
-/// rather than a failure of the machine's.
+/// connection it came over was cut, and what was written in part cleared or
+/// kept for the next push to take up -- rather than a failure of the
+/// machine's.
 fn refused(error: &written::Error) -> bool {
-    matches!(
-        error,
+    match error {
         written::Error::Refused(_)
-            | written::Error::Asked { .. }
-            | written::Error::OnTrial { .. }
-            | written::Error::Nothing { .. }
-            | written::Error::Pinned { .. }
-            | written::Error::Running { .. }
-            | written::Error::Manifest(_)
-    )
+        | written::Error::Asked { .. }
+        | written::Error::Cut { .. }
+        | written::Error::OnTrial { .. }
+        | written::Error::Nothing { .. }
+        | written::Error::Pinned { .. }
+        | written::Error::Running { .. }
+        | written::Error::Manifest(_) => true,
+        // A beginning taken up, and then what any pass is: a connection
+        // cut before a byte of the rest came is refused, a rest that is not
+        // the manifest's a failure.
+        written::Error::Resumed { source, .. } => refused(source),
+        _ => false,
+    }
 }
 
 /// `report`: what the machine is, said on `output` ([`crate::report`]).

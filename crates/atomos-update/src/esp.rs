@@ -32,13 +32,13 @@ use std::path::{Path, PathBuf};
 
 use atomos_brake::clock::Reading;
 use atomos_brake::ledger::Ledger;
-use atomos_cryptography::digest::Sha256;
 use atomos_image::disk;
 use atomos_init::esp::boot_count::{self, Count};
 use atomos_init::esp::trial::{self, Trial};
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved};
 
 use crate::manifest::Held;
+use crate::prefix::{self, Begun, Prefix};
 
 /// Where the versions the writer does not try again are kept on the ESP: one
 /// a line, each one whose bytes were not the manifest's.
@@ -62,6 +62,11 @@ pub const LEDGER_ASIDE: &str = "EFI/atomos/brake-ledger.unread";
 
 /// How many of them are kept: the newest.
 const REFUSED_KEPT: usize = 16;
+
+/// Where the beginning of a system a push cut short is noted on the ESP
+/// ([`crate::prefix`]): which slot holds it, the system it begins, and what
+/// of it is written.
+pub const PREFIX: &str = "EFI/atomos/update-prefix";
 
 /// What a version's UKI is renamed to, after its version, where it shares
 /// its clusters with its staged copy and its slot is to be written over: a
@@ -225,9 +230,18 @@ pub enum Unheld {
     },
 }
 
+/// How far into a piece of [`prefix::PIECE`] byte `at` of a part is.
+fn offset_in_a_piece(at: u64) -> usize {
+    // The remainder is below a piece, which a usize holds.
+    usize::try_from(at % prefix::PIECE as u64).unwrap_or(0)
+}
+
 /// `reader`'s bytes, written with `write` a piece at a time at the offset
-/// each starts at, held to `held` as they come: never more than it says, and
-/// at the end exactly its bytes and its SHA-256.
+/// each starts at, after what `begun` says is in place already, held to
+/// `held` as they come: never more than it says, and at the end exactly its
+/// bytes and its SHA-256, those in place before among them. `begun` counts
+/// and hashes each piece once it is written: what it says when this ends,
+/// however it ends, is what is written.
 ///
 /// # Errors
 ///
@@ -237,8 +251,8 @@ pub enum Unheld {
 /// whole with fewer bytes than the manifest says, which is the server's
 /// copy not yet all there, as [`std::io::ErrorKind::UnexpectedEof`].
 pub fn streamed<E>(
-    part: &'static str,
-    held: Held,
+    (part, held): (&'static str, Held),
+    begun: &mut Begun,
     reader: &mut dyn Read,
     mut write: impl FnMut(&[u8], u64) -> Result<(), E>,
     failed: impl Fn(std::io::Error) -> E,
@@ -246,17 +260,29 @@ pub fn streamed<E>(
 where
     E: From<Unheld>,
 {
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0u8; 1 << 20];
-    let mut at = 0u64;
+    let mut buffer = vec![0u8; prefix::PIECE];
     loop {
-        let read = match reader.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(read) => read,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(failed(error)),
-        };
-        let came = at + read as u64;
+        // A whole piece, or what came before the end or a failure: written
+        // in pieces that end where a mebibyte of the part does -- the first
+        // after a beginning taken up shorter, to meet them -- so that a
+        // device past the cache is written in whole blocks; and what came
+        // before a failure written too, so that it is kept where a cut
+        // keeps a beginning.
+        let piece = prefix::PIECE - offset_in_a_piece(begun.bytes);
+        let mut filled = 0;
+        let mut failure = None;
+        while filled < piece {
+            match reader.read(&mut buffer[filled..piece]) {
+                Ok(0) => break,
+                Ok(read) => filled += read,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
+            }
+        }
+        let came = begun.bytes + filled as u64;
         if came > held.bytes {
             return Err(Unheld::Size {
                 part,
@@ -265,22 +291,30 @@ where
             }
             .into());
         }
-        hasher.update(&buffer[..read]);
-        write(&buffer[..read], at)?;
-        at = came;
+        if filled > 0 {
+            write(&buffer[..filled], begun.bytes)?;
+            begun.hasher.update(&buffer[..filled]);
+            begun.bytes = came;
+        }
+        if let Some(error) = failure {
+            return Err(failed(error));
+        }
+        if filled < piece {
+            break;
+        }
     }
-    if at < held.bytes {
+    if begun.bytes < held.bytes {
         // Fewer bytes than signed, handed over whole: a server whose copy is
         // not all there yet, and no fault of the version's.
         return Err(failed(std::io::Error::new(
             std::io::ErrorKind::UnexpectedEof,
             format!(
-                "the {part} came as {at} bytes, and the manifest says {}",
-                held.bytes
+                "the {part} came as {} bytes, and the manifest says {}",
+                begun.bytes, held.bytes
             ),
         )));
     }
-    hash_held(part, held, hasher.finish()).map_err(E::from)
+    hash_held(part, held, begun.hasher.clone().finish()).map_err(E::from)
 }
 
 /// Whether `digest` is the hash `held` says.
@@ -701,6 +735,60 @@ impl Esp {
         self.noted(REFUSED, &text)
     }
 
+    /// The beginning of a system a push cut short, as [`Self::keep_prefix`]
+    /// noted it ([`PREFIX`]): none where nothing is noted, and why a note
+    /// that is there does not read.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the note is there and cannot be read.
+    pub fn prefix(&self) -> Result<Option<Result<Prefix, prefix::Unread>>, Error> {
+        let path = self.at.join(PREFIX);
+        match std::fs::read(&path) {
+            Ok(bytes) => Ok(Some(Prefix::read(&bytes))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(io("reading", &path)(source)),
+        }
+    }
+
+    /// `prefix` noted, written whole and synced, the directory with it: what
+    /// the next push takes up. Noted only once the bytes it names are
+    /// synced, so that it never names more than the disk holds; one cut
+    /// short does not read, and the next pass writes the system whole.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`].
+    pub fn keep_prefix(&self, prefix: &Prefix) -> Result<(), Error> {
+        self.noted(PREFIX, &prefix.text())?;
+        self.directory_settled()
+    }
+
+    /// The note of a system's beginning taken away, where there is one, and
+    /// the directory synced: as a pass begins to write, whatever it takes up,
+    /// so that a beginning is taken up once at most.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`].
+    pub fn forget_prefix(&self) -> Result<(), Error> {
+        let path = self.at.join(PREFIX);
+        match std::fs::remove_file(&path) {
+            Ok(()) => self.directory_settled(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(source) => Err(io("taking away", &path)(source)),
+        }
+    }
+
+    /// `EFI/atomos/` synced: what was put in it or taken from it is on the
+    /// disk.
+    fn directory_settled(&self) -> Result<(), Error> {
+        let directory = self.at.join(REFUSED_IN);
+        std::fs::File::open(&directory)
+            .and_then(|opened| opened.sync_all())
+            .map_err(io("syncing", &directory))
+    }
+
     /// The brake's ledger as the ESP keeps it ([`LEDGER`]), for the writer:
     /// none kept yet reads as a ledger with nothing in it, which the brake
     /// holds to the machine's history and to its anchor in the TPM before
@@ -865,22 +953,36 @@ impl Esp {
         let path = self.staged(version);
         std::fs::create_dir_all(self.images()).map_err(io("making", &self.images()))?;
         let staged = (|| {
-            let mut file = std::fs::File::create(&path).map_err(io("making", &path))?;
+            let mut file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(&path)
+                .map_err(io("making", &path))?;
             streamed(
-                "UKI",
-                held,
+                ("UKI", held),
+                &mut Begun::default(),
                 reader,
                 |bytes, _| file.write_all(bytes).map_err(io("writing", &path)),
                 Error::Asked,
             )?;
             file.sync_all().map_err(io("syncing", &path))?;
             // What is read back is the disk's, not what the kernel kept of
-            // what was written.
-            atomos_syscall::fs::fadvise(&file, 0, None, atomos_syscall::fs::Advice::DontNeed)
-                .map_err(std::io::Error::from)
-                .map_err(io("dropping from the cache", &path))?;
-            drop(file);
-            let back = std::fs::read(&path).map_err(io("reading back", &path))?;
+            // what was written; and nothing of it is kept once read
+            // (measurement 0371): the UKI is in the writer's memory, and the
+            // boot loader reads it from the disk.
+            let dropped = |file: &std::fs::File| {
+                atomos_syscall::fs::fadvise(file, 0, None, atomos_syscall::fs::Advice::DontNeed)
+                    .map_err(std::io::Error::from)
+                    .map_err(io("dropping from the cache", &path))
+            };
+            dropped(&file)?;
+            let mut back = Vec::new();
+            std::io::Seek::rewind(&mut file)
+                .and_then(|()| file.read_to_end(&mut back))
+                .map_err(io("reading back", &path))?;
+            dropped(&file)?;
             hash_held("UKI", held, atomos_cryptography::digest::sha256(&back))?;
             Ok(back)
         })();
@@ -1121,7 +1223,9 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Error, Esp, Unheld, streamed};
+    use crate::machine::SlotName;
     use crate::manifest::Held;
+    use crate::prefix::{Begun, Prefix};
 
     fn held(bytes: &[u8]) -> Held {
         Held {
@@ -1135,9 +1239,10 @@ mod tests {
         let bytes = vec![7u8; (1 << 20) + 5];
         let mut written = Vec::new();
         let mut offsets = Vec::new();
+        let mut begun = Begun::default();
         streamed::<Error>(
-            "system",
-            held(&bytes),
+            ("system", held(&bytes)),
+            &mut begun,
             &mut bytes.as_slice(),
             |piece, at| {
                 written.extend_from_slice(piece);
@@ -1153,6 +1258,32 @@ mod tests {
         .expect("held");
         assert_eq!(written, bytes);
         assert_eq!(offsets, [0, 1 << 20]);
+        assert_eq!(begun.bytes, bytes.len() as u64);
+        // Begun at its sixth byte: the rest written from there, its first
+        // piece ending where the part's first mebibyte does and the next
+        // starting there, the whole held to the manifest, its beginning
+        // hashed before.
+        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        hasher.update(&bytes[..5]);
+        let mut begun = Begun { bytes: 5, hasher };
+        let mut offsets = Vec::new();
+        streamed::<Error>(
+            ("system", held(&bytes)),
+            &mut begun,
+            &mut &bytes[5..],
+            |_, at| {
+                offsets.push(at);
+                Ok(())
+            },
+            |source| Error::Io {
+                what: "reading",
+                path: "x".into(),
+                source,
+            },
+        )
+        .expect("held");
+        assert_eq!(offsets, [5, 1 << 20]);
+        assert_eq!(begun.bytes, bytes.len() as u64);
     }
 
     /// A reader interrupted once, then gone.
@@ -1176,7 +1307,13 @@ mod tests {
             source,
         };
         let run = |bytes: &[u8], held: Held| {
-            streamed::<Error>("system", held, &mut &bytes[..], |_, _| Ok(()), failed)
+            streamed::<Error>(
+                ("system", held),
+                &mut Begun::default(),
+                &mut &bytes[..],
+                |_, _| Ok(()),
+                failed,
+            )
         };
         let said = |result: Result<(), Error>| match result {
             Err(Error::Unheld(unheld)) => unheld,
@@ -1211,9 +1348,87 @@ mod tests {
         let refused = said(run(b"abc", other)).to_string();
         assert!(refused.contains("changed after it was signed"), "{refused}");
         // What reading said, once a read interrupted is read again.
-        let failed_read =
-            streamed::<Error>("system", held(b""), &mut Flaky(0), |_, _| Ok(()), failed);
+        let failed_read = streamed::<Error>(
+            ("system", held(b"")),
+            &mut Begun::default(),
+            &mut Flaky(0),
+            |_, _| Ok(()),
+            failed,
+        );
         assert!(matches!(failed_read, Err(Error::Io { .. })));
+        // Cut after its first piece: what it says is begun is what was
+        // written, and no more.
+        let bytes = vec![3u8; (1 << 20) + 9];
+        let mut begun = Begun::default();
+        let cut = streamed::<Error>(
+            ("system", held(&bytes)),
+            &mut begun,
+            &mut std::io::Read::chain(&bytes[..1 << 20], Flaky(1)),
+            |_, _| Ok(()),
+            failed,
+        );
+        assert!(matches!(cut, Err(Error::Io { .. })));
+        assert_eq!(begun.bytes, 1 << 20);
+        assert_eq!(
+            begun.hasher.finish(),
+            atomos_cryptography::digest::sha256(&bytes[..1 << 20])
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-218, REQ-UPDATE-220. Technique: fault-injection, scenario. Oracle: specification.
+    #[test]
+    fn a_system_s_beginning_is_noted_read_back_and_forgotten() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = Esp::at(directory.path());
+        assert!(esp.prefix().expect("read").is_none());
+        esp.forget_prefix().expect("nothing to forget");
+        let prefix = Prefix {
+            slot: SlotName::A,
+            system: held(b"the system"),
+            written: held(b"the"),
+        };
+        esp.keep_prefix(&prefix).expect("noted");
+        assert_eq!(esp.prefix().expect("read"), Some(Ok(prefix)));
+        esp.forget_prefix().expect("forgotten");
+        assert!(!directory.path().join(super::PREFIX).exists());
+        // A note in a directory nothing may take away from is said; one
+        // that cannot be read, too; and one that cannot be written.
+        esp.keep_prefix(&prefix).expect("noted");
+        let atomos = directory.path().join("EFI/atomos");
+        let mode = |mode| {
+            std::fs::set_permissions(&atomos, std::os::unix::fs::PermissionsExt::from_mode(mode))
+                .expect("its mode");
+        };
+        mode(0o555);
+        let kept = esp.forget_prefix();
+        mode(0o755);
+        assert!(
+            matches!(
+                kept,
+                Err(Error::Io {
+                    what: "taking away",
+                    ..
+                })
+            ),
+            "{kept:?}"
+        );
+        std::fs::remove_file(directory.path().join(super::PREFIX)).expect("taken away");
+        std::fs::create_dir_all(directory.path().join(super::PREFIX).join("kept"))
+            .expect("a directory in its place");
+        assert!(matches!(
+            esp.prefix(),
+            Err(Error::Io {
+                what: "reading",
+                ..
+            })
+        ));
+        assert!(matches!(
+            esp.keep_prefix(&prefix),
+            Err(Error::Io {
+                what: "writing",
+                ..
+            })
+        ));
     }
 
     #[test]

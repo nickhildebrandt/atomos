@@ -3,7 +3,9 @@
 //! Where the writer has the files of an update from: the administrator's
 //! command that pushes them, asked over the connection the push came in on
 //! ([`crate::push`], decision 0098) -- a file's name and a newline asked
-//! ([`Request`]), its bytes answered in pieces ([`Handing`]), each its
+//! ([`Request`]), a part's name followed by the byte it is asked from where
+//! the writer holds its beginning already ([`crate::prefix`]), its bytes
+//! answered in pieces ([`Handing`]), each its
 //! length first, and a piece of none once the file is handed over whole. A
 //! source that fails -- a file that could not be read, a connection cut --
 //! hands no last piece, so that the writer tells a file cut short from a
@@ -27,12 +29,20 @@ pub const IDLE: Duration = Duration::from_secs(120);
 pub enum Request {
     /// The manifest of the version handed over.
     Manifest,
-    /// A part of a version.
+    /// A part of a version, from its byte `from` to its end: from its
+    /// start, or past the beginning a push cut short left in the free slot
+    /// ([`crate::prefix`]). Which bytes those are the signed manifest says,
+    /// as an `If-Range` would ask a server whether its file is still the one
+    /// begun (RFC 9110, section 13.1.5): a part is named by its version, and
+    /// what was written of it before is taken up only where the manifest
+    /// holds the part to the SHA-256 it was written for.
     Part {
         /// The version.
         version: String,
         /// Which part.
         part: Part,
+        /// The byte it is asked from.
+        from: u64,
     },
     /// The approval of the manifest whose SHA-256 this is
     /// ([`atomos_brake::approval`]).
@@ -49,27 +59,60 @@ impl Request {
     pub fn file(&self) -> String {
         match self {
             Self::Manifest => "manifest".to_owned(),
-            Self::Part { version, part } => part.file(version),
+            Self::Part { version, part, .. } => part.file(version),
             Self::Approval { statement } => format!("approval.{}", hex::encode(statement)),
         }
     }
 
+    /// The line the writer asks it with, without its newline: the file's
+    /// name, and for a part asked past its start a space and the byte it is
+    /// asked from, in decimal -- one spelling for each request.
+    #[must_use]
+    pub fn line(&self) -> String {
+        match self {
+            Self::Part { from, .. } if *from > 0 => format!("{} {from}", self.file()),
+            _ => self.file(),
+        }
+    }
+
     /// The request a line of the writer's says: the manifest, a part of a
-    /// version or an approval, by its file's name.
+    /// version -- from a byte past its start where one follows its name --
+    /// or an approval, by its file's name, as [`Request::line`] writes it.
     ///
     /// # Errors
     ///
     /// [`Error`] for anything else.
     pub fn read(line: &str) -> Result<Self, Error> {
         let asked = line.strip_suffix('\n').unwrap_or(line);
+        let refused = || Error {
+            asked: asked.to_owned(),
+        };
+        let (named, from) = match asked.split_once(' ') {
+            Some((named, from)) => (named, Some(byte(from).ok_or_else(refused)?)),
+            None => (asked, None),
+        };
+        let request = Self::named(named).ok_or_else(refused)?;
+        match (request, from) {
+            (request, None) => Ok(request),
+            (Self::Part { version, part, .. }, Some(from)) => Ok(Self::Part {
+                version,
+                part,
+                from,
+            }),
+            (_, Some(_)) => Err(refused()),
+        }
+    }
+
+    /// The request a file's name says, asked from its start.
+    fn named(asked: &str) -> Option<Self> {
         if asked == "manifest" {
-            return Ok(Self::Manifest);
+            return Some(Self::Manifest);
         }
         if let Some(statement) = asked
             .strip_prefix("approval.")
             .and_then(crate::manifest::sha256)
         {
-            return Ok(Self::Approval { statement });
+            return Some(Self::Approval { statement });
         }
         asked
             .split_once('.')
@@ -83,19 +126,28 @@ impl Request {
                     .map(|part| Self::Part {
                         version: version.to_owned(),
                         part,
+                        from: 0,
                     })
             })
-            .ok_or_else(|| Error {
-                asked: asked.to_owned(),
-            })
     }
+}
+
+/// The byte `said` names, as [`Request::line`] writes it: decimal digits
+/// alone, no sign and no leading zero, and never 0, which is a part asked
+/// from its start, written without.
+fn byte(said: &str) -> Option<u64> {
+    let digits = !said.is_empty() && said.bytes().all(|digit| digit.is_ascii_digit());
+    if !digits || said.starts_with('0') {
+        return None;
+    }
+    said.parse().ok()
 }
 
 /// A line that names no file the writer asks for.
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "asked for {asked:?}, and the writer asks for the manifest, a version's three files and a \
-     manifest's approval alone"
+    "asked for {asked:?}, and the writer asks for the manifest, a version's three files -- a \
+     part from a byte past its start -- and a manifest's approval alone"
 )]
 pub struct Error {
     /// What was asked.
@@ -265,10 +317,32 @@ mod tests {
                 request,
                 Request::Part {
                     version: "20261213T1200Z".to_owned(),
-                    part
+                    part,
+                    from: 0,
                 }
             );
             assert_eq!(request.file(), file);
+            assert_eq!(request.line(), file);
+            // A part past its start: its byte after a space, read back as
+            // the line that says it.
+            let past = Request::read(&format!("{file} 314572800\n")).expect("read");
+            assert_eq!(
+                past,
+                Request::Part {
+                    version: "20261213T1200Z".to_owned(),
+                    part,
+                    from: 314_572_800,
+                }
+            );
+            assert_eq!(past.file(), file);
+            assert_eq!(past.line(), format!("{file} 314572800"));
+            assert_eq!(Request::read(&past.line()).expect("read"), past);
+            assert_eq!(
+                Request::read(&format!("{file} {}", u64::MAX))
+                    .expect("read")
+                    .line(),
+                format!("{file} {}", u64::MAX)
+            );
         }
         let approval = format!("approval.{}", "ab".repeat(32));
         assert_eq!(
@@ -296,6 +370,20 @@ mod tests {
             "20261213T1200Z.tar",
             "manifest.sig",
             "",
+            // A byte only after a part's name, and only as the writer
+            // writes it: decimal, never 0, no sign, no leading zero, no
+            // second space, nothing past 64 bits.
+            "manifest 5",
+            &format!("approval.{} 5", "ab".repeat(32)),
+            "20261213T1200Z.efi 0",
+            "20261213T1200Z.efi 05",
+            "20261213T1200Z.efi +5",
+            "20261213T1200Z.efi -5",
+            "20261213T1200Z.efi 5 ",
+            "20261213T1200Z.efi  5",
+            "20261213T1200Z.efi ",
+            "20261213T1200Z.efi 0x10",
+            "20261213T1200Z.efi 18446744073709551616",
         ] {
             let refused = Request::read(asked).expect_err("refused");
             assert_eq!(refused.asked, asked);

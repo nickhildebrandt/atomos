@@ -3313,6 +3313,9 @@ runs at a time: it holds `published/lock` from asking the machine first to
 the prune, and another waits two minutes for it, then stops naming it. A
 run cut off is run again: it goes on where the machine is, and
 where the machine runs the version asked for already, it pushes nothing.
+Where the line dropped while a system was handed over, the machine kept
+what came of it, and the run again hands over the rest alone, saying how
+much the machine holds (`gw holds the first ... of the ... bytes of ...`).
 
 **The connection.** atomos's own TLS, both ends showing a certificate:
 TLS 1.3, the hybrid ML-KEM key agreement and the suites of the policy's

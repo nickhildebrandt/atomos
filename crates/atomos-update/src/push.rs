@@ -157,7 +157,7 @@ impl Pushed {
 impl Source for Pushed {
     fn open(&self, request: &Request) -> Result<Box<dyn Read>, std::io::Error> {
         let mut stream = Uninterrupted::new(self.stream.try_clone()?, self.idle);
-        writeln!(stream, "{}", request.file())?;
+        writeln!(stream, "{}", request.line())?;
         stream.flush()?;
         Ok(Box::new(Handed::from(stream)))
     }
@@ -173,12 +173,15 @@ pub trait Files {
     /// Its manifest, as signed.
     fn manifest(&self) -> &[u8];
 
-    /// The file of `part`, to be read to its end.
+    /// The file of `part` from its byte `from`, to be read to its end:
+    /// what the writer asks where it holds the part's first `from` bytes
+    /// already ([`crate::prefix`]).
     ///
     /// # Errors
     ///
-    /// What reading it said.
-    fn part(&self, part: Part) -> Result<Box<dyn Read>, std::io::Error>;
+    /// What reading it said, and [`std::io::ErrorKind::InvalidInput`] for
+    /// a byte past the file's end.
+    fn part(&self, part: Part, from: u64) -> Result<Box<dyn Read>, std::io::Error>;
 
     /// The approval of the velocity brake's naming the manifest whose
     /// SHA-256 is `statement`, where one is held (decision 0097): what the
@@ -289,8 +292,12 @@ pub fn answered(
         let mut handing = Handing::onto(&mut *conversation);
         match &request {
             Request::Manifest => handing.write_all(files.manifest()).map_err(handed)?,
-            Request::Part { version, part } if version == files.version() => {
-                let mut reader = files.part(*part).map_err(handed)?;
+            Request::Part {
+                version,
+                part,
+                from,
+            } if version == files.version() => {
+                let mut reader = files.part(*part, *from).map_err(handed)?;
                 std::io::copy(&mut reader, &mut handing).map_err(handed)?;
             }
             Request::Part { .. } => return Err(unasked()),
@@ -416,10 +423,15 @@ mod tests {
             b"atomos-update 1\n"
         }
 
-        fn part(&self, part: Part) -> std::io::Result<Box<dyn std::io::Read>> {
+        fn part(&self, part: Part, from: u64) -> std::io::Result<Box<dyn std::io::Read>> {
+            let word = part.word().as_bytes();
             match part {
                 Part::Uki => Err(std::io::ErrorKind::NotFound.into()),
-                part => Ok(Box::new(std::io::Cursor::new(part.word().as_bytes()))),
+                _ => usize::try_from(from)
+                    .ok()
+                    .and_then(|from| word.get(from..))
+                    .map(|rest| Box::new(std::io::Cursor::new(rest)) as Box<dyn std::io::Read>)
+                    .ok_or_else(|| std::io::ErrorKind::InvalidInput.into()),
             }
         }
 
@@ -567,15 +579,19 @@ mod tests {
             b"atomos-update 1\n"
         );
         for part in [Part::System, Part::Verity] {
-            let mut read = Vec::new();
-            pushed
-                .open(&Request::Part {
-                    version: "20261213T1200Z".to_owned(),
-                    part,
-                })
-                .and_then(|mut reader| reader.read_to_end(&mut read))
-                .expect("the part");
-            assert_eq!(read, part.word().as_bytes());
+            for from in [0, 2] {
+                let mut read = Vec::new();
+                pushed
+                    .open(&Request::Part {
+                        version: "20261213T1200Z".to_owned(),
+                        part,
+                        from,
+                    })
+                    .and_then(|mut reader| reader.read_to_end(&mut read))
+                    .expect("the part");
+                let from = usize::try_from(from).expect("small");
+                assert_eq!(read, part.word().as_bytes()[from..]);
+            }
         }
         // An approval held is handed over; one that is not, as nothing --
         // and the conversation goes on.
@@ -636,6 +652,15 @@ mod tests {
         assert_eq!(
             unread.to_string(),
             "handing 20261213T1200Z.efi over to the machine's writer"
+        );
+        // A part asked from past its end: refused by what holds it, and
+        // said as the file that could not be handed over.
+        let past = answering(b"20261213T1200Z.root.raw 999\n");
+        assert!(
+            matches!(&past, Error::Handing { file, source }
+                if file == "20261213T1200Z.root.raw"
+                    && source.kind() == std::io::ErrorKind::InvalidInput),
+            "{past:?}"
         );
         assert!(matches!(answering(b"manifest\n"), Error::Ended));
         assert!(answering(b"").to_string().contains("ended before"));
@@ -733,6 +758,7 @@ mod tests {
                 .open(&Request::Part {
                     version: "20261213T1200Z".to_owned(),
                     part: Part::System,
+                    from: 3,
                 })
                 .and_then(|mut reader| reader.read_to_end(&mut system))
                 .expect("the part");
@@ -756,7 +782,8 @@ mod tests {
         );
         let (manifest, system) = writing.join().expect("written");
         assert_eq!(manifest, b"atomos-update 1\n");
-        assert_eq!(system, Part::System.word().as_bytes());
+        // Asked past its start, and carried on so: the rest alone.
+        assert_eq!(system, Part::System.word().as_bytes()[3..]);
     }
 
     #[test]

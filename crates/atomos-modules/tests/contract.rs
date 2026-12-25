@@ -362,6 +362,8 @@ const ROWS: &[Row] = &[
         faults: Tests(&[
             "a_version_pushed_that_never_starts_falls_back_to_the_version_before_said",
             "a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine_is",
+            "a_push_whose_line_is_cut_in_its_system_is_taken_up_and_the_rest_alone_carried",
+            "a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whole_after",
             "a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_receiver",
             "a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is_read",
         ]),
