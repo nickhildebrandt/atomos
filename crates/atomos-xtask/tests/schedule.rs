@@ -139,8 +139,9 @@ impl Home {
         }
     }
 
-    /// A repository whose pipeline says each stage it is handed, in the
-    /// test's directory: its path.
+    /// A repository whose pipeline says each stage it is handed, and which
+    /// adopts no code and pins a release, in the test's directory: its
+    /// path.
     fn repository(&self) -> PathBuf {
         let repository = self.path("repository");
         for (path, text) in [
@@ -149,6 +150,14 @@ impl Home {
             (
                 "ci/tools.tsv",
                 "# kind\tname\tversion\tstages\twhy\ndevice\t/dev/null\t-\tall\tthe tests' one need\n",
+            ),
+            (
+                "crates/atomos-own/Cargo.toml",
+                "[package]\nname = \"atomos-own\"\n\n[package.metadata.atomos.origin]\nkind = \"own\"\n",
+            ),
+            (
+                "rust-toolchain.toml",
+                "[toolchain]\nchannel = \"1.100.1\"\n",
             ),
         ] {
             let path = repository.join(path);
@@ -494,6 +503,97 @@ fn the_check_holds_the_timers_program_to_this_one_and_install_removes_its_predec
         "{}",
         said.all
     );
+}
+
+/// Verifies: REQ-CI-6, REQ-CI-650. Technique: scenario -- the program
+/// asked for its schedule's code, then whether it is the schedule of this
+/// workspace's files (copied by their paths), of a checkout of an older
+/// line whose reader of the adopted code differs, and of a place that
+/// holds none. Oracle: specification -- the files a
+/// line each; 0 where every file is the same, else 1 naming each that
+/// differs and how to renew the program.
+#[test]
+fn the_program_says_whether_it_is_the_schedule_of_a_checkout() {
+    let home = Home::new();
+    let said = home.run(&["schedule", "code"], &[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let paths: Vec<&str> = said.all.lines().collect();
+    assert!(
+        paths.contains(&"crates/atomos-ci/src/adopted.rs")
+            && paths.contains(&"crates/atomos-ci/src/schedule.rs"),
+        "{}",
+        said.all
+    );
+    // This workspace's files, copied by their paths from the directories
+    // they lie in, so that a change to one tests this.
+    let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let (crates, jobs) = (here.join("../../crates"), here.join("../../ci/jobs"));
+    let copy = home.path("this-workspace");
+    for path in &paths {
+        let from = match path.strip_prefix("crates/") {
+            Some(rest) => crates.join(rest),
+            None => jobs.join(
+                path.strip_prefix("ci/jobs/")
+                    .expect("in crates/ or ci/jobs/"),
+            ),
+        };
+        let to = copy.join(path);
+        std::fs::create_dir_all(to.parent().expect("a file's directory")).expect("made");
+        std::fs::copy(from, to).expect("copied");
+    }
+    let workspace = copy.to_str().expect("a UTF-8 path");
+    let said = home.run(&["schedule", "code", workspace], &[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "this program is built from the schedule's code {workspace} holds, its {} files the same",
+            paths.len()
+        )),
+        "{}",
+        said.all
+    );
+    // An older line: its reader of the list is another.
+    let older = home.path("older");
+    for path in &paths {
+        let from = copy.join(path);
+        let to = older.join(path);
+        std::fs::create_dir_all(to.parent().expect("a file's directory")).expect("made");
+        std::fs::copy(from, to).expect("copied");
+    }
+    std::fs::write(
+        older.join("crates/atomos-ci/src/adopted.rs"),
+        "//! the reader before\n",
+    )
+    .expect("written");
+    let said = home.run(
+        &["schedule", "code", older.to_str().expect("a UTF-8 path")],
+        &[],
+        &[],
+    );
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "this program is not built from the schedule's code {} holds: crates/atomos-ci/src/adopted.rs differ; install it from there with cargo xtask schedule install",
+            older.display()
+        )),
+        "{}",
+        said.all
+    );
+    let nowhere = home.path("nowhere");
+    let said = home.run(
+        &["schedule", "code", nowhere.to_str().expect("a UTF-8 path")],
+        &[],
+        &[],
+    );
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all
+            .contains("crates/atomos-ci/src/schedule.rs (No such file or directory"),
+        "{}",
+        said.all
+    );
+    let said = home.run(&["schedule", "code", "--all"], &[], &[]);
+    assert_eq!(said.code, Some(3), "{}", said.all);
 }
 
 /// Verifies: REQ-CI-18. Technique: equivalence partitions -- a stage that

@@ -74,6 +74,11 @@ pub const COMPONENTS: [&str; 11] = [
 /// The one target atomos builds for (§3: the GNU target).
 pub const TARGET: &str = "x86_64-unknown-linux-gnu";
 
+/// This reader's own source, as a program was built from it: a program
+/// that acts by the pin holds it, so that it can say whether a checkout's
+/// reader is the one it was built from (`atomos_ci::schedule::CODE`).
+pub const SOURCE: &[u8] = include_bytes!("lib.rs");
+
 /// rustup's profiles, the sets of components it installs by default.
 const PROFILES: [&str; 3] = ["minimal", "default", "complete"];
 

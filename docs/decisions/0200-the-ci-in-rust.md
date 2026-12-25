@@ -566,3 +566,54 @@ refusal on the one reading.
 `atomos-toolchain-file` stays a crate of its own: `rust-toolchain.toml` is
 rustup's file, not Cargo's. M0.369 puts its reading, too, on the one
 reading of TOML (the coordinator, 2026-12-24).
+
+## Amendment of 2026-12-24: the snapshot follows the line it judges (M0.337, block snapshotowner)
+
+Line G's landing gate went red on a gate host after 146 s: the program
+the host's timers ran was older than the line, could not read the line's
+record of adopted code, said so in a note, ended 0, and the snapshot's
+check called it current without the line's new crates. Three changes,
+each the program's own:
+
+- **A checkout that cannot be read fails the refresh**, before anything
+  is fetched; the refresh is never a pass beside a note.
+- **The check takes the checkout it serves:** `schedule check
+  advisory-snapshot <checkout>` is current only where the snapshot is and
+  an index entry holds every release the checkout's adopted code follows
+  (the register its members' manifests declare, decision 0125 §6 as
+  amended on 2026-12-24), each named. Kept is judged once, in
+  `atomos_ci::snapshot::index::unkept`, by the entry in cargo's layout
+  holding the version (not the crate's name alone): the deps stage's
+  skip, the check and the refresh of what it fetched all ask it.
+- **The installed program follows the schedule's code:** it holds the
+  files of that code as it was built from them
+  (`atomos_ci::schedule::CODE`) -- the readers of other crates it reads a
+  checkout with among them: the register's in `atomos-conformance`, the
+  pin's in `atomos-toolchain-file` and `atomos-cargo-configuration`, each
+  handed over by its crate -- and `schedule code <checkout>` compares them
+  with the checkout's, byte for byte -- the files themselves, so no
+  digest, date or version stands between -- so that a gate host installs
+  the program anew where the line it judges changed them. The driver's
+  shared modules and the crates beneath every program of it are not the
+  schedule's own; a test holds every path the code takes into another
+  crate to that.
+
+The lock handed over with a release (`run advisory-snapshot --adopted
+<lock> <release>`) goes: a gate host hands another user's tree as a
+directory of its members' manifests (`crates/*/Cargo.toml`) and its
+`rust-toolchain.toml`, read as data by the program's one reader of the
+declarations (`atomos_conformance::origin`, through `atomos_ci::adopted`),
+so that the coordination's own parser of adopted code goes with it.
+
+**Whose program judges a slot's gate** (the coordinator's ruling of
+2026-12-25 on the review of block snapshotowner, option (a)): the program
+a gate host installs from the live head -- develop, or the newest line QA
+has pinned -- never one built from a slot's own tree, which the host's
+admin does not build. A line that changes how the declarations are read
+is therefore judged by the reader it replaces until it lands, and where
+that reader refuses the line's manifests, the gate ends 75, the refusal
+said with its cause. Building each slot line's own program (a build per
+slot, the admin building a tree it does not own) and letting QA's lines
+install from their own pin were weighed and not taken: such a change of
+the grammar is rare, the refusal is said, and the admin never builds a
+tree it does not own.

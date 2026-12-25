@@ -368,16 +368,108 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
     files
 }
 
+/// The files of the schedule's own code, each by its path in the workspace
+/// and as this program was built from it: what decides what the jobs do,
+/// what they read of a checkout -- its declarations of adopted code above all --
+/// and the units they are installed as. A program built from other such
+/// files is another schedule: `cargo xtask schedule code <checkout>` says
+/// whether this one is the checkout's, so that a machine renews the program
+/// its timers run when the line it judges changed the schedule, and never
+/// keeps one that reads that line's lists as an older line wrote them.
+///
+/// The readers of other crates it reads a checkout with are of it too, each
+/// held as that crate hands its source over: the register's
+/// (`atomos_conformance::origin`, the declaration in each member's manifest),
+/// the pin's (`atomos-toolchain-file`, and the TOML strings of `atomos-cargo`'s
+/// `configuration` it reads the pin's with) and the register of technology
+/// choices' (`atomos_conformance::technology_register`, with the page's reader
+/// and the day's, which the job `technology-choices` counts its looks by), and
+/// the reader of upstream versions the snapshot orders the index's releases by
+/// (`atomos_intake::version`) -- a program that cannot read a line's
+/// declarations, pin or register fails every refresh or look of that line
+/// until it is renewed, and one that orders versions otherwise than the line
+/// does keeps another snapshot than it. The driver's shared
+/// modules the schedule's code calls (starting a program, the task's exit
+/// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
+/// date) and the crates beneath every program of the driver (`atomos-error`,
+/// `atomos-output`, `atomos-syscall-process`) are not the schedule's own: a
+/// change to them renews no machine's program.
+pub const CODE: [(&str, &[u8]); 17] = [
+    (
+        "crates/atomos-ci/src/schedule.rs",
+        include_bytes!("schedule.rs"),
+    ),
+    (
+        "crates/atomos-ci/src/snapshot/mod.rs",
+        include_bytes!("snapshot/mod.rs"),
+    ),
+    (
+        "crates/atomos-ci/src/snapshot/adopted.rs",
+        include_bytes!("snapshot/adopted.rs"),
+    ),
+    (
+        "crates/atomos-ci/src/snapshot/index.rs",
+        include_bytes!("snapshot/index.rs"),
+    ),
+    (
+        "crates/atomos-ci/src/adopted.rs",
+        include_bytes!("adopted.rs"),
+    ),
+    atomos_conformance::origin::SOURCES[0],
+    atomos_conformance::origin::SOURCES[1],
+    atomos_conformance::origin::SOURCES[2],
+    atomos_conformance::origin::SOURCES[3],
+    atomos_conformance::technology_register::SOURCES[0],
+    atomos_conformance::technology_register::SOURCES[1],
+    atomos_conformance::technology_register::SOURCES[2],
+    (
+        "crates/atomos-toolchain-file/src/lib.rs",
+        atomos_toolchain_file::SOURCE,
+    ),
+    (
+        "crates/atomos-cargo/src/configuration.rs",
+        atomos_cargo::configuration::SOURCE,
+    ),
+    (
+        "crates/atomos-intake/src/version.rs",
+        atomos_intake::version::SOURCE,
+    ),
+    ("ci/jobs/atomos-job.service.in", SERVICE.as_bytes()),
+    ("ci/jobs/atomos-job.timer.in", TIMER.as_bytes()),
+];
+
+/// The files of [`CODE`] that the checkout at `checkout` holds otherwise
+/// than this program was built from, each by its path -- and why, where
+/// the checkout holds none or it cannot be read. None where this program
+/// is the checkout's schedule.
+#[must_use]
+pub fn diverging(checkout: &Path) -> Vec<String> {
+    CODE.iter()
+        .filter_map(|(path, ours)| match std::fs::read(checkout.join(path)) {
+            Ok(theirs) if theirs == *ours => None,
+            Ok(_) => Some((*path).to_owned()),
+            Err(error) => Some(format!("{path} ({})", atomos_error::said(&error))),
+        })
+        .collect()
+}
+
 /// What `cargo xtask schedule` is asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     /// The jobs, as the table says them.
     List,
-    /// A job run now, here; the advisories' refresh given a checkout or a
-    /// lock of adopted crates.
+    /// A job run now, here; the advisories' refresh given a checkout.
     Run(&'static Job, Given),
     /// A snapshot judged: whether it is current.
     Check(Kind),
+    /// The advisory snapshot judged for a checkout: whether it is current
+    /// and keeps the index entries of every version the checkout adopts.
+    CheckAdopted(PathBuf),
+    /// The files of the schedule's own code, by their paths.
+    Code,
+    /// Whether this program was built from the schedule's code a checkout
+    /// holds.
+    CodeOf(PathBuf),
     /// This machine's jobs installed for the person, under systemd.
     Install,
 }
@@ -394,9 +486,6 @@ pub enum Misused {
     /// Words of no command.
     #[error("not a command of schedule: {0}")]
     NoCommand(String),
-    /// A release handed over that is none.
-    #[error("{0} is no Rust release")]
-    NoRelease(String),
 }
 
 /// Why a command of `cargo xtask schedule` failed.
@@ -454,6 +543,19 @@ pub enum Failed {
         .0.display()
     )]
     Outdated(PathBuf),
+    /// This program is not built from the schedule's code a checkout
+    /// holds: installed, its timers would read that checkout's declarations as
+    /// another line wrote them.
+    #[error(
+        "this program is not built from the schedule's code {} holds: {diverging} differ; install it from there with cargo xtask schedule install",
+        checkout.display()
+    )]
+    Diverged {
+        /// The checkout.
+        checkout: PathBuf,
+        /// The files of the schedule's code that differ, said.
+        diverging: String,
+    },
     /// The program the timers run could not be read.
     #[error("{} could not be read", path.display())]
     Unread {
@@ -509,6 +611,7 @@ pub enum Failed {
 pub fn read(arguments: &[String]) -> Result<Command, Misused> {
     let job = |name: &str| named(name).ok_or_else(|| Misused::NoJob(name.to_owned()));
     let advisories = |name: &str| name == ADVISORY_SNAPSHOT.name;
+    let path = |word: &str| (!word.starts_with('-')).then(|| PathBuf::from(word));
     match arguments
         .iter()
         .map(String::as_str)
@@ -517,45 +620,45 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
     {
         [] | ["list"] => Ok(Command::List),
         ["run", name] => job(name).map(|job| Command::Run(job, Given::Recorded)),
-        ["run", name, "--adopted", lock, release] if advisories(name) => {
-            if atomos_toolchain_file::is_release(release) {
-                Ok(Command::Run(
-                    &ADVISORY_SNAPSHOT,
-                    Given::Handed {
-                        lock: PathBuf::from(lock),
-                        release: (*release).to_owned(),
-                    },
-                ))
-            } else {
-                Err(Misused::NoRelease((*release).to_owned()))
-            }
-        }
-        ["run", name, checkout] if advisories(name) && !checkout.starts_with('-') => Ok(
-            Command::Run(&ADVISORY_SNAPSHOT, Given::Checkout(PathBuf::from(checkout))),
-        ),
+        ["run", name, checkout] if advisories(name) => path(checkout)
+            .map(|checkout| Command::Run(&ADVISORY_SNAPSHOT, Given::Checkout(checkout)))
+            .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
         ["check", name] => match job(name)?.work {
             Work::Refresh(kind) => Ok(Command::Check(kind)),
             Work::Stage(_) | Work::Lane(_) | Work::Looks => {
                 Err(Misused::NoSnapshot((*name).to_owned()))
             }
         },
+        ["check", name, checkout] if advisories(name) => path(checkout)
+            .map(Command::CheckAdopted)
+            .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
+        ["code"] => Ok(Command::Code),
+        ["code", checkout] => path(checkout)
+            .map(Command::CodeOf)
+            .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
         ["install"] => Ok(Command::Install),
         _ => Err(Misused::NoCommand(arguments.join(" "))),
     }
 }
 
 /// What `cargo xtask schedule help` says.
-pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> | install]\n\n\
+pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> | code | install]\n\n\
     \x20 list           the CI's scheduled jobs, each defined once (docs/ci.md, \"Scheduled jobs\")\n\
     \x20 run <job>      the job, here and now\n\
     \x20 run advisory-snapshot <checkout>\n\
     \x20                the same, the index entries of the crates the checkout's adopted code\n\
-    \x20                follows recorded and kept, fetched with the Rust release it pins\n\
-    \x20 run advisory-snapshot --adopted <lock> <release>\n\
-    \x20                the same with a lock as cargo xtask adopted lock writes it and a release\n\
-    \x20                in place of a checkout's: for a machine's own account\n\
+    \x20                follows recorded and kept, fetched with the Rust release it pins; a\n\
+    \x20                checkout whose manifests or pin cannot be read fails it\n\
     \x20 check <job>    whether the snapshot the job keeps is current, and its timer runs this\n\
     \x20                program; exit 1 where either is not\n\
+    \x20 check advisory-snapshot <checkout>\n\
+    \x20                the same, and whether it keeps the index entry of every release the\n\
+    \x20                checkout's adopted code follows, each named; exit 1 where one is not,\n\
+    \x20                or the checkout's manifests cannot be read\n\
+    \x20 code           the files of the schedule's own code, a path a line\n\
+    \x20 code <checkout>\n\
+    \x20                whether this program is built from the schedule's code the checkout\n\
+    \x20                holds; exit 1, naming each file that differs, where it is not\n\
     \x20 install        this machine's jobs as systemd user timers, the task program copied\n\
     \x20                to ~/.local/libexec/atomos so that no checkout need stay in place\n";
 
@@ -577,7 +680,26 @@ pub fn main(arguments: &[String]) -> ExitCode {
             Ok(())
         }
         Command::Run(job, given) => run(job, &given, &places, &output),
-        Command::Check(kind) => checked(kind, &places, &output),
+        Command::Check(kind) => checked(
+            snapshot::check(kind, places.of(kind).as_deref(), Timestamp::now()),
+            &places,
+            &output,
+        ),
+        Command::CheckAdopted(checkout) => checked(
+            snapshot::check_adopted(
+                places.of(Kind::Advisories).as_deref(),
+                &checkout,
+                Timestamp::now(),
+            ),
+            &places,
+            &output,
+        ),
+        Command::Code => {
+            let paths: Vec<&str> = CODE.iter().map(|(path, _)| *path).collect();
+            atomos_output::answer(&format!("{}\n", paths.join("\n")));
+            Ok(())
+        }
+        Command::CodeOf(checkout) => built_from(&checkout, &output),
         Command::Install => install(&places, &output),
     };
     match done {
@@ -654,11 +776,35 @@ const INSTALLED: &str = "atomos-xtask";
 /// the advisory snapshot's Python job, whose units the install replaces.
 const SUPERSEDED: &[&str] = &["advisory-snapshot.py"];
 
-/// `kind`'s snapshot judged, and the program its timer runs held to be
-/// this one: a timer that runs another refreshes what that one reads, and
-/// a run of this one goes red a day later with nothing to say why.
-fn checked(kind: Kind, places: &Places, output: &Output) -> Result<(), Failed> {
-    let current = snapshot::check(kind, places.of(kind).as_deref(), Timestamp::now())?;
+/// Whether this program is built from the schedule's code `checkout`
+/// holds ([`diverging`]): said either way.
+fn built_from(checkout: &Path, output: &Output) -> Result<(), Failed> {
+    let diverging = diverging(checkout);
+    if diverging.is_empty() {
+        output.note(&format!(
+            "this program is built from the schedule's code {} holds, its {} files the same",
+            checkout.display(),
+            CODE.len()
+        ));
+        Ok(())
+    } else {
+        Err(Failed::Diverged {
+            checkout: checkout.to_owned(),
+            diverging: diverging.join(", "),
+        })
+    }
+}
+
+/// A snapshot judged, `current` its verdict, and the program its timer
+/// runs held to be this one: a timer that runs another refreshes what that
+/// one reads, and a run of this one goes red a day later with nothing to
+/// say why.
+fn checked(
+    current: Result<snapshot::Current, snapshot::NotCurrent>,
+    places: &Places,
+    output: &Output,
+) -> Result<(), Failed> {
+    let current = current?;
     output.note(&current.said);
     let Some(home) = places.home.as_ref() else {
         return Ok(());
@@ -938,10 +1084,11 @@ mod tests {
         assert!(table.contains("| once both builds of a candidate are there |"));
     }
 
-    /// Verifies: REQ-CI-6, REQ-CI-16. Technique: syntax -- each command,
-    /// the advisories' refresh given a checkout or a lock and a release, a
-    /// release that is none, a job of no snapshot checked, a job there is
-    /// none of, words of no command. Oracle: specification -- the usage.
+    /// Verifies: REQ-CI-6, REQ-CI-16, REQ-CI-649, REQ-CI-650. Technique:
+    /// syntax -- each command, the advisories' refresh and check given a
+    /// checkout, the schedule's code listed and compared, a word taken for
+    /// an option, a job of no snapshot checked, a job there is none of,
+    /// words of no command. Oracle: specification -- the usage.
     #[test]
     fn the_command_line_is_read_as_its_usage_says() {
         let words = |line: &str| {
@@ -964,24 +1111,23 @@ mod tests {
             ))
         );
         assert_eq!(
-            read(&words("run advisory-snapshot --adopted a.lock 1.101.0")),
-            Ok(Command::Run(
-                &super::ADVISORY_SNAPSHOT,
-                Given::Handed {
-                    lock: "a.lock".into(),
-                    release: "1.101.0".to_owned()
-                }
-            ))
+            read(&words("check advisory-snapshot ../tree")),
+            Ok(Command::CheckAdopted("../tree".into()))
         );
+        assert_eq!(read(&words("code")), Ok(Command::Code));
         assert_eq!(
-            read(&words("run advisory-snapshot --adopted a.lock 1.x")),
-            Err(Misused::NoRelease("1.x".to_owned()))
+            read(&words("code /srv/checkout")),
+            Ok(Command::CodeOf("/srv/checkout".into()))
         );
         for line in [
             "run toolchain-snapshot .",
             "run advisory-snapshot --adopted",
-            "run advisory-snapshot --adopted a.lock",
+            "run advisory-snapshot --adopted a.lock 1.101.0",
             "run fuzzing --adopted a.lock 1.1.1",
+            "check toolchain-snapshot .",
+            "check advisory-snapshot --checkout",
+            "code --all",
+            "code a b",
         ] {
             assert_eq!(
                 read(&words(line)),
@@ -1139,6 +1285,291 @@ mod tests {
                 .iter()
                 .all(|(path, _)| !path.to_string_lossy().contains("technology"))
         );
+    }
+
+    /// Verifies: REQ-CI-650. Technique: equivalence partitioning over a
+    /// checkout -- this workspace, one whose file differs, one that lacks
+    /// a file. Oracle: specification -- the schedule's code compared file by
+    /// file with what this program was built from, each that differs named.
+    #[test]
+    fn the_program_is_the_schedule_of_the_checkout_whose_code_it_was_built_from() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        // This workspace's files, copied by their paths.
+        let workspace = directory.path().join("this-workspace");
+        let checkout = &directory.path().join("checkout");
+        for (path, bytes) in super::CODE {
+            for (into, bytes) in [
+                (
+                    workspace.join(path),
+                    std::fs::read(in_this_workspace(path)).expect("read"),
+                ),
+                (checkout.join(path), bytes.to_vec()),
+            ] {
+                std::fs::create_dir_all(into.parent().expect("a file's directory")).expect("made");
+                std::fs::write(into, bytes).expect("written");
+            }
+        }
+        assert_eq!(super::diverging(&workspace), Vec::<String>::new());
+        assert_eq!(super::diverging(checkout), Vec::<String>::new());
+        // An older line's reader of the list: its file differs.
+        std::fs::write(
+            checkout.join("crates/atomos-ci/src/adopted.rs"),
+            "//! an older reader\n",
+        )
+        .expect("written");
+        std::fs::remove_file(checkout.join("ci/jobs/atomos-job.timer.in")).expect("removed");
+        assert_eq!(
+            super::diverging(checkout),
+            [
+                "crates/atomos-ci/src/adopted.rs".to_owned(),
+                "ci/jobs/atomos-job.timer.in (No such file or directory (os error 2))".to_owned()
+            ]
+        );
+        let output = Output::new(false);
+        let said = atomos_error::said(&super::built_from(checkout, &output).expect_err("another"));
+        assert_eq!(
+            said,
+            format!(
+                "this program is not built from the schedule's code {} holds: \
+                 crates/atomos-ci/src/adopted.rs, ci/jobs/atomos-job.timer.in (No such file or \
+                 directory (os error 2)) differ; install it from there with cargo xtask schedule \
+                 install",
+                checkout.display()
+            )
+        );
+        super::built_from(&workspace, &output).expect("this workspace's");
+    }
+
+    /// The code of a Rust file of [`super::CODE`]: its lines up to its first
+    /// test module, comments left out -- what the program is built from.
+    fn code_of(bytes: &[u8]) -> String {
+        String::from_utf8_lossy(bytes)
+            .lines()
+            .take_while(|line| line.trim() != "#[cfg(test)]")
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// Whether `letter` continues a Rust path's word.
+    fn word(letter: char) -> bool {
+        letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '_'
+    }
+
+    /// The module names a path's text `after` its head begins with: each
+    /// lower-case word ended by `::`, and the word that ends it.
+    fn segments(after: &str) -> Vec<&str> {
+        let mut modules = Vec::new();
+        for segment in after.split("::") {
+            let end = segment
+                .find(|letter| !word(letter))
+                .unwrap_or(segment.len());
+            if end == 0 {
+                break;
+            }
+            modules.push(&segment[..end]);
+            if end < segment.len() {
+                break;
+            }
+        }
+        modules
+    }
+
+    /// Where this workspace holds `path`, a file of the schedule's code or a
+    /// module beside one: beneath `crates/` or `ci/jobs/`, each named, so
+    /// that a change to one tests what reads it.
+    fn in_this_workspace(path: &str) -> std::path::PathBuf {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        match path.strip_prefix("crates/") {
+            Some(rest) => here.join("../../crates").join(rest),
+            None => here.join("../../ci/jobs").join(
+                path.strip_prefix("ci/jobs/")
+                    .expect("in crates/ or ci/jobs/"),
+            ),
+        }
+    }
+
+    /// The file of this workspace the module path `modules` of the crate
+    /// whose `src/` is `source` ends in: the deepest module file there is,
+    /// else the crate's root.
+    fn module_file(source: &str, modules: &[&str]) -> String {
+        for depth in (1..=modules.len()).rev() {
+            let at = modules[..depth].join("/");
+            for candidate in [format!("{source}/{at}.rs"), format!("{source}/{at}/mod.rs")] {
+                if in_this_workspace(&candidate).is_file() {
+                    return candidate;
+                }
+            }
+        }
+        format!("{source}/lib.rs")
+    }
+
+    /// The module files the code of the Rust file `path` of the schedule's
+    /// code reaches, each with the head of the path that reaches it.
+    fn reached_from(path: &str, bytes: &[u8]) -> Vec<(&'static str, String)> {
+        let (source, file) = path.split_once("/src/").expect("a file of a crate's src/");
+        let source = format!("{source}/src");
+        let at: Vec<&str> = match file.trim_end_matches(".rs").trim_end_matches("/mod") {
+            "lib" => Vec::new(),
+            module => module.split('/').collect(),
+        };
+        let code = code_of(bytes);
+        let mut ends = Vec::new();
+        // A path from the crate's root, from this module, or from a module
+        // it lies in, one `super::` for each step up.
+        for head in ["crate::", "self::", "super::"] {
+            for (index, _) in code.match_indices(head) {
+                if code[..index].ends_with(word) || code[..index].ends_with("super::") {
+                    continue;
+                }
+                let mut rest = &code[index..];
+                let mut modules = if head == "crate::" {
+                    rest = &rest[head.len()..];
+                    Vec::new()
+                } else {
+                    let mut modules = at.clone();
+                    rest = rest.strip_prefix("self::").unwrap_or(rest);
+                    while let Some(after) = rest.strip_prefix("super::") {
+                        modules.pop();
+                        rest = after;
+                    }
+                    modules
+                };
+                modules.extend(segments(rest));
+                ends.push((head, module_file(&source, &modules)));
+            }
+        }
+        // A module the file declares lies beneath it.
+        for line in code.lines() {
+            let line = line.trim();
+            let line = line
+                .strip_prefix("pub(crate) ")
+                .or_else(|| line.strip_prefix("pub "))
+                .unwrap_or(line);
+            let declared = line.strip_prefix("mod ");
+            if let Some(name) = declared.and_then(|rest| rest.strip_suffix(';')) {
+                let mut modules = at.clone();
+                modules.push(name.trim());
+                ends.push(("mod ", module_file(&source, &modules)));
+            }
+        }
+        // A path into another crate of the workspace.
+        for (index, _) in code.match_indices("atomos_") {
+            if code[..index].ends_with(word) {
+                continue;
+            }
+            let modules = segments(&code[index..]);
+            let Some((name, modules)) = modules.split_first() else {
+                continue;
+            };
+            if code[index + name.len()..].get(..2) != Some("::") {
+                continue;
+            }
+            let source = format!("crates/{}/src", name.replace('_', "-"));
+            ends.push(("atomos_", module_file(&source, modules)));
+        }
+        ends
+    }
+
+    /// Verifies: REQ-CI-650. Technique: exhaustive -- every path the code
+    /// of the schedule's Rust files takes: `crate::`, `self::`, `super::`
+    /// and `mod` within its crate, and `atomos_<crate>::` into another of
+    /// the workspace, its comments and tests left aside. Oracle:
+    /// specification -- the module each ends in is a file of the schedule's
+    /// code, and so compared, or one the schedule names as not its own: the
+    /// driver's shared modules, the parts of `atomos-conformance` that are
+    /// its rule's and not the register's reader, and the crates beneath
+    /// every program of the driver (review of block snapshotowner, findings
+    /// 2 and 4: a path into another crate, or by `super::`, went unseen).
+    #[test]
+    fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
+        let own: Vec<&str> = super::CODE.iter().map(|(path, _)| *path).collect();
+        // What is not the schedule's own, by the file a path ends in or the
+        // directory it lies in.
+        let shared = [
+            "crates/atomos-ci/src/process",
+            "crates/atomos-ci/src/task",
+            "crates/atomos-ci/src/model",
+            "crates/atomos-ci/src/toolchain",
+            "crates/atomos-ci/src/json",
+            "crates/atomos-ci/src/repository",
+            "crates/atomos-ci/src/rules",
+            "crates/atomos-conformance/src/lib.rs",
+            "crates/atomos-conformance/src/manifests",
+            "crates/atomos-conformance/src/origin/attribution",
+            "crates/atomos-conformance/src/origin/cases",
+            "crates/atomos-error/",
+            "crates/atomos-output/",
+            "crates/atomos-syscall-process/",
+        ];
+        let named = |file: &str| {
+            own.contains(&file)
+                || shared.iter().any(|place| {
+                    file.strip_prefix(place).is_some_and(|rest| {
+                        rest.is_empty() || place.ends_with('/') || rest.starts_with(['/', '.'])
+                    })
+                })
+        };
+        let mut reached = std::collections::BTreeSet::new();
+        for (path, bytes) in super::CODE.iter().filter(|(path, _)| {
+            Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension == "rs")
+        }) {
+            for (head, file) in reached_from(path, bytes) {
+                assert!(
+                    named(&file),
+                    "{path} reaches {file} by {head}, which is neither the schedule's code nor named as not its own"
+                );
+                reached.insert(file);
+            }
+        }
+        // The register's reader and the pin's are reached, and compared.
+        for file in [
+            "crates/atomos-conformance/src/origin/mod.rs",
+            "crates/atomos-conformance/src/origin/declaration.rs",
+            "crates/atomos-conformance/src/origin/sums.rs",
+            "crates/atomos-toolchain-file/src/lib.rs",
+            "crates/atomos-cargo/src/configuration.rs",
+            "crates/atomos-ci/src/snapshot/index.rs",
+        ] {
+            assert!(
+                reached.contains(file) && own.contains(&file),
+                "{file}: {reached:?}"
+            );
+        }
+        // The technology register's reader reaches nothing of its crate but
+        // its own files -- itself, the page's reader and the day's -- so
+        // that the job counts as its own code three files, not the rules of
+        // the documents: a reader that came to use a larger module would
+        // count it, and every change to that module would renew every
+        // machine's program.
+        let register: Vec<&str> = atomos_conformance::technology_register::SOURCES
+            .iter()
+            .map(|(path, _)| *path)
+            .collect();
+        assert_eq!(
+            register,
+            [
+                "crates/atomos-conformance/src/technology_register.rs",
+                "crates/atomos-conformance/src/markdown.rs",
+                "crates/atomos-conformance/src/day.rs",
+            ]
+        );
+        for (path, bytes) in atomos_conformance::technology_register::SOURCES {
+            for (head, file) in reached_from(path, bytes) {
+                assert!(
+                    register.contains(&file.as_str()),
+                    "{path} reaches {file} by {head}: the technology register's reader reaches \
+                     no module of its crate but the page's reader and the day's"
+                );
+            }
+            assert!(own.contains(&path), "{path} is not of the schedule's code");
+        }
+        // Every file it names exists in this workspace, the units among them.
+        for (path, _) in super::CODE {
+            assert!(in_this_workspace(path).is_file(), "{path}");
+        }
     }
 
     #[test]

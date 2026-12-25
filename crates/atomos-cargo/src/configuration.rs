@@ -301,6 +301,12 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
     Ok(settings)
 }
 
+/// This reader's own source, as a program was built from it: the one
+/// reader of the pin reads the pin's strings with [`basic_string`], so a
+/// program that acts by the pin holds it too, to say whether a checkout's
+/// reader is the one it was built from (`atomos_ci::schedule::CODE`).
+pub const SOURCE: &[u8] = include_bytes!("configuration.rs");
+
 /// The string `value` is, written as TOML's basic string without an escape
 /// -- every string the workspace's Cargo files and a release's manifest are
 /// read for -- or none for anything else, an escape among it: nothing is
