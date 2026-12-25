@@ -9,10 +9,11 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, Group, GroupAccess,
-    Helpers, Kind, Mounting, Network, PersonBus, Prefix, ProgramManifest, RENDER_NODES, Restart,
-    Root, Screen, Session, SystemCalls, User, facts,
+    Helpers, Kind, Mounting, Network, PersonBus, ProgramManifest, RENDER_NODES, Restart, Root,
+    Screen, Session, SystemCalls, User, facts,
 };
 
 /// A program that asks for nothing.
@@ -104,8 +105,8 @@ fn a_program_whose_helpers_confine_themselves_is_allowed_the_calls_that_do_it() 
 /// The local networks and groups of a reach held to them, as the scan
 /// service's are (decision 0224).
 const LOCAL_NETWORKS: [Prefix; 2] = [
-    Prefix::new(IpAddr::V4(Ipv4Addr::new(192, 168, 0, 0)), 16),
-    Prefix::new(IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0)), 10),
+    Prefix::block(IpAddr::V4(Ipv4Addr::new(192, 168, 0, 0)), 16),
+    Prefix::block(IpAddr::V6(Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0)), 10),
 ];
 
 /// The multicast DNS group of IPv4, as a browse asks at it.

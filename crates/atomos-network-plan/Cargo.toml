@@ -18,6 +18,9 @@ kind = "own"
 # How the links stand on each other: their cycles and the order they are
 # made in, on the one dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
+# The prefixes and families every address of a plan is said in (decision
+# 0364).
+atomos-ip-address = { workspace = true }
 atomos-json = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }

@@ -49,9 +49,11 @@
 //!   T2 are never later than the server said; the lease's end is, where the
 //!   server's lease is shorter than the floor.
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
+use std::sync::LazyLock;
 use std::time::Duration;
 
+use atomos_ip_address::{Family, Prefix, Scope};
 use atomos_publicsuffix::SuffixList;
 
 use crate::message::Message;
@@ -255,14 +257,9 @@ impl Lease {
                 _ => return Err(Refusal::Mask),
             },
         };
-        // A /31 has no network or broadcast address (RFC 3021), a /32 one
-        // address alone; and a prefix guessed from the address's class is
-        // no ground to refuse an address on.
-        let host = u32::MAX.checked_shr(u32::from(prefix_length)).unwrap_or(0);
-        if prefix_length <= 30
-            && message.options.contains(option::SUBNET_MASK)
-            && [0, host].contains(&(u32::from(address) & host))
-        {
+        // A prefix guessed from the address's class is no ground to refuse
+        // an address on.
+        if message.options.contains(option::SUBNET_MASK) && on_an_edge(address, prefix_length) {
             return Err(Refusal::Edge {
                 address,
                 length: prefix_length,
@@ -609,45 +606,49 @@ fn unicast_addresses(value: &[u8]) -> Result<Vec<Ipv4Addr>, Unfit> {
 }
 
 /// Whether `address` is one host's unicast address of the public or private
-/// ranges.
+/// ranges: one a host may be numbered with ([`atomos_ip_address::assignable`])
+/// that is not link-local, which a server never hands out.
 #[must_use]
 pub fn is_unicast(address: Ipv4Addr) -> bool {
-    leads_anywhere(address) && !address.is_link_local()
+    leads_anywhere(address) && atomos_ip_address::scope(address.into()) != Scope::LinkLocal
 }
 
 /// Whether a route to `destination` -- a /8 or narrower, as no wider one is
-/// taken -- leads anywhere a route may: not into this network, loopback,
-/// or multicast with the reserved block, in one of which the broadcast
-/// address lies.
+/// taken -- leads anywhere a route may: not into "this network", the
+/// loopback, multicast, the reserved block or the broadcast address, which
+/// no host is numbered with ([`atomos_ip_address::assignable`]).
 fn leads_anywhere(destination: Ipv4Addr) -> bool {
-    const NOWHERE: [(Ipv4Addr, u8); 3] = [
-        (Ipv4Addr::UNSPECIFIED, 8),
-        (Ipv4Addr::new(127, 0, 0, 0), 8),
-        (Ipv4Addr::new(224, 0, 0, 0), 3),
-    ];
-    NOWHERE.iter().all(|(block, length)| {
-        let mask = u32::MAX << (32 - length);
-        u32::from(destination) & mask != u32::from(*block)
-    })
+    atomos_ip_address::assignable(destination.into())
+}
+
+/// Whether `address` is the network's own or its broadcast address on the
+/// network of `prefix_length` bits around it, which no host holds; a /31
+/// has neither (RFC 3021), a /32 is the one address alone.
+fn on_an_edge(address: Ipv4Addr, prefix_length: u8) -> bool {
+    prefix_length <= 30
+        && Prefix::new(address.into(), prefix_length).is_ok_and(|network| {
+            [network.network().address(), network.last()].contains(&IpAddr::V4(address))
+        })
 }
 
 /// The widest route a lease makes: a wider one is a default in disguise.
 const WIDEST_ROUTE: u8 = 8;
 
-/// Whether `destination`/`length` lies wholly in the private ranges (RFC
-/// 1918) or the shared one (RFC 6598).
+/// Whether `destination`/`length` lies wholly in a private network (RFC
+/// 1918) or the shared one (RFC 6598): inside one block of those scopes.
 fn is_private(destination: Ipv4Addr, length: u8) -> bool {
-    const PRIVATE: [(Ipv4Addr, u8); 4] = [
-        (Ipv4Addr::new(10, 0, 0, 0), 8),
-        (Ipv4Addr::new(172, 16, 0, 0), 12),
-        (Ipv4Addr::new(192, 168, 0, 0), 16),
-        (Ipv4Addr::new(100, 64, 0, 0), 10),
-    ];
-    PRIVATE.iter().any(|(block, block_length)| {
-        let mask = u32::MAX << (32 - block_length);
-        length >= *block_length && u32::from(destination) & mask == u32::from(*block)
-    })
+    Prefix::new(destination.into(), length)
+        .is_ok_and(|route| PRIVATE.iter().any(|block| block.covers(route)))
 }
+
+/// The private networks (RFC 1918) and the shared one (RFC 6598), the
+/// blocks of the one scope table of those scopes (decision 0364), drawn
+/// once.
+static PRIVATE: LazyLock<Vec<Prefix>> = LazyLock::new(|| {
+    atomos_ip_address::blocks(Family::Ipv4, |scope, _| {
+        matches!(scope, Scope::Private | Scope::Shared)
+    })
+});
 
 /// The length of the classful network `address` is in (RFC 791): /8 for
 /// class A, /16 for B, /24 for C.

@@ -16,6 +16,7 @@ mod common;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use atomos_ip_address::{Family, Prefix};
 use atomos_network_manager::intended::{
     Card, Facts, IntendedRoute, IntendedRule, LEARNT_TABLES, Lease, LeaseRoute, RULE_LEARNT,
     intended,
@@ -25,8 +26,7 @@ use atomos_network_manager::profile::layer::{Change, Key, Layer};
 use atomos_network_manager::profile::{Kind, Owner, Profile, Wired, Wlan};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_plan::{
-    Addressing, Family, InterfaceName, Link, LinkKind, OrderedPlan, Place, Plan, Prefix, Route,
-    Rule, WayOut,
+    Addressing, InterfaceName, Link, LinkKind, OrderedPlan, Place, Plan, Route, Rule, WayOut,
 };
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 use proptest::strategy::Strategy;
