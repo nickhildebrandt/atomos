@@ -69,6 +69,16 @@ pub const LEAVES_NOTHING: &str = "X-AtomosLeavesNothing";
 /// by systemd, as [`LEAVES_NOTHING`] is, and read by the build's audit.
 pub const MACHINE_PIDS: &str = "X-AtomosMachinePIDs";
 
+/// What a unit whose processes are each the first of a PID namespace of
+/// its own (`PrivatePIDs=yes`) says, positively, where it is stopped by
+/// `SIGTERM` rather than `SIGKILL`: why its program answers `SIGTERM` --
+/// which the kernel gives such a process only where it asked for it,
+/// a handler or a signalfd, so that a stop of one that did not waits for
+/// its own end (measurement 0358). Read past by systemd, as
+/// [`LEAVES_NOTHING`] is, and read by the build's audit, which refuses
+/// every other such unit of every image that is not stopped by `SIGKILL`.
+pub const STOP_ANSWERED: &str = "X-AtomosStopAnswered";
+
 /// What a unit written for the machine that keeps the baseline says,
 /// positively, where it sees the whole of `/proc` rather than its own
 /// processes (`ProcSubset=pid` lifted): why -- which only an exception

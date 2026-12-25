@@ -139,6 +139,7 @@ Slice=base-agent.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/delegate-the-backup machine data
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
@@ -349,6 +350,7 @@ Type=oneshot
 Slice=base-storage.slice
 ExecStart=/usr/lib/atomos/check-a-restore data asked
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root

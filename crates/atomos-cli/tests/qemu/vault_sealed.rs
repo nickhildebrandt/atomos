@@ -16,9 +16,10 @@
 use std::path::Path;
 
 use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::timed::stopped_within;
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::tail;
+use crate::acceptance::booted::{powered_off_at_once, tail};
 use crate::acceptance::slots::{
     Sealed, Started, after_the_last, held_with_the_updater, sealed_by_its_tpm, starting,
     the_firmware, writes_said,
@@ -155,9 +156,8 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         publication.contains(&format!("flipped fell back to {}", sealed.second.version)),
         "{publication}"
     );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .expect("the machine shut down");
+    // An ordinary shutdown, held up by nothing (measurement 0358).
+    powered_off_at_once(&mut machine);
     drop(machine);
 
     runs_on_without_its_vault(&sealed, &at);
@@ -191,4 +191,9 @@ fn runs_on_without_its_vault(sealed: &Sealed, at: &Path) {
     for line in [HALTED, "atomos-ask-password-serial"] {
         assert!(!refused.contains(line), "{line}:\n{}", tail(&refused));
     }
+    // Halted at once, by the keyring's failure (`FailureAction=halt`), the
+    // stop the vault's other refusal takes: held up by nothing it started
+    // (measurement 0358).
+    stopped_within(&refused, "Failed to start atomos-keyring.service")
+        .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 }

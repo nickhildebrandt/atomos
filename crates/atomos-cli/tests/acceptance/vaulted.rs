@@ -451,7 +451,8 @@ pub(crate) fn the_sensor_is_handed_its_file(at: &Path) {
 /// The journal of the vaulted machine's boot, every field of every record as
 /// `journalctl --output=export` writes it, read by root over SSH through
 /// `port` with the key its build made in `at`; then the machine powered
-/// off, its disk as it left it.
+/// off, its disk as it left it: an ordinary shutdown, by the power button,
+/// as a person ends a day, held up by nothing.
 pub(crate) fn its_journal_and_powered_off(at: &Path, machine: &mut Machine, port: u16) -> Vec<u8> {
     let key = at.join("keys/ssh-root");
     root_logs_in(machine, port, &key);
@@ -462,9 +463,7 @@ pub(crate) fn its_journal_and_powered_off(at: &Path, machine: &mut Machine, port
         "journalctl --boot --no-pager --output=export",
         Timeout::Start,
     );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    super::booted::powered_off_at_once(machine);
     journal
 }
 

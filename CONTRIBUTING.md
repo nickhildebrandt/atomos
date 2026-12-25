@@ -10006,7 +10006,18 @@ of root's is the first of a PID namespace of its own (`PrivatePIDs=yes`),
 since `kill(2)` lets root signal every process of root's -- the keyring and
 PID 1 among them -- capability or none; so root runs only what runs to its
 end, as the first of a PID namespace is given no signal it has no handler
-for. A unit of root's that needs the machine's process numbers says why
+for but `SIGKILL`. A stop cuts such a run short by `SIGKILL`
+(`KillSignal=SIGKILL`, which the unit module writes for every unit whose
+commands each run the first process of a PID namespace of its own and
+whose program answers no `SIGTERM`), never by a `SIGTERM` the kernel
+drops, after which systemd waits until the program ends by itself or the
+stop's limit passes: that held every halt and shutdown during the run, 90
+or 120 s for the minimum's wait for the clock (measurement 0358). The
+build's audit refuses such a stop of every unit of every image unless the
+unit says why its program answers `SIGTERM` (`X-AtomosStopAnswered=`, a
+kiosk's program, killed five seconds after where it does not), and the
+claim `hardening:stops_reach_their_services` asks it of the running
+machine. A unit of root's that needs the machine's process numbers says why
 (`X-AtomosMachinePIDs=`) in place of the namespace, and is the one kind of
 root that keeps running: the keyring and its early half, which find who
 asks them in `/proc/<pid>`, and the serial line's password agent -- each a
