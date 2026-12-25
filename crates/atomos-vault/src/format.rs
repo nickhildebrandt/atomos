@@ -43,10 +43,10 @@ pub(crate) mod base64 {
 /// not which atomos wrote it: a vault carries no version (§13a).
 pub(crate) const MAGIC: &str = "atomos vault";
 
-/// What the first line of a machine's runtime vault says (Q-128) -- and what
+/// What the first line of a device vault says (Q-128) -- and what
 /// its master key is sealed against, as the build-time vault's is sealed
 /// against its header.
-pub(crate) const RUNTIME_MAGIC: &str = "atomos runtime vault";
+pub(crate) const DEVICE_MAGIC: &str = "atomos device vault";
 
 /// Which half of the vault a file is (decision 0012): the one a build
 /// carries, opened with a passphrase, or the one a machine keeps.
@@ -55,9 +55,9 @@ pub(crate) enum Half {
     /// The build-time vault: its first line, then the header that says how
     /// its key is derived from a passphrase.
     Build,
-    /// A machine's runtime vault: its first line alone, its key derived from
+    /// A device vault: its first line alone, its key derived from
     /// the build-time vault's master key.
-    Runtime,
+    Device,
 }
 
 /// What the last line of a vault starts with: its seal, over every
@@ -162,10 +162,10 @@ pub enum Error {
     )]
     Unsealed,
 
-    /// A runtime vault the key it was given does not open: another vault
+    /// A device vault the key it was given does not open: another vault
     /// built the image that made it (Q-128).
     #[error(
-        "this runtime vault does not open with the vault this image was built with: its key \
+        "this device vault does not open with the vault this image was built with: its key \
          comes from that vault's, and another vault made it. Nothing in it is used"
     )]
     Foreign,
@@ -381,11 +381,11 @@ pub(crate) fn read(written: &str, half: Half) -> Result<File, Error> {
             let _ = parameters(&header)?;
             header
         }
-        Half::Runtime => {
-            if next() != Some(RUNTIME_MAGIC) {
-                return Err(damaged("the first line is not \"atomos runtime vault\""));
+        Half::Device => {
+            if next() != Some(DEVICE_MAGIC) {
+                return Err(damaged("the first line is not \"atomos device vault\""));
             }
-            RUNTIME_MAGIC.to_owned()
+            DEVICE_MAGIC.to_owned()
         }
     };
 
@@ -465,14 +465,14 @@ pub(crate) fn write(
     entries: &BTreeMap<String, Vec<u8>>,
 ) -> String {
     let mut out = String::with_capacity(entries.len() * 96 + 256);
-    // The runtime vault's header is its first line, written once.
+    // The device vault's header is its first line, written once.
     match half {
         Half::Build => {
             out.push_str(MAGIC);
             out.push('\n');
             out.push_str(header);
         }
-        Half::Runtime => out.push_str(RUNTIME_MAGIC),
+        Half::Device => out.push_str(DEVICE_MAGIC),
     }
     out.push('\n');
     out.push_str(&base64::encode(wrapped));
@@ -787,7 +787,9 @@ mod tests {
         use atomos_cryptography::password::Cost;
         use proptest::prelude::*;
 
-        use crate::format::{Error, Half, MAGIC, WRAPPED, base64, header, read, with_seal, write};
+        use crate::format::{
+            DEVICE_MAGIC, Error, Half, MAGIC, WRAPPED, base64, header, read, with_seal, write,
+        };
 
         /// One line of something that looks like a vault, often enough that the
         /// reader gets past its first checks.
@@ -854,6 +856,50 @@ mod tests {
                 prop_assert_eq!(file.header, written);
                 prop_assert_eq!(file.wrapped, wrapped);
                 prop_assert_eq!(file.entries, entries.into_iter().collect::<BTreeMap<_, _>>());
+            }
+
+            /// Verifies: REQ-VAULT-51, REQ-VAULT-54. Technique: partition,
+            /// property. Oracle: specification (decision 0033 as amended
+            /// 2026-12-25: a device vault's first line is `atomos device
+            /// vault`, and a file is read as one kind of vault alone). A
+            /// device vault's file, its first line any text -- the first
+            /// lines of a machine's vault and of a project's, and the one
+            /// this atomos wrote before the rename, among them -- is read
+            /// exactly when that line is the device vault's, and refused for
+            /// its first line otherwise.
+            #[test]
+            fn a_device_vault_is_read_under_its_own_first_line_alone(
+                first in prop_oneof![
+                    Just(DEVICE_MAGIC.to_owned()),
+                    Just(MAGIC.to_owned()),
+                    Just(crate::project::MAGIC.to_owned()),
+                    Just("atomos runtime vault".to_owned()),
+                    "atomos [a-z ]{0,16}",
+                    "[^\n]{0,40}",
+                ],
+                wrapped in prop::collection::vec(any::<u8>(), WRAPPED),
+            ) {
+                let written = with_seal(
+                    write(Half::Device, DEVICE_MAGIC, &wrapped, &BTreeMap::new()),
+                    &[5u8; 40],
+                );
+                let (_, rest) = written.split_once('\n').expect("a first line");
+                let read = read(&format!("{first}\n{rest}"), Half::Device);
+                if first == DEVICE_MAGIC {
+                    let file = read.expect("its own first line reads");
+                    prop_assert_eq!(file.header, DEVICE_MAGIC);
+                    prop_assert_eq!(file.wrapped, wrapped);
+                } else {
+                    prop_assert!(
+                        matches!(
+                            &read,
+                            Err(Error::Damaged { what })
+                                if what == "the first line is not \"atomos device vault\""
+                        ),
+                        "{first:?}: {:?}",
+                        read.map(|_| ())
+                    );
+                }
             }
         }
     }

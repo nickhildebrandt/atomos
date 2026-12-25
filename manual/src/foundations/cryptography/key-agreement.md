@@ -99,7 +99,7 @@ HKDF (RFC 5869), built on HMAC, works in two steps:
    labels give two keys that reveal nothing about each other.
 
 Labels are what keep a key made for one purpose out of another: a key
-derived for "the runtime vault" and one derived for "the pool" are
+derived for "the device vault" and one derived for "the pool" are
 unrelated, even though both come from the same secret.
 
 ## Encrypting for a recipient

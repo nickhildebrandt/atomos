@@ -76,6 +76,7 @@ atomos Manual
 [Dd]ataset
 [Dd]eclarative configuration
 [Dd]erived decision
+[Dd]evice vault
 [Dd]igital signature
 [Dd]omain
 [Dd]rain

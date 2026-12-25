@@ -13,7 +13,7 @@
 //!
 //! `give` a unit a credential -- by the name its `LoadCredential=` asks for
 //! it -- from an entry; `keep` an entry a unit hands the keyring, in the
-//! machine's runtime vault; `issue` a unit a server's certificate and its
+//! device vault; `issue` a unit a server's certificate and its
 //! key, as two credentials, for the names after them, apart by commas
 //! (Q-263):
 //!

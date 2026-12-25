@@ -519,7 +519,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
     // place, gives it, and has systemd restart the member's Kea to take it.
     use std::sync::Mutex;
 
-    use atomos_keyring::runtime::{Kept, Place};
+    use atomos_keyring::device_vault::{Kept, Place};
 
     let bus = systemd_s_bus("watch-kept");
     let made = SystemTime::now();
@@ -527,7 +527,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
     let (vault, table, certificate) = a_member(&passphrase, made);
     let mut kept = Kept::open(
         Place::Memory,
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         &vault,
         None,
     )
@@ -619,14 +619,14 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
 
 #[test]
 fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_said() {
-    // The kept one given, the authority back, and neither the runtime
+    // The kept one given, the authority back, and neither the device
     // vault's file writable nor systemd on the bus: what is issued again is
     // given all the same, its keeping said as a warning, and the member's
     // Kea said as critical to serve the certificate kept from before until
     // it is restarted.
     use std::sync::Mutex;
 
-    use atomos_keyring::runtime::{FILE, Kept, Place};
+    use atomos_keyring::device_vault::{FILE, Kept, Place};
 
     let bus = systemd_s_bus("watch-unkept");
     let made = SystemTime::now();
@@ -640,7 +640,7 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
     std::fs::create_dir(&pool).expect("a directory");
     let mut kept = Kept::open(
         Place::File(pool.join(FILE)),
-        vault.runtime_key().expect("a key"),
+        vault.device_vault_key().expect("a key"),
         &vault,
         None,
     )

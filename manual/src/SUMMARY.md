@@ -174,7 +174,7 @@
   - [Journal integrity](concepts/journal-integrity.md)
   - [Retention: three classes](concepts/retention.md)
   - [High availability in the app](concepts/high-availability-in-the-app.md)
-  - [Data classes and the runtime-data rule](concepts/data-classes.md)
+  - [Data classes and the workload-state rule](concepts/data-classes.md)
   - [Replication and failover](concepts/replication-and-failover.md)
   - [Leases, self-fencing and generations](concepts/leases-and-self-fencing.md)
   - [Planned operations and outages](concepts/planned-operations-and-outages.md)

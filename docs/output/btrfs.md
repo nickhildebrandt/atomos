@@ -16,7 +16,7 @@ on the partition.
 | The metadata chunk | 256 MiB (1 GiB past 50 GiB of device); where that is more than a tenth of the device, half of that tenth, to 64 KiB, and at least 32 MiB |
 | Trees | Root, chunk, extent, device, the top level, checksum, UUID, free space, data relocation, and one per subvolume — each one leaf |
 | Superblock | At 64 KiB, and copies at 64 MiB and 256 GiB where the partition reaches |
-| Subvolumes | Ids from 256 in the order the configuration declares them, each an empty directory under the top level, named as declared; on the first pool of a machine that keeps a runtime vault, `atomos-keyring` after them ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
+| Subvolumes | Ids from 256 in the order the configuration declares them, each an empty directory under the top level, named as declared; on the first pool of a machine that keeps a device vault, `atomos-keyring` after them ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | Identifiers | Every UUID derived from the build's name, the pool's and the subvolume's: the same configuration is the same filesystem, byte for byte (§13) |
 | Times | The epoch, as every file in the image |
 

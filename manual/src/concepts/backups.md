@@ -169,7 +169,7 @@ made it anew.
   receive: a resume token is one more input a hub would have to trust.
 - **Classes are not pulled.** A laptop or another device of a class has no
   fixed address for the hub to reach.
-- **The datasets of the early key** -- the journal and the runtime vault --
+- **The datasets of the early key** -- the journal and the device vault --
   are backed up, and never put back: a pool made anew has another early key,
   under which they would not open.
 - **A restore takes two starts of the machine**, and a third image to give

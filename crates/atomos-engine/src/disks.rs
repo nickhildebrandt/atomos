@@ -46,7 +46,7 @@ pub enum Error {
 /// -- the kernel's word for the disk it is written onto (decision 0133). A
 /// disk of `bytes` that does not hold that, with the least a member of the
 /// pool is -- of the first pool, its share of the room it reserves for the
-/// journal, the runtime vault and what the services keep (Q-287, decision
+/// journal, the device vault and what the services keep (Q-287, decision
 /// 0094) -- is refused (Q-070). `system` in slot A, as every boot disk
 /// carries it, B empty (decision 0061): a disk of its own, laid out whole;
 /// beside other systems is the installer's (roadmap M8.15).
@@ -74,7 +74,7 @@ pub fn installed_disk<'a>(
         .find(|declared| declared.name.value == pool)
         .ok_or_else(|| Error::NoPool(pool.to_owned()))?;
     // The least the pool's partition is: on the first pool, room for what
-    // it reserves for the journal, the runtime vault and what the services
+    // it reserves for the journal, the device vault and what the services
     // keep (Q-287).
     disk::fits(bytes, config.least_member(&declared.name.value), sector)?;
     // What is left once the tables, the ESP and the slots are placed, to a
@@ -420,7 +420,7 @@ pools:
 
     #[test]
     fn an_installed_disk_of_the_state_pool_keeps_room_for_what_it_reserves() {
-        // Q-287: the journal's tenth and the runtime vault's room fit the
+        // Q-287: the journal's tenth and the device vault's room fit the
         // least partition a pool is; a disk whose pool would be less is
         // refused before it is written, naming the least.
         let minimum = atomos_config::schema::vm::MINIMUM_POOL;

@@ -1500,7 +1500,7 @@ each, `pool`, its name, how many disks it is, and the least bytes each
 member's partition is -- what the installer holds every disk of the pool to
 (`Config::least_member`): 512 MiB, and for the first pool the least whole
 mebibytes whose room, as OpenZFS leaves it, keeps what the journal and the
-runtime vault reserve there (Q-287):
+device vault reserve there (Q-287):
 
 ```
 pool	data	2	536870912

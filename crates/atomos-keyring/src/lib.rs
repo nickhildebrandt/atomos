@@ -2,7 +2,7 @@
 
 //! What the keyring answers once its vault is open, apart from the program that
 //! opens it: NetworkManager's secrets (decision 0032) and the table that says
-//! which they are; the machine's runtime vault, what it keeps there, and what
+//! which they are; the device vault, what it keeps there, and what
 //! it gives the units systemd starts (decision 0033) and the table that says
 //! which; the internal CA's intermediate it issues, and the watch over when it
 //! and its root end (Q-201); before any of it, the early key that opens
@@ -40,13 +40,13 @@ pub const LINKED: [&str; 4] = [
 ];
 
 pub mod credentials;
+pub mod device_vault;
 pub mod early;
 pub mod give;
 pub mod issue;
 pub mod keep;
 pub mod networkmanager;
 pub mod periods;
-pub mod runtime;
 pub mod sealed;
 pub mod secrets;
 pub mod watch;

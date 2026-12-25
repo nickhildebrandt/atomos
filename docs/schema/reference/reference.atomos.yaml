@@ -255,7 +255,7 @@ pools:
     # How many disks it needs; the installer picks them. Required.
     disks: 2
     # What it holds besides its datasets, a list of words, each once:
-    # `state`, the journal, the runtime vault and what the services keep, on
+    # `state`, the journal, the device vault and what the services keep, on
     # one of several pools; `backups` makes the machine its site's backup
     # hub; `builds` and `tests` place a managed project's builds (the image
     # cache) and tests (the newest backups restored, production data) on

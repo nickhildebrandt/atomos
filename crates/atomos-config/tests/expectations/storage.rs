@@ -611,7 +611,7 @@ fn a_machine_without_a_pool_claims_nothing_of_zfs_and_mounts_no_dataset() {
 }
 
 /// An encrypted first pool, its dataset's key the vault's and its own two --
-/// the journal's and the runtime vault's -- the early key's (Q-399); and a
+/// the journal's and the device vault's -- the early key's (Q-399); and a
 /// second pool encrypted beside it.
 const EARLY: &str = indoc! {"
     vault:
@@ -839,7 +839,7 @@ fn the_order_is_claimed_the_early_key_then_its_datasets_then_the_vault_then_the_
         (1, 5),
         // The journal mounted before the early key was loaded.
         (2, 15),
-        // The runtime vault mounted after the vault was opened.
+        // The device vault mounted after the vault was opened.
         (3, 45),
         // The vault opened before its dataset was there.
         (4, 25),
@@ -874,10 +874,10 @@ fn no_early_key_is_claimed_for_a_plain_first_pool_and_one_is_however_the_vault_o
 }
 
 #[test]
-fn the_journal_the_runtime_vault_and_each_kept_place_are_claimed_to_keep_room_of_their_own() {
+fn the_journal_the_device_vault_and_each_kept_place_are_claimed_to_keep_room_of_their_own() {
     // Q-287: the journal, sized from the pool, what journald fills of it --
     // a tenth, at most 4 GiB -- and the room of its writes above it
-    // (decision 0100); the least room a place keeps for the runtime vault,
+    // (decision 0100); the least room a place keeps for the device vault,
     // Kea's leases, the clock's saved time and the timers' records (decision
     // 0094), each its dataset's reservation.
     use atomos_config::schema::journal::{ROOM_LEAST as JOURNAL, ROOM_MOST};
@@ -1018,10 +1018,10 @@ const OWNED: [(&str, &str, &str); 6] = [
 #[test]
 fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_moment() {
     // Stage 3 of 6004d425: a pool made by a user of the moment left the
-    // runtime vault's root to its uid, and the keyring could not write the
+    // device vault's root to its uid, and the keyring could not write the
     // vault. Each dataset atomos makes -- the one declared, the journal's,
     // Kea's leases', the clock's saved time's, the timers' records' and the
-    // runtime vault's -- claims its root's owner and
+    // device vault's -- claims its root's owner and
     // mode, as its module makes them.
     let source = format!(
         "vault:\n  unlock: passphrase\n{}",
@@ -1104,7 +1104,7 @@ fn every_dataset_atomos_makes_is_root_s_or_its_module_s_never_a_user_s_of_the_mo
         );
     }
 
-    // A machine with no runtime vault on its pool claims none of it.
+    // A machine with no device vault on its pool claims none of it.
     let without = claims(MIRRORED);
     assert!(
         !without

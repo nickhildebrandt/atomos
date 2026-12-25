@@ -110,8 +110,8 @@ crates/atomos-https/src/tcp.rs	Duration::from_secs(1)	what ureq makes of a timeo
 crates/atomos-https/src/tcp.rs	Duration::from_secs(10)	the time to connect the shares are computed from, which no connection waits
 crates/atomos-https/src/tcp.rs	Duration::from_secs(2)	the least the last of four addresses is left of three seconds, which no connection waits
 crates/atomos-https/src/tcp.rs	Duration::from_secs(3)	the time to connect the shares are made of, which no connection waits
-crates/atomos-keyring/tests/runtime.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
-crates/atomos-keyring/tests/runtime.rs	Duration::from_hours(365 * 24)	how much earlier one authority was made than the other, so that it ends first
+crates/atomos-keyring/tests/device_vault.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
+crates/atomos-keyring/tests/device_vault.rs	Duration::from_hours(365 * 24)	how much earlier one authority was made than the other, so that it ends first
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(500)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(100)	until: 2027-01-31	row: M0.162	the bound under test: how long a connection may say nothing, an answer's time and a step's, which the test outwaits by reading until the daemon closes it
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, short so that the most transactions are left running behind a module sleeping three seconds

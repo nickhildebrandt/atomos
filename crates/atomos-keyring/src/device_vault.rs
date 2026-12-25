@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The machine's runtime vault, where the keyring keeps what the machine makes
+//! The device vault, where the keyring keeps what the machine makes
 //! itself (Q-128, decision 0033): a file on the first pool, in a subvolume of
 //! its own -- or, where that pool is not there, in memory for this boot
 //! alone, which the keyring says.
@@ -15,16 +15,16 @@ use std::path::{Path, PathBuf};
 
 use atomos_secret::SecretBox;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
-use atomos_vault::{Runtime, RuntimeKey, Vault};
+use atomos_vault::{DeviceVault, DeviceVaultKey, Vault};
 
-/// The runtime vault's file, in its directory on the pool.
+/// The device vault's file, in its directory on the pool.
 pub const FILE: &str = "vault";
 
-/// Where an empty file says the runtime vault holds an entry: what a unit's
+/// Where an empty file says the device vault holds an entry: what a unit's
 /// condition asks before it makes something the vault keeps.
 pub const MARKS: &str = "/run/atomos-keyring/kept";
 
-/// Where the runtime vault lives.
+/// Where the device vault lives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Place {
     /// In this file, which a first boot makes.
@@ -33,11 +33,11 @@ pub enum Place {
     Memory,
 }
 
-/// Why the runtime vault was not opened.
+/// Why the device vault was not opened.
 #[derive(Debug, thiserror::Error)]
 pub enum Failure {
     /// Its file could not be read or written.
-    #[error("the runtime vault at {}", path.display())]
+    #[error("the device vault at {}", path.display())]
     File {
         /// The file.
         path: PathBuf,
@@ -46,7 +46,7 @@ pub enum Failure {
         source: std::io::Error,
     },
     /// It did not open, or could not be made.
-    #[error("the runtime vault at {}", path.display())]
+    #[error("the device vault at {}", path.display())]
     Vault {
         /// The file.
         path: PathBuf,
@@ -57,7 +57,7 @@ pub enum Failure {
     /// A name is in both halves, which one of them must give up.
     #[error(
         "{names} {verb} both in the vault this image was built with and in this machine's \
-         runtime vault, and a name is in one half or the other (Q-128): take it out of the \
+         device vault, and a name is in one half or the other (Q-128): take it out of the \
          vault the configuration is built with",
         names = names.join(", "),
         verb = if names.len() == 1 { "is" } else { "are" },
@@ -68,9 +68,9 @@ pub enum Failure {
     },
 }
 
-/// The runtime vault, open, and where it is written.
+/// The device vault, open, and where it is written.
 pub struct Kept {
-    runtime: Runtime,
+    device_vault: DeviceVault,
     place: Place,
     /// Where an empty file says each entry is held, if anywhere.
     marks: Option<PathBuf>,
@@ -81,43 +81,46 @@ impl std::fmt::Debug for Kept {
         formatter
             .debug_struct("Kept")
             .field("place", &self.place)
-            .field("runtime", &self.runtime)
+            .field("device_vault", &self.device_vault)
             .finish_non_exhaustive()
     }
 }
 
 impl Kept {
-    /// Opens the runtime vault at `place` with `key` -- or makes it there, on
+    /// Opens the device vault at `place` with `key` -- or makes it there, on
     /// a first boot -- and refuses it where a name in it is one `vault` holds.
     /// Marks each entry it holds in `marks`.
     ///
     /// # Errors
     ///
-    /// [`Failure`]: a file that cannot be read or written, a runtime vault
+    /// [`Failure`]: a file that cannot be read or written, a device vault
     /// another vault made or that was changed, a name in both halves.
     pub fn open(
         place: Place,
-        key: RuntimeKey,
+        key: DeviceVaultKey,
         vault: &Vault,
         marks: Option<PathBuf>,
     ) -> Result<Self, Failure> {
-        let runtime = match &place {
-            Place::Memory => Runtime::create(key).map_err(|source| Failure::Vault {
+        let device_vault = match &place {
+            Place::Memory => DeviceVault::create(key).map_err(|source| Failure::Vault {
                 path: PathBuf::from("memory"),
                 source,
             })?,
             Place::File(path) => match std::fs::read_to_string(path) {
-                Ok(written) => Runtime::open(&written, key).map_err(|source| Failure::Vault {
-                    path: path.clone(),
-                    source,
-                })?,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    let runtime = Runtime::create(key).map_err(|source| Failure::Vault {
+                Ok(written) => {
+                    DeviceVault::open(&written, key).map_err(|source| Failure::Vault {
                         path: path.clone(),
                         source,
-                    })?;
-                    write(path, &runtime)?;
-                    runtime
+                    })?
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    let device_vault =
+                        DeviceVault::create(key).map_err(|source| Failure::Vault {
+                            path: path.clone(),
+                            source,
+                        })?;
+                    write(path, &device_vault)?;
+                    device_vault
                 }
                 Err(source) => {
                     return Err(Failure::File {
@@ -127,7 +130,7 @@ impl Kept {
                 }
             },
         };
-        let both: Vec<String> = runtime
+        let both: Vec<String> = device_vault
             .names()
             .filter(|name| vault.holds(name))
             .map(str::to_owned)
@@ -136,11 +139,11 @@ impl Kept {
             return Err(Failure::BothHalves { names: both });
         }
         let kept = Self {
-            runtime,
+            device_vault,
             place,
             marks,
         };
-        for name in kept.runtime.names() {
+        for name in kept.device_vault.names() {
             kept.mark(name)?;
         }
         Ok(kept)
@@ -155,7 +158,7 @@ impl Kept {
     /// How many entries it holds.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.runtime.names().count()
+        self.device_vault.names().count()
     }
 
     /// Whether it holds none.
@@ -167,16 +170,16 @@ impl Kept {
     /// Whether it holds an entry by that name.
     #[must_use]
     pub fn holds(&self, name: &str) -> bool {
-        self.runtime.holds(name)
+        self.device_vault.holds(name)
     }
 
     /// One entry.
     ///
     /// # Errors
     ///
-    /// As [`Runtime::get`].
+    /// As [`DeviceVault::get`].
     pub fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, atomos_vault::Error> {
-        self.runtime.get(name)
+        self.device_vault.get(name)
     }
 
     /// Keeps `secret` as `name`, written to the pool before this answers.
@@ -193,11 +196,11 @@ impl Kept {
             },
             source,
         };
-        self.runtime.put(name, secret).map_err(place)?;
+        self.device_vault.put(name, secret).map_err(place)?;
         if let Place::File(path) = &self.place
-            && let Err(failure) = write(path, &self.runtime)
+            && let Err(failure) = write(path, &self.device_vault)
         {
-            self.runtime.remove(name);
+            self.device_vault.remove(name);
             return Err(failure);
         }
         self.mark(name)
@@ -215,11 +218,11 @@ impl Kept {
     }
 }
 
-/// Writes `runtime` to `path` so that the file is whole or the old one, and
+/// Writes `device_vault` to `path` so that the file is whole or the old one, and
 /// on the disk before this answers ([`atomos_syscall_process::replacement::replace`]). Root's
 /// alone.
-fn write(path: &Path, runtime: &Runtime) -> Result<(), Failure> {
-    let written = runtime.written().map_err(|source| Failure::Vault {
+fn write(path: &Path, device_vault: &DeviceVault) -> Result<(), Failure> {
+    let written = device_vault.written().map_err(|source| Failure::Vault {
         path: path.to_owned(),
         source,
     })?;

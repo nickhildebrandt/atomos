@@ -8,7 +8,7 @@ a login may hold is bounded (Q-229).
 
 Everything an image writes without a pool lands in memory: `atomos-init` lays
 a RAM overlay over the read-only root ([atomos-init](../boot/atomos-init.md)),
-and the journal, the runtime vault, `/tmp` and every login's files are there
+and the journal, the device vault, `/tmp` and every login's files are there
 too. Those are pages zRAM compresses well — configuration, logs, text — so
 half the memory is a compressed swap device the kernel moves what is not used
 to, and a machine runs on with more written than it has memory for.

@@ -21,13 +21,13 @@
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-/// The dataset of a machine's state pool its runtime vault is kept in
+/// The dataset of a machine's state pool its device vault is kept in
 /// (Q-128): the keyring's alone, made where the pool is made. A name atomos
 /// keeps for its own, which no dataset a configuration declares can have.
 /// On an encrypted pool, encrypted with the machine's early key (Q-399),
 /// never with one the vault derives: the keyring that opens the vault keeps
-/// the runtime vault in it, and gives the pool its keys.
-pub const RUNTIME_DATASET: &str = "atomos-keyring";
+/// the device vault in it, and gives the pool its keys.
+pub const DEVICE_VAULT_DATASET: &str = "atomos-keyring";
 
 /// The early unit (Q-399): `atomos-keyring early`, which opens the early
 /// key the state pool keeps sealed the way the vault opens -- before the
@@ -47,11 +47,11 @@ pub const EARLY_GIVE: &str = "/run/atomos-early/give";
 /// read from the pool's property before the unit's program starts.
 pub const EARLY_SEALED: &str = "/run/atomos-early/sealed";
 
-/// The directory, root's alone, the runtime vault's dataset is mounted in.
-pub const RUNTIME_DIRECTORY: &str = "/var/lib/atomos-keyring";
+/// The directory, root's alone, the device vault's dataset is mounted in.
+pub const KEYRING_DIRECTORY: &str = "/var/lib/atomos-keyring";
 
-/// Where the runtime vault's dataset is mounted.
-pub const RUNTIME_MOUNT: &str = "/var/lib/atomos-keyring/vault";
+/// Where the device vault's dataset is mounted.
+pub const DEVICE_VAULT_MOUNT: &str = "/var/lib/atomos-keyring/vault";
 
 /// Where the image carries the vault: the file beside the configuration, as
 /// it was written, every entry sealed.
@@ -68,7 +68,7 @@ pub const KEYRING_UNIT: &str = "atomos-keyring.service";
 /// `LoadCredential=` names (Q-128, decision 0033).
 pub const GIVE: &str = "/run/atomos-keyring/give";
 
-/// Where an empty file says the runtime vault holds an entry: what a unit's
+/// Where an empty file says the device vault holds an entry: what a unit's
 /// condition asks before it makes something the vault keeps.
 pub const KEPT: &str = "/run/atomos-keyring/kept";
 

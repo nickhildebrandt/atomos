@@ -174,7 +174,7 @@ pub(crate) struct Member {
 /// How large the disk is that stands in for a member whose partition is
 /// `least` bytes at the least: [`MEMBER_SIZE`], or that partition and its
 /// table where that is more -- the room the machine keeps on the first pool
-/// for its journal and runtime vault (Q-287), so that a configuration is
+/// for its journal and device vault (Q-287), so that a configuration is
 /// tested on a disk the installer would take for it. `None` where no disk
 /// holds it.
 fn member_bytes(least: u64) -> Option<u64> {

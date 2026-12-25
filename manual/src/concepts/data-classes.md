@@ -3,14 +3,14 @@ type: explanation
 area: storage
 ---
 
-# Data classes and the runtime-data rule
+# Data classes and the workload-state rule
 
 Every piece of data a project keeps belongs to one class, and its class
 decides the one way it is copied between servers. Nothing is copied twice,
 and nothing durable is kept where no class covers it: a workload may write
 only to scratch, to a platform service, or to a volume the project has
 acknowledged. This page explains the classes, the one path of each, the
-rule on runtime data and its one acknowledged exception.
+workload-state rule and its one acknowledged exception.
 
 The classes and the rule are decided. The derivation of a volume's class,
 the rule's check in `atomos validate` and the storage classes are planned.
@@ -23,7 +23,7 @@ the rule's check in `atomos validate` and the storage classes are planned.
 | B. A project's own app that replicates itself | OpenSearch, ClickHouse, the members of an app cluster that a reviewed module declares; a foreign image with several replicas, each owning a volume | the app itself, each replica on a volume of its own | the app itself, or nothing | a raw send from each replica's server, or from one replica the module names |
 | C. A volume that does not replicate itself | Forgejo's repositories, Immich's library, a virtual machine's disk | **atomos**: incremental raw ZFS sends to the volume's other servers in the site | **atomos**: the same, to the volume's server at the standby site | a raw send from the volume's current holder |
 | D. Stateless workloads | web tiers, workers, schedulers | nothing: there is nothing to copy | nothing | nothing |
-| E. A machine's own state | its journal, its runtime vault, the threat feeds it fetched | never | never | by its kind, as [Backups](backups.md) explains |
+| E. A machine's own state | its journal, its device vault, the threat feeds it fetched | never | never | by its kind, as [Backups](backups.md) explains |
 | F. Scratch | caches, indexes, temporary files, an evicting Valkey store | never | never | never |
 
 {{#diagram data-classes}}
@@ -58,9 +58,9 @@ every failed disk would become a failover that loses data. `atomos
 validate` prints what a volume occupies in all: its size, times its
 pool's factor, times its copies, and the hubs' backups.
 
-## The runtime-data rule
+## The workload-state rule
 
-**Persistent runtime data is forbidden by default, in containers and
+**Persistent workload state is forbidden by default, in containers and
 virtual machines alike.** A workload may write to three kinds of place:
 
 - **Scratch**: a path that may vanish at any restart, replacement or move

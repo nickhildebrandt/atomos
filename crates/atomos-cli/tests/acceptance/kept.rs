@@ -57,9 +57,9 @@ pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
 /// The claims a machine that keeps its host key answers, on every boot.
 pub(crate) const KEPT_CLAIMS: &[&str] = &[
     "vault:opened_by/hypervisor",
-    "vault:runtime_kept",
-    "vault:runtime_on_pool",
-    "vault:runtime_dataset",
+    "vault:device_vault_kept",
+    "vault:device_vault_on_pool",
+    "vault:device_vault_dataset",
     "ssh:host_key_ed25519",
     "ssh:host_key_kept",
     "ssh:host_key_agent",

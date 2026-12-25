@@ -34,12 +34,12 @@ atomos-peer = { workspace = true }
 # credential -- in the one box, wiped when it goes and never printed, and
 # read whole into a buffer made once at its bound (decision 0156).
 atomos-secret = { workspace = true }
-# The filesystem the runtime vault is on (decision 0033).
+# The filesystem the device vault is on (decision 0033).
 atomos-syscall = { workspace = true }
-# The runtime vault's and a request's files replaced whole, the one way
+# The device vault's and a request's files replaced whole, the one way
 # (atomos_syscall_process::replacement::replace); and the error a named
 # pipe nobody reads answers a writer that would not wait on it (`ENXIO`,
-# fifo(7)), by its one definition: tests/runtime.rs.
+# fifo(7)), by its one definition: tests/device_vault.rs.
 atomos-syscall-process = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it

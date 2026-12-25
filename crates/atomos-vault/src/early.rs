@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A machine's early key (Q-399): the key of the datasets its first pool
-//! holds for what starts before the vault opens -- the runtime vault's and
+//! holds for what starts before the vault opens -- the device vault's and
 //! the journal's.
 //!
 //! The pool's other datasets are encrypted with keys the vault derives
 //! (Q-131, Q-369), which the keyring gives once the vault is open. The
-//! runtime vault lives on one of these two datasets and the journal is
+//! device vault lives on one of these two datasets and the journal is
 //! written to the other before the keyring starts, so neither can wait for
 //! the vault: each is encrypted with the early key instead, a key of the
 //! machine's own, made with the pool and never in an image. It is kept
