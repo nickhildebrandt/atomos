@@ -3,7 +3,7 @@
 # Changes here are replaced on the next build; change the configuration instead.
 nick 2026-12-12 2027-12-12 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER
 == /etc/atomos/brake  file, 0644, 0:0
-# Written by atomos: updates: how many acts of each class one administrator and the project may make before the velocity brake blocks the next.
+# Written by atomos: updates: how many acts of each class one administrator and the project may make before the velocity brake blocks the next of anyone but an owner, and alerts an owner's.
 # Changes here are replaced on the next build; change the configuration instead.
 administrator_grants 3 5 6 10
 administrator_removals 5 10 10 20

@@ -21,7 +21,7 @@ file as the writer asks:
 | File | What it is |
 | --- | --- |
 | `manifest` | The project, the machine, the version, the barrier it requires where it is of a later Debian release than the first version published (`requires`), the root hash, each part's size and SHA-256, and the day it expires -- thirty days after it is signed -- signed by one of the project's administrators: a list of signatures, each after a line naming its scheme, today `signature ed25519` (OpenSSH's, namespace `atomos-update`) -- and what the version's image carries that decides whom the machine trusts and how it brakes: the administrators it admits, a line each, `administrator <name> <created> <expires> <key>`, the recovery key's public half, `recovery <key>`, and the velocity brake's limits, `brake <class> <hour> <day> <project hour> <project day>`: what the velocity brake counts by |
-| `approval.<SHA-256>` | An approval of the velocity brake's, named by the SHA-256 of the manifest's bytes it releases or plans, naming the manifest's signer and every act it makes -- class, weight, objects: `atomos approve` writes it into the versions `atomos publish` keeps of the machine, signed by one administrator alone where the project admits one, by two where it admits several -- one neither the signer nor one the signer added in the last day -- or by the recovery key. Asked for after the manifest; an empty answer is none |
+| `approval.<SHA-256>` | An approval of the velocity brake's, named by the SHA-256 of the manifest's bytes it releases, plans or acknowledges -- a publication an owner made past a limit, asked of every later push until one holds -- naming the manifest's signer and every act it makes -- class, weight, objects: `atomos approve` writes it into the versions `atomos publish` keeps of the machine, signed by one administrator alone where the project admits one, by two where it admits several -- one neither the signer nor one the signer added in the last day -- or by the recovery key. An acknowledgement, or a plan of what goes past a limit, is a second person's: one administrator neither the signer nor one the signer added in the last day, or the recovery key -- in a project of one, the recovery key. Asked for after the manifest; an empty answer is none |
 | `<version>.root.raw` | the system, the build's `<name>.root.raw` |
 | `<version>.root-verity.raw` | its verity partition, the build's `<name>.root-verity.raw` |
 | `<version>.efi` | the UKI that starts it, the build's `<name>.efi` |
@@ -52,29 +52,39 @@ for the machine's report.
 0097](../decisions/0097-the-velocity-brake.md), [the velocity
 brake](../../manual/src/concepts/the-velocity-brake.md)). What its manifest
 declares, held to what the version that runs carries, makes acts, all of
-them the signer's: the version is a publication, which wants four eyes
-where the version that runs admits several administrators and is counted
-alone where it admits one; each administrator added,
-given another key or more days is a grant, each one left out or given fewer
-days a removal; a limit raised is a weakening. An administrator added wants
-the recovery key's signature where the version that runs admits one
-administrator, four eyes where it admits several; another's entry changed,
-another removed and a limit raised want four eyes; one's own key renewed is
-counted alone; one's own key revoked, and the removal of a signer this
-machine blocked for their own count in the last day, are responses --
-counted, never blocked; a block for a consent stops nobody.
+them the signer's -- an owner, who holds `full` -- and each with the consent
+the brake's closed list of especially critical acts gives it: the version
+is a publication, which wants four eyes where the version that runs admits
+several administrators and is counted alone where it admits one; each
+administrator added, given another key or more days is a grant, each one
+left out or given fewer days a removal; a limit raised is a weakening. An
+administrator added wants the recovery key's signature where the version
+that runs admits one administrator, four eyes where it admits several;
+another's entry changed, another removed and a limit raised want four eyes
+where several are admitted, and are counted alone where one is; one's own
+key renewed is counted alone; one's own key revoked is a response --
+counted, never blocked.
 The writer counts them in the machine's ledger,
 `EFI/atomos/brake-ledger` -- each entry chained by SHA-256 to the one
 before, written beside, synced and renamed over it -- per signer and for
 every signer together, per class over the last hour and the last day,
 against the lower of the limits the image carries in `/etc/atomos/brake`
 and those the manifest declares. Half a limit is said at a warning's
-priority; a limit passed, or a consent wanted, blocks the version --
-nothing written, the writer's pass refused and said at an alert's priority
-and on the connection, recorded as blocked -- until an approval the writer
-asks the connection for names every act and gives each its consent, or
-planned it before. `atomos publish` holds back by itself what the machine
-would block for a consent, and pushes it once `atomos approve` gave it. The time elapsed is the least of
+priority. **No count blocks an owner** (the owner, 2026-12-24 14:52): a
+limit passed writes the version all the same, said at the highest priority
+with what, how many and since when, recorded as past its limit and open --
+in the ledger, the journal and the metrics' `atomos_brake_unacknowledged`
+-- until a second person's approval naming it is handed over -- another
+administrator's, or the recovery key's: every later pass asks the
+connection for one for each publication still open, records it
+acknowledged once one holds, and says each that does not. A consent wanted
+blocks the version -- nothing written, the writer's pass refused and said
+at an alert's priority and on the connection, recorded as blocked -- until
+an approval the writer asks the connection for names every act and gives
+each its consent, or planned it before; an approval handed over with a
+publish that goes past a limit plans it, and nothing stays open.
+`atomos publish` holds back by itself what the machine would block for a
+consent, and pushes it once `atomos approve` gave it. The time elapsed is the least of
 the wall clock's, the boot's (`CLOCK_BOOTTIME`, of one boot alone) and the
 TPM's clock, so that no clock set forward empties a window; where neither
 the boot nor the TPM goes back to an entry, a wall clock set by NTS
@@ -82,7 +92,8 @@ then and now, or else how long this boot has run. The ledger is never taken
 for empty: one that cannot be read is put aside as `brake-ledger.unread`
 and begun anew; one that lacks the publish of the version that runs, one
 behind its anchor in the TPM, and one under a TPM clock gone back begin an
-epoch -- each an entry saying why, every act but a response held for a day.
+epoch -- each an entry saying why, every act but a response taken as past
+its limit for a day.
 
 systemd-boot starts the newest version, a try counted off its name at each
 start. Once the new UKI is in place, the writer renames the running

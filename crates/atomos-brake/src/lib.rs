@@ -9,9 +9,12 @@
 //! effect: a publish that adds 300 administrators counts 300, not one. At
 //! half a class's [`limit`](limits::Limit) an alert goes out; an act that
 //! would take the count past the limit is **blocked**, whole, and stays
-//! blocked until administrators **approve** it. There is no waiting time
-//! anywhere: a blocked act does not pass by being left alone, and an
-//! approved one passes at once (the owner, 2026-12-16).
+//! blocked until administrators **approve** it -- unless its actor holds
+//! full rights, whom no count ever blocks: their act passes, is said, and
+//! stays an alert until a second administrator acknowledges it (the owner,
+//! 2026-12-24 14:52). There is no waiting time anywhere: a blocked act does
+//! not pass by being left alone, and an approved one passes at once (the
+//! owner, 2026-12-16).
 //!
 //! - [`class`]: the closed catalogue of classes, each with what one act is,
 //!   its absolute default limits and the executors that count it.
@@ -27,8 +30,11 @@
 //!   a plan before an executor sees them, a release after one blocked them;
 //!   four eyes where the project has several administrators, the one alone
 //!   where it has one.
+//! - [`critical`]: the closed list of acts that want four eyes where
+//!   several administrators are trusted, whatever their number.
 //! - [`decision`]: an act judged against the ledger, the limits and the
-//!   clock: passed, alerted or blocked.
+//!   clock: passed, alerted, exceeded -- an administrator of full rights,
+//!   whom no count blocks -- or blocked.
 //! - [`metrics`]: the whole evaluation in the exposition format monitoring
 //!   reads, every class and window present at every reading.
 //!
@@ -42,6 +48,7 @@
 pub mod approval;
 pub mod class;
 pub mod clock;
+pub mod critical;
 pub mod decision;
 pub mod ledger;
 pub mod limits;
