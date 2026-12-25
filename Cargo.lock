@@ -5597,6 +5597,7 @@ name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
  "atomos-hexadecimal",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "thiserror",
