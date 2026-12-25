@@ -14,10 +14,10 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Error};
-use atomos_config::edit::Value;
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{Appointment, PublicKey};
+use atomos_yaml_edit::Value;
 
 use super::{Recipient, Undoing, acting, admitted_in, read, recipients, same_recipients, together};
 use crate::vault::{self, Asking};
@@ -298,9 +298,9 @@ fn without(listed: &[Recipient], leaving: &PublicKey) -> Vec<PublicKey> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_config::edit::Value;
     use atomos_vault::administrator::Appointment;
     use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
+    use atomos_yaml_edit::Value;
 
     use super::{fields, granted, grants, said};
 

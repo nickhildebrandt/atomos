@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Configuration schema, parsing and validation"
+description = "Configuration schema, parsing and validation: a project's files read and checked, each machine's configuration assembled from them, the claims it makes about the finished system, and the entries of the one catalogue of findings (decision 0154)"
 
 [dependencies]
 # base-passwd's master files read as passwd(5) and group(5) by the one
@@ -75,16 +75,6 @@ atomos-password-policy = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
-# The key `atomos edit` keeps its journal of writes under is held as a
-# secret: wiped when it goes and never printed (decision 0156).
-atomos-secret = { workspace = true }
-# Recovery opens a file a journal names -- which a planted journal may
-# choose -- never through a link and never waiting on a pipe or a device
-# (`O_NOFOLLOW`, `O_NONBLOCK`), and makes the journal key where nothing
-# is, so that two commands making it at once end with one
-# (`RENAME_NOREPLACE`; decision 0101, "Written whole").
-atomos-syscall = { workspace = true }
-atomos-syscall-process = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).
@@ -93,18 +83,15 @@ atomos-test-world = { workspace = true }
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.
 atomos-vault = { workspace = true }
-# The reader every configuration is read with, its grammar the editor lays
-# a file out from and reads every edit back with, so that the editor and
-# `validate` read a file alike (decisions 0101 and 0126).
+# The reader every configuration is read with, each value with where it
+# was written (decision 0126).
 atomos-yaml = { workspace = true }
-# The journal of a write of several files names each file and its digests
-# in hexadecimal, a path holding any byte (decision 0101, "Written whole").
+# The digest of a held finding's facts, which its acknowledgement names,
+# written in hexadecimal (`warnings::Warning::digest`).
 hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 # The record of what a run of `atomos test` saw of the surface, read and
-# written as JSON (`coverage::record`, decision 0277 §9) -- and, in the
-# tests, any YAML read into one type by the configuration's reader: the
-# editor's second judge, beside its own reading (tests/edit.rs).
+# written as JSON (`coverage::record`, decision 0277 §9).
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 
