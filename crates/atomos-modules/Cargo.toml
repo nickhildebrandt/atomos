@@ -40,6 +40,14 @@ name = "machine_unique"
 required-features = ["network"]
 
 [[test]]
+# A whole build of a machine with nothing of its own, whose image carries no
+# procps: both halves in one binary, as the apt test.
+harness = false
+name = "hardening_built"
+# Debian's packages come from a mirror.
+required-features = ["network"]
+
+[[test]]
 # Both halves in one binary, as the apt test: OpenZFS built for real in the
 # sandbox, against Debian's headers and OpenZFS's own release.
 harness = false
@@ -147,6 +155,10 @@ atomos-node = { workspace = true }
 # An app's unit's name, written by the one function every service that
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
+# The print service (decision 0249): the threads it may run and the path
+# its socket serves at -- one place, the program's own, as the scan
+# service's are.
+atomos-printd = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit
 # writer puts in the unit.
@@ -264,10 +276,6 @@ atomos-update = { workspace = true }
 # over every mix of links that were there and links an install made.
 proptest = { workspace = true }
 serde_json = { workspace = true }
-# The derivation's source, read as Rust for the strings it writes claims'
-# ids with: the module contract's reverse check, exact where a text search
-# misses ids in helpers and macros (decision 0007).
-syn = { features = ["full", "parsing", "visit"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

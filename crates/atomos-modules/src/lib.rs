@@ -49,6 +49,7 @@ pub mod networkmanager;
 pub mod networks;
 pub mod nss;
 pub mod packages;
+pub mod printing;
 pub mod reflect;
 pub mod services;
 pub mod setup;
@@ -128,6 +129,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(files::Files),
             Box::new(kiosk::Kiosk),
             Box::new(desktop::Desktop),
+            Box::new(printing::Printing),
             Box::new(storage::Storage),
             Box::new(backup::Backup),
             Box::new(health::Health),

@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The printers the service serves and who may print to each: runtime data
-//! (Q-366, Q-487), handed to the machine as two files the service reads and
-//! never writes.
+//! The printers the service serves and who may print to each: two files
+//! the service reads and never writes, in a directory of root's own
+//! ([`DIRECTORY`]) that the service's unit reads and cannot change --
+//! never its own state directory, where a service that owns the directory
+//! could put a link in the place of an absent file for root to write
+//! through.
 //!
-//! - **The printers** ([`PRINTERS`]) are the device directory's (Q-487):
-//!   one line a printer, its name on this machine -- the queue a caller
-//!   names --, its UUID, which it advertises under DNS-SD and is found by
-//!   wherever it moved, and the key confirmed for it, which TLS takes it by
-//!   and by nothing else (decision 0249); one of them may be marked the
-//!   default. A printer that names no UUID cannot be told from another
-//!   device advertising its name, and is none the directory can hold.
+//! - **The printers** ([`PRINTERS`]) are named by the configuration (the
+//!   owner, D-20261224-1340-2: "The configuration says where each is");
+//!   until the configuration names them (the study 00-printserver), the
+//!   file is a stand-in written by hand: one line a printer, its name on this machine -- the queue a caller
+//!   names --, how it is reached ([`Transport`]): its `ipps` URI, which
+//!   names it, and the key confirmed for it, which TLS takes it by and by
+//!   nothing else (decision 0249); one of them may be marked the default.
+//!   Printers are not searched for: a printer is fixed infrastructure the
+//!   configuration names (the owner, 2026-12-24), its address names it and
+//!   its key proves it. An `ipp` URI is refused, saying why: printing is
+//!   over IPPS alone.
 //! - **The print rights** ([`RIGHTS`]) are `print.permission`'s (Q-366,
 //!   roadmap M12.5): one line a right, the printer's name and an account
 //!   that may print to it. No line, no right: a caller the file does not
@@ -25,12 +32,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr as _;
 
 use atomos_cryptography::tls::Fingerprint;
+use atomos_ipp::client::{self, Uri};
 
-/// Where the device directory's printers are handed to the machine.
-pub const PRINTERS: &str = "/var/lib/atomos-printd/printers";
+/// The directory the two files lie in: root's, read-only to the service's
+/// unit (its `ConfigurationDirectory=`), never the service's own.
+pub const DIRECTORY: &str = "/etc/atomos-printd";
+
+/// Where the printers are handed to the machine.
+pub const PRINTERS: &str = "/etc/atomos-printd/printers";
 
 /// Where the print rights are handed to the machine.
-pub const RIGHTS: &str = "/var/lib/atomos-printd/rights";
+pub const RIGHTS: &str = "/etc/atomos-printd/rights";
 
 /// The most printers the service serves.
 pub const MOST_PRINTERS: usize = 256;
@@ -44,32 +56,65 @@ pub const LONGEST_NAME: usize = 127;
 /// The word that marks the default printer.
 const DEFAULT: &str = "default";
 
-/// A printer of the device directory.
+/// How a printer of the directory is reached: the one type the queue and
+/// the jobs go through, whatever carries a job to the printer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Transport {
+    /// IPPS to the address its URI names, a name resolved as the printer
+    /// is asked (decision 0249).
+    Ipps(Uri),
+}
+
+impl std::fmt::Display for Transport {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Ipps(uri) => uri.fmt(formatter),
+        }
+    }
+}
+
+/// A printer of the directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
     /// Its name on this machine: the queue a caller names.
     pub name: String,
-    /// Its UUID, in lower case, as it advertises it.
-    pub uuid: String,
+    /// How it is reached.
+    pub transport: Transport,
     /// The key confirmed for it.
     pub key: Fingerprint,
     /// Whether it is the machine's default printer.
     pub default: bool,
 }
 
-/// The device directory's printers, in the order the file names them.
+impl Entry {
+    /// Whether it is reached where `transport` reaches: the same host, port
+    /// and path, however its URI spells them -- a name in any case, as DNS
+    /// compares names (RFC 4343).
+    fn reaches_as(&self, transport: &Transport) -> bool {
+        match (&self.transport, transport) {
+            (Transport::Ipps(own), Transport::Ipps(other)) => {
+                own.https().eq_ignore_ascii_case(&other.https()) && own.path() == other.path()
+            }
+        }
+    }
+}
+
+/// The directory's printers, in the order the file names them.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Printers(Vec<Entry>);
 
 impl Printers {
-    /// The printers `input` names: one line each, its name, its UUID and its
-    /// key (`SHA256:` and the digest in unpadded base64), and `default` after
-    /// them on one line at most.
+    /// The printers `input` names: one line each, its name, its `ipps` URI
+    /// and its key (`SHA256:` and the digest in unpadded base64), and
+    /// `default` after them on one line at most:
+    /// `office ipps://10.231.0.20:631/ipp/print SHA256:... default`.
     ///
     /// # Errors
     ///
-    /// [`Malformed`] at the first line that is not so, a name or a UUID named
-    /// twice, a second default, or a printer past [`MOST_PRINTERS`].
+    /// [`Malformed`] at the first line that is not so -- an `ipp` URI among
+    /// them, or one the IPP client refuses ([`Uri::read`]) -- a name or an
+    /// address named twice, a second default, or a printer past
+    /// [`MOST_PRINTERS`].
     pub fn read(input: &str) -> Result<Self, Malformed> {
         let mut entries: Vec<Entry> = Vec::new();
         for (index, line) in input.lines().enumerate() {
@@ -79,27 +124,36 @@ impl Printers {
                 why,
             };
             let words: Vec<&str> = line.split(' ').collect();
-            let (name, uuid, key, default) = match words.as_slice() {
-                [name, uuid, key] => (*name, *uuid, *key, false),
-                [name, uuid, key, DEFAULT] => (*name, *uuid, *key, true),
+            let (name, uri, key, default) = match words.as_slice() {
+                [name, uri, key] => (*name, *uri, *key, false),
+                [name, uri, key, DEFAULT] => (*name, *uri, *key, true),
                 _ => {
                     return Err(refused(
-                        "not a name, a UUID and a key, and `default` at most",
+                        "not a name, an ipps URI and a key, and `default` at most",
                     ));
                 }
             };
             if !is_name(name) {
                 return Err(refused("no printer's name"));
             }
-            if !is_uuid(uuid) {
-                return Err(refused("no UUID in lower case"));
-            }
+            let uri = Uri::read(uri).map_err(|error| match error {
+                client::Error::Unencrypted { .. } => refused(
+                    "an ipp URI, which is reached without TLS: printing is over IPPS alone, so a \
+                     printer is named by its ipps URI",
+                ),
+                _ => refused(
+                    "no ipps URI of a printer: its host a name, an IPv4 address or an IPv6 \
+                     address in brackets, a port of 1 to 65535 where it names one, and no user, \
+                     query or fragment",
+                ),
+            })?;
             let key = Fingerprint::from_str(key).map_err(|_| refused("no key's fingerprint"))?;
             if entries.iter().any(|entry| entry.name == name) {
                 return Err(refused("a printer's name named twice"));
             }
-            if entries.iter().any(|entry| entry.uuid == uuid) {
-                return Err(refused("a printer's UUID named twice"));
+            let transport = Transport::Ipps(uri);
+            if entries.iter().any(|entry| entry.reaches_as(&transport)) {
+                return Err(refused("a printer's address named twice"));
             }
             if default && entries.iter().any(|entry| entry.default) {
                 return Err(refused("a second default"));
@@ -109,7 +163,7 @@ impl Printers {
             }
             entries.push(Entry {
                 name: name.to_owned(),
-                uuid: uuid.to_owned(),
+                transport,
                 key,
                 default,
             });
@@ -209,20 +263,6 @@ pub fn is_name(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-/// Whether `uuid` is a UUID in lower case: 32 hexadecimal digits in groups
-/// of 8, 4, 4, 4 and 12, joined by hyphens.
-#[must_use]
-pub fn is_uuid(uuid: &str) -> bool {
-    let groups: Vec<&str> = uuid.split('-').collect();
-    groups.len() == 5
-        && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, length)| {
-            group.len() == length
-                && group
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use std::fmt::Write as _;
@@ -230,22 +270,40 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        LONGEST_NAME, MOST_PRINTERS, MOST_RIGHTS, Malformed, Printers, Rights, is_name, is_uuid,
+        DIRECTORY, LONGEST_NAME, MOST_PRINTERS, MOST_RIGHTS, Malformed, PRINTERS, Printers, RIGHTS,
+        Rights, Transport, is_name,
     };
+
+    /// Verifies: the review of 2026-12-24 (finding 1; the coordinator: a
+    /// directory of root's, read-only to the unit, never the service's
+    /// own). Technique: specification -- the two files' places. Oracle:
+    /// the directory the unit names root's (`ConfigurationDirectory=`,
+    /// under `/etc`), apart from the service's state (`/var/lib`).
+    #[test]
+    fn the_two_files_lie_in_root_s_directory_and_not_the_service_s_state() {
+        assert_eq!(DIRECTORY, "/etc/atomos-printd");
+        for file in [PRINTERS, RIGHTS] {
+            let parent = std::path::Path::new(file).parent();
+            assert_eq!(parent, Some(std::path::Path::new(DIRECTORY)), "{file}");
+            assert!(!file.starts_with("/var/lib/"), "{file}");
+        }
+    }
 
     /// A key's fingerprint as the directory writes one.
     const KEY: &str = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU";
 
-    /// The UUID of a printer.
-    const UUID: &str = "4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81";
+    /// The address of a printer.
+    const URI: &str = "ipps://10.231.0.20:631/ipp/print";
 
-    /// Verifies: Q-487 (the device directory's printers, each by its name,
-    /// its UUID and its key, one the default). Technique: equivalence
-    /// partitioning. Oracle: the entries the lines name.
+    /// Verifies: Q-487 and the owner's word of 2026-12-24 (the device
+    /// directory's printers, each by its name, its ipps URI and its key,
+    /// one the default; printers are not searched for). Technique:
+    /// equivalence partitioning -- an address, a name. Oracle: the entries
+    /// the lines name.
     #[test]
     fn the_directory_s_printers_are_read_in_order_one_the_default() {
         let read = Printers::read(&format!(
-            "office {UUID} {KEY}\nlab-2 00000000-0000-1000-8000-000000000002 {KEY} default\n"
+            "office {URI} {KEY}\nlab-2 ipps://lab-2.example.lan/ipp/print {KEY} default\n"
         ))
         .expect("read");
         let names: Vec<&str> = read
@@ -255,9 +313,14 @@ mod tests {
             .collect();
         assert_eq!(names, ["office", "lab-2"]);
         assert_eq!(
-            read.named("office").map(|entry| entry.uuid.as_str()),
-            Some(UUID)
+            read.named("office")
+                .map(|entry| entry.transport.to_string()),
+            Some(URI.to_owned())
         );
+        let Some(Transport::Ipps(lab)) = read.named("lab-2").map(|entry| &entry.transport) else {
+            panic!("lab-2 is reached over IPPS");
+        };
+        assert_eq!(lab.https(), "https://lab-2.example.lan:631/ipp/print");
         assert_eq!(
             read.named("office").map(|entry| entry.key.to_string()),
             Some(KEY.to_owned())
@@ -277,26 +340,14 @@ mod tests {
     /// and the reason.
     #[test]
     fn a_line_of_the_printers_that_does_not_read_refuses_the_file() {
-        let office = format!("office {UUID} {KEY}");
+        let office = format!("office {URI} {KEY}");
+        let shape = "not a name, an ipps URI and a key, and `default` at most";
         for (text, line, why) in [
+            (format!("{office} extra"), 1, shape),
+            ("office".to_owned(), 1, shape),
+            (format!("off/ice {URI} {KEY}"), 1, "no printer's name"),
             (
-                format!("{office} extra"),
-                1,
-                "not a name, a UUID and a key, and `default` at most",
-            ),
-            (
-                "office".to_owned(),
-                1,
-                "not a name, a UUID and a key, and `default` at most",
-            ),
-            (format!("off/ice {UUID} {KEY}"), 1, "no printer's name"),
-            (
-                format!("office {} {KEY}", UUID.to_uppercase()),
-                1,
-                "no UUID in lower case",
-            ),
-            (
-                format!("office {UUID} SHA256:short"),
+                format!("office {URI} SHA256:short"),
                 1,
                 "no key's fingerprint",
             ),
@@ -305,13 +356,23 @@ mod tests {
                 2,
                 "a printer's name named twice",
             ),
+            // The same printer, however its URI spells its address.
             (
-                format!("{office}\nlab {UUID} {KEY}"),
+                format!("{office}\nlab IPPS://10.231.0.20/ipp/print {KEY}"),
                 2,
-                "a printer's UUID named twice",
+                "a printer's address named twice",
+            ),
+            // A name, in any case: DNS compares names regardless of it.
+            (
+                format!(
+                    "office ipps://printer.example/ipp/print {KEY}\n\
+                     lab ipps://Printer.EXAMPLE/ipp/print {KEY}"
+                ),
+                2,
+                "a printer's address named twice",
             ),
             (
-                format!("{office} default\nlab 00000000-0000-1000-8000-000000000002 {KEY} default"),
+                format!("{office} default\nlab ipps://10.231.0.21/ipp/print {KEY} default"),
                 2,
                 "a second default",
             ),
@@ -327,7 +388,7 @@ mod tests {
             );
         }
         let most = (0..=MOST_PRINTERS).fold(String::new(), |mut most, index| {
-            let _ = writeln!(most, "p{index} 00000000-0000-1000-8000-{index:012x} {KEY}");
+            let _ = writeln!(most, "p{index} ipps://p{index}.example.lan/ipp/print {KEY}");
             most
         });
         let error = Printers::read(&most).expect_err("refused");
@@ -390,40 +451,81 @@ mod tests {
             Malformed {
                 file: "printers",
                 line: 3,
-                why: "no UUID in lower case"
+                why: "no printer's name"
             }
             .to_string(),
-            "line 3 of the printers: no UUID in lower case"
+            "line 3 of the printers: no printer's name"
         );
+    }
+
+    /// Verifies: decision 0249 (IPPS alone: a printer named by an `ipp`
+    /// URI is refused, saying why, and so is every address the IPP client
+    /// refuses), and the coordinator's condition of 2026-12-24 (the reason
+    /// said). Technique: equivalence partitioning, one refused form each.
+    /// Oracle: the reasons, and RFC 7472's `ipps` URI.
+    #[test]
+    fn a_printer_named_without_tls_or_by_no_ipps_uri_is_refused_saying_why() {
+        let unencrypted = Printers::read(&format!("office ipp://10.231.0.20/ipp/print {KEY}"))
+            .expect_err("refused");
+        assert_eq!(unencrypted.line, 1);
+        assert!(
+            unencrypted.why.starts_with("an ipp URI") && unencrypted.why.contains("IPPS alone"),
+            "{}",
+            unencrypted.why
+        );
+        for uri in [
+            "https://10.231.0.20/ipp/print",
+            "ipps://10.231.0.20/ipp/print?x",
+            "ipps://10.231.0.20/ipp/print#x",
+            "ipps://user@10.231.0.20/ipp/print",
+            "ipps://10.231.0.20:/ipp/print",
+            "ipps://10.231.0.20:0/ipp/print",
+            "ipps://fd00::20/ipp/print",
+            "ipps:///ipp/print",
+        ] {
+            let refused = Printers::read(&format!("office {uri} {KEY}")).expect_err(uri);
+            assert!(
+                refused.why.starts_with("no ipps URI of a printer"),
+                "{uri}: {}",
+                refused.why
+            );
+        }
+        for uri in [
+            "ipps://[fd00::20]:8631/ipp/print",
+            "ipps://printer.example.lan",
+            "ipps://localhost:631/ipp/print",
+        ] {
+            assert!(
+                Printers::read(&format!("office {uri} {KEY}")).is_ok(),
+                "{uri}"
+            );
+        }
     }
 
     /// Verifies: the names a URI's path holds unescaped, CUPS's queue
     /// names. Technique: boundary value analysis. Oracle: the rule.
     #[test]
-    fn a_printer_s_name_and_a_uuid_are_held_to_their_forms() {
+    fn a_printer_s_name_is_held_to_its_form() {
         assert!(is_name("a"));
         assert!(is_name(&"a".repeat(LONGEST_NAME)));
         assert!(!is_name(&"a".repeat(LONGEST_NAME + 1)));
         assert!(!is_name(""));
         assert!(!is_name("a b"));
-        assert!(is_uuid(UUID));
-        assert!(!is_uuid("4d2a6c4e1f0b4c7d9a510e2f3b6d7c81"));
-        assert!(!is_uuid("4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c8g"));
-        assert!(!is_uuid("4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c8"));
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: §7 (the directory's readers never panic on any
         /// input, and what reads is held to its forms). Technique:
-        /// property, any text. Oracle: every entry read is a name and a
-        /// UUID by the rules.
+        /// property, any text. Oracle: every entry read is a name by the
+        /// rule and an ipps URI the client reads again.
         #[test]
         fn any_text_is_read_or_refused_and_what_reads_holds_to_its_forms(text in "\\PC{0,200}") {
             if let Ok(printers) = Printers::read(&text) {
                 for entry in printers.entries() {
                     prop_assert!(is_name(&entry.name));
-                    prop_assert!(is_uuid(&entry.uuid));
+                    let Transport::Ipps(uri) = &entry.transport;
+                    prop_assert!(super::Uri::read(uri.as_str()).is_ok());
                 }
             }
             if let Ok(rights) = Rights::read(&text) {

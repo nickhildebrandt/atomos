@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The seeds of the fuzz targets `read_ipp_message`, `read_ipp_answer` and
-//! `read_ipp_advertisement`, each written by the writers of the crates
-//! that read them and held to what they write now; `ATOMOS_BLESS=1 cargo
-//! test -p atomos-ipp --test seeds` writes them again. Each is read as what
-//! it is, so that a run starts deep in its reader.
+//! The seeds of the fuzz targets `read_ipp_message` and `read_ipp_answer`,
+//! each written by the writers of the crate that reads them and held to
+//! what they write now; `ATOMOS_BLESS=1 cargo test -p atomos-ipp --test
+//! seeds` writes them again. Each is read as what it is, so that a run
+//! starts deep in its reader.
 
 use std::path::{Path, PathBuf};
 
-use atomos_dns::message::{CLASS_IN, Data, Flag, Flags, Message as Answer, Record};
-use atomos_dns::name::Name;
-use atomos_ipp::dnssd::{self, SECURE};
 use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
 use atomos_ipp::{job, printer};
-use atomos_mdns::admission;
-use atomos_mdns::{browse, message as mdns};
 
 /// The seeds' directory of `target`.
 fn corpus(target: &str) -> PathBuf {
@@ -205,62 +200,4 @@ fn the_answer_fuzzer_s_seeds_are_written_by_the_writer_and_read_as_answers() {
         job::read(&taken).map(|job| job.ignored).ok(),
         Some(vec!["sides".to_owned()])
     );
-}
-
-#[test]
-fn the_advertisement_fuzzer_s_seed_is_written_by_the_mdns_writer_and_read_as_a_printer() {
-    let name = |text: &str| text.parse::<Name>().expect("a name");
-    let record = |owner: &Name, data: Data| Record {
-        name: owner.clone(),
-        class: CLASS_IN,
-        ttl: 4500,
-        data,
-    };
-    let service = name(SECURE);
-    let office = Name::below(b"Office", &service).expect("an instance");
-    let host = name("office.local");
-    let text = [
-        "txtvers=1",
-        "rp=ipp/print",
-        "ty=Example Laser 1",
-        "pdl=application/pdf,image/pwg-raster",
-        "UUID=4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81",
-        "Color=T",
-        "TLS=1.3",
-    ]
-    .map(|pair| pair.as_bytes().to_vec())
-    .to_vec();
-    let answer = Answer {
-        id: 7,
-        // A response, authoritative as every mDNS response is (RFC 6762
-        // section 18.4).
-        flags: Flags::default()
-            .with(Flag::Response, true)
-            .with(Flag::Authoritative, true),
-        answers: vec![
-            record(&service, Data::Pointer(office.clone())),
-            record(
-                &office,
-                Data::Service {
-                    priority: 0,
-                    weight: 0,
-                    port: 631,
-                    target: host.clone(),
-                },
-            ),
-            record(&office, Data::Text(text)),
-            record(&host, Data::Address4([192, 168, 1, 20].into())),
-        ],
-        ..Answer::default()
-    }
-    .bytes()
-    .expect("written");
-    held("read_ipp_advertisement", "ipps-printer.bin", &answer);
-    let read = mdns::read(&answer).expect("read");
-    let printers = dnssd::printers(
-        &browse::instances(&[read], &[service]),
-        &admission::is_local,
-    );
-    assert_eq!(printers.len(), 1);
-    assert!(printers[0].secure);
 }

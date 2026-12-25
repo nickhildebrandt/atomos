@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! An IPP Everywhere printer a test stands up in its own process: a
-//! [`Device`] -- its name, the formats, media, sides and colour modes it
-//! takes, its state and why, whether it takes jobs -- answering IPP over
-//! HTTP/1.1 on a port of the loopback, plainly or over TLS, by the one
-//! server of a simulated device (`atomos-device-simulator`, as the eSCL
-//! scanner is), with the [`Faults`] real printers show
-//! switched on as a test asks: busy before a job, an HTTP status in place
-//! of every answer, an answer to another request, an answer cut off or no
-//! IPP at all, a job aborted after it was taken, attributes it ignored and
-//! said so, a printer that takes a connection and never says a word.
+//! An IPP Everywhere printer simulated (decision 0249): a [`Device`] -- its
+//! name, its UUID, the formats, media, sides and colour modes it takes, its
+//! state and why, whether it takes jobs -- answering IPP over HTTP/1.1,
+//! plainly or over TLS, with the [`Faults`] real printers show switched on
+//! as a test asks: busy before a job, an HTTP status in place of every
+//! answer, an answer to another request, an answer cut off or no IPP at
+//! all, a job aborted after it was taken, attributes it ignored and said
+//! so, a printer that takes a connection and never says a word.
+//!
+//! Test code, never shipped (CONTRIBUTING §7): the print's tests stand a
+//! printer up in their own process on the loopback, and the test daemon
+//! stands printers up in a test image, each at an address of its own
+//! ([`Printer::start_at`]) -- the same printer, so that what the service is
+//! tested against in-process is what it meets in QEMU. It is served as
+//! every simulated device is, by the one device server
+//! (`atomos-device-simulator`, [`DeviceServer`]), under a certificate of
+//! its own for the name the test gives, which
+//! [`Printer::presenting_another`] changes for one the client never saw --
+//! an impostor at the printer's address.
 //!
 //! It reads and writes IPP by a code of its own, written from RFC 8010 and
 //! 8011 apart from `atomos-ipp`'s, so that the printer and the client a
@@ -26,22 +35,44 @@
 //! `document-format-error` where a document said to be a PDF does not open
 //! as one. Every job's attributes and document are kept as sent.
 //!
-//! The address is `/ipp/print`, as IPP Everywhere printers name it.
+//! The address is `/ipp/print`, as IPP Everywhere printers name it. It
+//! stops when it is dropped.
+//!
+//! ```
+//! use atomos_ipp_simulator::{Device, Faults, Printer, UUID};
+//!
+//! let device = Device::office();
+//! assert_eq!(device.uuid(), UUID);
+//! let printer = Printer::start(device, Faults::default())?;
+//! let port = printer.address().expect("a port of the loopback").port();
+//! assert_eq!(printer.uri(), format!("ipp://localhost:{port}/ipp/print"));
+//! assert!(printer.certificate().is_empty(), "plain HTTP presents no certificate");
+//! assert!(printer.fingerprint().is_none());
+//! assert!(printer.jobs().is_empty(), "no job before one is sent");
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
-use std::time::Instant;
+#![forbid(unsafe_code)]
+
+use std::net::SocketAddr;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Fingerprint;
-use atomos_device_simulator::{Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request};
-
-use crate::timeout::Timeout;
-
+use atomos_device_simulator::{
+    Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request, Unstarted,
+};
 /// The printer's path.
 const PATH: &str = "/ipp/print";
+
+/// The UUID a printer answers as unless a test gives it another
+/// ([`Device::with_uuid`]).
+pub const UUID: &str = "4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81";
 
 /// A printer as it behaves when nothing is wrong.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Device {
     name: String,
+    uuid: String,
     formats: Vec<String>,
     media: Vec<String>,
     state: i32,
@@ -51,13 +82,14 @@ pub struct Device {
 }
 
 impl Device {
-    /// An office's laser printer: `Office`, taking PDF, PWG raster and
-    /// JPEG, A4 and letter, on one side or both, in colour or not, 1 to 99
-    /// copies; idle, and taking jobs.
+    /// An office's laser printer: `Office`, its UUID [`UUID`], taking PDF,
+    /// PWG raster and JPEG, A4 and letter, on one side or both, in colour
+    /// or not, 1 to 99 copies; idle, and taking jobs.
     #[must_use]
     pub fn office() -> Self {
         Self {
             name: "Office".to_owned(),
+            uuid: UUID.to_owned(),
             formats: ["application/pdf", "image/pwg-raster", "image/jpeg"]
                 .map(str::to_owned)
                 .to_vec(),
@@ -69,6 +101,22 @@ impl Device {
             accepting: true,
             chunked: false,
         }
+    }
+
+    /// The printer, answering as `uuid` (its `printer-uuid`, as
+    /// `urn:uuid:<uuid>`): one printer told apart from another.
+    #[must_use]
+    pub fn with_uuid(self, uuid: &str) -> Self {
+        Self {
+            uuid: uuid.to_owned(),
+            ..self
+        }
+    }
+
+    /// The UUID it answers as.
+    #[must_use]
+    pub fn uuid(&self) -> &str {
+        &self.uuid
     }
 
     /// The printer, taking `formats` alone.
@@ -182,29 +230,42 @@ struct Shared {
 }
 
 impl Printer {
-    /// `device` served over plain HTTP, `faults` switched on.
+    /// `device` served over plain HTTP on a port of the loopback, `faults`
+    /// switched on.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If no port of the loopback can be had.
-    #[must_use]
-    pub fn start(device: Device, faults: Faults) -> Self {
-        Self::serving(device, faults, None)
+    /// [`Unstarted::Unbound`] where no port of the loopback can be had.
+    pub fn start(device: Device, faults: Faults) -> Result<Self, Unstarted> {
+        Self::start_at(LOOPBACK, device, faults, None)
     }
 
-    /// `device` served over TLS under a certificate of its own for `name`,
-    /// `faults` switched on.
+    /// `device` served over TLS on a port of the loopback, under a
+    /// certificate of its own for `name`, `faults` switched on.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If no port of the loopback, key or certificate can be had.
-    #[must_use]
-    pub fn start_tls(device: Device, faults: Faults, name: &str) -> Self {
-        Self::serving(device, faults, Some(name))
+    /// [`Unstarted`] where no key or certificate, or no port of the
+    /// loopback, can be had.
+    pub fn start_tls(device: Device, faults: Faults, name: &str) -> Result<Self, Unstarted> {
+        Self::start_at(LOOPBACK, device, faults, Some(name))
     }
 
-    /// `device` served, over TLS for `name` where it is given.
-    fn serving(device: Device, faults: Faults, name: Option<&str>) -> Self {
+    /// `device` served at `address` -- port 0 one the kernel picks, read
+    /// back -- over TLS under a certificate of its own for `name` where one
+    /// is given, over plain HTTP otherwise, `faults` switched on: a printer
+    /// on a network of a test's own, or of the test daemon's.
+    ///
+    /// # Errors
+    ///
+    /// [`Unstarted`] where no key or certificate can be had, or `address`
+    /// cannot be listened on.
+    pub fn start_at(
+        address: SocketAddr,
+        device: Device,
+        faults: Faults,
+        name: Option<&str>,
+    ) -> Result<Self, Unstarted> {
         let manner = Manner {
             chunked: device.chunked,
             silent: faults.silent,
@@ -218,16 +279,29 @@ impl Printer {
             started: Instant::now(),
         };
         let printer = Self {
-            served: DeviceServer::start(LOOPBACK, shared, name, manner, answered)
-                .expect("a printer of the loopback, under a certificate of its own"),
+            served: DeviceServer::start(address, shared, name, manner, answered)?,
         };
         let uri = printer.uri();
         printer.served.locked().state.uri = uri;
-        printer
+        Ok(printer)
     }
 
-    /// Its IPP address: `ipps://localhost:<port>/ipp/print` over TLS,
-    /// `ipp://` otherwise.
+    /// Where it listens: the address it was told, the port the kernel gave
+    /// it.
+    #[must_use]
+    pub fn address(&self) -> Option<SocketAddr> {
+        self.served.address()
+    }
+
+    /// The UUID it answers as ([`Device::with_uuid`]).
+    #[must_use]
+    pub fn uuid(&self) -> String {
+        self.served.locked().state.device.uuid.clone()
+    }
+
+    /// Its IPP address: `ipps://localhost:<port>/ipp/print` on the
+    /// loopback, `ipps://<address>/ipp/print` elsewhere, over TLS; `ipp://`
+    /// otherwise.
     #[must_use]
     pub fn uri(&self) -> String {
         let scheme = if self.served.is_tls() { "ipps" } else { "ipp" };
@@ -251,13 +325,13 @@ impl Printer {
     /// The printer, presenting another certificate from now on, for the
     /// same name, which no client was given: an impostor at its address.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If no key or certificate can be had.
-    pub fn presenting_another(&mut self) {
-        self.served
-            .presenting_another()
-            .expect("another certificate for the printer's name");
+    /// [`Unstarted::Plain`] over plain HTTP, and [`Unstarted::Uncertified`]
+    /// where no key or certificate can be had: the printer then presents
+    /// the one it did.
+    pub fn presenting_another(&mut self) -> Result<(), Unstarted> {
+        self.served.presenting_another()
     }
 
     /// The code of every operation asked so far, in the order it was.
@@ -270,6 +344,13 @@ impl Printer {
     #[must_use]
     pub fn requests(&self) -> Vec<String> {
         self.served.requests()
+    }
+
+    /// What the printer hears and the jobs it took, for whoever logs them
+    /// on a thread of its own: read without the printer, and past it.
+    #[must_use]
+    pub fn log(&self) -> Log {
+        Log(self.served.log())
     }
 
     /// Every job taken so far, the first first.
@@ -289,11 +370,36 @@ impl Printer {
         }
     }
 
-    /// Whether `count` jobs were taken within `within`.
+    /// Whether `count` jobs were taken within `within`: the test waits for
+    /// the printer's word, never in a loop of its own.
     #[must_use]
-    pub fn wait_jobs(&self, count: usize, within: Timeout) -> bool {
+    pub fn wait_jobs(&self, count: usize, within: Duration) -> bool {
         self.served
-            .wait_until(within.duration(), |held| held.state.jobs.len() >= count)
+            .wait_until(within, |held| held.state.jobs.len() >= count)
+    }
+}
+
+/// What a printer hears, read on a thread of its own: [`Printer::log`].
+#[derive(Debug, Clone)]
+pub struct Log(atomos_device_simulator::Log<Shared>);
+
+impl Log {
+    /// The requests heard after the first `beyond`, as
+    /// [`Printer::requests`] says them, waited for until there is one --
+    /// none once the printer is dropped with nothing more heard: whoever
+    /// logs what the printer hears waits for its word, never in a loop of
+    /// its own, and never past the printer.
+    #[must_use]
+    pub fn after(&self, beyond: usize) -> Option<Vec<String>> {
+        self.0.after(beyond)
+    }
+
+    /// Every job taken so far, the first first: a request is heard and
+    /// answered under one lock, so that the job of a Print-Job that
+    /// [`Log::after`] gave is among them.
+    #[must_use]
+    pub fn jobs(&self) -> Vec<Job> {
+        self.0.locked().state.jobs.clone()
     }
 }
 
@@ -484,9 +590,11 @@ impl Written {
     fn value(&mut self, tag: u8, name: &str, octets: &[u8]) {
         self.bytes.push(tag);
         for part in [name.as_bytes(), octets] {
-            let length = u16::try_from(part.len()).expect("a field the encoding holds");
+            // A field is at most what two octets count (RFC 8010 section
+            // 3.1.1); one longer is cut there, so that the answer reads.
+            let length = u16::try_from(part.len()).unwrap_or(u16::MAX);
             self.bytes.extend_from_slice(&length.to_be_bytes());
-            self.bytes.extend_from_slice(part);
+            self.bytes.extend_from_slice(&part[..usize::from(length)]);
         }
     }
 
@@ -692,7 +800,7 @@ fn description(held: &Shared) -> Vec<(&'static str, u8, Vec<Vec<u8>>)> {
     let sides = ["one-sided", "two-sided-long-edge", "two-sided-short-edge"];
     let modes = ["auto", "color", "monochrome"];
     let honoured = ["copies", "media", "media-col", "print-color-mode", "sides"];
-    let uuid = "urn:uuid:4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81";
+    let uuid = format!("urn:uuid:{}", device.uuid);
     let mut description = vec![
         (
             "printer-uri-supported",
@@ -721,7 +829,7 @@ fn description(held: &Shared) -> Vec<(&'static str, u8, Vec<Vec<u8>>)> {
             tag::TEXT,
             strings(&["Simulated Laser 1"]),
         ),
-        ("printer-uuid", tag::URI, strings(&[uuid])),
+        ("printer-uuid", tag::URI, strings(&[&uuid])),
         ("printer-state", tag::ENUM, numbers(&[device.state])),
         (
             "printer-state-reasons",
@@ -861,7 +969,7 @@ fn job_asked(held: &mut Shared, asked: &Asked, request: u32) -> Vec<u8> {
     if asked.operation == 0x0004 {
         return written.ended();
     }
-    let id = i32::try_from(held.jobs.len() + 1).expect("a job's number");
+    let id = i32::try_from(held.jobs.len() + 1).unwrap_or(i32::MAX);
     let state = if format == "application/pdf" && !asked.document.starts_with(b"%PDF-") {
         8
     } else {
@@ -1032,12 +1140,12 @@ fn up_time(held: &Shared) -> i32 {
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
-    use std::net::TcpStream;
+    use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_testkit::timeout::Timeout;
 
-    use super::{Device, Faults, Printer, Written, asked, tag};
-    use crate::timeout::Timeout;
+    use super::{Device, Faults, Printer, UUID, Unstarted, Written, asked, tag};
 
     /// A request of `operation` for `uri`: its operation group opened as
     /// every request's is, `more` after it, and `document`.
@@ -1090,7 +1198,7 @@ mod tests {
 
     #[test]
     fn requests_it_cannot_take_are_answered_as_a_printer_answers_them() {
-        let printer = Printer::start(Device::office(), Faults::default());
+        let printer = Printer::start(Device::office(), Faults::default()).expect("a printer");
         let uri = printer.uri();
         let ipp = |body: &[u8]| posted(&printer, "/ipp/print", "POST", body).1;
         assert_eq!(
@@ -1149,7 +1257,7 @@ mod tests {
 
     #[test]
     fn a_request_s_collections_are_read_past_and_broken_ones_refused() {
-        let printer = Printer::start(Device::office(), Faults::default());
+        let printer = Printer::start(Device::office(), Faults::default()).expect("a printer");
         let uri = printer.uri();
         let ipp = |body: &[u8]| posted(&printer, "/ipp/print", "POST", body).1;
         let collection: [(u8, &str, &[u8]); 9] = [
@@ -1199,7 +1307,7 @@ mod tests {
     #[test]
     fn it_says_every_attribute_or_those_asked_and_jobs_by_their_numbers() {
         assert_ne!(Device::office().chunked(), Device::office());
-        let printer = Printer::start(Device::office(), Faults::default());
+        let printer = Printer::start(Device::office(), Faults::default()).expect("a printer");
         let uri = printer.uri();
         let ipp = |body: &[u8]| posted(&printer, "/ipp/print", "POST", body).1;
         let all = ipp(&request(0x000B, &uri, &[], b""));
@@ -1276,7 +1384,7 @@ mod tests {
         );
         assert_eq!(cancel(1), 0);
         assert_eq!(cancel(1), 0x0404);
-        assert!(printer.wait_jobs(1, Timeout::Answer));
+        assert!(printer.wait_jobs(1, Timeout::Answer.duration()));
         assert_eq!(printer.jobs()[0].state, 7);
     }
 
@@ -1294,7 +1402,8 @@ mod tests {
                 printing: true,
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a printer");
         let uri = printer.uri();
         let ipp = |body: &[u8]| posted(&printer, "/ipp/print", "POST", body).1;
         let mut unnumbered = request(0x000B, &uri, &[], b"");
@@ -1345,5 +1454,90 @@ mod tests {
         assert!(printer.jobs()[0].ended.is_some());
         assert!(listed(&completed).contains("job-uri"));
         assert!(!listed(&[]).contains("job-uri"));
+    }
+
+    /// Verifies: decision 0249 (a printer told apart by the UUID it
+    /// answers as, stood up at the address it is told -- the test daemon's
+    /// printers each at one of their own -- and its key changed for
+    /// another over TLS alone). Technique: equivalence partitioning (plain,
+    /// TLS). Oracle: the UUID given, the address told and the port the
+    /// kernel gave, and the device server's refusal of a plain device's
+    /// key.
+    #[test]
+    fn a_printer_answers_as_the_uuid_it_is_given_at_the_address_it_is_told() {
+        let other = "00000000-0000-4000-8000-000000000002";
+        assert_eq!(Device::office().uuid(), UUID);
+        assert_eq!(Device::office().with_uuid(other).uuid(), other);
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+        let mut plain = Printer::start_at(
+            address,
+            Device::office().with_uuid(other),
+            Faults::default(),
+            None,
+        )
+        .expect("a printer");
+        let bound = plain.address().expect("an address");
+        assert_eq!(bound.ip(), address.ip());
+        assert_ne!(bound.port(), 0);
+        assert_eq!(plain.uuid(), other);
+        let uri = plain.uri();
+        assert_eq!(uri, format!("ipp://localhost:{}/ipp/print", bound.port()));
+        let asked = [(tag::KEYWORD, "requested-attributes", &b"printer-uuid"[..])];
+        let answer = posted(
+            &plain,
+            "/ipp/print",
+            "POST",
+            &request(0x000B, &uri, &asked, b""),
+        )
+        .1;
+        let text = String::from_utf8_lossy(&answer);
+        assert!(text.contains(&format!("urn:uuid:{other}")), "{text}");
+        assert!(!text.contains(UUID), "{text}");
+        assert!(matches!(plain.presenting_another(), Err(Unstarted::Plain)));
+        assert_eq!(plain.fingerprint(), None);
+
+        let mut tls = Printer::start_at(
+            address,
+            Device::office(),
+            Faults::default(),
+            Some("localhost"),
+        )
+        .expect("a printer");
+        assert!(tls.uri().starts_with("ipps://localhost:"), "{}", tls.uri());
+        assert_eq!(tls.uuid(), UUID);
+        let confirmed = tls.fingerprint().expect("a key");
+        tls.presenting_another().expect("another key");
+        assert_ne!(tls.fingerprint(), Some(confirmed));
+        assert!(tls.fingerprint().is_some());
+    }
+
+    /// Verifies: decision 0249 (the test daemon logs what its printers hear
+    /// on a thread of its own, waiting on the printer's word: a Print-Job
+    /// the log gives has its job taken, and the log outlives the printer).
+    /// Technique: state transition -- a request heard, the printer dropped.
+    /// Oracle: the request's method and path, and the document as sent.
+    #[test]
+    fn a_log_gives_each_request_heard_and_the_job_a_print_job_left() {
+        let printer = Printer::start(Device::office(), Faults::default()).expect("a printer");
+        let log = printer.log();
+        let watching = std::thread::spawn(move || {
+            let heard = log.after(0);
+            (heard, log.jobs())
+        });
+        let uri = printer.uri();
+        let pdf = [(tag::MIME, "document-format", &b"application/pdf"[..])];
+        let print_job = request(0x0002, &uri, &pdf, b"%PDF-1.7");
+        assert_eq!(
+            status(&posted(&printer, "/ipp/print", "POST", &print_job).1),
+            0
+        );
+        let (heard, jobs) = watching.join().expect("the log's thread");
+        assert_eq!(heard, Some(vec!["POST /ipp/print".to_owned()]));
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].document, b"%PDF-1.7");
+        let log = printer.log();
+        drop(printer);
+        assert_eq!(log.after(1), None);
+        assert_eq!(log.jobs().len(), 1);
     }
 }
