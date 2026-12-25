@@ -489,6 +489,13 @@ fn telemetry_writes_its_goldens() {
          - name: srv\n        path: /srv\n"
     );
     built_on(project, &pooled).golden("telemetry", "telemetry/kept");
+    // And a security receiver beside the journal's (roadmap M7.55): a unit
+    // of its own, its settings and its line of the keyring's table.
+    let secured = project.replace(
+        ":4318\n",
+        ":4318\n  security:\n    to: https://siem.office.example.com:4318\n",
+    );
+    built_on(&secured, shipping).golden("telemetry", "telemetry/secured");
 }
 
 #[test]
