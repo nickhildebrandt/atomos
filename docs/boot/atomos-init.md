@@ -12,7 +12,7 @@ finds this, and runs it. What it does is short and in one order:
    0068](../decisions/0068-every-program-names-its-commit.md)) -- PID 1 takes
    no `--version`, its arguments being the kernel's. Then read the image's
    own command line, which the initramfs carries at `/atomos/cmdline`, hold
-   the kernel's, `/proc/cmdline`, to it, and take its own two parameters out
+   the kernel's, `/proc/cmdline`, to it, and take its own parameter out
    of the image's ([below](#the-images-own-command-line)).
 3. Load `squashfs` and `overlay`. A module that is not there is not an
    error — it means the kernel was built with the driver rather than beside it.
@@ -53,8 +53,7 @@ finds this, and runs it. What it does is short and in one order:
 8. Free the initramfs: everything in it but the mount point of the new root —
    the microcode already applied, this program, the drivers already loaded —
    goes, as util-linux's `switch_root` does, because it would otherwise hold
-   megabytes under the running system for nothing. Not when `atomos.rescue` was asked for: the shell
-   lives there, for a failure to enter the new root.
+   megabytes under the running system for nothing.
 9. Move the merged root onto `/` and enter it, as `switch_root` does — into it,
    `mount --move` onto `/`, `chroot .`, `chdir /` — and become `/sbin/init`. A
    `chroot` alone would leave every process on the machine chrooted, and the
@@ -67,7 +66,7 @@ finds this, and runs it. What it does is short and in one order:
 PID 1 does only what must come before the real init: the wait for its disk
 on the kernel's word ([The wait for the disk](#the-wait-for-the-disk)), the
 verified root and its overlay, the machine's ID from the ESP (Q-130), the
-image's PCR policy for systemd, the rescue path, and the hand-over. What a
+image's PCR policy for systemd, the failure path, and the hand-over. What a
 unit or a generator can do runs there. The repair of the ESP's names
 after a power cut is here for the meantime only: it is listed below with
 the work that ends it.
@@ -117,16 +116,14 @@ reached it ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)).
 So the build writes the line a second time, into the initramfs at
 `/atomos/cmdline` -- the bytes of `.cmdline`, inside the UKI's `.initrd`,
 which nothing that starts the image replaces. Everything of the image's is
-read from there: the root hash and how the system is read, the writable
-layer's share, the rescue shell. And the kernel's line is held to it before
+read from there: the root hash and how the system is read, and the writable
+layer's share. And the kernel's line is held to it before
 anything of the system starts:
 
 - the same parameters, in the same order, compared as the kernel reads each
   -- a quote it takes off, or white space of another width, differs in
   nothing;
-- but for `atomos.rescue`, which either line may name: it opens a shell
-  where the boot fails, and changes nothing a running system is;
-- and but for `systemd.unit=atomos-setup.target` as the kernel's last
+- but for `systemd.unit=atomos-setup.target` as the kernel's last
   parameter: the line of atomos Setup, the UKI's second profile, which the
   stub measured with it into a PCR 11 of its own, so that nothing sealed to
   the image opens on that boot ([the UKI](../output/uki.md#two-profiles-the-system-and-atomos-setup),
@@ -138,14 +135,19 @@ anything of the system starts:
 - and nothing else. A parameter changed, missing or added -- the kernel
   keeps the later of two values, so `init_on_free=0` after the image's
   `init_on_free=1` takes it back -- stops the boot, saying where the lines
-  part:
+  part. `atomos.rescue` is such a word too: the boot image carries no shell
+  for it to open (D-20261224-1352), so it is a parameter added like any
+  other:
 
 ```
-atomos-init: cannot start this system.
-
-  while: holding the kernel's command line to the image's own
-  because: the kernel was started with a command line that is not the image's own -- it holds none of the image's parameters: "\u{ac4e}\u{8108}\u{9f11}..." -- so it runs without what the image's line sets, its hardening among it. Whatever started this image handed it a command line of its own, which systemd's stub takes in place of the image's where Secure Boot is off: start atomos by the boot entry its installer wrote, which hands it none, and turn Secure Boot on
+atomos cannot start: holding the kernel's command line to the image's own failed (the kernel was started with a command line that is not the image's own -- it holds none of the image's parameters: "\u{ac4e}\u{8108}\u{9f11}..." -- and would run without what the image's line sets, its hardening among it: whatever started this image handed it a line of its own, which systemd's stub takes in place of the image's where Secure Boot is off); start it by the boot entry its installer wrote, which hands it no line of its own, and turn Secure Boot on.
 ```
+
+The next step is the start's, at atomos Setup's start too: the cause is
+how the machine was started (`boot::Error::of_the_start`). Only a version
+on trial says otherwise, as the machine falls back by itself whatever the
+cause; it and every other failure end with their step
+[below](#if-it-fails-one-sentence-says-why-and-what-comes-next).
 
 What is not printable ASCII is shown escaped, a long line cut after 96
 characters. A kernel started without the image's hardening never runs the
@@ -501,10 +503,10 @@ Everything `atomos-init` says on the way to a boot goes into the kernel's log
 with its priority — what it did at `info`, what did not work and the boot goes
 on without at `warning` — and onto the console once, by the kernel where the
 line's priority is above the console's level and by `atomos-init` itself where
-it is not. Its last words — the reason a boot ends, the rescue shell's lines —
+it is not. Its last words — the sentence a boot that cannot start ends with —
 go straight to the console and nowhere else: no journal will read them, and the
 kernel puts a line of its log on a serial console in its own time, which can
-be after the shell has already spoken.
+be after the machine has already stopped.
 
 What it costs a boot is within what one boot differs from the next: systemd
 started 1.1 to 1.3 seconds after the kernel on a virtual machine with it, and
@@ -595,20 +597,20 @@ one (`crates/atomos-init/tests/sealed_key.rs`), by the fuzz target
 with systemd's null key, and one sealed with a host secret, planted on its
 ESP (`crates/atomos-cli/tests/qemu/sealed.rs`).
 
-## The two parameters
+## The parameter
 
-Read from the image's own command line ([above](#the-images-own-command-line));
-`atomos.rescue` from the kernel's as well.
+Read from the image's own command line ([above](#the-images-own-command-line)).
 
 | Parameter | Meaning |
 | --- | --- |
 | `atomos.upper_size=` | How large the writable layer may grow: a share of memory (`50%`) or a size (`4G`, `512M`, `1024K`, or a plain byte count). Defaults to half of the memory, below what the machine needs to run: filled with what does not compress, it leaves a machine of 1 GiB a hundred megabytes and every service running, where 80 % left it none ([measurement 0052](../measurements/0052-what-a-login-can-take.md)) |
-| `atomos.rescue` | Opens the rescue shell. A bare name, not a value |
 
-Both are read the way the kernel reads its own parameters, not by splitting at
+It is read the way the kernel reads its own parameters, as atomos Setup's
+target is, not by splitting at
 every space: a value may be in double quotes (`atomos.upper_size="4G"`), and a
-quoted value of somebody else's that happens to mention `atomos.rescue` is that
-parameter's value and not a request for a shell. `/proc/cmdline` is the text
+quoted value of somebody else's that happens to end in
+`systemd.unit=atomos-setup.target` is that parameter's value and not a start
+of Setup. `/proc/cmdline` is the text
 as it was given, quotes and all, so the splitting is ours to get right. It is
 bytes, too, and not always UTF-8: a boot loader's Latin-1 in a parameter of its
 own leaves ours readable, and in one of ours it is a wrong value like any other.
@@ -621,23 +623,73 @@ A value that is there and wrong is **refused**, not defaulted. Falling back
 would give a machine that boots with a setting nobody chose, and the only sign
 would be a line in a log.
 
-## If it fails, the machine stops -- or, on trial, starts again
+## If it fails, one sentence says why and what comes next
 
-There is no shell. A root shell that appears by itself on a physical console is
-a back door, not a convenience: anyone holding the machine gets root without
-holding a credential.
+The boot image carries no shell, and nothing takes its place there
+(D-20261224-1352, [Q-094](../QUESTIONS.md) as amended). A root shell that
+appears on a console is a back door, not a convenience: anyone holding the
+machine gets root without holding a credential. A version on trial that does
+not start gives way to the version before by itself, and past that a person
+chooses the version before or its atomos Setup in the boot menu; a rescue
+shell, where one is ever offered, is Setup's (roadmap M8.42), built by
+atomos, never the boot image's. The initramfs holds no program but
+`atomos-init` and the loader and libraries it names, which a check of class
+S holds it to (`crates/atomos-engine/tests/deliver.rs`, and on a built image
+`crates/atomos-cli/tests/acceptance/building.rs`; CONTRIBUTING section 15,
+exception 3).
 
-What happens instead is a message on the console — once: the console is also
-the init's standard error — saying what was being attempted and what went
-wrong, in words. Then the machine halts: the processor stops and the screen
-keeps the message. Where no console was drawn on the screen -- a desktop
-machine's kernel line maps them to no framebuffer, so that the firmware's
-logo stays (`fbcon=map:9`, decision 0269) -- the init first maps them to
-the first framebuffer (`FBIOPUT_CON2FBMAP` on `/dev/fb0`), and the
-framebuffer console takes the screen and draws them: the message, and the
-rescue shell after it. A machine without a framebuffer has nothing to map,
-and its consoles are its serial line. It does not switch itself off, which would take the message
-with it a moment after it appeared.
+What happens instead is one plain sentence on the console -- once: the
+console is also the init's standard error -- naming what was being
+attempted, the cause in the kernel's or the image's own words, and the next
+step (`boot::cannot_start`). It is the last thing said, under nothing else:
+what the init has to say besides -- a try of Setup's kept -- is said before
+it. Where no console was drawn on the
+screen -- a desktop machine's kernel line maps them to no framebuffer, so
+that the firmware's logo stays (`fbcon=map:9`, decision 0269) -- the init
+first maps them to the first framebuffer (`FBIOPUT_CON2FBMAP` on
+`/dev/fb0`), and the framebuffer console takes the screen and draws them,
+the sentence on it. A machine without a framebuffer has nothing to map, and
+its consoles are its serial line.
+
+The next step is one of these, in the order a machine gives way
+(`boot::NextStep`):
+
+- **A version on trial** (decision 0067): the entry systemd-boot started
+  counts its tries (`LoaderBootCountPath`) -- a version an update wrote, not
+  yet marked good -- and a version on the ESP has a try left. A minute after
+  the sentence the machine starts again, systemd-boot counts the try off,
+  and once this version's tries are used up it starts the version before. A
+  machine that takes updates falls back with no person at it.
+
+  ```
+  This version of atomos cannot start: mounting the root filesystem failed (No such device (os error 19)); the machine starts again in a minute and, once this version's tries are used up, starts the version before.
+  ```
+
+- **No version that starts by itself any more**: the entry counts no tries
+  -- a version marked good -- the firmware's variables or the ESP do not
+  read, or no version on the ESP has a try left -- where starting again
+  would start this one or one no better, the init says so first in a line
+  of its own. The machine halts: the processor stops and the screen keeps
+  the sentence. It does not switch itself off, which would take the
+  sentence with it a moment after it appeared.
+
+  ```
+  atomos cannot start: mounting the root filesystem failed (No such device (os error 19)); choose the version before or its atomos Setup in the boot menu, which holding the space bar shows as the machine starts; if neither starts, start the machine from an atomos installation medium.
+  ```
+
+- **atomos Setup's own start** (the UKI's profile @1, [decision
+  0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md)): Setup
+  shares its version's root -- the same UKI, the same slot -- so what stops
+  that version before its root stops its Setup too; the version before, or
+  its Setup, is another root, and the medium comes last. It halts as above.
+  A Setup that starts where its version's system does not -- a root of its
+  own on the machine -- is roadmap M8.42's second half (06-setuprescue), an
+  open claim of the owner's words "when neither version starts one comes
+  into Setup from the boot menu".
+
+  ```
+  atomos Setup cannot start: mounting the root filesystem failed (No such device (os error 19)); choose the version before or its atomos Setup in the boot menu, which holding the space bar shows as the machine starts; if neither starts, start the machine from an atomos installation medium.
+  ```
 
 The same call serves the started system, so that no failure after the
 initramfs leaves the logo standing either (decision 0269 point 3). A
@@ -653,25 +705,8 @@ root with no capability. The unit is started by a drop-in over
 `emergency.service` and `rescue.service`, before their shell, and by the
 desktop's session once it failed for good (`OnFailure=`).
 
-```
-atomos-init: cannot start this system.
-
-  while: mounting the root filesystem
-  because: No such device (os error 19)
-
-The machine will stop. There is no shell here on purpose; boot with
-         atomos.rescue on the kernel command line if you need one.
-```
-
-That is the ending on every image a build makes, whose initramfs carries a
-shell. One without a shell ends after "on purpose".
-
-**A version on trial starts again instead** (decision 0067): where the entry
-systemd-boot started counts its tries (`LoaderBootCountPath`) -- a version
-an update wrote, not yet marked good -- the message ends with that, and a
-minute later the machine starts again, a try counted off, until
-systemd-boot starts the version before. A machine that takes updates falls
-back with no person at it. On such a boot `atomos-trial-generator`, a
+**Past the initramfs, a version on trial starts again too** (decision
+0067). On such a boot `atomos-trial-generator`, a
 systemd generator of atomos's own, lays the image's
 `/usr/lib/atomos/on-trial.conf` (`FailureAction=reboot`) over every unit
 under `/etc/systemd/system` that would halt or power off the machine where
@@ -694,9 +729,7 @@ generator where it may be: an ESP that does not read is taken to have a
 try left, and a file counted in that the reader refuses -- no version's UKI
 under a count -- is counted all the same, on trial where a version's UKI
 keeps a try. `atomos-update trial` decides nothing on either and fails,
-said, so that its unit holds the machine where it is. A test
-image's `atomos.rescue` is not followed on trial: the machine falls back
-without a person, as any does.
+said, so that its unit holds the machine where it is.
 
 **atomos Setup's start is no try of the version** ([decision
 0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md),
@@ -768,47 +801,9 @@ its boot is not on trial -- as after a cut rename of systemd-boot's own.
 `/proc` is mounted the init sets `kernel.panic` to ten seconds, the value
 the image's own sysctl sets once `systemd-sysctl` runs (Q-296). A kernel
 that panics in the initramfs, and PID 1 ending -- a Rust panic aborts the
-init, and a rescue shell left ends it -- start the machine again rather
+init -- start the machine again rather
 than stay where they stopped. Not `panic=` on the command line, which
 Q-267 keeps to `ia32_emulation=0`.
-
-```
-This version is on trial: the machine starts again in a minute, a try of it
-         counted off, and once its tries ran out it starts the version before.
-```
-
-The rescue shell exists and is reachable only by putting `atomos.rescue` on the
-kernel command line — a decision someone made, rather than a door that was
-already open. When it was asked for, the message says so instead, and a shell
-is started from the root init is in at the time: the *initramfs*'s while the
-image may be the thing that failed to mount, so a shell from inside it would
-not be there — and the image's own `/bin/sh` once its root has been entered,
-when what failed is only its init, and the initramfs lies under the new root
-out of reach. It is started as `sh`,
-with the console as its input and output: busybox is whatever its first argument
-names, and under its own name it prints its help and ends; and PID 1 is not
-handed the console when the initramfs has no `/dev/console` to open. A shell
-with nothing to read ends at once too — and PID 1 ending, either way, is a
-kernel panic that scrolls the message away.
-
-**Every image carries one** (Q-094): Debian's `busybox-static`, at
-`/bin/busybox` in the initramfs and nowhere in the root filesystem. The build
-fetches the newest the archive's signed indexes name — like any package, by its
-checksum, so a security update reaches it — takes the program out of it, holds
-it to being a static x86-64 program, and keeps it so the next build need not
-fetch it again. About two megabytes. The record names it under `initramfs`, and
-the bill of materials lists it with the image's packages. A build that could
-not have one — the archive unreachable, and nothing kept from an earlier answer
-— says so as a warning and builds without it. A **test** image has
-`atomos.rescue` on its command line: a test boot that fails before the root is
-up is one somebody looks into.
-
-If `atomos.rescue` was asked for and there is no shell to start, that is said
-as well. A rescue shell that was requested and quietly did not
-appear is worse than one that was never offered.
-
-`atomos.rescue` is read on its own: a wrong value in another parameter is one
-of the failures it is for, and does not switch it off.
 
 ## The processor it needs
 
@@ -835,7 +830,7 @@ PID 1 holds no `unsafe` of its own: its crate root `forbid`s it, as every
 crate's does but two. Its system calls -- the mounts, `finit_module`, the
 device-mapper's requests, the kernel's SHA-256 over `AF_ALG`, the socket
 of the kernel's announcements and the wait on it, the change of root,
-`execv`, `dup2`, `sync` and `reboot` -- are made through
+`execv`, `sync` and `reboot` -- are made through
 `atomos-syscall`, whose `raw` module is one of the two places §3 lets say
 `unsafe` (the other is `atomos-graphics`' calls into Mesa), every
 block of it under a `SAFETY` comment that names its preconditions and held
@@ -862,11 +857,12 @@ put there. The bans on starting a program still apply here.
 
 The parameter handling is a pure function of two strings, so it is tested in
 process: every shape of the size parameter, every way of getting it wrong, that
-a later value wins over an earlier one, that the rescue shell is off unless
-named -- and the kernel's line held to the image's: a parameter changed, taken
-away or added, the firmware's vendor data in its place, quotes and white space
-that differ in nothing, `atomos.rescue` anywhere, by unit and property tests
-and the fuzz target `read_cmdline`. Booted on OVMF with Secure Boot off and a
+a later value wins over an earlier one -- and the kernel's line held to the
+image's: a parameter changed, taken away or added, the firmware's vendor data
+in its place, quotes and white space that differ in nothing, atomos Setup's
+target last and nowhere else, by unit and property tests and the fuzz target
+`read_cmdline`. The sentence a failed boot ends with is a pure function too,
+tested for each of its three next steps and the order they come in. Booted on OVMF with Secure Boot off and a
 boot entry that hands the vendor's data to systemd-boot, the kernel runs the
 image's line; handed to the UKI itself, the boot stops with the departure
 said; under Secure Boot, a hostile line handed to the UKI is dropped
@@ -884,15 +880,20 @@ the image, is it an overlay, is it writable, and did `/proc` and `/dev` come
 across. Breaking any step of the sequence fails that test.
 
 The failure path is booted too, since it is the one nobody exercises until they
-need it. An image with no root filesystem in it is booted twice — once plain,
-where the message has to name what was being attempted and say the machine is
-stopping, and no shell may appear before the kernel says it has halted; and once
-with `atomos.rescue`, where the shell has to answer with its prompt. Waiting for
-init's own line, "starting the rescue shell", was what the test did for as long
-as busybox was started under its own name and never became a shell. The first version of this read the command line before mounting
-`/proc`, so it found no command line, and `atomos.rescue` did nothing at all —
-silently. That is the defect this page is mostly about, and it took booting to
+need it. An image with no root filesystem in it is booted, where the sentence
+has to name what was being attempted and the next step, and the kernel has to
+say the machine has halted. The init mounts `/proc` before it reads the
+command line, which the failure path needs to tell atomos Setup's start from
+the system's. The first version of this read it before mounting `/proc` and
+found no command line, so that the rescue shell the boot image then carried
+was never started when it was asked for -- silently, and it took booting to
 find.
+
+That the boot image carries no shell is held where the image is built: no
+program in the initramfs but `atomos-init` and the loader and libraries it
+names, a check of class S (`crates/atomos-engine/tests/deliver.rs`, and on a
+built image `crates/atomos-cli/tests/acceptance/building.rs`; decision 0279
+section 2).
 
 ## And the whole chain, once
 

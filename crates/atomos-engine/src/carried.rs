@@ -7,7 +7,7 @@
 //! carries those bytes: an image differs from another by what it carries and
 //! by its configuration, never by a second build of the same thing. Each
 //! image's record ([`crate::manifest`]) names what it carries -- every
-//! package of its system and of its initramfs, by name, version and
+//! package of its system, by name, version and
 //! architecture, with the SHA-256 of its `.deb` and what it was built from;
 //! and every file atomos laid itself, by the thing it belongs to, its place
 //! and its SHA-256 -- and [`Concordance::of`] reads the records of several
@@ -237,8 +237,8 @@ pub struct Carried {
     /// it, which whoever joins it to other images may name further -- a run
     /// of the acceptance tests by the version and the test that built it.
     pub image: String,
-    /// Every thing it carries with its build: its system's packages, its
-    /// initramfs's, and every file atomos laid, wherever in the image it is.
+    /// Every thing it carries with its build: its system's packages and
+    /// every file atomos laid, wherever in the image it is.
     pub things: Vec<(Identity, Build)>,
     /// Every package it carries that no checksum names (Q-084): carried, but
     /// no proof of any build.
@@ -252,7 +252,6 @@ struct Record {
     atomos: String,
     commit: Option<String>,
     packages: Vec<Package>,
-    initramfs: Vec<Package>,
     laid: Vec<Laid>,
 }
 
@@ -284,7 +283,7 @@ impl Carried {
         })?;
         let mut things = Vec::new();
         let mut unverified = Vec::new();
-        for package in record.packages.into_iter().chain(record.initramfs) {
+        for package in record.packages {
             let origin = match (package.built_from, package.source) {
                 (Some(address), _) => Some(Origin::Built(address)),
                 (None, Some(source)) => Some(Origin::Source {
@@ -888,11 +887,10 @@ mod tests {
 
     /// Verifies: REQ-BUILD-1. Technique: partition. Oracle: specification.
     #[test]
-    fn a_record_is_read_for_every_package_of_both_parts_and_every_file_laid() {
+    fn a_record_is_read_for_every_package_and_every_file_laid() {
         let mut record: Manifest = a_record();
         record.commit = None;
         record.packages = vec![package("libc6", "2.41-12", "aa")];
-        record.initramfs = vec![package("busybox", "1:1.37.0-6", "bb")];
         let mut built = package("atomos-openzfs", "2.4.0", "cc");
         built.url = None;
         built.built_from =
@@ -952,13 +950,6 @@ mod tests {
                     Build {
                         sha256: "ee".to_owned(),
                         origin: None,
-                    }
-                ),
-                (
-                    the_package("busybox", "1:1.37.0-6"),
-                    Build {
-                        sha256: "bb".to_owned(),
-                        origin: source("busybox", "1:1.37.0-6"),
                     }
                 ),
                 (

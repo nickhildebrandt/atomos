@@ -1018,8 +1018,7 @@ pub fn behind(lock: &Lock, asked: &Asked) -> Option<Warning> {
 /// Whether the image a build made holds what the lock list pins for it, and
 /// the lock list as the build leaves it: for a build held to it, nothing
 /// else, or refused; for a build that keeps it, the image as installing what
-/// it holds -- each package the indexes it verified name, and the rescue
-/// shell's -- and as downloading `downloads`, the files its steps were
+/// it holds -- each package the indexes it verified name -- and as downloading `downloads`, the files its steps were
 /// pinned to ([`crate::download`]), with the archive's state it was built
 /// on where the lock list named none. Asked once the steps have run, before
 /// anything is packed.
@@ -1034,7 +1033,7 @@ pub fn behind(lock: &Lock, asked: &Asked) -> Option<Warning> {
 pub fn held(
     locking: Option<&Locking>,
     (tree, built): (&Rootfs, &[Built]),
-    (catalogue, rescue): (&Catalogue, Option<&crate::rescue::Shell>),
+    catalogue: &Catalogue,
     (asked, downloads): (&Asked, &BTreeMap<String, Pin>),
 ) -> Result<Option<Lock>, Unlocked> {
     let Some(locking) = locking else {
@@ -1043,7 +1042,6 @@ pub fn held(
     let holds: Vec<Pinned> = crate::manifest::installed(tree, catalogue, built)
         .map_err(|error| Unlocked(atomos_error::said(&error)))?
         .into_iter()
-        .chain(rescue.map(|shell| shell.package.clone()))
         .filter_map(|package| {
             let size = catalogue
                 .entry(&package.name, &package.version, &package.architecture)
