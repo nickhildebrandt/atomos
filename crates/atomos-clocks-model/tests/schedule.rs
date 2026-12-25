@@ -24,7 +24,7 @@ use atomos_clocks_model::schedule::{
 use atomos_clocks_model::timer::Timer;
 use atomos_clocks_model::weekdays::Weekdays;
 use atomos_clocks_model::{Timestamp, ZonedDateTime};
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use jiff::SignedDuration;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -531,7 +531,7 @@ fn a_timer_ends_once_at_its_deadline_and_counts_the_time_slept() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut edited = Timer::new(300, "Green tea".to_owned());
     edited.id = id.clone();
-    edited.colour = Some(Colour::Green);
+    edited.colour = Some(Accent::Green);
     schedule
         .set_timer(edited)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -542,7 +542,7 @@ fn a_timer_ends_once_at_its_deadline_and_counts_the_time_slept() {
     );
     assert_eq!(
         kept.as_ref().and_then(|timer| timer.colour),
-        Some(Colour::Green)
+        Some(Accent::Green)
     );
     assert_eq!(
         kept.map(|timer| timer.remaining(Duration::ZERO)),

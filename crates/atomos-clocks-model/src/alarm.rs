@@ -29,7 +29,7 @@ use std::hash::{BuildHasher, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use atomos_gettext::Message;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
@@ -133,7 +133,7 @@ pub struct Alarm {
     /// What it rings with.
     pub sound: Sound,
     /// The colour of its name, if a person gave it one.
-    pub colour: Option<Colour>,
+    pub colour: Option<Accent>,
     /// When it rings next, and its state.
     pub schedule: Schedule,
 }
