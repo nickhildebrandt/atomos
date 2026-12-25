@@ -138,9 +138,14 @@ hours to find -- where a feed is doubtful, the protection fails open.
   it cannot read; on more than five times the feed's usual count (5,000
   addresses for Feodo Tracker); on more than twice the version kept, or
   twice the usual count where that is more; on half or more of a large zone
-  vanishing at once; past 64 MiB; and, for a feed of addresses, where it
-  lists a resolver the machine asks or an address a name it never refuses
-  resolves to -- what a poisoned version looks like. A provider's zone holds
+  vanishing at once; and past 64 MiB. **Amended 2026-12-25** (M0.129 fix
+  round 1, the review's pair 18): this bullet first also refused, for a
+  feed of addresses, a version that lists a resolver the machine asks or an
+  address a never-refused name resolves to (accepted 2026-12-14). That is
+  superseded by decision [0092](0092-ip-reputation-and-country-narrowing.md)
+  (accepted 2026-12-15), the later record, which names and replaces it:
+  such a version is kept and said at `warning`, and the needed address is
+  taken out of the zone and every set. A provider's zone holds
   its SOA, NS and `$TTL`, and `<name> CNAME .` records alone: no other
   directive, no name outside the zone, no wildcard, no trigger of another
   kind, no action but "does not exist"; the resolver overrides every action
