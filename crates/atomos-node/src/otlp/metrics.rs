@@ -26,8 +26,9 @@
 //! data point without its number, and an attribute as the logs' reader
 //! refuses one.
 
+use atomos_protobuf::Fields;
+
 use super::request::{read_attribute, read_resource, read_scope};
-use super::wire::{self, Fields};
 use super::{
     Error, Scope, Value, attributes_len, fixed64_len, put_attributes, put_fixed64, put_resource,
     put_text, resource_len, text_len,
@@ -166,7 +167,7 @@ impl Request {
         self.resources
             .iter()
             // ExportMetricsServiceRequest.resource_metrics = 1.
-            .map(|resource| wire::delimited_len(1, resource.len()))
+            .map(|resource| atomos_protobuf::delimited_len(1, resource.len()))
             .sum()
     }
 }
@@ -175,7 +176,7 @@ impl Resource {
     /// How many bytes the `ResourceMetrics` takes, without its key and
     /// length.
     fn len(&self) -> usize {
-        resource_len(&self.attributes) + wire::delimited_len(2, self.scope_metrics_len())
+        resource_len(&self.attributes) + atomos_protobuf::delimited_len(2, self.scope_metrics_len())
     }
 
     /// How many bytes the `ScopeMetrics` takes, without its key and length.
@@ -187,11 +188,11 @@ impl Resource {
     /// order of their numbers as protobuf's own writers write them.
     fn put(&self, out: &mut Vec<u8>) {
         // ExportMetricsServiceRequest.resource_metrics = 1.
-        wire::put_delimited_head(out, 1, self.len());
+        atomos_protobuf::put_delimited_head(out, 1, self.len());
         // ResourceMetrics.resource = 1.
         put_resource(out, &self.attributes);
         // ResourceMetrics.scope_metrics = 2, written even when empty.
-        wire::put_delimited_head(out, 2, self.scope_metrics_len());
+        atomos_protobuf::put_delimited_head(out, 2, self.scope_metrics_len());
         // ScopeMetrics.scope = 1.
         self.scope.put(out);
         // ScopeMetrics.metrics = 2.
@@ -210,7 +211,7 @@ impl Metric {
     #[must_use]
     pub fn written_len(&self) -> usize {
         // ScopeMetrics.metrics = 2.
-        wire::delimited_len(2, self.len())
+        atomos_protobuf::delimited_len(2, self.len())
     }
 
     /// How many bytes the `Metric` takes, without its key and length.
@@ -218,7 +219,7 @@ impl Metric {
         text_len(1, &self.name)
             + text_len(2, &self.description)
             + text_len(3, &self.unit)
-            + wire::delimited_len(self.data.number(), self.data.len())
+            + atomos_protobuf::delimited_len(self.data.number(), self.data.len())
             + attributes_len(12, &self.metadata)
     }
 
@@ -226,7 +227,7 @@ impl Metric {
     /// numbers.
     fn put(&self, out: &mut Vec<u8>) {
         // ScopeMetrics.metrics = 2.
-        wire::put_delimited_head(out, 2, self.len());
+        atomos_protobuf::put_delimited_head(out, 2, self.len());
         // Metric.name = 1, .description = 2, .unit = 3.
         put_text(out, 1, &self.name);
         put_text(out, 2, &self.description);
@@ -261,13 +262,13 @@ impl Data {
                 data_points,
             } => {
                 let monotonic = if *monotonic {
-                    wire::key_len(3) + wire::varint_len(1)
+                    atomos_protobuf::key_len(3) + atomos_protobuf::varint_len(1)
                 } else {
                     0
                 };
                 data_points_len(data_points)
-                    + wire::key_len(2)
-                    + wire::varint_len(CUMULATIVE)
+                    + atomos_protobuf::key_len(2)
+                    + atomos_protobuf::varint_len(CUMULATIVE)
                     + monotonic
             }
         }
@@ -275,7 +276,7 @@ impl Data {
 
     /// The data appended as `gauge = 5` or `sum = 7`.
     fn put(&self, out: &mut Vec<u8>) {
-        wire::put_delimited_head(out, self.number(), self.len());
+        atomos_protobuf::put_delimited_head(out, self.number(), self.len());
         match self {
             Self::Gauge(data_points) => put_data_points(out, data_points),
             Self::Sum {
@@ -283,9 +284,9 @@ impl Data {
                 data_points,
             } => {
                 put_data_points(out, data_points);
-                wire::put_varint_field(out, 2, CUMULATIVE);
+                atomos_protobuf::put_varint_field(out, 2, CUMULATIVE);
                 if *monotonic {
-                    wire::put_varint_field(out, 3, 1);
+                    atomos_protobuf::put_varint_field(out, 3, 1);
                 }
             }
         }
@@ -297,7 +298,7 @@ impl Data {
 fn data_points_len(data_points: &[DataPoint]) -> usize {
     data_points
         .iter()
-        .map(|data_point| wire::delimited_len(1, data_point.len()))
+        .map(|data_point| atomos_protobuf::delimited_len(1, data_point.len()))
         .sum()
 }
 
@@ -316,7 +317,7 @@ impl DataPoint {
         // a member of a oneof, written even when 0: its key and eight bytes;
         // .attributes = 7.
         fixed64_len(3, self.time_unix_nano)
-            + wire::key_len(self.value.number())
+            + atomos_protobuf::key_len(self.value.number())
             + 8
             + attributes_len(7, &self.attributes)
     }
@@ -325,11 +326,11 @@ impl DataPoint {
     /// order of their numbers: the time, the value, the attributes.
     fn put(&self, out: &mut Vec<u8>) {
         // Gauge.data_points = 1, Sum.data_points = 1.
-        wire::put_delimited_head(out, 1, self.len());
+        atomos_protobuf::put_delimited_head(out, 1, self.len());
         // NumberDataPoint.time_unix_nano = 3.
         put_fixed64(out, 3, self.time_unix_nano);
         // NumberDataPoint.as_double = 4 or .as_int = 6.
-        wire::put_fixed64(out, self.value.number(), self.value.bits());
+        atomos_protobuf::put_fixed64(out, self.value.number(), self.value.bits());
         // NumberDataPoint.attributes = 7.
         put_attributes(out, 7, &self.attributes);
     }
@@ -350,9 +351,9 @@ impl DataPoint {
 pub fn read(bytes: &[u8]) -> Result<Request, Error> {
     let mut request = Request::default();
     let mut fields = Fields::of(bytes, "the request");
-    while let Some(field) = fields.next()? {
+    while let Some(field) = fields.next_field()? {
         // ExportMetricsServiceRequest.resource_metrics = 1.
-        if field.number == 1 {
+        if field.number() == 1 {
             request.resources.push(read_resource_metrics(
                 field.message("a resource's metrics")?,
             )?);
@@ -365,8 +366,8 @@ pub fn read(bytes: &[u8]) -> Result<Request, Error> {
 fn read_resource_metrics(mut fields: Fields<'_>) -> Result<Resource, Error> {
     let mut resource = Resource::default();
     let mut seen = false;
-    while let Some(field) = fields.next()? {
-        match field.number {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
             // ResourceMetrics.resource = 1.
             1 => read_resource(&field, &mut resource.attributes)?,
             // ResourceMetrics.scope_metrics = 2.
@@ -374,7 +375,7 @@ fn read_resource_metrics(mut fields: Fields<'_>) -> Result<Resource, Error> {
                 if seen {
                     return Err(Error::Second {
                         what: "scope's metrics",
-                        at: field.at,
+                        at: field.at(),
                     });
                 }
                 seen = true;
@@ -388,8 +389,8 @@ fn read_resource_metrics(mut fields: Fields<'_>) -> Result<Resource, Error> {
 
 /// A `ScopeMetrics` read into `resource`.
 fn read_scope_metrics(mut fields: Fields<'_>, resource: &mut Resource) -> Result<(), Error> {
-    while let Some(field) = fields.next()? {
-        match field.number {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
             // ScopeMetrics.scope = 1.
             1 => read_scope(field.message("the scope")?, &mut resource.scope)?,
             // ScopeMetrics.metrics = 2.
@@ -435,8 +436,8 @@ fn read_metric(mut fields: Fields<'_>) -> Result<Metric, Error> {
     let mut unit = String::new();
     let mut data = Reading::Nothing;
     let mut metadata = Vec::new();
-    while let Some(field) = fields.next()? {
-        match field.number {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
             // Metric.name = 1.
             1 => name = field.text("a metric's name")?,
             // Metric.description = 2.
@@ -458,7 +459,7 @@ fn read_metric(mut fields: Fields<'_>) -> Result<Metric, Error> {
                     Reading::Sum(sum) => sum,
                     Reading::Nothing | Reading::Gauge(_) => SumRead {
                         temporality: 0,
-                        temporality_at: field.at,
+                        temporality_at: field.at(),
                         monotonic: false,
                         data_points: Vec::new(),
                     },
@@ -467,9 +468,9 @@ fn read_metric(mut fields: Fields<'_>) -> Result<Metric, Error> {
                 data = Reading::Sum(sum);
             }
             // The other members of Metric's oneof.
-            9 => return Err(unheld_data(field.at, "a histogram")),
-            10 => return Err(unheld_data(field.at, "an exponential histogram")),
-            11 => return Err(unheld_data(field.at, "a summary")),
+            9 => return Err(unheld_data(field.at(), "a histogram")),
+            10 => return Err(unheld_data(field.at(), "an exponential histogram")),
+            11 => return Err(unheld_data(field.at(), "a summary")),
             // Metric.metadata = 12.
             12 => metadata.push(read_attribute(&field, "a metric's metadata")?),
             _ => {}
@@ -505,9 +506,9 @@ fn unheld_data(at: usize, kind: &'static str) -> Error {
 
 /// A `Gauge`'s data points appended to `data_points`.
 fn read_gauge(mut fields: Fields<'_>, data_points: &mut Vec<DataPoint>) -> Result<(), Error> {
-    while let Some(field) = fields.next()? {
+    while let Some(field) = fields.next_field()? {
         // Gauge.data_points = 1.
-        if field.number == 1 {
+        if field.number() == 1 {
             data_points.push(read_data_point(field.message("a data point")?)?);
         }
     }
@@ -516,8 +517,8 @@ fn read_gauge(mut fields: Fields<'_>, data_points: &mut Vec<DataPoint>) -> Resul
 
 /// A `Sum` read into `sum`.
 fn read_sum(mut fields: Fields<'_>, sum: &mut SumRead) -> Result<(), Error> {
-    while let Some(field) = fields.next()? {
-        match field.number {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
             // Sum.data_points = 1.
             1 => sum
                 .data_points
@@ -525,7 +526,7 @@ fn read_sum(mut fields: Fields<'_>, sum: &mut SumRead) -> Result<(), Error> {
             // Sum.aggregation_temporality = 2, an enum as a varint.
             2 => {
                 sum.temporality = field.varint()?;
-                sum.temporality_at = field.at;
+                sum.temporality_at = field.at();
             }
             // Sum.is_monotonic = 3, a bool as a varint: any but 0 is true.
             3 => sum.monotonic = field.varint()? != 0,
@@ -541,8 +542,8 @@ fn read_data_point(mut fields: Fields<'_>) -> Result<DataPoint, Error> {
     let mut time_unix_nano = 0;
     let mut value = None;
     let mut attributes = Vec::new();
-    while let Some(field) = fields.next()? {
-        match field.number {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
             // NumberDataPoint.time_unix_nano = 3, fixed64.
             3 => time_unix_nano = field.fixed64()?,
             // NumberDataPoint.as_double = 4, eight fixed bytes; the later
