@@ -1,7 +1,7 @@
 # Names that are written as they are spelled, not as code: the lint that asks
 # for backticks around CamelCase words would otherwise want `OpenPGP` and the
 # names of the programs and protocols a document is about.
-doc-valid-idents = ["OpenPGP", "VMware", "VirtualBox", "NetworkManager", "PPPoE", "JUnit", "CycloneDX", "OpenZFS", "URLhaus", "ThreatFox", "GLib", "GObject", "GSettings", "GtkBuilder", "GtkSourceView", "GResource", "AppStream", "GDBus", "GStreamer", "PipeWire", "WirePlumber", "RealtimeKit", "WinZip", "ZipCrypto", "IPv6CP", "PulseAudio", "RTKit", "FFmpeg", "OpenRaster", "MyPaint", "RustSec", "OpenSSF", "SemVer", "MacroVector", "MacroVectors", "..", "JSONPath", "BlueZ", "FoundationDB", "TigerBeetle"]
+doc-valid-idents = ["OpenPGP", "VMware", "VirtualBox", "NetworkManager", "PPPoE", "JUnit", "CycloneDX", "OpenZFS", "URLhaus", "ThreatFox", "GLib", "GObject", "GSettings", "GtkBuilder", "GtkSourceView", "GResource", "AppStream", "GDBus", "GStreamer", "PipeWire", "WirePlumber", "RealtimeKit", "WinZip", "ZipCrypto", "IPv6CP", "PulseAudio", "RTKit", "FFmpeg", "OpenRaster", "MyPaint", "RustSec", "OpenSSF", "SemVer", "MacroVector", "MacroVectors", "..", "JSONPath", "BlueZ", "FoundationDB", "TigerBeetle", "KubeVirt"]
 
 # §6b: a test's own lines are no tool's output -- cargo's harness holds
 # them -- so the print lints (Cargo.toml) read code outside the tests.
