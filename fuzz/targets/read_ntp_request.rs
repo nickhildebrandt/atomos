@@ -17,10 +17,10 @@ fn exercise(data: &[u8]) {
     use std::time::Instant;
 
     use atomos_ntp::identifiers::ReferenceId;
-    use atomos_ntp::packet::{Answer, NtpLeapIndicator, read_unopened};
+    use atomos_ntp::packet::{Answer, LeapIndicator, read_unopened};
     use atomos_ntp::server::cookie::{KeySet, ROTATED_EVERY};
     use atomos_ntp::server::request::{Reply, Request, read};
-    use atomos_ntp::time::{NtpDuration, NtpTimestamp};
+    use atomos_ntp::time::{SignedDuration, Timestamp};
 
     let Ok(request) = read(data) else {
         return;
@@ -29,15 +29,15 @@ fn exercise(data: &[u8]) {
         return;
     };
     let said = Answer {
-        leap: NtpLeapIndicator::NoWarning,
+        leap: LeapIndicator::NoWarning,
         stratum: 2,
         precision: -20,
-        root_delay: NtpDuration::ZERO,
-        root_dispersion: NtpDuration::ZERO,
+        root_delay: SignedDuration::ZERO,
+        root_dispersion: SignedDuration::ZERO,
         reference_id: ReferenceId::from_bytes([192, 0, 2, 1]),
-        reference_timestamp: NtpTimestamp::default(),
-        receive: NtpTimestamp::default(),
-        transmit: NtpTimestamp::default(),
+        reference_timestamp: Timestamp::default(),
+        receive: Timestamp::default(),
+        transmit: Timestamp::default(),
     };
     let plain = matches!(request, Request::Plain { .. });
     match request.answer(&keys, &said) {
