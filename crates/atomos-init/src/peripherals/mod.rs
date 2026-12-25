@@ -45,7 +45,6 @@
 //! up at a locked machine. The refusal stands for the state, not the boot:
 //! unlocked, the device is decided as any other that came while locked.
 
-pub mod bus;
 pub mod drivers;
 pub mod search;
 

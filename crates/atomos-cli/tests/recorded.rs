@@ -126,6 +126,8 @@ fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String)
             "--program",
             "atomos-time=program",
             "--program",
+            "atomos-hotplug=program",
+            "--program",
             "atomos-setup=program",
             "--cache",
             "cache",

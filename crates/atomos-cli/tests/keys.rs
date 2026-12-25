@@ -113,6 +113,8 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
             "--program",
             "atomos-time=program",
             "--program",
+            "atomos-hotplug=program",
+            "--program",
             "atomos-setup=program",
             "--cache",
             "cache",

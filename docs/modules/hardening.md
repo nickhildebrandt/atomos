@@ -15,12 +15,23 @@ for this in the configuration and there will not be one —
 default and not switchable — so every image gets one `hardening` step, and the
 configuration decides two things about it, neither by a field of its own.
 
+It also writes, on every image, the units of the USB admission service,
+`atomos-hotplug` ([below](#the-usb-admission-service), decision 0310), which
+start only where the kernel's line holds new USB devices -- on no image that
+ships yet.
+
 Every setting here is a promise the derived expectations already make. That is
 the order this project works in: the claim exists, and this module is what
-makes it true. The claims read each setting back with `sysctl -n`, so the
-module installs `procps`, `sysctl`'s package, itself: no other package of an
-image need bring it (the clock's former keeper did, through `ucf`, until
-the [time service](time.md) took its place, decision 0207).
+makes it true. The claims read each setting back as the kernel holds it,
+under `/proc/sys`, by the test daemon itself (`kernel-setting`,
+[testd](../boot/testd.md)), and the daemon breaks each by writing another
+value there: no image carries a program for a test's sake, and none carries
+`procps` for `sysctl`, which `systemd-sysctl` makes unnecessary at run time.
+A machine with none of procps's other dependents carries none: its whole
+build is `tests/hardening_built.rs`'s (network). Where another package
+depends on `procps` -- Debian's `openssh-server`, `ucf`, `dconf-service` and
+`cups-daemon` do -- that package brings it, and says why in its own
+dependencies, until atomos builds its own (roadmap M24.19).
 
 ## Parameters
 
@@ -431,6 +442,27 @@ lists to read again and these mitigations to drop:
 | GHSA-5rm9-cc37-35gq (sd-json: a Varlink message of any depth; low) | `io.systemd.Credentials` and `io.systemd.Hostname` root's alone (`SocketMode=0600`, `15-atomos-varlink.conf`), the advisory's workaround. Open: PID 1's `io.systemd.ManagedOOM` and `userdb/io.systemd.DynamicUser`, which every account's name lookups ask | `hardening:varlink_for_root/<socket>` |
 | GHSA-3jgj-3phh-hx5j (PID 1 stalled by one call with 500,000 names; low) | None: the workaround, no unprivileged access to PID 1's interfaces, takes `systemctl status` from every account | -- |
 
+### The USB admission service
+
+Every image carries `atomos-hotplug`, root's alone to run (`0700`), and two
+units of it that the [unit module](systemd-unit.md) writes
+([decision 0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md),
+"The unit"): `atomos-hotplug.service`, which decides which USB device and
+interface gets a driver (`Root::Peripherals`), and
+`atomos-hotplug-open.service`, which systemd starts once the service failed
+for good and which opens every gate, loudly (`Root::PeripheralsOpening`).
+Both start only where the kernel's command line holds new USB devices
+(`ConditionKernelCommandLine=usbcore.authorized_default=0`), and no image
+that ships carries that word yet: the build refuses a shipped line with it
+(`atomos_config::expectations::USB_HOLDING_UNRELAYED`) until presence reaches
+the service through a process that is not root (M4.176); only the QEMU
+world's fitting sets it. Each is held under an exposure ceiling,
+`ADMISSION_EXPOSURE` (1.5, the unit scoring 1.2 with systemd 257) and
+`OPENING_EXPOSURE` (1.2, scoring 0.9), by the claim
+`hardening:confined/<unit>` on every machine -- `systemd-analyze security`
+measures a unit that does not run as one that does -- and claimed running on
+none (no `hardening:running/<unit>`) while no image holds new devices.
+
 ## Prerequisites
 
 [`system-file`](system-file.md), through which both files are written.
@@ -592,9 +624,9 @@ Not taken, each with its reason:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `panic/reboots`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Thirty-three claims, one per key marked claimed above |
-| `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `sysctl --all --pattern` over every interface's value says no `= 1` | No interface accepts, sends or trusts a redirect — `lo` and the card included, which `all` alone left at `1` |
-| `hardening:ip_forward` | L3 | `sysctl -n net.ipv4.ip_forward` is `1` with a provider network and `0` without | Forwarding follows the role — the negative half is the one that catches a router nobody asked for |
+| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `panic/reboots`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | The setting under `/proc/sys` on the running machine, read by the test daemon (`kernel-setting`) | The kernel is running with the value, not only a file asking for it -- the whole value, word by word, never a part of it. One claim per key marked claimed above. Broken as the kind is, by another value written there; the two that latch are unbreakable, and say so |
+| `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `net.ipv4.conf.*.<direction>_redirects` under `/proc/sys`, every interface's (`kernel-setting`), is `0`; a name that matches no interface fails | No interface accepts, sends or trusts a redirect -- `lo` and the card included, which `all` alone left at `1`. Broken on the last interface the name matches |
+| `hardening:ip_forward` | L3 | `net.ipv4.ip_forward` under `/proc/sys` (`kernel-setting`) is `1` with a provider network and `0` without | Forwarding follows the role -- the negative half is the one that catches a router nobody asked for |
 | `hardening:modules/signed_only` | L2 | `/sys/module/module/parameters/sig_enforce` says `Y` | The kernel enforces module signatures |
 | `hardening:modules/lockdown` | L2 | `/sys/kernel/security/lockdown` brackets `[integrity]` | The kernel is in integrity lockdown |
 | `hardening:kernel/init_on_alloc`, `kernel/init_on_free` | L2 | This boot's kernel log, `journalctl --dmesg --boot`, says `heap alloc:on` and `heap free:on` after `mem auto-init:` | The kernel wipes memory both ways — said by the kernel as it set itself up, which a word it did not understand would not make it say. None of the claims of a word reads `/proc/cmdline`, which keeps such a word as faithfully as any other |
@@ -622,7 +654,7 @@ Not taken, each with its reason:
 | `hardening:importer_not_shipped/systemd-network-generator.service`, `/systemd-networkd.service` | L2 | `systemctl show --property=LoadState` of the unit says `LoadState=not-found` | networkd and its generator, which would import `network.*`, are not in the image (`CREDENTIAL_IMPORTS_NOT_SHIPPED`; decision 0337, its note of 2026-12-26). Broken by a unit of the name that imports it, added in `/etc/systemd/system`, and taken away again |
 | `hardening:varlink_for_root/systemd-creds.socket`, `/systemd-hostnamed.socket` | L2 | The socket's file is mode `0600` | Only root opens the two Varlink sockets until systemd 261 (GHSA-5rm9-cc37-35gq). Broken by its mode flipped |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
-| `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for the time service's units on every machine -- the steerer, the synchronising process and the waiter, and the server where the machine serves time ([time](time.md#hardening)) --, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
+| `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for the time service's units on every machine -- the steerer, the synchronising process and the waiter, and the server where the machine serves time ([time](time.md#hardening)) --, NetworkManager where there are networks, Unbound where one is served, Kea where one has a pool, `wpa_supplicant` where `wifi` is among the drivers, `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)), and the USB admission service's two units on every machine ([above](#the-usb-admission-service)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
 | `hardening:running/<unit>` | L3 | `systemctl show --property=ActiveState <unit>` says `ActiveState=active`. Broken by the unit stopped, held stopped while it is asked as every unit a breaker stops is ([how each claim is broken](../boot/testd.md#how-each-claim-is-broken)) -- `wpa_supplicant`, which the bus starts for its name, NetworkManager asks for again as soon as it finds it gone -- and started again | It runs, confined: a measure of a unit nothing started says nothing |
 | `hardening:exposure/every_unit_held` | L3 | Every service `systemctl` lists as running, and every unit atomos wrote under `/etc/systemd/system` (a file, no template) running or not, is held: under its exposure ceiling, which its own claim (`hardening:confined/<unit>`, `services:confined/<name>`) holds it to; run as its package ships it, named in `AS_SHIPPED` with its reason (Q-091); or a debt row of `UNHELD`, said with its score. Any other is named, with its score as `systemd-analyze security` gives it; a machine whose units systemd cannot list fails it. A unit of the test's own, in its slice, is not asked. Broken by a transient unit of nobody's | No unit is left without a ceiling unnoticed: a daemon a new package starts, or a unit of atomos's own written without one, fails the boot until somebody gives it its ceiling or writes down why not and until when ([below](#what-the-exposure-score-counts)) |
 | `hardening:apparmor/nothing_denied` | L3 | No line of this boot's journal -- the kernel's and the audit's alike -- says `apparmor="DENIED"`, read whole by the test daemon; a journal that cannot be read fails it. `atomos test` asks it once more at the end of every run, on the image's line to its daemon, after every claim, disturbance and breaker and all of the prober's traffic, and that answer is the claim's; a refusal while the claims were broken fails the breaking run. Not broken on a running machine: a refusal stays in the journal until the next boot | AppArmor refused nothing any test did: a profile that blocks what its program needs, or an attack it stopped, fails the test that saw it, on every image |
