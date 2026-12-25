@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The configuration editor (`atomos_config::edit`, decision 0101): any text
+//! The configuration editor (`atomos_yaml_edit`, decision 0101): any text
 //! read as a document to edit, and any operation at any of its places --
 //! set, insert, remove, append, rename, comment -- either refused, the
 //! document unchanged, or made so that an independent judge agrees: the
@@ -21,10 +21,10 @@
 //!
 //! Checksums: none.
 
-use atomos_config::edit::{
-    self, Error, Operation, Placement, Scalar, Segment, Substitution, Value,
-};
 use atomos_yaml::events::{self as yaml, Event};
+use atomos_yaml_edit::{
+    self as edit, Error, Operation, Placement, Scalar, Segment, Substitution, Value,
+};
 use serde_json::Value as Json;
 
 /// The values an operation writes, the selector byte picking one: plain
