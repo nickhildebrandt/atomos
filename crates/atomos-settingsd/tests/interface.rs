@@ -4,7 +4,7 @@
 //! and property answered as the D-Bus Specification and the interface's
 //! introspection say, every wrong call refused by its standard error.
 
-use std::num::NonZeroU32;
+mod common;
 
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
@@ -15,6 +15,8 @@ use atomos_settingsd::interface::{
 };
 use atomos_settingsd::power::Warning;
 use atomos_settingsd::state::{Asked, Display};
+
+use common::message::{broken, error_name, handed};
 
 /// What a laptop at 55 % publishes, its display on, on its battery at 64 %.
 const LAPTOP: Published = Published {
@@ -33,11 +35,7 @@ fn call(path: &str, interface: Option<&str>, member: &str, body: Vec<Value>) -> 
     if let Some(interface) = interface {
         call = call.with_interface(interface).expect("an interface");
     }
-    let call = call
-        .with_sender(":1.7")
-        .and_then(|call| call.with_body(body))
-        .expect("a call");
-    Message::read(&call.encode(NonZeroU32::MIN).expect("encoded")).expect("read back")
+    handed(call.with_body(body).expect("a call"))
 }
 
 /// What `call` is answered, where it is answered at once.
@@ -46,11 +44,6 @@ fn answered(call: &Message, published: Published) -> Message {
         Handled::Answer(answer) => answer,
         other => panic!("answered at once, not {other:?}"),
     }
-}
-
-/// The error an answer is, by its name.
-fn error_name(answer: &Message) -> Option<String> {
-    answer.error_name().map(ToString::to_string)
 }
 
 /// A property's interface and name, as the properties' methods take them.
@@ -385,22 +378,15 @@ fn what_is_no_call_is_not_answered() {
 
 #[test]
 fn a_call_whose_arguments_do_not_read_is_refused() {
-    // A body that says a string and holds a number.
-    let good = call(PATH, Some(INTERFACE), "StepUp", vec!["text".into()]);
-    let mut bytes = good.encode(NonZeroU32::MIN).expect("encoded");
-    // The string's terminating NUL, the body's last byte, made a letter.
-    let last = bytes.len() - 1;
-    bytes[last] = b'x';
-    if let Ok(broken) = Message::read(&bytes) {
-        let answer = answered(&broken, LAPTOP);
-        assert_eq!(answer.kind(), Kind::Error);
-        assert_eq!(
-            error_name(&answer).as_deref(),
-            Some("org.freedesktop.DBus.Error.InvalidArgs")
-        );
-    } else {
-        panic!("the header reads; the body is read when asked for");
-    }
+    let answer = answered(
+        &broken(&call(PATH, Some(INTERFACE), "StepUp", vec!["text".into()])),
+        LAPTOP,
+    );
+    assert_eq!(answer.kind(), Kind::Error);
+    assert_eq!(
+        error_name(&answer).as_deref(),
+        Some("org.freedesktop.DBus.Error.InvalidArgs")
+    );
 }
 
 #[test]

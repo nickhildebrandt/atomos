@@ -346,6 +346,13 @@ popover.quick-settings-popover > contents {
   background: none;
 }
 
+.quick-settings .quick-slider .icon-button:hover,
+.quick-settings .quick-slider .icon-button:checked {
+  /* .icon-button.flat: button()'s hover on the popover, and the slider's
+     arrow while its menu is open, _drawing.scss:160-230 */
+  background-color: #525256;
+}
+
 .quick-slider {
   /* the slider's height of an icon size, _slider.scss:3 */
   min-height: 48px;

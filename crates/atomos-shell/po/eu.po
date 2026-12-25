@@ -86,6 +86,21 @@ msgstr "Itzali…"
 msgid "Log Out…"
 msgstr "Amaitu saioa…"
 
+msgid "Volume"
+msgstr "Bolumena"
+
+msgid "Open menu"
+msgstr "Ireki menua"
+
+msgid "Sound Output"
+msgstr "Soinu-irteera"
+
+msgid "Microphone"
+msgstr "Mikrofonoa"
+
+msgid "Sound Input"
+msgstr "Soinu-sarrera"
+
 msgid "Brightness"
 msgstr "Distira"
 
@@ -277,6 +292,12 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” aplikazioak ez du erantzuten"
+
+msgid "Mute"
+msgstr "Mututu"
+
+msgid "Unmute"
+msgstr "Eten mututasuna"
 
 msgid "Keep awake turned on in the quick settings"
 msgstr ""

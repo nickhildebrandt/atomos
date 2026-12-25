@@ -86,6 +86,21 @@ msgstr "Tắt máy…"
 msgid "Log Out…"
 msgstr "Đăng xuất…"
 
+msgid "Volume"
+msgstr "Âm lượng"
+
+msgid "Open menu"
+msgstr "Mở trình đơn"
+
+msgid "Sound Output"
+msgstr "Âm thanh đầu ra"
+
+msgid "Microphone"
+msgstr "Micrô"
+
+msgid "Sound Input"
+msgstr "Âm thanh đầu vào"
+
 msgid "Brightness"
 msgstr "Độ sáng"
 
@@ -277,6 +292,12 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” hiện đang bị treo"
+
+msgid "Mute"
+msgstr "Tắt tiếng"
+
+msgid "Unmute"
+msgstr "Bật tiếng"
 
 msgid "Keep awake turned on in the quick settings"
 msgstr ""

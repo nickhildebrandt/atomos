@@ -86,6 +86,21 @@ msgstr ""
 msgid "Log Out…"
 msgstr ""
 
+msgid "Volume"
+msgstr "Гласност"
+
+msgid "Open menu"
+msgstr ""
+
+msgid "Sound Output"
+msgstr ""
+
+msgid "Microphone"
+msgstr "Микрофон"
+
+msgid "Sound Input"
+msgstr ""
+
 msgid "Brightness"
 msgstr ""
 
@@ -277,6 +292,12 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr ""
+
+msgid "Mute"
+msgstr "Исклучи го гласот"
+
+msgid "Unmute"
+msgstr "Пушти го гласот"
 
 msgid "Keep awake turned on in the quick settings"
 msgstr ""
