@@ -40,13 +40,17 @@ adw = { workspace = true }
 # opens in its type's app (decisions 0239 and 0266).
 atomos-activation = { workspace = true }
 # The camera model: which camera and which of its modes, the names, the
-# profiles, the orientation and the states of capture, without a screen.
+# orientation and the states of capture, without a screen.
 atomos-camera-model = { workspace = true }
 # The application's skeleton, its common actions and keys, the primary
 # menu's standard group, help, translations, settings, the window's state,
 # and the about and shortcuts dialogs every app of the atomos Desktop is
 # built on.
 atomos-desktop-kit = { workspace = true }
+# The one catalogue of encodings (decision 0296, M22.213): the picture
+# formats, the table a video's encoder is chosen from, the quality steps
+# and the sentences that explain every choice.
+atomos-encoding = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The desktop's one message type and its one way of filling a translated

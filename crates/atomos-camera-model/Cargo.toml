@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported"
+description = "The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported"
 
 [package.metadata.atomos]
 domain = "desktop/apps/camera"
@@ -22,6 +22,9 @@ source = "git+https://gitlab.gnome.org/GNOME/snapshot"
 version = "6a81ba8908c29692a04e0f40cc1b954b84915f56"
 
 [dependencies]
+# The one catalogue of encodings: who works on a frame, and the frames a
+# recording of a mode is fed (decision 0296, M22.213).
+atomos-encoding = { workspace = true }
 # The desktop's one message type, which the program names and fills
 # translations with too: Apache-licensed and GTK-free, so the model stays
 # free of GTK.

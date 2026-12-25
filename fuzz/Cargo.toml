@@ -477,6 +477,9 @@ atomos-colour = { path = "../crates/atomos-colour" }
 # The cameras PipeWire lists, as the Camera describes and chooses them
 # (`describe_camera`).
 atomos-camera-model = { path = "../crates/atomos-camera-model" }
+# The settings of every row and step of the catalogue of encodings a mode
+# is recorded at (`describe_camera`).
+atomos-encoding = { path = "../crates/atomos-encoding" }
 # A camera's frame, read for QR codes, as the Camera's viewfinder reads
 # every frame (`read_qr_code`, decision 0265); a symbol's data written by
 # its one encoder and read back (`decode_qr_symbol`, decision 0333).

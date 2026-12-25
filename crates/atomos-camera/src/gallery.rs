@@ -20,7 +20,6 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
-use atomos_camera_model::profile;
 
 use crate::places::Places;
 
@@ -41,7 +40,7 @@ impl Capture {
         let extension = path.extension()?.to_str()?;
         Some(Self {
             path: path.to_owned(),
-            media_type: profile::media_type(extension)?,
+            media_type: atomos_encoding::recording::media_type(extension)?,
         })
     }
 
