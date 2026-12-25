@@ -158,6 +158,18 @@ path-exclude /usr/lib/modules/*/romfs.ko*
 path-exclude /usr/lib/modules/*/sysv.ko*
 path-exclude /usr/lib/modules/*/ufs.ko*
 path-exclude /usr/lib/modules/*/vivid.ko*
+path-exclude /usr/lib/modules/*/scsi_transport_iscsi.ko*
+path-exclude /usr/lib/modules/*/libiscsi.ko*
+path-exclude /usr/lib/modules/*/libiscsi_tcp.ko*
+path-exclude /usr/lib/modules/*/iscsi_tcp.ko*
+path-exclude /usr/lib/modules/*/libcxgbi.ko*
+path-exclude /usr/lib/modules/*/cxgb3i.ko*
+path-exclude /usr/lib/modules/*/cxgb4i.ko*
+path-exclude /usr/lib/modules/*/bnx2i.ko*
+path-exclude /usr/lib/modules/*/qedi.ko*
+path-exclude /usr/lib/modules/*/be2iscsi.ko*
+path-exclude /usr/lib/modules/*/qla4xxx.ko*
+path-exclude /usr/lib/modules/*/ib_iser.ko*
 
 # A package's policy for a name on the system bus that atomos's own policy
 # covers whole is not unpacked: the bus merges every policy file into one
