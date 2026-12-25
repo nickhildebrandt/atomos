@@ -294,6 +294,9 @@ msgstr "Synchronizováno"
 msgid "Not synchronised"
 msgstr "Nesynchronizováno"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Není známo"
 
