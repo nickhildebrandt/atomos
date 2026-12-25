@@ -16,13 +16,10 @@
 //! - [`job`]: what a printer says of a job: its number, its state and why.
 //! - [`ticket`]: the job a client asks for, held to what the printer says
 //!   it supports -- refused, never substituted, where it does not.
-//! - [`client`]: a printer asked over IPPS alone (RFC 7472) through an
-//!   agent of `atomos-https`: described, a job validated, printed with its
-//!   document streamed, followed and cancelled.
-//! - [`dnssd`]: the printers a DNS-SD browse found under `_ipps._tcp` and
-//!   `_ipp._tcp`, read from their TXT records (PWG 5100.14, Apple's
-//!   Bonjour Printing Specification), one device under both services one
-//!   printer, reached at the address `atomos-mdns` admits (roadmap M12.75).
+//! - [`client`]: a printer named by its `ipps` URI and asked over IPPS
+//!   alone (RFC 7472) through an agent of `atomos-https`, at its host or at
+//!   an address of it its caller chose: described, a job validated,
+//!   printed with its document streamed, followed and cancelled.
 //!
 //! Every reader of what a printer sends has a fuzz target
 //! (`fuzz/targets/read_ipp_*.rs`).
@@ -31,7 +28,6 @@
 
 mod attributes;
 pub mod client;
-pub mod dnssd;
 pub mod job;
 pub mod message;
 pub mod operation;

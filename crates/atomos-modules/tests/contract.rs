@@ -486,6 +486,29 @@ const ROWS: &[Row] = &[
         faults: Not(RUNS_NOTHING),
     },
     Row {
+        id: "printing",
+        claims: Claimed::Ids(&[
+            "hardening:confined/atomos-printd.service",
+            "hardening:listening/atomos-printd.socket",
+        ]),
+        // systemd's own reading of the print service's unit and socket,
+        // and its measure of the unit, under its ceiling.
+        oracle: Tests(&[
+            "systemd_verifies_the_print_service_s_unit_and_its_socket",
+            "systemd_analyze_scores_the_print_service_under_its_ceiling",
+        ]),
+        // A person's job, from the desktop's session, to the printer the
+        // directory names, and none to an impostor holding another's name.
+        scenario: Tests(&[
+            "a_desktop_s_person_prints_to_the_printer_the_directory_names_and_not_to_an_impostor",
+        ]),
+        // A printer whose key is not the one the directory confirms: the
+        // job refused, the person told which printer did not prove itself.
+        faults: Tests(&[
+            "a_desktop_s_person_prints_to_the_printer_the_directory_names_and_not_to_an_impostor",
+        ]),
+    },
+    Row {
         id: "media",
         claims: Claimed::Ids(&["media:"]),
         // systemd's own measure of each confined unit, and Debian's index

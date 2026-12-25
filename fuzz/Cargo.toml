@@ -514,9 +514,8 @@ atomos-document-scanner-model = { path = "../crates/atomos-document-scanner-mode
 # The scan service's replies as the Document Scanner reads them
 # (`read_scanner_reply`).
 atomos-scanner-interface = { path = "../crates/atomos-scanner-interface" }
-# IPP's messages, a printer's answers and the printers a browse finds
-# (`read_ipp_message`, `read_ipp_answer`, `read_ipp_advertisement`,
-# decision 0249).
+# IPP's messages and a printer's answers (`read_ipp_message`,
+# `read_ipp_answer`, decision 0249).
 atomos-ipp = { path = "../crates/atomos-ipp" }
 # What a caller sends the print service, and the device directory's
 # printers and the print rights it is handed (`read_print_request`,
@@ -1996,10 +1995,6 @@ path = "targets/read_ipp_message.rs"
 [[bin]]
 name = "read_ipp_answer"
 path = "targets/read_ipp_answer.rs"
-
-[[bin]]
-name = "read_ipp_advertisement"
-path = "targets/read_ipp_advertisement.rs"
 
 [[bin]]
 name = "read_print_request"

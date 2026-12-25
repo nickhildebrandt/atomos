@@ -8,8 +8,8 @@
 use proptest::prelude::*;
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, SCAN_EXPOSURE, UNHELD, confinement_of, pattern_matches,
-    scan_service,
+    A_32_BIT_PROGRAM, Breaker, Check, PRINT_EXPOSURE, SCAN_EXPOSURE, UNHELD, confinement_of,
+    pattern_matches, print_service, scan_service,
 };
 
 /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 (the proleptic
@@ -252,21 +252,50 @@ fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
     assert_eq!(&bytes[84..], &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80]);
 }
 
-/// Requirement: where the machine runs it, the scan service is measured
-/// under its ceiling, within SC-18's 2.0, and -- started by its socket,
-/// never at boot -- claimed by its socket listening at its path as a
-/// stream, never by running; where it does not, nothing of it is
-/// claimed (decision 0224, roadmap M22.96). Technique: equivalence
-/// partitioning, a machine that runs it and one that does not; the two
-/// properties of its socket, each its own claim. Oracle:
-/// systemd-analyze(1)'s `security --threshold=` in tenths, and the
-/// `Listen=` and `ActiveState=` systemd shows of a socket unit (systemd
-/// 257: `<path> (Stream)`, and `active` while it listens or the unit it
-/// started runs).
+/// Requirement: where the machine runs it, each service its socket
+/// starts -- the scan service and the print service -- is measured under
+/// its ceiling, the scan service's within SC-18's 2.0, and, started by
+/// its socket, never at boot, claimed by its socket listening at its
+/// path as a stream, never by running; where it does not, nothing of it
+/// is claimed (decisions 0224 and 0249, roadmap M22.96 and M12.72).
+/// Technique: equivalence partitioning, a machine that runs it and one
+/// that does not, for each service; the two properties of its socket,
+/// each its own claim. Oracle: systemd-analyze(1)'s `security
+/// --threshold=` in tenths, and the `Listen=` and `ActiveState=`
+/// systemd shows of a socket unit (systemd 257: `<path> (Stream)`, and
+/// `active` while it listens or the unit it started runs).
 #[test]
-fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs() {
-    assert_eq!(scan_service(false), None);
-    let claims = confinement_of(scan_service(true).into_iter().collect());
+fn each_socket_started_service_is_measured_and_its_socket_claimed_listening_where_it_runs() {
+    for (of, name, ceiling, path) in [
+        (
+            scan_service as fn(bool) -> Option<(String, u32)>,
+            "atomos-scand",
+            SCAN_EXPOSURE,
+            "/run/atomos-scand/de.ts13.atomos.Scanner",
+        ),
+        (
+            print_service,
+            "atomos-printd",
+            PRINT_EXPOSURE,
+            "/run/atomos-printd/ipp",
+        ),
+    ] {
+        socket_started_service_claimed(of, name, ceiling, path);
+    }
+}
+
+/// The claims of the service `name` that `of` says, at its ceiling
+/// `ceiling`, its socket listening at `path`: as
+/// [`each_socket_started_service_is_measured_and_its_socket_claimed_listening_where_it_runs`]
+/// asks.
+fn socket_started_service_claimed(
+    of: fn(bool) -> Option<(String, u32)>,
+    name: &str,
+    ceiling: u32,
+    path: &str,
+) {
+    assert_eq!(of(false), None);
+    let claims = confinement_of(of(true).into_iter().collect());
     let claim = |id: &str| {
         claims
             .iter()
@@ -274,13 +303,13 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
             .unwrap_or_else(|| panic!("{id} claimed"))
     };
     assert_eq!(
-        claim("hardening:confined/atomos-scand.service").check,
+        claim(&format!("hardening:confined/{name}.service")).check,
         Check::CommandSucceeds {
             argv: [
                 "systemd-analyze",
                 "security",
-                &format!("--threshold={SCAN_EXPOSURE}"),
-                "atomos-scand.service",
+                &format!("--threshold={ceiling}"),
+                &format!("{name}.service"),
             ]
             .map(str::to_owned)
             .to_vec()
@@ -289,53 +318,44 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     assert!(
         !claims
             .iter()
-            .any(|claim| claim.id == "hardening:running/atomos-scand.service"),
+            .any(|claim| claim.id == format!("hardening:running/{name}.service")),
         "started by its socket, and not at boot"
     );
-    let listening = claim("hardening:listening/atomos-scand.socket");
+    let socket = format!("{name}.socket");
+    let listening = claim(&format!("hardening:listening/{socket}"));
     assert_eq!(
         listening.check,
         Check::CommandOutputContains {
-            argv: [
-                "systemctl",
-                "show",
-                "--property=ActiveState",
-                "atomos-scand.socket"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            argv: ["systemctl", "show", "--property=ActiveState", &socket]
+                .map(str::to_owned)
+                .to_vec(),
             needle: "ActiveState=active".to_owned(),
         }
     );
     assert_eq!(
         listening.breaker,
         Breaker::Commands {
-            breaks: "systemctl stop 'atomos-scand.socket'".to_owned(),
-            mends: "systemctl start 'atomos-scand.socket'".to_owned(),
+            breaks: format!("systemctl stop '{socket}'"),
+            mends: format!("systemctl start '{socket}'"),
         }
     );
-    let at = claim("hardening:listening_at/atomos-scand.socket");
+    let at = claim(&format!("hardening:listening_at/{socket}"));
     assert_eq!(
         at.check,
         Check::CommandOutputContains {
-            argv: [
-                "systemctl",
-                "show",
-                "--property=Listen",
-                "atomos-scand.socket"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-            needle: "Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)".to_owned(),
+            argv: ["systemctl", "show", "--property=Listen", &socket]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: format!("Listen={path} (Stream)"),
         }
     );
     let Breaker::Commands { breaks, mends } = &at.breaker else {
         panic!("{:?}", at.breaker);
     };
     assert!(
-        breaks.contains(
-            "[Socket]\nListenStream=\nListenStream=/run/atomos-scand/de.ts13.atomos.Scanner.elsewhere\n"
-        ) && breaks.ends_with("systemctl daemon-reload"),
+        breaks.contains(&format!(
+            "[Socket]\nListenStream=\nListenStream={path}.elsewhere\n"
+        )) && breaks.ends_with("systemctl daemon-reload"),
         "{breaks}"
     );
     assert!(mends.ends_with("systemctl daemon-reload"), "{mends}");

@@ -1509,14 +1509,22 @@ name = "atomos-ipp"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-dns",
  "atomos-error",
  "atomos-https",
- "atomos-mdns",
+ "atomos-ipp-simulator",
  "atomos-testkit",
  "proptest",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-ipp-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-device-simulator",
+ "atomos-testkit",
 ]
 
 [[package]]
@@ -1814,6 +1822,7 @@ dependencies = [
  "atomos-peer",
  "atomos-pki",
  "atomos-pools",
+ "atomos-printd",
  "atomos-programs",
  "atomos-realtime",
  "atomos-reflect",
@@ -2345,10 +2354,10 @@ name = "atomos-printd"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
- "atomos-dns",
  "atomos-error",
  "atomos-https",
  "atomos-ipp",
+ "atomos-ipp-simulator",
  "atomos-journal",
  "atomos-mdns",
  "atomos-peer",
@@ -3048,6 +3057,8 @@ dependencies = [
  "atomos-https",
  "atomos-ingress",
  "atomos-init",
+ "atomos-ipp",
+ "atomos-ipp-simulator",
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-mdns",
@@ -3088,7 +3099,6 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-debian",
- "atomos-device-simulator",
  "atomos-dns",
  "atomos-engine",
  "atomos-error",

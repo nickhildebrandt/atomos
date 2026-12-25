@@ -30,6 +30,7 @@ use super::{
     reassigned,
 };
 use crate::accounts::MACHINE_PIDS;
+use crate::printing::PRINTD_UNIT;
 use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
 use crate::schema::networks::Role;
@@ -518,6 +519,15 @@ pub const SCAN_EXPOSURE: u32 = 17;
 // SC-18 holds the scan service at 2.0 at most: a ceiling above it would let
 // a unit through that the requirement refuses.
 const _: () = assert!(SCAN_EXPOSURE <= 20);
+
+/// The ceiling for the print service, `atomos-printd` (decision 0249), in
+/// tenths: a unit of atomos's own, written through the unit module and so
+/// under its baseline, as the scan service's is -- its own account, no
+/// capability and no device, the local networks alone over IP, in the
+/// machine's network namespace -- scoring 1.4 (systemd 257,
+/// `systemd-analyze security --offline`, 2026-12-24). The same room above
+/// it as the other ceilings leave a systemd update moving a weight.
+pub const PRINT_EXPOSURE: u32 = 17;
 
 /// The name of the drop-in that confines a package's unit, beside the
 /// unit, for a daemon of the machine's or a person's alike: after the unit
@@ -1337,6 +1347,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(SESSION_MANAGER_UNIT),
     unprofiled("atomos-hotplug.service"),
     unprofiled("atomos-hotplug-open.service"),
+    unprofiled(PRINTD_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled(crate::project::K3S_UNIT),
     unprofiled(crate::project::AUTHORITIES_UNIT),
@@ -1958,6 +1969,8 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     daemons.extend(kernel_parameters(config));
     // And the scan service, where the machine runs it (decision 0224).
     daemons.extend(scan_service(crate::schema::desktop::scans(config)));
+    // And the print service, where the machine runs it (decision 0249).
+    daemons.extend(print_service(crate::printing::prints(config).is_some()));
     daemons
 }
 
@@ -1965,6 +1978,12 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
 /// ([`crate::schema::desktop::scans`]).
 fn scan_service(runs: bool) -> Option<(String, u32)> {
     runs.then(|| (SCAND_UNIT.to_owned(), SCAN_EXPOSURE))
+}
+
+/// The print service's unit and its ceiling, where the machine `runs` it
+/// ([`crate::printing::prints`]).
+fn print_service(runs: bool) -> Option<(String, u32)> {
+    runs.then(|| (PRINTD_UNIT.to_owned(), PRINT_EXPOSURE))
 }
 
 /// The daemons of the radios `config` declares, each with its ceiling: the

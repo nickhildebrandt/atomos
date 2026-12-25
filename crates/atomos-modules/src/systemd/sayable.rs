@@ -294,6 +294,13 @@ fn unsayable_run(service: &Service) -> Option<String> {
             "its runtime directory is its own alone, and its group's to reach as well".to_owned(),
         );
     }
+    if service.directories.state_entered == super::Entered::OwnAlone
+        && service.directories.group_access != super::GroupAccess::None
+    {
+        return Some(
+            "its state directory is its own alone, and its group's to reach as well".to_owned(),
+        );
+    }
     if let Some(name) = service
         .imported_credentials
         .iter()

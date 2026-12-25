@@ -604,6 +604,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/near.rs | minor | CONTRIBUTING §6 | suggests the name a typo probably meant in an error, cosmetic |
 | crates/atomos-config/src/openings.rs | critical | CONTRIBUTING §11c; [0086](../decisions/0086-xdp-and-the-dhcp-limit.md); REQ-FIREWALL-15; REQ-FIREWALL-31; REQ-FIREWALL-32; REQ-FIREWALL-33; REQ-FIREWALL-34; REQ-FIREWALL-35; REQ-FIREWALL-36; REQ-FIREWALL-37; REQ-FIREWALL-38; REQ-FIREWALL-39; REQ-FIREWALL-40 | every port the ruleset opens on each network, decided once; a port opened by mistake exposes a service |
 | crates/atomos-config/src/os_release.rs | major | M24.56; [0068](../decisions/0068-every-program-names-its-commit.md) | the system's name and release as `os-release` says them; a wrong name shows in every program that reads it |
+| crates/atomos-config/src/printing.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md); Q-487; M12.103 | where the print service runs and its names; a wrong name lays its unit, socket or account where the claims do not look |
 | crates/atomos-config/src/project/ | major | Q-274; [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | the project's machines, sites, links, pairs and network plan; a fault refuses the project, visibly |
 | crates/atomos-config/src/project/host_keys.rs | critical | [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | the SSH host keys the project's authority certifies and those it revoked; a revoked key still trusted lets an impostor host in |
 | crates/atomos-config/src/proprietary.rs | major | [0118](../decisions/0118-one-consent-for-everything-proprietary.md); Q-521 | what the one consent for proprietary software takes on a machine |
@@ -1172,6 +1173,7 @@ at the rates that measurement assumes.
 | crates/atomos-init/src/sys.rs | critical | [0125](../decisions/0125-atomos-syscall.md); REQ-BOOT-54, x58, x147, x151 | PID 1's system calls and the flags each is made with; a wrong flag mounts the root writable or the verity device unchecked |
 | crates/atomos-init/src/verity/ | critical | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); REQ-BOOT-49, x49, x50, x51, x52, x53 | the root read through dm-verity as the signed command line names it, and its root hash as the kernel shows it to the updater; a fault mounts a root the build did not make |
 | crates/atomos-ipp/ | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | IPP's one encoding, read from printers and callers on the network, and its client; a fault refuses or misreads a printer or a request, visibly |
+| crates/atomos-ipp-simulator/ | minor | CONTRIBUTING §7; [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | an IPP Everywhere printer a test or the test daemon stands up on the device server; for developers alone, no program of a release links it |
 | crates/atomos-jinja/ | major | [0030](../decisions/0030-the-template-engine-is-ours.md); [0017](../decisions/0017-the-whole-template-language.md) | the Jinja2 engine atomos renders with, held to Python's Jinja2; a fault is a refused or visibly wrong render, found by the differential tests |
 | crates/atomos-journal/ | major | [0095](../decisions/0095-journal-verification-in-rust.md); [0200](../decisions/0200-the-ci-in-rust.md) | a journal line's priority, readiness, and the journal's file format |
 | crates/atomos-journal/src/accepting.rs | major | CONTRIBUTING §12d | what a serving loop says and waits after a failed accept |
@@ -1324,6 +1326,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/networks.rs | major | CONTRIBUTING §5b | what the machine serves on each network |
 | crates/atomos-modules/src/nss.rs | major | Q-232 | systemd's made-up accounts found by name |
 | crates/atomos-modules/src/packages.rs | major | CONTRIBUTING §5b | the list of packages a system needs |
+| crates/atomos-modules/src/printing.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md); M12.72; M12.103 | the print service's package, account, unit and socket where a person prints; a fault leaves printing absent or its unit reaching wider than the local networks |
 | crates/atomos-modules/src/reflect.rs | major | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) | the reflector's unit and its table on a machine; a fault leaves announcements unreflected, visibly |
 | crates/atomos-modules/src/services.rs | major | M3.22; Q-314 | an operator's native service written through the unit module's hardening |
 | crates/atomos-modules/src/setup.rs | critical | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md); M8.24; REQ-BOOT-99, x109 | atomos Setup's boot as the UKI's second profile; a fault leaves the machine without its recovery way |
@@ -1550,7 +1553,7 @@ at the rates that measurement assumes.
 | crates/atomos-printd/src/lib.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | declares the modules |
 | crates/atomos-printd/src/main.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | starts the service |
 | crates/atomos-printd/src/outcome.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | what became of a job, as a person is told |
-| crates/atomos-printd/src/printers.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | reaches a printer only by the key confirmed for it, so an error hands a person's documents to another device |
+| crates/atomos-printd/src/printers.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | reaches a printer only by the key confirmed for it, and only at an address of the local networks the directory's URI names or its name resolves to, so an error hands a person's documents to another device or off the local networks |
 | crates/atomos-printd/src/sending.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | sends each job over IPPS by the key confirmed for its printer, so an error hands a person's document to another device |
 | crates/atomos-printd/src/service.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | whose jobs a caller sees and cancels, and to which printer a job goes, so an error shows or ends another person's document |
 | crates/atomos-printd/src/serving.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | the socket's connections, each caller named by the kernel; a fault refuses a caller, visibly |
@@ -1812,7 +1815,6 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/golden.rs | critical | CONTRIBUTING §5d; M0.242 | the one reading of `ATOMOS_BLESS`; a misread blesses a golden where a test must compare, and the test passes what it should fail |
 | crates/atomos-testkit/src/heard.rs | minor | CONTRIBUTING §7 | the log a test listens to |
 | crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
-| crates/atomos-testkit/src/ipp.rs | minor | CONTRIBUTING §7 | a printer in a test's process |
 | crates/atomos-testkit/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
 | crates/atomos-testkit/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |
 | crates/atomos-testkit/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |

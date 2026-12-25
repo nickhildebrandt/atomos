@@ -14,6 +14,7 @@ video:x:44:
 kvm:x:993:
 nogroup:x:65534:
 atomos-time:x:823:
+atomos-printd:x:220:
 atomos-realtime:x:513:
 atomos-drawing:x:702:
 ada:x:36398:
@@ -27,6 +28,7 @@ video:*::
 kvm:*::
 nogroup:*::
 atomos-time:!::
+atomos-printd:!::
 atomos-realtime:!::
 atomos-drawing:!::
 ada:!::
@@ -42,6 +44,7 @@ daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-printd:x:220:220:atomos-printd:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
 atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
 ada:x:36398:36398:ada:/home/ada:/bin/bash
@@ -51,6 +54,7 @@ daemon:*:20714:0:99999:7:::
 _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
+atomos-printd:!:::::::
 atomos-realtime:!:::::::
 atomos-drawing:!:::::::
 ada:!:::::::
@@ -724,6 +728,9 @@ enable atomos-time-retain-journal.timer
 # The units the keyboard module runs:
 enable console-setup.service
 enable keyboard-setup.service
+
+# The units the printing module runs:
+enable atomos-printd.socket
 
 # The units the systemd-unit module runs:
 enable getty@.service tty1
