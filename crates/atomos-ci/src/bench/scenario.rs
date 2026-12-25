@@ -27,7 +27,7 @@
 //!
 //! [docs/build/cache.md]: ../../../../docs/build/cache.md
 
-use super::operator::{Change, Operation, Probe, Write};
+use atomos_example_operation::{OFFICE, Operation, STUDIO};
 
 /// The places of the build cache a seed holds, every one of which a start
 /// keeps or leaves out ([docs/build/cache.md] "Where it is").
@@ -190,89 +190,6 @@ const GATEWAY_OUTSTANDING: Outstanding = Outstanding {
           cannot wire them",
 };
 
-/// The studio, operated by the bench: its administrator's choices and
-/// acknowledgements, its router's two vault entries, and a socket for the
-/// desks' class, each written only where `atomos` refuses for its want.
-///
-/// The desks' slot, `pci-0000:00:03.0` -- QEMU's first network card -- is a
-/// stand-in for the measurement, not advice: a class is bound by a slot only
-/// where every machine of it has the same hardware.
-pub const STUDIO_OPERATED: Operation = Operation {
-    validated: None,
-    writes: &[
-        Write {
-            asked: &["error[choice-not-written]: ./router.atomos.yaml:"],
-            probe: Probe::Validated,
-            file: "router.atomos.yaml",
-            change: Change::Appended("\nupdates: { reachable_from: [staff, servers, remote] }\n"),
-        },
-        Write {
-            asked: &["error[choice-not-written]: ./files.atomos.yaml:"],
-            probe: Probe::Validated,
-            file: "files.atomos.yaml",
-            change: Change::Appended("\nupdates: { reachable_from: [servers] }\n"),
-        },
-        Write {
-            asked: &["error[choice-not-written]: ./intranet.atomos.yaml:"],
-            probe: Probe::Validated,
-            file: "intranet.atomos.yaml",
-            change: Change::Appended("\nupdates: { reachable_from: [servers] }\n"),
-        },
-        Write {
-            asked: &["warning[unbuilt-receiver]", "./desk.atomos.yaml:"],
-            probe: Probe::Validated,
-            file: "desk.atomos.yaml",
-            change: Change::Appended(
-                "\nacknowledge:\n  - warning: unbuilt-receiver\n    digest: \
-                 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179\n    because: the bench \
-                 pushes the class no version\n",
-            ),
-        },
-        Write {
-            asked: &["./desk.atomos.yaml:", "is bound to no socket"],
-            probe: Probe::Built("desk.atomos.yaml"),
-            file: "desk.atomos.yaml",
-            change: Change::Replaced {
-                from: "  - network: staff\n",
-                to: "  - network: staff\n    socket: pci-0000:00:03.0\n    tagged: false\n",
-            },
-        },
-    ],
-    entries: &["uplink-login", "dyndns-password"],
-};
-
-/// The office, operated by the bench: the vault its gateway's image is
-/// made from, with the password the gateway dials its provider with.
-pub const OFFICE_OPERATED: Operation = Operation {
-    validated: None,
-    writes: &[
-        Write {
-            asked: &["error[choice-not-written]: ./gw01.atomos.yaml:"],
-            probe: Probe::Validated,
-            file: "gw01.atomos.yaml",
-            change: Change::Appended("\nupdates: { reachable_from: [admin] }\n"),
-        },
-        Write {
-            asked: &["error[choice-not-written]: ./files.atomos.yaml:"],
-            probe: Probe::Validated,
-            file: "files.atomos.yaml",
-            change: Change::Appended("\nupdates: { reachable_from: [private] }\n"),
-        },
-        Write {
-            asked: &["warning[unbuilt-receiver]", "./files.atomos.yaml"],
-            probe: Probe::Validated,
-            file: "files.atomos.yaml",
-            change: Change::Replaced {
-                from: "\nacknowledge:\n",
-                to: "\nacknowledge:\n  - warning: unbuilt-receiver\n    digest: \
-                     0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179\n    because: the bench pushes the \
-                     machine no version\n",
-            },
-        },
-    ],
-    entries: &["pppoe-isp"],
-};
-
 /// Every scenario, in the order the bench runs them: the minutes-long
 /// first, so that a regression in them is known soonest.
 pub const ALL: [Scenario; 12] = [
@@ -284,7 +201,7 @@ pub const ALL: [Scenario; 12] = [
         rounds: Rounds::Asked,
         least: 0.03,
         outstanding: None,
-        operated: Some(&OFFICE_OPERATED),
+        operated: Some(&OFFICE),
     },
     Scenario {
         name: "office-kernel-update",
@@ -294,7 +211,7 @@ pub const ALL: [Scenario; 12] = [
         rounds: Rounds::Asked,
         least: 0.03,
         outstanding: None,
-        operated: Some(&OFFICE_OPERATED),
+        operated: Some(&OFFICE),
     },
     Scenario {
         name: "office-archive-move",
@@ -304,7 +221,7 @@ pub const ALL: [Scenario; 12] = [
         rounds: Rounds::Asked,
         least: 0.03,
         outstanding: None,
-        operated: Some(&OFFICE_OPERATED),
+        operated: Some(&OFFICE),
     },
     Scenario {
         name: "office-warm",
@@ -314,7 +231,7 @@ pub const ALL: [Scenario; 12] = [
         rounds: Rounds::Warm,
         least: 0.10,
         outstanding: None,
-        operated: Some(&OFFICE_OPERATED),
+        operated: Some(&OFFICE),
     },
     Scenario {
         name: "office-test",
@@ -328,7 +245,7 @@ pub const ALL: [Scenario; 12] = [
         rounds: Rounds::Asked,
         least: 0.03,
         outstanding: Some(GATEWAY_OUTSTANDING),
-        operated: Some(&OFFICE_OPERATED),
+        operated: Some(&OFFICE),
     },
     Scenario {
         name: "laptop-cold",
@@ -388,7 +305,7 @@ pub const ALL: [Scenario; 12] = [
         rounds: Rounds::Asked,
         least: 0.03,
         outstanding: None,
-        operated: Some(&STUDIO_OPERATED),
+        operated: Some(&STUDIO),
     },
     Scenario {
         name: "studio-warm",
@@ -398,7 +315,7 @@ pub const ALL: [Scenario; 12] = [
         rounds: Rounds::Warm,
         least: 0.10,
         outstanding: None,
-        operated: Some(&STUDIO_OPERATED),
+        operated: Some(&STUDIO),
     },
 ];
 
@@ -478,10 +395,7 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{
-        ALL, Change, Lock, Measured, OFFICE_OPERATED, PLACES, Probe, STUDIO_OPERATED, Start, named,
-        seeding,
-    };
+    use super::{ALL, Lock, Measured, PLACES, Start, named, seeding};
 
     #[test]
     fn every_scenario_the_row_names_is_there_once() {
@@ -522,64 +436,12 @@ mod tests {
             "only the gateway's test waits, for each machine's own settings in a project's test"
         );
         assert!(
-            ALL.iter().all(|scenario| scenario.operated.is_some()
-                == matches!(scenario.project, "studio" | "office")),
-            "the studio and the office are operated, the lobby and the laptop need no operator"
+            ALL.iter().all(
+                |scenario| scenario.operated == atomos_example_operation::of(scenario.project)
+            ),
+            "each example is operated as its one data says: the studio and the office, the lobby \
+             and the laptop need no operator"
         );
-    }
-
-    #[test]
-    fn each_operator_writes_into_its_example_as_checked_out() {
-        // Technique: example against the repository, each operated
-        // project. Oracle: the operator's rule for a replacement -- the one
-        // place the file says it -- each file written and built being the
-        // project's, and each vault entry one a machine of it names.
-        for (project, operation, named_by) in [
-            ("studio", &STUDIO_OPERATED, "router.atomos.yaml"),
-            ("office", &OFFICE_OPERATED, "gw01.atomos.yaml"),
-        ] {
-            let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../examples")
-                .join(project);
-            let read = |name: &str| {
-                std::fs::read_to_string(directory.join(name))
-                    .unwrap_or_else(|_| panic!("{project}: {name}"))
-            };
-            for write in operation.writes {
-                let text = read(write.file);
-                if let Change::Replaced { from, .. } = write.change {
-                    assert_eq!(text.matches(from).count(), 1, "{}: {from:?}", write.file);
-                }
-                // An addition's keys are new to the file: a second key of
-                // the same name is no YAML the file's reader takes.
-                if let Change::Appended(appended) = write.change {
-                    for key in appended
-                        .lines()
-                        .filter(|line| !line.starts_with([' ', '-', '#']))
-                        .filter_map(|line| line.split_once(':').map(|(key, _)| key))
-                    {
-                        assert!(
-                            !text
-                                .lines()
-                                .any(|line| line.starts_with(&format!("{key}:"))),
-                            "{}: {key} is there already",
-                            write.file
-                        );
-                    }
-                }
-                if let Probe::Built(machine) = write.probe {
-                    assert!(read(machine).contains("\nnetworks:\n"), "{machine}");
-                }
-                assert!(!write.asked.is_empty(), "{}", write.file);
-            }
-            let naming = read(named_by);
-            for entry in operation.entries {
-                assert!(
-                    naming.contains(&format!("vault:{entry}")),
-                    "{project}: {entry}"
-                );
-            }
-        }
     }
 
     #[test]
