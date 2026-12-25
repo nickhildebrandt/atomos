@@ -170,6 +170,9 @@ every rule below serves:
 - **S-WORD-2 (N2). Values name properties, never programs**: a kiosk's
   `display: graphical` or `text`, not the name of the compositor. A
   program's name is written only where a package is meant, `package: nginx`.
+  A person choosing which apps a desktop has names the app, since the app is
+  the thing chosen (`applications: [text_editor]`); a service is still
+  named by its property, never by its program.
 - **S-WORD-3 (N3). General words first.** Every key is a row of the
   glossary, and each row names its source: a standard (an RFC, IEEE, ISO,
   BSI), an established tool's term (Linux, systemd, Debian, OpenSSH,
@@ -505,7 +508,8 @@ nothing is written -- does not exist: what was one is now the
   letters -- except where emptiness says something of its own: a test's
   `reachable: []`, no port answers; `updates.reachable_from: []`, versions
   by stick alone; the project's `threats: []`, no threat feed taken, a
-  weakening acknowledged. `null` is refused. Nothing that makes a machine
+  weakening acknowledged; `desktop.applications: []`, the desktop's
+  session with no application. `null` is refused. Nothing that makes a machine
   do something is filled in where it is not written: a choice is written
   where it applies (D7), a fact where atomos can neither derive nor assume
   it (D4), and the standard only to depart from it (D6).
@@ -530,8 +534,8 @@ nothing is written -- does not exist: what was one is now the
      what each costs. How the vault opens is such a choice: the way
      decides who can open the machine's secrets.
 - **S-CLASS-3 (D3). A narrowing never opens.** An absent narrowing -- a
-  route's `ports`, a kiosk's `deny` -- leaves what its own entry
-  deliberately opened as it is. It is the single case where absence means
+  route's `ports`, a kiosk's `deny`, a desktop's `applications` and
+  `without` -- leaves what its own entry deliberately opened as it is. It is the single case where absence means
   "more", and only within what that entry opened.
 - **S-CLASS-4 (D4). A fact is required where atomos can neither know nor
   derive it, and no assumption about it is conservative**: where a wrong
@@ -1002,6 +1006,7 @@ today, with what ends it.
 | `allow` | The URL prefixes a kiosk's page may go to besides its own origin, `https://*.example.com` for a domain and every name below it, `https://example.com/docs/` for the addresses whose path begins so. | verb; values | English | `allowlist`, `whitelist` |
 | `allowances` | The names the threat feeds never block, each with why it is safe and for which networks' clients, on one machine's resolver or on the resolver of every machine of the project. | plural; entries | English | `allowlist`, `whitelist`, `exceptions` |
 | `anonymous_aggregates` | In the project's `retention`, how long counters and trends with no person in them are kept, a duration in whole days, `397d`. | plural; value | English | `aggregates`, `statistics`, `metrics` |
+| `applications` | The applications of the atomos Desktop a desktop session takes, these alone, each by its program's one word in atomos's one table of programs, written in `snake_case` as every value is -- `files`, `text_editor`. | plural; values | English | `apps`, `software` |
 | `at_start` | Whether a workload's application migrates its database itself when it starts, rather than by the migrator's `command`. *Departs:* A yes/no named by a prepositional phrase where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it. | preposition; value | English | `auto_migrate`, `migrate_on_start` |
 | `audit` | What a test has an auditor find nothing weak in, asked from `from` at `network`, `ssh` for the machine's SSH server or a TLS server by its name, on port 443 or the port after a colon. | singular; value | English | `scan`, `check` |
 | `authenticated` | Whether the answer to a test's `resolves` is to come with the resolver's statement that it checked the answer's DNSSEC signatures, the AD bit. | participle; value | standard: RFC 4035 | `validated`, `secure` |
@@ -1236,6 +1241,7 @@ today, with what ends it.
 | `wifi` | A wireless network the project's machines join, by its SSID and the vault entry of its passphrase. *Departs:* The owner's word is `wlan` (Q-337 c, again 2026-12-22); M3.177 renames the key and the hardware family alike. | mass; block | English | `wireless` |
 | `wireguard` | A network's WireGuard tunnel, the devices that reach the network through it and the UDP port its provider answers on. | singular; block | tool: WireGuard | `vpn`, `wg` |
 | `within` | In a test, the longest a `latency` may take, a duration (`5ms`). | preposition; value | English | `max`, `limit` |
+| `without` | What a block leaves out of what it takes whole, as in "every application without the Console": the applications a desktop session leaves out, every other one coming, an application atomos adds later too. | preposition; values | English | `except`, `exclude`, `skip` |
 | `working_directory` | The directory a variable's command runs in, the configuration's own directory unless written, which may lie outside it. | singular; value | tool: systemd | `cwd`, `dir`, `chdir` |
 | `workload` | In a workload's `uses`, the other workload it calls, by its name. | singular; reference | English | `service`, `target` |
 | `workloads` | The project's applications, each a container image run in copies under its name, the data it keeps in entries of their own. | plural; entries | English | `apps`, `services`, `deployments`, `containers` |

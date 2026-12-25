@@ -26,8 +26,12 @@ users:
 # Help opens in it. Default: none, and nothing graphical.
 desktop:
   # The people who sit at the machine, each a person's account `users`
-  # declares, each once. Required: the block's one field.
+  # declares, each once. Required.
   users: [ben]
+  # The applications the desktop leaves out, each by its name: every
+  # other comes, and one atomos adds later too. Not beside `applications`
+  # (lab.atomos.yaml). Default: none left out, every application.
+  without: [console]
 
 # A desk keeps no one up at night: `allowed`, or `never`, the lid, the keys
 # and idling ignored. A choice, written on a machine that provides nothing;

@@ -20,7 +20,7 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, WindowState};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_shell_interface::declaration;
 use atomos_text_editor_model::arguments::Arguments;
 
@@ -48,7 +48,6 @@ pub static PROGRAM: Program = Program {
         authors: &UPSTREAM_AUTHORS,
         licence: Licence::Gpl3OrLater,
     },
-    libraries: &LIBRARIES,
     sources: &[],
     manual: "desktop/text-editor",
     preferences: Some(preferences),
@@ -78,13 +77,6 @@ const UPSTREAM_AUTHORS: [&str; 13] = [
     "Tobias Bernard",
     "Anders Jonsson",
 ];
-
-/// The libraries the Text Editor links beyond the toolkit, as its program's
-/// dynamic section names them: the documents' (GtkSourceView).
-pub const LIBRARIES: [Library; 1] = [Library {
-    name: "GtkSourceView",
-    package: "libgtksourceview-5-0",
-}];
 
 /// Shows the preferences over `window`, the Text Editor's: the visible
 /// document's language previews them. Another window has none to show.

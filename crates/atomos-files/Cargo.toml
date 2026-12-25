@@ -17,6 +17,7 @@ domain = "desktop/apps/files"
 identifier = "de.ts13.atomos.Files"
 needs = ["atomos-files-thumbnailer"]
 role = "app"
+set = "utilities"
 
 [package.metadata.atomos.origin]
 kind = "ported"

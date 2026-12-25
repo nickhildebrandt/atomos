@@ -49,7 +49,6 @@ static PROGRAM: Program = Program {
         authors: &["Alice Mikhaylenko"],
         licence: Licence::Lgpl21OrLater,
     },
-    libraries: &[],
     sources: &[],
     manual: "desktop/utility-pane-test",
     preferences: None,
