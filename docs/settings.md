@@ -143,12 +143,21 @@ profile:
 
 | `mode` | The kernel's | What it is |
 | --- | --- | --- |
-| `lacp` — the default | `802.3ad` | Link aggregation negotiated with the switch, which has to be set up to match: every socket carries traffic, and one that fails is dropped by both sides |
+| `lacp` | `802.3ad` | Link aggregation negotiated with the switch, which has to be set up to match: every socket carries traffic, and one that fails is dropped by both sides |
 | `active-backup` | `active-backup` | One socket carries everything; another takes over when it fails. Any switch |
 | `balance-rr` | `balance-rr` | Every socket in turn, packet by packet; the switch bundles the ports statically |
 | `balance-xor` | `balance-xor` | A socket chosen by a hash of the addresses; static bundling on the switch |
 | `balance-tlb` | `balance-tlb` | Outgoing traffic shared by load, incoming on one socket. No switch support needed |
 | `balance-alb` | `balance-alb` | Both directions shared by load. No switch support needed |
+
+**No mode is the default**: `mode` is written for every bond, since which
+mode works is a fact about the switch atomos cannot know, and a wrong
+guess leaves a bond that never comes up
+([decision 0100](decisions/0100-no-implicit-choices.md)). *(Amended
+2026-12-25, M0.129 fix round 1, the review's pair 17: "`lacp` -- the
+default" of Q-116 is superseded by Q-518, the owner's voice of 2026-12-17,
+no implicit choices -- his later word; decision 0100 lists `bonds.mode`
+among the facts newly required.)*
 
 Every mode checks each socket's link every 100 ms (`miimon=100`). LACP asks
 its partner for a message every second rather than every thirty
