@@ -45,7 +45,7 @@ fn readelf_and_the_reader_agree_on_what_programs_and_libraries_ask_of_the_loader
         let Ok(bytes) = std::fs::read(path) else {
             continue;
         };
-        let read = atomos_image::elf::read(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
+        let read = atomos_elf::read(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
         let (interpreter, needed) = readelf(path);
         assert_eq!(read.interpreter, interpreter, "{path}");
         assert_eq!(read.needed, needed, "{path}");
@@ -187,7 +187,7 @@ fn readelf_symbols(path: &str) -> Vec<Said> {
 #[test]
 #[ignore = "an oracle: needs readelf, and the mechanism stage runs it"]
 fn readelf_and_the_reader_agree_on_every_symbol_and_its_version() {
-    use atomos_image::elf::{Binding, Kind, Visibility};
+    use atomos_elf::{Binding, Kind, Visibility};
     let kind = |kind: Kind| match kind {
         Kind::Untyped => "NOTYPE".to_owned(),
         Kind::Object => "OBJECT".to_owned(),
@@ -217,7 +217,7 @@ fn readelf_and_the_reader_agree_on_every_symbol_and_its_version() {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
-        let read = atomos_image::elf::symbols(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
+        let read = atomos_elf::symbols(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
         let base: Vec<&str> = read
             .definitions
             .iter()
@@ -305,16 +305,16 @@ fn readelf_and_the_reader_agree_on_the_dlopen_notes() {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
-        let read = atomos_image::elf::dlopen(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
+        let read = atomos_elf::dlopen(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
         let out = atomos_testkit::run::command("readelf")
             .args(["--notes", "--wide", &path])
             .output()
             .expect("readelf is installed; the mechanism stage checks for it");
-        let theirs: Vec<atomos_image::elf::dlopen::Dlopen> = String::from_utf8_lossy(&out.stdout)
+        let theirs: Vec<atomos_elf::dlopen::Dlopen> = String::from_utf8_lossy(&out.stdout)
             .lines()
             .filter_map(|line| line.split_once("Dlopen Metadata: ").map(|(_, json)| json))
             .flat_map(|json| {
-                atomos_image::elf::dlopen::read(json.as_bytes())
+                atomos_elf::dlopen::read(json.as_bytes())
                     .unwrap_or_else(|why| panic!("{path}: {why}"))
             })
             .collect();
@@ -357,15 +357,15 @@ fn the_loader_and_the_closure_agree_on_what_a_program_loads() {
     // The directories the host's cache lists, as ldconfig reads them from
     // its configuration, before the trusted ones.
     let mut directories = configured("/etc/ld.so.conf");
-    directories.extend(atomos_image::elf::Loader::trusted().directories);
-    let loader = atomos_image::elf::Loader { directories };
+    directories.extend(atomos_elf::Loader::trusted().directories);
+    let loader = atomos_elf::Loader { directories };
     let mut compared = 0;
     for path in binaries() {
         let Ok(bytes) = std::fs::read(&path) else {
             continue;
         };
         compared += 1;
-        let closure = atomos_image::elf::closure(
+        let closure = atomos_elf::closure(
             &path,
             std::fs::canonicalize(&path).expect("a file"),
             &bytes,
@@ -433,6 +433,62 @@ fn configured(path: &str) -> Vec<String> {
     out
 }
 
+/// Each section's name, type, offset and size, as `readelf` prints its
+/// section headers, in their order; the first, empty one left out.
+fn readelf_sections(path: &str) -> Vec<(String, String, usize, usize)> {
+    let out = atomos_testkit::run::command("readelf")
+        .args(["--section-headers", "--wide", path])
+        .output()
+        .expect("readelf is installed; the mechanism stage checks for it");
+    let hexadecimal = |text: &str| usize::from_str_radix(text, 16).expect("a hexadecimal number");
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix('['))
+        .filter_map(|line| line.split_once(']'))
+        .filter(|(index, _)| index.trim().parse::<usize>().is_ok_and(|index| index > 0))
+        .map(|(_, rest)| {
+            let fields: Vec<&str> = rest.split_whitespace().collect();
+            (
+                fields[0].to_owned(),
+                fields[1].to_owned(),
+                hexadecimal(fields[3]),
+                hexadecimal(fields[4]),
+            )
+        })
+        .collect()
+}
+
+/// Verifies: REQ-IMAGE-325. Technique: differential. Oracle: reference.
+/// Every section a binary's section headers name is found by its name as
+/// `readelf` says it lies: the first of that name that holds bytes in the
+/// file, none for a name only `NOBITS` sections have. Held to: binutils'
+/// readelf.
+#[test]
+#[ignore = "an oracle: needs readelf, and the mechanism stage runs it"]
+fn readelf_and_the_reader_agree_on_every_section() {
+    let mut sections = 0;
+    for path in binaries() {
+        let path = path.as_str();
+        let Ok(bytes) = std::fs::read(path) else {
+            continue;
+        };
+        let theirs = readelf_sections(path);
+        for (name, ..) in &theirs {
+            let found = theirs
+                .iter()
+                .find(|(each, kind, ..)| each == name && kind != "NOBITS")
+                .map(|(.., offset, size)| &bytes[*offset..*offset + *size]);
+            assert_eq!(
+                atomos_elf::section(&bytes, name.as_bytes()),
+                Ok(found),
+                "{path}: {name}"
+            );
+            sections += 1;
+        }
+    }
+    assert!(sections > 0, "no section read");
+}
+
 #[test]
 fn this_test_s_own_program_is_measured_exactly_where_it_was_built_for_measuring() {
     // A real program Rust linked, its section headers whole: the coverage
@@ -441,7 +497,7 @@ fn this_test_s_own_program_is_measured_exactly_where_it_was_built_for_measuring(
     let path = std::env::current_exe().expect("the test knows where it is");
     let bytes = std::fs::read(&path).expect("the test's program is readable");
     assert_eq!(
-        atomos_image::elf::measured(&bytes),
+        atomos_elf::measured(&bytes),
         Ok(cfg!(coverage)),
         "{}",
         path.display()
@@ -450,7 +506,7 @@ fn this_test_s_own_program_is_measured_exactly_where_it_was_built_for_measuring(
 
 /// How a binary was linked to be hard to exploit, as `readelf` prints it:
 /// its file type, program headers, dynamic section and notes.
-fn readelf_hardening(path: &str) -> atomos_image::elf::Hardening {
+fn readelf_hardening(path: &str) -> atomos_elf::Hardening {
     let out = atomos_testkit::run::command("readelf")
         .args([
             "--file-header",
@@ -476,7 +532,7 @@ fn readelf_hardening(path: &str) -> atomos_image::elf::Hardening {
         .find_map(|line| line.split_once("x86 feature: ").map(|(_, rest)| rest))
         .unwrap_or_default();
     let feature = |name: &str| features.split(", ").any(|word| word == name);
-    atomos_image::elf::Hardening {
+    atomos_elf::Hardening {
         position_independent: lines
             .iter()
             .any(|line| line.starts_with("Type:") && line.contains("DYN")),
@@ -513,8 +569,7 @@ fn readelf_and_the_reader_agree_on_how_programs_and_libraries_are_hardened() {
         let Ok(bytes) = std::fs::read(path) else {
             continue;
         };
-        let read =
-            atomos_image::elf::hardening(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
+        let read = atomos_elf::hardening(&bytes).unwrap_or_else(|why| panic!("{path}: {why}"));
         assert_eq!(read, readelf_hardening(path), "{path}");
     }
 }

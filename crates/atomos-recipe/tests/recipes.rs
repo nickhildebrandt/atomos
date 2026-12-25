@@ -920,7 +920,7 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
 /// not read for these protections zeroed and the section headers dropped;
 /// readelf said the same of each skeleton as of its binary (M24.2's
 /// evidence build). Oracle: the System V gABI's definitions, read by
-/// `atomos_image::elf::hardening`. CET's two features are not asserted:
+/// `atomos_elf::hardening`. CET's two features are not asserted:
 /// Debian's `crti.o`, `crtn.o` and `libc_nonshared.a` carry no property
 /// note, and the linker gives a library only the features every object of
 /// it has -- M24.5's glibc is built with them.
@@ -948,7 +948,7 @@ fn each_recipe_s_outputs_are_linked_hardened() {
                 .join(file),
         )
         .expect("the fixture");
-        let hardening = atomos_image::elf::hardening(&bytes).expect("an ELF file");
+        let hardening = atomos_elf::hardening(&bytes).expect("an ELF file");
         assert!(hardening.position_independent, "{file}: PIE");
         assert!(hardening.relro, "{file}: RELRO");
         assert!(hardening.bind_now, "{file}: BIND_NOW");
@@ -957,7 +957,7 @@ fn each_recipe_s_outputs_are_linked_hardened() {
             "{file}: no executable stack"
         );
         // The program names its loader; a library none.
-        let loaded = atomos_image::elf::read(&bytes).expect("an ELF file");
+        let loaded = atomos_elf::read(&bytes).expect("an ELF file");
         assert_eq!(loaded.interpreter.is_some(), program, "{file}");
     }
 }

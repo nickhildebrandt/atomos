@@ -59,6 +59,11 @@ atomos-cryptography = { workspace = true }
 atomos-debian = { workspace = true }
 # The test world's names: DNSSEC's canonical order and form (decision 0271).
 atomos-dns = { workspace = true }
+# What a binary asks of the loader, the libraries it loads itself and the
+# loader's search for each, by which delivery lays what a program needs
+# and the composition draws its edges; and whether a program keeps LLVM's
+# counters: the one reader of ELF (roadmap M15.62).
+atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
 # The graph the edges a tree's files draw go into, by their relation and
 # strength (decision 0264).

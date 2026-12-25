@@ -259,6 +259,9 @@ pub const GUARDED: &[Guarded] = &[
     module("atomos-config", "expectations::updates", UPDATES),
     whole("atomos-init", BOOT),
     whole("atomos-image", BOOT),
+    // The one reader of ELF, by which the build lays what init and every
+    // service need to start: atomos-image's until roadmap M15.133.
+    whole("atomos-elf", BOOT),
     whole("atomos-login", LOGIN),
     whole("atomos-login-client", LOGIN),
     whole("atomos-greeter", LOGIN),
@@ -794,6 +797,7 @@ const SECURITY_PLACES: &[&str] = &[
     "crates/atomos-accounts/",
     "crates/atomos-cli/",
     "crates/atomos-image/",
+    "crates/atomos-elf/",
     "crates/atomos-ingress/",
     "crates/atomos-ingress-definition/",
     "crates/atomos-init/",

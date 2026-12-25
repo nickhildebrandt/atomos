@@ -197,8 +197,10 @@ mod tests {
     const KEYRING: &str = "2f2c5e0d3b234a6b39120b658dc3c71c3ff1cb15a0d351035f047d5f4071cc5e";
     /// Of `\x7fELF object`.
     const OBJECT: &str = "61c2c3112c5f63cd346c657c2249c0f75bb4a434e6b8682e49468c0f92e971c6";
-    /// Of the desktop tests' program, an ELF header and nothing else.
-    const PROGRAM: &str = "607e2dd45426edb29ce606ad22b5cc06792f8404aa18a99839e9c263ba686306";
+    /// Of the desktop tests' program, a program linked statically with
+    /// nothing in it, as the one writer of a test's ELF files makes one:
+    /// its file header and its one loaded segment.
+    const PROGRAM: &str = "0dff0637256cb63764b0cc388429593d05ece31c080717bae3b38da031620af9";
     /// Of `data`, every file of the desktop's data but its icons and
     /// catalogue.
     const DATA: &str = "3a6eb0790f39ac87c94f3856b2dd2c5d110e6811602261a9a923d3bb23adc8b7";
@@ -459,8 +461,8 @@ mod tests {
         // (`programs_laid`: the table's place, its module's mode). Oracle:
         // SHA-256 (FIPS 180-4) of the bytes laid, as sha256sum gave them.
         let mut rootfs = Rootfs::new();
-        // A program the image's loader would start: an ELF header and
-        // nothing else.
+        // A program the image's loader would start, linked statically
+        // with nothing in it.
         let program = crate::desktop::tests::program();
         rootfs
             .write(atomos_programs::REFLECT.path, &program, 0o755)

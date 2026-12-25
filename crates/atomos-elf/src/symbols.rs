@@ -482,7 +482,7 @@ mod tests {
     use atomos_testkit::elf::Builder;
 
     use super::{Binding, Definition, Kind, Requirement, Symbol, Symbols, Version, Visibility};
-    use crate::elf::{Error, symbols};
+    use crate::{Error, symbols};
 
     /// One symbol of a test: its name, its `st_info`, its `st_other`,
     /// whether it is defined, its size, and its version index.

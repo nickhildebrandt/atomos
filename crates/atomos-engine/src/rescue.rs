@@ -71,13 +71,16 @@ pub enum Unusable {
     /// The program is larger than a busybox is.
     #[error("{} is larger than a busybox is", PROGRAM)]
     TooLarge,
-    /// The program asks for a loader, or is not for x86-64.
+    /// The program asks for a loader.
     #[error(
-        "{} is not a static x86-64 program, and nothing in an initramfs could load anything \
-         else",
+        "{} is not a static program, and nothing in an initramfs could load anything else",
         PROGRAM
     )]
     NotStatic,
+    /// The program is no program for x86-64, as the one reader of ELF
+    /// reads it.
+    #[error("{} is no x86-64 program", PROGRAM)]
+    NotProgram(#[source] atomos_elf::Error),
     /// There is no program in it.
     #[error("there is no {} in it", PROGRAM)]
     Absent,
@@ -208,7 +211,8 @@ fn program(deb: &[u8]) -> Result<Vec<u8>, Unusable> {
         if program.len() as u64 > LARGEST {
             return Err(Unusable::TooLarge);
         }
-        if !is_static(&program) {
+        let object = atomos_elf::read(&program).map_err(Unusable::NotProgram)?;
+        if object.interpreter.is_some() {
             return Err(Unusable::NotStatic);
         }
         return Ok(program);
@@ -216,75 +220,19 @@ fn program(deb: &[u8]) -> Result<Vec<u8>, Unusable> {
     Err(Unusable::Absent)
 }
 
-/// Whether a program is a 64-bit x86 ELF that asks for no loader.
-fn is_static(program: &[u8]) -> bool {
-    let number = |at: usize, width: usize| -> Option<u64> {
-        let bytes = program.get(at..at + width)?;
-        Some(
-            bytes
-                .iter()
-                .rev()
-                .fold(0, |value, byte| (value << 8) | u64::from(*byte)),
-        )
-    };
-    // ELF, 64-bit, little-endian, x86-64.
-    if program.get(..6) != Some(b"\x7fELF\x02\x01") || number(18, 2) != Some(62) {
-        return false;
-    }
-    let (Some(table), Some(size), Some(count)) = (number(32, 8), number(54, 2), number(56, 2))
-    else {
-        return false;
-    };
-    // The whole table inside the file, each entry large enough to be one.
-    if size < 56
-        || table
-            .checked_add(count * size)
-            .is_none_or(|end| end > program.len() as u64)
-    {
-        return false;
-    }
-    // No program header asks for an interpreter (PT_INTERP, 3).
-    (0..count).all(|header| {
-        usize::try_from(table + header * size)
-            .ok()
-            .and_then(|at| number(at, 4))
-            .is_some_and(|kind| kind != 3)
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{PROGRAM, is_static, program, shell};
+    use super::{PROGRAM, program, shell};
     use crate::index::Catalogue;
     use crate::store::Cache;
 
-    /// The smallest ELF header with program headers in it: one, of this kind.
-    fn elf(kind: u32, machine: u16) -> Vec<u8> {
-        let mut program = vec![0u8; 64 + 56];
-        program[..6].copy_from_slice(b"\x7fELF\x02\x01");
-        program[18..20].copy_from_slice(&machine.to_le_bytes());
-        program[32..40].copy_from_slice(&64u64.to_le_bytes());
-        program[54..56].copy_from_slice(&56u16.to_le_bytes());
-        program[56..58].copy_from_slice(&1u16.to_le_bytes());
-        program[64..68].copy_from_slice(&kind.to_le_bytes());
-        program
-    }
-
-    #[test]
-    fn only_a_static_x86_64_program_is_one() {
-        assert!(
-            is_static(&elf(1, 62)),
-            "a loadable segment and nothing else"
-        );
-        assert!(!is_static(&elf(3, 62)), "a program that asks for a loader");
-        assert!(!is_static(&elf(1, 183)), "another machine's");
-        assert!(!is_static(b"#!/bin/sh\n"), "a script");
-        let mut cut = elf(1, 62);
-        cut.truncate(70);
-        assert!(!is_static(&cut), "a table past the end");
-        let mut header = elf(1, 62);
-        header.truncate(40);
-        assert!(!is_static(&header), "a header cut before its table's size");
+    /// A program for x86-64 as the one writer of a test's ELF files makes
+    /// one, linked statically: what busybox-static's is.
+    fn statically_linked() -> Vec<u8> {
+        atomos_testkit::elf::Builder::new()
+            .file_type(2)
+            .statically_linked()
+            .bytes()
     }
 
     /// A package whose `data.tar.xz` holds these members, executable and
@@ -297,9 +245,16 @@ mod tests {
         crate::deb::tests::package(&written)
     }
 
+    /// Verifies: REQ-BOOT-29. Technique: partition and fault-injection.
+    /// Oracle: specification. The rescue shell is the program the package
+    /// holds at busybox's path, held to being a static x86-64 program: a
+    /// link of that name, a package without it, Debian's busybox that asks
+    /// for the loader, a script, another machine's program, a header cut
+    /// before its table's size and a table past the file's end are each
+    /// refused, the last four with what the one reader of ELF says of them.
     #[test]
     fn the_program_is_the_static_busybox_the_package_holds() {
-        let shell = elf(1, 62);
+        let shell = statically_linked();
         let link = format!("./{PROGRAM}");
         // A link of that name is not it, and the program after it is.
         let deb = package(&[
@@ -308,10 +263,38 @@ mod tests {
             (&link, b'0', &shell),
         ]);
         assert_eq!(program(&deb).ok(), Some(shell));
-        let none = package(&[("./usr/bin/other", b'0', &elf(1, 62))]);
+        let none = package(&[("./usr/bin/other", b'0', &statically_linked())]);
         assert!(program(&none).is_err_and(|error| error.to_string().contains("there is no")));
-        let dynamic = package(&[(&link, b'0', &elf(3, 62))]);
+        // Debian's busybox, which asks for the loader.
+        let mut loaded = atomos_testkit::elf::Builder::new();
+        loaded
+            .file_type(2)
+            .interpreter("/lib64/ld-linux-x86-64.so.2");
+        let dynamic = package(&[(&link, b'0', &loaded.bytes())]);
         assert!(program(&dynamic).is_err_and(|error| error.to_string().contains("not a static")));
+        // A script in its place, a program for another machine, one whose
+        // header stops before its table's size, and one whose table of
+        // program headers runs past its end: what the one reader of ELF
+        // says of each.
+        let mut other = statically_linked();
+        other[0x12..0x14].copy_from_slice(&183_u16.to_le_bytes());
+        let mut header = statically_linked();
+        header.truncate(40);
+        let mut table = statically_linked();
+        table.truncate(70);
+        for (bytes, why) in [
+            (b"#!/bin/sh\n".to_vec(), atomos_elf::Error::NotElf),
+            (other, atomos_elf::Error::NotX86_64),
+            (header, atomos_elf::Error::HeaderCut),
+            (table, atomos_elf::Error::HeadersOutside),
+        ] {
+            let error = program(&package(&[(&link, b'0', &bytes)])).expect_err("refused");
+            assert!(
+                matches!(error, super::Unusable::NotProgram(said) if said == why),
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
     }
 
     const ARCHIVE: &str = "http://archive/debian";
@@ -348,7 +331,7 @@ mod tests {
 
     #[test]
     fn the_shell_is_fetched_once_held_to_its_checksum_and_then_taken_from_the_store() {
-        let busybox = elf(1, 62);
+        let busybox = statically_linked();
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
         let (root, cache) = cache("kept");
         let url = format!("{ARCHIVE}/{FILE}");
@@ -421,7 +404,7 @@ mod tests {
 
     #[test]
     fn no_shell_is_taken_that_the_index_does_not_name_as_it_is() {
-        let deb = package(&[(&format!("./{PROGRAM}"), b'0', &elf(1, 62))]);
+        let deb = package(&[(&format!("./{PROGRAM}"), b'0', &statically_linked())]);
         let url = format!("{ARCHIVE}/{FILE}");
         let refused = |catalogue: &Catalogue, served: &[u8]| {
             let refused = shell(catalogue, &Cache::none(), &|_: &str| Ok(served.to_vec()))
@@ -501,7 +484,7 @@ mod tests {
     #[test]
     fn a_store_that_cannot_keep_the_shell_costs_a_download_and_says_why() {
         use std::os::unix::fs::PermissionsExt as _;
-        let busybox = elf(1, 62);
+        let busybox = statically_linked();
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
         let (temporary, cache) = cache("unkept");
         let root = temporary.path();

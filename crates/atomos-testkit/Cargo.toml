@@ -45,11 +45,12 @@ atomos-diff = { workspace = true }
 # DNS's wire format (decision 0271): the queries the stand-in resolvers of
 # a network of a test's own read, and their answers (network_namespace).
 atomos-dns = { workspace = true }
+# What a program is linked against, from its ELF header, and what the
+# loader loads to start one a test's initramfs lays, by the one reader of
+# ELF (atomos-elf, a leaf); and the one writer of a test's ELF files, which
+# that reader's own tests read back.
+atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
-# What a program is linked against, from its ELF header. §5 permits exactly
-# this edge, and only here: atomos-testkit holds the harness, so it may
-# depend on the crates it boots.
-atomos-image = { workspace = true }
 # A failure to accept a connection, waited out as every server of atomos's
 # waits it out: the directory the harness serves a guest over HTTP.
 atomos-journal = { workspace = true }
@@ -146,6 +147,9 @@ atomos-engine = { workspace = true }
 # The baseline's level: the oldest processor of it, a model QEMU is asked
 # to make, held to the level's instruction sets (decision 0301).
 atomos-hardware = { workspace = true }
+# The image the acceptance tests boot: its initramfs, squashfs, verity
+# and UKI, as the build writes them.
+atomos-image = { workspace = true }
 # Another system's ESP read back after `atomos install --beside`, by the
 # FAT32 code that wrote it.
 atomos-init = { workspace = true }

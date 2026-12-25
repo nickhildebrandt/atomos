@@ -1917,11 +1917,12 @@ entered by the block that adds it.
 | M15.68 | - | in force | owed: TEST, BUILD |
 | M15.69 | - | in force | owed: BUILD, DEP |
 | M15.70 | - | in force | owed: BUILD, CONFIG |
-| M15.71 | - | in force | REQ-BOOT-25; owed: BUILD |
+| M15.71 | - | in force | REQ-BOOT-25, REQ-IMAGE-325; owed: BUILD |
 | M15.72 | - | in force | owed: DOCS, BUILD |
 | M15.73 | amended 2026-12-22 | in force | none: candidates measured and kept or rejected, the outcome open |
 | M15.74 | amended 2026-12-22 | in force | owed: BUILD |
 | M15.19 | amended 2026-12-22 | superseded by M15.33 | owed: BUILD |
+| M15.133 | - | in force | REQ-IMAGE-325 |
 | M17.1 | amended 2026-12-20 | in force | none: a market comparison written into the documentation |
 | M17.2 | amended 2026-12-22 | in force | owed: FLEET, IDENTITY |
 | M17.3 | amended 2026-12-20 | in force | owed: FLEET, OBSERVE |
