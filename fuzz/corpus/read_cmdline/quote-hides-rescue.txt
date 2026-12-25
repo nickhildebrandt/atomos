@@ -1,1 +1,0 @@
-init="/bin/sh atomos.rescue" atomos.upper_size=

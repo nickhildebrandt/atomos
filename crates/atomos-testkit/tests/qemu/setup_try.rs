@@ -47,10 +47,10 @@ use super::{
 
 /// The variable the host tells the probe what to do by: under a vendor GUID
 /// of this test's own.
-const ACT: &str = "AtomosTestAct";
+pub(super) const ACT: &str = "AtomosTestAct";
 
 /// [`ACT`]'s vendor GUID.
-const ACT_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
+pub(super) const ACT_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
     0x5e7a_0b32,
     0x8c1d,
     0x4f6e,
@@ -127,7 +127,7 @@ $B poweroff -f
 /// two drop-ins an image carries for it (`atomos_init::slot::ON_TRIAL`,
 /// `RESCUED_ON_TRIAL`), a unit that stops the machine where it fails, a
 /// package's unit atomos's drop-in makes stop it, and one that does not.
-fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
+pub(super) fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
     fn node(mode: u16, data: &[u8]) -> Node<'_> {
         Node {
             mode,
@@ -323,6 +323,37 @@ fn file_of(variable: &str) -> &str {
     variable.rsplit('\\').next().unwrap_or(variable)
 }
 
+/// That `said`, atomos Setup's start stopped before its try was given
+/// back, says the try of `counted` stays counted first and the sentence
+/// last, under nothing else: the version before, or its Setup, from the
+/// boot menu, and the medium last, as Setup shares its root with the
+/// system (D-20261224-1352, as ruled on 2026-12-24).
+fn setup_stopped_said(said: &str, counted: &str) {
+    let sentence = said
+        .lines()
+        .find(|line| line.starts_with("atomos Setup cannot start: "))
+        .unwrap_or_else(|| panic!("no sentence:\n{said}"));
+    assert!(
+        sentence.starts_with("atomos Setup cannot start: finding the system's slot failed (")
+            && sentence.ends_with(
+                "choose the version before or its atomos Setup in the boot menu, which holding \
+                 the space bar shows as the machine starts; if neither starts, start the \
+                 machine from an atomos installation medium."
+            ),
+        "{sentence}"
+    );
+    let kept = format!(
+        "atomos-init: atomos Setup stopped before it gave back the try systemd-boot counted for \
+         its start, so the try stays counted: /EFI/Linux/{counted} has one fewer than before \
+         Setup started"
+    );
+    assert!(
+        said.find(&kept)
+            .is_some_and(|at| said.rfind(sentence).is_some_and(|sentence| at < sentence)),
+        "{said}"
+    );
+}
+
 #[test]
 fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_is_blessed() {
     // A version put in place with its three tries and started once, as
@@ -443,24 +474,11 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     let machine = starting(&at, &disk, "none", true);
     let said = plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot.duration()));
     eprintln!("{said}");
-    assert!(
-        said.contains("atomos-init: cannot start this system."),
-        "{said}"
-    );
-    assert!(said.contains("while: finding the system's slot"), "{said}");
-    assert!(
-        said.contains(&format!(
-            "atomos-init: atomos Setup stopped before it gave back the try systemd-boot counted \
-             for its start, so the try stays counted: /EFI/Linux/{} has one fewer than before \
-             Setup started",
-            file("+2-1")
-        )),
-        "{said}"
-    );
+    setup_stopped_said(&said, &file("+2-1"));
     assert!(!said.contains("This version is on trial"), "{said}");
     assert!(said.contains("reboot: System halted"), "{said}");
     // Stopped at once, as every stop on purpose is: nothing holds a halt up
     // (measurement 0358).
-    atomos_testkit::timed::stopped_within(&said, "cannot start this system")
+    atomos_testkit::timed::stopped_within(&said, atomos_init::boot::SETUP_CANNOT_START)
         .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 }

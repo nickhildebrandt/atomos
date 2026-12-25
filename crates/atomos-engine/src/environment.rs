@@ -344,7 +344,7 @@ pub fn laid(
     let lock = crate::lock::held(
         Some(wanted.locking),
         (&laid.root, &[]),
-        (&catalogue, None),
+        &catalogue,
         (&heard.asked, &BTreeMap::new()),
     )
     .map_err(Error::Unlocked)?;

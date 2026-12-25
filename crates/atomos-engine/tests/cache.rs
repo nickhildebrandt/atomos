@@ -594,7 +594,7 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing_it_made() {
     // Requirement: Q-307 -- `--fresh` runs every step again and nothing
     // more; a download still comes from the cache, held to its digest.
     // Technique: partition of what the cache holds -- what a build made
-    // (a step's result, a remembered answer, a rescue shell) and what was
+    // (a step's result, a remembered answer) and what was
     // downloaded (a blob). Oracle: the owner's answer; and a fresh build
     // does not stop storing, so the build after it is warm again.
     let workspace = common::directory("fresh");
@@ -620,7 +620,7 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing_it_made() {
         indexes: Vec::new(),
     };
     fresh.remember("the archive", &answer).expect("kept");
-    fresh.keep_rescue_shell("ab", b"a shell").expect("kept");
+    fresh.keep_index_table("ab", b"a table").expect("kept");
 
     assert!(!fresh.holds(&key()), "a fresh build runs every step");
     assert!(
@@ -637,23 +637,19 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing_it_made() {
         None,
         "no remembered answer"
     );
-    assert_eq!(fresh.rescue_shell("ab"), None, "no rescue shell");
+    assert_eq!(fresh.index_table("ab"), None, "no index table");
 
     let next = cache_at(&workspace);
     assert!(restored(&next, &key(), &mut Rootfs::new()));
     assert_eq!(next.blob(&digest, None), Some(bytes));
     assert_eq!(next.remembered("the archive"), Some(answer));
-    assert_eq!(next.rescue_shell("ab"), Some(b"a shell".to_vec()));
-    assert_eq!(
-        next.rescue_shell("cd"),
-        None,
-        "kept under its package's hash"
-    );
+    assert_eq!(next.index_table("ab"), Some(b"a table".to_vec()));
+    assert_eq!(next.index_table("cd"), None, "kept under its index's hash");
     // And a build with no cache keeps nothing and says nothing went wrong.
     Cache::none()
-        .keep_rescue_shell("ab", b"a shell")
+        .keep_index_table("ab", b"a table")
         .expect("nowhere to keep it");
-    assert_eq!(Cache::none().rescue_shell("ab"), None);
+    assert_eq!(Cache::none().index_table("ab"), None);
 }
 
 // --- compressed blocks (Q-028) -------------------------------------------

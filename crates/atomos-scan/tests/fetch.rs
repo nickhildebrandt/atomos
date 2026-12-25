@@ -277,7 +277,7 @@ fn fewer_packages_wanted_are_less_read() {
     let one = keeper
         .feeds(
             "Debian:13",
-            &BTreeSet::from(["busybox".to_owned()]),
+            &BTreeSet::from(["dbus".to_owned()]),
             &BTreeSet::new(),
             &Taking::Live,
         )
