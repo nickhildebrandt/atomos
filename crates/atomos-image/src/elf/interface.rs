@@ -575,6 +575,7 @@ mod tests {
         let symbol = |value, section| Symbol {
             name: "z".to_owned(),
             version: None,
+            library: None,
             kind: Kind::Object,
             binding: Binding::Global,
             visibility: Visibility::Default,
