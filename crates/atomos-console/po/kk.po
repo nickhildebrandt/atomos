@@ -64,8 +64,9 @@ msgstr "_Көшіру"
 msgid "_Paste"
 msgstr "Кірі_стіру"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Select All"
-msgstr "Б_арлығын таңдау"
+msgstr "_Барлығын таңдау"
 
 msgid "Show in _Files"
 msgstr "_Файлдар қолданбасында көрсету"
@@ -79,8 +80,9 @@ msgstr "Барлық беттерді көр_сету"
 msgid "_Fullscreen"
 msgstr "_Толық экран"
 
-msgid "Leave _Fullscreen"
-msgstr "_Толық экраннан шығу"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Leave Fullscreen"
+msgstr "Толық _экраннан шығу"
 
 msgid "Shrink Text"
 msgstr "Мәтінді кішірейту"
@@ -100,14 +102,16 @@ msgstr "Басты мәзір"
 msgid "New Tab"
 msgstr "Жаңа бет"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "Жаңа терезеге жы_лжыту"
 
 msgid "_Close"
 msgstr "Жа_бу"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Пернетақта жарлықтары"
 
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov"
@@ -118,102 +122,130 @@ msgstr "Ба_птаулар"
 msgid "_Keyboard Shortcuts"
 msgstr "П_ернетақта жарлықтары"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "_Help"
-msgstr ""
+msgstr "_Көмек"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos Desktop құрамына кіреді."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Бұл бағдарлама ешқандай кепілдіксіз таратылады. Оны <a href=\"%1$s\">%2$s</a> шарттарына сәйкес таратуға және өзгертуге болады."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> лицензиясымен таратылады. atomos Desktop оны %3$s жылы өзгертті, ал өзгертілген нұсқасы <a href=\"%4$s\">%5$s</a> лицензиясымен таратылады."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Оның лицензиялары мен авторлары <a href=\"%s\">авторлық құқық файлында</a> көрсетілген."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s авторлары"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License, нұсқасы 2 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License, нұсқасы 3 не одан кейін шыққан"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License, нұсқасы 2 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, нұсқасы 2.1 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License, нұсқасы 3 не одан кейін шыққан"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, нұсқасы 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Нұсқаулық орнатылмаған"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Нұсқаулықты ашу мүмкін емес"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Әрекеттер"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Бас тарту"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Дайын"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Бас тартылған"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d әрекет аяқталды"
+msgstr[1] "%d әрекет аяқталды"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Әрекеттер орындалуда"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Әрекет әлі аяқталмады"
+msgstr[1] "Әрекеттер әлі аяқталмады"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Терезе жабылғаннан кейін де ол орындалуын жалғастыра алады, ал аяқталған кезде хабарлама келеді."
+msgstr[1] "Терезе жабылғаннан кейін де олар орындалуын жалғастыра алады, ал аяқталған кезде хабарлама келеді."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Жалғастыра беру"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Әрекеттен _бас тарту"
+msgstr[1] "Әрекеттерден _бас тарту"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "Ар_тқа"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Іздеу"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Орналасуы"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Көрініс опциялары"
 
 msgid "Console"
 msgstr "Консоль"
@@ -299,12 +331,14 @@ msgstr "_Жабу"
 msgid "No Font Set"
 msgstr "Қаріп орнатылмады"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the text's size as a percentage, as in "120%".
 msgid "%s%%"
-msgstr ""
+msgstr "%s%%"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Нұсқа ақпаратын шығару және шығу"
 
 msgid "Set the working directory"
 msgstr "Жұмыс бумасын орнату"
@@ -318,8 +352,9 @@ msgstr "Терезенің бастапқы атауын орнату"
 msgid "TITLE"
 msgstr "АТАУЫ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open a tab in the window last used"
-msgstr ""
+msgstr "Соңғы қолданылған терезеде бетті ашу"
 
 msgid "Execute the argument to this option inside the terminal"
 msgstr "Терминал ішінде осы параметрге аргументтерді орындау"
@@ -341,17 +376,20 @@ msgctxt "shortcut window"
 msgid "New Window"
 msgstr "Жаңа терезе"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "Шығу"
 
+# Taken from GNOME's gnome-dictionary catalogue (main, 0f14a2e4ed92).
 msgctxt "shortcut window"
 msgid "Preferences"
-msgstr ""
+msgstr "Баптаулар"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Пернетақта жарлықтары"
 
 msgctxt "shortcut window"
 msgid "Terminal"
@@ -443,68 +481,90 @@ msgstr "Консольде ашу"
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "GNOME жұмыс үстеліне арналған пайдаланушыға ыңғайлы қарапайым терминал эмуляторы."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text size"
-msgstr ""
+msgstr "Мәтін өлшемі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
-msgstr ""
+msgstr "Терминал мәтінінің өлшемі, қаріп өлшеміне көбейткіш ретінде, оннан бір қадаммен; оны барлық терезелер мен беттер ортақ қолданады."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Custom font"
-msgstr ""
+msgstr "Таңдауыңызша қаріп"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A Pango font description, family and size, used where use-system-font is off."
-msgstr ""
+msgstr "Pango қаріп сипаттамасы (түрі мен өлшемі), use-system-font сөндірулі болғанда қолданылады."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Use the system's monospace font"
-msgstr ""
+msgstr "Жүйенің тұрақты енді қаріпін қолдану"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
-msgstr ""
+msgstr "Терминал custom-font орнына жұмыс үстелінің тұрақты енді қаріпін қолдана ма."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "Шексіз кері айналдыру"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
-msgstr ""
+msgstr "Терминал scrollback-lines орнына жазылған әрбір жолды сақтай ма."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scrollback lines"
-msgstr ""
+msgstr "Кері айналдыру жолдары"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many lines the terminal keeps above its screen."
-msgstr ""
+msgstr "Терминал өз экранынан жоғары қанша жолды сақтайды."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Audible bell"
-msgstr ""
+msgstr "Дыбыстық сигнал"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell plays the desktop's alert sound."
-msgstr ""
+msgstr "Терминал сигналы жұмыс үстелінің ескерту дыбысын ойната ма."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Visual bell"
-msgstr ""
+msgstr "Көрнекі сигнал"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell flashes the header bar."
-msgstr ""
+msgstr "Терминал сигналы тақырып панелін жыпылықтата ма."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Software flow control"
-msgstr ""
+msgstr "Бағдарламалық ағынды басқару"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
-msgstr ""
+msgstr "Ctrl+S және Ctrl+Q терминал шығысын тоқтатып, қайта жалғастыра ма (XON/XOFF), әлде ондағы бағдарламаларға жібериле ме."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Терезе ені"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "Соңғы терезенің жабылған кездегі ені (максималды етілмеген); ешбір терезе жабылмаған болса, -1."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Терезе биіктігі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "Соңғы терезенің жабылған кездегі биіктігі (максималды етілмеген); ешбір терезе жабылмаған болса, -1."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Терезе максималды етілген"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the last window was maximised when it was closed."
-msgstr ""
+msgstr "Соңғы терезе жабылған кезде максималды етілген бе."

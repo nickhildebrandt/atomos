@@ -10,14 +10,16 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Alarms"
-msgstr ""
+msgstr "No hi ha cap alarma"
 
 msgid "Add A_larm"
 msgstr "_Afegeix una alarma"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Select"
-msgstr ""
+msgstr "Selecciona"
 
 msgid "Repeats"
 msgstr "Repeticions"
@@ -49,8 +51,9 @@ msgstr "Minuts"
 msgid "Name"
 msgstr "Nom"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Colour"
-msgstr ""
+msgstr "Color"
 
 msgid "Alarm Sound"
 msgstr "So de l'alarma"
@@ -98,29 +101,38 @@ msgstr "_Atura"
 msgid "S_nooze"
 msgstr "_Posposa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Stopwatches"
-msgstr ""
+msgstr "No hi ha cap cronòmetre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Add Stopwatch"
-msgstr ""
+msgstr "_Afegeix un cronòmetre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Edit…"
-msgstr ""
+msgstr "_Edita…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Copy Laps"
-msgstr ""
+msgstr "_Copia les voltes"
 
-msgid "_Export Laps…"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "E_xport Laps…"
+msgstr "Exporta _les voltes…"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "_Delete"
-msgstr ""
+msgstr "_Suprimeix"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Stopwatch Menu"
-msgstr ""
+msgstr "Menú del cronòmetre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Lap"
-msgstr ""
+msgstr "Volta"
 
 msgid "Reset"
 msgstr "Reinicia"
@@ -131,14 +143,17 @@ msgstr "Inicia"
 msgid "Pause"
 msgstr "Fes una pausa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "New Stopwatch"
-msgstr ""
+msgstr "Cronòmetre nou"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Timers"
-msgstr ""
+msgstr "No hi ha cap temporitzador"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Add Timer"
-msgstr ""
+msgstr "_Afegeix un temporitzador"
 
 msgid "Quick Start"
 msgstr "Inici ràpid"
@@ -216,8 +231,9 @@ msgstr "Segons"
 msgid "New Timer"
 msgstr "Temporitzador nou"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "_Start"
-msgstr ""
+msgstr "_Inicia"
 
 msgid "Clocks"
 msgstr "Rellotges"
@@ -237,20 +253,23 @@ msgstr "_Cronòmetre"
 msgid "_Timer"
 msgstr "_Temporitzador"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Select _All"
-msgstr ""
+msgstr "Selecciona-ho _tot"
 
 msgid "Clock"
 msgstr "Rellotges"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Stopwatch"
-msgstr ""
+msgstr "Cronòmetre"
 
 msgid "Alarm Ringing"
 msgstr "So de l'alarma"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No World Clocks"
-msgstr ""
+msgstr "No hi ha cap rellotge del món"
 
 msgid "_Add World Clock"
 msgstr "_Afegeix un rellotge del món"
@@ -359,20 +378,22 @@ msgid_plural "%s minutes"
 msgstr[0] "%s minut"
 msgstr[1] "%s minuts"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Two parts of the time until an alarm rings, each a
 #. whole phrase such as "2 hours" or "5 minutes", the larger first;
 #. write them as your language lists the units of a duration
 msgctxt "Units of a duration"
 msgid "%1$s, %2$s"
-msgstr ""
+msgstr "%1$s i %2$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Three parts of the time until an alarm rings, each a
 #. whole phrase such as "1 day", "2 hours" or "5 minutes", the
 #. largest first; write them as your language lists the units of a
 #. duration
 msgctxt "Units of a duration"
 msgid "%1$s, %2$s, %3$s"
-msgstr ""
+msgstr "%1$s, %2$s i %3$s"
 
 msgid "Tomorrow"
 msgstr "Demà"
@@ -508,26 +529,30 @@ msgstr "Joguines"
 msgid "Lap %i"
 msgstr "Volta %i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A column's heading of a stopwatch's laps, copied to
 #. be pasted into a spreadsheet
 msgctxt "Columns of the laps copied"
 msgid "Lap"
-msgstr ""
+msgstr "Volta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A column's heading of a stopwatch's laps, copied to
 #. be pasted into a spreadsheet
 msgctxt "Columns of the laps copied"
 msgid "Lap time"
-msgstr ""
+msgstr "Temps de la volta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A column's heading of a stopwatch's laps, copied to
 #. be pasted into a spreadsheet
 msgctxt "Columns of the laps copied"
 msgid "Total"
-msgstr ""
+msgstr "Total"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Dreceres de teclat"
 
 msgid "translator-credits"
 msgstr ""
@@ -535,8 +560,9 @@ msgstr ""
 "Joan Mas Lloret\n"
 "Victor Dargallo"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Preferències"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Dreceres del teclat"
@@ -544,99 +570,126 @@ msgstr "_Dreceres del teclat"
 msgid "_Help"
 msgstr "A_juda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Part de l'escriptori atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Aquest programa no té cap garantia. El podeu compartir i modificar d'acord amb els termes de la <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Publicat sota la <a href=\"%1$s\">%2$s</a>. L'escriptori atomos el va modificar l'any %3$s, i la versió modificada es publica sota la <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Les seves llicències i els seus autors s'indiquen al <a href=\"%s\">seu fitxer de drets d'autor</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autors de %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Llicència Pública General GNU, versió 2 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Llicència Pública General GNU, versió 3 o posterior"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Llicència Pública General de Biblioteques GNU, versió 2 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Llicència Pública General Reduïda GNU, versió 2.1 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Llicència Pública General Reduïda GNU, versió 3 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Llicència Apache, versió 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "El manual no està instal·lat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "No s'ha pogut obrir el manual"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operacions"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Cancel·la"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Acabat"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Cancel·lat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ha acabat %d operació"
+msgstr[1] "Han acabat %d operacions"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Hi ha operacions en curs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Encara hi ha una operació en curs"
+msgstr[1] "Encara hi ha operacions en curs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Pot continuar executant-se després de tancar la finestra, i una notificació us avisarà quan hagi acabat."
+msgstr[1] "Poden continuar executant-se després de tancar la finestra, i una notificació us avisarà quan hagin acabat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Continua _executant-se"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Cancel·la l'operació"
+msgstr[1] "_Cancel·la les operacions"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Enrere"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Cerca"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Ubicació"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opcions de la vista"
 
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Rellotges de tot el món, a més d'alarmes, de cronòmetres i de temporitzadors"
@@ -647,11 +700,13 @@ msgstr "_Quant al Rellotges del món"
 msgid "Print version information and exit"
 msgstr "Mostra la informació de la versió i surt"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Edit Timer"
-msgstr ""
+msgstr "Edita el temporitzador"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Timer"
-msgstr ""
+msgstr "Temporitzador"
 
 msgid "Edit Alarm"
 msgstr "Edita l'alarma"
@@ -678,11 +733,13 @@ msgstr "S'ha acabat el temps!"
 msgid "Timer countdown finished"
 msgstr "S'ha acabat el compte enrere"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Alarms and timers could not be changed"
-msgstr ""
+msgstr "No s'han pogut modificar les alarmes i els temporitzadors"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound could not be played"
-msgstr ""
+msgstr "No s'ha pogut reproduir el so"
 
 msgid "_Pause"
 msgstr "_Pausa"
@@ -699,102 +756,125 @@ msgstr "_Inici"
 msgid "_Clear"
 msgstr "_Neteja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Edit Stopwatch"
-msgstr ""
+msgstr "Edita el cronòmetre"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many laps a stopwatch took, such as 3.
 msgid "%s lap"
 msgid_plural "%s laps"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%s volta"
+msgstr[1] "%s voltes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fastest"
-msgstr ""
+msgstr "La més ràpida"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Slowest"
-msgstr ""
+msgstr "La més lenta"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Undo"
-msgstr ""
+msgstr "_Desfés"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
 msgid_plural "%s world clocks deleted"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "S'ha suprimit %s rellotge del món"
+msgstr[1] "S'han suprimit %s rellotges del món"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s alarm deleted"
 msgid_plural "%s alarms deleted"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "S'ha suprimit %s alarma"
+msgstr[1] "S'han suprimit %s alarmes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s stopwatch deleted"
 msgid_plural "%s stopwatches deleted"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "S'ha suprimit %s cronòmetre"
+msgstr[1] "S'han suprimit %s cronòmetres"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s timer deleted"
 msgid_plural "%s timers deleted"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "S'ha suprimit %s temporitzador"
+msgstr[1] "S'han suprimit %s temporitzadors"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many items are selected, such as 3.
 msgid "%s Selected"
 msgid_plural "%s Selected"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%s seleccionat"
+msgstr[1] "%s seleccionats"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "None"
-msgstr ""
+msgstr "Cap"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Blue"
-msgstr ""
+msgstr "Blau"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Teal"
-msgstr ""
+msgstr "Verd blavós"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Green"
-msgstr ""
+msgstr "Verd"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Yellow"
-msgstr ""
+msgstr "Groc"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Orange"
-msgstr ""
+msgstr "Taronja"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Red"
-msgstr ""
+msgstr "Vermell"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Pink"
-msgstr ""
+msgstr "Rosa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Purple"
-msgstr ""
+msgstr "Lila"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Slate"
-msgstr ""
+msgstr "Pissarra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Laps copied"
-msgstr ""
+msgstr "S'han copiat les voltes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Export Laps"
-msgstr ""
+msgstr "Exporta les voltes"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The laps could not be written"
-msgstr ""
+msgstr "No s'han pogut escriure les voltes"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -812,9 +892,10 @@ msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Dreceres de teclat"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Tanca la finestra"
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -844,13 +925,15 @@ msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "Ves a la secció del temporitzador"
 
+# Taken from GNOME's papers catalogue (main, dbb0a526751e).
 msgctxt "shortcut window"
 msgid "Select All"
-msgstr ""
+msgstr "Selecciona-ho tot"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Delete the Selected Items"
-msgstr ""
+msgstr "Suprimeix els elements seleccionats"
 
 msgctxt "shortcut window"
 msgid "World Clocks"
@@ -876,9 +959,10 @@ msgctxt "shortcut window"
 msgid "Reset"
 msgstr "Reinicia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "New Stopwatch"
-msgstr ""
+msgstr "Cronòmetre nou"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -926,17 +1010,21 @@ msgstr "Estat del quadre"
 msgid "Current clock panel."
 msgstr "Quadre de rellotge actual."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Amplada de la finestra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
+msgstr "L'amplada de la finestra, sense maximitzar, quan es va tancar per última vegada; -1 per a la mida pròpia de la finestra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Alçada de la finestra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
+msgstr "L'alçada de la finestra, sense maximitzar, quan es va tancar per última vegada; -1 per a la mida pròpia de la finestra."
 
 msgid "Window maximized"
 msgstr "Finestra maximitzada"

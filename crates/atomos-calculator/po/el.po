@@ -13,8 +13,9 @@ msgstr ""
 msgid "Inverse Modifier [Shift]"
 msgstr "Αντιστροφή Τροποποιητή [Shift]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier"
-msgstr ""
+msgstr "Αντιστροφή Τροποποιητή"
 
 msgid "Sine"
 msgstr "Ημίτονο"
@@ -68,8 +69,9 @@ msgstr "Τετραγωνική Ρίζα"
 msgid "Exponent [^ or **]"
 msgstr "Δύναμη [^ ή **]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent"
-msgstr ""
+msgstr "Δύναμη"
 
 msgid "Nth Root"
 msgstr "Ν-οστή Ρίζα"
@@ -123,8 +125,9 @@ msgstr "Απόλυτη Τιμή"
 msgid "Factorial [!]"
 msgstr "Παραγοντικό [!]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial"
-msgstr ""
+msgstr "Παραγοντικό"
 
 msgid "Pi [Ctrl+P]"
 msgstr "Πι [Ctrl+P]"
@@ -353,26 +356,33 @@ msgstr "Επιλογή αριθμού ορισμάτων"
 msgid "Add function"
 msgstr "Προσθήκη συνάρτησης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Result"
-msgstr ""
+msgstr "Αντιγραφή _Αποτελέσματος"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Calculation"
-msgstr ""
+msgstr "Αντιγραφή _Υπολογισμού"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search History"
-msgstr ""
+msgstr "Αναζήτηση Ιστορικού"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "History"
-msgstr ""
+msgstr "Ιστορικό"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No History"
-msgstr ""
+msgstr "Κανένα Ιστορικό"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Solved calculations appear here"
-msgstr ""
+msgstr "Οι υπολογισμοί που επιλύθηκαν εμφανίζονται εδώ"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "No Results"
-msgstr ""
+msgstr "Κανένα αποτέλεσμα"
 
 msgid "Superscript Mode [Ctrl]"
 msgstr "Λειτουργία εκθέτη [Ctrl]"
@@ -415,14 +425,16 @@ msgstr "Πολλαπλασιασμός (×)"
 msgid "Subtract [-]"
 msgstr "Αφαίρεση [-]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subtract"
-msgstr ""
+msgstr "Αφαίρεση"
 
 msgid "Add [+]"
 msgstr "Πρόσθεση [+]"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Add"
-msgstr ""
+msgstr "Προσθήκη"
 
 msgid "Modulus Divide"
 msgstr "Υπόλοιπο Διαίρεσης Ακεραίων"
@@ -430,14 +442,16 @@ msgstr "Υπόλοιπο Διαίρεσης Ακεραίων"
 msgid "Percentage [%]"
 msgstr "Ποσοστό [%]"
 
+# Taken from GNOME's gnome-power-manager catalogue (main, 43c9a5977a60).
 msgid "Percentage"
-msgstr ""
+msgstr "Ποσοστό"
 
 msgid "Group [()]"
 msgstr "Ομάδα [()]"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Group"
-msgstr ""
+msgstr "Ομάδα"
 
 #. Translators: Label on the solve button (clicking this solves the displayed calculation)
 msgid "="
@@ -501,20 +515,23 @@ msgstr "Bitwise Exclusive NOR"
 msgid "Left Shift [<<]"
 msgstr "Αριστερή Μετατόπιση [<<]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift"
-msgstr ""
+msgstr "Αριστερή Μετατόπιση"
 
 msgid "Right Shift [>>]"
 msgstr "Δεξιά Μετατόπιση [>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift"
-msgstr ""
+msgstr "Δεξιά Μετατόπιση"
 
 msgid "Unsigned Right Shift [>>>]"
 msgstr "Απρόσημη Δεξιά Μετατόπιση [>>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift"
-msgstr ""
+msgstr "Απρόσημη Δεξιά Μετατόπιση"
 
 msgid "Binary Logarithm"
 msgstr "Δυαδικός Λογάριθμος"
@@ -612,29 +629,36 @@ msgstr "Αποθηκεύστε την τιμή σε υπάρχουσα ή νέα
 msgid "_New Window"
 msgstr "_Νέο Παράθυρο"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "Νέα _καρτέλα"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Clear History"
-msgstr "_Καθαρισμός Ιστορικού"
+msgstr "Καθαρισμός _Ιστορικού"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_Μετακίνηση σε νέο παράθυρο"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Close"
-msgstr ""
+msgstr "_Κλείσιμο"
 
 msgid "Calculator"
 msgstr "Αριθμομηχανή"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "View"
-msgstr ""
+msgstr "Προβολή"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculate"
-msgstr ""
+msgstr "Υπολογισμός"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keypad"
-msgstr ""
+msgstr "_Πληκτρολόγιο"
 
 msgid "Undo"
 msgstr "Αναίρεση"
@@ -648,8 +672,9 @@ msgstr "Κυρίως μενού"
 msgid "%s"
 msgstr "%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
-msgstr ""
+msgstr "Ένα φύλλο εργασίας περιέχει το πολύ %s συναρτήσεις: διαγράψτε πρώτα μία"
 
 msgid "Acres"
 msgstr "Acre"
@@ -804,11 +829,13 @@ msgstr "Έργια"
 msgid "Error: the number of periods must be positive"
 msgstr "Σφάλμα: ο αριθμός των περιόδων πρέπει να είναι θετικός"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation requires too many steps"
-msgstr ""
+msgstr "Η αποτίμηση απαιτεί πάρα πολλά βήματα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation timed out"
-msgstr ""
+msgstr "Η αποτίμηση υπερέβη το χρονικό όριο"
 
 msgid "Exabits"
 msgstr "Exabits"
@@ -825,11 +852,13 @@ msgstr "Exbibytes"
 msgid "Exponent is too large"
 msgstr "Ο εκθέτης είναι πολύ μεγάλος"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too complex"
-msgstr ""
+msgstr "Η έκφραση είναι πολύ σύνθετη"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too long"
-msgstr ""
+msgstr "Η έκφραση είναι πολύ μεγάλη"
 
 msgid "Factorial is too large"
 msgstr "Ο παραγοντικός αριθμός είναι πολύ μεγάλος"
@@ -870,8 +899,9 @@ msgstr "Λείπουν ορίσματα από την συνάρτηση «%s»"
 msgid "Function “%s” is not defined"
 msgstr "Η συνάρτηση «%s» δεν έχει οριστεί"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” recursion is too deep"
-msgstr ""
+msgstr "Η αναδρομή της συνάρτησης «%s» είναι πολύ βαθιά"
 
 msgid "Function “%s” takes %d argument"
 msgid_plural "Function “%s” takes %d arguments"
@@ -887,8 +917,9 @@ msgstr "Η συνάρτηση «%s» δέχεται 1 ή 2 ορίσματα"
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "Η συνάρτηση «%s» δέχεται τουλάχιστον 2 ορίσματα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” would call itself: %s"
-msgstr ""
+msgstr "Η συνάρτηση «%s» θα καλούσε τον εαυτό της: %s"
 
 msgid "Gibibits"
 msgstr "Gibibits"
@@ -1034,8 +1065,9 @@ msgstr "Δεν ορίζεται λογάριθμος με βάση 0 ή 1"
 msgid "Malformed expression"
 msgstr "Λανθασμένη διατύπωση έκφρασης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Malformed number “%s”"
-msgstr ""
+msgstr "Λανθασμένος αριθμός «%s»"
 
 msgid "Mass"
 msgstr "Μάζα"
@@ -1178,8 +1210,9 @@ msgstr "Δεν υπάρχει ιστορικό για τις ενέργειες 
 msgid "Number Base"
 msgstr "Αριθμητική Βάση"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operand is too large"
-msgstr ""
+msgstr "Ο τελεστέος είναι πολύ μεγάλος"
 
 msgid "Ounces"
 msgstr "Ουγκιές"
@@ -1259,8 +1292,9 @@ msgstr "Ακτίνια"
 msgid "Rankine"
 msgstr "Rankine"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result is too large"
-msgstr ""
+msgstr "Το αποτέλεσμα είναι πολύ μεγάλο"
 
 msgid "Root is too large"
 msgstr "Η ρίζα είναι πολύ μεγάλη"
@@ -1355,8 +1389,9 @@ msgstr "Terabytes"
 msgid "Terahertz"
 msgstr "Terahertz"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The base has no inverse modulo the modulus"
-msgstr ""
+msgstr "Η βάση δεν έχει αντίστροφο ως προς το μέτρο"
 
 msgid "The power of zero is undefined for a negative exponent"
 msgstr "Δεν ορίζονται δυνάμεις του μηδενός για αρνητικούς εκθέτες"
@@ -1364,11 +1399,13 @@ msgstr "Δεν ορίζονται δυνάμεις του μηδενός για 
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Το αποτέλεσμα είναι πολύ μεγάλο για εμφάνιση σε σταθερή μορφή. Δοκιμάστε άλλες μορφές αποτελέσματος"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is not a number"
-msgstr ""
+msgstr "Η τιμή προς μετατροπή δεν είναι αριθμός"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is too long"
-msgstr ""
+msgstr "Η τιμή προς μετατροπή έχει υπερβολικό μήκος"
 
 msgid "The zeroth root of a number is undefined"
 msgstr "Η μηδενική ρίζα ενός αριθμού είναι απροσδιόριστη"
@@ -1454,8 +1491,9 @@ msgstr "σε"
 msgid "to"
 msgstr "προς"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "“%s” is a function and cannot be assigned"
-msgstr ""
+msgstr "Το «%s» είναι συνάρτηση και δεν μπορεί να του εκχωρηθεί τιμή"
 
 msgctxt "unit-symbols"
 msgid "Bar,bar"
@@ -1965,8 +2003,9 @@ msgctxt "unit-symbols"
 msgid "zettabyte,zettabytes,ZB"
 msgstr "zettabyte,zettabytes,ZB"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Συντομεύσεις πληκτρολογίου"
 
 msgid "translator-credits"
 msgstr ""
@@ -1987,105 +2026,133 @@ msgstr ""
 msgid "_Preferences"
 msgstr "_Προτιμήσεις"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Keyboard Shortcuts"
-msgstr "Συντομεύσεις _πληκτρολογίου"
+msgstr "_Συντομεύσεις πληκτρολογίου"
 
 msgid "_Help"
 msgstr "_Βοήθεια"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Μέρος του atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Αυτό το πρόγραμμα παρέχεται χωρίς καμία απολύτως εγγύηση. Μπορείτε να το διαμοιραστείτε και να το τροποποιήσετε σύμφωνα με τους όρους της <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Διατίθεται υπό τους όρους της <a href=\"%1$s\">%2$s</a>. Το atomos Desktop το τροποποίησε το %3$s και η τροποποιημένη έκδοση διατίθεται υπό τους όρους της <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Οι άδειες και οι συγγραφείς της αναφέρονται στο <a href=\"%s\">αρχείο πνευματικών δικαιωμάτων</a> της."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Συγγραφείς του %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια GNU, έκδοση 2 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια GNU, έκδοση 3 ή νεότερη"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Γενική δημόσια άδεια βιβλιοθήκης GNU, έκδοση 2 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Γενική ελάσσων δημόσια άδεια GNU, έκδοση 2.1 ή νεότερη"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Γενική ελάσσων δημόσια άδεια GNU, έκδοση 3 ή νεότερη"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Άδεια Apache, Έκδοση 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Το εγχειρίδιο δεν είναι εγκατεστημένο"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Αδυναμία ανοίγματος του εγχειριδίου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Εργασίες"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Ακύρωση"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Ολοκληρώθηκε"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Ακυρώθηκε"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ολοκληρώθηκε %d εργασία"
+msgstr[1] "Ολοκληρώθηκαν %d εργασίες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Εκτελούνται εργασίες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Η εργασία εκτελείται ακόμα"
+msgstr[1] "Οι εργασίες εκτελούνται ακόμα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Μπορεί να συνεχίσει να εκτελείται αφού κλείσει το παράθυρο, και μια ειδοποίηση θα σας ενημερώσει όταν ολοκληρωθεί."
+msgstr[1] "Μπορούν να συνεχίσουν να εκτελούνται αφού κλείσει το παράθυρο, και μια ειδοποίηση θα σας ενημερώσει όταν ολοκληρωθούν."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Συνέχιση εκτέλεσης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Ακύρωση εργασίας"
+msgstr[1] "_Ακύρωση εργασιών"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Πίσω"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Αναζήτηση"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "Τοποθεσία"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Εμφάνιση επιλογών"
 
 msgid "A_bout Calculator"
 msgstr "Πε_ρί Αριθμομηχανής"
@@ -2096,8 +2163,9 @@ msgstr "Εκτελεί αριθμητικούς, επιστημονικούς ή
 msgid "Basic"
 msgstr "Βασική"
 
+# Taken from GNOME's gtksourceview catalogue (main, 1a330d36c680).
 msgid "Scientific"
-msgstr ""
+msgstr "Επιστημονική"
 
 msgid "Financial"
 msgstr "Εμπορική"
@@ -2105,27 +2173,34 @@ msgstr "Εμπορική"
 msgid "Conversion"
 msgstr "Μετατροπή"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Arithmetic and percentages"
-msgstr ""
+msgstr "Αριθμητική και ποσοστά"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Functions, powers, logarithms and complex numbers"
-msgstr ""
+msgstr "Συναρτήσεις, δυνάμεις, λογάριθμοι και μιγαδικοί αριθμοί"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bases, bitwise operations and word sizes"
-msgstr ""
+msgstr "Βάσεις, δυαδικές πράξεις και μήκη λέξης"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Interest, depreciation and payments"
-msgstr ""
+msgstr "Τόκοι, αποσβέσεις και πληρωμές"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Units of length, area, mass, time and more"
-msgstr ""
+msgstr "Μονάδες μήκους, εμβαδού, μάζας, χρόνου και άλλες"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of the tab in its window, such as 2.
 msgid "Worksheet %d"
-msgstr ""
+msgstr "Φύλλο εργασίας %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Start in given view (basic, scientific, programming, financial, conversion)"
-msgstr ""
+msgstr "Έναρξη στη δεδομένη προβολή (basic, scientific, programming, financial, conversion)"
 
 msgid "Solve given equation"
 msgstr "Λύση δεδομένης εξίσωσης"
@@ -2149,29 +2224,36 @@ msgid_plural "%d-bit"
 msgstr[0] "%d-bit"
 msgstr[1] "%d-bit"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the place of the bit in the word, from 0 to 63.
 msgid "Bit %d"
-msgstr ""
+msgstr "Δυαδικό ψηφίο %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The calculation failed"
-msgstr ""
+msgstr "Ο υπολογισμός απέτυχε"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
 msgid "The windows of the last session could not be read and were kept as “%s”"
-msgstr ""
+msgstr "Τα παράθυρα της τελευταίας συνεδρίας δεν ήταν δυνατό να διαβαστούν και διατηρήθηκαν ως «%s»"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows of the last session could not be read, and these windows will not be kept"
-msgstr ""
+msgstr "Τα παράθυρα της τελευταίας συνεδρίας δεν ήταν δυνατό να διαβαστούν και αυτά τα παράθυρα δεν θα διατηρηθούν"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows could not be kept"
-msgstr ""
+msgstr "Δεν ήταν δυνατή η διατήρηση των παραθύρων"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the most tabs the windows hold, such as 256.
 msgid "The windows hold at most %s tabs: close one first"
-msgstr ""
+msgstr "Τα παράθυρα περιέχουν το πολύ %s καρτέλες: κλείστε πρώτα μία"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The clipboard holds no text to paste"
-msgstr ""
+msgstr "Το πρόχειρο δεν περιέχει κείμενο για επικόλληση"
 
 msgid "Edit"
 msgstr "Επεξεργασία"
@@ -2220,25 +2302,30 @@ msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Άνοιγμα Νέου Παραθύρου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
+msgstr "Άνοιγμα Νέας Καρτέλας"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgctxt "shortcuts dialog"
 msgid "Close Current Tab"
-msgstr ""
+msgstr "Κλείσιμο τρέχουσας καρτέλας"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Reopen the Closed Tab"
-msgstr ""
+msgstr "Επανάνοιγμα Κλεισμένης Καρτέλας"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Next Tab"
-msgstr ""
+msgstr "Εναλλαγή στην Επόμενη Καρτέλα"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
+msgstr "Εναλλαγή στην Προηγούμενη Καρτέλα"
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2260,41 +2347,49 @@ msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "Συντομεύσεις Πληκτρολογίου"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show History"
-msgstr ""
+msgstr "Εμφάνιση Ιστορικού"
 
 msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Καθαρισμός Ιστορικού"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
-msgstr ""
+msgstr "Εναλλαγή Προβολών"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Basic View"
-msgstr ""
+msgstr "Εναλλαγή σε Βασική Προβολή"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Scientific View"
-msgstr ""
+msgstr "Εναλλαγή σε Επιστημονική Προβολή"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Programming View"
-msgstr ""
+msgstr "Εναλλαγή σε Προγραμματιστική Προβολή"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Financial View"
-msgstr ""
+msgstr "Εναλλαγή σε Εμπορική Προβολή"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Conversion View"
-msgstr ""
+msgstr "Εναλλαγή σε Προβολή Μετατροπής"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show or Hide the Keypad"
-msgstr ""
+msgstr "Εμφάνιση ή Απόκρυψη Πληκτρολογίου"
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2388,14 +2483,17 @@ msgstr "Η οικονομική λειτουργία υποστηρίζει δι
 msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
 msgstr "Η λειτουργία προγραμματισμού υποστηρίζει υπολογισμούς με χρήση κοινών βάσεων (δυαδική, οκταδική, δεκαδική και δεκαεξαδική), λειτουργίες bitwise, συμπλήρωμα δύο, μετατροπή κώδικα χαρακτήρα σε χαρακτήρα και άλλα."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion mode supports conversions between common units and number bases."
-msgstr ""
+msgstr "Η λειτουργία μετατροπής υποστηρίζει μετατροπές μεταξύ κοινών μονάδων και αριθμητικών βάσεων."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the history"
-msgstr ""
+msgstr "Εμφάνιση του ιστορικού"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
-msgstr ""
+msgstr "Αν το πλαίσιο ιστορικού εμφανίζεται δίπλα στα πλήκτρα όταν το παράθυρο είναι αρκετά πλατύ και για τα δύο. Εγγράφεται όταν το ιστορικό εμφανίζεται ή αποκρύπτεται σε τέτοιο παράθυρο· ένα στενό παράθυρο εμφανίζει το ιστορικό από πάνω και δεν εγγράφει τίποτα."
 
 msgid "Accuracy value"
 msgstr "Τιμή ακρίβειας"

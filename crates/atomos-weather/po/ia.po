@@ -17,7 +17,7 @@ msgstr ""
 "X-DL-State: Translating\n"
 "X-Generator: Gtranslator 49.0\n"
 "X-DL-VCS-Web: https://gitlab.gnome.org/GNOME/gnome-weather/\n"
-"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "Temperature"
 msgstr ""

@@ -13,8 +13,9 @@ msgstr ""
 msgid "Inverse Modifier [Shift]"
 msgstr "ئەكسى ئۆزگەرتكۈچ [Shift]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Inverse Modifier"
-msgstr ""
+msgstr "ئەكسى ئۆزگەرتكۈچ"
 
 msgid "Sine"
 msgstr "سىنۇس"
@@ -68,8 +69,9 @@ msgstr "كىۋادرات يىلتىز"
 msgid "Exponent [^ or **]"
 msgstr "دەرىجە[^ ياكى **]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Exponent"
-msgstr ""
+msgstr "دەرىجە"
 
 msgid "Nth Root"
 msgstr "N ىنچى دەرىجىلىك كىۋادرات يىلتىز"
@@ -123,8 +125,9 @@ msgstr "مۇتلەق قىممەت"
 msgid "Factorial [!]"
 msgstr "فاكتورىئال[!]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Factorial"
-msgstr ""
+msgstr "فاكتورىئال"
 
 msgid "Pi [Ctrl+P]"
 msgstr "Pi [Ctrl+P]"
@@ -353,26 +356,33 @@ msgstr "ئۆزگەرگۈچى سانى تاللىنىدۇ"
 msgid "Add function"
 msgstr "فۇنكسىيە قوش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Result"
-msgstr ""
+msgstr "نەتىجىنى كۆچۈر(_R)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Copy _Calculation"
-msgstr ""
+msgstr "ھېسابلاشنى كۆچۈر(_C)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search History"
-msgstr ""
+msgstr "تارىختىن ئىزدە"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "History"
-msgstr ""
+msgstr "ئىز"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No History"
-msgstr ""
+msgstr "تارىخ يوق"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Solved calculations appear here"
-msgstr ""
+msgstr "يېشىلگەن ھېسابلاشلار بۇ يەردە كۆرۈنىدۇ"
 
+# Taken from GNOME's gnome-characters catalogue (main, 173b822a1e42).
 msgid "No Results"
-msgstr ""
+msgstr "نەتىجە يوق"
 
 msgid "Superscript Mode [Ctrl]"
 msgstr "ئۈستى ئىندېكس ھالىتى[Ctrl]"
@@ -415,14 +425,16 @@ msgstr "كۆپەيتىش(×)"
 msgid "Subtract [-]"
 msgstr "ئېلىش[-]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Subtract"
-msgstr ""
+msgstr "ئېلىش"
 
 msgid "Add [+]"
 msgstr "قوشۇش [+]"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Add"
-msgstr ""
+msgstr "قوش"
 
 msgid "Modulus Divide"
 msgstr "قالدۇقنى ھېسابلاش"
@@ -430,14 +442,16 @@ msgstr "قالدۇقنى ھېسابلاش"
 msgid "Percentage [%]"
 msgstr "پىرسەنت[%]"
 
+# Taken from GNOME's gnome-power-manager catalogue (main, 43c9a5977a60).
 msgid "Percentage"
-msgstr ""
+msgstr "پىرسەنت"
 
 msgid "Group [()]"
 msgstr "گۇرۇپپا [()]"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Group"
-msgstr ""
+msgstr "گۇرۇپپا"
 
 #. Translators: Label on the solve button (clicking this solves the displayed calculation)
 msgid "="
@@ -501,20 +515,23 @@ msgstr "خانە بويىچە غەيرى NOR"
 msgid "Left Shift [<<]"
 msgstr "سولغا يۆتكە [<<]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Left Shift"
-msgstr ""
+msgstr "سولغا يۆتكە"
 
 msgid "Right Shift [>>]"
 msgstr "ئوڭغا يۆتكە [>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Right Shift"
-msgstr ""
+msgstr "ئوڭغا يۆتكە"
 
 msgid "Unsigned Right Shift [>>>]"
 msgstr "ئەمەلسىز ئوڭغا يۆتكە [>>>]"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unsigned Right Shift"
-msgstr ""
+msgstr "ئەمەلسىز ئوڭغا يۆتكە"
 
 msgid "Binary Logarithm"
 msgstr "ئىككىلىك لوگارىفما"
@@ -612,29 +629,35 @@ msgstr "قىممەتنى مەۋجۇت ياكى يېڭى ئۆزگەرگۈچىگە
 msgid "_New Window"
 msgstr "يېڭى كۆزنەك(_N)"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "New _Tab"
-msgstr ""
+msgstr "يېڭى بەتكۈچ(_T)"
 
 msgid "_Clear History"
 msgstr "تارىخنى تازىلا(_C)"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "يېڭى كۆزنەككە يۆتكەل(_M)"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Close"
-msgstr ""
+msgstr "ياپ(_C)"
 
 msgid "Calculator"
 msgstr "ھېسابلىغۇچ"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "View"
-msgstr ""
+msgstr "كۆرۈنۈش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Calculate"
-msgstr ""
+msgstr "ھېسابلاش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keypad"
-msgstr ""
+msgstr "كۇنۇپكا تاختىسى(_K)"
 
 msgid "Undo"
 msgstr "يېنىۋال"
@@ -648,8 +671,9 @@ msgstr "ئاساسىي تىزىملىك"
 msgid "%s"
 msgstr "%s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A worksheet holds at most %s functions: delete one first"
-msgstr ""
+msgstr "بىر خىزمەت جەدۋىلىدە ئەڭ كۆپ بولغاندا %s فۇنكسىيە بولىدۇ: ئاۋۋال بىرىنى ئۆچۈرۈڭ"
 
 msgid "Acres"
 msgstr "ئىنگلىز موسى"
@@ -804,11 +828,13 @@ msgstr "Ergs"
 msgid "Error: the number of periods must be positive"
 msgstr "خاتا: قەرەلى چوقۇم مۇسبەت سان بولىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation requires too many steps"
-msgstr ""
+msgstr "ھېسابلاش بەك كۆپ قەدەم تەلەپ قىلىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Evaluation timed out"
-msgstr ""
+msgstr "ھېسابلاشنىڭ ۋاقتى ئۆتۈپ كەتتى"
 
 msgid "Exabits"
 msgstr "ئېكسابىت"
@@ -825,11 +851,13 @@ msgstr "ئېكسبىبايت"
 msgid "Exponent is too large"
 msgstr "كۆرسەتكۈچ بەك چوڭ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too complex"
-msgstr ""
+msgstr "ئىپادە بەك مۇرەككەپ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Expression is too long"
-msgstr ""
+msgstr "ئىپادە بەك ئۇزۇن"
 
 msgid "Factorial is too large"
 msgstr "فاكتورىيال بەك چوڭ"
@@ -870,8 +898,9 @@ msgstr "فۇنكسىيە «%s» ئۆزگەرگۈچىسى كەم"
 msgid "Function “%s” is not defined"
 msgstr "«%s» فۇنكسىيە ئېنىقلانمىغان"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” recursion is too deep"
-msgstr ""
+msgstr "«%s» فۇنكسىيەنىڭ رېكۇرسىيەسى بەك چوڭقۇر"
 
 msgid "Function “%s” takes %d argument"
 msgid_plural "Function “%s” takes %d arguments"
@@ -886,8 +915,9 @@ msgstr "«%s» فۇنكسىيەنىڭ 1 ياكى 2 ئۆزگەرگۈچىسى بو
 msgid "Function “%s” takes at least 2 arguments"
 msgstr "«%s» فۇنكسىيەنىڭ كەم دېگەندە 2 ئۆزگەرگۈچىسى بولىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Function “%s” would call itself: %s"
-msgstr ""
+msgstr "«%s» فۇنكسىيە ئۆزىنى ئۆزى چاقىرىپ قالىدۇ: %s"
 
 msgid "Gibibits"
 msgstr "گىبىبىت"
@@ -1033,8 +1063,9 @@ msgstr "0 ياكى 1 ئاساسلىق لوگارىفمىغا ئېنىقلىما 
 msgid "Malformed expression"
 msgstr "قۇرۇلمىسى خاتا ئىپادە"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Malformed number “%s”"
-msgstr ""
+msgstr "قۇرۇلمىسى خاتا سان «%s»"
 
 msgid "Mass"
 msgstr "ماسسا"
@@ -1177,8 +1208,9 @@ msgstr "يېنىۋېلىش تارىخى يوق"
 msgid "Number Base"
 msgstr "خانە سۈرۈش ئاساسى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operand is too large"
-msgstr ""
+msgstr "ھېسابلىنىدىغان سان بەك چوڭ"
 
 msgid "Ounces"
 msgstr "ئۇنسىيە"
@@ -1258,8 +1290,9 @@ msgstr "رادىيان"
 msgid "Rankine"
 msgstr "رانكىن گىرادۇس"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Result is too large"
-msgstr ""
+msgstr "نەتىجە بەك چوڭ"
 
 msgid "Root is too large"
 msgstr "يىلتىز بەك چوڭ"
@@ -1354,8 +1387,9 @@ msgstr "تېرابايت"
 msgid "Terahertz"
 msgstr "تېراگېرتىس"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The base has no inverse modulo the modulus"
-msgstr ""
+msgstr "ئاساسنىڭ بۇ مودۇل بويىچە تەتۈر ئېلېمېنتى يوق"
 
 msgid "The power of zero is undefined for a negative exponent"
 msgstr "مەنپىي سانىڭ نۆلىنچى دەرىجىسىگە ئېنىقلىما بېرىلمىگەن"
@@ -1363,11 +1397,13 @@ msgstr "مەنپىي سانىڭ نۆلىنچى دەرىجىسىگە ئېنىقل
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "نەتىجە بەك ئۇزۇن بولغانلىقتىن مۇقىم پىچىمدا كۆرسىتەلمەيدۇ. باشقا نەتىجە پىچىمىنى سىناڭ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is not a number"
-msgstr ""
+msgstr "ئايلاندۇرىدىغان قىممەت سان ئەمەس"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The value to convert is too long"
-msgstr ""
+msgstr "ئايلاندۇرىدىغان قىممەت بەك ئۇزۇن"
 
 msgid "The zeroth root of a number is undefined"
 msgstr "ساننىڭ نۆل كىۋادرات يىلتىزى يوق"
@@ -1453,8 +1489,9 @@ msgstr "نېمىنى"
 msgid "to"
 msgstr "نېمىگە"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "“%s” is a function and cannot be assigned"
-msgstr ""
+msgstr "«%s» بىر فۇنكسىيە، ئۇنىڭغا قىممەت بەرگىلى بولمايدۇ"
 
 msgctxt "unit-symbols"
 msgid "Bar,bar"
@@ -1964,8 +2001,9 @@ msgctxt "unit-symbols"
 msgid "zettabyte,zettabytes,ZB"
 msgstr "زېتتابايت,زېتتابايت,ZB"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "ھەرپتاختا تېزلەتمىسى"
 
 msgid "translator-credits"
 msgstr ""
@@ -1981,95 +2019,122 @@ msgstr "ھەرپتاختا تېزلەتمىسى(_K)"
 msgid "_Help"
 msgstr "ياردەم(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos ئۈستەلئۈستىنىڭ بىر قىسمى."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "بۇ پىروگراممىنىڭ ھېچقانداق كاپالىتى يوق. ئۇنى <a href=\"%1$s\">%2$s</a> نىڭ شەرتلىرى بويىچە ھەمبەھىرلىسىڭىز ۋە ئۆزگەرتسىڭىز بولىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> بويىچە ئىجازەت بېرىلگەن. atomos ئۈستەلئۈستى ئۇنى %3$s-يىلى ئۆزگەرتكەن، ئۆزگەرتىلگەن نەشرىگە <a href=\"%4$s\">%5$s</a> بويىچە ئىجازەت بېرىلگەن."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "ئۇنىڭ ئىجازەتنامىلىرى ۋە ئاپتورلىرى <a href=\"%s\">نەشر ھوقۇقى ھۆججىتى</a> دە كۆرسىتىلگەن."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s نىڭ ئاپتورلىرى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 2-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 3-نەشرى ياكى يېڭىسى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU كۇتۇپخانا ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 2-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU يېنىكرەك ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 1.‏2‎‏-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU يېنىكرەك ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 3‎‏-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache ئىجازەتنامىسى، ‪2.0 ‬نەشرى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "قوللانما ئورنىتىلمىغان"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "قوللانمىنى ئاچالمىدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "مەشغۇلاتلار"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "ۋاز كەچ"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "تاماملاندى"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "ئەمەلدىن قالدۇرۇلدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d مەشغۇلات ئاخىرلاشتى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "مەشغۇلاتلار ئىجرا بولۇۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "مەشغۇلات تېخى ئىجرا بولۇۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "مەشغۇلات كۆزنەك يېپىلغاندىن كېيىنمۇ داۋاملىق ئىجرا بولالايدۇ، ئاخىرلاشقاندا ئۇقتۇرۇش ئارقىلىق خەۋەر قىلىنىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "داۋاملىق ئىجرا قىل(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "مەشغۇلاتنى ئەمەلدىن قالدۇر(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "قايت(_B)"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "ئىزدە"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "ئورنى"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "كۆرۈنۈش تاللانمىسى"
 
 msgid "A_bout Calculator"
 msgstr "ھېسابلىغۇچ ھەققىدە(_B)"
@@ -2080,8 +2145,9 @@ msgstr "ئارىفمېتىكىلىق، ئىلمىي ياكى ئىقتىسادى�
 msgid "Basic"
 msgstr "ئاساسىي"
 
+# Taken from GNOME's gtksourceview catalogue (main, 1a330d36c680).
 msgid "Scientific"
-msgstr ""
+msgstr "پەن-تېخنىكا"
 
 msgid "Financial"
 msgstr "مالىيە"
@@ -2089,27 +2155,34 @@ msgstr "مالىيە"
 msgid "Conversion"
 msgstr "ئايلاندۇرۇش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Arithmetic and percentages"
-msgstr ""
+msgstr "ئارىفمېتىكا ۋە پىرسەنت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Functions, powers, logarithms and complex numbers"
-msgstr ""
+msgstr "فۇنكسىيە، دەرىجە، لوگارىفما ۋە مۇرەككەپ سان"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Bases, bitwise operations and word sizes"
-msgstr ""
+msgstr "سانلار ئاساسى، خانە بويىچە مەشغۇلات ۋە سۆز ئۇزۇنلۇقى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Interest, depreciation and payments"
-msgstr ""
+msgstr "ئۆسۈم، ئامورتىزاتسىيە ۋە پۇل تاپشۇرۇش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Units of length, area, mass, time and more"
-msgstr ""
+msgstr "ئۇزۇنلۇق، دائىرە، ماسسا، ۋاقىت ۋە باشقا بىرلىكلەر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the number of the tab in its window, such as 2.
 msgid "Worksheet %d"
-msgstr ""
+msgstr "خىزمەت جەدۋىلى %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Start in given view (basic, scientific, programming, financial, conversion)"
-msgstr ""
+msgstr "بېرىلگەن كۆرۈنۈشتە باشلاش (basic, scientific, programming, financial, conversion)"
 
 msgid "Solve given equation"
 msgstr "بېرىلگەن تەڭلىمىنى يېشىش"
@@ -2132,29 +2205,36 @@ msgid "%d-bit"
 msgid_plural "%d-bit"
 msgstr[0] "%d-بىت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is the place of the bit in the word, from 0 to 63.
 msgid "Bit %d"
-msgstr ""
+msgstr "بىت %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The calculation failed"
-msgstr ""
+msgstr "ھېسابلاش مەغلۇپ بولدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the file the unreadable windows are kept in, such as windows.unreadable.
 msgid "The windows of the last session could not be read and were kept as “%s”"
-msgstr ""
+msgstr "ئالدىنقى ئەڭگىمەنىڭ كۆزنەكلىرىنى ئوقۇيالمىدى، ئۇلار «%s» سۈپىتىدە ساقلاندى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows of the last session could not be read, and these windows will not be kept"
-msgstr ""
+msgstr "ئالدىنقى ئەڭگىمەنىڭ كۆزنەكلىرىنى ئوقۇيالمىدى، بۇ كۆزنەكلەر ساقلانمايدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The windows could not be kept"
-msgstr ""
+msgstr "كۆزنەكلەرنى ساقلىيالمىدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the most tabs the windows hold, such as 256.
 msgid "The windows hold at most %s tabs: close one first"
-msgstr ""
+msgstr "كۆزنەكلەردە ئەڭ كۆپ بولغاندا %s بەتكۈچ بولىدۇ: ئاۋۋال بىرىنى يېپىڭ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The clipboard holds no text to paste"
-msgstr ""
+msgstr "چاپلاش تاختىسىدا چاپلايدىغان تېكىست يوق"
 
 msgid "Edit"
 msgstr "تەھرىر"
@@ -2203,25 +2283,30 @@ msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "يېڭى كۆزنەك ئاچ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
+msgstr "يېڭى بەتكۈچ ئاچ"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgctxt "shortcuts dialog"
 msgid "Close Current Tab"
-msgstr ""
+msgstr "نۆۋەتتىكى بەتكۈچنى ياپ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Reopen the Closed Tab"
-msgstr ""
+msgstr "يېپىلغان بەتكۈچنى قايتا ئاچ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Next Tab"
-msgstr ""
+msgstr "كېيىنكى بەتكۈچكە ئالماشتۇر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
-msgstr ""
+msgstr "ئالدىنقى بەتكۈچكە ئالماشتۇر"
 
 msgctxt "shortcuts dialog"
 msgid "Quit the Application"
@@ -2243,41 +2328,49 @@ msgctxt "shortcuts dialog"
 msgid "Keyboard Shortcuts"
 msgstr "ھەرپتاختا تېزلەتمىسى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show History"
-msgstr ""
+msgstr "تارىخنى كۆرسەت"
 
 msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "تارىخنى تازىلا"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switching Views"
-msgstr ""
+msgstr "كۆرۈنۈش ئالماشتۇرۇش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Basic View"
-msgstr ""
+msgstr "ئاساسىي كۆرۈنۈشكە ئالماشتۇر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Scientific View"
-msgstr ""
+msgstr "پەن-تېخنىكا كۆرۈنۈشىگە ئالماشتۇر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Programming View"
-msgstr ""
+msgstr "پىروگراممىچىلىق كۆرۈنۈشىگە ئالماشتۇر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Financial View"
-msgstr ""
+msgstr "مالىيە كۆرۈنۈشىگە ئالماشتۇر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Switch to Conversion View"
-msgstr ""
+msgstr "ئايلاندۇرۇش كۆرۈنۈشىگە ئالماشتۇر"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Show or Hide the Keypad"
-msgstr ""
+msgstr "كۇنۇپكا تاختىسىنى كۆرسەت ياكى يوشۇر"
 
 msgctxt "shortcuts dialog"
 msgid "Programming Mode"
@@ -2371,14 +2464,17 @@ msgstr "مالىيە ھالىتى نۇرغۇن ھېسابلاشنى قوللاي
 msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
 msgstr "پىروگرامما ھالىتى ئادەتتىكى سانلار ئاساسى (ئىككىلىك، سەككىزلىك، ئونلۇق ۋە ئون ئالتىلىك ئۆلچەمدىكى سان) دا ھېسابلاش، ئورۇن ھېسابلاش، كود تولۇقلاش، ھەرپتىن ھەرپكە كود ئايلاندۇرۇش ۋە باشقىلارنى قوللايدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Conversion mode supports conversions between common units and number bases."
-msgstr ""
+msgstr "ئايلاندۇرۇش ھالىتى ئادەتتىكى بىرلىكلەر ۋە سانلار ئاساسى ئارىسىدىكى ئايلاندۇرۇشنى قوللايدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the history"
-msgstr ""
+msgstr "تارىخنى كۆرسەت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
-msgstr ""
+msgstr "كۆزنەك ھەر ئىككىسىگە يېتەرلىك كەڭ بولغاندا تارىخ تاختىسى كۇنۇپكىلارنىڭ يېنىدا كۆرسىتىلەمدۇ يوق. بۇنداق كۆزنەكتە تارىخ كۆرسىتىلگەن ياكى يوشۇرۇلغاندا يېزىلىدۇ؛ تار كۆزنەكتە تارىخ كۇنۇپكىلارنىڭ ئۈستىگە يېپىلىپ كۆرۈنىدۇ ۋە ھېچنېمە يېزىلمايدۇ."
 
 msgid "Accuracy value"
 msgstr "توغرىلىق قىممىتى"

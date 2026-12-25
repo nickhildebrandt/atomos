@@ -144,7 +144,7 @@ msgstr "メモリマップ(_M)"
 msgid "_Open Files"
 msgstr "開いているファイル(_O)"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr ""
 
 msgid "_Resume"
