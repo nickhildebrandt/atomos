@@ -1798,22 +1798,6 @@ mod tests {
             "atomos-fuzz depends on \"libfuzzer-sys\"",
         ),
         ("§4", "no decisions to read", "docs/decisions/ is not there"),
-        (
-            "§11",
-            "an exception unfenced",
-            "deny.toml: mdbook-core is excepted from the licence policy and not fenced in",
-        ),
-        (
-            "§11",
-            "an exception fenced with no wrapper",
-            "deny.toml: mdbook-core is excepted from the licence policy and not fenced in",
-        ),
-        (
-            "§11",
-            "a shipped crate as a wrapper",
-            "deny.toml: mdbook-core may be reached through atomos-cli, which is neither atomos-manual-build nor excepted itself",
-        ),
-        ("§11", "no configuration to read", "deny.toml is not there"),
         // C-CRYPTO-1 and C-CRYPTO-2, the two fences ci/cryptography.py
         // held before them: each breaker by what its finding says.
         (

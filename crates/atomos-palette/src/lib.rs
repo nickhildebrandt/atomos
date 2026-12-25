@@ -11,7 +11,8 @@
 //! serves them, and a test that looks for a colour on the screen takes it
 //! from here, never from a constant of its own. It depends on nothing, so
 //! that the compositor, a GPL crate, and the Apache crates that test it
-//! may all reach it (CONTRIBUTING §11, the licence boundary's one way).
+//! may all reach it without a program's licence changing by it
+//! (CONTRIBUTING §11).
 
 #![forbid(unsafe_code)]
 

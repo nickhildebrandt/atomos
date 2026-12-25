@@ -88,3 +88,14 @@ two crates are adopted as `atomos-multiprecision`, and nothing is pinned.*
 
 The licence boundary named in point 3 is checked by the `deps` stage's
 graph job since roadmap M0.83 (decision 0103's amendment of the day).
+
+## Note of 2026-12-24: no boundary to keep the LGPL crates apart
+
+Point 3 and the amendment above describe a boundary that is gone: since
+the owner's decision D-20261224-1329-2, copyleft may be linked into any
+program of atomos's, and decision 0103's amendment of 2026-12-24 took the
+boundary's check out. The LGPL crates left the workspace with decision
+0131 (`atomos-multiprecision`, GPL-3.0-or-later, took their place); MPFR,
+MPC and GMP, Debian's, are LGPL-3.0-or-later -- weak copyleft, which a
+program that links them keeps its licence beside, carrying the
+libraries' source (CONTRIBUTING §11).

@@ -43,9 +43,10 @@ Files under another licence than the crate's:
 - `data/icons/hicolor/scalable/apps/de.ts13.atomos.DocumentScanner.svg`:
   CC-BY-SA-4.0, as the Creative Commons metadata inside the file declares;
   taken unchanged but for its name. Creative Commons declares CC-BY-SA-4.0
-  one-way compatible with GPL-3.0, so the program it ships with stays
-  GPL-3.0-or-later; decision 0103's licence boundary names CC-BY-SA-3.0 but
-  not 4.0, as the attributions of the Archive Manager and Files note too.
+  one-way compatible with the GPL, version 3, alone, so the program it
+  ships with is conveyed under GPL-3.0-only (CONTRIBUTING §11); the deps
+  stage does not compute the licence of a file inside a crate yet, so this
+  file says it.
 
 `data/icons/hicolor/symbolic/apps/de.ts13.atomos.DocumentScanner-symbolic.svg`
 carries no licence of its own in upstream's tree (its metadata names only

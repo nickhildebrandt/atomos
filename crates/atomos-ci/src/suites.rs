@@ -674,6 +674,7 @@ mod tests {
                     )
                 })
                 .collect(),
+            metadata: None,
         }
     }
 

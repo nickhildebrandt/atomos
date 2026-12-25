@@ -8,7 +8,8 @@
 //! reads the same graph. Its crates carry what stage 1's rules hold every
 //! crate to: a row of the test kinds' table (§7), its licence notice
 //! (§11), its `//!` (§5d rule 5), and the owner table's region in
-//! `deny.toml` (§7a rule 17). The stages' findings are tested in
+//! `deny.toml` (§7a rule 17), beside §11's list of licences. The stages'
+//! findings are tested in
 //! `atomos-ci`'s own tests. Its `atomos-epoch` member is what the resolved
 //! features' job holds the workspace to: the file the cache epochs read,
 //! written by the driver's own program (decision 0159's amendment of
@@ -34,6 +35,19 @@ const PASSING: &str =
 fn member(name: &str, sentence: &str, more: &str) -> String {
     format!(
         "[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\ndescription = \"{sentence}\"\n{more}"
+    )
+}
+
+/// The workspace's `deny.toml`: the licence rule's list word for word, as
+/// the graph job holds it to §11's table, and the owner table's region.
+pub(crate) fn deny() -> String {
+    let listed: Vec<String> = atomos_ci::deps::licences::listed()
+        .map(|id| format!("\"{id}\""))
+        .collect();
+    format!(
+        "[licenses]\nallow = [{}]\n\n[bans]\n# BEGIN ci/owners.tsv: written by `cargo xtask ci \
+         --fix` -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n",
+        listed.join(", ")
     )
 }
 
@@ -87,16 +101,7 @@ pub(crate) fn workspace(root: &Path) {
             "ci/deny-shipped.toml",
             "[[bans.features]]\ncrate = \"clap_builder\"\ndeny = [\"color\"]\n",
         ),
-        (
-            "deny.toml",
-            concat!(
-                "[licenses]\nallow = [\"Apache-2.0\"]\n\n[bans]\n",
-                "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, \
-                 never these lines\n",
-                "deny = [\n]\n",
-                "# END ci/owners.tsv\n",
-            ),
-        ),
+        ("deny.toml", &deny()),
         (
             "CONTRIBUTING.md",
             "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-secret` | The secrets. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n",

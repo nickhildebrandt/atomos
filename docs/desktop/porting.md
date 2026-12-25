@@ -60,10 +60,11 @@ worked example for every step.
 
    Give each `license = "GPL-3.0-or-later"` and an `ATTRIBUTION.md`;
    the checks that hold the GPL crates read them from the manifests.
-2. **Grant the licences.** Each crate's `deny.toml` exception grants
-   GPL-3.0-or-later. A copyleft dependency of the model is granted with
-   its own licence, and nothing more. The deps stage's licence boundary
-   fails an exception nothing uses.
+2. **No licence to grant.** GPL-3.0-or-later and every other open
+   licence a program can carry are on `deny.toml`'s one list, which
+   excepts no crate (CONTRIBUTING §11). A crate of atomos's that depends
+   on the port makes every program that links it GPL: the deps stage says
+   which, and each declares it in its manifest.
 3. **Fix the names** (rules §17):
    - app id `de.ts13.atomos.<App>`;
    - domain `atomos-<app>`;

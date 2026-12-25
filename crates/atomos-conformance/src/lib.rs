@@ -52,7 +52,6 @@ mod inventory;
 mod language;
 mod lengths;
 mod licence_headers;
-pub mod licences;
 mod listed;
 pub mod lists;
 mod macros;
@@ -376,7 +375,6 @@ pub const RULES: &[Rule] = &[
     direction::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
-    licences::RULE,
     form::MANIFESTS,
     form::ROOTS,
     errors::RESULTS,
@@ -600,7 +598,6 @@ mod tests {
                 "\u{a7}5 direction",
                 "\u{a7}5d.1",
                 "\u{a7}5d.2",
-                "\u{a7}11",
                 "C-CRYPTO-1",
                 "C-CRYPTO-2"
             ]

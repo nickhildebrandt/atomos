@@ -1,10 +1,12 @@
 # 0103 -- The atomos Desktop's licence boundary: its ports of GNOME are GPL-3.0-or-later, the rest of atomos stays Apache-2.0
 
-**Date:** 2026-12-18 · **Status:** accepted (the owner's decision by voice,
+**Date:** 2026-12-18 · **Status:** amended; accepted (the owner's decision by voice,
 2026-12-18, night: the GNOME desktop rewritten entirely in Rust as a port
 of GNOME, its code, interface definitions, assets and translations taken
 over; the licence chosen by the coordinator within the owner's allowance)
 · **Paragraphs:** §5, §11, §14 · [the desktop's rulebook](../desktop/rules.md)
+· **Amended by:** the owner's decisions D-20261223-0809-6 (2026-12-23) and
+D-20261224-1329-2 (2026-12-24), copyleft linked everywhere
 
 ## Context
 
@@ -111,3 +113,30 @@ cases now its tests. It reads the graphs from the locks as they are;
 a grant naming no copyleft package is judged only where both graphs
 were read. The fence around the manual's toolchain is the deps stage's
 rule §11.
+
+## Amendment of 2026-12-24: copyleft linked everywhere, a program's licence computed
+
+The owner decided on 2026-12-23 that any licence is taken as long as the
+source is open (D-20261223-0809-6), and on 2026-12-24 that copyleft may be
+linked everywhere, atomos's own programs included: the best solution is
+chosen whatever its licence, and a program's licence follows what it
+links (D-20261224-1329-2). What atomos writes stays Apache-2.0
+(D-20261223-0532), and the ports stay GPL-3.0-or-later as decided above.
+Of this record that ends:
+
+- **One direction** and the consequence **no Apache-2.0 crate can reuse
+  desktop code**: an Apache-2.0 crate may depend on a GPL crate. Its own
+  files stay Apache-2.0; every program that links it is conveyed under the
+  GPL, version 3, and declares so with `licence` in its
+  `[package.metadata.atomos]`, which the `deps` stage holds to what it
+  computes from the graph (CONTRIBUTING §11).
+- **The grant**: every licence whose source is open and that a program of
+  atomos's can carry is on `deny.toml`'s one list, classed permissive, weak
+  or strong copyleft; no crate is excepted, the ports' own grants
+  included. GPL-2.0-only, which neither Apache-2.0 nor GPL-3.0 can be
+  joined with, is refused by name with the way out, and so is a licence
+  the GPL cannot take in, in a program conveyed under it.
+
+What stays: the ports' licence, the files' headers, `LICENSES/`, each
+port's `ATTRIBUTION.md` and the name. The check is the graph job's rule of
+CONTRIBUTING §11 (`atomos-ci::deps::licences`).

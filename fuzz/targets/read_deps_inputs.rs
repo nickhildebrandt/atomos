@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the deps stage of the CI's driver reads (decision 0200), the first
-//! byte choosing: a crate's SPDX licence expression, judged against the
-//! licences allowed; `cargo metadata`'s answer; a snapshot's stamp, judged
+//! byte choosing: a crate's SPDX licence expression, read into its
+//! alternatives and the one a program takes; `cargo metadata`'s answer; a snapshot's stamp, judged
 //! at a fixed moment; the manifest of Rust's stable channel; and the
 //! command-line interface's manifest, its Debian assets naming the programs
 //! shipped. The crates' authors write the expressions, Cargo the answer,
@@ -11,15 +11,10 @@
 //! each is read or refused, never a panic, and what is read keeps the
 //! reader's word.
 
-use std::collections::BTreeSet;
-
 use atomos_ci::deps::{licences, metadata, shipped};
 use atomos_ci::snapshot::{self, Kind};
 use atomos_conformance::Tree;
 use jiff::Timestamp;
-
-/// The licences allowed, as the policy might name them.
-const ALLOWED: [&str; 3] = ["Apache-2.0", "MIT", "GPL-3.0-or-later"];
 
 /// The moment a stamp is judged at: 2026-12-22T00:00:00Z.
 const NOW: i64 = 1_798_243_200;
@@ -32,12 +27,20 @@ fn exercise(data: &[u8]) {
     let text = String::from_utf8_lossy(input);
     match which % 5 {
         0 => {
-            let allowed: BTreeSet<String> = ALLOWED.iter().map(|id| (*id).to_owned()).collect();
-            if licences::satisfiable(&text, &allowed) == Ok(true) {
+            if let Ok(alternatives) = licences::alternatives(&text) {
                 assert!(
-                    !licences::identifiers(&text).is_disjoint(&allowed),
-                    "{text:?} is satisfied by no licence allowed"
+                    !alternatives.is_empty() && alternatives.iter().all(|one| !one.is_empty()),
+                    "{text:?} read into an empty alternative"
                 );
+                for under_gpl in [false, true] {
+                    if let Some(chosen) = licences::chosen(&alternatives, under_gpl) {
+                        assert!(
+                            alternatives.contains(chosen)
+                                && chosen.iter().all(|id| licences::classed(id).is_some()),
+                            "{text:?}: {chosen:?} is no alternative the table classes"
+                        );
+                    }
+                }
             }
         }
         1 => {

@@ -2,9 +2,9 @@
 
 //! The service as the image runs it: every name the Apache side writes it
 //! under -- the program's path, the unit, the bus name -- is the service's
-//! own. The Apache crates depend on none of the GPL's (CONTRIBUTING §11) and
-//! write the names again; this holds the two to one another (decision
-//! 0138). The unit's name is held to the broker's on the Apache side.
+//! own. The Apache crates write the names again, so that no program of
+//! theirs is conveyed under the GPL for a name (CONTRIBUTING §11); this
+//! holds the two to one another (decision 0138). The unit's name is held to the broker's on the Apache side.
 
 use atomos_clocks_interface::interface::{CLOCKS, NAME};
 use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
