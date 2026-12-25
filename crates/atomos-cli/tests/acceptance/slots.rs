@@ -512,6 +512,19 @@ fn version_built_braked(
             if braking.co_signer.is_some() {
                 plane_written(at, "flipped");
             }
+            if let Some(file) = braking.recovery {
+                atomos_typed(
+                    &[
+                        "--yes".as_ref(),
+                        "admin".as_ref(),
+                        "recovery-key".as_ref(),
+                        at.as_os_str(),
+                        "--recovery-key-file".as_ref(),
+                        file.as_os_str(),
+                    ],
+                    &[PASSPHRASE],
+                );
+            }
         }
     }
     if fitted.sealed {
@@ -2370,6 +2383,10 @@ pub(crate) struct Braking<'a> {
     pub(crate) co_signer: Option<&'a Path>,
     /// The project's `brake` block, where it sets one.
     pub(crate) brake: &'a str,
+    /// Where the project's recovery key is written, made by `atomos admin
+    /// recovery-key` before the version installed is built, where it has
+    /// one: a second person to a project of one administrator.
+    pub(crate) recovery: Option<&'a Path>,
 }
 
 /// The administrators the build in `at` declared in the manifest it signed
@@ -2429,6 +2446,15 @@ fn admitting(at: &Path, braking: &Braking<'_>) {
     }
 }
 
+/// Which of the two builds of [`updated_braked`] is published again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SystemBuilt {
+    /// The first, laid on the disk.
+    First,
+    /// The second, pushed.
+    Second,
+}
+
 /// The name the second administrator of a test of four eyes goes by.
 pub(crate) const CO_SIGNER: &str = "co-signer";
 
@@ -2475,6 +2501,10 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
         ..*braking
     };
     let (fitted, before) = version_built_braked(&first, "", (quiet, &earlier), &installed);
+    // The first build made publishable too, its UKI the one laid on the
+    // disk: a system other than the second's to publish again
+    // ([`Updated::published_again_at`]).
+    publishable(&first, &fitted, None);
     one_project(&first, &second);
     let (tested, after) = version_built_braked(&second, AFTER, (quiet, &later), braking);
     let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
@@ -2536,26 +2566,44 @@ impl Updated {
     /// the version the first build laid on the disk, as the machine counts
     /// it. What it said.
     pub(crate) fn approved(&self, at: &Path, key: &Path) -> String {
+        self.approving(at, key, &[])
+    }
+
+    /// [`Updated::approved`] with the project's recovery key, read from
+    /// `file`: the second person of a project of one administrator.
+    pub(crate) fn approved_by_the_recovery_key(&self, at: &Path, file: &Path) -> String {
+        self.approving(
+            at,
+            ADMINISTRATOR_KEY.as_ref(),
+            &[
+                "--recovery".as_ref(),
+                "--recovery-key-file".as_ref(),
+                file.as_os_str(),
+            ],
+        )
+    }
+
+    /// `atomos approve` of the publication of the machine held, signed
+    /// with `key` or as `more` says: what it said.
+    fn approving(&self, at: &Path, key: &Path, more: &[&std::ffi::OsStr]) -> String {
         let keys = self.second.join("keys");
         let against = output(&at.join("first"), "update-manifest");
-        let said = atomos_typed_as(
-            key,
-            &[
-                "--yes".as_ref(),
-                "approve".as_ref(),
-                "--config".as_ref(),
-                self.second.as_os_str(),
-                "--machine".as_ref(),
-                "flipped".as_ref(),
-                "--keys".as_ref(),
-                keys.as_os_str(),
-                "--against".as_ref(),
-                against.as_os_str(),
-                "--because".as_ref(),
-                "the acceptance tests' bulk work".as_ref(),
-            ],
-            &[PASSPHRASE],
-        );
+        let mut arguments: Vec<&std::ffi::OsStr> = vec![
+            "--yes".as_ref(),
+            "approve".as_ref(),
+            "--config".as_ref(),
+            self.second.as_os_str(),
+            "--machine".as_ref(),
+            "flipped".as_ref(),
+            "--keys".as_ref(),
+            keys.as_os_str(),
+            "--against".as_ref(),
+            against.as_os_str(),
+            "--because".as_ref(),
+            "the acceptance tests' bulk work".as_ref(),
+        ];
+        arguments.extend_from_slice(more);
+        let said = atomos_typed_as(key, &arguments, &[PASSPHRASE]);
         assert!(
             said.contains("administrator_grants") || said.contains("publications"),
             "{said}"
@@ -2563,51 +2611,67 @@ impl Updated {
         said
     }
 
-    /// A version newer than [`Updated::after`], the current minute's, made
-    /// ready to push as a build no build stands behind: the second build's
-    /// files under the newer version's name and record, kept, and its
-    /// manifest signed by the acceptance tests' administrator in place --
-    /// its root hash no system's, so that the machine running the update
-    /// takes it for another version, declaring what the update declared. A
-    /// machine that blocks it asks none of its files. The version, and the
-    /// finished build to hand `atomos publish`.
-    pub(crate) fn published_again(&self) -> (String, PathBuf) {
-        let version = atomos_engine::moment::versioned(std::time::SystemTime::now());
-        let again = self.second.join("again");
+    /// The finished build of `system`, published again as a version newer
+    /// than [`Updated::after`], the current minute's: its files and record
+    /// copied under the newer version's name and kept, as a build no build
+    /// stands behind -- the manifest its build signed beside its UKI signed
+    /// again for the newer version by the acceptance tests' administrator --
+    /// its root hash its own, so that a machine running the other system
+    /// takes it for another version, and writes it where its velocity brake
+    /// lets it pass. `atomos publish` signs its manifest and counts it as
+    /// any. The version, and the finished build to hand
+    /// `atomos publish`.
+    pub(crate) fn published_again(&self, system: SystemBuilt) -> (String, PathBuf) {
+        self.published_again_at(std::time::SystemTime::now(), system)
+    }
+
+    /// [`Updated::published_again`] as the version of `moment`'s minute: a
+    /// version later still, where one was published again this minute.
+    pub(crate) fn published_again_at(
+        &self,
+        moment: std::time::SystemTime,
+        system: SystemBuilt,
+    ) -> (String, PathBuf) {
+        let version = atomos_engine::moment::versioned(moment);
+        let (built, was) = match system {
+            SystemBuilt::First => (
+                self.second
+                    .with_file_name("first")
+                    .join("published")
+                    .join("image.efi"),
+                &self.before,
+            ),
+            SystemBuilt::Second => (self.image.clone(), &self.after),
+        };
+        let again = self.second.join("again").join(&version);
         std::fs::create_dir_all(&again).expect("a directory for the copy");
         let image = again.join("image.efi");
-        for ending in [
-            "efi",
-            "root.raw",
-            "root-verity.raw",
-            "loader.efi",
-            "update-manifest",
-        ] {
-            std::fs::copy(
-                self.image.with_extension(ending),
-                image.with_extension(ending),
-            )
-            .unwrap_or_else(|why| panic!("the {ending}: {why}"));
+        for ending in ["efi", "root.raw", "root-verity.raw", "loader.efi"] {
+            std::fs::copy(built.with_extension(ending), image.with_extension(ending))
+                .unwrap_or_else(|why| panic!("the {ending}: {why}"));
         }
-        let record_at = image.with_extension("manifest.json");
-        let record = std::fs::read_to_string(self.image.with_extension("manifest.json"))
-            .expect("the record");
-        std::fs::write(&record_at, record.replacen(&self.after, &version, 1))
-            .expect("the record of the newer version");
-        let kept = self.kept();
-        kept_as_published(&self.second.join("keys"), &image, &version);
-        let signed = atomos_update::manifest::read(
-            &std::fs::read(kept.join("manifest")).expect("the manifest pushed"),
+        // The manifest the build signed beside its UKI, of the newer
+        // version: what `atomos publish` takes the version's declarations
+        // from, held to the version kept.
+        let mut proof = atomos_update::manifest::read(
+            &std::fs::read(built.with_extension("update-manifest")).expect("the build's manifest"),
         )
-        .expect("it reads");
-        let mut manifest = signed.manifest;
-        manifest.version.clone_from(&version);
-        manifest.root_hash = atomos_cryptography::digest::sha256(version.as_bytes());
+        .expect("it reads")
+        .manifest;
+        proof.version.clone_from(&version);
         std::fs::write(
-            kept.join("manifest"),
-            manifest.signed(&administrator_key()).expect("signed"),
+            image.with_extension("update-manifest"),
+            proof.signed(&administrator_key()).expect("signed"),
         )
-        .expect("the newer manifest in place");
+        .expect("the build's manifest of the newer version");
+        let record =
+            std::fs::read_to_string(built.with_extension("manifest.json")).expect("the record");
+        std::fs::write(
+            image.with_extension("manifest.json"),
+            record.replacen(was.as_str(), &version, 1),
+        )
+        .expect("the record of the newer version");
+        kept_as_published(&self.second.join("keys"), &image, &version);
         (version, image)
     }
 

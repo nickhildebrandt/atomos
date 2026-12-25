@@ -1750,10 +1750,15 @@ mod tests {
         assert_eq!(machine.written(), []);
     }
 
+    /// Requirement: the owner, 2026-12-24 14:52; REQ-UPDATE-113 -- a
+    /// publication past its count is pushed, as no count blocks an owner,
+    /// recorded past its limit and alerted until acknowledged. Technique:
+    /// boundary value analysis, the sixth of a lone administrator's hour of
+    /// five. Oracle: the owner's rule.
     #[test]
-    fn a_publication_its_count_blocks_is_pushed_and_recorded_as_blocked_and_no_approval_handed() {
+    fn a_publication_past_its_count_is_pushed_and_recorded_open_and_no_approval_handed() {
         use atomos_brake::class::Class;
-        use atomos_brake::ledger::{Acted, Block, Outcome, Record};
+        use atomos_brake::ledger::{Acted, Outcome, Record};
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
         // Five publications by nick in the last hour, the most a lone
@@ -1777,9 +1782,10 @@ mod tests {
         }
         crate::brake::keep(&file, "gw", &ledger).expect("kept");
         let image = project.built("20240101T0000Z", "trixie", 1);
-        // Pushed all the same, so that the machine blocks it and says so --
+        // Pushed, as the machine takes it past its limit and alerts --
         // this one of the test's own does not brake -- with no approval to
-        // hand over; recorded as blocked, which every run alerts of first.
+        // hand over; recorded past its limit, which every run alerts of
+        // first until it is acknowledged.
         project.published(&image, &machine).expect("pushed");
         assert_eq!(machine.written().len(), 1);
         assert_eq!(machine.state.borrow().approvals, [None]);
@@ -1790,11 +1796,14 @@ mod tests {
                 .last()
                 .and_then(|entry| entry.acted())
                 .map(|acted| (acted.class, acted.outcome.clone())),
-            Some((Class::Publications, Outcome::Blocked(Block::Count)))
+            Some((Class::Publications, Outcome::Exceeded))
         );
         let alerts = crate::brake::alerts(&file, &crate::brake::now());
         assert!(
-            alerts[0].starts_with("gw: 1 publications by nick blocked until approved"),
+            alerts[0].starts_with(
+                "gw: 1 publications by nick executed past its limit, open until a second \
+                 administrator acknowledges it"
+            ),
             "{alerts:?}"
         );
     }

@@ -162,8 +162,9 @@ fn weighed(
     }
 }
 
-/// The decisions, by outcome -- plans and releases apart -- and the
-/// statements blocked and not approved since.
+/// The decisions, by outcome -- plans and releases apart -- the statements
+/// blocked and not approved since, and those executed past a limit and not
+/// acknowledged since.
 fn decided(text: &mut String, ledger: &Ledger) {
     family(
         text,
@@ -209,6 +210,26 @@ fn decided(text: &mut String, ledger: &Ledger) {
         sample(
             text,
             "atomos_brake_blocked",
+            &[("class", class.word())],
+            u64::try_from(statements.len()).unwrap_or(u64::MAX),
+        );
+    }
+    family(
+        text,
+        "atomos_brake_unacknowledged",
+        "How many statements' acts of a class an administrator of full rights made past a limit, \
+         open until a second administrator acknowledges them.",
+    );
+    let open = ledger.unacknowledged();
+    for class in Class::ALL {
+        let statements: BTreeSet<[u8; 32]> = open
+            .iter()
+            .filter(|acted| acted.class == class)
+            .map(|acted| acted.statement)
+            .collect();
+        sample(
+            text,
+            "atomos_brake_unacknowledged",
             &[("class", class.word())],
             u64::try_from(statements.len()).unwrap_or(u64::MAX),
         );
@@ -370,10 +391,9 @@ mod tests {
                     class.word()
                 )));
             }
-            assert!(text.contains(&format!(
-                "atomos_brake_blocked{{class=\"{}\"}} 0\n",
-                class.word()
-            )));
+            for family in ["atomos_brake_blocked", "atomos_brake_unacknowledged"] {
+                assert!(text.contains(&format!("{family}{{class=\"{}\"}} 0\n", class.word())));
+            }
             assert!(text.contains(&format!(
                 "atomos_brake_enforced{{class=\"{}\"}} {}\n",
                 class.word(),
@@ -422,12 +442,25 @@ mod tests {
                 by: vec!["anna".to_owned(), "ben".to_owned()],
             },
         );
+        // Past a limit by an administrator of full rights: 5 open, 6
+        // acknowledged.
+        record(&mut ledger, "ben", 5, Outcome::Exceeded);
+        record(&mut ledger, "ben", 6, Outcome::Exceeded);
+        ledger
+            .append(
+                at(0, true),
+                Record::Acknowledged {
+                    statement: [6; 32],
+                    by: vec!["anna".to_owned()],
+                },
+            )
+            .expect("appended");
         ledger
             .append(at(0, true), Record::Anchored { count: 2 })
             .expect("appended");
         let text = exposition(&ledger, &Limits::default(), &at(10, true), &[]);
         for line in [
-            "atomos_brake_counted{class=\"administrator_grants\",window=\"hour\"} 9\n",
+            "atomos_brake_counted{class=\"administrator_grants\",window=\"hour\"} 15\n",
             "atomos_brake_actor_counted{class=\"administrator_grants\",window=\"hour\",actor=\"anna\"} 0\n",
             "atomos_brake_actor_counted{class=\"administrator_grants\",window=\"day\",actor=\"nick\"} 6\n",
             "atomos_brake_alerting{class=\"administrator_grants\",window=\"hour\"} 2\n",
@@ -437,8 +470,11 @@ mod tests {
             "atomos_brake_decisions{class=\"administrator_grants\",outcome=\"released\"} 1\n",
             "atomos_brake_decisions{class=\"administrator_grants\",outcome=\"planned\"} 1\n",
             "atomos_brake_decisions{class=\"administrator_grants\",outcome=\"blocked\"} 2\n",
+            "atomos_brake_decisions{class=\"administrator_grants\",outcome=\"exceeded\"} 2\n",
             "atomos_brake_blocked{class=\"administrator_grants\"} 1\n",
-            "atomos_brake_ledger_entries 6\n",
+            "atomos_brake_unacknowledged{class=\"administrator_grants\"} 1\n",
+            "atomos_brake_unacknowledged{class=\"publications\"} 0\n",
+            "atomos_brake_ledger_entries 9\n",
             "atomos_brake_ledger_anchored 1\n",
             "atomos_brake_clock_anchored 1\n",
         ] {

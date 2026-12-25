@@ -399,7 +399,8 @@ pub enum Command {
 
     /// Approve what the velocity brake holds (decision 0097): a publication
     /// a machine blocked, or one `atomos publish` held back -- every one
-    /// that wants four eyes, or with `--planned`.
+    /// that wants four eyes, or with `--planned` -- or acknowledge one an
+    /// owner made past a limit, whose alert stays open until it is.
     ///
     /// The approval names each act it covers -- its class, how many, and
     /// what -- as each machine counts the publication against the version
@@ -1131,8 +1132,9 @@ pub struct PublishArguments {
 #[derive(Debug, Subcommand)]
 pub enum Brakes {
     /// Every machine's count, as the project's record of what was
-    /// published from here forecasts it: what is blocked and what alerts
-    /// first, then each class's counts against its limits.
+    /// published from here forecasts it: what is blocked, what passed a
+    /// limit and is not yet acknowledged, and what alerts first, then each
+    /// class's counts against its limits.
     ///
     /// The record is kept beside the project's file, in
     /// `atomos.project.brake/`, a ledger a machine, by `atomos publish` and
@@ -1151,7 +1153,7 @@ pub enum Brakes {
 #[derive(Debug, clap::Args)]
 pub struct ApproveArguments {
     /// A statement to approve: the SHA-256 of a manifest, as a machine that
-    /// blocked it says it. Given again for each.
+    /// blocked it or took it past a limit says it. Given again for each.
     #[arg(value_name = "STATEMENT")]
     pub statements: Vec<String>,
 

@@ -14,39 +14,50 @@
 //! | --- | --- | --- |
 //! | the version published | publications | four eyes where several administrators are trusted, counted where one is |
 //! | an administrator added | administrator grants | the recovery key where one administrator is trusted -- four eyes begin there -- four eyes where several are |
-//! | another's key replaced, or its days extended | administrator grants, and a replaced key an administrator removal too | four eyes |
+//! | another's key replaced, or its days extended | administrator grants, and a replaced key an administrator removal too | four eyes where several are trusted |
 //! | one's own key replaced, or its days extended (Q-389) | administrator grants | counted |
-//! | another administrator removed, or their days cut | administrator removals | four eyes -- a response where this machine blocked them by their own count a day ago or less |
+//! | another administrator removed, or their days cut | administrator removals | four eyes where several are trusted |
 //! | one's own key removed, or its days cut | administrator removals | a response: at once, never blocked |
 //! | the recovery key replaced, added or removed | administrator grants or removals | the recovery key where one administrator is trusted, four eyes where several are |
-//! | a limit of the brake raised | weakenings | four eyes; a limit lowered takes effect at once |
+//! | a limit of the brake raised | weakenings | four eyes where several are trusted; a limit lowered takes effect at once |
 //!
-//! Each act is weighed by how many objects it touches, and counted from the
+//! The consents are the closed list's ([`atomos_brake::critical`]). Each
+//! act is weighed by how many objects it touches, and counted from the
 //! ledger on the ESP ([`crate::esp::LEDGER`]) -- the signer's and every
 //! signer's together -- against the lower of the limits the running image
 //! carries and those the publish declares, as of the least of the three
-//! clocks ([`atomos_brake::clock`]):
+//! clocks ([`atomos_brake::clock`]). Every signer a machine trusts is an
+//! owner, who holds `full` (decision 0096), and **no count blocks them**
+//! (the owner, 2026-12-24 14:52):
 //!
 //! - **passed**: the acts are recorded as done, and the version written; at
 //!   half a limit or more, said as a warning;
-//! - **blocked**: past a limit, or wanting a consent: recorded as blocked,
-//!   nothing written, the machine keeps the version it runs and says how
-//!   to release it -- and stays so, pass after pass, until an approval names
-//!   the publish and every act this machine finds in it;
+//! - **exceeded**: past a limit, or while an epoch leaves the count
+//!   unknown: recorded as exceeded, the version written, said at the
+//!   highest priority with what, how many and since when, and open -- in
+//!   the ledger, the journal and the metrics -- until a second
+//!   administrator acknowledges it with an approval naming the publish,
+//!   which this machine asks of every later push;
+//! - **blocked**: wanting a consent: recorded as blocked, nothing written,
+//!   the machine keeps the version it runs and says how to release it --
+//!   and stays so, pass after pass, until an approval names the publish and
+//!   every act this machine finds in it;
 //! - **approved**: an approval handed over with the version --
 //!   `approval.<SHA-256>` of the manifest, asked of the administrator's
 //!   `atomos publish` that pushes it (decision 0098) -- that gives each act
 //!   the consent it wants
 //!   ([`atomos_brake::approval::Approvers::consent`]) lets the publish pass,
-//!   recorded as planned -- signed before any block -- or released.
+//!   recorded as planned -- signed before any block or alert -- or
+//!   released.
 //!
 //! **The ledger is never taken for one with nothing in it.** Before a
 //! publish is judged, an epoch is begun ([`atomos_brake::ledger::Cause`])
 //! where the TPM's clock went back, where the ledger's anchor in the TPM
 //! ([`atomos_image::floor::LEDGER_ANCHOR`]) shows it cut or put back, or
 //! where the version that runs came by an update the ledger does not hold
-//! -- the ledger taken away or emptied: every act is held for a day, and
-//! said at the highest priority.
+//! -- the ledger taken away or emptied: for a day no count is known, every
+//! act counted is taken as past its limit, and it is said at the highest
+//! priority.
 //!
 //! **Every publication wants four eyes where several administrators are
 //! trusted** (the coordinator, 2026-12-16). An administrator's key signs
@@ -65,8 +76,9 @@ use std::fmt::Write as _;
 use atomos_brake::approval::{self, Approvers, Refusal};
 use atomos_brake::class::{Class, Executor};
 use atomos_brake::clock::{Reading, went_back};
+use atomos_brake::critical::Critical;
 use atomos_brake::decision::{
-    Act, Consent, Decided, Judgement, Stage, counted, judged, record, wanted,
+    Act, Authority, Consent, Decided, Judgement, Stage, counted, judged, record, wanted,
 };
 use atomos_brake::ledger::{Acted, Cause, Ledger, Outcome, RECOVERY, Record, signers_said};
 use atomos_brake::limits::{Limits, Scope, Window};
@@ -207,22 +219,40 @@ pub enum Verdict {
 pub struct Kept {
     /// Why the ledger was begun anew, where it did not read.
     pub unread: Option<String>,
-    /// The epochs this pass began, each a day of every act held.
+    /// The epochs this pass began, each a day of every act counted taken as
+    /// past its limit.
     pub epochs: Vec<Cause>,
     /// Why the boot's identifier and the TPM's clock are not known, where
     /// they are not.
     pub unsensed: Option<String>,
     /// Why the ledger's anchor in the TPM is not known, where it is not.
     pub unanchored: Option<String>,
+    /// The statements executed past a limit that an approval handed over at
+    /// this pass acknowledged, each with who signed it.
+    pub acknowledged: Vec<Acknowledgement>,
+    /// Those an approval handed over did not acknowledge, each with why --
+    /// said, so that an acknowledgement the project's record holds and the
+    /// machine refused is never silent (the security review, finding 5).
+    pub unacknowledged: Vec<([u8; 32], String)>,
 }
+
+/// A statement executed past a limit, and who acknowledged it: its SHA-256
+/// and the signers' names, [`RECOVERY`] for the recovery key.
+pub type Acknowledgement = ([u8; 32], Vec<String>);
 
 /// A publish that may be written.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Passed {
+    /// The SHA-256 of its manifest: what acknowledges it, where it passed
+    /// past a limit.
+    pub statement: [u8; 32],
     /// Its acts, judged -- none where it was decided before.
     pub judgements: Vec<Judgement>,
     /// Who approved it, where an approval let it pass.
     pub approvers: Option<Approvers>,
+    /// Why the approval handed over with it does not plan it, where one was
+    /// and it passed past a limit all the same.
+    pub unapproved: Option<String>,
     /// What is known of the ledger and the clocks.
     pub kept: Kept,
 }
@@ -329,6 +359,7 @@ impl Making {
         (!self.objects.is_empty()).then(|| Act {
             class,
             actor: actor.to_owned(),
+            authority: Authority::Full,
             weight: u64::try_from(self.objects.len()).unwrap_or(u64::MAX),
             objects: self.objects,
             consent: self.consent,
@@ -338,62 +369,49 @@ impl Making {
 
 /// The acts of `publish` against what the machine runs, `running`: the
 /// version published; what it does to the administrators and the recovery
-/// key, each wanting the consent the table above says -- a removal of an
-/// administrator in `blocked`, whom this machine blocked by their own count
-/// a day ago or less ([`Ledger::blocked`]), a response; and the limits it
-/// raises.
+/// key; and the limits it raises -- each wanting the consent the closed
+/// list gives it for as many administrators as `running` trusts
+/// ([`Critical::consent`]), one's own key revoked or cut a response. Every
+/// act is its signer's, an owner the machine trusts, of full rights
+/// (decision 0096).
 #[must_use]
-pub fn acts(running: &Declared, publish: &Publish<'_>, blocked: &[String]) -> Vec<Act> {
+pub fn acts(running: &Declared, publish: &Publish<'_>) -> Vec<Act> {
     let signer = publish.signer;
-    let several = running.administrators.len() >= 2;
-    let adding = if several {
-        Consent::FourEyes
-    } else {
-        Consent::Recovery
-    };
+    let trusted = running.administrators.len();
+    let changing = Critical::AdministratorChanged.consent(trusted);
     let (mut grants, mut removals) = (Making::new(), Making::new());
     for (name, changed) in changes(&running.administrators, &publish.declared.administrators) {
         let own = name == signer;
-        let removing = if own || blocked.iter().any(|actor| actor == name) {
-            Consent::Response
-        } else {
-            Consent::FourEyes
-        };
+        let removing = if own { Consent::Response } else { changing };
         match changed {
-            Changed::Added => grants.add(name, adding),
+            Changed::Added => grants.add(name, Critical::AdministratorAdded.consent(trusted)),
             Changed::Rekeyed | Changed::Extended if own => grants.add(name, Consent::Counted),
             Changed::Rekeyed => {
-                grants.add(name, Consent::FourEyes);
+                grants.add(name, changing);
                 removals.add(name, removing);
             }
-            Changed::Extended => grants.add(name, Consent::FourEyes),
+            Changed::Extended => grants.add(name, changing),
             Changed::Removed | Changed::Cut => removals.add(name, removing),
         }
     }
     let recovery = (&running.recovery, &publish.declared.recovery);
     if recovery.0 != recovery.1 {
+        let consent = Critical::RecoveryKeyChanged.consent(trusted);
         if recovery.1.is_some() {
-            grants.add(RECOVERY, adding);
+            grants.add(RECOVERY, consent);
         } else {
-            removals.add(RECOVERY, adding);
+            removals.add(RECOVERY, consent);
         }
     }
     let mut weakenings = Making::new();
     for (class, scope) in running.limits.raised(&publish.declared.limits) {
         weakenings.add(
             &format!("{}:{}", class.word(), scope.word()),
-            Consent::FourEyes,
+            Critical::LimitRaised.consent(trusted),
         );
     }
     let mut publications = Making::new();
-    publications.add(
-        publish.version,
-        if several {
-            Consent::FourEyes
-        } else {
-            Consent::Counted
-        },
-    );
+    publications.add(publish.version, Critical::Publication.consent(trusted));
     [
         (Class::Publications, publications),
         (Class::AdministratorGrants, grants),
@@ -430,13 +448,15 @@ pub fn braked(
         now,
         ran: trusting.ran,
     };
-    let kept = Kept {
+    let mut kept = Kept {
         unread: unread.map(|error| atomos_error::said(&error)),
         epochs: epochs(&mut ledger, &sensing, keeping.anchor, trusting.ran)?,
         unsensed: sensing.unsensed.clone(),
         unanchored: anchor.as_ref().err().map(|error| atomos_error::said(error)),
+        ..Kept::default()
     };
-    let acts = acts(trusting.running, &publish, &ledger.blocked(&now));
+    acknowledged(&mut ledger, source, (trusting, now), &mut kept)?;
+    let acts = acts(trusting.running, &publish);
     let decided: Vec<Option<Outcome>> = acts
         .iter()
         .map(|act| ledger.decided(&publish.statement, act.class).cloned())
@@ -447,6 +467,7 @@ pub fn braked(
     {
         keeping.keep(&mut ledger)?;
         return Ok(Verdict::Passed(Passed {
+            statement: publish.statement,
             kept,
             ..Passed::default()
         }));
@@ -460,40 +481,54 @@ pub fn braked(
         .iter()
         .any(|outcome| outcome.as_ref().is_some_and(Outcome::blocked));
     let wants = wanted(&judgements);
-    let blocking = before
-        || judgements
-            .iter()
-            .any(|judgement| judgement.stage == Stage::Blocked);
+    let staged = |stage| judgements.iter().any(|judgement| judgement.stage == stage);
+    let blocking = before || staged(Stage::Blocked);
     let statement = (publish.statement, judgements.as_slice());
-    if !blocking {
-        record(&mut ledger, statement, &Decided::Done, now)?;
+    // Blocked for a consent, or past a limit by an owner: an approval
+    // handed over releases the one, giving its consent, and plans the
+    // other, acknowledging it as a second person does -- signed before the
+    // alert, it raises none.
+    let exceeded = staged(Stage::Exceeded);
+    let offer = if blocking || exceeded {
+        let granted = ledger.granted(publish.signer, &now);
+        let given = |approvers: &Approvers| {
+            if blocking {
+                let trusted = trusting.running.administrators.len();
+                approvers.consent(wants, publish.signer, trusted, &granted)?;
+            }
+            if exceeded {
+                approvers.acknowledge(publish.signer, &granted)?;
+            }
+            Ok(())
+        };
+        let asked = (publish.statement, publish.signer, acts.as_slice());
+        offered(source, asked, trusting, &given)
+    } else {
+        Offered::Nothing
+    };
+    let (approvers, unapproved) = match offer {
+        Offered::Approved(approvers) => (Some(approvers), None),
+        Offered::Unapproved(why) => (None, Some(why)),
+        Offered::Nothing => (None, None),
+    };
+    if approvers.is_some() || !blocking {
+        let decided = match &approvers {
+            Some(approvers) if before => Decided::Released(approvers.recorded()),
+            Some(approvers) => Decided::Planned(approvers.recorded()),
+            // Done; past a limit by an owner, whom no count blocks, written
+            // and open until a second administrator acknowledges it.
+            None => Decided::Done,
+        };
+        record(&mut ledger, statement, &decided, now)?;
         keeping.keep(&mut ledger)?;
         return Ok(Verdict::Passed(Passed {
+            statement: publish.statement,
             judgements,
-            approvers: None,
+            approvers,
+            unapproved,
             kept,
         }));
     }
-    let granted = ledger.granted(publish.signer, &now);
-    let unapproved = match offered(source, (&publish, &acts, wants), trusting, &granted) {
-        Offered::Approved(approvers) => {
-            let by = approvers.recorded();
-            let decided = if before {
-                Decided::Released(by)
-            } else {
-                Decided::Planned(by)
-            };
-            record(&mut ledger, statement, &decided, now)?;
-            keeping.keep(&mut ledger)?;
-            return Ok(Verdict::Passed(Passed {
-                judgements,
-                approvers: Some(approvers),
-                kept,
-            }));
-        }
-        Offered::Unapproved(why) => Some(why),
-        Offered::Nothing => None,
-    };
     if !before {
         record(&mut ledger, statement, &Decided::Blocked, now)?;
     }
@@ -506,6 +541,61 @@ pub fn braked(
         unapproved,
         kept,
     }))
+}
+
+/// The statements of `ledger` executed past a limit and not acknowledged,
+/// each acknowledged where `source` hands over an approval naming it and
+/// its actor, signed by a second person
+/// -- an administrator who is not its actor and whom the actor did not add
+/// in the last day, or the recovery key ([`Approvers::acknowledge`]) --
+/// held to what the machine trusts: appended as of `now`. An approval
+/// `atomos approve` wrote is handed over by the next push, of whatever
+/// version; the one that publishes a statement is asked here first, and
+/// again below, where it passes. Each acknowledged is said with who signed
+/// it, and each approval that does not hold with why, into `kept`; none
+/// leaves the alert open, unsaid.
+///
+/// # Errors
+///
+/// As [`Ledger::append`]: a signer the ledger cannot name.
+fn acknowledged(
+    ledger: &mut Ledger,
+    source: &dyn Source,
+    (trusting, now): (Trusting<'_>, Reading),
+    kept: &mut Kept,
+) -> Result<(), atomos_brake::ledger::Error> {
+    let mut open: Vec<([u8; 32], String)> = Vec::new();
+    for acted in ledger.unacknowledged() {
+        if !open.iter().any(|(at, _)| *at == acted.statement) {
+            open.push((acted.statement, acted.actor.clone()));
+        }
+    }
+    for (statement, actor) in open {
+        let granted = ledger.granted(&actor, &now);
+        let given = |approvers: &Approvers| approvers.acknowledge(&actor, &granted);
+        // Its digest and its actor alone: the digest pins what was executed,
+        // and an acknowledgement releases nothing, so acts the project's
+        // record holds otherwise than this ledger -- a machine that missed a
+        // version -- never leave an alert nobody can close (the security
+        // review's second pass, finding 2).
+        let asked = (statement, actor.as_str(), &[][..]);
+        match offered(source, asked, trusting, &given) {
+            Offered::Approved(approvers) => {
+                let by = approvers.recorded();
+                ledger.append(
+                    now,
+                    Record::Acknowledged {
+                        statement,
+                        by: by.clone(),
+                    },
+                )?;
+                kept.acknowledged.push((statement, by));
+            }
+            Offered::Unapproved(why) => kept.unacknowledged.push((statement, why)),
+            Offered::Nothing => {}
+        }
+    }
+    Ok(())
 }
 
 /// The epochs `ledger` begins as of `sensing`, each appended and said: the
@@ -601,10 +691,11 @@ impl Keeping<'_> {
 }
 
 /// What a ledger counts, for a person: its alerts first -- an epoch begun a
-/// day ago or less, each publish still blocked, each count at half its
-/// limit or more ([`atomos_brake::decision::alerts`]) -- then each class a
-/// machine counts with its limits and the counts in both windows -- the
-/// project's and each actor's -- then every plan and release, from
+/// day ago or less, each publish still blocked, each act past a limit not
+/// acknowledged, each count at half its limit or more
+/// ([`atomos_brake::decision::alerts`]) -- then each class a machine counts
+/// with its limits and the counts in both windows -- the project's and
+/// each actor's -- then every plan, release and act past a limit, from
 /// `ledger` against `limits` as of `now`. A machine's ledger and the record
 /// a project keeps of what it published are said alike, each thing once.
 #[must_use]
@@ -639,6 +730,21 @@ pub fn overview(ledger: &Ledger, limits: &Limits, now: &Reading) -> String {
             }
             Outcome::Released { by } => {
                 let _ = writeln!(approved, "\nReleased: {what}, by {}", signers_said(by));
+            }
+            Outcome::Exceeded => {
+                let acknowledged = ledger.acknowledged(&acted.statement);
+                let _ = match acknowledged {
+                    Some(by) => writeln!(
+                        approved,
+                        "\nPast its limit: {what}, acknowledged by {}",
+                        signers_said(by)
+                    ),
+                    None => writeln!(
+                        approved,
+                        "\nPast its limit: {what}, open until a second administrator \
+                         acknowledges it"
+                    ),
+                };
             }
             Outcome::Blocked(_) | Outcome::Executed | Outcome::Responded => {}
         }
@@ -693,18 +799,17 @@ enum Offered {
     Nothing,
 }
 
-/// What the source of a version offers to approve `publish`, which makes `acts`
-/// wanting `wants`, held to what the machine trusts and to the
-/// administrators the signer `granted` in the last day.
+/// What the source of a version offers to approve the statement
+/// `statement`, signed by `actor`, which makes `acts`: an approval naming
+/// them, held to what the machine trusts and to what `given` asks of its
+/// signers -- a consent, an acknowledgement, or both.
 fn offered(
     source: &dyn Source,
-    (publish, acts, wants): (&Publish<'_>, &[Act], Consent),
+    (statement, actor, acts): ([u8; 32], &str, &[Act]),
     trusting: Trusting<'_>,
-    granted: &[String],
+    given: &dyn Fn(&Approvers) -> Result<(), Refusal>,
 ) -> Offered {
-    let request = Request::Approval {
-        statement: publish.statement,
-    };
+    let request = Request::Approval { statement };
     // Nothing handed over is no approval: what an administrator's push
     // answers where it holds none (`atomos_update::push::Files::approval`).
     let bytes = match bounded(source, &request, approval::LARGEST) {
@@ -728,16 +833,16 @@ fn offered(
             ));
         }
     };
-    let Some(statement) = signed.covering(&publish.statement) else {
+    let Some(named) = signed.covering(&statement) else {
         return refused(&Refusal::Elsewhere);
     };
-    if statement.actor != publish.signer {
+    if named.actor != actor {
         return refused(&Refusal::Actor {
-            named: statement.actor.clone(),
-            signer: publish.signer.to_owned(),
+            named: named.actor.clone(),
+            signer: actor.to_owned(),
         });
     }
-    if let Err(refusal) = statement.covers(acts) {
+    if let Err(refusal) = named.covers(acts) {
         return refused(&refusal);
     }
     let running = trusting.running;
@@ -750,7 +855,7 @@ fn offered(
         Ok(approvers) => approvers,
         Err(refusal) => return refused(&refusal),
     };
-    match approvers.consent(wants, publish.signer, running.administrators.len(), granted) {
+    match given(&approvers) {
         Ok(()) => Offered::Approved(approvers),
         Err(refusal) => {
             let mut why = format!("{}: {}", request.file(), atomos_error::said(&refusal));
@@ -809,6 +914,60 @@ mod tests {
             statement: [statement; 32],
             outcome: Outcome::Executed,
         })
+    }
+
+    /// Requirement: the owner, 2026-12-24 14:52; REQ-UPDATE-112 -- what a
+    /// ledger counts shows each publish an owner made past a limit, open
+    /// until acknowledged, and by whom once it is. Technique: equivalence
+    /// partitioning, an open and an acknowledged one. Oracle: the rule.
+    #[test]
+    fn the_overview_says_each_publish_past_a_limit_open_or_acknowledged_by_whom() {
+        let mut ledger = Ledger::default();
+        for (statement, version) in [(1, "20261201T0000Z"), (2, "20261202T0000Z")] {
+            let acted = Acted {
+                class: Class::Publications,
+                actor: "nick".to_owned(),
+                weight: 1,
+                objects: vec![version.to_owned()],
+                statement: [statement; 32],
+                outcome: Outcome::Exceeded,
+            };
+            ledger.append(at(0), Record::Act(acted)).expect("appended");
+        }
+        ledger
+            .append(
+                at(1),
+                Record::Acknowledged {
+                    statement: [1; 32],
+                    by: vec!["anna".to_owned(), atomos_brake::ledger::RECOVERY.to_owned()],
+                },
+            )
+            .expect("appended");
+        let text = super::overview(&ledger, &atomos_brake::limits::Limits::default(), &at(2));
+        assert!(
+            text.contains(&format!(
+                "Past its limit: {} publications by nick, 1 (20261201T0000Z), acknowledged by \
+                 anna and the recovery key",
+                "01".repeat(32)
+            )),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!(
+                "Past its limit: {} publications by nick, 1 (20261202T0000Z), open until a \
+                 second administrator acknowledges it",
+                "02".repeat(32)
+            )),
+            "{text}"
+        );
+        assert!(
+            text.starts_with(&format!(
+                "ALERT: 1 publications by nick executed past its limit, open until a second \
+                 administrator acknowledges it -- `atomos approve {}`",
+                "02".repeat(32)
+            )),
+            "{text}"
+        );
     }
 
     #[test]

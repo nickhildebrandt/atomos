@@ -3375,11 +3375,12 @@ there wants four eyes -- is held back as with `--planned`, nothing pushed:
 a second administrator's [`atomos approve`](#atomos-approve-statement)
 `--machine` approves it, and `atomos publish` run again pushes the manifest
 approved, its statement unchanged, and hands the machine's writer the
-approval as it asks for it. Where the machine will block a hop by its count
-alone, that is said as an alert, with the command that approves it, and the
-hop is pushed, so that the machine blocks it and says so -- the publication
-then fails with the machine's refusal. Each hop is recorded as the machine
-will decide it in the project's record,
+approval as it asks for it. No count blocks the signer, an owner (the
+owner, 2026-12-24 14:52): where a hop goes past a limit, that is said as an
+alert with what, how many and since when, the hop is pushed, and the
+machine takes it and alerts every administrator until a second person
+acknowledges it with [`atomos approve`](#atomos-approve-statement). Each
+hop is recorded as the machine will decide it in the project's record,
 `atomos.project.brake/<machine>.ledger` beside the project's file, which
 [`atomos brake show`](#atomos-brake-show-config) shows and whose alerts
 every `atomos` run in the project's directory says first. The manifest
@@ -3392,7 +3393,15 @@ Approves what the velocity brake holds ([decision
 0097](decisions/0097-the-velocity-brake.md)): a publication a machine
 blocked, named by the statement the machine said -- the SHA-256 of its
 manifest -- or by `--machine`, which takes the publication `atomos publish`
-held back where there is one. It looks in the versions kept of each of the
+held back where there is one. It also **acknowledges** a publication an
+owner made past a limit, which no count blocks: the alert it raised stays
+open, in the project's record and on the machine, until a second person
+signs an approval naming it -- one other administrator, not one the signer
+added in the last day, or the recovery key, never the signer; in a project
+of one, the recovery key. The project's record closes it at once, and the
+machine when the next `atomos publish` hands it over, which says each it
+refuses. A statement the record holds open is acknowledged also once a
+later version replaced it: its acts as the record holds them. It looks in the versions kept of each of the
 project's machines, beside its keys. Each publication is counted as the
 machine counts it, against the manifest published before it, and **every
 act is shown before anything is signed**: the version published, each
@@ -3446,7 +3455,7 @@ complete the moment its last signature is made.
 
 | Option | Meaning |
 | --- | --- |
-| `<statement>` | A statement a machine blocked, as it says it: the SHA-256 of a manifest; given again for each |
+| `<statement>` | A statement a machine blocked or took past a limit, as it says it: the SHA-256 of a manifest; given again for each |
 | `--machine <name>` | A machine whose publication is approved: the one held back where there is one, the one published otherwise; given again for each |
 | `--keys <dir>` | The keys directory the versions of the one `--machine` are kept beside, where it is not the machine's, as `atomos publish --keys` names it |
 | `--against <manifest>` | The manifest the machine runs, where it is not the one published before -- a machine that missed versions, or the build's own manifest before a first publication; for one machine alone |
@@ -3459,10 +3468,11 @@ complete the moment its last signature is made.
 
 What the velocity brake counts of what was published from here, as the
 project's record (`atomos.project.brake/`) forecasts each machine's count:
-the alerts first -- a publication blocked until approved, a count at half
-its limit or more -- then each class the machines count, with its limits
-for one administrator and for all of them and the counts in the last hour
-and the last day, then every plan and publication; last, what the versions
+the alerts first -- a publication blocked until approved, one taken past a
+limit and not yet acknowledged, a count at half its limit or more -- then
+each class the machines count, with its limits for one administrator and
+for all of them and the counts in the last hour and the last day, then
+every plan, release and publication past a limit; last, what the versions
 kept of each machine hold back and published, and which have an approval
 beside them. The record is advice: each machine counts on its own, by its
 own clocks, and decides.
@@ -3497,7 +3507,8 @@ gw: 20261216T0000Z published before, d40c1d5382128849d1265030b85093fa8a8205c52a8
 ```
 
 On the machine, `atomos-update brake` shows what the brake counts there --
-the alerts first, each class's limits and counts, every plan and release --
+the alerts first, each class's limits and counts, every plan, release and
+publication past a limit --
 reading the ledger and never writing it, and `atomos-update brake metrics`
 exposes the same as OpenMetrics for monitoring.
 

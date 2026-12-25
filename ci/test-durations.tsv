@@ -39,6 +39,7 @@ crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(27)	the outage
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(5)	a margin of the guest's clock against the host's at either end of the outage, which a record's time is held to
 crates/atomos-cli/tests/acceptance/transfer.rs	Duration::from_secs(6)	a window: the Text Editor's draft is saved once it stays the same for it, twice the 3 s the Text Editor saves a draft after
 crates/atomos-cli/tests/qemu/braked.rs	Duration::from_hours(48)	until: 2027-01-31	row: M0.162	the claim: the wall clock set two days forward at a restart, past each window the brake counts in
+crates/atomos-cli/tests/qemu/braked.rs	Duration::from_mins(1)	a version computed with, no wait: the minute after now, so that the version published again once the alert is acknowledged is newer than the one published again this minute
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(72)	the fault injected: the real-time clock three days ahead at the start, which the time service steps back once
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(8760)	the fault injected: the real-time clock a year behind at the start, which the time service steps forward once
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(8)	the fault injected: the machine paused once its clock is set, its clock that far behind when it runs on

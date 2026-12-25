@@ -6,7 +6,108 @@ escrow is a security act under the brake);
 [0161](0161-graded-containment.md);
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-23 (the brake's
 ledger onto the one log engine, its anchor's protocol
-`atomos_ledger::anchor`)
+`atomos_ledger::anchor`); the owner, 2026-12-24 (no count blocks an owner;
+four eyes on a closed list; any owner suspends another's key alone)
+
+> **Amended 2026-12-24** (the owner, voice, 14:52, passed on into the
+> chat, D-20261224-1452 and D-20261224-1452-2, answering D-20261224-1355;
+> brakeadmins; the study brakeurgency's override of restricting acts is
+> not adopted -- the owner went further). His words, translated from the
+> German: "for everything security-critical in large numbers, record it in
+> any case ... where there are several administrators, four eyes for
+> especially critical things. But hard blocks never. Never hard blocks for
+> administrators. For everyone else yes, but not for administrators. But
+> record it all the same, raise alarm and warning all the same."
+>
+> - **No count and no day's limit ever blocks an administrator of full
+>   rights** -- an owner, who holds `full` (decision 0096). Past a limit,
+>   in either window or scope, or while an epoch leaves the count unknown,
+>   their act is executed, said at the act -- what, how many, since when --
+>   recorded as **exceeded** (`atomos_brake::ledger::Outcome::Exceeded`,
+>   counted as any act done) and alerted to every other administrator:
+>   each executor's journal at the highest priority and its metrics
+>   (`atomos_brake_unacknowledged`), the project's record that every
+>   `atomos` run says first, and with a Management Server a push to each.
+>   The alert stays open until a second person acknowledges it (Q-353):
+>   an approval in the one form naming the statement and its acts as the
+>   record holds them, signed by a second person -- one administrator who
+>   is not the actor and whom the actor did not add in the last day, or the
+>   recovery key (`Approvers::acknowledge`) -- recorded `acknowledged`. The
+>   actor's own signature closes nothing: with one administrator, the
+>   recovery key acknowledges. `atomos approve` acknowledges any statement
+>   the project's record holds open, kept or replaced since; a machine asks
+>   every later push for an acknowledgement of each statement still open,
+>   and says each it refuses. An approval a second person signed, handed
+>   over with the act itself, plans it, and nothing stays open: known bulk
+>   work announced by two raises no alert.
+> - **Everyone else** -- an administrator of scoped rights, a service, a
+>   device (`atomos_brake::decision::Authority::Scoped`) -- is blocked at
+>   the limit as before, released as before.
+> - **Four eyes, where several administrators are trusted, for a closed
+>   list of especially critical acts, whatever their number**
+>   (`atomos_brake::critical`): a version published; an administrator
+>   added; another's key replaced, their days extended or cut, their rights
+>   changed, or they removed; the recovery key replaced, added or removed;
+>   a limit of the brake raised; a protection weakened -- a security
+>   warning acknowledged, a guard opened, a lock or a containment lifted, a
+>   device unlocked; a suspension lifted; a backup deleted outside its
+>   keeping, its keeping cut, a target removed or a deletion's lock lifted;
+>   a dataset, a pool or a virtual machine's disk deleted; an issuing
+>   certificate authority created, revoked or re-keyed. Each is on it
+>   because nobody gives it back afterwards, or because it gives a key more
+>   than it had. Where one administrator is trusted, the one acts alone
+>   (Q-480) -- the lone administrator's approval rounds of the table below
+>   are gone -- except that an administrator added or the recovery key
+>   changed wants the recovery key. Reads of the vault are not on the list
+>   (Q-587 (6), amended 2026-12-24): logged and alerted, and braked for all
+>   but an owner -- for an owner a read is no longer braked, the price of
+>   this rule; whether reads of another's secrets join the list is put to
+>   the owner. Four eyes are a second signature, never a limit and never
+>   a wait: the approval is a file that travels by any channel -- mail,
+>   chat, a USB stick, a QR code of it -- and the recovery key gives every
+>   consent alone from its paper.
+> - **Suspension.** Any owner suspends another administrator's key alone,
+>   at once: a response, never blocked. A suspended key signs nothing but a
+>   suspension of its own; lifting wants four eyes or the recovery key;
+>   removal stays four eyes; a suspended administrator still counts for four
+>   eyes, so suspending never gives anyone lone authority. It takes effect
+>   on machines and at the certificate authority with the register of
+>   revocations (revocationway; its carrier is the register's brief). The
+>   former response "an actor this executor blocked by their own count in
+>   the last day removed" is gone: an owner is blocked by no count, and the
+>   answer to a stolen key is suspension by anyone. Suspension is not built:
+>   it is a Wait of roadmap M4.191, its carrier the register of revocations
+>   the study 00-revocationway designs, a hard dependency. **Until the
+>   register carries suspension, there is a gap:** a stolen owner key is neither
+>   stopped by a count nor suspended by anyone; removing it wants four eyes
+>   -- with two administrators, the honest one and the recovery key.
+> - **The price, said plainly.** A stolen owner key together with its
+>   passphrase is no longer bounded by numbers. What bounds it is four eyes
+>   on the list above, the alert open until a second person acknowledges
+>   it, suspension by any other owner once the register carries it, and
+>   the records kept away from the machine -- the project's record in its
+>   repository, the anchors of the one log engine (0307). Lost, act by act,
+>   for one stolen owner key:
+>   device admissions (50 an hour, 100 a day), device locks (50 / 100),
+>   certificate revocations that are no authority's (20 / 50), shells (20
+>   / 50), secret reads (50 / 200), secret changes (20 / 50), identity
+>   changes (50 / 100) and one's own key renewed (3 / 5) are now without
+>   number, alerted; for a lone administrator also publications (5 / 20),
+>   deletions (10 / 20) and backup reductions (2 / 3) -- the last under
+>   Object Lock's floor (0058, Q-470) -- which where several are trusted
+>   want four eyes now whatever their number. A script gone wrong in an
+>   owner's hands is no longer stopped at a limit but alerted at the first
+>   act past it; against a lone administrator the limits never stopped a
+>   thief with the passphrase, who approves alone, only the honest mistake.
+>   Lost too until suspension is built: the former response that let
+>   another owner remove, alone, a key the brake had blocked.
+>   Malware on the owner's own computer waiting for the key to be unlocked
+>   is met only by a second person or device.
+> - **The table below** is read with this amendment: "counted" for an
+>   owner means counted and alerted, never blocked by the count; "four
+>   eyes" means four eyes where several administrators are trusted and the
+>   one alone where one is; "Once blocked, a statement wants four eyes at
+>   least" holds for what is blocked -- a consent, or anyone else's count.
 
 > **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
 > - **"The containment engine (F25)"** named below as an executor is
@@ -366,8 +467,11 @@ limit until released by people.
 
 ## Consequences
 
-- A burst is stopped at the first executor it reaches, and stays stopped
-  until two people — or the one, or the recovery key — say why it may go.
+- A burst by anyone but an owner is stopped at the first executor it
+  reaches, and stays stopped until two people — or the one, or the
+  recovery key — say why it may go. An owner's burst is not stopped
+  (amended 2026-12-24): it is executed, said at its first act past a
+  limit, and stays an open alert until a second person acknowledges it.
 - **What the machine's brake cannot hold: a changed image.** An
   administrator's key signs whole images; the image is the executor. A
   rogue administrator who builds from changed sources publishes an updater
@@ -387,7 +491,8 @@ limit until released by people.
   forward, open to every member of `tss`), and can write a slot past the
   writer: the brake counts administrators' signatures, not root's acts on
   the machine it runs on. A ledger deleted, emptied or put back is caught —
-  an epoch, a day of every act held — where the anchor or the history
+  an epoch, a day of every act counted taken as past its limit: an
+  owner's alerted, anyone else's held — where the anchor or the history
   shows it.
 - **Whoever writes the TPM's indices** -- the counter and the record each
   by its own empty authorization value, defined and taken away under the

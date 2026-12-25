@@ -231,7 +231,8 @@ impl Module for Updates {
                 BRAKE,
                 brake,
                 "how many acts of each class one administrator and the project may make \
-                 before the velocity brake blocks the next",
+                 before the velocity brake blocks the next of anyone but an owner, and alerts \
+                 an owner's",
             ),
         ];
         if let Some(entry) = step.inputs.get("receiver") {
