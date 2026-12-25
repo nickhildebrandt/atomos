@@ -732,8 +732,11 @@ fn held(
     // is still there. What follows only takes the package tooling out and
     // makes the caches of what is left, each builder held to the paths it
     // declares, and what that lays asked the rules a path answers by itself
-    // (roadmap M15.102, CONTRIBUTING §15.18).
-    progress::stage(watching, at.audit, || fit_to_ship(config, &assembled))?;
+    // (roadmap M15.102, CONTRIBUTING §15.18). The journal's rule beside it,
+    // which tells a service of a package the person alone added rather than
+    // refusing it (CONTRIBUTING section 12d).
+    let unlogged = progress::stage(watching, at.audit, || audited(config, &assembled))?;
+    assembled.warnings.extend(unlogged);
 
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();
@@ -1328,19 +1331,6 @@ fn starts_within_their_tasks(config: &Config, file: &str, rootfs: &Rootfs) -> Re
     atomos_config::warnings::held(file, config, &said).map_err(|error| Error::Held(Box::new(error)))
 }
 
-/// The finished tree audited (`audit::fit_to_ship`), and what it holds held
-/// to what its composition derives: its accounts and groups, by the modules
-/// that ran (roadmap M15.108).
-fn fit_to_ship(config: &Config, assembled: &Assembled) -> Result<(), Error> {
-    audit::fit_to_ship(&assembled.rootfs)?;
-    let modules: BTreeSet<&str> = assembled
-        .plan
-        .steps
-        .iter()
-        .map(|step| step.module.word())
-        .collect();
-    crate::derived::accounts(config, &modules, &assembled.rootfs).map_err(Error::from)
-}
 
 /// The Debian the image's packages are, out of what `base-files` says in
 /// [`atomos_config::debian::VERSION_FILE`]: the one this atomos builds on,
@@ -1426,6 +1416,24 @@ fn programs_laid(
             .map_err(|error| Error::ProgramLaid(name, Box::new(error)))?;
     }
     Ok(())
+}
+
+/// The tree that will ship audited (`audit::fit_to_ship`); what it holds
+/// held to what its composition derives: its accounts and groups, by the
+/// modules that ran (roadmap M15.108); and the journal's rule held beside
+/// it: what it says of a service of a package the person alone added,
+/// which it tells rather than refuses (CONTRIBUTING section 12d).
+fn audited(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error> {
+    audit::fit_to_ship(&assembled.rootfs)?;
+    let modules: BTreeSet<&str> = assembled
+        .plan
+        .steps
+        .iter()
+        .map(|step| step.module.word())
+        .collect();
+    crate::derived::accounts(config, &modules, &assembled.rootfs)?;
+    let asked = audit::Asked::of(config, &assembled.plan);
+    audit::every_service_logs_to_the_journal(&assembled.rootfs, &asked).map_err(Error::from)
 }
 
 /// Puts the vault into the image, which the keyring opens at boot (Q-115):
