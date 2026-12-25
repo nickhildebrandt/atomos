@@ -15,6 +15,7 @@ use std::os::unix::fs::FileExt as _;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use atomos_compositor::headless::Headless;
 use atomos_compositor::lock_record::{Handed, LOCKED, Record};
 use atomos_compositor::session::Session;
 use atomos_compositor::starting::{self, Interlock, MANAGER_COMES};
@@ -53,6 +54,38 @@ fn the_start_asked(asked: &mpsc::Receiver<Message>) -> Message {
     asked
         .recv_timeout(Timeout::Answer.duration())
         .expect("the manager was asked")
+}
+
+/// How often [`asked_once_shown`] turns the session at most: a headless
+/// frame is drawn and presented in a few turns, each until the session's
+/// next deadline.
+const TURNS: usize = 250;
+
+/// The start asked of the manager once `session` showed its first frame,
+/// drawn by turning it, each turn until its deadline: none is asked before
+/// its first turn -- the start waits for every monitor's first frame
+/// ([`Session::once_shown`]), and no thread asks it until then. Once the
+/// session has nothing due, its first frame is presented and the start is
+/// asked: it is waited for as for any answer.
+fn asked_once_shown(session: &mut Session<Headless>, asked: &mpsc::Receiver<Message>) -> Message {
+    assert!(
+        matches!(asked.try_recv(), Err(mpsc::TryRecvError::Empty)),
+        "the start was asked before any frame was shown"
+    );
+    for _ in 0..TURNS {
+        let now_us = session.now_us().expect("the clock");
+        session.advance(now_us).expect("a turn");
+        let Some(deadline) = session.deadline() else {
+            return asked
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("the start asked once the first frame was shown");
+        };
+        let until = Duration::from_micros(u64::try_from(deadline - now_us).unwrap_or(0));
+        if let Ok(call) = asked.recv_timeout(until) {
+            return call;
+        }
+    }
+    panic!("the session still had frames due after {TURNS} turns");
 }
 
 /// The line that says the session starts.
@@ -281,22 +314,23 @@ fn a_bus_that_cannot_be_reached_is_said_at_error() {
 fn its_session_s_display_server_begins_the_start_on_a_thread_of_its_own() {
     let system = system_bus();
     let _logind = LogindStandIn::start(&system, Keeping::default());
-    let session = Session::new(headless(), us(), Some(seat(&system))).expect("a session");
+    let mut session = Session::new(headless(), us(), Some(seat(&system))).expect("a session");
     assert!(session.is_display_server());
     let bus = Bus::start("compositor-starting");
     let asked = starter(&bus, Answer::Job);
     let (lines, said) = mpsc::channel();
     starting::begin(
-        &session,
+        &mut session,
         (bus.address().to_owned(), TARGET.to_owned()),
         Interlock::new(),
         move |priority, line| {
             let _sent = lines.send((priority, line.to_owned()));
         },
-    )
-    .expect("begun");
+    );
     assert_eq!(
-        the_start_asked(&asked).body().expect("its body"),
+        asked_once_shown(&mut session, &asked)
+            .body()
+            .expect("its body"),
         [TARGET.into(), "replace".into()]
     );
     assert_eq!(
@@ -324,16 +358,17 @@ fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked
     let asked = starter(&bus, Answer::Job);
     let (lines, said) = mpsc::channel();
     starting::begin(
-        &session,
+        &mut session,
         (bus.address().to_owned(), TARGET.to_owned()),
         Interlock::new(),
         move |priority, line| {
             let _sent = lines.send((priority, line.to_owned()));
         },
-    )
-    .expect("begun");
+    );
     assert_eq!(
-        the_start_asked(&asked).body().expect("its body"),
+        asked_once_shown(&mut session, &asked)
+            .body()
+            .expect("its body"),
         [TARGET.into(), "replace".into()]
     );
     assert_eq!(
@@ -344,21 +379,57 @@ fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked
     assert!(session.desktop().is_locked(), "the lock stays up");
 }
 
+/// Verifies: M0.203. Technique: state-transition. Oracle: specification --
+/// a session away from the front shows no frame, so nothing is waited
+/// for: its start is asked at once.
+#[test]
+fn a_session_away_from_the_front_asks_its_start_at_once() {
+    let system = system_bus();
+    let _logind = LogindStandIn::start(
+        &system,
+        Keeping {
+            active: false,
+            ..Keeping::default()
+        },
+    );
+    let mut session = Session::new(headless(), us(), Some(seat(&system))).expect("a session");
+    assert!(!session.is_in_front());
+    let bus = Bus::start("compositor-starting");
+    let asked = starter(&bus, Answer::Job);
+    let (lines, said) = mpsc::channel();
+    starting::begin(
+        &mut session,
+        (bus.address().to_owned(), TARGET.to_owned()),
+        Interlock::new(),
+        move |priority, line| {
+            let _sent = lines.send((priority, line.to_owned()));
+        },
+    );
+    assert_eq!(
+        the_start_asked(&asked).body().expect("its body"),
+        [TARGET.into(), "replace".into()]
+    );
+    assert_eq!(
+        said.recv_timeout(Timeout::Answer.duration())
+            .expect("the start said"),
+        starts()
+    );
+}
+
 #[test]
 fn a_session_nested_in_another_s_starts_nothing_of_it_and_says_so() {
     // No seat: a compositor started headless in a terminal of a person's
     // session, not its display server.
-    let session = Session::new(headless(), us(), None).expect("a session");
+    let mut session = Session::new(headless(), us(), None).expect("a session");
     let (lines, said) = mpsc::channel();
     starting::begin(
-        &session,
+        &mut session,
         (String::from(CLOSED), TARGET.to_owned()),
         Interlock::new(),
         move |priority, line| {
             let _sent = lines.send((priority, line.to_owned()));
         },
-    )
-    .expect("begun");
+    );
     assert_eq!(
         said.try_iter().collect::<Vec<_>>(),
         [(Priority::Info, String::from(starting::NESTED))]

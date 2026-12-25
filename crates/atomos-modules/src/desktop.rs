@@ -248,7 +248,7 @@ pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 
 /// The name of the person's session's target, which starts every app of
 /// the kit and binds `graphical-session.target`, and which the compositor
-/// starts once it serves.
+/// starts once it serves and its first frame is on every monitor.
 const UNITS: &str = "atomos-desktop";
 
 /// The descriptors the compositor opens of its own, beside those its
@@ -1404,7 +1404,8 @@ fn apps() -> Vec<&'static atomos_programs::Program> {
 }
 
 /// The person's units of the session: the target, which the compositor
-/// starts once it serves, which starts every app of the kit and binds the
+/// starts once it serves and its first frame is on every monitor, which
+/// starts every app of the kit and binds the
 /// graphical session; and each app, started again two seconds after it
 /// ended -- the stand-in for apps started on use alone (M22.124).
 fn units() -> Vec<Unit> {
@@ -1541,7 +1542,8 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         at: BUS.to_owned(),
     });
     service.start = vec![atomos_programs::COMPOSITOR.path.to_owned()];
-    // The session's target it starts there once it serves (roadmap M0.203).
+    // The session's target it starts there once it serves and its first
+    // frame is on every monitor (roadmap M0.203).
     if let Some(bus) = &bus {
         service.start.extend([
             "--bus".to_owned(),
