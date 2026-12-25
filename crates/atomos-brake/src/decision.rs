@@ -10,25 +10,38 @@
 //! of the actor's own acts, and one of every actor's together, the
 //! project's. With the act's own weight added:
 //!
-//! | The count | Is |
-//! | --- | --- |
-//! | below half the limit in every window and scope | passed |
-//! | half a limit or more in one, and every limit kept | passed, and alerted |
-//! | past a limit in one | blocked, until approved |
+//! | The count | An administrator of full rights | Anyone else |
+//! | --- | --- | --- |
+//! | below half the limit in every window and scope | passed | passed |
+//! | half a limit or more in one, and every limit kept | passed, and alerted | passed, and alerted |
+//! | past a limit in one, or unknown | **exceeded**: passed, said, alerted until a second administrator acknowledges it | blocked, until approved |
 //!
-//! An act may need more than its count ([`Consent`]): four eyes, or the
-//! recovery key's signature -- an administrator added, another removed, a
-//! limit raised. Such an act is blocked until an approval gives it, whatever
-//! its count. A **response** -- a key revoked by its own holder, an actor
-//! this executor blocked revoked -- is counted and never blocked: braking
-//! the defenders helps only the intruder.
+//! **No count ever blocks an administrator of full rights** (the owner,
+//! 2026-12-24 14:52, translated from the German: "never hard blocks for
+//! administrators"): many
+//! security-critical acts in a row may be a real and urgent emergency, and
+//! braking the one who answers it helps only the intruder. Past a limit
+//! their act passes, is said at the act -- what, how many, since when --
+//! recorded as exceeded, and stays an alert to every other administrator
+//! until a second acknowledges it ([`crate::ledger::Record::Acknowledged`]).
+//! **Everyone else** -- scoped rights, services, devices ([`Authority`]) --
+//! is blocked at the limit, as before.
+//!
+//! An act may need more than its count ([`Consent`]): four eyes where
+//! several administrators are trusted, or the recovery key's signature --
+//! the closed list of what is especially critical, whatever its number
+//! ([`crate::critical`]). Such an act is blocked until an approval gives it,
+//! whatever its count and whoever makes it. A **response** -- a key revoked
+//! by its own holder, a containment -- is counted and never blocked:
+//! braking the defenders helps only the intruder.
 //!
 //! There is no stage that slows: a slowed act is a waiting time, and atomos
 //! has none (the owner, 2026-12-16). Nor does a blocked act pass by itself
 //! once its window has moved on: what was blocked stays blocked until
 //! administrators approve it, as waiting is no release. While an epoch
 //! begun a day ago or less ([`Ledger::unsound`]) leaves the count unknown,
-//! every act but a response is blocked.
+//! every counted act is taken as past its limit: blocked for anyone else,
+//! exceeded for an administrator of full rights.
 
 use std::fmt;
 
@@ -37,13 +50,28 @@ use crate::clock::Reading;
 use crate::ledger::{Acted, Block, Cause, Ledger, Outcome, Record};
 use crate::limits::{Limits, Scope, Window};
 
+/// What the actor holds where the act takes effect: whether a count can
+/// stop them (the owner, 2026-12-24 14:52).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Authority {
+    /// The right `full` (decision 0096): an owner of the project, whom no
+    /// count blocks -- past a limit, warned, recorded and alerted until a
+    /// second administrator acknowledges it.
+    Full,
+    /// Anyone else: an administrator of scoped rights (`rollout`, `enrol`,
+    /// `diagnostics`, `lock`), a service, a device -- blocked at the limit.
+    Scoped,
+}
+
 /// Acts of one class by one actor, to be judged.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Act {
     /// Their class.
     pub class: Class,
-    /// Who makes them: an administrator, by name.
+    /// Who makes them: an administrator, a service or a device, by name.
     pub actor: String,
+    /// What the actor holds where the acts take effect.
+    pub authority: Authority,
     /// How many objects they affect: one at least.
     pub weight: u64,
     /// The objects, by name, where the executor names them: the
@@ -61,9 +89,11 @@ pub enum Consent {
     Response,
     /// Nothing: blocked only past a limit.
     Counted,
-    /// Four eyes where there are several administrators -- the actor and a
-    /// co-signer, or two others -- or the recovery key; the one where there
-    /// is one ([`crate::approval::Approvers::consent`]).
+    /// Four eyes -- the actor and a co-signer, or two others -- or the
+    /// recovery key; the one where there is one
+    /// ([`crate::approval::Approvers::consent`]). An executor asks it only
+    /// where several administrators are trusted ([`crate::critical`]); a
+    /// statement blocked by its count asks it of whoever releases it.
     FourEyes,
     /// The recovery key's signature: going from one administrator to two,
     /// where four eyes begin, or replacing the key with one administrator.
@@ -91,8 +121,12 @@ pub enum Stage {
     /// At half a limit or more, and within it: done, and every
     /// administrator told.
     Alerted,
-    /// Past a limit, wanting a consent, or counted against an epoch begun a
-    /// day ago or less: not done until approved.
+    /// Past a limit, or counted against an epoch begun a day ago or less,
+    /// by an administrator of full rights: done, said at the act, and an
+    /// alert to every other administrator until a second acknowledges it.
+    Exceeded,
+    /// Past a limit, or counted against an epoch begun a day ago or less,
+    /// by anyone else, or wanting a consent: not done until approved.
     Blocked,
 }
 
@@ -103,6 +137,7 @@ impl Stage {
         match self {
             Self::Passed => "passed",
             Self::Alerted => "alerted",
+            Self::Exceeded => "exceeded",
             Self::Blocked => "blocked",
         }
     }
@@ -146,6 +181,10 @@ pub struct Judgement {
     pub counts: [Count; 4],
     /// The epoch begun a day ago or less, where one was: no count is known.
     pub unsound: Option<Cause>,
+    /// How long ago, in milliseconds by the least of the clocks, the
+    /// actor's first act of the class counted in the last day was made:
+    /// since when they act so; none where this is their first.
+    pub since: Option<u64>,
     /// What it is.
     pub stage: Stage,
 }
@@ -157,15 +196,45 @@ impl Judgement {
         self.counts.iter().any(Count::past)
     }
 
+    /// Which of its limits it is past, as the one who signs for it is
+    /// told: `the actor's limit of 4 in the last hour, at 5`, the narrower
+    /// first, joined by `; `; where an epoch begun a day ago or less leaves
+    /// no count known, that instead.
+    #[must_use]
+    pub fn passed(&self) -> String {
+        if let Some(cause) = self.unsound {
+            return format!(
+                "every limit, as no count is known: {} a day ago or less",
+                cause.said()
+            );
+        }
+        self.counts
+            .iter()
+            .filter(|count| count.past())
+            .map(|count| {
+                format!(
+                    "the {}'s limit of {} in the last {}, at {}",
+                    count.scope.word(),
+                    count.limit,
+                    count.window.word(),
+                    count.with
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
     /// What an approval has to give it: its own consent, and four eyes at
-    /// least where it is blocked by its count or an epoch.
+    /// least where it is blocked by its count or an epoch -- never for an
+    /// administrator of full rights, whom no count blocks.
     #[must_use]
     pub fn wants(&self) -> Consent {
-        let counted = if self.past() || self.unsound.is_some() {
-            Consent::FourEyes
-        } else {
-            Consent::Counted
-        };
+        let counted =
+            if self.act.authority == Authority::Scoped && (self.past() || self.unsound.is_some()) {
+                Consent::FourEyes
+            } else {
+                Consent::Counted
+            };
         match self.act.consent {
             Consent::Response => Consent::Response,
             consent => consent.max(counted),
@@ -173,24 +242,28 @@ impl Judgement {
     }
 
     /// Why it is blocked, where it is: by the actor's own count -- past
-    /// the actor's limit in either window -- or for a consent: its kind's,
-    /// the project's count, an epoch, or another act of its statement.
+    /// the actor's limit in either window, where the actor is not of full
+    /// rights, whom no count blocks -- or for a consent: its kind's, the
+    /// project's count, an epoch, or another act of its statement (the
+    /// security review, finding 8).
     #[must_use]
     pub fn block(&self) -> Block {
-        let own = self
-            .counts
-            .iter()
-            .any(|count| count.scope == Scope::Actor && count.past());
+        let own = self.act.authority == Authority::Scoped
+            && self
+                .counts
+                .iter()
+                .any(|count| count.scope == Scope::Actor && count.past());
         if own { Block::Count } else { Block::Consent }
     }
 }
 
 /// What an approval has to give a statement whose acts were judged as
-/// `judgements`, once something blocks it: the most any act wants, and four
-/// eyes at least -- an approval is asked only of what is blocked, so that a
-/// statement blocked at an earlier pass, whose counts have since fallen, is
-/// never released on less (the security review, finding 2). Four eyes are
-/// the one administrator where there is one ([`crate::approval::required`]).
+/// `judgements`, once something blocks it: the most any act wants, and
+/// four eyes at least -- an
+/// approval is asked only of what is blocked or open, so that a statement
+/// blocked at an earlier pass, whose counts have since fallen, is never
+/// released on less (the security review, finding 2). Four eyes are the
+/// one administrator where there is one ([`crate::approval::required`]).
 /// The one rule the executor and the actor's own command line apply.
 #[must_use]
 pub fn wanted(judgements: &[Judgement]) -> Consent {
@@ -200,10 +273,81 @@ pub fn wanted(judgements: &[Judgement]) -> Consent {
         .fold(Consent::FourEyes, Consent::max)
 }
 
+/// Each act `ledger` holds of the statement `statement` executed past a
+/// limit, judged again as it was when it was made -- against the entries
+/// before it, at its moment, under `limits` -- and said as of `now`: how
+/// many, past which limit, and since when, the actor's first act of its
+/// class in the day before it measured from `now`. What a second person is
+/// shown before their signature acknowledges it (the review of
+/// brakeadmins, finding 3).
+#[must_use]
+pub fn rejudged(
+    ledger: &Ledger,
+    limits: &Limits,
+    statement: &[u8; 32],
+    now: &Reading,
+) -> Vec<Judgement> {
+    let ages = ledger.ages(now);
+    ledger
+        .entries()
+        .iter()
+        .enumerate()
+        .filter_map(|(place, entry)| {
+            let acted = entry.acted()?;
+            (acted.statement == *statement && acted.outcome == Outcome::Exceeded).then(|| {
+                let act = Act {
+                    class: acted.class,
+                    actor: acted.actor.clone(),
+                    authority: Authority::Full,
+                    weight: acted.weight,
+                    objects: acted.objects.clone(),
+                    consent: Consent::Counted,
+                };
+                let then = judged(&ledger.before(place), limits, &entry.at, act);
+                Judgement {
+                    since: Some(then.since.unwrap_or_default() + ages[place]),
+                    stage: Stage::Exceeded,
+                    ..then
+                }
+            })
+        })
+        .collect()
+}
+
+/// The acts `ledger` holds of the statement `statement`, each class as it
+/// was decided last, oldest first: what an approval acknowledging it names,
+/// as the executor and the project's record both read it. Each is an
+/// owner's -- only an owner's act is executed past a limit -- and counted.
+#[must_use]
+pub fn stated(ledger: &Ledger, statement: &[u8; 32]) -> Vec<Act> {
+    let mut acts: Vec<Act> = Vec::new();
+    for acted in ledger
+        .entries()
+        .iter()
+        .rev()
+        .filter_map(crate::ledger::Entry::acted)
+        .filter(|acted| acted.statement == *statement)
+    {
+        if !acts.iter().any(|act| act.class == acted.class) {
+            acts.push(Act {
+                class: acted.class,
+                actor: acted.actor.clone(),
+                authority: Authority::Full,
+                weight: acted.weight,
+                objects: acted.objects.clone(),
+                consent: Consent::Counted,
+            });
+        }
+    }
+    acts.reverse();
+    acts
+}
+
 /// How a statement was decided, for its acts' record ([`record`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decided {
-    /// Done: each act executed, a response responded.
+    /// Done: each act executed, a response responded, an act judged
+    /// exceeded recorded so ([`Outcome::Exceeded`]).
     Done,
     /// Done under an approval signed before any block, by these.
     Planned(Vec<String>),
@@ -235,6 +379,7 @@ pub fn record(
         let outcome = match decided {
             Decided::Blocked => Outcome::Blocked(judgement.block()),
             _ if act.consent == Consent::Response => Outcome::Responded,
+            Decided::Done if judgement.stage == Stage::Exceeded => Outcome::Exceeded,
             Decided::Done => Outcome::Executed,
             Decided::Planned(by) => Outcome::Planned { by: by.clone() },
             Decided::Released(by) => Outcome::Released { by: by.clone() },
@@ -283,19 +428,46 @@ pub fn judged(ledger: &Ledger, limits: &Limits, now: &Reading, mut act: Act) -> 
     let unsound = ledger.unsound(now);
     let past = counts.iter().any(Count::past);
     let alerting = counts.iter().any(Count::alerting);
+    let over = past || unsound.is_some();
     let stage = match act.consent {
-        Consent::Response if past || alerting || unsound.is_some() => Stage::Alerted,
+        Consent::Response if over || alerting => Stage::Alerted,
         Consent::FourEyes | Consent::Recovery => Stage::Blocked,
-        Consent::Counted if past || unsound.is_some() => Stage::Blocked,
+        Consent::Counted if over => match act.authority {
+            Authority::Full => Stage::Exceeded,
+            Authority::Scoped => Stage::Blocked,
+        },
         Consent::Counted if alerting => Stage::Alerted,
         Consent::Response | Consent::Counted => Stage::Passed,
     };
+    let since = first(ledger, &ages, act.class, &act.actor);
     Judgement {
         act,
         counts,
         unsound,
+        since,
         stage,
     }
+}
+
+/// How long ago `actor`'s first act of `class` counted in the last day was
+/// made, the entries' ages known: none where there is none.
+fn first(ledger: &Ledger, ages: &[u64], class: Class, actor: &str) -> Option<u64> {
+    ledger
+        .entries()
+        .iter()
+        .zip(ages)
+        .filter_map(|(entry, age)| match &entry.record {
+            Record::Act(acted)
+                if acted.class == class
+                    && acted.actor == actor
+                    && acted.outcome.done()
+                    && *age < Window::Day.milliseconds() =>
+            {
+                Some(*age)
+            }
+            _ => None,
+        })
+        .max()
 }
 
 /// What the acts of `class` that were done weigh in `window` as of `now`:
@@ -313,14 +485,16 @@ pub fn counted(
 
 /// What `ledger` alerts of as of `now` against `limits`, a sentence each:
 /// an epoch begun a day ago or less, every statement whose last decision
-/// left it blocked, and each count at half its limit or more -- the
-/// project's, and each actor's -- in the catalogue's order.
+/// left it blocked, every act executed past a limit that no second
+/// administrator acknowledged, and each count at half its limit or more --
+/// the project's, and each actor's -- in the catalogue's order.
 #[must_use]
 pub fn alerts(ledger: &Ledger, limits: &Limits, now: &Reading) -> Vec<String> {
     let mut said = Vec::new();
     if let Some(cause) = ledger.unsound(now) {
         said.push(format!(
-            "{} a day ago or less: every act is held for an approval",
+            "{} a day ago or less: no count is known, and every act counted is taken as past \
+             its limit -- an owner's executed and alerted, anyone else's held for an approval",
             cause.said()
         ));
     }
@@ -340,6 +514,16 @@ pub fn alerts(ledger: &Ledger, limits: &Limits, now: &Reading) -> Vec<String> {
                 hex::encode(acted.statement)
             ));
         }
+    }
+    for acted in ledger.unacknowledged() {
+        said.push(format!(
+            "{} {} by {} executed past its limit, open until a second administrator \
+             acknowledges it -- `atomos approve {}`",
+            acted.weight,
+            acted.class,
+            acted.actor,
+            hex::encode(acted.statement)
+        ));
     }
     let ages = ledger.ages(now);
     let mut actors: Vec<&str> = ledger
@@ -416,10 +600,20 @@ impl fmt::Display for Judgement {
             Consent::Response => write!(formatter, ", a response")?,
             Consent::Counted => {}
         }
+        let since = match (self.stage, self.since) {
+            (Stage::Exceeded, Some(ago)) if ago < 60_000 => {
+                ", the first of them in the last day under a minute ago".to_owned()
+            }
+            (Stage::Exceeded, Some(ago)) => format!(
+                ", the first of them in the last day {} minute(s) ago",
+                ago / 60_000
+            ),
+            _ => String::new(),
+        };
         if let Some(cause) = self.unsound {
             return write!(
                 formatter,
-                ": {} a day ago or less, and no count is known",
+                ": {} a day ago or less, and no count is known{since}",
                 cause.said()
             );
         }
@@ -427,7 +621,7 @@ impl fmt::Display for Judgement {
         write!(
             formatter,
             ": the actor's {} in the last hour of a limit of {} and {} in the last day of {}, \
-             the project's {} of {} and {} of {}",
+             the project's {} of {} and {} of {}{since}",
             actor_hour.with,
             actor_hour.limit,
             actor_day.with,
@@ -443,7 +637,8 @@ impl fmt::Display for Judgement {
 #[cfg(test)]
 mod tests {
     use super::{
-        Act, Consent, Decided, Stage, alerts, counted, judged, record as recorded, wanted,
+        Act, Authority, Consent, Decided, Judgement, Stage, alerts, counted, judged,
+        record as recorded, rejudged, stated, wanted,
     };
     use crate::class::Class;
     use crate::clock::{Boot, Reading};
@@ -451,6 +646,7 @@ mod tests {
     use crate::limits::{Limit, Limits, Scope, Window};
 
     const HOUR: u64 = 3_600_000;
+    const MINUTE: u64 = 60_000;
 
     fn at(since: u64) -> Reading {
         Reading {
@@ -461,10 +657,12 @@ mod tests {
         }
     }
 
+    /// `weight` grants by `actor`, of scoped rights: blocked at the limit.
     fn act(actor: &str, weight: u64) -> Act {
         Act {
             class: Class::AdministratorGrants,
             actor: actor.to_owned(),
+            authority: Authority::Scoped,
             weight,
             objects: Vec::new(),
             consent: Consent::Counted,
@@ -522,8 +720,14 @@ mod tests {
              5 in the last day of 10, the project's 5 of 8 and 5 of 20"
         );
         assert_eq!(
-            [Stage::Passed, Stage::Alerted, Stage::Blocked].map(Stage::word),
-            ["passed", "alerted", "blocked"]
+            [
+                Stage::Passed,
+                Stage::Alerted,
+                Stage::Exceeded,
+                Stage::Blocked
+            ]
+            .map(Stage::word),
+            ["passed", "alerted", "exceeded", "blocked"]
         );
     }
 
@@ -718,18 +922,295 @@ mod tests {
             weight in 1u64..20,
             since in 0u64..(2 * 86_400_000),
             other in proptest::bool::ANY,
+            full in proptest::bool::ANY,
         ) {
+            let authority = if full { Authority::Full } else { Authority::Scoped };
             let mut ledger = Ledger::default();
             for (step, each) in weights.iter().enumerate() {
                 record(&mut ledger, step as u64, "nick", *each, Outcome::Executed);
             }
             let now = at(since);
-            let before = judged(&ledger, &limits(), &now, act("nick", weight)).stage;
+            let act = Act { authority, ..act("nick", weight) };
+            let before = judged(&ledger, &limits(), &now, act.clone()).stage;
             let actor = if other { "anna" } else { "nick" };
             record(&mut ledger, since, actor, extra, Outcome::Executed);
-            let after = judged(&ledger, &limits(), &now, act("nick", weight)).stage;
+            let after = judged(&ledger, &limits(), &now, act).stage;
             proptest::prop_assert!(after >= before);
+            // An administrator of full rights is never blocked by a count.
+            proptest::prop_assert!(!(full && after == Stage::Blocked));
         }
+    }
+
+    /// Requirement: the owner, 2026-12-24 14:52 -- no count and no day's
+    /// limit ever blocks an administrator of full rights; crossing a limit
+    /// warns at the act (what, how many, since when) and is recorded; anyone
+    /// else is blocked as before; a consent blocks both. Technique: a
+    /// decision table over authority, count (below half, half, at, past,
+    /// unknown) and consent. Oracle: the owner's rule.
+    #[test]
+    fn no_count_blocks_an_administrator_of_full_rights_and_everyone_else_is_blocked() {
+        let mut ledger = Ledger::default();
+        let now = at(0);
+        let full = |weight, consent| Act {
+            authority: Authority::Full,
+            consent,
+            ..act("nick", weight)
+        };
+        let scoped = |weight, consent| Act {
+            consent,
+            ..act("nick", weight)
+        };
+        let stages = |ledger: &Ledger, now: &Reading, weight, consent| {
+            [full(weight, consent), scoped(weight, consent)]
+                .map(|act| judged(ledger, &limits(), now, act).stage)
+        };
+        for (weight, consent, expected) in [
+            (1, Consent::Counted, [Stage::Passed, Stage::Passed]),
+            (2, Consent::Counted, [Stage::Alerted, Stage::Alerted]),
+            (4, Consent::Counted, [Stage::Alerted, Stage::Alerted]),
+            (5, Consent::Counted, [Stage::Exceeded, Stage::Blocked]),
+            (500, Consent::Counted, [Stage::Exceeded, Stage::Blocked]),
+            (1, Consent::FourEyes, [Stage::Blocked, Stage::Blocked]),
+            (1, Consent::Recovery, [Stage::Blocked, Stage::Blocked]),
+            (500, Consent::Response, [Stage::Alerted, Stage::Alerted]),
+        ] {
+            assert_eq!(
+                stages(&ledger, &now, weight, consent),
+                expected,
+                "{weight} {consent:?}"
+            );
+        }
+        // Past the limit, the full administrator's act wants nothing more
+        // than its own consent; anyone else's wants four eyes.
+        let exceeded = judged(&ledger, &limits(), &now, full(5, Consent::Counted));
+        assert_eq!(exceeded.wants(), Consent::Counted);
+        assert_eq!(
+            judged(&ledger, &limits(), &now, scoped(5, Consent::Counted)).wants(),
+            Consent::FourEyes
+        );
+        // Said with since when: nothing before it, no "first".
+        assert_eq!(exceeded.since, None);
+        assert!(
+            !exceeded.to_string().contains("first of them"),
+            "{exceeded}"
+        );
+        // Four grants half a minute ago: the next past the hour's limit,
+        // since under a minute.
+        let mut recent = Ledger::default();
+        record(&mut recent, 0, "nick", 4, Outcome::Executed);
+        let soon = judged(&recent, &limits(), &at(30_000), full(1, Consent::Counted));
+        assert_eq!((soon.stage, soon.since), (Stage::Exceeded, Some(30_000)));
+        assert!(
+            soon.to_string()
+                .ends_with(", the first of them in the last day under a minute ago"),
+            "{soon}"
+        );
+        // Three grants 90 minutes ago, five more 10 minutes ago, executed
+        // past the hour's limit: three more pass the hour's and the day's
+        // limits, said since the first of the day, 90 minutes ago.
+        record(&mut ledger, 0, "nick", 3, Outcome::Executed);
+        record(&mut ledger, 80 * 60_000, "nick", 5, Outcome::Exceeded);
+        let later = at(90 * 60_000);
+        let judgement = judged(&ledger, &limits(), &later, full(3, Consent::Counted));
+        assert_eq!(judgement.stage, Stage::Exceeded);
+        assert_eq!(judgement.since, Some(90 * 60_000));
+        assert_eq!(
+            judgement.to_string(),
+            "3 administrator grants by nick: the actor's 8 in the last hour of a limit of 4 and \
+             11 in the last day of 10, the project's 8 of 8 and 11 of 20, the first of them in \
+             the last day 90 minute(s) ago"
+        );
+        // The acts executed past a limit count, as any act done.
+        assert_eq!(
+            counted(
+                &ledger,
+                Class::AdministratorGrants,
+                Some("nick"),
+                Window::Day,
+                &later
+            ),
+            8
+        );
+        // An epoch leaves the count unknown: exceeded for the full
+        // administrator, blocked for anyone else, said with since when.
+        let mut unsound = ledger.clone();
+        unsound
+            .append(later, Record::Broken(Cause::Lost))
+            .expect("appended");
+        assert_eq!(
+            stages(&unsound, &later, 1, Consent::Counted),
+            [Stage::Exceeded, Stage::Blocked]
+        );
+        let unknown = judged(&unsound, &limits(), &later, full(1, Consent::Counted));
+        assert!(
+            unknown.to_string().ends_with(
+                "and no count is known, the first of them in the last day 90 minute(s) ago"
+            ),
+            "{unknown}"
+        );
+        assert_eq!(unknown.wants(), Consent::Counted);
+    }
+
+    /// Requirement: REQ-UPDATE-114 -- the person who acknowledges an act
+    /// past a limit is shown how many, past which limit, and since when, as
+    /// it was judged when it was made and said as of now (the review of
+    /// brakeadmins, finding 3). Technique: equivalence partitioning over a
+    /// statement's acts. Oracle: the counts at the act, by hand.
+    #[test]
+    fn an_act_past_a_limit_is_judged_again_as_it_was_made_and_said_as_of_now() {
+        let mut ledger = Ledger::default();
+        record(&mut ledger, 0, "nick", 3, Outcome::Executed);
+        record(&mut ledger, 10 * MINUTE, "nick", 2, Outcome::Exceeded);
+        // Later acts count nothing against it.
+        record(&mut ledger, 20 * MINUTE, "nick", 9, Outcome::Executed);
+        let again = rejudged(&ledger, &limits(), &[1; 32], &at(40 * MINUTE));
+        assert_eq!(again.len(), 1, "the act past its limit alone");
+        let judgement = &again[0];
+        assert_eq!(judgement.stage, Stage::Exceeded);
+        assert_eq!(
+            (judgement.counts[0].before, judgement.counts[0].with),
+            (3, 5)
+        );
+        assert_eq!(judgement.since, Some(40 * MINUTE));
+        let said = judgement.to_string();
+        assert!(
+            said.starts_with(
+                "2 administrator grants by nick: the actor's 5 in the last hour of a limit of 4"
+            ) && said.ends_with("the first of them in the last day 40 minute(s) ago"),
+            "{said}"
+        );
+        // Past which limit: the one passed alone, and every one passed.
+        assert_eq!(
+            judgement.passed(),
+            "the actor's limit of 4 in the last hour, at 5"
+        );
+        let mut many = Ledger::default();
+        record(&mut many, 0, "nick", 9, Outcome::Executed);
+        record(&mut many, MINUTE, "nick", 2, Outcome::Exceeded);
+        assert_eq!(
+            rejudged(&many, &limits(), &[1; 32], &at(2 * MINUTE))[0].passed(),
+            "the actor's limit of 4 in the last hour, at 11; \
+             the actor's limit of 10 in the last day, at 11; \
+             the project's limit of 8 in the last hour, at 11"
+        );
+        let unknown = Judgement {
+            unsound: Some(Cause::Lost),
+            ..judgement.clone()
+        };
+        assert_eq!(
+            unknown.passed(),
+            format!(
+                "every limit, as no count is known: {} a day ago or less",
+                Cause::Lost.said()
+            )
+        );
+        // Its actor's first act of the day: since the act itself.
+        let mut first = Ledger::default();
+        record(&mut first, 0, "nick", 5, Outcome::Exceeded);
+        assert_eq!(
+            rejudged(&first, &limits(), &[1; 32], &at(5 * MINUTE))[0].since,
+            Some(5 * MINUTE)
+        );
+        assert_eq!(rejudged(&ledger, &limits(), &[2; 32], &at(0)), Vec::new());
+    }
+
+    /// Requirement: REQ-UPDATE-192 -- an acknowledgement names the acts a
+    /// record holds of its statement, each class as decided last, oldest
+    /// first, and nothing of another statement. Technique: equivalence
+    /// partitioning over the record's entries. Oracle: the record itself.
+    #[test]
+    fn a_statement_s_acts_are_read_back_as_the_record_holds_them() {
+        let mut ledger = Ledger::default();
+        record(&mut ledger, 0, "nick", 2, Outcome::Blocked(Block::Consent));
+        record(&mut ledger, 1, "nick", 3, Outcome::Exceeded);
+        ledger
+            .append(
+                at(2),
+                Record::Act(Acted {
+                    class: Class::Publications,
+                    actor: "nick".to_owned(),
+                    weight: 1,
+                    objects: vec!["v2".to_owned()],
+                    statement: [1; 32],
+                    outcome: Outcome::Exceeded,
+                }),
+            )
+            .expect("appended");
+        let acts = stated(&ledger, &[1; 32]);
+        assert_eq!(
+            acts.iter()
+                .map(|act| (act.class, act.weight, act.authority, act.consent))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    Class::AdministratorGrants,
+                    3,
+                    Authority::Full,
+                    Consent::Counted
+                ),
+                (Class::Publications, 1, Authority::Full, Consent::Counted),
+            ]
+        );
+        assert_eq!(acts[1].objects, ["v2"]);
+        assert_eq!(stated(&ledger, &[0; 32]), Vec::<Act>::new());
+    }
+
+    /// Requirement: the owner, 2026-12-24 14:52 -- an exceeded act is
+    /// recorded so, said as an alert until acknowledged, and an
+    /// acknowledgement closes it. Technique: state transition. Oracle: the
+    /// owner's rule.
+    #[test]
+    fn an_exceeded_act_is_recorded_and_alerted_until_acknowledged() {
+        let now = at(0);
+        let ledger = Ledger::default();
+        let judgements = [judged(
+            &ledger,
+            &limits(),
+            &now,
+            Act {
+                authority: Authority::Full,
+                ..act("nick", 6)
+            },
+        )];
+        let mut kept = Ledger::default();
+        recorded(&mut kept, ([4; 32], &judgements), &Decided::Done, now).expect("recorded");
+        assert_eq!(
+            kept.entries()[0].acted().map(|acted| &acted.outcome),
+            Some(&Outcome::Exceeded)
+        );
+        let said = alerts(&kept, &limits(), &at(1));
+        assert!(
+            said.contains(&format!(
+                "6 administrator grants by nick executed past its limit, open until a second \
+                 administrator acknowledges it -- `atomos approve {}`",
+                "04".repeat(32)
+            )),
+            "{said:?}"
+        );
+        kept.append(
+            at(2),
+            Record::Acknowledged {
+                statement: [4; 32],
+                by: vec!["anna".to_owned()],
+            },
+        )
+        .expect("appended");
+        let said = alerts(&kept, &limits(), &at(3));
+        assert!(
+            said.iter().all(|alert| !alert.contains("acknowledges")),
+            "{said:?}"
+        );
+        // Approved under a release, the same act is released, not exceeded:
+        // a second person signed it already.
+        let mut released = Ledger::default();
+        recorded(
+            &mut released,
+            ([4; 32], &judgements),
+            &Decided::Released(vec!["anna".to_owned()]),
+            now,
+        )
+        .expect("recorded");
+        assert_eq!(released.unacknowledged(), Vec::<&Acted>::new());
     }
 
     #[test]
@@ -818,7 +1299,7 @@ mod tests {
             .expect("appended");
         let said = alerts(&ledger, &limits(), &at(2 * HOUR + 2));
         assert!(
-            said[0].contains("every act is held for an approval"),
+            said[0].contains("every act counted is taken as past its limit"),
             "{said:?}"
         );
     }
@@ -849,6 +1330,21 @@ mod tests {
         let crowded = judged(&ledger, &limits(), &now, act("nick", 1));
         assert_eq!(crowded.stage, Stage::Blocked);
         assert_eq!(crowded.block(), Block::Consent);
+        // An owner past the own hour, blocked by the act's consent alone:
+        // for that consent, never by a count (the security review, finding
+        // 8).
+        let owner = judged(
+            &Ledger::default(),
+            &limits(),
+            &now,
+            Act {
+                authority: Authority::Full,
+                consent: Consent::FourEyes,
+                ..act("nick", 5)
+            },
+        );
+        assert_eq!(owner.stage, Stage::Blocked);
+        assert_eq!(owner.block(), Block::Consent);
     }
 
     #[test]
