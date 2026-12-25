@@ -1,10 +1,10 @@
 == /etc/atomos/credentials.d/telemetry  file, 0600, 0:0
 # Written by atomos: atomos-node is given the machine's certificate for
-# the telemetry receiver, its chain and its key, the machine's own entry
-# of the project's vault (roadmap M7.5).
+# the telemetry receivers, its chain and its key, the machine's own entry
+# of the project's vault (roadmap M7.5, M7.55).
 give	atomos-node-journal.service	telemetry-client	telemetry_gw
 == /etc/atomos/telemetry  file, 0644, 0:0
-# Written by atomos: where atomos-node ships the journal to, and where it reads it (telemetry).
+# Written by atomos: where atomos-node ships the journal to, and where it reads the journal (telemetry.to).
 # Changes here are replaced on the next build; change the configuration instead.
 to https://telemetry.office.example.com:4318
 root /usr/local/share/ca-certificates/atomos-instance.crt

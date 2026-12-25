@@ -79,6 +79,11 @@ pub struct World {
     /// receiver's name, certified by the one authority the shipper takes it
     /// by -- one the world's authority certifies it refuses.
     pub telemetry: Option<String>,
+    /// The security receiver it sends its security events to (roadmap
+    /// M7.55), by the address the project names, where it names one: the
+    /// `siem` line, a test's own receiver standing there as at the
+    /// journal's.
+    pub security: Option<String>,
     /// The files its operator's tests place (roadmap M3.151), which `atomos
     /// test` reads from the project and lays in the test's layer.
     pub fixtures: Vec<Fixture>,
@@ -489,6 +494,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                 });
             }
             (Kind::Telemetry, [to]) => read.telemetry = Some(to.clone()),
+            (Kind::Siem, [to]) => read.security = Some(to.clone()),
             (Kind::Fixture, [claim, to, mode, owner]) => {
                 read.fixtures
                     .push(fixture_read(index + 1, [claim, to, mode, owner])?);

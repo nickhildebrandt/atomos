@@ -67,6 +67,9 @@ atomos-testkit = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_otlp_*.rs and fuzz/targets/read_journal_entries.rs.
 proptest = { workspace = true }
+# OCSF's schema read, the oracle every security event is held to
+# (tests/ocsf.rs).
+serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

@@ -1656,6 +1656,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-https",
+ "atomos-journal",
  "atomos-output",
  "atomos-security-documents",
  "flate2",

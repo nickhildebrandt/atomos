@@ -189,6 +189,12 @@ fn read_value(field: &Field<'_>, within: &'static str) -> Result<Option<Value>, 
                 value = Some(Value::String(field.text(within)?));
                 continue;
             }
+            // AnyValue.int_value = 3, an int64: the varint's two's
+            // complement.
+            3 => {
+                value = Some(Value::Int(field.varint()?.cast_signed()));
+                continue;
+            }
             // AnyValue.bytes_value = 7.
             7 => {
                 value = Some(Value::Bytes(field.bytes()?));
@@ -196,7 +202,6 @@ fn read_value(field: &Field<'_>, within: &'static str) -> Result<Option<Value>, 
             }
             // The other members of AnyValue's oneof.
             2 => "a bool",
-            3 => "an integer",
             4 => "a double",
             5 => "an array",
             6 => "a list of keys and values",
@@ -255,6 +260,37 @@ mod tests {
         assert_eq!(read(&[]), Ok(Request::default()));
         assert_eq!(read(&[0x0a, 0x00]), Ok(Request::default()));
         assert_eq!(read(&Request::default().written()), Ok(Request::default()));
+    }
+
+    #[test]
+    fn an_integer_is_written_as_an_int64_varint_and_read_back() {
+        // AnyValue.int_value = 3, an int64 (`common.proto`): its two's
+        // complement as a varint -- 3002 in two bytes, -1 in ten, as
+        // protocol buffers' encoding guide writes a negative int64.
+        for (number, varint) in [
+            (0, &[0x00][..]),
+            (3002, &[0xba, 0x17]),
+            (
+                -1,
+                &[0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01],
+            ),
+        ] {
+            let body = [&[0x18][..], varint].concat();
+            let bytes = record(&run(0x2a, &body));
+            let request = read(&bytes).expect("read");
+            assert_eq!(
+                request.records[0].body,
+                Value::Int(number),
+                "{number}: {bytes:02x?}"
+            );
+            assert_eq!(request.written(), bytes, "{number}");
+        }
+        // An int_value that is no varint is refused as mistyped.
+        assert_eq!(
+            refusal(&record(&run(0x2a, &[0x1a, 0x00]))),
+            "a log record's body has field 3 at byte 8 as a length-delimited run, where its \
+             schema has a varint"
+        );
     }
 
     #[test]
@@ -512,7 +548,6 @@ mod tests {
         );
         for (number, kind) in [
             (2, "a bool"),
-            (3, "an integer"),
             (4, "a double"),
             (5, "an array"),
             (6, "a list of keys and values"),
@@ -521,8 +556,8 @@ mod tests {
             assert_eq!(
                 refusal(&record(&[0x2a, 0x02, number << 3, 0x00])),
                 format!(
-                    "a log record's body at byte 8 is {kind}, where atomos sends a string or \
-                     bytes"
+                    "a log record's body at byte 8 is {kind}, where atomos sends a string, an \
+                     integer or bytes"
                 )
             );
         }
@@ -532,6 +567,7 @@ mod tests {
     fn any_value() -> impl Strategy<Value = Value> {
         prop_oneof![
             any::<String>().prop_map(Value::String),
+            any::<i64>().prop_map(Value::Int),
             vec(any::<u8>(), 0..8).prop_map(Value::Bytes),
         ]
     }

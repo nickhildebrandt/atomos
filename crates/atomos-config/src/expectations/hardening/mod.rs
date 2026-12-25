@@ -1323,6 +1323,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-ingress-clients.service"),
     unprofiled("atomos-dyndns.service"),
     unprofiled("atomos-node-journal.service"),
+    unprofiled("atomos-node-security.service"),
     unprofiled("atomos-lease-names.service"),
     unprofiled("atomos-kea@*.service"),
     unprofiled("atomos-reflect@*.service"),
@@ -1842,6 +1843,25 @@ fn admission() -> [(String, u32); 2] {
     ]
 }
 
+/// The units of atomos-node a machine runs (roadmap M7.5, M7.55): the
+/// journal's shipper where the journal is shipped, and beside it the unit
+/// that sends the security events where the project names a security
+/// receiver -- the same program, under the same hardening.
+fn shippers(config: &Config) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if config.ships_its_journal() {
+        out.push(crate::schema::telemetry::UNIT);
+        if config
+            .telemetry
+            .as_ref()
+            .is_some_and(|telemetry| telemetry.value.security.is_some())
+        {
+            out.push(crate::schema::telemetry::SECURITY_UNIT);
+        }
+    }
+    out
+}
+
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine --
 /// the time service's units ([`timekeeping`]) --, the disks' health and the
@@ -1883,12 +1903,9 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     if config.keeps_its_domain() {
         daemons.push((crate::schema::dyndns::UNIT.to_owned(), DYNDNS_EXPOSURE));
     }
-    // And the shipper of the journal, where it is shipped.
-    if config.ships_its_journal() {
-        daemons.push((
-            crate::schema::telemetry::UNIT.to_owned(),
-            TELEMETRY_EXPOSURE,
-        ));
+    // And the shippers of the journal and of the security events.
+    for unit in shippers(config) {
+        daemons.push((unit.to_owned(), TELEMETRY_EXPOSURE));
     }
     // And the grant of realtime scheduling and the session manager of the
     // person the session opens for, wherever a desktop opens a person's

@@ -12,8 +12,9 @@ use std::time::SystemTime;
 use atomos_cryptography::tls;
 use atomos_node::journal::file::File;
 use atomos_node::otlp::{self, Value};
-use atomos_node::program::{CURSOR, Https, Round, Shipper};
+use atomos_node::program::{Https, Round, Shipper};
 use atomos_node::records::{Machine, UID};
+use atomos_node::selection::Selection;
 use atomos_node::shipping;
 use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
 use atomos_testkit::received::Received;
@@ -89,7 +90,7 @@ impl Project {
                 id: "0123456789abcdef0123456789abcdef".to_owned(),
             },
             journal,
-            state.join(CURSOR),
+            state.join(Selection::Journal.cursor()),
             &mut Vec::new(),
         )
     }
@@ -226,7 +227,7 @@ fn a_receiver_refuses_a_shipper_without_a_certificate_its_project_issued() {
     let refused = received.refused_within(3, Timeout::Answer.duration());
     assert!(refused >= 3, "{refused}");
     assert_eq!(received.bodies(), Vec::<(u16, Vec<u8>)>::new());
-    assert!(!state.path().join(CURSOR).exists());
+    assert!(!state.path().join(Selection::Journal.cursor()).exists());
     // The machine's own: taken.
     let mut shipper = project.shipper(
         &received,

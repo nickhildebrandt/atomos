@@ -178,6 +178,12 @@ CycloneDX's `severity` and the journal's priority:
 | `negligible` | low | `none` | 1 | `none` | 6 `info` |
 | `unknown` | medium | `warning` | 0 | `unknown` | 4 `warning` |
 
+A known rating's OCSF severity is its journal priority's, by the one
+pairing of the two (`atomos_journal::Priority::ocsf_severity`), which a
+security event shipped to a SIEM is classed by too ([decision
+0356](../decisions/0356-security-events-classed-by-ocsf-over-otlp.md)): a
+finding and an event of one priority are of one severity.
+
 The findings are listed of the greatest severity first, those known to be
 exploited first among one severity, then the more likely to be.
 
