@@ -1005,7 +1005,9 @@ fn worded(path: &str, kind: Kind<'_>) -> Result<(), Error> {
             path,
             key,
             ("tests.sysctl", "a sysctl name: net.ipv4.ip_forward"),
-            |key| key.contains('.') && !key.contains(".."),
+            // The characters the test daemon reads a setting's name of, as
+            // `sysctl.d(5)` spells it: no `@` or `:`, which `word` lets by.
+            |key| key.contains('.') && !key.contains("..") && !key.contains(['@', ':']),
         ),
         Kind::Kernel(module) => word(
             path,
@@ -1756,7 +1758,7 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
             "a setting with no value to hold",
             "value beside sysctl: the value it is set to",
             "sysctl without value".to_owned(),
-            "write the value, as `sysctl` prints it",
+            "write the value, as the kernel shows it under /proc/sys",
         ));
     }
     held_to(path, test)?;

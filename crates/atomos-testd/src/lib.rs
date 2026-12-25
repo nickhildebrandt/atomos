@@ -7,7 +7,8 @@
 //! anybody ([`segment`]), and what a desktop session's claims read of the
 //! machine's files: a page of the manual ([`manual`]), its desktop entries
 //! and `mimeapps.list` being read by the one reader of their format,
-//! `atomos-desktop-entry` (decision 0342).
+//! `atomos-desktop-entry` (decision 0342); and a kernel setting's name, as
+//! a claim, a breaker and the prober name one ([`setting`]).
 //! The rest is the program's, `src/main.rs`, and no crate can link it. The
 //! checker's handshake, which offers what the policy refuses, is
 //! atomos-cryptography's `tls::audit`, behind the feature `audit` that this
@@ -18,3 +19,4 @@
 pub mod kexinit;
 pub mod manual;
 pub mod segment;
+pub mod setting;
