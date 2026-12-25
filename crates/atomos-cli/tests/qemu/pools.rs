@@ -30,6 +30,7 @@ use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::pooled::{
     answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
     keeps_its_journal_on_the_pool_across_a_restart,
+    keeps_its_journal_through_a_flood_on_a_full_pool,
     kept_as_its_own_after_a_reboot_asked_while_it_is_created, loads_the_openzfs_its_build_signed,
     openzfs_defects_measured, reads_and_frees_what_was_cloned_before_cloning_was_off,
 };
@@ -186,6 +187,15 @@ fn a_machine_with_a_pool_keeps_its_journal_there_across_a_restart_of_journald() 
     // seals nothing until atomos seals the journal itself (Q-439 as amended
     // 2026-12-22, roadmap M4.123).
     keeps_its_journal_on_the_pool_across_a_restart(&workspace());
+}
+
+#[test]
+fn a_journal_flooded_on_a_full_pool_loses_no_line_in_silence_and_takes_lines_again_by_itself() {
+    // Decision 0100 as amended 2026-12-24: the journal's room is sized for
+    // the claims' own load on a full pool, and a flood beyond it may lose
+    // lines for seconds -- never in silence: journald, unrestarted, takes
+    // lines again once the flood ends, and said what it did not keep.
+    keeps_its_journal_through_a_flood_on_a_full_pool(&workspace());
 }
 
 #[test]

@@ -954,3 +954,107 @@ fn a_number_is_read_after_its_name_on_a_line_of_its_own() {
     assert_eq!(number_after(said, "cloned"), 8_388_608);
     assert_eq!(number_after(said, "sum"), 123);
 }
+
+/// The pooled machine built in `at`, its pool filled from above, its
+/// journal flooded for a minute by a service that journald does not hold
+/// to its rate (decision 0100, as amended 2026-12-24): on a full pool the
+/// journal takes entries at the rate its room is sized for, and a flood
+/// beyond it may lose lines for seconds -- never in silence. Once the flood
+/// ends, journald still runs, the same process, and takes a line again by
+/// itself, unrestarted; and it said what it did not keep, in a line of its
+/// own. The pool first freed of what the claims at the start filled it with.
+///
+/// # Panics
+///
+/// Where the pool does not fill, where journald was restarted or takes no
+/// line after the flood, or where it said nothing of what it did not keep.
+pub(crate) fn keeps_its_journal_through_a_flood_on_a_full_pool(at: &Path) {
+    // Two minutes of what journald takes at most on a test machine (312
+    // lines a second, QEMU, 2026-12-24).
+    const FLOOD: u32 = 40_000;
+    use atomos_config::expectations::reading;
+    let (machine, port, root, _said) = booted_on_its_pool(at);
+    // The claims at the start filled the pool and freed it: `zpool wait`
+    // until ZFS has freed it, then two groups synced, as OpenZFS keeps a
+    // freed block from use for `TXG_DEFER_SIZE`, two, groups.
+    let before = as_root(
+        port,
+        &root,
+        "systemctl show -P MainPID systemd-journald && date +%s && zpool wait -t free data && \
+         zpool sync data && zpool sync data && zfs create -o mountpoint=/run/atomos-flood -o \
+         compression=off data/atomos-flood && { dd \
+         if=/dev/zero of=/run/atomos-flood/fill bs=1M 2>/dev/null; sync; zfs get -Hp -o value \
+         available data/atomos-flood; }",
+    );
+    let [pid, since, left] = before.lines().collect::<Vec<_>>()[..] else {
+        panic!("the machine said no process, moment and room:\n{before}");
+    };
+    assert!(
+        left.parse::<u64>().is_ok_and(|left| left < 1 << 20),
+        "the pool was not filled: {left} bytes left"
+    );
+    as_root(
+        port,
+        &root,
+        &format!(
+            "systemd-run --wait --collect --quiet -p LogRateLimitIntervalSec=0 \
+             --unit=atomos-flood bash -c 'seq 1 {FLOOD} | sed \"s/$/ atomos-flood, a line of a \
+             service saying what it did, at some length, as services do/\"'"
+        ),
+    );
+    let after = as_root(
+        port,
+        &root,
+        &format!(
+            "{last}; systemctl show -P MainPID systemd-journald && echo atomos-after-the-flood | \
+             systemd-cat -t atomos-flood-after && {after} && journalctl -b -u systemd-journald \
+             -o cat --since @{since} && journalctl --sync && journalctl -u atomos-flood -o cat \
+             | grep -c '^[0-9]* atomos-flood, '",
+            // The flood's last line, which journald reads minutes after the
+            // flood is written where it keeps it, and never where it lost it.
+            last = reading::says(
+                "-u atomos-flood -o cat",
+                &[&format!("'{FLOOD} atomos-flood, '")],
+                300
+            ),
+            after = reading::says_line(
+                "-t atomos-flood-after -o cat",
+                "atomos-after-the-flood",
+                reading::LATE
+            )
+        ),
+    );
+    let figures = as_root(
+        port,
+        &root,
+        "zfs destroy -r data/atomos-flood && zpool wait -t free data && zfs get -Hp -o \
+         property,value used,available,reservation data/atomos-journal | paste -sd ' ' && \
+         journalctl --disk-usage",
+    );
+    drop(machine);
+    let mut lines: Vec<&str> = after.lines().collect();
+    let kept = lines.pop().and_then(|kept| kept.parse::<u32>().ok());
+    assert_eq!(
+        lines.first().copied(),
+        Some(pid),
+        "journald was restarted by the flood:\n{after}\n{figures}"
+    );
+    let journald = &lines[1..];
+    // What the flood cost, beside the machine's other evidence.
+    std::fs::write(
+        at.join("flood"),
+        format!("of {FLOOD} lines on a full pool, journald kept {kept:?}: {figures}\n"),
+    )
+    .expect("the flood's figures");
+    assert!(
+        kept == Some(FLOOD)
+            || journald.iter().any(|line| {
+                line.starts_with("Suppressed ")
+                    || line.contains("Failed to write entry")
+                    || line.contains("No space left on device")
+            }),
+        "journald kept {kept:?} of {FLOOD} lines, and said nothing of what it did not keep \
+         from the flood on a full pool:\n{}\n{figures}",
+        journald.join("\n")
+    );
+}

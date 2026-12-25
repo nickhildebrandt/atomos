@@ -62,7 +62,7 @@ fn a_size_that_is_no_size_is_refused_as_one() {
 }
 
 /// The bounds of a virtual machine's pools, at each side of each: the least
-/// partition a pool is, 512 MiB (Q-287, the floor's own test below), and a
+/// partition a pool is, 576 MiB (Q-287, the floor's own test below), and a
 /// pebibyte for all of them together, what a qcow2 disk QEMU opens holds
 /// beside its ESP, the system's two slots and its table (decisions 0061,
 /// 0141). Boundary-value analysis: the
@@ -79,7 +79,7 @@ fn a_pool_s_size_is_held_to_its_bounds_and_the_refusal_names_them() {
             VM.replace("capacity: 8GiB", &format!("capacity: {data}"))
         )
     };
-    let least = VM.replace("capacity: 8GiB", "capacity: 512MiB");
+    let least = VM.replace("capacity: 8GiB", "capacity: 576MiB");
     let a_pebibyte = two("1048575GiB", "1GiB");
     for source in [&least, &a_pebibyte] {
         alone(source)
@@ -87,14 +87,14 @@ fn a_pool_s_size_is_held_to_its_bounds_and_the_refusal_names_them() {
     }
     for (source, problem, bound) in [
         (
-            VM.replace("capacity: 8GiB", "capacity: 536870911B"),
+            VM.replace("capacity: 8GiB", "capacity: 603979775B"),
             "smaller than a pool can be",
-            "512MiB",
+            "576MiB",
         ),
         (
             VM.replace("capacity: 8GiB", "capacity: 64MiB"),
             "smaller than a pool can be",
-            "512MiB",
+            "576MiB",
         ),
         (
             two("1048575GiB", "1073741825B"),
@@ -115,7 +115,7 @@ fn a_pool_s_size_is_held_to_its_bounds_and_the_refusal_names_them() {
         assert!(
             invalid
                 .expected
-                .starts_with("at least 512MiB, and 1024TiB at most for all the pools together"),
+                .starts_with("at least 576MiB, and 1024TiB at most for all the pools together"),
             "{}",
             invalid.expected
         );
@@ -147,26 +147,26 @@ fn every_example_a_refusal_offers_is_a_size_the_check_accepts() {
     }
 }
 
-/// The floor under a pool's size holds what the first pool keeps (Q-287)
-/// twice over, a tenth of the pool for the journal and the runtime vault's
-/// 64 MiB, in what OpenZFS leaves of it: whole metaslabs, less its slop and
-/// the pool's metadata ([`atomos_config::schema::storage::reservable`]).
+/// The floor under a pool's size holds what the first pool keeps (Q-287):
+/// the journal's tenth of the pool and the room of journald's writes above
+/// it, and the runtime vault's 64 MiB, in what OpenZFS leaves of it: whole
+/// metaslabs, less its slop and the pool's metadata
+/// ([`atomos_config::schema::storage::reservable`]).
 #[test]
-fn the_smallest_pool_holds_what_the_first_pool_keeps_twice_over() {
-    use atomos_config::schema::storage::{KEYRING_RESERVATION, pool_size, reservable};
+fn the_smallest_pool_holds_what_the_first_pool_keeps() {
+    use atomos_config::schema::storage::{
+        KEYRING_RESERVATION, journal_reservation, pool_size, reservable,
+    };
     use atomos_config::schema::vm::MINIMUM_POOL;
 
     // A virtual machine's pool is one partition: one top-level device.
-    let kept = |partition: u64| KEYRING_RESERVATION + pool_size(partition, 1) / 10;
+    let kept = |partition: u64| KEYRING_RESERVATION + journal_reservation(pool_size(partition, 1));
     assert!(
-        reservable(MINIMUM_POOL, 1) >= 2 * kept(MINIMUM_POOL),
+        reservable(MINIMUM_POOL, 1) >= kept(MINIMUM_POOL),
         "{} and {}",
         reservable(MINIMUM_POOL, 1),
         kept(MINIMUM_POOL)
     );
-    // And no smaller: at half the floor it is not twice over.
-    let half = MINIMUM_POOL / 2;
-    assert!(reservable(half, 1) < 2 * kept(half));
     // ZFS's own least, 64 MiB, far under it.
     const { assert!(MINIMUM_POOL >= 64 << 20) };
 }
@@ -175,5 +175,5 @@ fn the_smallest_pool_holds_what_the_first_pool_keeps_twice_over() {
 /// least partition a virtual machine's pool is keeps it.
 #[test]
 fn the_least_partition_keeps_the_journal_s_tenth() {
-    alone(&VM.replace("capacity: 8GiB", "capacity: 512MiB")).expect("a tenth fits the least");
+    alone(&VM.replace("capacity: 8GiB", "capacity: 576MiB")).expect("a tenth fits the least");
 }

@@ -1671,7 +1671,7 @@ mod tests {
         let world = super::world(&installed);
         assert_eq!(
             world,
-            "pool\tdata\t2\t536870912\npool\tlogs\t1\t536870912\n"
+            "pool\tdata\t2\t603979776\npool\tlogs\t1\t603979776\n"
         );
         let members = |pool: &str, disks, least| super::Members {
             pool: pool.to_owned(),
@@ -1681,8 +1681,8 @@ mod tests {
         assert_eq!(
             super::world_read(&world).map(|read| read.pools),
             Ok(vec![
-                members("data", 2, 512 << 20),
-                members("logs", 1, 512 << 20)
+                members("data", 2, 576 << 20),
+                members("logs", 1, 576 << 20)
             ])
         );
         let vm = alone(&format!(

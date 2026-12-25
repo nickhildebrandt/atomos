@@ -58,26 +58,21 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
         .iter()
         .find(|claim| claim.id == "exhaustion:disk_fill")
         .expect("the pool's claim");
-    // Broken by every room 16 MiB, under what OpenZFS may charge one
-    // writer on a full pool (`atomos_config::state::room`).
+    // Broken by the journal's room without the room of journald's writes
+    // above what it fills, as the machine's pool gives it, every other
+    // place's left as it is.
     let Breaker::Commands { breaks, .. } = &filled.breaker else {
         panic!("{:?}", filled.breaker);
     };
-    let broken: Vec<&str> = breaks
-        .split(" && ")
-        .map(|command| {
-            command
-                .strip_prefix("zfs set reservation=16777216 ")
-                .unwrap_or_else(|| panic!("{breaks}"))
-        })
-        .collect();
-    for room in [
-        "data/atomos-journal",
-        "data/atomos-timesync",
-        "data/atomos-timers",
-    ] {
-        assert!(broken.contains(&room), "{room}: {breaks}");
-    }
+    assert_eq!(
+        *breaks,
+        format!(
+            "size=$(zpool get -Hp -o value size data) && {} && zfs set \
+             reservation=$(($(zfs get -Hp -o value reservation data/atomos-journal) - room)) \
+             data/atomos-journal",
+            atomos_config::schema::storage::journal_reservation_said()
+        )
+    );
 }
 
 #[test]
@@ -314,15 +309,16 @@ fn a_claim_asked_again_finds_its_pool_freed_of_the_attack_before() {
     let script = script_in(&claims, "exhaustion:disk_fill");
     assert!(
         script.contains(
-            "zfs destroy -r data/atomos-attack >/dev/null 2>&1; zpool wait -t free data; zfs \
-             create -o mountpoint=/run/atomos-attack"
+            "zfs destroy -r data/atomos-attack >/dev/null 2>&1; zpool wait -t free data; zpool \
+             sync data; zpool sync data; zfs create -o mountpoint=/run/atomos-attack"
         ),
         "{script}"
     );
     assert!(
         script.contains(
-            "taken() { cleanup; zfs destroy -r data/atomos-attack >/dev/null 2>&1; zpool wait \
-             -t free data; }; trap taken EXIT;"
+            "taken() { cleanup; zfs destroy -r data/atomos-attack >/dev/null 2>&1; rm -f \
+             \"$journaled/.atomos-attack-journal\"; zpool wait -t free data; zpool sync data; \
+             zpool sync data; }; trap taken EXIT; trap 'exit 124' TERM;"
         ),
         "{script}"
     );

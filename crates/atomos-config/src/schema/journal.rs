@@ -30,6 +30,67 @@ pub const IN_MEMORY: u64 = 64 << 20;
 /// keeps for its own, which no dataset a configuration declares can have.
 pub const DATASET: &str = "atomos-journal";
 
+/// The most the pool may dirty in three transaction groups in a row under
+/// the claims' own load on a full pool -- `exhaustion:disk_fill`: the
+/// journal at journald's most, the pool filled from above, every place
+/// written at once and one rotation --, in bytes: twice the worst of eight
+/// runs (QEMU, 2026-12-25, a pool of 2 GiB; five quiet, 12970496 to
+/// 13347328, and three beside four processes spinning, 12298752 to
+/// 14035456). The claim fails above it: a change that writes more is
+/// noticed, and the rooms ([`ROOM_LEAST`], [`ROOM_MOST`]) are proven anew.
+pub const DIRTIED: u64 = 2 * 14_035_456;
+
+/// The least room the journal's dataset keeps above what journald fills,
+/// in bytes, proven by runs: the claims' own load on a full pool, at most
+/// [`DIRTIED`], held at it 8 times of 8, five quiet and three beside four
+/// processes spinning (QEMU, 2026-12-24), and at 96 MiB 2 times of 2,
+/// where at 64 MiB it was refused once in 2 (2026-12-25). OpenZFS's model
+/// of that load ([`crate::state::room`]'s, every byte dirtied charged at 24
+/// times as if three groups were in flight at once) says 1 GiB for it:
+/// measured to be loose by eight times, and studied in roadmap M19.64.
+pub const ROOM_LEAST: u64 = 128 << 20;
+
+/// The most room the journal's dataset keeps above what journald fills,
+/// in bytes, proven by runs: the claims' own load with a service logging
+/// 200 lines a second besides, which a busy server does, held at it 3 times
+/// of 3 beside four processes spinning, on a pool of 2 GiB with the room set
+/// by hand (QEMU, 2026-12-24), where [`ROOM_LEAST`] refused a file.
+pub const ROOM_MOST: u64 = 512 << 20;
+
+/// The share of the pool the journal's room above what journald fills is,
+/// between [`ROOM_LEAST`] and [`ROOM_MOST`]: a hundredth, so that from a
+/// pool of about 50 GiB on the journal holds sustained logging at hundreds
+/// of lines a second on a full pool, at a price of 1 % at most.
+pub const ROOM_SHARE: u64 = 100;
+
+/// The room the journal's dataset keeps above what journald fills on a pool
+/// of `pool` bytes: [`ROOM_SHARE`] of it, at least [`ROOM_LEAST`] and at most
+/// [`ROOM_MOST`] -- OpenZFS charging journald's writes, which dirty records
+/// all the time, at 24 times their bytes until their transaction groups are
+/// synced, and one rotation, as runs proved ([`ROOM_LEAST`]). What journald
+/// may fill is its own rule (journald.conf(5), `SystemMaxUse=`): a tenth of
+/// the filesystem it is kept on, 4 GiB at most. The size it reads is the
+/// dataset's referenced bytes and what is available to it (`statvfs`,
+/// OpenZFS's `zfs_statvfs`), never more than the pool, so journald fills a
+/// tenth of the pool at most, and the dataset keeps that tenth and this
+/// above it (decisions 0094, 0100; `super::storage::journal_reservation`).
+#[must_use]
+pub const fn room(pool: u64) -> u64 {
+    let share = pool / ROOM_SHARE;
+    if share < ROOM_LEAST {
+        ROOM_LEAST
+    } else if share > ROOM_MOST {
+        ROOM_MOST
+    } else {
+        share
+    }
+}
+
+// The least room holds what OpenZFS charges one writer making files, as
+// every place's room does: a smaller one does not build. What journald's
+// writes dirty above it the runs carry ([`ROOM_LEAST`], [`DIRTIED`]).
+const _: () = assert!(crate::state::room(1) <= ROOM_LEAST);
+
 /// Where journald keeps a journal that outlives a boot.
 pub const DIRECTORY: &str = "/var/log/journal";
 
