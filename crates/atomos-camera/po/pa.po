@@ -253,6 +253,12 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "ਤਸਵੀਰਾਂ ਅਤੇ ਵੀਡੀਓ ਬਣਾਓ"
 

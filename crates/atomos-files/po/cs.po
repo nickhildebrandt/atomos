@@ -261,6 +261,12 @@ msgstr "Hledat"
 msgid "View Options"
 msgstr "Volby zobrazení"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nenalezeny žádné výsledky"
+
 msgid "Access and organize files"
 msgstr "Přístup k souborům a jejich správa"
 
@@ -320,9 +326,6 @@ msgstr "Přej_menovat"
 
 msgid "Folder is Empty"
 msgstr "Složka je prázdná"
-
-msgid "No Results Found"
-msgstr "Nenalezeny žádné výsledky"
 
 msgid "Trash is Empty"
 msgstr "Koš je prázdný"

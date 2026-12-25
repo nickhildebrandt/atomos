@@ -256,6 +256,12 @@ msgstr "Søg"
 msgid "View Options"
 msgstr "Visningsindstillinger"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Ingen resultater fundet"
+
 msgid "Access and organize files"
 msgstr "Tilgå og organisér filer"
 
@@ -315,9 +321,6 @@ msgstr "Om_døb"
 
 msgid "Folder is Empty"
 msgstr "Mappen er tom"
-
-msgid "No Results Found"
-msgstr "Ingen resultater fundet"
 
 msgid "Trash is Empty"
 msgstr "Papirkurven er tom"

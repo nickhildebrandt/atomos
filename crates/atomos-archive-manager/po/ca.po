@@ -315,6 +315,9 @@ msgstr "Cerca"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Gestor d'arxius"
 

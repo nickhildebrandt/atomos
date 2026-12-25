@@ -626,6 +626,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Дүниежүзілік уақыттары үшін сағаттар, құрамында тағы оятқыш, секундтар өлшегіші және таймері бар"
 

@@ -252,6 +252,12 @@ msgstr "Meklēt"
 msgid "View Options"
 msgstr "Skata opcijas"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nav atrastu rezultātu"
+
 msgid "Access and organize files"
 msgstr "Piekļūt un organizēt datnes"
 
@@ -311,9 +317,6 @@ msgstr "Pā_rdēvēt"
 
 msgid "Folder is Empty"
 msgstr "Mape ir tukša"
-
-msgid "No Results Found"
-msgstr "Nav atrastu rezultātu"
 
 msgid "Trash is Empty"
 msgstr "Miskaste ir tukša"

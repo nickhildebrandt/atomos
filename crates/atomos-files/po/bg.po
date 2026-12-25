@@ -254,6 +254,12 @@ msgstr "Търсене"
 msgid "View Options"
 msgstr "Настройки на изглед"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Няма намерени резултати"
+
 msgid "Access and organize files"
 msgstr "Достъп и управление на файлове"
 
@@ -313,9 +319,6 @@ msgstr "Пре_именуване"
 
 msgid "Folder is Empty"
 msgstr "Папката е празна"
-
-msgid "No Results Found"
-msgstr "Няма намерени резултати"
 
 msgid "Trash is Empty"
 msgstr "Кошчето е празно"

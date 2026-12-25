@@ -250,6 +250,12 @@ msgstr "Leita"
 msgid "View Options"
 msgstr "Sýnsvalmøguleikar"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Eingi úrslit funnin"
+
 msgid "Access and organize files"
 msgstr "Far til og skipa fílur"
 
@@ -309,9 +315,6 @@ msgstr "_Nýnevn"
 
 msgid "Folder is Empty"
 msgstr "Skjáttan er tóm"
-
-msgid "No Results Found"
-msgstr "Eingi úrslit funnin"
 
 msgid "Trash is Empty"
 msgstr "Ruskílatið er tómt"

@@ -79,7 +79,7 @@ const fn row(
 }
 
 /// How many keys the table holds.
-const ROWS: usize = 60;
+const ROWS: usize = 61;
 
 /// Every key of the Text Editor, in the order of the shortcuts dialog.
 pub const TABLE: [Shortcut; ROWS] = [
@@ -432,6 +432,13 @@ pub const TABLE: [Shortcut; ROWS] = [
         Application,
         Some("app.shortcuts"),
         &["<Control>question"],
+    ),
+    row(
+        title::GENERAL,
+        atomos_desktop_kit::translation::COMMANDS,
+        Application,
+        Some("app.commands"),
+        &[atomos_desktop_kit::commands::KEY],
     ),
     row(
         title::GENERAL,

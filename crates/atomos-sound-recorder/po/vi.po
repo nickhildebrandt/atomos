@@ -287,6 +287,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Thu âm thông qua micrô rồi phát lại nó"
 

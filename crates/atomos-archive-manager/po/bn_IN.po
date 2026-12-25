@@ -313,6 +313,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "আর্কাইভ পরিচালন ব্যবস্থা"
 

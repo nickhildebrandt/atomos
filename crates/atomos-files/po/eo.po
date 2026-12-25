@@ -255,6 +255,12 @@ msgstr "Serĉi"
 msgid "View Options"
 msgstr "Vidaj agordoj"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Ne trovis rezultojn"
+
 msgid "Access and organize files"
 msgstr "Atingi kaj organizi dosierojn"
 
@@ -314,9 +320,6 @@ msgstr "_Alinomi"
 
 msgid "Folder is Empty"
 msgstr "Dosierujo estas malplena"
-
-msgid "No Results Found"
-msgstr "Ne trovis rezultojn"
 
 msgid "Trash is Empty"
 msgstr "Rubujo estas malplena"

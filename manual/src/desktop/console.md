@@ -62,6 +62,7 @@ service refused, in the tab, and opens no shell.
 | Alt+1 to Alt+9, Alt+0 | Goes to tab 1 to 9, or 10 |
 | Shift+Ctrl+F11 | Fullscreen |
 | Shift+Ctrl+Q | Quits |
+| Shift+Ctrl+P | Finds a command by its name |
 
 **Open in Console**, in the context menu of Files, opens a window with a
 tab in the folder you selected, or in the folder Files shows (see

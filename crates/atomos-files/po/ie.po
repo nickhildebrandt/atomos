@@ -242,6 +242,12 @@ msgstr "Serchar"
 msgid "View Options"
 msgstr "Optiones de vise"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nequant resultates de sercha"
+
 msgid "Access and organize files"
 msgstr "Accesse e ordina files"
 
@@ -301,9 +307,6 @@ msgstr "_Renominar"
 
 msgid "Folder is Empty"
 msgstr "Fólder es vacui"
-
-msgid "No Results Found"
-msgstr "Nequant resultates de sercha"
 
 msgid "Trash is Empty"
 msgstr "Paper-corb es vacui"

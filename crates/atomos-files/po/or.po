@@ -242,6 +242,12 @@ msgstr "ଖୋଜନ୍ତୁ"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Access and organize files"
 msgstr "ଫାଇଲମାନଙ୍କୁ ଅଭିଗମ କରନ୍ତୁ ଏବଂ ସଙ୍ଗଠନ କରନ୍ତୁ"
 
@@ -300,9 +306,6 @@ msgid "_Rename"
 msgstr ""
 
 msgid "Folder is Empty"
-msgstr ""
-
-msgid "No Results Found"
 msgstr ""
 
 msgid "Trash is Empty"

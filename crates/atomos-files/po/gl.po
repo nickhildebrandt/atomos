@@ -250,6 +250,12 @@ msgstr "Buscar"
 msgid "View Options"
 msgstr "Ver opcións"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Non se atoparon resultados"
+
 msgid "Access and organize files"
 msgstr "Acceda e organice os seus ficheiros"
 
@@ -309,9 +315,6 @@ msgstr "_Renomear"
 
 msgid "Folder is Empty"
 msgstr "O cartafol está baleiro"
-
-msgid "No Results Found"
-msgstr "Non se atoparon resultados"
 
 msgid "Trash is Empty"
 msgstr "O lixo está baleiro"

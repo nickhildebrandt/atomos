@@ -250,6 +250,12 @@ msgstr "Поиск"
 msgid "View Options"
 msgstr "Параметры отображения"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Результатов не найдено"
+
 msgid "Access and organize files"
 msgstr "Управление файлами"
 
@@ -309,9 +315,6 @@ msgstr "_Переименовать"
 
 msgid "Folder is Empty"
 msgstr "Папка пуста"
-
-msgid "No Results Found"
-msgstr "Результатов не найдено"
 
 msgid "Trash is Empty"
 msgstr "Корзина пуста"

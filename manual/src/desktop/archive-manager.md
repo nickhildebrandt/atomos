@@ -281,6 +281,7 @@ extracted.
 | F1 | Opens this page |
 | F10 | Opens the main menu |
 | Ctrl+? | Lists the keys |
+| Shift+Ctrl+P | Finds a command by its name |
 | Ctrl+W | Closes the window |
 | Ctrl+Q | Quits |
 | Ctrl+N | Makes a new archive |

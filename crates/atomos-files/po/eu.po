@@ -242,6 +242,12 @@ msgstr "Bilatu"
 msgid "View Options"
 msgstr "Ikusteko aukerak"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Ez da emaitzarik aurkitu"
+
 msgid "Access and organize files"
 msgstr "Atzitu eta antolatu fitxategiak"
 
@@ -301,9 +307,6 @@ msgstr "_Aldatu izena"
 
 msgid "Folder is Empty"
 msgstr "Karpeta hutsik dago"
-
-msgid "No Results Found"
-msgstr "Ez da emaitzarik aurkitu"
 
 msgid "Trash is Empty"
 msgstr "Zakarrontzia hutsik dago"

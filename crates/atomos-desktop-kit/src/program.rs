@@ -11,7 +11,7 @@ use adw::prelude::*;
 use crate::application::{self, Application};
 use crate::operations::{self, Operations};
 use crate::shortcuts::{self, Shortcut};
-use crate::{about, help, menu, translation};
+use crate::{about, commands, help, menu, translation};
 
 /// A licence a program, its upstream or a library it links is conveyed
 /// under, by its SPDX identifier, with the text Debian's `base-files`
@@ -254,18 +254,27 @@ const SHORTCUTS_KEY: (&str, &str) = ("app.shortcuts", "<Control>question");
 /// The key of `app.preferences`, where the app has preferences.
 const PREFERENCES_KEY: (&str, &str) = ("app.preferences", "<Control>comma");
 
+/// The command search and its key, in every app of either keyboard
+/// ([`commands::KEY`]).
+const COMMANDS_KEY: (&str, &str) = (commands::ACTION, commands::KEY);
+
 impl Program {
     /// The actions every app of this kind has, each with its key, as its
     /// [`Keyboard`] writes them (the GNOME HIG, "Keyboard"; the desktop's
-    /// rulebook, R7.1 and R23.9): quit, close the window or tab, show the
-    /// shortcuts, open the manual where it has a key, and show the
-    /// preferences where the app has any. The application sets them after
-    /// its table ([`application`]); its table lists them, which the test
-    /// kit's key check holds it to.
+    /// rulebook, R7.1, R7.5 and R23.9): quit, close the window or tab, show
+    /// the shortcuts, search the commands, open the manual where it has a
+    /// key, and show the preferences where the app has any. The
+    /// application sets them after its table ([`application`]); its table
+    /// lists them, which the test kit's key check holds it to.
     #[must_use]
     pub fn common_keys(&self) -> Vec<(&'static str, &'static str)> {
         let (quit, close, help) = self.keyboard.keys();
-        let mut keys = vec![("app.quit", quit), (self.close, close), SHORTCUTS_KEY];
+        let mut keys = vec![
+            ("app.quit", quit),
+            (self.close, close),
+            SHORTCUTS_KEY,
+            COMMANDS_KEY,
+        ];
         keys.extend(help.map(|key| ("app.help", key)));
         keys.extend(self.preferences.map(|_| PREFERENCES_KEY));
         keys
@@ -273,12 +282,12 @@ impl Program {
 }
 
 /// The application of `program`, with the actions every app has --
-/// `app.quit`, `app.about`, `app.shortcuts`, `app.help`, `app.preferences`
-/// where it has preferences, and the program's close action -- and their keys,
-/// the keys of its table, the standard group of its primary menu added to
-/// every window it opens before the window is first drawn, and its
-/// stylesheet put on the display when it starts. The program's window is
-/// its own to make, in `activate`.
+/// `app.quit`, `app.about`, `app.shortcuts`, `app.commands`, `app.help`,
+/// `app.preferences` where it has preferences, and the program's close
+/// action -- and their keys, the keys of its table, the standard group of
+/// its primary menu added to every window it opens before the window is
+/// first drawn, and its stylesheet put on the display when it starts. The
+/// program's window is its own to make, in `activate`.
 #[must_use]
 pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> adw::Application {
     let application: adw::Application = Application::new(program, flags).upcast();
@@ -306,7 +315,16 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
             help::open(application.active_window().as_ref(), program);
         })
         .build();
-    application.add_action_entries([quit, about, keys, manual]);
+    let search = gio::ActionEntry::builder("commands")
+        .activate(move |application: &adw::Application, _, _| {
+            if let Some(window) = application.active_window() {
+                // The search opened, or closed where it was open; none
+                // over a window with neither a focus nor a content.
+                let _shown = commands::search::open(&window, program);
+            }
+        })
+        .build();
+    application.add_action_entries([quit, about, keys, manual, search]);
     if let Some(shown) = program.preferences {
         let preferences = gio::ActionEntry::builder("preferences")
             .activate(move |application: &adw::Application, _, _| {

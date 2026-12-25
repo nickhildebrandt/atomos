@@ -8,9 +8,13 @@
 //! - [`program`]: what an app is -- its identifier, name, translation
 //!   domain, stylesheet, licence, origin, manual page, preferences and keys
 //!   -- and the `adw::Application` made of it, with the actions every app
-//!   has (`app.quit`, `app.about`, `app.shortcuts`, `app.help`,
-//!   `app.preferences`, `window.close`) and their keys;
+//!   has (`app.quit`, `app.about`, `app.shortcuts`, `app.commands`,
+//!   `app.help`, `app.preferences`, `window.close`) and their keys;
 //! - [`menu`]: the primary menu's standard group, added to every window;
+//! - [`commands`]: the command search: every command a window offers --
+//!   its header bars' menus, its key table's actions and its header bars'
+//!   buttons -- found by typing
+//!   and run from where its key would be;
 //! - [`help`]: the app's page of the manual installed on the machine,
 //!   opened in the default browser;
 //! - [`about`]: the about dialog: atomos and its developer, the version and
@@ -69,6 +73,7 @@
 pub mod about;
 pub mod accessible;
 pub mod colour;
+pub mod commands;
 pub mod empty_state;
 pub mod help;
 pub mod inhibit;

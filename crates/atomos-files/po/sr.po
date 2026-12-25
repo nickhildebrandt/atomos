@@ -256,6 +256,12 @@ msgstr "Претражи"
 msgid "View Options"
 msgstr "Могућности приказа"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Нема резултата"
+
 msgid "Access and organize files"
 msgstr "Приступите датотекама и организујте их"
 
@@ -315,9 +321,6 @@ msgstr "П_реименуј"
 
 msgid "Folder is Empty"
 msgstr "Фасцикла је празна"
-
-msgid "No Results Found"
-msgstr "Нема резултата"
 
 msgid "Trash is Empty"
 msgstr "Корпа је празна"

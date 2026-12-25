@@ -256,6 +256,12 @@ msgstr "Vyhľadať"
 msgid "View Options"
 msgstr "Voľby zobrazenia"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nenašli sa žiadne výsledky"
+
 msgid "Access and organize files"
 msgstr "Pristupuje k súborom a organizuje ich"
 
@@ -315,9 +321,6 @@ msgstr "P_remenovať"
 
 msgid "Folder is Empty"
 msgstr "Priečinok je prázdny"
-
-msgid "No Results Found"
-msgstr "Nenašli sa žiadne výsledky"
 
 msgid "Trash is Empty"
 msgstr "Kôš je prázdny"

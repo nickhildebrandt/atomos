@@ -15,11 +15,13 @@
 //! upstream lacked.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_kit::translation;
+use atomos_gettext::Message;
 
 use crate::messages;
 
 /// Every key of the Weather, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 7] = [
+pub const TABLE: [Shortcut; 8] = [
     Shortcut {
         section: messages::SECTION_GENERAL,
         title: messages::REFRESH,
@@ -46,9 +48,16 @@ pub const TABLE: [Shortcut; 7] = [
     },
     Shortcut {
         section: messages::SECTION_GENERAL,
-        title: messages::SHORTCUT_SHORTCUTS,
+        // The kit's own words for its dialog, translated with the kit's.
+        title: Message::new(translation::SHORTCUTS),
         action: Some("app.shortcuts"),
         keys: &["<Control>question"],
+    },
+    Shortcut {
+        section: messages::SECTION_GENERAL,
+        title: atomos_desktop_kit::translation::COMMANDS,
+        action: Some("app.commands"),
+        keys: &[atomos_desktop_kit::commands::KEY],
     },
     Shortcut {
         section: messages::SECTION_GENERAL,

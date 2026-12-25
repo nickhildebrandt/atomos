@@ -244,6 +244,12 @@ msgstr "Qidirish"
 msgid "View Options"
 msgstr "Ko‘rish parametrlari"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Hech qanday natija topilmadi"
+
 msgid "Access and organize files"
 msgstr "Fayllarga kirish va tartibga solish"
 
@@ -303,9 +309,6 @@ msgstr "_Nomini oʻzgartirish"
 
 msgid "Folder is Empty"
 msgstr "Jild boʻsh"
-
-msgid "No Results Found"
-msgstr "Hech qanday natija topilmadi"
 
 msgid "Trash is Empty"
 msgstr "Chiqindi bo'sh"

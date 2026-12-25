@@ -253,6 +253,12 @@ msgstr "Caută"
 msgid "View Options"
 msgstr "Opțiuni de afișare"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Niciun rezultat"
+
 msgid "Access and organize files"
 msgstr "Accesează și organizează fișiere"
 
@@ -312,9 +318,6 @@ msgstr "_Redenumește"
 
 msgid "Folder is Empty"
 msgstr "Dosarul este gol"
-
-msgid "No Results Found"
-msgstr "Niciun rezultat"
 
 msgid "Trash is Empty"
 msgstr "Coșul de gunoi este gol"

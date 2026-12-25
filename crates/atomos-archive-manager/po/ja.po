@@ -318,6 +318,9 @@ msgstr "検索"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "アーカイブマネージャー"
 

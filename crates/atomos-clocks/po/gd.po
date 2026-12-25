@@ -653,6 +653,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Uaireadairean airson àm an t-saoghail le caismeachdan, stad-uaireadair ’s tìmear"
 

@@ -241,6 +241,12 @@ msgstr "검색"
 msgid "View Options"
 msgstr "뷰 옵션"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "결과가 없습니다"
+
 msgid "Access and organize files"
 msgstr "파일 조작 및 정리"
 
@@ -300,9 +306,6 @@ msgstr "이름 바꾸기(_R)"
 
 msgid "Folder is Empty"
 msgstr "폴더가 비었습니다"
-
-msgid "No Results Found"
-msgstr "결과가 없습니다"
 
 msgid "Trash is Empty"
 msgstr "휴지통이 비었습니다"

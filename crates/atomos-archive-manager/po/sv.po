@@ -318,6 +318,9 @@ msgstr "Sök"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Arkivhanterare"
 

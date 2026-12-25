@@ -52,6 +52,13 @@ Dialog AdwDialog [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Ctrl+?" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Search Commands" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Shift+Ctrl+P" [named]
                       Group AdwPreferencesGroup
                         Generic GtkBox
                           Generic GtkBox

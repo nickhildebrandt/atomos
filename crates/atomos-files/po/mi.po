@@ -244,6 +244,12 @@ msgstr "Rapu"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Kāore i kitea."
+
 msgid "Access and organize files"
 msgstr ""
 
@@ -303,9 +309,6 @@ msgstr "Whakai_ngoa Anō"
 
 msgid "Folder is Empty"
 msgstr ""
-
-msgid "No Results Found"
-msgstr "Kāore i kitea."
 
 msgid "Trash is Empty"
 msgstr ""

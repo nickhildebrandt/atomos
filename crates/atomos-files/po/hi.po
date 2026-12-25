@@ -245,6 +245,12 @@ msgstr "खोजें"
 msgid "View Options"
 msgstr "विकल्प देखें"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "कोई परिणाम नहीं मिला"
+
 msgid "Access and organize files"
 msgstr "फाइलों तक पहुंचें और व्यवस्थित करें"
 
@@ -304,9 +310,6 @@ msgstr "नाम बदलें (_R)"
 
 msgid "Folder is Empty"
 msgstr "फोल्डर खाली है"
-
-msgid "No Results Found"
-msgstr "कोई परिणाम नहीं मिला"
 
 msgid "Trash is Empty"
 msgstr "रद्दी खाली है"

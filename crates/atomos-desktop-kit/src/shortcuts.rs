@@ -108,14 +108,27 @@ pub struct Section {
 /// apart; nothing where an action has no keys or a key cannot be read.
 #[must_use]
 pub fn labels(item: &Item, application: &gtk::Application) -> Vec<String> {
-    let written = match &item.keys {
-        Keys::Action(action) => application
-            .accels_for_action(action)
-            .iter()
-            .map(ToString::to_string)
-            .collect(),
-        Keys::Written(keys) => keys.clone(),
-    };
+    match &item.keys {
+        Keys::Action(action) => labels_of(action, application),
+        Keys::Written(keys) => read(keys),
+    }
+}
+
+/// What a person reads for the keys `application` has for `action`, a
+/// detailed action (`win.view::basic`), as [`labels`] reads them.
+#[must_use]
+pub fn labels_of(action: &str, application: &gtk::Application) -> Vec<String> {
+    let written: Vec<String> = application
+        .accels_for_action(action)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    read(&written)
+}
+
+/// The labels of `written`, keys in GTK's accelerator syntax, each that can
+/// be read.
+fn read(written: &[String]) -> Vec<String> {
     written
         .iter()
         .filter_map(|keys| gtk::accelerator_parse(keys.as_str()))
@@ -124,6 +137,9 @@ pub fn labels(item: &Item, application: &gtk::Application) -> Vec<String> {
         .filter(|label| !label.is_empty())
         .collect()
 }
+
+/// How wide the dialog is drawn, in pixels.
+pub const WIDTH: i32 = 480;
 
 /// The dialog of `sections`, titled `title`, for `application`'s keys. An
 /// item without keys is left out rather than shown with none, and so is a
@@ -158,7 +174,7 @@ pub fn dialog(
     view.add_top_bar(&header);
     adw::Dialog::builder()
         .title(title)
-        .content_width(480)
+        .content_width(WIDTH)
         .content_height(560)
         .child(&view)
         .build()
@@ -172,11 +188,19 @@ fn row(item: &Item, application: &gtk::Application) -> Option<adw::ActionRow> {
         return None;
     }
     let row = adw::ActionRow::builder().title(&item.title).build();
+    row.add_suffix(&caps(&labels));
+    Some(row)
+}
+
+/// A key cap for each of `labels`, side by side: how a row of the shortcuts
+/// dialog, and of the command search, shows its keys.
+#[must_use]
+pub fn caps(labels: &[String]) -> gtk::Box {
     let keys = gtk::Box::builder()
         .spacing(6)
         .valign(gtk::Align::Center)
         .build();
-    for label in &labels {
+    for label in labels {
         keys.append(
             &gtk::Label::builder()
                 .label(label)
@@ -184,6 +208,5 @@ fn row(item: &Item, application: &gtk::Application) -> Option<adw::ActionRow> {
                 .build(),
         );
     }
-    row.add_suffix(&keys);
-    Some(row)
+    keys
 }

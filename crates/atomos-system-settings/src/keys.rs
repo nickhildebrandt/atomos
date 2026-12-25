@@ -17,7 +17,7 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 use crate::messages;
 
 /// Every key of the Settings, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 7] = [
+pub static TABLE: [Shortcut; 8] = [
     Shortcut {
         action: Some("app.quit"),
         keys: &["<Control>q"],
@@ -47,6 +47,12 @@ pub static TABLE: [Shortcut; 7] = [
         keys: &["<Control>question"],
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_SHORTCUTS,
+    },
+    Shortcut {
+        action: Some("app.commands"),
+        keys: &[atomos_desktop_kit::commands::KEY],
+        section: messages::SECTION_GENERAL,
+        title: atomos_desktop_kit::translation::COMMANDS,
     },
     Shortcut {
         action: None,

@@ -28,6 +28,8 @@
 	_Back	new in the atomos Desktop's kit: the question's answer that leaves the window open (the rulebook, R23.5)
 	Location	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
 	View Options	new in the atomos Desktop's kit (the rulebook, R23): shared by every app
+	Search Commands	new in the atomos Desktop's kit: the command search's row in the key table, its entry's placeholder and its name (the rulebook, R7.5)
+	No Results Found	new in the atomos Desktop's kit: what the command search says where nothing typed finds a command (the rulebook, R7.5); GNOME's words for an empty search, which this app's upstream template does not have
 	Print version information and exit	new in the port: upstream has no --version
 	The process has ended	new in the port: upstream's process dialogs kept their last values without a word once the process had ended
 	The process cannot be read: %s	new in the port: upstream's process dialogs showed an empty list where libgtop could not read the process

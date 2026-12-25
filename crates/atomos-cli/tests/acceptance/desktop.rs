@@ -1928,6 +1928,72 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
     let _ = settled(machine, "the apps gone");
 }
 
+/// The command search (the desktop's rulebook, R7.5) as a person uses it,
+/// on the compositor itself, where its popover takes the keyboard's grab
+/// that the window tests' headless display never grants: with Files alone
+/// open on a folder, `Shift+Ctrl+P` opens the search over its window,
+/// "hidden" typed finds the View Options' "Show Hidden Files", and `Return`
+/// runs it. Files writes the setting the command changes into `ada`'s
+/// dconf database as it changes (R8.3), and nothing before this step
+/// changes it: the database names no `show-hidden` before, and names it
+/// after. The setting is set back through dconf's writer for the steps
+/// after.
+pub(crate) fn a_command_is_found_by_its_name_and_run(machine: &Machine, port: u16, key: &Path) {
+    const FILES: &str = "de.ts13.atomos.Files";
+    let written = "grep -c show-hidden ~/.config/dconf/user 2>/dev/null || true";
+    let files = format!("app-{FILES}.service");
+    every_app_stopped(machine, port, key);
+    let before = as_ada(port, key, written, "the settings could not be read");
+    assert!(
+        matches!(before.trim(), "" | "0"),
+        "Show Hidden Files was changed before the command search ran it: {before}"
+    );
+    as_ada(
+        port,
+        key,
+        &format!(
+            "mkdir -p ~/Commanded && \
+             busctl --user --timeout={} call {FILES} {} org.freedesktop.Application Open \
+             'asa{{sv}}' 1 file:///home/ada/Commanded 0",
+            Timeout::Start.duration().as_secs(),
+            atomos_activation::object_path(FILES)
+        ),
+        "Files was not asked to show the folder",
+    );
+    let _ = settled(machine, "Files shown");
+    machine
+        .press_together(&["shift", "ctrl", "p"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = settled(machine, "the command search shown");
+    machine
+        .press(&["h", "i", "d", "d", "e", "n"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = settled(machine, "Show Hidden Files found");
+    machine
+        .press(&["ret"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    as_ada_until(
+        port,
+        key,
+        written,
+        "the command search ran no Show Hidden Files",
+        |said| !matches!(said.trim(), "" | "0"),
+    );
+    her_setting(
+        port,
+        key,
+        "/de/ts13/atomos/Files/show-hidden",
+        Setting::Boolean(false),
+    );
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop {files}"),
+        "Files could not be stopped",
+    );
+    let _ = settled(machine, "the apps gone");
+}
+
 /// That the name `name` is owned from the app's own unit `unit`, as its
 /// file of the session bus has the bus start it, and that the loader's
 /// variable the step set in the service manager's environment is not in

@@ -646,6 +646,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Pulksteņi pasaules laikiem, kā arī modinātājs, hronometrs un taimeris"
 

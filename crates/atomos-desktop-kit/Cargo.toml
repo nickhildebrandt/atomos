@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita"
+description = "What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, window state, translations and settings, on GTK 4 and libadwaita"
 
 # The kit on a headless display: GTK on one thread, the harness's.
 [[test]]
@@ -58,6 +58,12 @@ name = "patterns"
 harness = false
 name = "motion"
 
+# The command search: a window's commands read, found, and run from the
+# focus, on its own display.
+[[test]]
+harness = false
+name = "commands"
+
 [dependencies]
 adw = { workspace = true }
 atomos-error = { workspace = true }
@@ -69,6 +75,9 @@ atomos-journal = { workspace = true }
 # The desktop's label colours, which the kit draws as libadwaita's accent
 # colours (decision 0267).
 atomos-label-colour = { workspace = true }
+# How the command search matches what a person types against a command's
+# name: the desktop's one folding, word starts and score (decision 0205).
+atomos-matching = { workspace = true }
 # The desktop's one motion: its duration, its pulse and its two curves,
 # which the kit gives libadwaita's animations (decision 0257).
 atomos-motion = { workspace = true }

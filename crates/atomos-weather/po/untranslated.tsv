@@ -98,6 +98,8 @@ rain and snow falling together	Heavy sleet	new in the port's engine (atomos-weat
 	Search	new in the atomos Desktop's kit: the path bar's search toggle and entry (the rulebook, R23.4)
 	Location	new in the atomos Desktop's kit: the path bar's location and its entry
 	View Options	new in the atomos Desktop's kit: the View Options button's name (the rulebook, R23.4)
+	Search Commands	new in the atomos Desktop's kit: the command search's row in the key table, its entry's placeholder and its name (the rulebook, R7.5)
+	No Results Found	new in the atomos Desktop's kit: what the command search says where nothing typed finds a command (the rulebook, R7.5); GNOME's words for an empty search, which this app's upstream template does not have
 	Print version information and exit	new in the port: the option --version (decision 0068)
 	Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href="%s">Creative Commons Attribution 4.0 International</a> licence.	new in the port: the about dialog's notice of the forecasts' source and licence (decision 0206 point 6)
 	General	new in the port: the shortcuts dialog's one section, where upstream had none

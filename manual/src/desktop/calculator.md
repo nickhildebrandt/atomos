@@ -155,6 +155,7 @@ through degrees, radians and gradians.
 | F10 | Opens the main menu |
 | Ctrl+, | Opens Preferences |
 | Ctrl+? | Lists the keys |
+| Shift+Ctrl+P | Finds a command by its name |
 | Ctrl+N | Opens a new window |
 | Ctrl+T | Opens a new tab |
 | Ctrl+W | Closes the tab; on the only tab, the window |

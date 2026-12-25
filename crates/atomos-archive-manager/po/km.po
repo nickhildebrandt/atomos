@@ -306,6 +306,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "កម្មវិធី​គ្រប់គ្រង​ប័ណ្ណសារ"
 

@@ -269,6 +269,12 @@ msgstr "ابحث"
 msgid "View Options"
 msgstr "خيارات المنظور"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "لا توجد نتائج"
+
 msgid "Access and organize files"
 msgstr "نظم الملفات وصِل إليها"
 
@@ -328,9 +334,6 @@ msgstr "غيّر الا_سم"
 
 msgid "Folder is Empty"
 msgstr "المجلد فارغ"
-
-msgid "No Results Found"
-msgstr "لا توجد نتائج"
 
 msgid "Trash is Empty"
 msgstr "المهملات فارغة"

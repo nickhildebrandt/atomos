@@ -46,7 +46,7 @@ const fn focused(section: Message, title: Message, keys: &'static [&'static str]
     }
 }
 /// Every key of Files, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 30] = [
+pub const TABLE: [Shortcut; 31] = [
     bound(
         messages::SECTION_APP,
         messages::SHORTCUT_NEW_WINDOW,
@@ -70,6 +70,12 @@ pub const TABLE: [Shortcut; 30] = [
         messages::SHORTCUT_SHORTCUTS,
         "app.shortcuts",
         &["<Control>question"],
+    ),
+    bound(
+        messages::SECTION_APP,
+        atomos_desktop_kit::translation::COMMANDS,
+        "app.commands",
+        &[atomos_desktop_kit::commands::KEY],
     ),
     focused(messages::SECTION_APP, messages::SHORTCUT_MENU, &["F10"]),
     bound(

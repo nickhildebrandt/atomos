@@ -584,6 +584,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::desktop::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
     acceptance::desktop::chromium_keeps_its_app_identity(port, &key);
+    acceptance::desktop::a_command_is_found_by_its_name_and_run(&machine, port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     let root = at.join("keys/ssh-root");
     only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);

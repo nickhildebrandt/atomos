@@ -264,6 +264,12 @@ msgstr "Recherche"
 msgid "View Options"
 msgstr "Options d’affichage"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Aucun résultat trouvé"
+
 msgid "Access and organize files"
 msgstr "Accéder aux fichiers et les organiser"
 
@@ -323,9 +329,6 @@ msgstr "_Renommer"
 
 msgid "Folder is Empty"
 msgstr "Le dossier est vide"
-
-msgid "No Results Found"
-msgstr "Aucun résultat trouvé"
 
 msgid "Trash is Empty"
 msgstr "La corbeille est vide"

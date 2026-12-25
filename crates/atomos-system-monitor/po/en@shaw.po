@@ -492,6 +492,12 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "𐑝𐑿 𐑒𐑳𐑮𐑩𐑯𐑑 𐑐𐑮𐑴𐑕𐑧𐑕𐑩𐑟 𐑯 𐑥𐑪𐑯𐑦𐑑𐑼 𐑕𐑦𐑕𐑑𐑩𐑥 𐑕𐑑𐑱𐑑"
 

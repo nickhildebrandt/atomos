@@ -249,6 +249,12 @@ msgstr "Cerca"
 msgid "View Options"
 msgstr "Opcions de la vista"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "No s'ha trobat cap resultat"
+
 msgid "Access and organize files"
 msgstr "Organitzeu i accediu a fitxers"
 
@@ -308,9 +314,6 @@ msgstr "_Canvia el nom"
 
 msgid "Folder is Empty"
 msgstr "La carpeta és buida"
-
-msgid "No Results Found"
-msgstr "No s'ha trobat cap resultat"
 
 msgid "Trash is Empty"
 msgstr "La paperera és buida"

@@ -36,7 +36,7 @@ const fn bound(
 }
 
 /// Every key of the Archive Manager, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 26] = [
+pub const TABLE: [Shortcut; 27] = [
     bound(
         messages::SECTION_GENERAL,
         messages::SHORTCUT_HELP,
@@ -48,6 +48,12 @@ pub const TABLE: [Shortcut; 26] = [
         messages::SHORTCUT_SHORTCUTS,
         "app.shortcuts",
         &["<Control>question"],
+    ),
+    bound(
+        messages::SECTION_GENERAL,
+        atomos_desktop_kit::translation::COMMANDS,
+        "app.commands",
+        &[atomos_desktop_kit::commands::KEY],
     ),
     // GTK opens the menu button marked primary on F10.
     Shortcut {

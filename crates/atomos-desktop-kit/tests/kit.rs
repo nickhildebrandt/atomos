@@ -279,6 +279,7 @@ fn terminal() {
             ("app.quit", "<Shift><Control>q"),
             ("win.close-tab", "<Shift><Control>w"),
             ("app.shortcuts", "<Control>question"),
+            ("app.commands", "<Shift><Control>p"),
             ("app.preferences", "<Control>comma"),
         ]
     );
@@ -293,7 +294,14 @@ fn terminal() {
 
 fn common_actions() {
     let application = registered();
-    for action in ["quit", "about", "shortcuts", "help", "preferences"] {
+    for action in [
+        "quit",
+        "about",
+        "shortcuts",
+        "commands",
+        "help",
+        "preferences",
+    ] {
         assert!(application.has_action(action), "app.{action}");
     }
     assert_eq!(
@@ -302,6 +310,7 @@ fn common_actions() {
             ("app.quit", "<Control>q"),
             ("window.close", "<Control>w"),
             ("app.shortcuts", "<Control>question"),
+            ("app.commands", "<Shift><Control>p"),
             ("app.help", "F1"),
             ("app.preferences", "<Control>comma"),
         ]
@@ -316,6 +325,7 @@ fn common_actions() {
         [
             "the table does not list window.close with its key <Control>w",
             "the table does not list app.shortcuts with its key <Control>question",
+            "the table does not list app.commands with its key <Shift><Control>p",
             "the table does not list app.help with its key F1",
             "the table does not list app.preferences with its key <Control>comma",
             "a key without an action: \"<Bogus\" is no key",

@@ -255,6 +255,12 @@ msgstr "Cari"
 msgid "View Options"
 msgstr "Opsi Tilikan"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Tidak Ada Hasil"
+
 msgid "Access and organize files"
 msgstr "Mengakses dan mengelola berkas"
 
@@ -314,9 +320,6 @@ msgstr "Ubah _Nama"
 
 msgid "Folder is Empty"
 msgstr "Folder Kosong"
-
-msgid "No Results Found"
-msgstr "Tidak Ada Hasil"
 
 msgid "Trash is Empty"
 msgstr "Tempat Sampah Kosong"

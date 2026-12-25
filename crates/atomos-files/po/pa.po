@@ -244,6 +244,12 @@ msgstr "ਖੋਜ"
 msgid "View Options"
 msgstr "ਵੇਖਣ ਚੋਣਾਂ"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "ਕੋਈ ਨਤੀਜੇ ਨਹੀਂ ਲੱਭੇ"
+
 msgid "Access and organize files"
 msgstr "ਫ਼ਾਇਲਾਂ ਲਈ ਪਹੁੰਚ ਅਤੇ ਇੰਤਜ਼ਾਮ"
 
@@ -303,9 +309,6 @@ msgstr "ਨਾਂ ਬਦਲੋ(_R)"
 
 msgid "Folder is Empty"
 msgstr "ਫੋਲਡਰ ਖਾਲੀ ਹੈ"
-
-msgid "No Results Found"
-msgstr "ਕੋਈ ਨਤੀਜੇ ਨਹੀਂ ਲੱਭੇ"
 
 msgid "Trash is Empty"
 msgstr "ਰੱਦੀ ਖਾਲੀ ਹੈ"

@@ -53,6 +53,7 @@ Columns of the laps copied	Total	new in the port: a column of the laps copied as
 	Search	new in the atomos Desktop's kit: the path bar's search, its toggle and its entry (the rulebook, R23.4)
 	Location	new in the atomos Desktop's kit: the path bar's location, and its entry where a location is typed (the rulebook, R23.4)
 	View Options	new in the atomos Desktop's kit: the View Options button's name (the rulebook, R23.4)
+	Search Commands	new in the atomos Desktop's kit: the command search's row in the key table, its entry's placeholder and its name (the rulebook, R7.5)
 	Edit Timer	new in the port: the title of a timer's dialog of name and colour
 	Timer	new in the port: the title of a timer without a name
 	Alarms and timers could not be changed	new in the port: the toast of a change of the alarms or timers the alarm service refused or could not be asked (decision 0138)

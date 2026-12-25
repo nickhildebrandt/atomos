@@ -492,6 +492,12 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "বৰ্তমান প্ৰক্ৰিয়াসমূহ চাওক আৰু চিস্টেমৰ অবস্থা নিৰীক্ষণ কৰক"
 

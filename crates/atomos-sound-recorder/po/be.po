@@ -302,6 +302,9 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Запіс гуку праз мікрафон і прайграванне запісу"
 

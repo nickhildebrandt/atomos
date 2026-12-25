@@ -269,6 +269,12 @@ msgstr "Pesquisa"
 msgid "View Options"
 msgstr "Opções de visualização"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nenhum resultado localizado"
+
 msgid "Access and organize files"
 msgstr "Acesse e organize arquivos"
 
@@ -328,9 +334,6 @@ msgstr "_Renomear"
 
 msgid "Folder is Empty"
 msgstr "Pasta está vazia"
-
-msgid "No Results Found"
-msgstr "Nenhum resultado localizado"
 
 msgid "Trash is Empty"
 msgstr "Lixeira está vazia"

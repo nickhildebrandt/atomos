@@ -246,6 +246,12 @@ msgstr "ᱥᱮᱸᱫᱽᱨᱟ"
 msgid "View Options"
 msgstr "ᱟᱯᱱᱟᱨ ᱢᱚᱱᱮ ᱛᱮᱭᱟᱜ ᱠᱚ ᱧᱮᱞ ᱢᱮ"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "ᱪᱮᱫ ᱛᱮᱞᱟ ᱵᱟᱝ ᱧᱟᱢ ᱞᱮᱱᱟ"
+
 msgid "Access and organize files"
 msgstr "ᱨᱮᱫᱽ ᱠᱚ ᱨᱟᱭᱟᱜ ᱟᱫᱮᱨ ᱟᱨ ᱥᱟᱯᱲᱟᱣ"
 
@@ -305,9 +311,6 @@ msgstr "_ᱧᱩᱛᱩᱢ ᱟᱨᱩ ᱢᱮ"
 
 msgid "Folder is Empty"
 msgstr "ᱨᱮᱫᱽ ᱠᱷᱟᱹᱞᱤ ᱜᱮᱭᱟ"
-
-msgid "No Results Found"
-msgstr "ᱪᱮᱫ ᱛᱮᱞᱟ ᱵᱟᱝ ᱧᱟᱢ ᱞᱮᱱᱟ"
 
 msgid "Trash is Empty"
 msgstr "ᱡᱚᱵᱽᱨᱟ ᱠᱷᱟᱹᱞᱤ ᱜᱮᱭᱟ"

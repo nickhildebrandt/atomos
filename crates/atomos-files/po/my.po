@@ -238,6 +238,12 @@ msgstr "ရှာဖွေရေး"
 msgid "View Options"
 msgstr "မြင်ကွင်းဆိုင်ရာရွေးချယ်ချက်များ"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "ရှာမတွေ့ပါ"
+
 msgid "Access and organize files"
 msgstr "ဖိုင်များစီမံရန်"
 
@@ -297,9 +303,6 @@ msgstr "အမည်_ပြောင်း"
 
 msgid "Folder is Empty"
 msgstr "ဖိုင်တွဲအလွတ်"
-
-msgid "No Results Found"
-msgstr "ရှာမတွေ့ပါ"
 
 msgid "Trash is Empty"
 msgstr "အမှိုက်ပုံးအလွတ်"

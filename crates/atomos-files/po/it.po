@@ -248,6 +248,12 @@ msgstr "Cerca"
 msgid "View Options"
 msgstr "Opzioni vista"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nessun risultato trovato"
+
 msgid "Access and organize files"
 msgstr "Accede ai file e li organizza"
 
@@ -307,9 +313,6 @@ msgstr "_Rinomina"
 
 msgid "Folder is Empty"
 msgstr "La cartella è vuota"
-
-msgid "No Results Found"
-msgstr "Nessun risultato trovato"
 
 msgid "Trash is Empty"
 msgstr "Il cestino è vuoto"

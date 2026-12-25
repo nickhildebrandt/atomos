@@ -249,6 +249,12 @@ msgstr "Recercar"
 msgid "View Options"
 msgstr "Opcions d'afichatge"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Cap de resultat pas trobat"
+
 msgid "Access and organize files"
 msgstr "Accedir als fichièrs e los organizar"
 
@@ -308,9 +314,6 @@ msgstr "_Renomenar"
 
 msgid "Folder is Empty"
 msgstr "Lo dorsièr es void"
-
-msgid "No Results Found"
-msgstr "Cap de resultat pas trobat"
 
 msgid "Trash is Empty"
 msgstr "L'escobilhièr es void"

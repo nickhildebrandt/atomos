@@ -242,6 +242,12 @@ msgstr "खोजी गर्नुहोस्"
 msgid "View Options"
 msgstr "विकल्पहरु हेर्नुहोस्"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "नतिजा भेटिएन"
+
 msgid "Access and organize files"
 msgstr "फाइलहरूको पहुँच र संगठन"
 
@@ -301,9 +307,6 @@ msgstr "पुन: नामकरण गर्नुहोस्"
 
 msgid "Folder is Empty"
 msgstr "फोल्डर खाली छ"
-
-msgid "No Results Found"
-msgstr "नतिजा भेटिएन"
 
 msgid "Trash is Empty"
 msgstr "रद्दीटोकरी खाली छ"

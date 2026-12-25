@@ -252,6 +252,12 @@ msgstr "جست‌وجو"
 msgid "View Options"
 msgstr "گزینه‌های نمایش"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "هیچ نتیجه‌ای پیدا نشد"
+
 msgid "Access and organize files"
 msgstr "دسترسی و سازماندهی پرونده‌ها"
 
@@ -311,9 +317,6 @@ msgstr "_تغییر نام"
 
 msgid "Folder is Empty"
 msgstr "شاخه‌ خالی است"
-
-msgid "No Results Found"
-msgstr "هیچ نتیجه‌ای پیدا نشد"
 
 msgid "Trash is Empty"
 msgstr "زباله‌دان خالی است"

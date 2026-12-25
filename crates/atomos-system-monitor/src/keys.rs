@@ -18,7 +18,7 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 use crate::messages;
 
 /// Every key of the System Monitor, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 19] = [
+pub static TABLE: [Shortcut; 20] = [
     Shortcut {
         action: Some("win.search"),
         keys: &["<Control>f"],
@@ -119,6 +119,12 @@ pub static TABLE: [Shortcut; 19] = [
         keys: &["<Control>question"],
         section: messages::SECTION_APP,
         title: messages::SHORTCUT_SHORTCUTS,
+    },
+    Shortcut {
+        action: Some("app.commands"),
+        keys: &[atomos_desktop_kit::commands::KEY],
+        section: messages::SECTION_APP,
+        title: atomos_desktop_kit::translation::COMMANDS,
     },
     Shortcut {
         action: Some("app.help"),

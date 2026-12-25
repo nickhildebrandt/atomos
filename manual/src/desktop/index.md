@@ -85,6 +85,22 @@ Two keys close things:
 | Ctrl+W | Closes the window, or in an app with tabs, the current tab |
 | Ctrl+Q | Quits the app, with all its windows |
 
+### Finding a command
+
+Shift+Ctrl+P, in every app, opens a search of the commands of the window:
+every item of the menus in its header bar, every button there that runs a
+command, and every command the app has a key for. Type a part of a name --
+in Files, "hidden" finds "Show Hidden Files" -- and the best match is chosen
+first; Up and Down choose another, Enter runs it, a click runs the one
+clicked, and Escape or Shift+Ctrl+P again closes the search. Each command
+shows the menu that holds it, or the part of Keyboard Shortcuts that lists
+it, and its keys, so that next time you can use them directly.
+
+A command runs as its key would, on the part of the window you were working
+in. One that cannot run there just now, Undo with nothing to undo, is shown
+greyed and cannot be chosen until it can run; one its menu leaves out while
+it cannot run is left out of the search too.
+
 ## The manual offline
 
 Help opens the copy of this manual that is installed on the machine, in

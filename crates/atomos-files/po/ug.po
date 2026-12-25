@@ -240,6 +240,12 @@ msgstr "ئىزدە"
 msgid "View Options"
 msgstr "كۆرۈنۈش تاللانمىسى"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "ھېچقانداق نەتىجە تېپىلمىدى"
+
 msgid "Access and organize files"
 msgstr "ھۆججەتلەرنى تەشكىللەش ۋە زىيارەت"
 
@@ -299,9 +305,6 @@ msgstr "ئات ئۆزگەرت(_R)"
 
 msgid "Folder is Empty"
 msgstr "قىسقۇچ بوش"
-
-msgid "No Results Found"
-msgstr "ھېچقانداق نەتىجە تېپىلمىدى"
 
 msgid "Trash is Empty"
 msgstr "ئەخلەتخانا بوش"
