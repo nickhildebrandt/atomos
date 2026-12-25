@@ -929,7 +929,7 @@ fn recorded(name: &str, from: &str, value: serde_json::Value) -> atomos_engine::
 /// SHA-256 of `bytes`, the file's.
 fn recorded_file(name: &str, from: &str, bytes: &[u8]) -> atomos_engine::manifest::Variable {
     atomos_engine::manifest::Variable {
-        sha256: Some(hex::encode(atomos_cryptography::digest::sha256(bytes))),
+        sha256: Some(hex::encode(atomos_cryptography::digest::content(bytes))),
         ..recorded(name, from, serde_json::Value::Null)
     }
 }
@@ -1017,7 +1017,7 @@ fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest(
     // naming both digests.
     let changed = "{major: 3}\n";
     std::fs::write(directory.join("VERSION"), changed).expect("the file changed");
-    let sha256 = |bytes: &str| hex::encode(atomos_cryptography::digest::sha256(bytes.as_bytes()));
+    let sha256 = |bytes: &str| hex::encode(atomos_cryptography::digest::content(bytes.as_bytes()));
     assert_eq!(
         resolve(&record).expect_err("another file").to_string(),
         format!(

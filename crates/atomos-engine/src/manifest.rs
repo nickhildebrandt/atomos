@@ -15,7 +15,6 @@
 //! back and builds from exactly those inputs ([`crate::recorded`]). It is
 //! plain JSON, which carries no version (§13a).
 
-use atomos_cryptography::digest::Sha256;
 use atomos_debian::relation::{Operator, Relation};
 use atomos_debian::status;
 use atomos_modulekit::migration::Component;
@@ -977,17 +976,18 @@ pub(crate) fn built_using(relations: &[Relation]) -> Vec<Source> {
 /// The SHA-256 of these bytes, as lower-case hexadecimal: how the manifest,
 /// and every sum the build writes down or compares, spells a digest.
 pub(crate) fn digest(bytes: &[u8]) -> String {
-    hex::encode(atomos_cryptography::digest::sha256(bytes))
+    hex::encode(atomos_cryptography::digest::content(bytes))
 }
 
 /// The SHA-256 of all `read` holds, spelled as [`Output::sha256`] is, read a
-/// piece at a time ([`Sha256::update_from`]): a system image is gigabytes.
+/// piece at a time ([`atomos_cryptography::digest::Hashing::update_from`]): a
+/// system image is gigabytes.
 ///
 /// # Errors
 ///
 /// What reading it said.
 pub fn digest_of(read: &mut dyn std::io::Read) -> Result<String, std::io::Error> {
-    let mut hasher = Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::content();
     hasher.update_from(read)?;
     Ok(hex::encode(hasher.finish()))
 }
