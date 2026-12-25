@@ -14,8 +14,14 @@
 //!
 //! - **Which crates**: those of every checkout a refresh was given, by name
 //!   -- `atomos-index.lock`, a union, since a crate's entry holds all its
-//!   versions -- or of a lock handed over as data; the timer, which has no
-//!   checkout, refreshes the crates last recorded.
+//!   versions; the timer, which has no checkout, refreshes the crates last
+//!   recorded. A checkout whose declarations or pin cannot be read fails the
+//!   refresh: what it adopts would go unkept, and a run that reads the
+//!   snapshot would find out only in its deps stage.
+//! - **Kept** means held by an entry in cargo's layout at the version
+//!   followed ([`super::index::unkept`]), the one judgement the deps
+//!   stage's skip, the snapshot's check given a checkout and this refresh
+//!   share.
 //! - **With which Rust**: cargo audit names the index's directory after
 //!   cargo's version, so it runs with the release the checkout pins
 //!   (`rust-toolchain.toml`), recorded in the same file for the timer,
@@ -30,7 +36,7 @@
 //! cannot be fetched fail the refresh, and leave the advisories current
 //! all the same.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -67,18 +73,12 @@ pub enum Given {
     /// Nothing: the crates and the release recorded, as the timer
     /// refreshes them.
     Recorded,
-    /// A checkout: the versions its adopted code follows, as
-    /// [`crate::adopted::locked`] writes them, and the Rust release its
-    /// `rust-toolchain.toml` pins.
+    /// A checkout -- or a directory holding its members' manifests
+    /// (`crates/**/Cargo.toml`) and its `rust-toolchain.toml` alone, as a
+    /// gate host is handed another user's tree's, read as data: the versions its adopted code follows,
+    /// as [`crate::adopted::locked`] writes them, and the Rust release it
+    /// pins.
     Checkout(PathBuf),
-    /// A lock as [`crate::adopted::locked`] writes it and a Rust release, handed
-    /// over as data: for a machine's own account, which has no checkout.
-    Handed {
-        /// The lock's file.
-        lock: PathBuf,
-        /// The release, three numbers.
-        release: String,
-    },
 }
 
 /// A crate the entries are kept of, as a lock names it.
@@ -92,8 +92,11 @@ pub struct Pinned {
     pub checksum: Option<String>,
 }
 
-/// The crates of a lock, by name.
-pub type Crates = BTreeMap<String, Pinned>;
+/// The crates of a lock, by name and version: a lock may name a crate at
+/// two versions -- two adopting crates that follow it at two, or one
+/// followed and one only nearest below a commit -- and each is a version
+/// whose entry is kept.
+pub type Crates = BTreeMap<(String, String), Pinned>;
 
 /// A text that is no Cargo.lock.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -145,10 +148,11 @@ pub fn packages(text: &str) -> Result<Crates, Unlocked> {
         .flatten()
         .filter_map(toml::Value::as_table)
         .filter_map(|package| {
+            let version = field(package, "version")?;
             Some((
-                field(package, "name")?,
+                (field(package, "name")?, version.clone()),
                 Pinned {
-                    version: field(package, "version")?,
+                    version,
                     source: field(package, "source"),
                     checksum: field(package, "checksum"),
                 },
@@ -158,20 +162,28 @@ pub fn packages(text: &str) -> Result<Crates, Unlocked> {
 }
 
 /// The crates whose entries a refresh keeps: those `recorded` and those
-/// `given`, by name, the given one's version where both name a crate.
+/// `given`, by name -- where both name a crate, the versions given in place
+/// of every version recorded.
 #[must_use]
 pub fn merged(recorded: &Crates, given: &Crates) -> Crates {
-    let mut crates = recorded.clone();
+    let named: std::collections::BTreeSet<&str> =
+        given.keys().map(|(name, _)| name.as_str()).collect();
+    let mut crates: Crates = recorded
+        .iter()
+        .filter(|((name, _), _)| !named.contains(name.as_str()))
+        .map(|(key, pinned)| (key.clone(), pinned.clone()))
+        .collect();
     crates.extend(
         given
             .iter()
-            .map(|(name, pinned)| (name.clone(), pinned.clone())),
+            .map(|(key, pinned)| (key.clone(), pinned.clone())),
     );
     crates
 }
 
-/// `crates` written as a Cargo.lock, in the order of their names, the
-/// `release` they are fetched with its first line where one is named.
+/// `crates` written as a Cargo.lock, in the order of their names and versions, each
+/// field [`crate::adopted::quoted`], the `release` they are fetched with its
+/// first line where one is named.
 #[must_use]
 pub fn lock_of(crates: &Crates, release: Option<&str>) -> String {
     let mut text = String::new();
@@ -179,15 +191,16 @@ pub fn lock_of(crates: &Crates, release: Option<&str>) -> String {
         let _ = writeln!(text, "{RELEASE_LINE}\"{release}\"");
     }
     text.push_str("version = 4\n");
-    for (name, pinned) in crates {
+    for ((name, _), pinned) in crates {
         let _ = write!(
             text,
-            "\n[[package]]\nname = \"{name}\"\nversion = \"{}\"\n",
-            pinned.version
+            "\n[[package]]\nname = {}\nversion = {}\n",
+            crate::adopted::quoted(name),
+            crate::adopted::quoted(&pinned.version)
         );
         for (key, value) in [("source", &pinned.source), ("checksum", &pinned.checksum)] {
             if let Some(value) = value {
-                let _ = writeln!(text, "{key} = \"{value}\"");
+                let _ = writeln!(text, "{key} = {}", crate::adopted::quoted(value));
             }
         }
     }
@@ -244,8 +257,7 @@ pub fn alone(place: &Path, wait: Duration) -> Result<Locked, Error> {
 
 /// What a checkout gives a refresh: the versions its adopted code follows,
 /// as [`crate::adopted::locked`] writes them, and the Rust release its
-/// `rust-toolchain.toml` pins -- or why it gives none, and the refresh
-/// keeps what it recorded.
+/// `rust-toolchain.toml` pins -- or why it gives none.
 ///
 /// # Errors
 ///
@@ -259,80 +271,81 @@ pub fn pinned(checkout: &Path) -> Result<(String, String), Unpinned> {
     Ok((lock, release))
 }
 
-/// The names of every file under `home`'s index caches,
-/// `registry/index/*/.cache/**`: the crates whose entries cargo fetched.
-fn cached(home: &Path) -> BTreeSet<String> {
-    let mut names = BTreeSet::new();
-    let mut directories: Vec<PathBuf> = std::fs::read_dir(home.join("registry/index"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|index| index.path().join(".cache"))
-        .collect();
-    while let Some(directory) = directories.pop() {
-        for entry in std::fs::read_dir(&directory)
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let path = entry.path();
-            if path.is_dir() {
-                directories.push(path);
-            } else {
-                names.insert(entry.file_name().to_string_lossy().into_owned());
-            }
+/// The lock a refresh asks for: the one `recorded`, merged with the crates
+/// and the release `given` names -- and whether that changed it.
+fn lock_asked(recorded: &Path, given: Option<(&str, &str)>) -> Result<(String, bool), Error> {
+    let text = match std::fs::read_to_string(recorded) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(source) => {
+            return Err(Error::Written {
+                path: recorded.to_owned(),
+                source,
+            });
         }
+    };
+    let Some((lock, release)) = given else {
+        return Ok((text, false));
+    };
+    let crates = merged(
+        &packages(&text)
+            .map_err(|why| Error::Unfit(format!("{} is no lock: {why}", recorded.display())))?,
+        &packages(lock).map_err(|why| Error::Unfit(format!("the lock given is no lock: {why}")))?,
+    );
+    let new = lock_of(&crates, Some(release));
+    let changed = new != text;
+    Ok((new, changed))
+}
+
+/// What a refresh says of the record `recorded` that names no crate: the
+/// checkout `given` follows no crates.io release, or none was given yet.
+fn unfollowed(recorded: &Path, given: bool) -> String {
+    if given {
+        format!(
+            "no crate's index entries are kept ({}): the checkout given follows no crates.io release",
+            recorded.display()
+        )
+    } else {
+        format!(
+            "no crate's index entries are kept yet ({}): refresh once with a checkout",
+            recorded.display()
+        )
     }
-    names
 }
 
 /// The index entries kept anew in `place` for `database`'s refresh: the
 /// crates recorded, merged first with those and the release `given` names
-/// where a checkout or a lock gave them, fetched by `audit` -- cargo
-/// audit, run with the release recorded -- into a cargo home of their own,
-/// then made [`INDEX`]. What a person is told, a line each.
+/// where a checkout gave them, fetched by `audit` -- cargo audit, run with
+/// the release recorded -- into a cargo home of their own, then made
+/// [`INDEX`] once each version is held by its entry
+/// ([`super::index::unkept`]). The crates and the release a checkout gave
+/// are recorded only then: a version no fetch brings -- one not published,
+/// a name that is no crate's -- is never kept in the record to fail every
+/// refresh after it, the timer's among them. Called with [`REFRESH_LOCK`]
+/// held, it first removes what a refresh killed before it ended left
+/// beside the record. What a person is told, a line each.
 ///
 /// # Errors
 ///
 /// The record could not be read or written, names no release, or the
-/// entries could not be fetched -- each crate whose entry is missing named.
+/// entries could not be fetched -- each crate and version without its
+/// entry named, the record and the link left as they were.
 pub fn refresh(
     place: &Path,
     database: &Path,
     given: Option<(&str, &str)>,
     audit: &Program,
 ) -> Result<Vec<String>, Error> {
+    swept(place);
     let recorded = place.join(RECORDED);
     let unread = |why: Unlocked| Error::Unfit(format!("{} is no lock: {why}", recorded.display()));
-    let mut text = match std::fs::read_to_string(&recorded) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(source) => {
-            return Err(Error::Written {
-                path: recorded,
-                source,
-            });
-        }
-    };
-    if let Some((lock, release)) = given {
-        let crates = merged(
-            &packages(&text).map_err(unread)?,
-            &packages(lock).map_err(|why: Unlocked| {
-                Error::Unfit(format!("the lock given is no lock: {why}"))
-            })?,
-        );
-        let new = lock_of(&crates, Some(release));
-        if new != text {
-            written(&recorded, &new)?;
-            text = new;
-        }
-    }
+    let (text, changed) = lock_asked(&recorded, given)?;
     let crates = packages(&text).map_err(unread)?;
     if crates.is_empty() {
-        return Ok(vec![format!(
-            "no crate's index entries are kept yet ({}): refresh once with a checkout",
-            recorded.display()
-        )]);
+        if changed {
+            written(&recorded, &text)?;
+        }
+        return Ok(vec![unfollowed(&recorded, given.is_some())]);
     }
     let release = release_of(&text).ok_or_else(|| {
         Error::Unfit(format!(
@@ -348,32 +361,70 @@ pub fn refresh(
             source,
         })?
         .keep();
+    // The lock cargo audit reads: the record, or the one a checkout changed,
+    // beside it until its entries are fetched.
+    let asked = if changed {
+        let beside = place.join(format!(".{RECORDED}.{}", std::process::id()));
+        if let Err(source) = std::fs::write(&beside, &text) {
+            let _ = std::fs::remove_dir_all(&home);
+            return Err(Error::Written {
+                path: beside,
+                source,
+            });
+        }
+        beside
+    } else {
+        recorded.clone()
+    };
     let fetched = audit
         .clone()
         .arg("audit")
         .arg("--db")
         .arg(database)
         .arg("--file")
-        .arg(&recorded)
+        .arg(&asked)
         .env("CARGO_HOME", &home)
         .under_release(&release)
         .output(REFRESHING);
-    let found = cached(&home);
-    let missing: Vec<&str> = crates
-        .keys()
-        .map(String::as_str)
-        .filter(|name| !found.contains(*name))
-        .collect();
+    let missing = super::index::unkept(
+        crates
+            .keys()
+            .map(|(name, version)| (name.as_str(), version.as_str())),
+        &home.join("registry"),
+    );
     if !missing.is_empty() {
         let _ = std::fs::remove_dir_all(&home);
+        if changed {
+            let _ = std::fs::remove_file(&asked);
+        }
         let said = match fetched {
+            Ok(said) if last(&said.errors).is_empty() => {
+                format!(
+                    "it ended with status {} and said nothing",
+                    said.exit.status()
+                )
+            }
             Ok(said) => last(&said.errors),
             Err(error) => atomos_error::said(&error),
         };
         return Err(Error::Unfit(format!(
             "the index entries of {} could not be fetched (cargo audit: {said})",
-            missing.join(", ")
+            super::index::said(&missing)
         )));
+    }
+    if changed {
+        moved(
+            Name::path(&asked),
+            Name::path(&recorded),
+            Existing::Replaced,
+        )
+        .map_err(|source| {
+            let _ = std::fs::remove_dir_all(&home);
+            Error::Written {
+                path: recorded.clone(),
+                source,
+            }
+        })?;
     }
     linked(place, &home)?;
     Ok(vec![format!(
@@ -381,6 +432,35 @@ pub fn refresh(
         crates.len(),
         place.join(INDEX).display()
     )])
+}
+
+/// What a refresh of `place` killed before it ended left there -- a lock it
+/// asked for (`.atomos-index.lock.<pid>`), a link not yet renamed
+/// (`.atomos-index.<pid>`), a record or a stamp half written
+/// (`atomos-index.<pid>.part`, `atomos-refreshed.<pid>.part`), the crate the
+/// database was fetched with (`.fetching-<pid>/`) -- removed: with
+/// [`REFRESH_LOCK`] held, no other refresh is writing one, and this one's
+/// own are gone by now. The cargo homes it left are swept once a refresh
+/// links its own ([`linked`]).
+fn swept(place: &Path) {
+    let (beside, record, stamp) = (
+        format!(".{INDEX}."),
+        format!("{INDEX}."),
+        format!("{}.", super::STAMP),
+    );
+    for entry in std::fs::read_dir(place).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let directory = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        let part = Path::new(&name)
+            .extension()
+            .is_some_and(|extension| extension == "part")
+            && (name.starts_with(&record) || name.starts_with(&stamp));
+        if directory && name.starts_with(".fetching-") {
+            let _ = std::fs::remove_dir_all(entry.path());
+        } else if !directory && (name.starts_with(&beside) || part) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// `home` made [`INDEX`] in `place`, readable by every user of the
@@ -422,9 +502,7 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use super::{
-        Crates, Pinned, alone, cached, lock_of, merged, packages, pinned, refresh, release_of,
-    };
+    use super::{Crates, Pinned, alone, lock_of, merged, packages, pinned, refresh, release_of};
     use crate::process::Program;
 
     /// crates.io's source, as a lock writes it.
@@ -438,17 +516,28 @@ mod tests {
     }
 
     /// cargo audit as the tests' own: the entry of every crate of the lock
-    /// `--file` names under `CARGO_HOME`, and the release it ran with and
-    /// whether rustup may install one; or, where the lock names `offline`,
-    /// none and a failure.
+    /// `--file` names under `CARGO_HOME`, where cargo keeps it for its
+    /// name and in cargo's layout, holding the version the lock names --
+    /// for a crate named `stale`, another, as an index fetched before the
+    /// version was published holds; and the release it ran with and whether
+    /// rustup may install one; or, where the lock names `offline`, none and
+    /// a failure; where it names `vanishing`, the lock removed after the
+    /// fetch, as one another hand took.
     const AUDIT: &str = r#"#!/bin/sh
 while [ $# -gt 0 ]; do [ "$1" = --file ] && lock=$2; shift; done
 if grep -q '"offline"' "$lock"; then echo "error: couldn't fetch the index" >&2; exit 1; fi
 echo "$RUSTUP_TOOLCHAIN $RUSTUP_AUTO_INSTALL" >"$CARGO_HOME/release"
 cache="$CARGO_HOME/registry/index/index.crates.io-1949cf8c6b5b557f/.cache"
-sed -n 's/^name = "\(.*\)"$/\1/p' "$lock" | while read -r name; do
-    mkdir -p "$cache/st/an" && echo "$name" >"$cache/st/an/$name"
+awk -F '"' '/^name = /{name=$2} /^version = "/{print name, $2}' "$lock" | while read -r name version; do
+    [ "$name" = stale ] && version=0.0.0
+    case ${#name} in
+        1|2) at=${#name}/$name ;;
+        3) at=3/$(printf %.1s "$name")/$name ;;
+        *) at=$(printf %.2s "$name")/$(printf %s "$name" | cut -c3-4)/$name ;;
+    esac
+    mkdir -p "$cache/${at%/*}" && printf '\003\002\000\000\000r\000%s\000{}\000' "$version" >"$cache/$at"
 done
+if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
 "#;
 
     /// The entries' directories a refresh left in `place`, by name.
@@ -463,34 +552,48 @@ done
         names
     }
 
-    /// Verifies: REQ-CI-1. Technique: equivalence partitioning -- a lock
-    /// merged into none, a crate added beside one recorded, a version given
-    /// over one recorded (the script's MERGES); and decision table over a
-    /// package's fields. Oracle: specification -- a union by name, the
-    /// given version winning, written in the order of the names.
+    /// Verifies: REQ-CI-1, REQ-CI-651. Technique: partition, decision-table
+    /// -- a lock merged into none, a crate added beside one recorded, a
+    /// version given over one recorded, two versions of one crate given
+    /// over one recorded; a package's fields; fields that hold quotes and
+    /// line breaks. Oracle: specification -- a union by name, the versions
+    /// given in place of those recorded, each version kept, written in the
+    /// order of the names, each field its own value.
     #[test]
     fn the_crates_kept_are_a_union_by_name_the_given_version_winning() {
         let read = |text: &str| packages(text).expect("a lock");
-        let names = |crates: &Crates| crates.keys().cloned().collect::<Vec<_>>();
+        let kept = |crates: &Crates| {
+            crates
+                .keys()
+                .map(|(name, version)| format!("{name} {version}"))
+                .collect::<Vec<_>>()
+        };
+        let both = format!("{}{}", lock("rug", "1.28.0"), &lock("rug", "1.9.0")[11..]);
         let merges = [
-            ("", lock("rug", "1.28.0"), vec!["rug"], "1.28.0"),
+            ("", lock("rug", "1.28.0"), vec!["rug 1.28.0"]),
             (
                 &*lock("rug", "1.27.0"),
                 lock("calloop", "0.14.3"),
-                vec!["calloop", "rug"],
-                "1.27.0",
+                vec!["calloop 0.14.3", "rug 1.27.0"],
             ),
             (
                 &*lock("rug", "1.27.0"),
                 lock("rug", "1.28.0"),
-                vec!["rug"],
-                "1.28.0",
+                vec!["rug 1.28.0"],
+            ),
+            (
+                &*format!(
+                    "{}{}",
+                    lock("rug", "1.27.0"),
+                    &lock("calloop", "0.14.3")[11..]
+                ),
+                both,
+                vec!["calloop 0.14.3", "rug 1.28.0", "rug 1.9.0"],
             ),
         ];
-        for (recorded, given, kept, version) in merges {
+        for (recorded, given, wanted) in merges {
             let crates = merged(&read(recorded), &read(&given));
-            assert_eq!(names(&crates), kept);
-            assert_eq!(crates["rug"].version, version);
+            assert_eq!(kept(&crates), wanted);
             // Written and read again, the same crates.
             assert_eq!(read(&lock_of(&crates, None)), crates);
         }
@@ -503,7 +606,7 @@ done
         assert_eq!(
             crates.into_iter().collect::<Vec<_>>(),
             [(
-                "b".to_owned(),
+                ("b".to_owned(), "2.0.0".to_owned()),
                 Pinned {
                     version: "2.0.0".to_owned(),
                     source: None,
@@ -516,6 +619,21 @@ done
                 .is_err_and(|why| why.to_string().starts_with("it is no TOML: "))
         );
         assert_eq!(read("version = 4\n"), Crates::new());
+        // A field of another's declaration, whatever it holds, stays its own
+        // value: written and read again, the same.
+        let hostile: Crates = [(
+            (
+                "rug\" #\nversion = \"9".to_owned(),
+                "1.0.0\"\n[[package]]".to_owned(),
+            ),
+            Pinned {
+                version: "1.0.0\"\n[[package]]".to_owned(),
+                source: Some("'".to_owned()),
+                checksum: Some("x\\y".to_owned()),
+            },
+        )]
+        .into();
+        assert_eq!(read(&lock_of(&hostile, Some("1.100.1"))), hostile);
     }
 
     /// Verifies: REQ-CI-2. Technique: boundary values over the first
@@ -543,10 +661,11 @@ done
     }
 
     /// Verifies: REQ-CI-3. Technique: scenario -- a checkout's crates
-    /// fetched and recorded, the recorded ones again, a lock handed over,
-    /// a fetch that brings no entry. Oracle: specification -- the link
-    /// replaced whole, the entries before it kept and older ones removed,
-    /// a failed fetch naming each crate and leaving the link.
+    /// fetched and recorded, the recorded ones again, a newer checkout's,
+    /// the same again. Oracle: specification -- nothing to keep said, the
+    /// entries kept where cargo keeps them and fetched with the release
+    /// pinned, the link replaced whole, the entries before it kept and
+    /// older ones removed, a record the same lock gives not written anew.
     #[test]
     fn the_entries_are_fetched_with_the_release_and_replaced_whole() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -586,10 +705,13 @@ done
             )]
         );
         let first = link();
-        let cache = "atomos-index/registry/index/index.crates.io-1949cf8c6b5b557f/.cache/st/an";
+        let cache = "atomos-index/registry/index/index.crates.io-1949cf8c6b5b557f/.cache";
         assert_eq!(
-            std::fs::read_to_string(place.join(cache).join("calloop")).expect("read"),
-            "calloop\n"
+            super::super::index::read(
+                &std::fs::read(place.join(cache).join("ca/ll/calloop")).expect("read")
+            ),
+            Ok(["0.14.3".to_owned()].into()),
+            "kept where cargo keeps it, in its layout"
         );
         assert_eq!(
             std::fs::read_to_string(place.join("atomos-index/release")).expect("read"),
@@ -653,10 +775,96 @@ done
         );
     }
 
-    /// Verifies: REQ-CI-3. Technique: fault injection -- a fetch that
-    /// brings no entry, a cargo audit that cannot be started. Oracle:
-    /// specification -- each crate whose entry is missing named, the link
-    /// and the entries left as they were.
+    /// Verifies: REQ-CI-3. Technique: fault-injection, partition -- a
+    /// refresh killed between writing the lock it asks for, the link beside
+    /// the index, the record or the stamp, and renaming it, or while it
+    /// fetched the database (`timeout` ends one so). Oracle: specification
+    /// -- the next refresh, holding the lock, removes each, and nothing else.
+    #[test]
+    fn what_a_killed_refresh_left_beside_the_record_the_next_removes() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let place = directory.path().join("advisory-dbs");
+        std::fs::create_dir_all(place.join(".atomos-index-kept")).expect("made");
+        std::fs::write(place.join(".atomos-index.lock.4242"), "version = 4\n").expect("written");
+        std::os::unix::fs::symlink(".atomos-index-kept", place.join(".atomos-index.4243"))
+            .expect("linked");
+        std::fs::write(place.join("atomos-index.4244.part"), "").expect("written");
+        std::fs::write(place.join("atomos-refreshed.4245.part"), "").expect("written");
+        std::fs::create_dir_all(place.join(".fetching-4246/src")).expect("made");
+        std::fs::write(place.join("atomos-index.lock.other"), "").expect("written");
+        let audit = Program::new(directory.path().join("cargo-audit"));
+        refresh(&place, &place.join("advisory-db-0123"), None, &audit).expect("nothing to keep");
+        let mut left: Vec<String> = std::fs::read_dir(&place)
+            .expect("read")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, [".atomos-index-kept", "atomos-index.lock.other"]);
+    }
+
+    /// Verifies: REQ-CI-3. Technique: fault injection -- the lock a
+    /// checkout changed cannot be laid beside the record (a directory holds
+    /// its name), or is gone when its entries are fetched. Oracle:
+    /// specification -- the refresh fails naming the file, its cargo home
+    /// removed, the record and the link as they were.
+    #[test]
+    fn a_lock_that_cannot_be_laid_beside_the_record_or_renamed_fails_the_refresh() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let place = directory.path().join("advisory-dbs");
+        let beside = place.join(format!(".atomos-index.lock.{}", std::process::id()));
+        std::fs::create_dir_all(&beside).expect("made");
+        let audit_file = directory.path().join("cargo-audit");
+        atomos_testkit::executable::write(&audit_file, AUDIT, 0o755);
+        let audit = Program::new(&audit_file);
+        let database = place.join("advisory-db-0123");
+        let failed = refresh(
+            &place,
+            &database,
+            Some((&lock("rug", "1.29.0"), "1.101.0")),
+            &audit,
+        )
+        .expect_err("no lock beside the record");
+        assert!(
+            atomos_error::said(&failed)
+                .starts_with(&format!("{} could not be written: ", beside.display())),
+            "{}",
+            atomos_error::said(&failed)
+        );
+        assert_eq!(entries(&place), Vec::<String>::new(), "no cargo home left");
+        assert!(
+            !place.join("atomos-index.lock").exists(),
+            "nothing recorded"
+        );
+        std::fs::remove_dir(&beside).expect("removed");
+        let failed = refresh(
+            &place,
+            &database,
+            Some((&lock("vanishing", "1.0.0"), "1.101.0")),
+            &audit,
+        )
+        .expect_err("the lock gone before its rename");
+        assert!(
+            atomos_error::said(&failed).starts_with(&format!(
+                "{} could not be written: ",
+                place.join("atomos-index.lock").display()
+            )),
+            "{}",
+            atomos_error::said(&failed)
+        );
+        assert_eq!(entries(&place), Vec::<String>::new(), "no cargo home left");
+        assert!(
+            !place.join("atomos-index.lock").exists(),
+            "nothing recorded"
+        );
+        assert!(!place.join("atomos-index").exists(), "nothing linked");
+    }
+
+    /// Verifies: REQ-CI-3, REQ-CI-648. Technique: fault injection -- a
+    /// fetch that brings no entry, one whose entry lacks the version
+    /// followed, a cargo audit that cannot be started. Oracle:
+    /// specification -- each crate and version without its entry named,
+    /// the link and the entries left as they were.
     #[test]
     fn a_fetch_that_brings_no_entry_fails_naming_each_crate_and_leaves_the_link() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -665,6 +873,21 @@ done
         let audit_file = directory.path().join("cargo-audit");
         atomos_testkit::executable::write(&audit_file, AUDIT, 0o755);
         let audit = Program::new(&audit_file);
+        // An entry fetched without the version followed: named, no link.
+        let fresh = directory.path().join("fresh");
+        std::fs::create_dir_all(&fresh).expect("made");
+        let failed = refresh(
+            &fresh,
+            &fresh.join("advisory-db-0123"),
+            Some((&lock("stale", "1.0.0"), "1.101.0")),
+            &audit,
+        )
+        .expect_err("not that version");
+        assert_eq!(
+            atomos_error::said(&failed),
+            "the index entries of stale 1.0.0 could not be fetched (cargo audit: it ended with status 0 and said nothing)"
+        );
+        assert!(!fresh.join("atomos-index").exists(), "nothing linked");
         let database = place.join("advisory-db-0123");
         let link = || std::fs::read_link(place.join("atomos-index")).expect("a link");
         let given = format!(
@@ -685,10 +908,27 @@ done
         .expect_err("no entry");
         assert_eq!(
             atomos_error::said(&failed),
-            "the index entries of calloop, offline, rug could not be fetched (cargo audit: error: couldn't fetch the index)"
+            "the index entries of calloop 0.14.3, offline 1.0.0, rug 1.28.0 could not be fetched (cargo audit: error: couldn't fetch the index)"
         );
         assert_eq!(link(), third);
         assert_eq!(entries(&place), last);
+        // What the failed fetch was given is not recorded: the record, and
+        // what each refresh after it fetches, are as they were.
+        let recorded = std::fs::read_to_string(place.join("atomos-index.lock")).expect("read");
+        assert!(
+            recorded.starts_with("# toolchain = \"1.100.1\"\n") && !recorded.contains("offline"),
+            "{recorded}"
+        );
+        let beside: Vec<String> = std::fs::read_dir(&place)
+            .expect("read")
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with(".atomos-index.lock."))
+            .collect();
+        assert_eq!(beside, Vec::<String>::new(), "the lock beside it is gone");
+        refresh(&place, &database, None, &audit).expect("the recorded ones, fetched");
+        let fourth = link();
+        assert_ne!(fourth, third);
         // cargo audit that cannot be started: named.
         let failed = refresh(
             &place,
@@ -699,7 +939,8 @@ done
         .expect_err("no program");
         assert!(
             atomos_error::said(&failed).starts_with(
-                "the index entries of calloop, offline, rug could not be fetched (cargo audit: "
+                "the index entries of calloop 0.14.3, rug 1.28.0 could not be fetched (cargo \
+                 audit: "
             ),
             "{}",
             atomos_error::said(&failed)
@@ -713,7 +954,7 @@ done
             "{}",
             atomos_error::said(&failed)
         );
-        assert_eq!(link(), third);
+        assert_eq!(link(), fourth);
     }
 
     /// Verifies: REQ-CI-2, REQ-CI-3. Technique: equivalence partitioning
@@ -783,10 +1024,10 @@ done
     }
 
     /// Verifies: REQ-CI-4. Technique: equivalence partitioning over a
-    /// checkout -- one that gives both, one whose member declares no
-    /// origin, one that pins no release, one with no members. Oracle:
-    /// specification -- both given, or why not, the recorded crates then
-    /// refreshed.
+    /// checkout -- one that gives both, one that pins a channel or nothing,
+    /// one whose member declares no origin, one with no crates directory.
+    /// Oracle: specification -- the lock of the releases followed and the
+    /// release pinned, or why not, naming the file that says it.
     #[test]
     fn a_checkout_gives_its_adopted_crates_and_its_pinned_release() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -893,30 +1134,6 @@ done
             )),
             "{}",
             atomos_error::said(&refused)
-        );
-    }
-
-    /// Verifies: REQ-CI-3. Technique: equivalence partitioning over a home
-    /// -- entries at two depths, none, no index. Oracle: specification --
-    /// every file under `registry/index/*/.cache`, by its name.
-    #[test]
-    fn the_entries_fetched_are_every_file_under_the_index_caches() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let home = directory.path();
-        assert!(cached(home).is_empty());
-        for path in [
-            "registry/index/a/.cache/ru/g/rug",
-            "registry/index/a/.cache/3/c/cc",
-            "registry/index/b/.cache/xy",
-            "registry/index/b/not-cache/other",
-        ] {
-            let path = home.join(path);
-            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
-            std::fs::write(path, "").expect("written");
-        }
-        assert_eq!(
-            cached(home).into_iter().collect::<Vec<_>>(),
-            ["cc", "rug", "xy"]
         );
     }
 }

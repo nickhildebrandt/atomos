@@ -42,6 +42,12 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+/// This reader's own source, as a program was built from it: the
+/// schedule's program reads the upstream versions of the adopted crates'
+/// index with it, and holds it so that it can say whether a checkout's
+/// reader is the one it was built from (`atomos_ci::schedule::CODE`).
+pub const SOURCE: &[u8] = include_bytes!("version.rs");
+
 /// The most numbers a version has: Chromium's four, with room.
 pub const MAX_NUMBERS: usize = 8;
 

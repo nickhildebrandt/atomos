@@ -944,6 +944,10 @@ name = "read_upstream_version"
 path = "targets/read_upstream_version.rs"
 
 [[bin]]
+name = "read_index_entry"
+path = "targets/read_index_entry.rs"
+
+[[bin]]
 name = "hold_zfs_answers"
 path = "targets/hold_zfs_answers.rs"
 

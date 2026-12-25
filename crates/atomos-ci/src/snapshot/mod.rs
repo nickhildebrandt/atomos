@@ -36,9 +36,11 @@
 //!
 //! Beside the advisories, their refresh keeps crates.io's index entries of
 //! the crates adopted code follows, which the yanked check reads
-//! ([`adopted`]).
+//! ([`adopted`]); what they keep is judged once, by the entries themselves
+//! ([`index`]).
 
 pub mod adopted;
+pub mod index;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -259,6 +261,32 @@ pub enum NotCurrent {
         #[source]
         stale: Stale,
     },
+    /// The checkout it is judged for declares no register of adopted code
+    /// it can derive: what that checkout adopts cannot be known kept. Its cause is
+    /// said whole into `why`, since a verdict on the snapshots is compared
+    /// and cloned ([`Snapshots`]) and the reader's error is neither.
+    #[error(
+        "the advisory snapshot cannot be judged for {checkout}: its adopted code could not be read ({why})"
+    )]
+    Unlisted {
+        /// The checkout.
+        checkout: String,
+        /// Why, said whole.
+        why: String,
+    },
+    /// A version the checkout adopts has no index entry: the deps stage of
+    /// a run of it could not judge whether upstream yanked it.
+    #[error(
+        "the advisory snapshot in {place} keeps no index entry of {unkept}, which {checkout} adopts; refresh it with cargo xtask schedule run advisory-snapshot {checkout}"
+    )]
+    Unkept {
+        /// Its place.
+        place: String,
+        /// The checkout.
+        checkout: String,
+        /// Each crate and version without its entry, said.
+        unkept: String,
+    },
 }
 
 /// Whether `kind`'s snapshot, whose stamp says `stamp` (none: no stamp)
@@ -407,6 +435,58 @@ pub fn check(kind: Kind, place: Option<&Path>, now: Timestamp) -> Result<Current
     }
 }
 
+/// The advisory snapshot in `place`, judged at `now` for the checkout at
+/// `checkout` -- or a directory holding its members' manifests alone, read
+/// as data: current ([`check`]), and holding an index entry of each release
+/// the checkout's adopted code follows ([`crate::adopted::yank_judged`] of
+/// its register, judged by [`index::unkept`]: the judgement the deps
+/// stage's skip makes). What it said names each crate
+/// and version it keeps for the checkout.
+///
+/// # Errors
+///
+/// It is not current; the checkout's register of adopted code cannot be
+/// derived;
+/// or a version it follows has no entry: why, each such crate and version
+/// named, with the command that refreshes it.
+pub fn check_adopted(
+    place: Option<&Path>,
+    checkout: &Path,
+    now: Timestamp,
+) -> Result<Current, NotCurrent> {
+    let place = place.ok_or(NotCurrent::Placeless(Kind::Advisories))?;
+    let current = check(Kind::Advisories, Some(place), now)?;
+    let rows = crate::adopted::register(checkout).map_err(|why| NotCurrent::Unlisted {
+        checkout: checkout.display().to_string(),
+        why: atomos_error::said(&why),
+    })?;
+    let index = place.join(adopted::INDEX).join("registry");
+    let unkept = index::unkept(crate::adopted::yank_judged(&rows), &index);
+    if !unkept.is_empty() {
+        return Err(NotCurrent::Unkept {
+            place: place.display().to_string(),
+            checkout: checkout.display().to_string(),
+            unkept: index::said(&unkept),
+        });
+    }
+    let kept: std::collections::BTreeSet<String> = crate::adopted::yank_judged(&rows)
+        .map(|(upstream, follows)| format!("{upstream} {follows}"))
+        .collect();
+    Ok(Current {
+        said: format!(
+            "{}; it keeps the index entries of every version {} adopts: {}",
+            current.said,
+            checkout.display(),
+            if kept.is_empty() {
+                "none is adopted".to_owned()
+            } else {
+                kept.into_iter().collect::<Vec<_>>().join(", ")
+            }
+        ),
+        held: current.held,
+    })
+}
+
 /// The snapshots a run judges against, as found before its first job.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshots {
@@ -477,6 +557,17 @@ pub enum Error {
     /// The list of Rust's manifests named no stable release.
     #[error("the list of Rust's manifests could not be read")]
     Channel(#[from] Unchannelled),
+    /// A checkout given whose adopted crates or Rust release cannot be
+    /// read: refreshed without them, a run of it would find its crates
+    /// unkept in its deps stage alone.
+    #[error("{} gives no adopted crates or no Rust release", checkout.display())]
+    Unpinned {
+        /// The checkout.
+        checkout: PathBuf,
+        /// Why.
+        #[source]
+        why: adopted::Unpinned,
+    },
     /// The refresh's lock was not taken: another refresh held it past the
     /// wait, or the kernel refused it.
     #[error("{} was not taken within {} s", path.display(), wait.as_secs())]
@@ -587,32 +678,20 @@ pub fn refresh(kind: Kind, place: Option<&Path>, given: &Given) -> Result<Vec<St
     match kind {
         Kind::Advisories => {
             // What a checkout gives is read before the lock is waited for:
-            // it reads the checkout, not the place.
-            let mut said = Vec::new();
+            // it reads the checkout, not the place. One it cannot read
+            // fails the refresh before anything is fetched.
             let handed = match given {
                 Given::Recorded => None,
-                Given::Checkout(checkout) => match adopted::pinned(checkout) {
-                    Ok(pinned) => Some(pinned),
-                    Err(why) => {
-                        said.push(format!(
-                            "{} gives no adopted crates or no Rust release ({}): the crates recorded are refreshed",
-                            checkout.display(),
-                            atomos_error::said(&why)
-                        ));
-                        None
-                    }
-                },
-                Given::Handed { lock, release } => Some((
-                    std::fs::read_to_string(lock).map_err(|source| Error::Written {
-                        path: lock.clone(),
-                        source,
-                    })?,
-                    release.clone(),
-                )),
+                Given::Checkout(checkout) => {
+                    Some(adopted::pinned(checkout).map_err(|why| Error::Unpinned {
+                        checkout: checkout.clone(),
+                        why,
+                    })?)
+                }
             };
             let _alone = adopted::alone(place, adopted::REFRESH_WAIT)?;
             let copy = fetch_advisories(place)?;
-            said.push(stamped(kind, place, &copy)?);
+            let mut said = vec![stamped(kind, place, &copy)?];
             said.extend(adopted::refresh(
                 place,
                 Path::new(&copy),
@@ -1037,6 +1116,185 @@ mod tests {
                 .starts_with(&format!("{} could not be written: ", stamp.display())),
             "{}",
             atomos_error::said(&refused)
+        );
+    }
+
+    /// An index entry as cargo caches it, holding `versions`.
+    fn entry(versions: &[&str]) -> String {
+        let mut entry = String::from("\u{3}\u{2}\0\0\0etag: \"0\"\0");
+        for version in versions {
+            entry.extend([version, "\0{}\0"]);
+        }
+        entry
+    }
+
+    /// The members of the checkout at `checkout`: one adopted crate
+    /// following each release of `rows`, and smithay at a commit, its
+    /// nearest release 0.7.0 -- whose yank is not judged, so its entry is
+    /// never asked for. None where `rows` is empty.
+    fn declared(checkout: &Path, rows: &[(&str, &str)]) {
+        let members = checkout.join("crates");
+        let _ = std::fs::remove_dir_all(&members);
+        std::fs::create_dir_all(&members).expect("made");
+        if rows.is_empty() {
+            return;
+        }
+        let upstreams = rows
+            .iter()
+            .map(|(upstream, follows)| {
+                format!(
+                    "\n[[package.metadata.atomos.origin.upstream]]\nchecksum = \"{}\"\n\
+                         follows = \"{follows}\"\nlicence = \"MIT\"\nname = \"{upstream}\"\n\
+                         source = \"crates.io\"\nversion = \"{follows}\"\n",
+                    "0".repeat(64)
+                )
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        written(
+            &members.join("atomos-x/Cargo.toml"),
+            &format!(
+                "[package]\nname = \"atomos-x\"\n\n[package.metadata.atomos.origin]\n\
+                     kind = \"adopted\"\n{upstreams}\n[[package.metadata.atomos.origin.upstream]]\n\
+                     checksum = \"{}\"\nfollows = \"c1328901\"\nlicence = \"MIT\"\n\
+                     name = \"smithay\"\npublished = \"0.7.0\"\n\
+                     source = \"git+https://github.com/Smithay/smithay\"\nversion = \"c1328901\"\n",
+                "1".repeat(64)
+            ),
+        );
+    }
+
+    /// Verifies: REQ-CI-649. Technique: state transitions of the snapshot
+    /// for a checkout -- current with every version kept; a checkout that
+    /// adopts a crate whose entry is missing (line G's red on 2026-12-24:
+    /// openssl, foreign-types and foreign-types-shared, adopted by the
+    /// line, unkept by the host); a version newer than the entry; a release
+    /// only nearest below a commit followed, whose entry is never asked; a
+    /// declaration the program cannot read; a stale database; no place. Oracle:
+    /// specification -- current only where the database is and each
+    /// version followed has its entry, each other case said.
+    #[test]
+    fn the_snapshot_is_current_for_a_checkout_only_where_it_keeps_what_it_adopts() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let place = directory.path().join("advisory-dbs");
+        let checkout = directory.path().join("checkout");
+        std::fs::create_dir_all(place.join("advisory-db-1/crates")).expect("made");
+        written(&place.join(STAMP), "2026-12-21T11:00:00Z\n");
+        let cache =
+            place.join("atomos-index/registry/index/index.crates.io-1949cf8c6b5b557f/.cache");
+        written(&cache.join("3/r/rug"), &entry(&["1.29.0", "1.30.0"]));
+        written(&cache.join("ca/ll/calloop"), &entry(&["0.14.5"]));
+        let list = |rows: &[(&str, &str)]| declared(&checkout, rows);
+        list(&[("rug", "1.30.0"), ("calloop", "0.14.5")]);
+        let current = super::check_adopted(Some(&place), &checkout, now()).expect("current");
+        assert_eq!(
+            current.said,
+            format!(
+                "the advisory snapshot was refreshed 1 hour ago ({}); it keeps the index entries \
+                 of every version {} adopts: calloop 0.14.5, rug 1.30.0",
+                place.display(),
+                checkout.display()
+            )
+        );
+        assert!(current.held.ends_with("/advisory-db-1"), "{current:?}");
+        // The line that adopts what the host keeps no entry of.
+        list(&[
+            ("rug", "1.30.0"),
+            ("openssl", "0.10.83"),
+            ("foreign-types", "0.5.0"),
+            ("foreign-types-shared", "0.3.1"),
+        ]);
+        let refused = super::check_adopted(Some(&place), &checkout, now()).expect_err("unkept");
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "the advisory snapshot in {} keeps no index entry of foreign-types 0.5.0, \
+                 foreign-types-shared 0.3.1, openssl 0.10.83, which {} adopts; refresh it with \
+                 cargo xtask schedule run advisory-snapshot {}",
+                place.display(),
+                checkout.display(),
+                checkout.display()
+            )
+        );
+        // A version newer than the entry fetched.
+        list(&[("rug", "1.31.0")]);
+        let refused = super::check_adopted(Some(&place), &checkout, now()).expect_err("older");
+        assert!(
+            atomos_error::said(&refused).contains("keeps no index entry of rug 1.31.0, which"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // Nothing adopted: current, and said.
+        list(&[]);
+        assert!(!checkout.join("crates/atomos-x").exists());
+        let current = super::check_adopted(Some(&place), &checkout, now()).expect("none");
+        assert!(
+            current.said.ends_with(" adopts: none is adopted"),
+            "{current:?}"
+        );
+        // A declaration the program cannot read is never current.
+        written(
+            &checkout.join("crates/atomos-x/Cargo.toml"),
+            "[package]\nname = \"atomos-x\"\n",
+        );
+        let unread = atomos_error::said(
+            &super::check_adopted(Some(&place), &checkout, now()).expect_err("unread"),
+        );
+        assert!(
+            unread.starts_with(&format!(
+                "the advisory snapshot cannot be judged for {}: its adopted code could not be read \
+                 (the register of adopted code could not be derived: ",
+                checkout.display()
+            )) && unread.contains("crates/atomos-x/Cargo.toml"),
+            "{unread}"
+        );
+        // A stale database, or no place: the snapshot's own verdict.
+        let later: Timestamp = "2026-12-23T12:00:00Z".parse().expect("a moment");
+        assert!(
+            atomos_error::said(
+                &super::check_adopted(Some(&place), &checkout, later).expect_err("stale")
+            )
+            .ends_with("past the 24 hours it is current for")
+        );
+        assert_eq!(
+            super::check_adopted(None, &checkout, now()),
+            Err(super::NotCurrent::Placeless(Kind::Advisories))
+        );
+    }
+
+    /// Verifies: REQ-CI-4. Technique: fault injection -- a checkout given
+    /// whose declarations or pin cannot be read (line G's red on 2026-12-24: the
+    /// installed program could not read the line's list, said so as a
+    /// note, and ended 0). Oracle: specification -- the refresh fails,
+    /// naming the checkout and why, before anything is fetched or stamped.
+    #[test]
+    fn a_checkout_that_cannot_be_read_fails_the_refresh_before_anything_is_fetched() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let place = directory.path().join("advisory-dbs");
+        let checkout = directory.path().join("checkout");
+        written(
+            &checkout.join("crates/atomos-x/Cargo.toml"),
+            "[package]\nname = \"atomos-x\"\n",
+        );
+        let refused = refresh(
+            Kind::Advisories,
+            Some(&place),
+            &Given::Checkout(checkout.clone()),
+        )
+        .expect_err("unread");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.starts_with(&format!(
+                "{} gives no adopted crates or no Rust release: the checkout's adopted code could \
+                 not be read: the register of adopted code could not be derived: ",
+                checkout.display()
+            )) && said.contains("crates/atomos-x/Cargo.toml"),
+            "{said}"
+        );
+        assert!(!place.join(STAMP).exists(), "nothing fetched or stamped");
+        assert!(
+            !place.join(".atomos-refresh.lock").exists(),
+            "no lock waited for"
         );
     }
 

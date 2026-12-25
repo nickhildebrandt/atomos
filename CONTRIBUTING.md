@@ -4955,8 +4955,8 @@ advisory's file one the crate does not follow. It also fails a snapshot that
 holds no advisory and a version followed that upstream yanked (read from the
 snapshot's index entries), and says an unmaintained advisory or a notice
 without failing it. What the snapshot cannot judge -- every version
-followed where no snapshot is current, the yanked versions of a crate whose
-index entry it does not keep -- it names crate by crate as a skip
+followed where no snapshot is current, the yanked versions of a release no
+index entry it keeps holds -- it names version by version as a skip
 (`cargo xtask adopted unjudged`), never a pass; each upstream followed at a
 Git commit it says in a note, judged by its published release or, where it
 names none, by nothing, and a yank of a release only nearest below the
@@ -7614,18 +7614,24 @@ crates no fetch of the workspace's brings. The advisories' refresh keeps
 those too, beside the database (`atomos-index`, a cargo home of their own,
 fetched by `cargo audit` itself so that they are in the form it reads): the
 crates of every checkout a refresh was given (`cargo xtask schedule run
-advisory-snapshot .`), or of a lock handed over with a Rust release for an
-account that has no checkout (`--adopted <lock> <release>`).
-`atomos-index.lock` records them, a union by name, with the Rust release
-the checkout pins, which names the index's directory; the timer, which has
-no checkout, refreshes the recorded ones anew. The database is stamped
-before them, so that entries that cannot be fetched fail the refresh
-without leaving the advisories stale, and one refresh runs at a time,
-waiting at most 30 minutes for the one before. The `deps` stage links them
-into a cargo home of the run's own, read-only -- `cargo audit` takes its
-lock there -- and names each crate whose entry the snapshot does not hold:
-its yanked versions are not judged until a refresh from a checkout that
-adopts it.
+advisory-snapshot .`) -- for a gate host, another user's tree is handed
+over as data, a directory holding its members' manifests
+(`crates/**/Cargo.toml`) and its `rust-toolchain.toml` alone. A checkout
+whose declarations or pin cannot be read fails the refresh, never a note
+beside a pass. `atomos-index.lock` records
+them, a union by name, with the Rust release the checkout pins, which
+names the index's directory; the timer, which has no checkout, refreshes
+the recorded ones anew. The database is stamped before them, so that
+entries that cannot be fetched fail the refresh without leaving the
+advisories stale, and one refresh runs at a time, waiting at most 30
+minutes for the one before. A version is kept only where an entry in
+cargo's layout holds it (`atomos_ci::snapshot::index::unkept`, the one
+judgement of it): the refresh of what it fetched, the check below and the
+`deps` stage all ask it. The `deps` stage links them into a cargo home of the
+run's own, read-only -- `cargo audit` takes its lock there -- and names
+each crate and version no entry of the snapshot holds: its yanked
+versions are not judged until a refresh from a checkout that adopts
+it.
 
 Every scheduled job of the CI is a **portable job**, defined once in
 `atomos_ci::schedule` by what it runs, how often and what it needs, so that
@@ -7636,9 +7642,20 @@ task program that installed them, and removes what an install before
 left that nothing runs any more; `cargo xtask schedule check <job>` says
 whether the snapshot is current and whether its timer runs this program
 -- one that does not refreshes what an older program reads, and a stage
-that judges by the snapshot names that check. The jobs and their
-schedules are listed in [docs/ci.md](docs/ci.md#scheduled-jobs), written
-from that definition.
+that judges by the snapshot names that check. Given a checkout, `check
+advisory-snapshot <checkout>` also holds the snapshot to every release
+the checkout's adopted code follows, naming each it keeps, and is not
+current while one has no entry or the checkout's register of adopted
+code cannot be derived. The installed program follows the line it
+judges: it holds the files of the schedule's own code as it was built
+from them (`atomos_ci::schedule::CODE`, listed by `cargo xtask schedule
+code`), the readers of other crates it reads a checkout with among them,
+and `cargo xtask schedule code <checkout>` says whether the checkout
+holds them the same -- the files themselves compared, no date and no
+version -- so that a gate host installs the program anew from the
+checkout it is handed where they differ. The jobs and their schedules are
+listed in [docs/ci.md](docs/ci.md#scheduled-jobs), written from that
+definition.
 
 A whole run starts by sweeping the build directories, `target/`,
 `fuzz/target/` and `fuzz/target-afl/` (the driver's `atomos_ci::sweep`), a unit at a time

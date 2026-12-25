@@ -1448,9 +1448,14 @@ units of the CI's own machines, which no image carries -- `cargo xtask
 schedule run <job>` runs a job at once, `cargo xtask schedule check <job>`
 says whether its snapshot is current and whether the timer runs the
 program checking (an install runs a copy, which a later change to where
-the snapshots are kept leaves behind: reinstall), and the table below is
-written from it as well; a test fails while it says otherwise
-(`ATOMOS_BLESS=1` writes it):
+the snapshots are kept leaves behind: reinstall) -- `cargo xtask schedule
+check advisory-snapshot <checkout>` also whether it keeps the index entry
+of every release the checkout's adopted code follows, each named --
+`cargo xtask schedule code <checkout>` whether the program is built from
+the schedule's code the checkout holds, the files themselves compared (a
+gate host installs it anew from that checkout where it is not), and the
+table below is written from it as well; a test fails while it says
+otherwise (`ATOMOS_BLESS=1` writes it):
 
 <!-- schedule: begin -->
 | Job | Command | Schedule | Needs | Where |

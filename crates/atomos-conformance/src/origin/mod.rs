@@ -54,6 +54,32 @@ pub const KEPT: &str = "ci/adopted/";
 /// The places the rule reads.
 const PLACES: &[&str] = &["crates/", KEPT];
 
+/// The register's reader as a program was built from it, each file by its
+/// path in the workspace: this module ([`adoptions`]), the declaration's
+/// grammar and the records of kept files and of units the driver reads
+/// with it. A program that derives the register holds them, so that it can
+/// say whether a checkout's reader is the one it was built from
+/// (`atomos_ci::schedule::CODE`); the rule's own parts -- the attribution,
+/// the cases, the tree it walks -- derive nothing of the register.
+pub const SOURCES: [(&str, &[u8]); 4] = [
+    (
+        "crates/atomos-conformance/src/origin/mod.rs",
+        include_bytes!("mod.rs"),
+    ),
+    (
+        "crates/atomos-conformance/src/origin/declaration.rs",
+        include_bytes!("declaration.rs"),
+    ),
+    (
+        "crates/atomos-conformance/src/origin/sums.rs",
+        include_bytes!("sums.rs"),
+    ),
+    (
+        "crates/atomos-conformance/src/origin/units.rs",
+        include_bytes!("units.rs"),
+    ),
+];
+
 /// An upstream an adopted crate follows, as the crate's manifest declares
 /// it: a row of the register derived from the manifests.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
