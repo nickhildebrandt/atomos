@@ -2001,7 +2001,12 @@ inherited from the workspace, each by the crate it is:
   to reach it. It is the world outside an image, simulated (§7): a test
   stands it in front of a network the image dials, and nothing it does
   reaches into what it tests; no crate of the product depends on it.
-- `atomos-qemu` depends on nothing of this project. It is the machine
+- `atomos-qemu` depends, of this project, on `atomos-syscall` (and the
+  error number of `atomos-syscall-process`) for the kernel's word on a
+  running QEMU: its start with exactly the descriptors it is handed and a
+  pidfd of it, its end, and its serial line's log as QEMU writes it
+  (`serial`, roadmap M0.186); and on `atomos-namespace`, which names its
+  ports and the firmware's files (decision 0319). It is the machine
   a test starts an image on -- QEMU and its firmware, at the paths Debian
   installs them, the machine described once (`machine`: its processors,
   memory, disks -- each in the logical block it answers in, in bytes, as
@@ -3661,10 +3666,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     by `atomos_qemu::directory::Directory::address` -- Linux has no
     `bindat` -- holding the `Directory` as long as the address is used; a
     program started on it is started in the directory and told the name:
-    QEMU in `Machine::directory`, whose `arguments` tell every socket by
-    its name there and refuse one outside it or longer than an address
-    holds; `swtpm`, started in its TPM's directory with names alone, is
-    handed its socket bound there as its standard input. Two machines on
+    QEMU in `Machine::directory`, whose `arguments` tell every socket it
+    connects to by its name there and refuse one outside it or longer than
+    an address holds -- and each socket it serves, bound there by this
+    process and listening before it starts, by the number it is handed at
+    (`Machine::started`), so that a client connects at once and waits for
+    no socket to appear (rule 44); `swtpm`, started in its TPM's directory
+    with names alone, is handed its socket bound there as its standard
+    input. Two machines on
     one wire are started in a directory both are below. A socket at a path the code fixes --
     `/run/atomos-keyring/give`, one systemd names -- is bound by that
     path; a socket a test binds for itself is rule 31's.
@@ -3704,7 +3713,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `atomos_syscall_process::locked::Locked`, the one way a lock of the workspace is
     taken -- the cache's, the material's, the vault's, the store's, the
     build sandbox's, the configuration journal's, the pools' record's, the
-    advisory snapshot's refresh's. A test asserts what a
+    advisory snapshot's refresh's. A lock another holds is waited for by
+    the kernel, never looked for again after a pause (rule 44): for as long
+    as it takes (`Locked::exclusive`), or until a deadline
+    (`Locked::exclusive_by`) -- a blocking `flock(2)` that a timer of the
+    waiting thread's own ends with `EINTR` at the deadline, `SIGALRM` caught
+    by a handler that does nothing and asks no call made again (roadmap
+    M0.186). A test asserts what a
     close does on the process's own descriptors
     (`atomos_testkit::sockets::descriptors`), or waits for the event the last
     reference sends -- the peer's end of file, a lock taken -- never on the
@@ -9870,7 +9885,8 @@ when apt left:
    `crates/atomos-cli/src/testing/qemu.rs`, which starts `QEMU`, `SWTPM` and
    `SWTPM_SETUP` and nothing else, as the `lint` stage's rule of §7a rule 17
    holds it: each `Command::new` the file's lifts name is called with one of
-   the three constants -- whose
+   the three constants, and `pidfd_spawn` only handed to
+   `atomos_qemu::machine::Machine::started`, which starts `QEMU` -- whose
    paths, what QEMU is told of a machine and what `swtpm` and
    `swtpm_setup` are told of a TPM are named once, in `atomos-qemu`
    (`machine::Machine::arguments`, `tpm`), by which the acceptance tests'

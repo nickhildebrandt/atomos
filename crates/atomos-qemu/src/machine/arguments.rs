@@ -2,17 +2,49 @@
 
 //! What QEMU is told of a machine ([`Machine::arguments`]): each device in
 //! its slot, every path and value said as the module's "Said as QEMU reads
-//! it" says, and every socket by its name in the machine's directory.
+//! it" says, every socket it serves by the descriptor it is handed, and
+//! every other by its name in the machine's directory.
 
 use std::fmt::Write as _;
-use std::path::Path;
+use std::os::fd::RawFd;
+use std::path::{Path, PathBuf};
 
 use super::{
-    Accelerator, BLOCK, Card, Credential, Disk, Error, Format, Forward, HANDED_PATH_LENGTH,
-    HANDED_UNDER, Handed, Identity, Machine, Network, Place, Processor, Reboot, SANDBOX, Serial,
-    Slots, Start, Written,
+    Accelerator, BLOCK, Card, Credential, Disk, Error, FIRST_SERVED, Format, Forward,
+    HANDED_PATH_LENGTH, HANDED_UNDER, Handed, Identity, Machine, Network, Place, Processor, Reboot,
+    SANDBOX, Serial, Served, Slots, Start, Written,
 };
 use crate::directory::name_in;
+
+/// The sockets QEMU serves, numbered in the order they are told: each the
+/// next descriptor from [`FIRST_SERVED`] on.
+#[derive(Debug, Default)]
+pub(super) struct Serving {
+    /// The sockets told so far, each with its number.
+    pub(super) served: Vec<Served>,
+}
+
+impl Serving {
+    /// `socket`, served by QEMU started in `directory`: the descriptor it is
+    /// handed at.
+    ///
+    /// # Errors
+    ///
+    /// It is not below `directory`, or its name there is longer than an
+    /// address holds: where atomos could not bind it.
+    fn served(&mut self, directory: &Path, socket: &Path) -> Result<RawFd, Error> {
+        name_in(directory, socket)?;
+        let number = self
+            .served
+            .last()
+            .map_or(FIRST_SERVED, |last| last.number + 1);
+        self.served.push(Served {
+            socket: PathBuf::from(socket),
+            number,
+        });
+        Ok(number)
+    }
+}
 
 impl Machine {
     /// What QEMU is told of its TPM (decision 0063): the socket its
@@ -42,13 +74,35 @@ impl Machine {
     /// its TPM, its disks, its cards, what its firmware hands it, its ports,
     /// its screen, its sound card and its measurement's share -- each PCI
     /// device in its slot ([`Self::slots`]), every path and value said as
-    /// the module says.
+    /// the module says, and every socket it serves by the number of the
+    /// descriptor [`Self::served`] says it is handed at.
     ///
     /// # Errors
     ///
     /// As [`Self::slots`]; a path that is no UTF-8; a file handed to the
     /// firmware under a name it cannot be found by.
     pub fn arguments(&self) -> Result<Vec<String>, Error> {
+        self.told().map(|(told, _)| told)
+    }
+
+    /// Every socket QEMU serves -- its serial line's where it listens, QMP's,
+    /// a wire's end that listens, its ports' -- in the order it is told of
+    /// them, each with the number of the descriptor it is handed at: 3, 4
+    /// and on. QEMU makes no listening socket of its own: the side that
+    /// starts it binds each, listening, and hands it over
+    /// ([`Self::started`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::arguments`].
+    pub fn served(&self) -> Result<Vec<Served>, Error> {
+        self.told().map(|(_, serving)| serving)
+    }
+
+    /// [`Self::arguments`] and [`Self::served`], told together, so that the
+    /// numbers the one says are the other's.
+    pub(super) fn told(&self) -> Result<(Vec<String>, Vec<Served>), Error> {
+        let mut serving = Serving::default();
         let slots = self.slots()?;
         let mut told = self.processor();
         told.extend([
@@ -83,13 +137,13 @@ impl Machine {
         }
         told.extend([
             "-chardev".to_owned(),
-            self.serial.told(&self.directory)?,
+            self.serial.told(&self.directory, &mut serving)?,
             "-serial".to_owned(),
             "chardev:serial".to_owned(),
             "-chardev".to_owned(),
             format!(
-                "socket,id=monitor,path={},server=on,wait=off",
-                socket(&self.directory, &self.monitor)?
+                "socket,id=monitor,fd={},server=on,wait=off",
+                serving.served(&self.directory, &self.monitor)?
             ),
             "-mon".to_owned(),
             "chardev=monitor,mode=control".to_owned(),
@@ -106,7 +160,7 @@ impl Machine {
             told.extend(disk.told(index, *place)?);
         }
         for (index, (card, slot)) in self.cards.iter().zip(&slots.cards).enumerate() {
-            told.extend(card.told(index, *slot, &self.directory)?);
+            told.extend(card.told(index, *slot, &self.directory, &mut serving)?);
         }
         for handed in &self.handed {
             told.extend(handed.told()?);
@@ -123,14 +177,14 @@ impl Machine {
                 },
             ]);
         }
-        told.extend(self.devices(&slots)?);
-        Ok(told)
+        told.extend(self.devices(&slots, &mut serving)?);
+        Ok((told, serving.served))
     }
 
     /// What QEMU is told of its ports, its watchdog, its screen, its sound
     /// card and its measurement's share, each in its slot: the devices after
     /// its disks and cards.
-    fn devices(&self, slots: &Slots) -> Result<Vec<String>, Error> {
+    fn devices(&self, slots: &Slots, serving: &mut Serving) -> Result<Vec<String>, Error> {
         let mut told = Vec::new();
         if let Some(slot) = slots.ports {
             told.extend([
@@ -141,8 +195,8 @@ impl Machine {
                 told.extend([
                     "-chardev".to_owned(),
                     format!(
-                        "socket,id=port{index},path={},server=on,wait=off",
-                        socket(&self.directory, &port.socket)?
+                        "socket,id=port{index},fd={},server=on,wait=off",
+                        serving.served(&self.directory, &port.socket)?
                     ),
                     "-device".to_owned(),
                     format!(
@@ -274,22 +328,29 @@ impl Machine {
 
 impl Serial {
     /// What its character device, `serial`, is told, QEMU started in
-    /// `directory`.
-    fn told(&self, directory: &Path) -> Result<String, Error> {
+    /// `directory`: its log appended to, never cut -- the side that starts
+    /// QEMU makes it empty first ([`Machine::started`]), and what follows it
+    /// reads on from where it was ([`crate::serial`]) -- and its socket,
+    /// where it listens, the descriptor it is handed.
+    fn told(&self, directory: &Path, serving: &mut Serving) -> Result<String, Error> {
         Ok(match self {
-            Self::Logged { log } => format!("file,id=serial,path={}", quoted(log)?),
+            Self::Logged { log } => format!("file,id=serial,path={},append=on", quoted(log)?),
             Self::Socket {
                 socket,
                 log,
-                listens,
+                listens: true,
             } => format!(
-                "socket,id=serial,path={},{},logfile={}",
+                "socket,id=serial,fd={},server=on,wait=off,logfile={},logappend=on",
+                serving.served(directory, socket)?,
+                quoted(log)?
+            ),
+            Self::Socket {
+                socket,
+                log,
+                listens: false,
+            } => format!(
+                "socket,id=serial,path={},server=off,reconnect-ms=1000,logfile={},logappend=on",
                 self::socket(directory, socket)?,
-                if *listens {
-                    "server=on,wait=off"
-                } else {
-                    "server=off,reconnect-ms=1000"
-                },
                 quoted(log)?
             ),
         })
@@ -353,10 +414,16 @@ impl Disk {
 impl Card {
     /// What QEMU is told of it, the `index`th card, in `slot`, QEMU started
     /// in `directory`.
-    fn told(&self, index: usize, slot: u8, directory: &Path) -> Result<Vec<String>, Error> {
+    fn told(
+        &self,
+        index: usize,
+        slot: u8,
+        directory: &Path,
+        serving: &mut Serving,
+    ) -> Result<Vec<String>, Error> {
         let mut told = vec![
             "-netdev".to_owned(),
-            format!("{},id=card{index}", self.network.told(directory)?),
+            format!("{},id=card{index}", self.network.told(directory, serving)?),
             "-device".to_owned(),
             format!(
                 "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full,\
@@ -380,15 +447,22 @@ impl Card {
 
 impl Network {
     /// What `-netdev` is told of it, but for its id, QEMU started in
-    /// `directory`.
-    pub(super) fn told(&self, directory: &Path) -> Result<String, Error> {
+    /// `directory`: a wire's end that listens by the descriptor it is
+    /// handed, one that connects by the socket's name.
+    pub(super) fn told(&self, directory: &Path, serving: &mut Serving) -> Result<String, Error> {
         Ok(match self {
             Self::Stream {
                 socket: wire,
-                listens,
+                listens: true,
             } => format!(
-                "stream,server={},addr.type=unix,addr.path={}",
-                if *listens { "on" } else { "off" },
+                "stream,server=on,addr.type=fd,addr.str={}",
+                serving.served(directory, wire)?
+            ),
+            Self::Stream {
+                socket: wire,
+                listens: false,
+            } => format!(
+                "stream,server=off,addr.type=unix,addr.path={}",
                 socket(directory, wire)?
             ),
             Self::Datagram { local, remote } => format!(

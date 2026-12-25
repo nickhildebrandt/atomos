@@ -6,7 +6,7 @@
 
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_provider_simulator::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
@@ -392,4 +392,70 @@ fn a_concentrator_whose_end_toward_the_world_cannot_be_bound_is_not_started() {
     assert_eq!(refused.kind(), std::io::ErrorKind::AddrInUse);
     // Without a world beyond, the machine's end alone: started.
     assert!(Concentrator::start(&place.path(), terms(false)).is_ok());
+}
+
+/// State transition, oracle RFC 1332 (a session carries IP once IPCP is
+/// acknowledged): a wait for the machine's address, begun on another
+/// thread and waiting in `futex(2)` on the concentrator's condition
+/// variable -- as `proc_pid_syscall(5)` says, never in a pause of its own
+/// -- before the session is brought up, is woken by the concentrator's
+/// word that it came up, long before its bound, and says the address.
+#[test]
+fn a_wait_for_the_machine_s_address_is_woken_when_its_session_comes_up() {
+    let place = Place::new("waited");
+    let concentrator = Concentrator::start(&place.path(), terms(false)).expect("started");
+    let machine = Card::of(&place, concentrator.card());
+    let bound = Timeout::Answer.duration();
+    let began = Instant::now();
+    let (named, name) = std::sync::mpsc::channel();
+    let at = std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| {
+            named
+                .send(atomos_testkit::blocked::this_thread())
+                .expect("the test waits");
+            concentrator.machine_at_by(began + bound)
+        });
+        let thread = name.recv().expect("named");
+        assert!(
+            atomos_testkit::blocked::blocked_in(
+                &thread,
+                atomos_testkit::blocked::Call::Futex,
+                bound
+            ),
+            "the wait waits on the condition variable"
+        );
+        bring_up(&machine);
+        waiting.join().expect("the wait ended")
+    });
+    assert_eq!(at, Some(MACHINE));
+    assert!(
+        began.elapsed() < bound,
+        "woken by the session, not the bound"
+    );
+    // And said as words on its descriptor, one a frame answered, for a wait
+    // on descriptors: read away, nothing is left until the next.
+    let told = std::os::unix::net::UnixDatagram::from(
+        concentrator.told().try_clone_to_owned().expect("a copy"),
+    );
+    let mut word = [0_u8; 8];
+    assert_eq!(told.recv(&mut word).expect("a word"), 1);
+    while told.recv(&mut word).is_ok() {}
+    assert_eq!(
+        told.recv(&mut word).map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::WouldBlock)
+    );
+}
+
+/// Boundary value: a wait for the machine's address with no session ends
+/// at its deadline, not before, and says none; a deadline already passed
+/// says what is at once.
+#[test]
+fn a_wait_for_a_session_that_does_not_come_up_ends_at_its_deadline_with_none() {
+    let place = Place::new("unwaited");
+    let concentrator = Concentrator::start(&place.path(), terms(false)).expect("started");
+    let short = Duration::from_millis(50);
+    let began = Instant::now();
+    assert_eq!(concentrator.machine_at_by(began + short), None);
+    assert!(began.elapsed() >= short, "{:?}", began.elapsed());
+    assert_eq!(concentrator.machine_at_by(Instant::now()), None);
 }

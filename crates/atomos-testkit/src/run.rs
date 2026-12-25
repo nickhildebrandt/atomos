@@ -85,7 +85,7 @@
 //! running in their groups, but their input is closed, and a write of
 //! theirs to an output nobody reads ends them with `SIGPIPE`.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::{PipeReader, PipeWriter, Write};
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::process::CommandExt as _;
@@ -627,12 +627,24 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
 #[must_use]
 pub fn cleared(program: impl AsRef<OsStr>) -> Command {
     let mut cleared = command(program);
+    cleared.env_clear().envs(cleared_environment());
     cleared
-        .env_clear()
-        .env(bus::SYSTEM_BUS, bus::CLOSED)
-        .env(bus::SESSION_BUS, bus::CLOSED)
-        .env(STATE_HOME, NO_STATE);
-    cleared
+}
+
+/// The environment [`cleared`] gives a program, whole: no bus and no state
+/// directory -- for the one program the testkit starts otherwise than by a
+/// `Command`, QEMU, which `atomos_qemu::machine::Machine::started` starts
+/// with exactly the descriptors it is handed and this environment, as its
+/// TPM's emulator is started: nothing of the test's own reaches the
+/// machine.
+#[must_use]
+pub fn cleared_environment() -> [(OsString, OsString); 3] {
+    [
+        (bus::SYSTEM_BUS, bus::CLOSED),
+        (bus::SESSION_BUS, bus::CLOSED),
+        (STATE_HOME, NO_STATE),
+    ]
+    .map(|(name, value)| (OsString::from(name), OsString::from(value)))
 }
 
 /// `command` given its buses and its state directory, before what its test
@@ -1164,6 +1176,34 @@ mod tests {
         );
     }
 
+    /// Equivalence partitioning of a program's environment by how it is
+    /// started, oracle `env(1)` under `cleared`: the environment handed to a
+    /// program started otherwise is the one `cleared` gives, variable for
+    /// variable -- no bus and no state directory.
+    #[test]
+    fn the_environment_handed_whole_is_the_one_a_cleared_command_gives() {
+        let out = cleared("/usr/bin/env")
+            .arg("-0")
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(out.status.success(), "{out:?}");
+        let mut given: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .split_terminator('\0')
+            .map(str::to_owned)
+            .collect();
+        given.sort();
+        let mut handed: Vec<String> = super::cleared_environment()
+            .into_iter()
+            .map(|(name, value)| format!("{}={}", name.to_string_lossy(), value.to_string_lossy()))
+            .collect();
+        handed.sort();
+        assert_eq!(handed, given);
+        assert!(
+            handed.contains(&format!("{STATE_HOME}={NO_STATE}")),
+            "{handed:?}"
+        );
+    }
+
     #[test]
     fn no_state_is_a_directory_nothing_can_be_made_in() {
         // Requirement: a program the testkit starts without a state
@@ -1690,6 +1730,7 @@ mod tests {
             &[c"sh", c"-c", c"kill -STOP $$"],
             &[],
             &[],
+            None,
         )
         .expect("started");
         let stopped = super::watched(child.as_fd(), Timeout::Start, || {
@@ -1720,7 +1761,7 @@ mod tests {
         // Never stops: without the watchdog the wait for its stop would
         // last its ten minutes.
         let child =
-            atomos_syscall::spawn::pidfd_spawn(c"/bin/sleep", &[c"sleep", c"600"], &[], &[])
+            atomos_syscall::spawn::pidfd_spawn(c"/bin/sleep", &[c"sleep", c"600"], &[], &[], None)
                 .expect("started");
         let started = Instant::now();
         let stopped = super::watched_for(child.as_fd(), Duration::from_millis(100), || {

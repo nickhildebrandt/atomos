@@ -134,7 +134,21 @@ that replaced decision 0031's halt).
 ## The expiry watch
 
 Where it issues, the keyring watches what it issued for as long as it runs
-(Q-162, Q-202): at start, and every day after.
+(Q-162, Q-202): at start, and again as each thing comes due. What it watches
+comes with the wall clock -- the day the root begins to be said to end, the
+moment the intermediate is to be renewed -- so it waits for the earliest of
+them on a timer of the kernel's, set to that moment of `CLOCK_REALTIME`, and
+looks at nothing in between; the timer is cancelled as the clock is set
+(`TFD_TIMER_CANCEL_ON_SET`, `timerfd_create(2)`), which wakes the watch at
+once to judge what is due by the clock as it is then. Only what stands is
+looked at again a day later: a root that ends, said again, and what did not
+succeed, tried again. The timers are made at start, before the keyring
+serves anything: where the kernel makes none, the keyring does not start,
+as with any other part of its start. After that only their moment is set.
+A timer that fails later is said as an error and both are made anew, once;
+where those fail too before they kept a wait, or none can be made, the
+watch says so as critical and ends, and looks again when the keyring
+starts.
 
 - **The root** lasts ten years and is renewed by hand: `atomos vault rotate
   ca_root` where the configuration is, an image built with the vault it
@@ -174,13 +188,12 @@ Where it issues, the keyring watches what it issued for as long as it runs
   clock that ran further ahead -- the virtual clock of the long run between
   two starts of the clock's keeper
   ([measurement 0108](../measurements/0108-a-clock-no-world-keeps.md)) --
-  and was set back since finds it not yet valid, as every client does. At its
-  next look the keyring issues another by the clock as it is, says so, and
-  restarts the units given it as above. Not before its next look, a minute in
-  the long run and a day as shipped: a clock step does not wake the watch. So
-  a hardware clock more than an hour ahead at boot, which the time service
-  sets back after the keyring issued, leaves the machine's certificates not yet valid
-  for that much less an hour, as far as a day.
+  and was set back since finds it not yet valid, as every client does. The
+  step wakes the watch, and the keyring issues another by the clock as it is,
+  says so, and restarts the units given it as above -- so a hardware clock
+  more than an hour ahead at boot, which the time service sets back after the
+  keyring issued, leaves the machine's certificates not yet valid only for
+  as long as the units take to restart.
 
 That the keyring, root without a capability, may restart a unit over the bus
 was asked of a booted image under its confinement: systemd grants a caller of
@@ -189,8 +202,8 @@ server since removed, was restarted in about fifty milliseconds.
 
 **Short, in the long run** ([Q-266](../planning/the-long-run.md)): where its
 environment says `ATOMOS_PERIODS=short`, the intermediate it issues ends an
-hour after it is issued, another is issued five minutes before, and the watch
-looks every minute -- so that the eight or so hours of a machine's time on
+hour after it is issued, another is issued five minutes before, and what
+stands is looked at again every minute -- so that the eight or so hours of a machine's time on
 the virtual clock renew it several times. systemd gives every unit that
 variable where the kernel's command line says
 `systemd.setenv=ATOMOS_PERIODS=short`, which only the test fitting writes, on

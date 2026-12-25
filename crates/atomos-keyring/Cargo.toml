@@ -41,9 +41,10 @@ atomos-secret = { workspace = true }
 # The filesystem the runtime vault is on (decision 0033).
 atomos-syscall = { workspace = true }
 # The runtime vault's and a request's files replaced whole, the one way
-# (atomos_syscall_process::replacement::replace); and the error a named
-# pipe nobody reads answers a writer that would not wait on it (`ENXIO`,
-# fifo(7)), by its one definition: tests/runtime.rs.
+# (atomos_syscall_process::replacement::replace); and the kernel's answers
+# by their one definition: the expiry watch's timer cancelled as the clock
+# is set (`ECANCELED`), and the error a named pipe nobody reads answers a
+# writer that would not wait on it (`ENXIO`, fifo(7)), tests/runtime.rs.
 atomos-syscall-process = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it

@@ -90,22 +90,37 @@
 //! A socket's address holds 107 bytes, which the path of a run's directory
 //! under a deep cache, and a long machine name in it, exceed together
 //! ([`crate::directory`]). So QEMU is started in [`Machine::directory`] and
-//! told every socket by its name there -- its serial line's, QMP's, its
-//! TPM's, its cards' and its ports' -- never by its path: a socket that is
-//! not below the directory is refused ([`Error::Socket`]), as is a name
-//! longer than an address holds. Every other file -- a disk, a log, the
-//! variables -- is told by its path as the record holds it, which no address
-//! need hold: an absolute one, as each side's is, or else one QEMU reads
-//! from the directory it is started in.
+//! told every socket it connects to by its name there -- its TPM's, a
+//! wire's end that connects, its cards' datagram ends -- never by its path:
+//! a socket that is not below the directory is refused ([`Error::Socket`]),
+//! as is a name longer than an address holds. Every other file -- a disk, a
+//! log, the variables -- is told by its path as the record holds it, which
+//! no address need hold: an absolute one, as each side's is, or else one
+//! QEMU reads from the directory it is started in.
 //!
-//! It starts nothing and writes nothing: the side that starts QEMU writes
-//! the variable store, the bench's firmware table ([`bench_table`]) and the
-//! TPM's state where the record says they are, first.
+//! ## The sockets it serves, handed to it
+//!
+//! QEMU makes no listening socket of its own. Every socket it serves -- its
+//! serial line's where a test types at it, QMP's, a wire's end that
+//! listens, its ports' -- is bound at its name in the directory and
+//! listening before QEMU starts, and handed to it as a descriptor: told by
+//! its number, `fd=` ([`Machine::served`] says which is which), as libvirt
+//! hands QEMU its monitor. A client connects the moment QEMU is started,
+//! and nobody waits for a socket to appear ([`Machine::started`]).
+//!
+//! It writes nothing a machine starts from: the side that starts QEMU
+//! writes the variable store, the bench's firmware table ([`bench_table`])
+//! and the TPM's state where the record says they are, and starts its TPM,
+//! first. QEMU itself is started here, by [`Machine::started`], for both
+//! sides: its serial line's log made empty, the sockets it serves made,
+//! and QEMU started on them.
 
 mod arguments;
 mod slots;
+mod started;
 
 use std::num::{NonZeroU32, NonZeroU64};
+use std::os::fd::RawFd;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
@@ -113,6 +128,10 @@ use crate::directory::Unaddressed;
 use crate::tpm::Tpm;
 
 pub use slots::{Device, Place, Slots};
+/// A process of a test's own held as QEMU is, for the serial line's tests.
+#[cfg(test)]
+pub(crate) use started::tests::running;
+pub use started::{Hypervisor, Starter, Unstarted};
 
 /// QEMU, where Debian's [`QEMU_PACKAGE`] installs it.
 pub const QEMU: &str = "/usr/bin/qemu-system-x86_64";
@@ -153,6 +172,10 @@ pub const FIRST_SLOT: u8 = 0x02;
 
 /// The last: the slot after it, the 32nd, is the ICH9 chipset's.
 pub const LAST_SLOT: u8 = 0x1e;
+
+/// The descriptor the first socket QEMU serves is handed at: the one after
+/// its standard error ([`Machine::served`]).
+pub const FIRST_SERVED: RawFd = 3;
 
 /// The slot of the display, where a PC's graphics port is.
 pub const DISPLAY_SLOT: u8 = 0x01;
@@ -603,11 +626,11 @@ pub enum Serial {
         socket: PathBuf,
         /// The file.
         log: PathBuf,
-        /// Whether QEMU makes the socket and listens on it -- for a test
-        /// that types at the machine -- or connects to one somebody else
-        /// listens on, and again each second its other end is gone or not
-        /// there yet -- the line a supervisor holds that a machine
-        /// outlives.
+        /// Whether QEMU listens on the socket, made and handed to it
+        /// ([`Machine::served`]) -- for a test that types at the machine --
+        /// or connects to one somebody else listens on, and again each
+        /// second its other end is gone or not there yet -- the line a
+        /// supervisor holds that a machine outlives.
         listens: bool,
     },
 }
@@ -779,11 +802,12 @@ impl std::fmt::Display for HardwareAddress {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Network {
     /// One end of a wire between two machines: a Unix stream socket, which
-    /// the end that `listens` makes and the other connects to.
+    /// the end that `listens` serves -- made and handed to its QEMU
+    /// ([`Machine::served`]) -- and the other connects to.
     Stream {
         /// The socket.
         socket: PathBuf,
-        /// Whether this end makes it.
+        /// Whether this end serves it.
         listens: bool,
     },
     /// A port of a switch or a provider: frames are datagrams sent from the
@@ -873,7 +897,7 @@ impl Credential {
 }
 
 /// A virtio-serial port of a machine: `/dev/virtio-ports/<name>` inside it,
-/// a socket QEMU listens on outside.
+/// a socket QEMU serves outside ([`Machine::served`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Port {
     /// Its name.
@@ -933,6 +957,16 @@ pub enum Sound {
     Hda,
 }
 
+/// A socket QEMU serves ([`Machine::served`]): made, bound and listening by
+/// the side that starts it, and handed to it at `number`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Served {
+    /// The socket.
+    pub socket: PathBuf,
+    /// The descriptor QEMU is handed it at, and told of it by.
+    pub number: RawFd,
+}
+
 impl Machine {
     /// Its virtio-serial port called `name`, where it has one.
     #[must_use]
@@ -961,13 +995,13 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::arguments::quoted;
+    use super::arguments::{self, quoted};
     use super::{
         Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display,
-        Error, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity,
-        LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
-        SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, TESTD_PORT, USB_PORTS, Written,
-        bench_table,
+        Error, Extension, FIRST_SERVED, FIRST_SLOT, Format, Forward, Handed, HardwareAddress,
+        Identity, LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
+        SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Served, Sound, Start, TESTD_PORT, USB_PORTS,
+        Written, bench_table,
     };
     use crate::tpm::Tpm;
 
@@ -1000,7 +1034,7 @@ mod tests {
 
     /// A machine with nothing but what every machine has, its files in
     /// `/run/m`.
-    fn bare() -> Machine {
+    pub(super) fn bare() -> Machine {
         Machine {
             accelerator: Accelerator::Kvm,
             processor: Processor::Newest,
@@ -1054,7 +1088,7 @@ mod tests {
         written.parse().expect("a hardware address")
     }
 
-    fn card(written: &str, slot: Option<u8>) -> Card {
+    pub(super) fn card(written: &str, slot: Option<u8>) -> Card {
         Card {
             address: address(written),
             slot,
@@ -1083,8 +1117,8 @@ mod tests {
              if=pflash,format=raw,unit=1,file.driver=file,file.filename=/run/m/vars.fd \
              -sandbox on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny \
              -nodefaults -no-user-config -display none -chardev \
-             file,id=serial,path=/run/m/serial.log -serial chardev:serial -chardev \
-             socket,id=monitor,path=qmp.sock,server=on,wait=off -mon \
+             file,id=serial,path=/run/m/serial.log,append=on -serial chardev:serial -chardev \
+             socket,id=monitor,fd=3,server=on,wait=off -mon \
              chardev=monitor,mode=control -chardev socket,id=tpm,path=tpm.sock -tpmdev \
              emulator,id=tpm0,chardev=tpm -device tpm-crb,tpmdev=tpm0"
         );
@@ -1314,16 +1348,35 @@ mod tests {
             },
             ..bare()
         };
-        // The socket by its name in the machine's directory, the log by its
-        // path.
+        // Listened on: the socket served, handed first; connected to: by
+        // its name in the machine's directory. The log by its path, appended
+        // to either way.
         assert!(told(&line(true)).contains(
-            "-chardev socket,id=serial,path=m,,1/serial.sock,server=on,wait=off,\
-             logfile=/run/m,,1/serial.log -serial chardev:serial"
+            "-chardev socket,id=serial,fd=3,server=on,wait=off,\
+             logfile=/run/m,,1/serial.log,logappend=on -serial chardev:serial"
         ));
+        assert_eq!(
+            line(true).served(),
+            Ok(vec![
+                Served {
+                    socket: PathBuf::from("/run/m/m,1/serial.sock"),
+                    number: FIRST_SERVED,
+                },
+                Served {
+                    socket: PathBuf::from("/run/m/qmp.sock"),
+                    number: FIRST_SERVED + 1,
+                },
+            ])
+        );
         assert!(told(&line(false)).contains(
             "-chardev socket,id=serial,path=m,,1/serial.sock,server=off,\
-             reconnect-ms=1000,logfile=/run/m,,1/serial.log -serial chardev:serial"
+             reconnect-ms=1000,logfile=/run/m,,1/serial.log,logappend=on -serial chardev:serial"
         ));
+        assert_eq!(
+            line(false).served().map(|served| served.len()),
+            Ok(1),
+            "QMP's alone"
+        );
     }
 
     #[test]
@@ -1529,13 +1582,18 @@ mod tests {
 
     #[test]
     fn every_network_a_card_is_plugged_into_is_told_with_its_paths_quoted() {
-        let network = |network: Network| network.told(Path::new("/run/m")).expect("told");
+        let network = |network: Network| {
+            network
+                .told(Path::new("/run/m"), &mut arguments::Serving::default())
+                .expect("told")
+        };
+        // The end that listens served, by the descriptor it is handed.
         assert_eq!(
             network(Network::Stream {
                 socket: PathBuf::from("/run/m/m,1/wire0.sock"),
                 listens: true,
             }),
-            "stream,server=on,addr.type=unix,addr.path=m,,1/wire0.sock"
+            format!("stream,server=on,addr.type=fd,addr.str={FIRST_SERVED}")
         );
         assert_eq!(
             network(Network::Stream {
@@ -1811,9 +1869,9 @@ mod tests {
         );
         assert!(told(&machine).ends_with(
             "-device virtio-serial-pci,addr=0x1e -chardev \
-             socket,id=port0,path=m,,1/asked.sock,server=on,wait=off -device \
+             socket,id=port0,fd=4,server=on,wait=off -device \
              virtserialport,chardev=port0,name=de.ts13.atomos.testd -chardev \
-             socket,id=port1,path=other.sock,server=on,wait=off -device \
+             socket,id=port1,fd=5,server=on,wait=off -device \
              virtserialport,chardev=port1,name=de.ts13.atomos.other -device i6300esb,addr=0x1d \
              -device VGA,addr=0x01"
         ));
@@ -2197,10 +2255,6 @@ mod tests {
                 ..bare()
             },
             Machine {
-                monitor: odd.clone(),
-                ..bare()
-            },
-            Machine {
                 tpm: Some(Tpm::named(&odd, "tpm").expect("a name")),
                 ..bare()
             },
@@ -2216,7 +2270,7 @@ mod tests {
                 serial: Serial::Socket {
                     socket: odd.clone(),
                     log: PathBuf::from("/run/m/serial.log"),
-                    listens: true,
+                    listens: false,
                 },
                 ..bare()
             },
@@ -2257,7 +2311,7 @@ mod tests {
                 cards: vec![Card {
                     network: Network::Stream {
                         socket: odd.clone(),
-                        listens: true,
+                        listens: false,
                     },
                     ..card("52:54:00:00:00:01", None)
                 }],
@@ -2304,13 +2358,6 @@ mod tests {
                 credentials: vec![Credential::File(odd.clone())],
                 ..bare()
             },
-            Machine {
-                ports: vec![Port {
-                    name: TESTD_PORT.to_owned(),
-                    socket: odd.clone(),
-                }],
-                ..bare()
-            },
         ]
     }
 
@@ -2335,6 +2382,20 @@ mod tests {
             refused.to_string(),
             "/run/m/\u{fffd} is no UTF-8, and QEMU is told every path as text: a path told with \
              its bytes replaced would be another"
+        );
+        // A socket QEMU serves is told by its descriptor, never by its name:
+        // bound by its bytes, whatever they are.
+        let served = Machine {
+            monitor: odd.clone(),
+            ..bare()
+        };
+        assert!(served.arguments().is_ok());
+        assert_eq!(
+            served.served().expect("served"),
+            [Served {
+                socket: odd,
+                number: FIRST_SERVED
+            }]
         );
     }
 
@@ -2695,7 +2756,6 @@ mod tests {
             };
             for path in [
                 machine.variables.clone(),
-                name(&machine.monitor),
                 name(&machine.tpm.as_ref().expect("a TPM").socket()),
                 machine.disks[0].file.clone(),
                 machine.handed[0].file.clone(),

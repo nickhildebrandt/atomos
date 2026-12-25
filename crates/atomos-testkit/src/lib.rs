@@ -84,6 +84,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accepting;
+pub mod blocked;
 pub mod budget;
 pub mod bus;
 pub mod case;

@@ -64,9 +64,12 @@ disallowed-methods = [
     # each call do what it says; the shell's window tests start its binary as
     # a component's unit starts it, and the greeter's start the greeter as the
     # compositor does. The testkit's tests of its watched wait start the child
-    # they watch.
+    # they watch. QEMU is started by it too, by `atomos test`'s one file
+    # (§15.9) and by the harness's driver, through atomos-qemu's
+    # `Machine::started`, which hands QEMU the sockets it serves; atomos-qemu's
+    # tests start the child they hold as QEMU.
     { path = "atomos_syscall::process::execv", reason = "becomes another program: atomos-init's handover alone, by its absolute path (§3, decision 0009)", allow-invalid = true },
-    { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's tests as a component's unit starts it and the greeter's as the compositor starts it, and the tests of the testkit's watched wait (§3, decision 0139, §15.16)", allow-invalid = true },
+    { path = "atomos_syscall::spawn::pidfd_spawn", reason = "starts a program of the image's own: the helpers' launcher alone, the shell's tests as a component's unit starts it and the greeter's as the compositor starts it, QEMU as atomos test and the harness start it, handed the sockets it serves (§15.9), and the tests of the testkit's watched wait (§3, decision 0139, §15.16)", allow-invalid = true },
     # A test's directory is a tempfile::TempDir, removed when the test ends and
     # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
     # rule 31, decision 0052). Code outside the tests that needs the system's
@@ -133,7 +136,7 @@ disallowed-methods = [
     { path = "std::os::unix::net::UnixDatagram::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)" },
     { path = "socket2::Socket::set_read_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "socket2::Socket::set_write_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
-    { path = "atomos_syscall::net::sockopt::set_socket_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
+    { path = "atomos_syscall::net::sockopt::set_socket_timeout", reason = "a socket given a timeout is read through atomos_cryptography::tls::Uninterrupted, or is given it for its connect alone and loses it before it is read or written (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "atomos_cryptography::tls::Socket::set_read_timeout", reason = "Uninterrupted sets a socket's timeout read by read; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     { path = "atomos_cryptography::tls::Socket::set_write_timeout", reason = "Uninterrupted sets a socket's timeout write by write; nothing else calls its setter (CONTRIBUTING.md §5d rule 38)", allow-invalid = true },
     # And every ureq agent is atomos-https's: ureq's own ways to make one

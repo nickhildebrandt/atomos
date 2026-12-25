@@ -22,11 +22,11 @@ crates/atomos-cli/src/reading.rs	8
 crates/atomos-cli/src/testing/booting.rs	366
 crates/atomos-cli/src/testing/breaking.rs	174
 crates/atomos-cli/src/testing/building.rs	44
-crates/atomos-cli/src/testing/disturbing.rs	190
+crates/atomos-cli/src/testing/disturbing.rs	185
 crates/atomos-cli/src/testing/handing.rs	90
 crates/atomos-cli/src/testing/mod.rs	121
 crates/atomos-cli/src/testing/plan.rs	3
-crates/atomos-cli/src/testing/qemu.rs	48
+crates/atomos-cli/src/testing/qemu.rs	45
 crates/atomos-cli/src/testing/report.rs	2
 crates/atomos-cli/src/testing/running.rs	151
 crates/atomos-cli/src/testing/switch.rs	8
@@ -80,7 +80,7 @@ crates/atomos-jinja/src/vm/state.rs	7
 crates/atomos-keyring/src/give.rs	1
 crates/atomos-keyring/src/main.rs	104
 crates/atomos-keyring/src/runtime.rs	9
-crates/atomos-keyring/src/watch.rs	4
+crates/atomos-keyring/src/watch.rs	1
 crates/atomos-modulekit/src/build.rs	7
 crates/atomos-modules/src/dyndns.rs	4
 crates/atomos-modules/src/files.rs	7
@@ -127,7 +127,7 @@ crates/atomos-testd/src/radios.rs	129
 crates/atomos-testd/src/tls.rs	14
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	66
+crates/atomos-testkit/src/qemu/mod.rs	50
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	29

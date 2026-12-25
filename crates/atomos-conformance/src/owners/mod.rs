@@ -1051,7 +1051,7 @@ const PASSING_DENY: &str = "[bans]\nwildcards = \"deny\"\n# BEGIN ci/owners.tsv:
 
 /// A table that grants the tester's machine `Command::new`, the launcher
 /// and the supervisor `pidfd_spawn`, and no file `libc::system`.
-const STARTING_TABLE: &str = "method\tstd::process::Command::new\tcrates/atomos-cli/src/testing/qemu.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+const STARTING_TABLE: &str = "method\tstd::process::Command::new\tcrates/atomos-cli/src/testing/qemu.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-cli/src/testing/qemu.rs,crates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
 
 /// What [`STARTING_TABLE`] generates in `clippy.toml`; its crates are
 /// [`PASSING_TABLE`]'s, and generate [`PASSING_DENY`].
@@ -1066,8 +1066,9 @@ const LAUNCHER: &str = "crates/atomos-confinement/src/launch.rs";
 /// The compositor's supervisor of the shell's components.
 const SUPERVISOR: &str = "crates/atomos-compositor/src/shell/supervisor.rs";
 
-/// The machine starting two of its three programs, each by its constant.
-const MACHINE_STARTS: &str = "use std::process::Command;\n\nuse atomos_qemu::QEMU;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Command {\n    Command::new(QEMU)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM\")]\nfn emulated() {\n    let _ = std::process::Command::new(atomos_qemu::SWTPM).spawn();\n}\n";
+/// The machine starting its three programs: two by their constants, QEMU
+/// by handing `pidfd_spawn` to its machine's `started`.
+const MACHINE_STARTS: &str = "use std::process::Command;\n\nuse atomos_qemu::QEMU;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Command {\n    Command::new(QEMU)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM\")]\nfn emulated() {\n    let _ = std::process::Command::new(atomos_qemu::SWTPM).spawn();\n}\n\n#[expect(clippy::disallowed_methods, reason = \"QEMU\")]\nfn hypervisor(machine: &Machine) {\n    let _ = machine.started(atomos_syscall::spawn::pidfd_spawn, (), ());\n}\n";
 
 /// The launcher calling the primitive it is granted, among words that
 /// name no row: a local `system`, `Arc::clone`, a method's `clone`.
@@ -1084,6 +1085,10 @@ const LAUNCHER_SHELL: &str = "use atomos_syscall::spawn;\n\n#[expect(clippy::dis
 /// The supervisor starting a shell inside its lift: `Command::new` under
 /// another name, `libc::system` by a glob inside a macro's tokens.
 const SUPERVISOR_SHELL: &str = "use std::process::Command as Shell;\n\nuse libc::*;\n\nimpl Supervisor {\n    #[expect(clippy::disallowed_methods, reason = \"a component\")]\n    fn spawn(&self) {\n        let _ = atomos_syscall::spawn::pidfd_spawn();\n        let _ = Shell::new(\"/bin/sh\");\n        let _ = format!(\"{:?}\", system as usize);\n    }\n}\n";
+
+/// The machine starting its three programs as it is to, and a fourth by
+/// `pidfd_spawn` called itself and handed to what is not `started`.
+const MACHINE_SPAWNED: &str = "use std::process::Command;\n\nuse atomos_qemu::QEMU;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Command {\n    Command::new(QEMU)\n}\n\n#[expect(clippy::disallowed_methods, reason = \"its TPM\")]\nfn emulated() {\n    let _ = std::process::Command::new(atomos_qemu::SWTPM).spawn();\n}\n\n#[expect(clippy::disallowed_methods, reason = \"QEMU\")]\nfn hypervisor(machine: &Machine) {\n    let _ = machine.started(atomos_syscall::spawn::pidfd_spawn, (), ());\n}\n\n#[expect(clippy::disallowed_methods, reason = \"a shell\")]\nfn shell(machine: &Machine) {\n    let _ = atomos_syscall::spawn::pidfd_spawn(c\"/bin/sh\", &[], &[], &[], None);\n    let _ = machine.begun(atomos_syscall::spawn::pidfd_spawn);\n}\n";
 
 /// The machine starting a fourth program.
 const MACHINE_SHELL: &str = "use std::process::Command;\n\nuse atomos_qemu::QEMU;\n\n#[expect(clippy::disallowed_methods, reason = \"the machine\")]\nfn qemu() -> Command {\n    let _ = Command::new(\"/bin/sh\");\n    Command::new(QEMU)\n}\n";
@@ -1354,6 +1359,18 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "pidfd_spawn in the tester's machine otherwise than handed to started",
+            files: &[
+                (TABLE, STARTING_TABLE),
+                (CLIPPY, STARTING_CLIPPY),
+                (DENY, PASSING_DENY),
+                (MACHINE, MACHINE_SPAWNED),
+                (LAUNCHER, LAUNCHER_STARTS),
+                (SUPERVISOR, SUPERVISOR_STARTS),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a lift in a file no row of the ledger names",
             files: &[
                 (TABLE, LEDGER_TABLE),
@@ -1510,10 +1527,10 @@ mod tests {
     use super::{
         ALPHA_MANIFEST, BEGIN, CLIPPY, DENY, END, EVASIONS, FUZZ_MANIFEST, Fixed, GRANTED,
         GROUP_LIFTS, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, LEDGER, LEDGER_CLIPPY,
-        LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_STARTS, PASSING_CLIPPY, PASSING_DENY,
-        PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY, STARTING_TABLE, SUPERVISOR,
-        SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, WAITING, clippy_entries, deny_entries, fixed,
-        read, written,
+        LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_SPAWNED, MACHINE_STARTS, PASSING_CLIPPY,
+        PASSING_DENY, PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY, STARTING_TABLE,
+        SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, WAITING, clippy_entries,
+        deny_entries, fixed, read, written,
     };
     use crate::Tree;
 
@@ -2001,6 +2018,11 @@ mod tests {
         assert_eq!(
             starting(&[(MACHINE, MACHINE_SHELL)], "starts"),
             [format!("{MACHINE}:7:13")]
+        );
+        // pidfd_spawn called itself, or handed to anything but `started`.
+        assert_eq!(
+            starting(&[(MACHINE, MACHINE_SPAWNED)], "starts"),
+            [format!("{MACHINE}:22:13"), format!("{MACHINE}:23:27")]
         );
         // A file's own lift and a crate renamed.
         assert_eq!(

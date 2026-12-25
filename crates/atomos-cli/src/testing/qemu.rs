@@ -29,10 +29,20 @@
 //! there; this process reaches each through the directory's descriptor
 //! ([`atomos_qemu::directory`]): a run's directory under a deep cache and a
 //! machine's long name together are longer than a socket's address holds.
+//! QEMU itself is started by [`atomos_qemu::machine::Machine::started`], as
+//! the harness starts it: every socket it serves made and listening first,
+//! and handed to it, so that each is connected to at once.
+//!
+//! What a machine says is followed as QEMU writes it
+//! ([`atomos_qemu::serial`]), and its end is QEMU's pidfd: a watch of it
+//! wakes when a line of it ends, when QEMU ends, or when its patience is
+//! over -- or when a passphrase it asked for is due -- never by a look
+//! again after a pause.
 
 use std::fs::File;
 use std::io::Write as _;
 use std::num::{NonZeroU32, NonZeroU64};
+use std::os::fd::BorrowedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -43,13 +53,16 @@ use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
-    Identity, Port, Processor, QEMU, QEMU_PACKAGE, Reboot, Serial, Sound, Start, TESTD_PORT,
-    Written,
+    Hypervisor, Identity, Port, Processor, QEMU, QEMU_PACKAGE, Reboot, Serial, Sound, Start,
+    TESTD_PORT, Written,
 };
+use atomos_qemu::serial::{Ending, Log};
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use atomos_secret::SecretBox;
+use atomos_syscall::process::{ChildStatus, PidfdFlags, pidfd_ended_by, pidfd_open};
+use atomos_syscall_process::process::Pid;
 
 /// Where KVM is.
 const KVM: &str = "/dev/kvm";
@@ -338,6 +351,44 @@ struct Typing {
 }
 
 impl Typing {
+    /// When the passphrase is typed, where a question waits for it: a
+    /// [`READ_AFTER`] after it was asked.
+    fn due(&self) -> Option<Instant> {
+        self.asked.map(|since| since + READ_AFTER)
+    }
+
+    /// Type the passphrase where `said` -- everything it said -- asks for it
+    /// and it was not typed yet, on its serial line's socket in `directory`.
+    fn answer(&mut self, directory: &Directory, said: &str) -> Result<(), std::io::Error> {
+        let asked = said.matches(ASKED).count();
+        if asked <= self.answered {
+            self.asked = None;
+            return Ok(());
+        }
+        let since = *self.asked.get_or_insert_with(Instant::now);
+        if since.elapsed() < READ_AFTER {
+            return Ok(());
+        }
+        if self.stream.is_none() {
+            let stream = UnixStream::connect(directory.address(&self.socket)?)?;
+            // What the machine says goes to whoever is connected as well as
+            // to the log, and a line nobody reads stops it once the socket is
+            // full: read and thrown away, until QEMU closes it.
+            let mut reading = stream.try_clone()?;
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut reading, &mut std::io::sink());
+            });
+            self.stream = Some(stream);
+        }
+        if let Some(stream) = &mut self.stream {
+            stream.write_all(self.line.expose_secret().as_bytes())?;
+            stream.write_all(b"\r")?;
+        }
+        self.answered = asked;
+        self.asked = None;
+        Ok(())
+    }
+
     /// Where `vault` is typed at the machine's console, the passphrase typed
     /// on its serial line's `socket`: nothing otherwise.
     fn at(vault: Option<Opened<'_>>, socket: Option<PathBuf>) -> Option<Self> {
@@ -389,10 +440,12 @@ pub(crate) struct Running {
     /// The directory QEMU was started in, held open: every socket below it
     /// is reached through it.
     directory: Directory,
-    guest: Child,
+    /// Its QEMU, held by its pidfd.
+    guest: Hypervisor,
     /// Its TPM, stopped after the machine when this is dropped.
     tpm: Emulator,
-    serial: PathBuf,
+    /// What it says on its serial line, followed as QEMU writes it.
+    serial: Log,
     errors: PathBuf,
     /// Its hypervisor's socket.
     qmp: PathBuf,
@@ -449,10 +502,17 @@ impl Machine<'_> {
         let errors = at.join(format!("{}.qemu.log", self.name));
         let log =
             File::create(&errors).with_context(|| format!("creating {}", errors.display()))?;
-        let guest = qemu(&described, log)
-            .map_err(|error| anyhow!("{}: {}", self.name, said(&error)))?
-            .spawn()
-            .with_context(|| format!("starting {QEMU} for {}", self.name))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "atomos test's machine -- QEMU -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs, §15.9), with exactly the sockets it serves handed to it"
+        )]
+        let guest = described
+            .started(
+                atomos_syscall::spawn::pidfd_spawn,
+                std::env::vars_os(),
+                &log,
+            )
+            .map_err(|error| anyhow!("{}: {}", self.name, said(&error)))?;
         let asked = described
             .port(TESTD_PORT)
             .map(|port| (port.socket.clone(), None));
@@ -461,6 +521,8 @@ impl Machine<'_> {
             Serial::Socket { socket, log, .. } => (log, Some(socket)),
             Serial::Logged { log } => (log, None),
         };
+        let serial =
+            Log::followed(&serial).with_context(|| format!("following {}", serial.display()))?;
         Ok(Running {
             name: self.name.to_owned(),
             directory: opened,
@@ -604,46 +666,6 @@ impl Machine<'_> {
 }
 
 impl Running {
-    /// Type the passphrase where `said` -- everything it said -- asks for it
-    /// and it was not typed yet.
-    fn answer(&mut self, said: &str) -> Result<(), std::io::Error> {
-        let Self {
-            typing: Some(typing),
-            directory,
-            ..
-        } = self
-        else {
-            return Ok(());
-        };
-        let asked = said.matches(ASKED).count();
-        if asked <= typing.answered {
-            typing.asked = None;
-            return Ok(());
-        }
-        let since = *typing.asked.get_or_insert_with(Instant::now);
-        if since.elapsed() < READ_AFTER {
-            return Ok(());
-        }
-        if typing.stream.is_none() {
-            let stream = UnixStream::connect(directory.address(&typing.socket)?)?;
-            // What the machine says goes to whoever is connected as well as
-            // to the log, and a line nobody reads stops it once the socket is
-            // full: read and thrown away, until QEMU closes it.
-            let mut reading = stream.try_clone()?;
-            std::thread::spawn(move || {
-                let _ = std::io::copy(&mut reading, &mut std::io::sink());
-            });
-            typing.stream = Some(stream);
-        }
-        if let Some(stream) = &mut typing.stream {
-            stream.write_all(typing.line.expose_secret().as_bytes())?;
-            stream.write_all(b"\r")?;
-        }
-        typing.answered = asked;
-        typing.asked = None;
-        Ok(())
-    }
-
     /// Pull the cable of its card `index` out, or plug it back in.
     ///
     /// # Errors
@@ -764,24 +786,36 @@ impl Running {
     /// Everything it has said on its serial line so far -- every reading
     /// of it is this one -- where every boot of it runs under the Secure
     /// Boot its firmware's store gives, as its kernel says
-    /// ([`verdict::breach`], decisions 0063 and 0102).
+    /// ([`verdict::breach`], decisions 0063 and 0102): the whole log, read
+    /// now.
     ///
     /// # Errors
     ///
     /// A boot of it said another verdict, or went on without saying one:
     /// naming the line, the store, and the decisions it breaks.
     pub(crate) fn said(&self) -> Result<String, Error> {
-        let said =
-            String::from_utf8_lossy(&std::fs::read(&self.serial).unwrap_or_default()).into_owned();
+        let said = String::from_utf8_lossy(&std::fs::read(self.serial.path()).unwrap_or_default())
+            .into_owned();
+        self.held_to_its_verdict(&said)?;
+        Ok(said)
+    }
+
+    /// That every boot of what it said, `said`, runs under the Secure Boot
+    /// its firmware's store gives, as its kernel says ([`verdict::breach`]).
+    ///
+    /// # Errors
+    ///
+    /// A boot of it said another verdict, or went on without saying one.
+    fn held_to_its_verdict(&self, said: &str) -> Result<(), Error> {
         let (expected, variables) = &self.secure_boot;
-        if let Some(breach) = verdict::breach(*expected, &said) {
+        if let Some(breach) = verdict::breach(*expected, said) {
             bail!(
                 "{}: {}",
                 self.name,
                 verdict::refusal(*expected, breach, variables)
             );
         }
-        Ok(said)
+        Ok(())
     }
 
     /// Wait until `enough` is true of what it said, and answer what it said.
@@ -802,14 +836,31 @@ impl Running {
         patience: Duration,
         enough: impl FnMut(&str) -> bool,
     ) -> Result<String, Error> {
-        match self.watched(waiting_for, patience, enough)? {
+        self.until_told(waiting_for, patience, &[], enough)
+    }
+
+    /// [`Self::until`], `enough` looked at again also each time one of
+    /// `told` says something ([`Log::until`]): for what it is waited for
+    /// that the world says, not the machine -- a provider's session come up.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::until`].
+    pub(crate) fn until_told(
+        &mut self,
+        waiting_for: &str,
+        patience: Duration,
+        told: &[BorrowedFd<'_>],
+        enough: impl FnMut(&str) -> bool,
+    ) -> Result<String, Error> {
+        match self.watched_told(waiting_for, patience, told, enough)? {
             Watched::Enough(said) => Ok(said),
             Watched::Waited(said) => bail!(
                 "{} did not get as far as {waiting_for} in {}{}\nall it said is in {}",
                 self.name,
                 atomos_output::duration(patience * self.clock.slower()),
                 said_last(&said, "it said last"),
-                self.serial.display()
+                self.serial.path().display()
             ),
         }
     }
@@ -834,53 +885,112 @@ impl Running {
     /// answering what it said as [`Self::until`] does: everything it said,
     /// and which of the two ended the watch.
     ///
+    /// Waited for on the kernel's word ([`Log::until`]): what it said is
+    /// looked at first, then each time a line of it has ended -- a line
+    /// reaches the log in many writes, and what is looked for is in whole
+    /// lines -- when QEMU has ended, and when the patience is over or a
+    /// passphrase it asked for is due.
+    ///
     /// # Errors
     ///
     /// It stopped or halted, as [`Self::until`] says it; or a passphrase it
-    /// asked for could not be typed.
+    /// asked for could not be typed, or its log not read.
     pub(crate) fn watched(
         &mut self,
         waiting_for: &str,
         patience: Duration,
+        enough: impl FnMut(&str) -> bool,
+    ) -> Result<Watched, Error> {
+        self.watched_told(waiting_for, patience, &[], enough)
+    }
+
+    /// [`Self::watched`], `enough` looked at again also each time one of
+    /// `told` says something ([`Log::until`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::watched`].
+    fn watched_told(
+        &mut self,
+        waiting_for: &str,
+        patience: Duration,
+        told: &[BorrowedFd<'_>],
         mut enough: impl FnMut(&str) -> bool,
     ) -> Result<Watched, Error> {
         let deadline = Instant::now() + patience * self.clock.slower();
+        let unread = || format!("reading {}'s serial line", self.name);
+        self.serial.read().with_context(unread)?;
+        // What ended the last wait, none before the first; how much of what
+        // it said was whole lines at the last look; and the moment the last
+        // wait was to end at. A wait that only grew a line not yet ended is
+        // looked past -- unless its moment came, as a guest that writes
+        // without ending its line would otherwise be watched past it.
+        let mut ending = None;
+        let mut looked = None;
+        let mut woken = deadline;
         loop {
-            let said = self.said()?;
-            self.answer(&said)
-                .with_context(|| format!("typing at {}'s console", self.name))?;
-            self.past_the_staged_start(&said)?;
-            if enough(&said) {
-                return Ok(Watched::Enough(said));
+            let whole = self.serial.whole();
+            if ending != Some(Ending::Grew) || looked != Some(whole) || Instant::now() >= woken {
+                looked = Some(whole);
+                if self.staged && started_again_after_staging(&self.serial.text()) {
+                    self.reboots_in_place(false)?;
+                    self.staged = false;
+                }
+                let said = self.serial.text();
+                self.held_to_its_verdict(&said)?;
+                if let Some(typing) = &mut self.typing {
+                    typing
+                        .answer(&self.directory, &said)
+                        .with_context(|| format!("typing at {}'s console", self.name))?;
+                }
+                if enough(&said) {
+                    return Ok(Watched::Enough(said.into_owned()));
+                }
+                if let Some(status) = self
+                    .guest
+                    .ended()
+                    .with_context(|| format!("asking whether {}'s QEMU ended", self.name))?
+                {
+                    let qemu = std::fs::read_to_string(&self.errors).unwrap_or_default();
+                    bail!(
+                        "{} stopped ({}) before {waiting_for}{}{}\nall it said is in {}",
+                        self.name,
+                        ended_as(status),
+                        said_last(&qemu, "QEMU said"),
+                        said_last(&said, "it said last"),
+                        self.serial.path().display()
+                    );
+                }
+                if said.contains(HALTED) {
+                    bail!(
+                        "{} halted before {waiting_for}{}\nall it said is in {}",
+                        self.name,
+                        said_last(&said, "it said last"),
+                        self.serial.path().display()
+                    );
+                }
+                if Instant::now() >= deadline {
+                    return Ok(Watched::Waited(said.into_owned()));
+                }
             }
-            if let Ok(Some(status)) = self.guest.try_wait() {
-                let qemu = std::fs::read_to_string(&self.errors).unwrap_or_default();
-                bail!(
-                    "{} stopped ({status}) before {waiting_for}{}{}\nall it said is in {}",
-                    self.name,
-                    said_last(&qemu, "QEMU said"),
-                    said_last(&said, "it said last"),
-                    self.serial.display()
-                );
-            }
-            if said.contains(HALTED) {
-                bail!(
-                    "{} halted before {waiting_for}{}\nall it said is in {}",
-                    self.name,
-                    said_last(&said, "it said last"),
-                    self.serial.display()
-                );
-            }
-            if Instant::now() > deadline {
-                return Ok(Watched::Waited(said));
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the serial log and of QEMU's end; the events would be the \
-                          serial line read as QEMU writes it and QEMU's pidfd"
-            )]
-            std::thread::sleep(Duration::from_millis(250));
+            let due = self.typing.as_ref().and_then(Typing::due);
+            woken = due.map_or(deadline, |due| due.min(deadline));
+            ending = Some(
+                self.serial
+                    .until(&self.guest, told, woken)
+                    .with_context(unread)?,
+            );
         }
+    }
+}
+
+/// How a program ended, as an error says it: its exit status, or the signal
+/// that ended it.
+fn ended_as(status: ChildStatus) -> String {
+    match status {
+        ChildStatus::Exited(code) => format!("exit status: {code}"),
+        ChildStatus::Killed(signal) => format!("signal: {signal}"),
+        ChildStatus::Dumped(signal) => format!("signal: {signal}, its memory dumped"),
     }
 }
 
@@ -958,24 +1068,6 @@ impl Asked for Running {
     }
 }
 
-impl Running {
-    /// Once the start after the stand-in for atomos Setup's is under way, in
-    /// what it `said`, a reboot it asks for ends QEMU again, as every other
-    /// machine's does: a machine that starts again when nobody asked it to
-    /// ends its test.
-    ///
-    /// # Errors
-    ///
-    /// When its hypervisor cannot be asked.
-    fn past_the_staged_start(&mut self, said: &str) -> Result<(), Error> {
-        if self.staged && started_again_after_staging(said) {
-            self.reboots_in_place(false)?;
-            self.staged = false;
-        }
-        Ok(())
-    }
-}
-
 /// How long a machine the test stands in for atomos Setup for is given to
 /// stage its vault's seal and start again (decision 0258): two starts, the
 /// first ended by the stand-in.
@@ -1029,8 +1121,7 @@ impl Watched {
 impl Drop for Running {
     /// The machine stopped, then its TPM: no machine runs on without it.
     fn drop(&mut self) {
-        let _ = self.guest.kill();
-        let _ = self.guest.wait();
+        self.guest.stopped();
         self.tpm.stopped();
     }
 }
@@ -1052,28 +1143,6 @@ impl Drop for Emulator {
     }
 }
 
-/// QEMU as `described` is started: in its directory, which every socket it
-/// is told is named in, told what the description says, with nothing on its
-/// standard input or output, and what it says on its standard error going
-/// to `errors`.
-///
-/// # Errors
-///
-/// As [`machine::Machine::arguments`].
-#[expect(
-    clippy::disallowed_methods,
-    reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
-)]
-fn qemu(described: &machine::Machine, errors: File) -> Result<Command, machine::Error> {
-    let mut qemu = Command::new(QEMU);
-    qemu.args(described.arguments()?)
-        .current_dir(&described.directory)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(errors);
-    Ok(qemu)
-}
-
 /// `tpm` emulated: readied afresh -- whatever an earlier start of the same
 /// machine left taken away -- manufactured as a PC's TPM is, by the run's
 /// manufacturer ([`atomos_qemu::tpm`]), and `swtpm` started on the socket
@@ -1085,7 +1154,7 @@ fn qemu(described: &machine::Machine, errors: File) -> Result<Command, machine::
 /// Its state could not be made or manufactured, or `swtpm` not started.
 #[expect(
     clippy::disallowed_methods,
-    reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
+    reason = "atomos test's machine -- the TPM's emulator and its manufacturer -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs, §15.9)"
 )]
 fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
     tpm.removed()
@@ -1119,7 +1188,7 @@ fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
 /// did not end in `patience`: with what it said.
 #[expect(
     clippy::disallowed_methods,
-    reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
+    reason = "atomos test's machine -- the TPM's emulator and its manufacturer -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs, §15.9)"
 )]
 fn manufactured(tpm: &Tpm, patience: Duration) -> Result<(), Error> {
     let setup = Command::new(SWTPM_SETUP)
@@ -1149,7 +1218,8 @@ fn logged(tpm: &Tpm) -> Result<File, Error> {
 }
 
 /// Wait for the program `started` to end well, for at most `patience`, and
-/// stop it where it does not.
+/// stop it where it does not: its end waited for on its pidfd, opened while
+/// it is unreaped, so that it names that child whatever reuses its ID.
 ///
 /// # Errors
 ///
@@ -1163,29 +1233,25 @@ fn ended(
     let mut program = started.context("starting it")?;
     let deadline = Instant::now() + patience;
     let said = || said_last(&std::fs::read_to_string(log).unwrap_or_default(), "it said");
-    loop {
-        if let Some(status) = program.try_wait().context("asking whether it ended")? {
-            if status.success() {
-                return Ok(());
-            }
-            bail!("it ended ({status}){}", said());
-        }
-        if Instant::now() > deadline {
-            let _ = program.kill();
-            let _ = program.wait();
-            bail!(
-                "it did not end in {}{}",
-                atomos_output::duration(patience),
-                said()
-            );
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of the program's end; the event would be its pidfd, waited on until \
-                      the deadline"
-        )]
-        std::thread::sleep(Duration::from_millis(20));
+    let ended = Pid::from_child(program.id())
+        .ok_or(atomos_syscall_process::Errno::INVAL)
+        .and_then(|pid| pidfd_open(pid, PidfdFlags::empty()))
+        .and_then(|process| pidfd_ended_by(&process, deadline));
+    if !matches!(ended, Ok(true)) {
+        let _ = program.kill();
+        let _ = program.wait();
+        ended.context("waiting for its end")?;
+        bail!(
+            "it did not end in {}{}",
+            atomos_output::duration(patience),
+            said()
+        );
     }
+    let status = program.wait().context("asking how it ended")?;
+    if !status.success() {
+        bail!("it ended ({status}){}", said());
+    }
+    Ok(())
 }
 
 /// What Linux says last when the machine halts rather than powers off --
@@ -1256,18 +1322,48 @@ pub(super) mod tests {
         run
     }
 
-    /// A machine running in `at`, saying what it says to `serial`: a
-    /// process stands for QEMU, another for its TPM.
-    fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> Running {
-        Running {
-            name: "gw".to_owned(),
-            directory: Directory::open(at).expect("the run's directory"),
-            guest: atomos_testkit::run::command("sleep")
+    /// A process to stand for QEMU, held as QEMU is.
+    fn stand_in_qemu() -> atomos_qemu::machine::Hypervisor {
+        atomos_qemu::machine::Hypervisor::adopted(
+            atomos_testkit::run::command("sleep")
                 .arg("60")
                 .spawn()
                 .expect("sleep runs"),
+        )
+        .expect("held by its pidfd")
+    }
+
+    /// The serial line's log at `serial`, followed as QEMU's is: made where
+    /// nothing said anything yet.
+    fn followed(serial: &Path) -> atomos_qemu::serial::Log {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(serial)
+            .expect("the log");
+        atomos_qemu::serial::Log::followed(serial).expect("followed")
+    }
+
+    /// `said` appended to the log at `serial`, as QEMU appends what the
+    /// machine says.
+    fn appended(serial: &Path, said: &str) {
+        use std::io::Write as _;
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(serial)
+            .and_then(|mut log| log.write_all(said.as_bytes()))
+            .expect("said");
+    }
+
+    /// A machine running in `at`, saying what it says to `serial`: a
+    /// process stands for QEMU, another for its TPM.
+    fn running_on_a_stand_in(at: &Path, serial: &Path) -> Running {
+        Running {
+            name: "gw".to_owned(),
+            directory: Directory::open(at).expect("the run's directory"),
+            guest: stand_in_qemu(),
             tpm: stand_in_tpm(at),
-            serial,
+            serial: followed(serial),
             errors: at.join("qemu.log"),
             qmp: at.join("qmp.sock"),
             typing: None,
@@ -1557,44 +1653,11 @@ pub(super) mod tests {
         );
     }
 
-    #[test]
-    fn qemu_is_started_in_the_run_s_directory_told_what_the_machine_is() {
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let run = deep_run(&temporary);
-        let tpm = Tpm::named(&run, "gw.tpm").expect("a name");
-        let described = gateway(&FIRMWARE).described(&run, &run, &run.join("gw.vars.fd"), &tpm);
-        let log = || std::fs::File::create(run.join("gw.qemu.log")).expect("its log");
-        let qemu = super::qemu(&described, log()).expect("told");
-        assert_eq!(qemu.get_program(), atomos_qemu::machine::QEMU);
-        // In the run's directory, which its sockets are named in.
-        assert_eq!(qemu.get_current_dir(), Some(run.as_path()));
-        let told: Vec<String> = qemu
-            .get_args()
-            .map(|argument| argument.to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(told, described.arguments().expect("told"));
-        assert!(
-            told.contains(&"socket,id=monitor,path=gw.qmp.sock,server=on,wait=off".to_owned()),
-            "{told:?}"
-        );
-        // A socket outside its directory: no QEMU, and why.
-        let elsewhere = atomos_qemu::machine::Machine {
-            monitor: temporary.path().join("qmp.sock"),
-            ..described
-        };
-        let refused = super::qemu(&elsewhere, log()).expect_err("outside");
-        assert!(
-            atomos_error::said(&refused).starts_with("the socket "),
-            "{}",
-            atomos_error::said(&refused)
-        );
-    }
-
     /// A machine running in `at` as [`running_on_a_stand_in`] has it, its
     /// hypervisor's socket outside the directory it was started in: one
     /// whose hypervisor is never asked.
     pub(in crate::testing) fn unaskable(at: &Path) -> Running {
-        let mut running = running_on_a_stand_in(at, at.join("serial.log"));
+        let mut running = running_on_a_stand_in(at, &at.join("serial.log"));
         running.qmp = PathBuf::from("/elsewhere/qmp.sock");
         running
     }
@@ -1630,7 +1693,7 @@ pub(super) mod tests {
             "[    0.000000] Secure boot disabled\nTESTD summary 1 answered, 0 failed\n",
         )
         .expect("what it said");
-        let mut running = running_on_a_stand_in(at, serial);
+        let mut running = running_on_a_stand_in(at, &serial);
         let refused = running
             .until("its summary", Timeout::Answer.duration(), |said| {
                 said.contains("TESTD summary")
@@ -1669,7 +1732,7 @@ pub(super) mod tests {
             "BdsDxe: starting Boot0001\nTESTD summary 1 answered, 0 failed\n",
         )
         .expect("what it said");
-        let mut running = running_on_a_stand_in(at, serial.clone());
+        let mut running = running_on_a_stand_in(at, &serial);
         let said = atomos_error::said(running.said().expect_err("unsaid").as_ref());
         assert!(
             said.starts_with(
@@ -1717,7 +1780,7 @@ pub(super) mod tests {
     fn a_hypervisor_that_does_not_answer_is_said_by_its_socket_s_own_path() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let run = deep_run(&temporary);
-        let mut running = running_on_a_stand_in(&run, run.join("serial.log"));
+        let mut running = running_on_a_stand_in(&run, &run.join("serial.log"));
         running.qmp = run.join(format!("{}.qmp.sock", longest_name()));
         // A QMP that hangs up on whoever connects.
         let listener = std::os::unix::net::UnixListener::bind(
@@ -1750,10 +1813,10 @@ pub(super) mod tests {
         // Its first start, staged: nothing asked of its hypervisor yet.
         std::fs::write(
             &serial,
-            format!("atomos-init: the machine ID is 0123\n{SETUP_STAGED}\n"),
+            format!("{BOOTED}atomos-init: the machine ID is 0123\n{SETUP_STAGED}\n"),
         )
         .expect("written");
-        let mut running = running_on_a_stand_in(&run, serial.clone());
+        let mut running = running_on_a_stand_in(&run, &serial);
         running.staged = true;
         running.qmp = run.join("gw.qmp.sock");
         let said = running
@@ -1784,18 +1847,16 @@ pub(super) mod tests {
             }
             heard
         });
-        std::fs::write(
+        appended(
             &serial,
-            format!(
-                "{BOOTED}atomos-init: the machine ID is 0123\n{SETUP_STAGED}\nBdsDxe: loading\n\
-                 {BOOTED}atomos-init: the machine ID is 0123\nTESTD summary\n"
+            &format!(
+                "BdsDxe: loading\n{BOOTED}atomos-init: the machine ID is 0123\nTESTD summary\n"
             ),
-        )
-        .expect("written");
+        );
         // Waited for as a machine beside the image is, with one that the
         // test stands in for nothing for, which is not waited for.
         let other = tempfile::tempdir().expect("a directory of the test's own");
-        let unstaged = running_on_a_stand_in(other.path(), other.path().join("serial.log"));
+        let unstaged = running_on_a_stand_in(other.path(), &other.path().join("serial.log"));
         let mut both =
             super::past_their_staged_starts(vec![running, unstaged]).expect("started again");
         drop(both.pop());
@@ -1960,12 +2021,9 @@ pub(super) mod tests {
             name: "gw".to_owned(),
             directory,
             // A process to stand for QEMU, stopped when the machine is.
-            guest: atomos_testkit::run::command("sleep")
-                .arg("60")
-                .spawn()
-                .expect("sleep runs"),
+            guest: stand_in_qemu(),
             tpm: stand_in_tpm(at),
-            serial: at.join("serial.log"),
+            serial: followed(&at.join("serial.log")),
             errors: at.join("qemu.log"),
             qmp: at.join("qmp.sock"),
             typing: Some(Typing {
@@ -1987,14 +2045,35 @@ pub(super) mod tests {
             told.contains("Typing") && !told.contains("abc123"),
             "{told}"
         );
-        running.answer(&once).expect("nothing typed yet");
+        let answer = |running: &mut Running, said: &str| {
+            let Running {
+                typing, directory, ..
+            } = running;
+            typing
+                .as_mut()
+                .expect("a passphrase to type")
+                .answer(directory, said)
+        };
+        answer(&mut running, &once).expect("nothing typed yet");
+        let due = running
+            .typing
+            .as_ref()
+            .and_then(Typing::due)
+            .expect("a question waiting");
+        let asked = running
+            .typing
+            .as_ref()
+            .and_then(|typing| typing.asked)
+            .expect("a question waiting");
+        assert_eq!(due, asked + READ_AFTER, "typed a second after it was asked");
         asked_a_while_ago(&mut running);
-        running.answer(&once).expect("typed");
-        running.answer(&once).expect("not again");
+        answer(&mut running, &once).expect("typed");
+        answer(&mut running, &once).expect("not again");
+        assert_eq!(running.typing.as_ref().and_then(Typing::due), None);
         let twice = format!("{once}that passphrase does not open the vault\n{ASKED}\n");
-        running.answer(&twice).expect("nothing typed yet");
+        answer(&mut running, &twice).expect("nothing typed yet");
         asked_a_while_ago(&mut running);
-        running.answer(&twice).expect("typed again");
+        answer(&mut running, &twice).expect("typed again");
         let (mut line, _) = listener.accept().expect("connected");
         // As much as was typed: the line stays open, as QEMU's does, while
         // the machine runs.
@@ -2051,7 +2130,7 @@ pub(super) mod tests {
                 .expect("answered");
             asked
         });
-        let mut running = running_on_a_stand_in(at, serial);
+        let mut running = running_on_a_stand_in(at, &serial);
         running.asked = Some((socket, None));
         let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
         let carried = super::super::tests::wired("", claims, Vec::new());
@@ -2089,7 +2168,7 @@ pub(super) mod tests {
         let at = temporary.path();
         let serial = at.join("serial.log");
         std::fs::write(&serial, SAID).expect("written");
-        let mut running = running_on_a_stand_in(at, serial.clone());
+        let mut running = running_on_a_stand_in(at, &serial);
         assert_eq!(
             running
                 .watched("its answer", Timeout::Answer.duration(), |said| said
@@ -2117,7 +2196,7 @@ pub(super) mod tests {
                 .expect("watched"),
             SAID
         );
-        std::fs::write(&serial, "[    8.7] reboot: System halted\n").expect("written");
+        appended(&serial, "[    8.7] reboot: System halted\n");
         let halted = running
             .watch("an answer", Timeout::Boot.duration(), &mut |_| false)
             .expect_err("a halted machine says nothing more")
@@ -2157,7 +2236,7 @@ pub(super) mod tests {
         )
         .expect("written");
         // QEMU goes on running a halted machine.
-        let mut running = running_on_a_stand_in(at, serial);
+        let mut running = running_on_a_stand_in(at, &serial);
         let started = std::time::Instant::now();
         let refused = running
             .until(
@@ -2404,27 +2483,38 @@ pub(super) mod tests {
                 .is_ok(),
             "swtpm takes connections"
         );
-        // QEMU, started in the run's directory, told each socket by its name
-        // there, the longest well within what an address holds; and each
-        // reached from here through the directory's descriptor.
+        // QEMU, started in the run's directory, handed each socket it
+        // serves and told each other by its name there, the longest well
+        // within what an address holds; and each reached from here through
+        // the directory's descriptor.
         let described = machine.described(&run, &beside, &variables, &emulator.tpm);
         let told = described.arguments().expect("told");
-        let sockets = [
-            described.monitor.clone(),
-            tpm,
-            beside.join(format!("{name}.serial.sock")),
-            beside.join(format!("{name}.asked.sock")),
-            beside.join(format!("{name}.clock.sock")),
-            run.join("lan-0.card.sock"),
-        ];
+        let served: Vec<PathBuf> = described
+            .served()
+            .expect("served")
+            .into_iter()
+            .map(|served| served.socket)
+            .collect();
+        assert_eq!(
+            served,
+            [
+                beside.join(format!("{name}.serial.sock")),
+                described.monitor.clone(),
+                beside.join(format!("{name}.asked.sock")),
+                beside.join(format!("{name}.clock.sock")),
+            ]
+        );
+        let mut sockets = served.clone();
+        sockets.extend([tpm, run.join("lan-0.card.sock")]);
         for socket in &sockets {
             let named = socket
                 .strip_prefix(&run)
                 .expect("below the run's directory");
-            assert!(
+            assert_eq!(
                 told.iter()
                     .any(|said| said.contains(&format!("={},", named.display()))
                         || said.ends_with(&format!("={}", named.display()))),
+                !served.contains(socket),
                 "{} in {told:?}",
                 named.display()
             );
@@ -2584,10 +2674,10 @@ pub(super) mod tests {
     fn a_machine_stopped_takes_its_tpm_with_it() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
-        let running = running_on_a_stand_in(at, at.join("serial.log"));
+        let running = running_on_a_stand_in(at, &at.join("serial.log"));
         let state = running.tpm.tpm.state();
         std::fs::create_dir_all(&state).expect("its state");
-        let (guest, tpm) = (running.guest.id(), running.tpm.process.id());
+        let (guest, tpm) = (running.guest.pid(), running.tpm.process.id());
         drop(running);
         for pid in [guest, tpm] {
             assert!(
@@ -2660,12 +2750,9 @@ pub(super) mod tests {
         let mut running = Running {
             name: "gw".to_owned(),
             directory,
-            guest: atomos_testkit::run::command("sleep")
-                .arg("60")
-                .spawn()
-                .expect("sleep runs"),
+            guest: stand_in_qemu(),
             tpm: stand_in_tpm(at),
-            serial,
+            serial: followed(&serial),
             errors: at.join("qemu.log"),
             qmp: at.join("qmp.sock"),
             typing: None,
@@ -2726,7 +2813,7 @@ pub(super) mod tests {
                 heard
             })
         };
-        let mut running = running_on_a_stand_in(at, serial);
+        let mut running = running_on_a_stand_in(at, &serial);
         running.asked = Some((socket, None));
         let asked: &mut dyn Asked = &mut running;
         asked.tell("ask").expect("said");
@@ -2747,6 +2834,124 @@ pub(super) mod tests {
             format!("{BOOTED}[ 2.0] TESTD summary 1\n[ 3.0] TESTD ok a:b\n")
         );
         assert_eq!(daemon.join().expect("the daemon"), ["ask", "ask a:b"]);
+        drop(running);
+    }
+
+    /// State transition, oracle `inotify(7)` through the serial line's
+    /// follower: a line the machine says once the watch waits wakes it long
+    /// before its patience, the line cut by QEMU's writes waited past until
+    /// it ends.
+    #[test]
+    fn a_watch_is_woken_by_the_line_the_machine_says_long_before_its_patience() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        let mut running = running_on_a_stand_in(at, &serial);
+        let (say, said) = std::sync::mpsc::channel::<&'static str>();
+        let machine = std::thread::spawn(move || {
+            for piece in said {
+                appended(&serial, piece);
+            }
+        });
+        for piece in [BOOTED, "booting\nTESTD sum", "mary 1\n"] {
+            say.send(piece).expect("the machine listens");
+        }
+        let patience = Timeout::Boot.duration();
+        let began = std::time::Instant::now();
+        let watched = running
+            .watched("its summary", patience, |said| {
+                said.lines().any(|line| line == "TESTD summary 1")
+            })
+            .expect("watched");
+        assert!(
+            began.elapsed() < patience,
+            "woken by the line, not the patience"
+        );
+        assert_eq!(
+            watched,
+            Watched::Enough(format!("{BOOTED}booting\nTESTD summary 1\n"))
+        );
+        drop(say);
+        machine.join().expect("the machine");
+        drop(running);
+    }
+
+    /// State transition, oracle `pidfd_open(2)`: QEMU's end ends a watch at
+    /// once, long before its patience, saying how it ended and what it said
+    /// last.
+    #[test]
+    fn a_watch_ends_at_once_when_qemu_ends_saying_how() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(&serial, "qemu: could not load the firmware\n").expect("said");
+        let mut running = running_on_a_stand_in(at, &serial);
+        running.guest = atomos_qemu::machine::Hypervisor::adopted(
+            atomos_testkit::run::command("sh")
+                .args(["-c", "exit 3"])
+                .spawn()
+                .expect("sh runs"),
+        )
+        .expect("held by its pidfd");
+        let patience = Timeout::Boot.duration();
+        let began = std::time::Instant::now();
+        let stopped = running
+            .watched("its summary", patience, |_| false)
+            .expect_err("QEMU ended")
+            .to_string();
+        assert!(
+            began.elapsed() < patience,
+            "woken by the end, not the patience"
+        );
+        assert!(
+            stopped.starts_with("gw stopped (exit status: 3) before its summary\n"),
+            "{stopped}"
+        );
+        assert!(stopped.contains("could not load the firmware"), "{stopped}");
+        drop(running);
+    }
+
+    /// State transition of a passphrase asked for at the console, oracle
+    /// the console's own pacing ([`READ_AFTER`]): the watch, nothing else
+    /// said, wakes when the passphrase is due, types it, and is woken again
+    /// by what the machine says once it is typed.
+    #[test]
+    fn a_passphrase_asked_for_is_typed_when_it_is_due_though_nothing_else_is_said() {
+        use std::io::Read as _;
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(&serial, format!("booting\n{ASKED}\n")).expect("asked");
+        let socket = at.join("serial.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the line");
+        let mut running = running_on_a_stand_in(at, &serial);
+        running.typing = Typing::at(
+            Some(Opened::Typed(&SecretBox::new(Box::from("abc123")))),
+            Some(socket),
+        );
+        // The console, played: what is typed read, and the vault opened.
+        let console = std::thread::spawn(move || {
+            let (mut line, _) = listener.accept().expect("connected");
+            let mut typed = [0_u8; 7];
+            line.read_exact(&mut typed).expect("typed");
+            appended(&serial, "the vault is open\n");
+            typed
+        });
+        let patience = Timeout::Boot.duration();
+        let began = std::time::Instant::now();
+        let watched = running
+            .watched("its vault", patience, |said| {
+                said.contains("the vault is open")
+            })
+            .expect("watched");
+        assert!(matches!(watched, Watched::Enough(_)), "{watched:?}");
+        let elapsed = began.elapsed();
+        assert!(elapsed >= READ_AFTER, "typed once it was due: {elapsed:?}");
+        assert!(
+            elapsed < patience,
+            "woken when it was due, not at the patience"
+        );
+        assert_eq!(&console.join().expect("the console"), b"abc123\r");
         drop(running);
     }
 }

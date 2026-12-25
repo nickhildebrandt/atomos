@@ -2432,6 +2432,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-namespace",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "proptest",

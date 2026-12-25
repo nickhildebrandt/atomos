@@ -13,6 +13,11 @@
 //! by its machine's directory's descriptor
 //! ([`crate::directory::Directory::address`]), as its path may be longer than
 //! a socket's address holds.
+//!
+//! The socket is made, bound and listening before its QEMU starts, and
+//! handed to it ([`crate::machine::Machine::started`]): it is connected to
+//! at once, and the connection waits until QEMU, once it is up, accepts it
+//! and greets -- a wait on the socket, bounded by its read timeout.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixStream;
@@ -22,7 +27,8 @@ use std::time::{Duration, Instant};
 /// Why QEMU could not be asked, or did not do what it was asked.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The socket did not open in time.
+    /// The socket could not be connected to: nothing serves it -- its QEMU
+    /// was never started, or has ended.
     #[error("QMP at {}: {why}", socket.display())]
     Unconnected {
         /// The socket.
@@ -104,33 +110,19 @@ pub struct Qmp {
 }
 
 impl Qmp {
-    /// Connect, read the greeting and leave negotiation mode -- waiting for
-    /// the socket while QEMU is still starting.
+    /// Connect, read the greeting and leave negotiation mode: connected at
+    /// once, as the socket listens from before its QEMU starts, and greeted
+    /// once QEMU is up.
     ///
     /// # Errors
     ///
-    /// [`Error`] when the socket does not open in time, or QEMU does not
-    /// greet or negotiate.
+    /// [`Error`] when nothing serves the socket, or QEMU does not greet or
+    /// negotiate -- it ended first, say.
     pub fn connect(socket: &Path) -> Result<Self, Error> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let stream = loop {
-            match UnixStream::connect(socket) {
-                Ok(stream) => break stream,
-                Err(error) if Instant::now() > deadline => {
-                    return Err(Error::Unconnected {
-                        socket: socket.to_owned(),
-                        why: error,
-                    });
-                }
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of QEMU's monitor socket while QEMU starts; the event would \
-                              be none needed: a socket bound and listening, made here and handed \
-                              to QEMU as its monitor's descriptor, is connected to at once"
-                )]
-                Err(_) => std::thread::sleep(Duration::from_millis(100)),
-            }
-        };
+        let stream = UnixStream::connect(socket).map_err(|why| Error::Unconnected {
+            socket: socket.to_owned(),
+            why,
+        })?;
         Self::greeted(stream)
     }
 
@@ -141,7 +133,7 @@ impl Qmp {
     /// The connection cannot be set up, or QEMU does not greet.
     #[expect(
         clippy::disallowed_methods,
-        reason = "atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
+        reason = "atomos-qemu depends on no TLS reader of this project's; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
     )]
     fn greeted(stream: UnixStream) -> Result<Self, Error> {
         let unusable = |why| Error::Unusable { why };
@@ -221,7 +213,7 @@ impl Qmp {
     /// read, [`Error::Ended`] when QEMU closes it first.
     #[expect(
         clippy::disallowed_methods,
-        reason = "atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
+        reason = "atomos-qemu depends on no TLS reader of this project's; QMP is read by the standard library's read_line, which makes an interrupted read again (CONTRIBUTING.md §5d rule 38)"
     )]
     pub fn awaited(&mut self, event: &str, within: Duration) -> Result<String, Error> {
         let deadline = Instant::now() + within;
@@ -652,6 +644,10 @@ mod tests {
         qemu.join().expect("QEMU's side");
     }
 
+    /// Equivalence partitioning of a socket nothing serves: none at its
+    /// path, and one bound and never listened on -- each said by its path at
+    /// once, as a socket QEMU serves listens from before QEMU starts and
+    /// none is waited for.
     #[test]
     fn a_machine_is_stopped_where_it_is_and_run_on_from_there() {
         // QEMU's side, played: greeted, negotiated, and each command
@@ -692,12 +688,15 @@ mod tests {
     }
 
     #[test]
-    fn a_socket_that_never_opens_is_said_by_its_path() {
-        // Waited for as a QEMU that is starting is, and given up on when the
-        // ten seconds are over.
+    fn a_socket_nothing_serves_is_said_by_its_path_at_once() {
         let nowhere = std::path::Path::new("/nonexistent/qmp.sock");
         let why = reset(nowhere).expect_err("no QEMU there").to_string();
         assert!(why.starts_with("QMP at /nonexistent/qmp.sock: "), "{why}");
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let bound = directory.path().join("qmp.sock");
+        let _datagram = std::os::unix::net::UnixDatagram::bind(&bound).expect("bound");
+        let refused = Qmp::connect(&bound).expect_err("no one listens");
+        assert!(matches!(refused, Error::Unconnected { .. }), "{refused:?}");
     }
 
     /// Verifies: decision 0310 (the QEMU world: devices plugged through QMP). Technique:

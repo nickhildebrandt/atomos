@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The hypervisor a machine under test runs on: where Debian installs QEMU
-//! and its firmware, the [`machine`] described once and told to QEMU, the
-//! [`variables`] its firmware starts with, the [`tpm`] every machine has,
-//! the [`monitor`] it is asked over, QMP, the [`directory`] it is
+//! and its firmware, the [`machine`] described once, told to QEMU and
+//! started on it, the [`variables`] its firmware starts with, the [`tpm`]
+//! every machine has, the [`monitor`] it is asked over, QMP, its
+//! [`serial`] line followed as QEMU writes it, the [`directory`] it is
 //! started in, which its sockets are named in, and the [`verdict`] its
 //! kernel says of Secure Boot, held to what its variables say.
 //!
@@ -13,19 +14,27 @@
 //! `atomos test`, under the ninth granted exception (§15.9), and the
 //! acceptance tests' harness, `atomos-testkit`. The product may not link the
 //! harness (§5d rule 3), so what both need is the product's, here, and the
-//! harness uses it. It depends on nothing of this project.
+//! harness uses it. Of this project it depends on `atomos-syscall`, with
+//! `atomos-syscall-process` for the error number its calls fail with and a
+//! process's ID, for the kernel's word on a running QEMU: its start with
+//! exactly the descriptors it is handed and a pidfd of it, its end, and its
+//! serial line's log as QEMU writes it; and on `atomos-namespace`, which
+//! names its ports and the firmware's files (decision 0319).
 //!
 //! It starts nothing: the one file that starts QEMU and its TPM for `atomos
 //! test` is `atomos-cli`'s, and the harness's driver is the harness's. Both
-//! start them by the absolute paths here and never along `PATH`, and both
-//! tell QEMU what a machine is by [`machine::Machine::arguments`] alone --
-//! the one place in the project QEMU's options are written.
+//! start QEMU through [`machine::Machine::started`], handing it the call
+//! that starts a program -- by its absolute path, never along `PATH`, told
+//! what a machine is by [`machine::Machine::arguments`] alone, the one place
+//! in the project QEMU's options are written, and handed the sockets it
+//! serves -- and its TPM by the absolute paths and the words [`tpm`] says.
 
 #![forbid(unsafe_code)]
 
 pub mod directory;
 pub mod machine;
 pub mod monitor;
+pub mod serial;
 pub mod tpm;
 pub mod variables;
 pub mod verdict;

@@ -27,11 +27,11 @@ file=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/bench/bios.smbios
 -smbios
 type=1,manufacturer=atomos,product=bench,version=1
 -chardev
-socket,id=serial,path=serial.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/bench/serial.log
+socket,id=serial,fd=3,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/bench/serial.log,logappend=on
 -serial
 chardev:serial
 -chardev
-socket,id=monitor,path=qmp.sock,server=on,wait=off
+socket,id=monitor,fd=4,server=on,wait=off
 -mon
 chardev=monitor,mode=control
 -chardev
