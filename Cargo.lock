@@ -5229,6 +5229,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "proptest",
