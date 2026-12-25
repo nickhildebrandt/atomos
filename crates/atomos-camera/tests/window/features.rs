@@ -12,7 +12,9 @@
 //! microphone and picture format, as the camera and the machine offer
 //! them.
 
+use std::cell::RefCell;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
@@ -190,10 +192,17 @@ fn countdown() {
     let settings = fresh_settings();
     set(&settings, keys::COUNTDOWN, "three-seconds");
     let window = shown_with(root.path(), &[FRONT, BACK], &settings);
+    let label: gtk::Label = part(&window, "countdown_label");
+    // Every second the countdown shows, as it shows it.
+    let shown = Rc::new(RefCell::new(Vec::new()));
+    let showing = label.connect_label_notify(glib::clone!(
+        #[strong]
+        shown,
+        move |label| shown.borrow_mut().push(label.label().to_string())
+    ));
     let began = Instant::now();
     act(&window, "win.shutter", None);
     assert_eq!(window.state(), State::Counting);
-    let label: gtk::Label = part(&window, "countdown_label");
     assert!(label.is_visible());
     assert_eq!(label.label(), "3");
     let shutter: gtk::Button = part(&window, "shutter");
@@ -212,10 +221,32 @@ fn countdown() {
         files(&root.path().join("Pictures")),
         Vec::<std::path::PathBuf>::new()
     );
-    until("the countdown shows two", || label.label() == "2");
     until("the picture is written", || {
         files(&root.path().join("Pictures")).len() == 1 && window.state() == State::Viewing
     });
+    label.disconnect(showing);
+    // The seconds left, from three down to nought, each shown as the clock
+    // says it: a second the main loop did not turn in is passed over, as
+    // the countdown is the clock's (a wait for "2" ran out where the flakes
+    // stage starved the program past that second, row 7, 2026-12-25).
+    let seconds: Vec<u64> = shown
+        .take()
+        .iter()
+        .map(|shown| {
+            shown
+                .parse()
+                .unwrap_or_else(|_| panic!("the countdown showed {shown:?}"))
+        })
+        .collect();
+    assert_eq!(
+        (seconds.first(), seconds.last()),
+        (Some(&3), Some(&0)),
+        "{seconds:?}"
+    );
+    assert!(
+        seconds.is_sorted_by(|earlier, later| later < earlier),
+        "{seconds:?}"
+    );
     assert!(
         began.elapsed() >= Countdown::Three.duration(),
         "{:?}",
@@ -483,7 +514,11 @@ fn next_encoder() {
     let root = scratch("next-encoder-");
     let window = started_with(root.path(), &[UNNEGOTIATED, LIBVPX]);
     assert_eq!(window.state(), State::Recording);
-    running(3);
+    // The video's own frames, not the clock's seconds: three seconds run
+    // recorded 733 to 900 ms where the flakes stage starved the program
+    // (row 7, 2026-12-25), the first encoder's failure and the next's
+    // start taking the rest.
+    recorded_for(&window, 2);
     assert_eq!(window.state(), State::Recording);
     act(&window, "win.shutter", None);
     until("the video is finished", || window.state() == State::Viewing);

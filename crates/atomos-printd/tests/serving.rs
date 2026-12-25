@@ -19,13 +19,15 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Attribute, Value};
 use atomos_printd::serving::{self, CONNECTIONS_A_USER, Ended};
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
 use common::{
-    PAGE, QUICK, Served, alice, answered, job_id, on_a_socket, posted, print_job, request,
-    status_message,
+    PAGE, QUICK, Served, alice, answered, answered_unread, job_id, on_a_socket, posted, print_job,
+    request, status_message,
 };
 
 /// How long the service on a socket of a test may go without a connection
@@ -130,7 +132,7 @@ fn a_connection_past_a_user_s_bound_is_answered_503() {
     let held: Vec<UnixStream> = (0..CONNECTIONS_A_USER)
         .map(|_| UnixStream::connect(&socket).expect("connected"))
         .collect();
-    let (status, _) = answered(
+    let (status, _) = answered_unread(
         UnixStream::connect(&socket).expect("connected"),
         &posted(&print_job("office", PAGE)),
     );
@@ -144,6 +146,49 @@ fn a_connection_past_a_user_s_bound_is_answered_503() {
         "{}",
         served.said()
     );
+    drop(held);
+    assert_eq!(simulated.jobs(), []);
+}
+
+/// Verifies: M12.72 (one connection past a user's bound answered `503`
+/// and closed before a byte of it is read): a caller whose request comes
+/// only after the close reads the `503` still -- the order
+/// `a_connection_past_a_user_s_bound_is_answered_503` meets only where its
+/// caller is slower than the service, given here every time. Technique:
+/// state transition of a connection -- answered, closed, then written to.
+/// Oracle: RFC 9110's 503, and poll(2)'s hang-up once the service has
+/// closed its end.
+#[test]
+fn a_caller_past_its_bound_that_writes_after_the_close_reads_503() {
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let served = Served::office(&simulated, QUICK);
+    let directory = tempfile::tempdir().expect("a directory");
+    let (socket, _serving) = on_a_socket(
+        &served,
+        directory.path(),
+        true,
+        Timeout::Scenario.duration(),
+    );
+    let held: Vec<UnixStream> = (0..CONNECTIONS_A_USER)
+        .map(|_| UnixStream::connect(&socket).expect("connected"))
+        .collect();
+    let late = UnixStream::connect(&socket).expect("connected");
+    // Nothing asked for: a hang-up is said unasked, once the service has
+    // answered and closed its end.
+    let mut polled = [PollFd::new(&late, PollFlags::empty())];
+    let ready = atomos_syscall::event::poll(
+        &mut polled,
+        Some(&Timespec::from(Timeout::Answer.duration())),
+    )
+    .expect("polled");
+    assert_eq!(ready, 1, "the service closes the connection");
+    assert!(
+        polled[0].revents().contains(PollFlags::HUP),
+        "{:?}",
+        polled[0].revents()
+    );
+    let (status, _) = answered_unread(late, &posted(&print_job("office", PAGE)));
+    assert_eq!(status, 503);
     drop(held);
     assert_eq!(simulated.jobs(), []);
 }

@@ -7,7 +7,7 @@
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -312,6 +312,33 @@ pub(crate) fn posted(request: &Message) -> Vec<u8> {
 pub(crate) fn answered(stream: UnixStream, sent: &[u8]) -> (u16, Vec<u8>) {
     let mut ours = Uninterrupted::new(stream, Timeout::Answer.duration());
     ours.write_all(sent).expect("sent");
+    first_answer(ours)
+}
+
+/// `sent` written on `stream`, a connection the service answers and
+/// closes before it reads a byte of it -- one past a bound, answered
+/// `503`: the answer's status and body, whether `sent` came before the
+/// close or after it. A client keeps reading for an answer while it
+/// writes (RFC 9112 section 9.5); a write after the close is refused
+/// (`EPIPE`, unix(7)), and what the service wrote before it closed stays
+/// queued for this end to read, as Linux keeps a closed Unix socket's
+/// data for its peer.
+pub(crate) fn answered_unread(stream: UnixStream, sent: &[u8]) -> (u16, Vec<u8>) {
+    let mut ours = Uninterrupted::new(stream, Timeout::Answer.duration());
+    if let Err(error) = ours.write_all(sent) {
+        assert_eq!(
+            error.kind(),
+            ErrorKind::BrokenPipe,
+            "sent: {}",
+            atomos_error::said(&error)
+        );
+    }
+    first_answer(ours)
+}
+
+/// The first answer read on `ours`, its status and body, an interim
+/// answer -- `100 Continue` -- passed over.
+fn first_answer(ours: Uninterrupted<UnixStream>) -> (u16, Vec<u8>) {
     let mut reader = BufReader::new(ours);
     loop {
         let mut line = String::new();

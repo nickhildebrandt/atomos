@@ -700,10 +700,21 @@ fn shown_graph(window: &window::Window) -> gstreamer::Pipeline {
     ))
 }
 
-/// Whether `graph` is stopped, with no change of its state under way.
+/// Whether `graph` is stopped, with no change of its state under way but
+/// one to `NULL` again. The Camera stops a camera it gives up as it lets go
+/// of it as well (`Pipeline`'s drop): that second change finds the
+/// pipeline at `NULL` and posts nothing, its bus flushing, but names
+/// `NULL` its pending state while it runs. A look in it that asked for no
+/// pending state at all found the pipeline not stopped, and nothing told
+/// of the change's end: the stop of a destroyed window's camera was found
+/// late at its bound (row 7 of the flakes stage, 2026-12-25), and an
+/// instrumented run saw that state in 5 of 240 stops.
 fn stopped(graph: &gstreamer::Pipeline) -> bool {
     graph.current_state() == gstreamer::State::Null
-        && graph.pending_state() == gstreamer::State::VoidPending
+        && matches!(
+            graph.pending_state(),
+            gstreamer::State::VoidPending | gstreamer::State::Null
+        )
 }
 
 /// Runs the main loop until `graph` is stopped. The stop runs on
@@ -860,7 +871,13 @@ fn let_go_before_its_start() {
             graph
         })
         .collect();
-    until("every pipeline is stopped", || graphs.iter().all(stopped));
+    // Each stop is heard where it happens, on `GStreamer`'s thread: a wait
+    // on their states alone was woken by its bound once the last stop
+    // ended after the main context's last dispatch (row 7 of the flakes
+    // stage, 2026-12-25).
+    for graph in &graphs {
+        until_stopped(graph);
+    }
     // Long enough for a start still queued to have run.
     running(1);
     let playing: Vec<gstreamer::State> = graphs
