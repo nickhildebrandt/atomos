@@ -25,6 +25,9 @@
 //!   takes, each with its version, and the versions it defines and
 //!   requires -- and whether it takes `dlopen` at all
 //!   ([`Symbols::opens_libraries`]);
+//! - [`baseline`]: a program and the libraries it carries held to the
+//!   oldest glibc the `atomos` command line runs on, as glibc's own lists
+//!   say what that release defines;
 //! - [`hardening`]: how it was linked to be hard to exploit -- RELRO,
 //!   `BIND_NOW`, position independence, a stack that is not executable,
 //!   and CET's indirect branch tracking and shadow stack --, as its program
@@ -85,6 +88,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod baseline;
 pub mod dlopen;
 mod dynamic;
 mod interface;
