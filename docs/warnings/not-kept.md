@@ -6,8 +6,7 @@ it is about one build, not about the configuration.
 
 ## What it says
 
-A step's result, an index or the rescue shell was built but not kept in the
-cache.
+A step's result or an index was built but not kept in the cache.
 
 ## Why it is said
 

@@ -24,11 +24,10 @@ const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/epoch.rs"));
 
 /// The kinds of kept results, by the constant their epoch is, and the
 /// modules whose code makes each (the build script's own entries).
-const ENTRIES: [(&str, &str); 5] = [
+const ENTRIES: [(&str, &str); 4] = [
     ("STEPS", "run"),
     ("BLOCKS", "store"),
     ("INDEX", "index"),
-    ("RESCUE", "rescue"),
     ("RECIPES", "facility"),
 ];
 
@@ -91,9 +90,7 @@ fn each_kind_of_kept_result_is_named_by_the_code_the_review_found_deciding_it() 
     contains("BLOCKS", "crates", &["atomos-image"]);
     contains("INDEX", "modules", &["index", "manifest"]);
     contains("INDEX", "crates", &["atomos-debian"]);
-    contains("RESCUE", "modules", &["rescue", "deb", "index"]);
-    contains("RESCUE", "crates", &["atomos-archive"]);
-    // Each number is a literal of its own: the five kinds never share a
+    // Each number is a literal of its own: the four kinds never share a
     // name by sharing an epoch's line.
     let numbers: BTreeSet<&str> = GENERATED
         .lines()

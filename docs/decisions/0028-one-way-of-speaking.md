@@ -82,7 +82,9 @@ goes through: the sandbox check, the base image, the archive's signed release,
 its package indexes, the rescue shell, each step of the plan, the kernel, the
 test fitting, the audit, the inventory, the packing, the boot image, and each
 file. `Progress` hears each begin and end by its place; a stage that began and
-did not end is the one a build failed in. The command puts its own steps
+did not end is the one a build failed in. *(Amended 2026-12-24,
+D-20261224-1352: the boot image carries no rescue shell any more, and the
+stage that fetched it is gone.)* The command puts its own steps
 around them — reading, binding, checks, cache, material before; keeping the
 material, the record and putting the files in place after.
 

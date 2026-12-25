@@ -24,8 +24,8 @@ atomos-engine = { workspace = true }
 # The initramfs the test's layer is written as, and the UKI read; and what a
 # test hands a machine, packed as a squashfs block is (`handed`).
 atomos-image = { workspace = true }
-# The test's layer, the test's line and the parameters of the rescue shell
-# and the breaking run, written once for the fitting and their readers.
+# The test's layer, the test's line and the breaking run's parameter,
+# written once for the fitting and their readers.
 atomos-image-names = { workspace = true }
 # A tunnel's profile with the test's own device let in, as the writer of
 # every profile writes a peer's group (Q-251).
@@ -41,6 +41,9 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The variable a measured image's line names its record by, which the
+# test's line keeps (roadmap M0.101).
+atomos-init = { workspace = true }
 # The word the keyring reads its short periods by (Q-266), held equal to
 # the one the fitting writes.
 atomos-keyring = { workspace = true }
