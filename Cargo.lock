@@ -4542,6 +4542,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
+ "atomos-cryptography",
  "atomos-testkit",
  "hex",
  "proptest",
