@@ -99,6 +99,10 @@ pub(super) fn given(rootfs: &Rootfs) -> BTreeMap<String, u32> {
 mod tests {
     /// Verifies: REQ-PERM-184. Technique: partition, scenario. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn an_account_whose_id_the_image_had_is_refused_where_files_outlive_it() {
         use atomos_modulekit::rootfs::{Entry, Rootfs};
         let accounts =

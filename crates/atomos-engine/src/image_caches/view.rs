@@ -226,8 +226,12 @@ mod tests {
     /// A merged `/usr`'s tree: `/lib` a link to `usr/lib`, a library and
     /// the link that names it by its soname, and a file the view is not
     /// asked for.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays a tree as the package manager does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn tree() -> Rootfs {
-        let mut tree = Rootfs::new();
+        let mut tree = Rootfs::payload();
         tree.directory("/usr/lib", 0o755, atomos_modulekit::rootfs::Owner::ROOT)
             .expect("made");
         tree.link("/lib", "usr/lib").expect("linked");

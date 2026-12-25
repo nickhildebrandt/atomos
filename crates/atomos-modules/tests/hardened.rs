@@ -500,6 +500,10 @@ fn a_daemon_is_hardened_as_it_is_described() {
 
 /// Verifies: REQ-BOOT-215. Technique: decision-table. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_daemon_s_ceiling_of_tasks_holds_what_its_start_holds() {
     // Its program's tasks where its start holds no more; the executor and
     // its helper for a state directory the drop-in gives it; and with PAM's
@@ -509,9 +513,12 @@ fn a_daemon_s_ceiling_of_tasks_holds_what_its_start_holds() {
         let mut image = common::image();
         if let Some(unit) = packaged {
             image
-                .put(
-                    "/usr/lib/systemd/system/quiet.service",
-                    atomos_modulekit::rootfs::Entry::file(unit, 0o644),
+                .undergo(
+                    &[],
+                    vec![(
+                        "usr/lib/systemd/system/quiet.service".to_owned(),
+                        atomos_modulekit::rootfs::Entry::file(unit, 0o644),
+                    )],
                 )
                 .expect("the package's unit");
         }
