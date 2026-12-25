@@ -327,6 +327,35 @@ const NICK: &str =
 const RECOVERY: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi";
 
+/// Verifies: M21.33 (research pppoe-experience section 4.2) -- a machine
+/// versions are pushed to defers a renewal while its receiver relays a push,
+/// the one unit its vetoes name for its updates, which its image carries;
+/// one that takes them by stick alone names none. Technique: partition
+/// (pushed to, by stick alone). Oracle: the image the updates module
+/// writes.
+#[test]
+fn a_machine_versions_are_pushed_to_vetoes_a_renewal_by_the_receiver_its_image_carries() {
+    let config = pushed_to();
+    let units: Vec<String> = config.vetoes().into_iter().map(|veto| veto.unit).collect();
+    assert_eq!(units, [atomos_config::schema::update::RECEIVER]);
+    let built = built_assembled(config);
+    assert!(
+        built
+            .text("/etc/systemd/system/atomos-update-receive@.service")
+            .contains("[Service]\n")
+    );
+    let mut by_stick = pushed_to();
+    by_stick.updates = None;
+    assert_eq!(
+        by_stick
+            .vetoes()
+            .into_iter()
+            .map(|veto| veto.unit)
+            .collect::<Vec<_>>(),
+        [] as [String; 0]
+    );
+}
+
 #[test]
 fn updates_writes_the_brake_s_limits_and_the_recovery_key_where_there_is_one() {
     let config = pushed_to();

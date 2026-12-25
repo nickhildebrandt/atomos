@@ -161,6 +161,20 @@ servers either way. It alone makes no pool one the machine uses: a pool
 with no dataset, no backups and no other place is refused as before, rather
 than claim its disks for an empty file.
 
+**The renewal's learnt lines are a place nothing waits for either**
+([decision 0094](../decisions/0094-one-state-model.md), amended
+2026-12-25): `<pool>/atomos-network-manager`, mounted at
+`/var/lib/atomos-network-manager`, `atomos-network 755`, with 16 MiB of its
+own, where the atomos Network Manager keeps what its scheduled renewal
+learnt of each `PPPoE` line, a file a network in `renewal/`, 0600
+([networks](networks.md)). Its unit reaches it by `ReadWritePaths=-` and no
+`StateDirectory=`, as the clock's does: the manager brings up every network
+of the machine, and a pool that did not import must not keep it down.
+Lost, the line is cut by its provider as it would be without atomos until
+the deadline is learnt again, which the build says and does not warn of.
+No image runs the manager yet, so no machine keeps the place; the image's
+audit holds the manager's unit to it once one carries it.
+
 **Room of their own** (Q-287). The journal's and the runtime vault's datasets
 each keep a ZFS `reservation`, which nothing else written to the pool can
 take: the rest of the pool filled, journald still writes the boot to the kept

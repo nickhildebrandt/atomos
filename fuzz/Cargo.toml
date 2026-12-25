@@ -186,7 +186,8 @@ atomos-ip-address = { path = "../crates/atomos-ip-address" }
 # (`read_model_snapshot`); and Wi-Fi's: an access point's information
 # elements (`read_bss_ies`), wpa_supplicant's signals and their property
 # maps (`read_supplicant_properties`), the kernel's radio switches
-# (`read_rfkill_event`); a person's profile (`read_profile`).
+# (`read_rfkill_event`); a person's profile (`read_profile`); what a PPPoE
+# line learnt for its renewal (`read_renewal_state`).
 atomos-network-manager = { path = "../crates/atomos-network-manager" }
 atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # Netlink framed and read once, and the route family's objects: the
@@ -1798,6 +1799,10 @@ path = "targets/read_rfkill_event.rs"
 [[bin]]
 name = "read_profile"
 path = "targets/read_profile.rs"
+
+[[bin]]
+name = "read_renewal_state"
+path = "targets/read_renewal_state.rs"
 
 [[bin]]
 name = "merge_cargo_locks"

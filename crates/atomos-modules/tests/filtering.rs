@@ -333,6 +333,37 @@ fn the_tracker_takes_up_no_connection_in_its_middle_only_where_the_syn_proxy_ans
     assert!(routed.exists("/etc/atomos/connection-share"));
 }
 
+#[test]
+fn a_machine_that_dials_has_its_tracker_count_and_stamp_each_connection() {
+    // Roadmap M21.33: the Network Manager learns the line's quiet time from
+    // what the tracker counted of each connection and when it began.
+    let counted = "# Each connection's packets and bytes counted and its start stamped: \
+                   the\n# Network Manager renews the PPPoE session when the line is \
+                   quiet.\nnet.netfilter.nf_conntrack_acct = 1\n\
+                   net.netfilter.nf_conntrack_timestamp = 1\n";
+    // After what the SYN proxy needs, where it answers too.
+    let dialled = text(
+        &public(&dialling()),
+        "/etc/sysctl.d/80-atomos-connections.conf",
+    );
+    assert!(
+        dialled.ends_with(&format!("net.core.rmem_max = 212992\n{counted}")),
+        "{dialled}"
+    );
+    // Alone, where nothing is proxied.
+    let quiet = text(
+        &public(&dialling().replace("reachable_from: [uplink]", "reachable_from: [private]")),
+        "/etc/sysctl.d/80-atomos-connections.conf",
+    );
+    assert!(quiet.ends_with(&format!("instead.\n{counted}")), "{quiet}");
+    // A machine that does not dial counts nothing: the kernel's own.
+    for image in [public(PUBLIC), build("", &Recording::default())] {
+        let settings = text(&image, "/etc/sysctl.d/80-atomos-connections.conf");
+        assert!(!settings.contains("nf_conntrack_acct"), "{settings}");
+        assert!(!settings.contains("nf_conntrack_timestamp"), "{settings}");
+    }
+}
+
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// Requirement: measurement 0097 -- the thresholds the build writes for

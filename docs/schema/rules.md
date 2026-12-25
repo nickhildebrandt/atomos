@@ -317,12 +317,15 @@ vault entry, a test, a variable — is one grammar:
 | **A program to run** | a list: the program by its absolute path, then each argument — `[/usr/bin/git, rev-parse, HEAD]` | a string, a name looked up on `PATH` |
 | **A secret** | a reference, `vault:<entry>` | the secret itself |
 | **A time of day** | `HH:MM`, 24 hours, in the machine's timezone: `03:30` | `3:30am` |
+| **A span of the day** | two times of day joined by `-`, from the first minute up to the second: `03:00-05:00`; across midnight where it ends before it begins, `23:00-01:00` | `3:00-5:00`, `03:00 - 05:00`, a span that begins where it ends |
 
 - **S-VALUE-2. Every one of these is a type of its own in the schema, with
   one reader**, so that a size is a size wherever it is written and one parser
-  says what is wrong with one. A port whose protocol the field says is the one
-  form with two types for one word; S-WORD-4 ends it (roadmap M3.177: `port:
-  udp/51820`).
+  says what is wrong with one. A time of day and a span of the day are read
+  by the network plan's reader (`atomos_network_plan::Span`), the one the
+  Network Manager reads a session's renewal by. A port whose protocol the
+  field says is the one form with two types for one word; S-WORD-4 ends it
+  (roadmap M3.177: `port: udp/51820`).
 
 ## Shapes
 
@@ -1080,6 +1083,7 @@ today, with what ends it.
 | `reads` | The paths on the machine a service reads beyond the system's own files, each read-only to it and required to be there before it starts. | verb; values | English | `read_only_paths`, `volumes`, `binds` |
 | `recovery` | The project's one recovery key, its public half, the administrator who vouched for it, every use of it and the keys it replaced. | mass; block | English | `break_glass`, `emergency_key` |
 | `recursive` | Whether a file entry copies a whole directory tree rather than one file. | adjective; value | tool: GNU coreutils | `tree`, `directory` |
+| `renewal` | When a PPPoE session is ended and dialled again before its provider's deadline, `never` or a span of the day. | singular; value | English | `reconnect`, `redial`, `window` |
 | `renewed` | The keys an administrator held before the current one, oldest first, each with the days it was valid and its signature renewing it to the next. *Departs:* Entries named by a participle where S-BLOCK-2 asks for a plural noun; the records leave the file for the signed ledger (M9.43). | participle; entries | English | `previous_keys`, `history` |
 | `replaced` | The day a recovery key was replaced, which is the day its successor was made, written `YYYY-MM-DD`. | participle; value | English | `retired` |
 | `replaces_atomos` | Whether a copied file is meant to take the place of a file atomos writes itself; such a copy is refused unless this says so. *Departs:* A yes/no named by a verb phrase where S-BOOLEAN-6 asks for an adjective or a participle; the field waits for conflictdetect and decision 0275. | verb; value | atomos: No general word says that an operator's file overrides one atomos owns, and the field stays until conflictdetect and decision 0275 make touching an object atomos owns a conflict finding. | `force`, `override` |

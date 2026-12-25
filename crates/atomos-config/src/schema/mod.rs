@@ -803,6 +803,50 @@ impl Config {
         self.pushed().is_some() && self.vault.is_some()
     }
 
+    /// The backup this machine's image carries (Q-454): the project's,
+    /// where its vault gives the backup's units their keys. Without a vault
+    /// nothing of the backup is written, as nothing would give them one.
+    #[must_use]
+    pub fn backup_carried(&self) -> Option<&backup::Backup> {
+        self.backup.as_ref().filter(|_| self.vault.is_some())
+    }
+
+    /// The units whose run defers a `PPPoE` session's renewal (roadmap
+    /// M21.33, research pppoe-experience section 4.2), each once, from the
+    /// facts and the names the units are written by: as a machine backed
+    /// up, each pool's snapshot on its timer, the run of its backup the
+    /// hub's pull follows; as a hub, each machine's pull; where versions
+    /// are pushed to it, the receiver that relays a push to the slot it is
+    /// written into for as long as it lasts. No unit replicates a pool or a
+    /// dataset to another machine, so none is a replication's.
+    #[must_use]
+    pub fn vetoes(&self) -> Vec<atomos_network_plan::Veto> {
+        use atomos_network_plan::{Veto, Work};
+        let veto = |work: Work, unit: String| Veto { work, unit };
+        let mut vetoes = Vec::new();
+        if let Some(backup) = self.backup_carried() {
+            if backup.to.is_some() {
+                vetoes.extend(
+                    self.pools
+                        .iter()
+                        .map(|pool| veto(Work::Backup, backup::snapshot_unit(&pool.name.value))),
+                );
+            }
+            if let Some(holding) = &backup.holding {
+                vetoes.extend(
+                    holding
+                        .sources
+                        .iter()
+                        .map(|source| veto(Work::Backup, backup::pull_unit(&source.name))),
+                );
+            }
+        }
+        if self.receives_pushes() {
+            vetoes.push(veto(Work::Update, update::RECEIVER.to_owned()));
+        }
+        vetoes
+    }
+
     /// Whether this machine keeps its SSH host key sealed to its TPM on the
     /// ESP (decision 0065): SSH on, and no runtime vault on a pool to keep
     /// it in. Such a machine's SSH step lays decision 0065's barrier, which

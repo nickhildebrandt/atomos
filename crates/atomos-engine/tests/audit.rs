@@ -1960,3 +1960,47 @@ fn the_unit_of_a_place_it_never_waits_for_reaches_it_by_a_path_it_may_write() {
         assert_eq!(written, "atomos-time:atomos-time 0755");
     }
 }
+
+/// Verifies: REQ-NET-808. Technique: partition (the unit as the state model
+/// writes it; with no path to its place, as an image without the place would
+/// write it; by a state directory systemd would wait for). Oracle:
+/// specification (decision 0094: the unit of a place never waited for
+/// reaches it by `ReadWritePaths=-` and no `StateDirectory=`, as its
+/// account).
+#[test]
+fn the_network_manager_s_unit_reaches_its_renewal_s_place_by_a_path_it_may_write() {
+    let unit = "/etc/systemd/system/atomos-network-manager.service".to_owned();
+    let said = |lines: &str| {
+        audit::fit_to_ship(&unit_files(&[
+            (
+                "/etc/passwd",
+                "root:x:0:0::/root:/bin/sh\natomos-network:x:151:151::/nonexistent:/usr/sbin/nologin\n",
+            ),
+            ("/etc/group", "root:x:0:\natomos-network:x:151:\n"),
+            (&unit, &format!("[Service]\n{lines}")),
+        ]))
+    };
+    let kept = "User=atomos-network\nReadWritePaths=-/var/lib/atomos-network-manager\n";
+    assert!(
+        said(kept).is_ok(),
+        "{}",
+        atomos_error::said(&said(kept).expect_err("refused"))
+    );
+    for lines in [
+        "User=atomos-network\n",
+        "User=atomos-network\nStateDirectory=atomos-network-manager\nStateDirectoryMode=0700\n",
+    ] {
+        let Err(audit::Carries::Unkept {
+            unit: named,
+            place,
+            written,
+            ..
+        }) = said(lines)
+        else {
+            panic!("{lines}: not refused as unkept");
+        };
+        assert_eq!(named, unit);
+        assert_eq!(place, "/var/lib/atomos-network-manager");
+        assert_eq!(written, "atomos-network:atomos-network 0755");
+    }
+}

@@ -14,7 +14,7 @@
 //! IPv4 only. IPv6 is not partially supported; it is off.
 
 use atomos_ip_address::{Prefix, Scope};
-use atomos_network_plan::Authentication;
+use atomos_network_plan::{Authentication, Renewal};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -637,6 +637,18 @@ pub struct Pppoe {
     /// Q-547's answer).
     #[serde(default)]
     pub authentication: Option<Spanned<Authentication>>,
+
+    /// When the session is renewed before its provider's deadline
+    /// ([`atomos_network_plan::Renewal`], roadmap M21.33, Q-588): left out,
+    /// in the span of the day the machine learnt to be its quietest, the
+    /// standard, and never written -- `learnt` written is refused (decision
+    /// 0100). `never` leaves the session to the provider's own cut; a span
+    /// of the day, `03:00-05:00` in the machine's timezone, across midnight
+    /// where it ends before it begins, is when a person knows the line is
+    /// idle. Read by the plan's one reader of a renewal, which refuses
+    /// anything else at its line.
+    #[serde(default)]
+    pub renewal: Option<Spanned<Renewal>>,
 }
 
 impl Pppoe {
@@ -646,6 +658,14 @@ impl Pppoe {
         self.authentication
             .as_ref()
             .map_or_else(Authentication::default, |written| written.value)
+    }
+
+    /// When the session is renewed: learnt unless `renewal` is written.
+    #[must_use]
+    pub fn renewal(&self) -> Renewal {
+        self.renewal
+            .as_ref()
+            .map_or_else(Renewal::default, |written| written.value)
     }
 }
 
@@ -772,9 +792,42 @@ pub(super) fn validate(
         if let Some(pppoe) = &network.pppoe {
             validate_pppoe_username(path, &pppoe.username)?;
             validate_pppoe_authentication(path, pppoe)?;
+            validate_pppoe_renewal(path, pppoe)?;
         }
     }
     Ok(())
+}
+
+/// A session's `renewal: learnt` refused: the span of the day the machine
+/// learns is the standard, written only to depart from it (decision 0100),
+/// as `authentication: chap` is refused. Every other word that is no
+/// renewal is refused where the field is read, by the plan's one reader of
+/// a renewal.
+fn validate_pppoe_renewal(path: &str, pppoe: &Pppoe) -> Result<(), Error> {
+    let Some(written) = pppoe
+        .renewal
+        .as_ref()
+        .filter(|written| written.value == Renewal::Learnt)
+    else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(written),
+        field: "networks.pppoe.renewal".to_owned(),
+        problem: "the standard written: a session is renewed in the span of the day the machine \
+                  learnt to be its quietest without it"
+            .to_owned(),
+        expected: "no `renewal`, for the span of the day the machine learns to be its quietest; \
+                   `never`; or a span of the day, two times of day on 24 hours joined by `-` -- \
+                   03:00-05:00, or 23:00-01:00 across midnight"
+            .to_owned(),
+        found: "renewal: learnt".to_owned(),
+        remedy: "take it out: atomos's standard is written only to depart from it (Q-588, \
+                 decision 0100)"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// A session's `authentication: chap` refused: CHAP alone is the standard,

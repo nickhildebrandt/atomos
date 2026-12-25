@@ -513,6 +513,146 @@ fn a_session_admits_chap_or_chap_and_pap_and_every_other_method_is_refused_at_it
     );
 }
 
+/// A session of `wan` with `lines` written in its block after its login.
+fn session_with(lines: &str) -> Result<Config, Error> {
+    on(
+        &theirs("wan", ""),
+        &joins(
+            "wan",
+            &format!(
+                "    pppoe:\n      username: ISP-user\n      password: vault:isp\n{lines}vault:\n  \
+                 unlock: passphrase\n"
+            ),
+        ),
+    )
+}
+
+/// Verifies: REQ-NET-807. Technique: partition over the field (left out,
+/// `never`, a span, a span across midnight). Oracle: specification
+/// (Q-588's Q2: left out, the span the machine learns; `never`, the
+/// provider's cut; a span of the day read as written, across midnight too;
+/// docs/schema/rules.md, a field holds its type, read once, kept at its
+/// line and column), each span's minutes counted by hand.
+#[test]
+fn a_session_is_renewed_in_the_span_it_learns_never_or_within_a_span_of_the_day() {
+    use atomos_network_plan::{Renewal, Span};
+    let config = session_with("").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let pppoe = config.networks[0].pppoe.as_ref().expect("the block");
+    assert!(pppoe.renewal.is_none());
+    assert_eq!(pppoe.renewal(), Renewal::Learnt);
+    for (written, renewal) in [
+        ("never", Renewal::Never),
+        (
+            "03:00-05:00",
+            Renewal::Within(Span::new(180, 300).expect("a span")),
+        ),
+        (
+            "23:30-00:30",
+            Renewal::Within(Span::new(1410, 30).expect("a span")),
+        ),
+        (
+            "00:00-23:59",
+            Renewal::Within(Span::new(0, 1439).expect("a span")),
+        ),
+    ] {
+        let config = session_with(&format!("      renewal: {written}\n"))
+            .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
+        let pppoe = config.networks[0].pppoe.as_ref().expect("the block");
+        assert_eq!(pppoe.renewal(), renewal, "{written}");
+        let kept = pppoe.renewal.as_ref().expect("written");
+        assert_eq!(kept.value, renewal, "{written}");
+        assert_eq!(
+            atomos_config::schema::at(kept),
+            atomos_config::error::Location {
+                line: 6,
+                column: 16
+            },
+            "{written}"
+        );
+    }
+}
+
+/// Verifies: REQ-NET-807. Technique: partition over the words refused (the
+/// standard written; a time of day alone; an hour of one digit; minutes
+/// past the hour's last; an hour past the day's last; spaces around the
+/// dash; no colon; three times of day; a span that begins where it ends; a
+/// word of another case; a time of twelve hours). Oracle: specification
+/// (decision 0100, `learnt` the standard written, refused by the check as
+/// `chap` is; docs/schema/rules.md, one reader of a value, so every other
+/// word is refused where the field is read, at its line, by the plan's
+/// reader of a renewal); the refusals' rendered texts held to
+/// `tests/golden/pppoe-renewal/refusals.txt` (`ATOMOS_BLESS=1` writes it
+/// again, and `git diff` is what to read).
+#[test]
+fn a_renewal_that_is_none_or_the_standard_written_is_refused_at_its_line() {
+    use std::fmt::Write as _;
+
+    let mut rendered = String::new();
+    for (written, said) in [
+        ("learnt", "the standard written"),
+        ("\"03:00\"", "expected `never` or a span of the day"),
+        ("3:00-05:00", "expected `never` or a span of the day"),
+        ("03:60-05:00", "expected `never` or a span of the day"),
+        ("24:00-01:00", "expected `never` or a span of the day"),
+        ("\"03:00 - 05:00\"", "expected `never` or a span of the day"),
+        ("0300-0500", "expected `never` or a span of the day"),
+        ("03:00-04:00-05:00", "expected `never` or a span of the day"),
+        ("04:00-04:00", "begins where it ends"),
+        ("Never", "expected `never` or a span of the day"),
+        ("3am-5am", "expected `never` or a span of the day"),
+    ] {
+        let source = format!("      renewal: {written}\n");
+        let refused = session_with(&source).expect_err(written);
+        match &refused {
+            // The standard written is a renewal, refused by the check.
+            Error::Invalid(invalid) if written == "learnt" => {
+                assert_eq!(invalid.field, "networks.pppoe.renewal", "{written}");
+                assert_eq!(
+                    (invalid.location.line, invalid.location.column),
+                    (6, 16),
+                    "{written}"
+                );
+                assert!(
+                    invalid.problem.contains(said),
+                    "{written}: {}",
+                    invalid.problem
+                );
+            }
+            // Every other word is no renewal, refused as it is read.
+            Error::Parse {
+                location: Some(location),
+                message,
+                ..
+            } if written != "learnt" => {
+                assert_eq!((location.line, location.column), (6, 16), "{written}");
+                assert!(message.contains(said), "{written}: {message}");
+                // Not repeated, as it may be anything typed (decision 0126).
+                let word = format!("{:?}", written.trim_matches('"'));
+                assert!(!message.contains(&word), "{written}: {message}");
+            }
+            _ => panic!("{written}: {}", atomos_error::said(&refused)),
+        }
+        let _ = writeln!(
+            rendered,
+            "== renewal: {written}\n{}",
+            atomos_error::said(&refused)
+        );
+    }
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/pppoe-renewal/refusals.txt");
+    if std::env::var_os("ATOMOS_BLESS").is_some_and(|bless| bless == "1") {
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("its directory");
+        std::fs::write(&path, &rendered).expect("the golden copy written");
+        return;
+    }
+    let golden = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        golden == rendered,
+        "{} is not what is refused: ATOMOS_BLESS=1 writes it again\n{rendered}",
+        path.display()
+    );
+}
+
 #[test]
 fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
     let source = joins(

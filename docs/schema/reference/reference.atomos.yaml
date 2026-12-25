@@ -133,6 +133,10 @@ networks:
       # nothing else -- the password in the clear, acknowledged as
       # pppoe-password-in-the-clear. Default: CHAP alone, never written.
       authentication: pap
+      # When the session is renewed before its provider's deadline: `never`,
+      # or a span of the day in the machine's timezone. Default: the span the
+      # machine learnt to be its quietest, never written.
+      renewal: 03:00-05:00
     socket: pci-0000:01:00.0
     tagged: true
     # Its place among several ways out, from 1. Default: none, and refused

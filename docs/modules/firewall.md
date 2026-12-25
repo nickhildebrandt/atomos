@@ -426,6 +426,14 @@ And what the rest of the ruleset holds to:
   timestamps are on, which carry what the proxy's cookie encodes, and the
   receive buffers its window scale is derived from are written, as Linux's
   own defaults: `tcp_rmem` `4096 131072 6291456` and `rmem_max` 212,992.
+  Where the machine dials a PPPoE session, the tracker counts each
+  connection's packets and bytes both ways and stamps when it began
+  (`nf_conntrack_acct = 1`, `nf_conntrack_timestamp = 1`): the Network
+  Manager reads them every minute to learn when the line is quiet, and
+  renews the session then rather than when the provider cuts it (roadmap
+  M21.33). Each reaches only a connection made once it is set, so the
+  image sets them before anything is connected; elsewhere the kernel
+  counts nothing.
   **How long an idle connection is kept** is the kernel's five days, which
   nothing global changes: a connection this machine routes between its
   networks or over a link, or one to the machine itself, is never
@@ -815,6 +823,7 @@ prober asks a pair it stands on both of.
 | `firewall:network_rate_counts/<network>/<way>` | L2 | The routes' rules drop through it |
 | `firewall:connection_table` | L3 | The kernel holds the connection table, entries and buckets, at the size the image gave it -- on a machine that carries other machines' connections worked out on the machine from `MemTotal` as `atomos-connection-table` works it out, its buckets rounded up to a whole page of them as the kernel rounds them. Broken by a smaller one |
 | `firewall:tracking/whole` | L3 | Where a port is proxied, the tracker takes up no connection in its middle, as `sysctl -n` says |
+| `firewall:tracking/accounted` | L3 | Where the machine dials a PPPoE session, the tracker counts each connection's packets and bytes both ways and stamps when it began, `nf_conntrack_acct` and `nf_conntrack_timestamp` 1 as `sysctl -n` says (roadmap M21.33). Broken by both turned off |
 | `firewall:handshake_thresholds` | L3 | Where a port is proxied, each port's limit is the rate `atomos-connection-table` derives from the table it sized, worked out on the machine as it works it out: a sixteenth of the table over 120 s over the proxied ports, at least one. Broken by every limit at one a second, the ruleset loaded again |
 | `firewall:tracking/routed` | L3 | Where the machine carries other machines' connections, an idle established one it routes is kept the kernel's five days, as `sysctl -n` says: nothing global lowers it. Broken by the translator's 7,440 seconds, as it once was everywhere |
 | `firewall:tracking/translated` | L3 | Where the machine translates, the timeout object holds 7,440 seconds of an idle established connection, and the `translation` chain sets it on each connection it translates. Broken by the rule taken out of `translation` |

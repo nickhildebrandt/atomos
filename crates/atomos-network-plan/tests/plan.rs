@@ -9,8 +9,8 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_ip_address::Family;
 use atomos_network_plan::{
     Address, Addressing, Authentication, BondMode, Error, InterfaceName, Link, LinkKind,
-    MacvlanMode, Network, Peer, Place, Plan, Route, Rule, SecretReference, Session, VlanId,
-    VrrpGroup, WayOut, Wlan, read,
+    MacvlanMode, Network, Peer, Place, Plan, Renewal, Route, Rule, SecretReference, Session, Span,
+    Veto, VlanId, VrrpGroup, WayOut, Wlan, Work, read,
 };
 use proptest::prelude::{any, proptest};
 
@@ -201,6 +201,7 @@ fn gateway() -> Plan {
             username: "dsl-customer-0001".to_owned(),
             authentication: Authentication::Chap,
             password: entry("dsl_password"),
+            renewal: Renewal::Within(Span::new(1380, 60).expect("a span")),
         }],
         wlans: vec![Wlan {
             network: name("guest"),
@@ -214,7 +215,22 @@ fn gateway() -> Plan {
             priority: 200,
             addresses: vec!["192.168.10.254/24".parse().expect("a prefix")],
         }],
+        vetoes: vetoes(),
     }
+}
+
+/// A gateway's vetoes: a pool's snapshot and the updater's receiver.
+fn vetoes() -> Vec<Veto> {
+    vec![
+        Veto {
+            work: Work::Backup,
+            unit: "atomos-backup-snapshot-data.service".to_owned(),
+        },
+        Veto {
+            work: Work::Update,
+            unit: "atomos-update-receive@.service".to_owned(),
+        },
+    ]
 }
 
 #[test]
@@ -232,6 +248,22 @@ fn a_gateway_s_plan_is_read_as_it_was_written() {
         let mut other = gateway();
         other.sessions[0].authentication = authentication;
         assert_eq!(read(other.json().as_bytes()).expect("a plan"), other);
+    }
+    // Every renewal, as its word: the standard, the provider's cut alone,
+    // and a span of the day across midnight.
+    for (renewal, word) in [
+        (Renewal::Learnt, "\"renewal\": \"learnt\""),
+        (Renewal::Never, "\"renewal\": \"never\""),
+        (
+            Renewal::Within(Span::new(1380, 60).expect("a span")),
+            "\"renewal\": \"23:00-01:00\"",
+        ),
+    ] {
+        let mut other = gateway();
+        other.sessions[0].renewal = renewal;
+        let written = other.json();
+        assert!(written.contains(word), "{written}");
+        assert_eq!(read(written.as_bytes()).expect("a plan"), other);
     }
     for mode in [
         BondMode::ActiveBackup,
@@ -722,6 +754,35 @@ fn a_vrrp_group_out_of_its_protocol_s_numbers_is_refused() {
     assert_eq!(
         refused(|plan| plan.vrrp[0].addresses.clear()),
         "the VRRP group 10 on lan: a group holds one address at least"
+    );
+}
+
+/// Verifies: M21.33 -- a renewal the plan's reader takes is `learnt`,
+/// `never` or a span of the day, and a veto names a service systemd takes,
+/// each once. Technique: partition (a word of no renewal, an empty span, a
+/// timer, no suffix, a unit twice). Oracle: specification (the renewal's
+/// words; systemd.unit(5)'s names).
+#[test]
+fn a_renewal_of_no_word_and_a_veto_of_no_service_or_twice_are_refused() {
+    for word in ["\"03:00-03:00\"", "\"3-5\"", "\"Never\""] {
+        let written = gateway().json().replacen("\"23:00-01:00\"", word, 1);
+        assert!(
+            matches!(read(written.as_bytes()), Err(Error::Malformed(_))),
+            "{word}"
+        );
+    }
+    for unit in ["atomos-backup-snapshot-data.timer", "atomos-backup"] {
+        assert_eq!(
+            refused(|plan| unit.clone_into(&mut plan.vetoes[0].unit)),
+            format!(
+                "the veto of {unit}: a veto's unit is a service's name systemd takes, \
+                 `<name>.service`"
+            )
+        );
+    }
+    assert_eq!(
+        refused(|plan| plan.vetoes.push(plan.vetoes[1].clone())),
+        "the network plan declares the veto of atomos-update-receive@.service twice"
     );
 }
 

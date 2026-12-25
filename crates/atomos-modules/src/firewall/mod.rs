@@ -506,7 +506,8 @@ fn sized(build: &mut Build<'_>, connections: &str, tracking: &str) -> Result<(),
             path: TABLE_SETTINGS.to_owned(),
             contents: settings,
             because: "the connection table's size, which every client's ceiling is a share of, \
-                      and how the SYN proxy has it track (measurements 0051 and 0097)"
+                      how the SYN proxy has it track (measurements 0051 and 0097), and what it \
+                      counts of each connection for a PPPoE session's renewal (roadmap M21.33)"
                 .to_owned(),
         },
     )
@@ -987,19 +988,36 @@ fn ruleset(template: &str, context: &atomos_template::Context) -> Result<String,
 /// derived from ([`WINDOW_SCALE`]). Elsewhere the kernel's own: a connection
 /// forgotten there is taken up again by its next packet. How long an idle
 /// connection is remembered is the kernel's five days everywhere, but for
-/// what this machine translates ([`timeouts`]).
+/// what this machine translates ([`timeouts`]). And where the machine dials
+/// a PPPoE session, each connection's packets and bytes counted and its
+/// start stamped ([`filtering::accounted`]).
 fn tracking(config: &Config) -> String {
-    if filtering::proxied(config).is_empty() {
-        return String::new();
+    let mut out = String::new();
+    if !filtering::proxied(config).is_empty() {
+        let [least, first, most] = filtering::RECEIVE_BUFFER;
+        let _ = write!(
+            out,
+            "net.netfilter.nf_conntrack_tcp_loose = 0\n\
+             net.ipv4.tcp_timestamps = 1\n\
+             net.ipv4.tcp_rmem = {least} {first} {most}\n\
+             net.core.rmem_max = {}\n",
+            filtering::RECEIVE_BUFFER_ASKED
+        );
     }
-    let [least, first, most] = filtering::RECEIVE_BUFFER;
-    format!(
-        "net.netfilter.nf_conntrack_tcp_loose = 0\n\
-         net.ipv4.tcp_timestamps = 1\n\
-         net.ipv4.tcp_rmem = {least} {first} {most}\n\
-         net.core.rmem_max = {}\n",
-        filtering::RECEIVE_BUFFER_ASKED
-    )
+    // The Network Manager learns when the line is quiet from what the
+    // tracker's entries carried, and renews the session then (roadmap
+    // M21.33): the kernel counts and stamps only an entry made once these
+    // are set, so the image sets them before anything is connected.
+    if filtering::accounted(config) {
+        out.push_str(
+            "# Each connection's packets and bytes counted and its start stamped: the\n\
+             # Network Manager renews the PPPoE session when the line is quiet.\n",
+        );
+        for setting in filtering::ACCOUNTED {
+            let _ = writeln!(out, "{setting} = 1");
+        }
+    }
+    out
 }
 
 /// The TCP flag combinations no stack sends, each a mask and what under it

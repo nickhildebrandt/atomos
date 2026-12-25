@@ -28,10 +28,12 @@
 //!   warns --
 //!   `state-in-memory`, of the catalogue's security category, which holds
 //!   the build until it is acknowledged (decision 0154) and names every
-//!   place lost. The timers' records ([`TIMERS`]) and the clock's saved
-//!   time ([`CLOCK`]) cost the machine's upkeep alone ([`Loss::Upkeep`]): a
-//!   run missed while it was off is not made up, and a clock that lost the
-//!   time starts at its image's date until a time server answers.
+//!   place lost. The timers' records ([`TIMERS`]), the clock's saved time
+//!   ([`CLOCK`]) and what a line's renewal learnt ([`RENEWAL`]) cost the
+//!   machine's upkeep alone ([`Loss::Upkeep`]): a run missed while it was
+//!   off is not made up, a clock that lost the time starts at its image's
+//!   date until a time server answers, and a line whose deadline is learnt
+//!   again is cut by its provider as it would be without atomos.
 //! - **Anchored**, for what must not be lost even without a pool: the last
 //!   version proven and marked good, which the TPM keeps beside the minimum
 //!   version (decision 0078) -- no place of this model.
@@ -58,7 +60,9 @@
 //! the time service sets the clock from its servers either way, and the
 //! image's date bounds it from below (Q-244). So its loss is upkeep
 //! ([`Loss::Upkeep`]), as the timers' records' is: said, and never holding
-//! the build alone.
+//! the build alone. The atomos Network Manager's ([`RENEWAL`]) is reached
+//! the same way, and its loss is upkeep too: the manager brings up the
+//! machine's networks, which a pool that did not import must not keep down.
 //!
 //! Every state directory a unit of an image names (`StateDirectory=`) is one
 //! of [`PLACES`], one [`REBUILT`] names, one a module keeps in a dataset of
@@ -100,6 +104,10 @@ pub enum Keeper {
     /// a pool runs its scrub, trim and checks, and its backups (roadmap
     /// M24.61).
     Timers,
+    /// The atomos Network Manager, where the machine dials a `PPPoE`
+    /// session and runs it: what its scheduled renewal learnt of each line
+    /// (roadmap M21.33).
+    NetworkManager,
 }
 
 /// How a place's unit reaches it, and so whether it waits for its mount.
@@ -504,8 +512,63 @@ pub const SCANNER_KEYS: Place = Place {
     loss: Loss::Holding,
 };
 
+/// What the atomos Network Manager's scheduled renewal learnt of each line
+/// it dials (roadmap M21.33, Q-588): the provider's deadline, the row of
+/// its endings, and the week's costs of the line's traffic, one file a
+/// network in `renewal/`, the manager's alone. Lost, the deadline is
+/// learnt again from three of the provider's cuts and the week from seven
+/// days, and until then the provider cuts the line when it will.
+///
+/// No image carries the manager's unit or its account yet, so no machine
+/// keeps the place ([`Config::keeps`]); declared so that the unit, once an
+/// image carries it, is held to it by the image's audit.
+pub const RENEWAL: Place = Place {
+    keeper: Keeper::NetworkManager,
+    path: "/var/lib/atomos-network-manager",
+    dataset: "atomos-network-manager",
+    unit: Some("atomos-network-manager.service"),
+    // The manager's own account, whose group a client of its model is
+    // given.
+    user: "atomos-network",
+    group: "atomos-network",
+    // As the image carries it, the manager's account's: systemd's own mode
+    // for a state directory. Each file in it is the manager's alone, 0600.
+    mode: 0o755,
+    // A file of about 20 KiB a network, written beside itself and renamed:
+    // the least room a place keeps.
+    reservation: LEAST_ROOM,
+    // Writers at once: one, the manager, a line's file at a time.
+    writers: 1,
+    // Each line's file -- to be there for as long as the machine runs, a
+    // moment no clock reaches: the manager writes it beside itself and
+    // renames it, so its name stays.
+    content: Some(
+        "find /var/lib/atomos-network-manager -mindepth 2 -maxdepth 2 -path '*/renewal/*.json' \
+         -printf '%p 9999999999\\n'",
+    ),
+    holds: "what the scheduled renewal learnt of each PPPoE line: its deadline and its week",
+    lost: "the deadline each line's provider cuts its session at, and the week's costs of its \
+           traffic, so that learning starts over: the provider cuts the line when it will, at \
+           least three times, until a deadline is learnt again, and the renewal is made at 03:00 \
+           rather than in the line's quietest hours until seven days are seen -- which leaves \
+           nobody unprotected: a line atomos does not renew is cut as it would be without it",
+    // Never waited for: the manager brings up every network of the machine,
+    // and a pool that did not import must not keep it from starting.
+    reach: Reach::Optional,
+    loss: Loss::Upkeep,
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 7] = [LEASES, FEEDS, CURSOR, CLOCK, BONDS, SCANNER_KEYS, TIMERS];
+pub const PLACES: [Place; 8] = [
+    LEASES,
+    FEEDS,
+    CURSOR,
+    CLOCK,
+    BONDS,
+    SCANNER_KEYS,
+    TIMERS,
+    RENEWAL,
+];
 
 // No place keeps less than its writers' room: refused as the crate is
 // built.
@@ -715,6 +778,12 @@ impl Config {
             // The desktop carries the scan service, as its module installs
             // it, wherever it is declared.
             Keeper::Scans => crate::schema::desktop::scans(self),
+            // Where the machine dials a PPPoE session and an image runs the
+            // atomos Network Manager -- none does yet: its unit and its
+            // account are in no image, and a place kept for neither would
+            // give a dataset, a rule of `tmpfiles.d` and the place's reboot
+            // claim an account no image defines.
+            Keeper::NetworkManager => false,
         }
     }
 
@@ -744,7 +813,7 @@ impl Config {
 mod tests {
     use super::{
         CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, OWN_DATASETS, PLACES, REBUILT,
-        Reach, SCANNER_KEYS, TIMERS, Unkept, class,
+        RENEWAL, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
     };
 
     #[test]
@@ -841,13 +910,14 @@ mod tests {
     }
 
     #[test]
-    fn only_the_timers_records_and_the_clock_cost_upkeep_and_every_machine_keeps_them() {
-        // A run missed, a clock started at its image's date: upkeep behind;
-        // every other place is what a pool is declared for (decision 0094).
+    fn the_timers_the_clock_and_a_renewal_alone_cost_upkeep_and_every_machine_keeps_timers() {
+        // A run missed, a clock started at its image's date, a line cut by
+        // its provider as without atomos: upkeep behind; every other place
+        // is what a pool is declared for (decision 0094).
         for place in PLACES {
             assert_eq!(
                 place.loss == Loss::Upkeep,
-                place == TIMERS || place == CLOCK,
+                place == TIMERS || place == CLOCK || place == RENEWAL,
                 "{}",
                 place.path
             );
@@ -1002,6 +1072,55 @@ mod tests {
             config(&format!("hardware: [audio]\n{pooled}")).state_places(),
             [&CLOCK, &TIMERS]
         );
+    }
+
+    /// Verifies: REQ-NET-808. Technique: partition (the place's own
+    /// fields; a machine that dials a `PPPoE` session with a pool, one
+    /// without). Oracle: specification (decision 0094: a place is a dataset
+    /// of its own at the path its service knows, of its unit's account;
+    /// reached by `ReadWritePaths=-` where its loss leaves nobody
+    /// unprotected; kept only where a machine runs its service, which no
+    /// image does yet for the atomos Network Manager).
+    #[test]
+    fn the_network_manager_s_renewal_is_a_place_no_machine_keeps_until_an_image_runs_it() {
+        // The directory its renewal writes into, below its own, and the
+        // unit's, by its account, reached without its mount required.
+        assert_eq!(RENEWAL.directory(), "atomos-network-manager");
+        assert_eq!(
+            RENEWAL
+                .content
+                .map(|content| content.contains("'*/renewal/*.json'")),
+            Some(true)
+        );
+        assert!(RENEWAL.kept_by("atomos-network-manager.service"));
+        assert!(!RENEWAL.kept_by("NetworkManager.service"));
+        assert_eq!(
+            (RENEWAL.user, RENEWAL.group, RENEWAL.mode),
+            ("atomos-network", "atomos-network", 0o755)
+        );
+        assert_eq!(RENEWAL.reach, Reach::Optional);
+        assert_eq!(class("atomos-network-manager"), Some(Class::Kept(&RENEWAL)));
+        // No machine keeps it while no image runs the manager: not one that
+        // dials with a pool, nor one without.
+        let config = |source: &str| {
+            crate::recommended::on("networks:\n  - name: uplink\n    internet: none\n", source)
+                .expect("the case reads")
+        };
+        let dials = "networks:\n  - network: uplink\n    pppoe:\n      username: isp\n      \
+                     password: vault:isp\nvault:\n  unlock: passphrase\n";
+        let pooled = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                      datasets:\n      - name: srv\n        path: /srv\n";
+        for source in [dials.to_owned(), format!("{dials}{pooled}")] {
+            let machine = config(&source);
+            assert!(
+                machine
+                    .networks
+                    .iter()
+                    .any(crate::schema::networks::Network::dials)
+            );
+            assert!(!machine.keeps(super::Keeper::NetworkManager), "{source}");
+            assert!(!machine.state_places().contains(&&RENEWAL), "{source}");
+        }
     }
 
     #[test]

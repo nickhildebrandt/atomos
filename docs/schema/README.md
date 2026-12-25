@@ -1820,6 +1820,17 @@ in the clear, a weakening held until the project acknowledges
 for the network. MS-CHAPv1, EAP and MS-CHAPv2 are refused at their line
 (the cryptography standard of 2026-12-13; Q-547's answer).
 
+**When the session is renewed** is learnt, the standard, and never written
+(Q-588): where the provider ends every session at the same age, the
+machine ends it itself before that deadline and dials again at once, in the
+span of the day it learnt to be its quietest, deferred while a call or
+one of its backups or updates runs, up to 30 minutes before the deadline. `renewal: never` leaves the session to the
+provider's own cut; `renewal: 03:00-05:00`, a span of the day in the
+machine's timezone, across midnight where it ends before it begins
+(`23:00-01:00`), is for a person who knows when the line is idle. A line
+whose provider never ends a session is never renewed, whatever is written.
+`renewal: learnt` is refused as the standard written.
+
 ### How the vault opens
 
 A `vault:` reference is a secret in the vault, and a vault nobody says how to

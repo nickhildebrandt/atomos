@@ -97,7 +97,26 @@ fn held_together(plan: &Plan) -> Result<(), Error> {
     rules(plan)?;
     sessions(plan, &links)?;
     wlans(plan, &links)?;
-    vrrp(plan, &links)
+    vrrp(plan, &links)?;
+    vetoes(plan)
+}
+
+/// Each veto's unit a service systemd takes, and named once.
+fn vetoes(plan: &Plan) -> Result<(), Error> {
+    let mut seen = BTreeSet::new();
+    for veto in &plan.vetoes {
+        let what = || format!("the veto of {}", veto.unit);
+        if !veto.named() {
+            return Err(Error::Unbounded {
+                what: what(),
+                why: "a veto's unit is a service's name systemd takes, `<name>.service`",
+            });
+        }
+        if !seen.insert(&veto.unit) {
+            return Err(Error::Twice { what: what() });
+        }
+    }
+    Ok(())
 }
 
 /// The links by name, each once.

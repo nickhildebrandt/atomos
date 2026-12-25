@@ -101,5 +101,6 @@
   ],
   "sessions": [],
   "wlans": [],
-  "vrrp": []
+  "vrrp": [],
+  "vetoes": []
 }

@@ -112,7 +112,7 @@ entered by the block that adds it.
 | [0091](../decisions/0091-the-cache-kept-by-reachability.md) | - | in force | owed: BUILD |
 | [0092](../decisions/0092-ip-reputation-and-country-narrowing.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-FIREWALL-5, REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-102, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-NETLINK-7 |
 | [0093](../decisions/0093-journal-verification-off-the-machine.md) | amended by [0095](../decisions/0095-journal-verification-in-rust.md) | in force in part; superseded in part by [0095](../decisions/0095-journal-verification-in-rust.md) | REQ-VAULT-154, REQ-VAULT-157, REQ-VAULT-158, REQ-VAULT-167; owed: OBSERVE |
-| [0094](../decisions/0094-one-state-model.md) | amended by [0097](../decisions/0097-the-velocity-brake.md) | in force in part; superseded in part by Q-362 | REQ-PERM-26, REQ-PERM-27, REQ-PERM-154, REQ-PERM-155, REQ-UPDATE-67, REQ-UPDATE-85, REQ-UPDATE-86, REQ-UPDATE-87, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-90, REQ-UPDATE-91, REQ-UPDATE-92, REQ-UPDATE-108, REQ-UPDATE-188; owed: STORAGE |
+| [0094](../decisions/0094-one-state-model.md) | amended by [0097](../decisions/0097-the-velocity-brake.md) | in force in part; superseded in part by Q-362 | REQ-PERM-26, REQ-PERM-27, REQ-PERM-154, REQ-PERM-155, REQ-UPDATE-67, REQ-UPDATE-85, REQ-UPDATE-86, REQ-UPDATE-87, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-90, REQ-UPDATE-91, REQ-UPDATE-92, REQ-UPDATE-108, REQ-UPDATE-188, REQ-NET-808; owed: STORAGE |
 | [0095](../decisions/0095-journal-verification-in-rust.md) | amended 2026-12-16 | in force | REQ-VAULT-154, REQ-VAULT-157, REQ-VAULT-158, REQ-VAULT-159, REQ-VAULT-160, REQ-VAULT-161, REQ-VAULT-162, REQ-VAULT-163, REQ-VAULT-164, REQ-VAULT-165, REQ-VAULT-166; owed: OBSERVE, CRYPTO |
 | [0096](../decisions/0096-the-administrators-rights.md) | amended by [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | in force | REQ-LOGIN-126, REQ-LOGIN-127, REQ-PERM-28, REQ-PERM-29, REQ-PERM-127, REQ-PERM-129, REQ-PERM-130, REQ-PERM-131, REQ-PERM-132, REQ-PERM-133, REQ-PERM-134, REQ-PERM-137, REQ-PERM-138, REQ-PERM-139, REQ-PERM-140, REQ-PERM-141, REQ-SIGN-88, REQ-SIGN-90, REQ-SIGN-120, REQ-VAULT-169, REQ-VAULT-175, REQ-VAULT-178, REQ-VAULT-186, REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-205, REQ-VAULT-212; owed: IDENTITY |
 | [0097](../decisions/0097-the-velocity-brake.md) | amended 2026-12-22 | in force | REQ-LOGIN-120, REQ-UPDATE-93, REQ-UPDATE-94, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-97, REQ-UPDATE-98, REQ-UPDATE-99, REQ-UPDATE-100, REQ-UPDATE-101, REQ-UPDATE-102, REQ-UPDATE-103, REQ-UPDATE-104, REQ-UPDATE-105, REQ-UPDATE-106, REQ-UPDATE-107, REQ-UPDATE-108, REQ-UPDATE-109, REQ-UPDATE-110, REQ-UPDATE-111, REQ-UPDATE-112, REQ-UPDATE-113, REQ-UPDATE-114; owed: FLEET, IDENTITY |
@@ -231,6 +231,7 @@ entered by the block that adds it.
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
+| [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
 
 ## Settled questions
 
@@ -780,7 +781,7 @@ entered by the block that adds it.
 | Q-567 | amended 2026-12-20 | in force | none: carried by 0162 |
 | Q-568 | amended by Q-633 | in force | owed: NET, BUILD |
 | Q-569 | - | in force | REQ-FIREWALL-121 |
-| Q-570 | - | in force | REQ-FIREWALL-158, REQ-FIREWALL-159; owed: NET |
+| Q-570 | - | in force | REQ-FIREWALL-158, REQ-FIREWALL-159, REQ-NET-804; owed: NET |
 | Q-571 | amended by Q-635 | in force | REQ-SIGN-7; owed: BUILD |
 | Q-572 | - | in force | owed: NET, CRYPTO, DEP |
 | Q-573 | - | in force | owed: NET |
@@ -798,7 +799,7 @@ entered by the block that adds it.
 | Q-585 | - | in force | REQ-BOOT-129, REQ-LOGIN-67, REQ-UPDATE-50, REQ-VAULT-92, REQ-VAULT-93, REQ-VAULT-94, REQ-VAULT-95; owed: CONFIG |
 | Q-586 | amended 2026-12-20 | in force | REQ-CI-338, REQ-SIGN-127; owed: RELEASE, TEST |
 | Q-587 | - | in force | REQ-PERM-138, REQ-PERM-140, REQ-PERM-141, REQ-VAULT-169, REQ-VAULT-185 |
-| Q-588 | amended 2026-12-20 | in force | owed: NET |
+| Q-588 | amended 2026-12-25 | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806, REQ-NET-807 |
 | Q-589 | - | in force | owed: DESKTOP |
 | Q-590 | amended by Q-629 | in force | REQ-PERM-112, REQ-PERM-116; owed: BUS |
 | Q-591 | - | in force | REQ-PERM-88, REQ-PERM-115; owed: SEC, DESKTOP |
@@ -2110,7 +2111,7 @@ entered by the block that adds it.
 | M21.30 | - | in force | REQ-FIREWALL-195; owed: NET |
 | M21.31 | amended 2026-12-21 | in force | owed: NET, DESKTOP |
 | M21.32 | amended 2026-12-20 | in force | owed: NET, OBSERVE |
-| M21.33 | - | in force | owed: NET |
+| M21.33 | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-803, REQ-NET-804, REQ-NET-805, REQ-NET-806, REQ-NET-807, REQ-NET-808, REQ-NETLINK-29 |
 | M21.35 | - | in force | owed: NET, DESKTOP |
 | M21.34 | - | in force | owed: TEST, NET |
 | M21.36 | - | in force | owed: NET |
