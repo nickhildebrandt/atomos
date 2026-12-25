@@ -281,7 +281,7 @@ fn server_absent() {
         texts(&page)
     );
     let absent = journal::awaited(Sought::Failure(
-        "a setting's service could not be followed: the sound server could not be followed: \
+        "the service of the page sound could not be followed: the sound server could not be followed: \
          the sound server's socket failed",
     ));
     assert_eq!(absent.priority, Priority::Notice);
@@ -301,7 +301,9 @@ fn server_absent() {
             .iter()
             .any(|text| text == "The service that owns this setting does not answer.")
     });
-    let gone = journal::awaited(Sought::Failure("a setting's service could not be followed"));
+    let gone = journal::awaited(Sought::Failure(
+        "the service of the page sound could not be followed",
+    ));
     assert_eq!(gone.priority, Priority::Notice);
     window.destroy();
 }
@@ -420,23 +422,23 @@ fn server_breaking() {
     // What each server's breach is said as, in the order of the servers.
     let said = [
         Sought::Text(
-            "a setting's service could not be followed: the sound server could not be followed: \
+            "the service of the page sound could not be followed: the sound server could not be followed: \
              the sound server answered tag 7, not the command waited for",
         ),
         Sought::Text(
-            "a setting's service could not be followed: the sound server could not be followed: \
+            "the service of the page sound could not be followed: the sound server could not be followed: \
              the sound server answered error 5",
         ),
         Sought::Failure(
-            "a setting's service could not be followed: the sound server could not be followed: \
+            "the service of the page sound could not be followed: the sound server could not be followed: \
              the sound server's packet breaks the protocol",
         ),
         Sought::Text(
-            "a setting's service could not be followed: the sound server could not be followed: \
+            "the service of the page sound could not be followed: the sound server could not be followed: \
              the sound server answered tag 103, not the command waited for",
         ),
         Sought::Failure(
-            "a setting's service could not be followed: the sound server could not be followed: \
+            "the service of the page sound could not be followed: the sound server could not be followed: \
              the sound server's socket failed",
         ),
     ];
@@ -498,7 +500,7 @@ fn server_denying() {
         texts(&page)
     );
     let denied = journal::awaited(Sought::Text(
-        "a setting's service could not be followed: the sound server could not be followed: \
+        "the service of the page sound could not be followed: the sound server could not be followed: \
          the sound server answered error 1",
     ));
     assert_eq!(denied.priority, Priority::Notice);
@@ -520,7 +522,7 @@ fn server_silent() {
         texts(&page)
     );
     let silent = journal::awaited(Sought::Text(
-        "a setting's service could not be followed: the sound server could not be followed: \
+        "the service of the page sound could not be followed: the sound server could not be followed: \
          the sound server did not answer within 200ms",
     ));
     assert_eq!(silent.priority, Priority::Notice);
@@ -541,7 +543,7 @@ fn server_falling_silent() {
             .any(|text| text == "The service that owns this setting does not answer.")
     });
     let silent = journal::awaited(Sought::Text(
-        "a setting's service could not be followed: the sound server could not be followed: \
+        "the service of the page sound could not be followed: the sound server could not be followed: \
          the sound server did not answer within 200ms",
     ));
     assert_eq!(silent.priority, Priority::Notice);
@@ -581,7 +583,7 @@ fn server_halted() {
             .any(|text| text == "The service that owns this setting does not answer.")
     });
     let hung = journal::awaited(Sought::Text(
-        "a setting's service could not be followed: the sound server could not be followed: \
+        "the service of the page sound could not be followed: the sound server could not be followed: \
          the sound server did not answer within 5s",
     ));
     assert_eq!(hung.priority, Priority::Notice);

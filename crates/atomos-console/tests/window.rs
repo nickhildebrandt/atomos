@@ -30,8 +30,12 @@ use atomos_desktop_kit::{program, shortcuts};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{drained, ran_for, until};
-use atomos_desktop_testkit::{accessibility, activation, conformance, picture, window_state};
+use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
 use atomos_journal::Priority;
+use atomos_journal::message::console::{
+    CONSOLE_CLIPBOARD_UNREAD, CONSOLE_SHELL_END_PASSED_OVER, CONSOLE_SHELL_NOT_STARTED,
+};
+use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 use atomos_shell_interface::file_actions;
 use atomos_systemd_client::unit::Unit;
 use atomos_testkit::run::{Run, ended};
@@ -94,10 +98,6 @@ fn main() -> ExitCode {
         Test::new(
             "the_shortcuts_dialog_shows_every_key_help_on_ctrl_f1",
             shortcuts,
-        ),
-        Test::new(
-            "the_main_window_opens_at_the_size_the_last_one_closed_at",
-            reopened,
         ),
         Test::new("the_status_icons_are_in_the_resource", icons),
         Test::ignored(
@@ -824,7 +824,7 @@ fn refused() {
         "{}",
         banner.title()
     );
-    let failure = journal::awaited(Sought::Failure("a shell could not be started"));
+    let failure = journal::awaited(Sought::Message(&CONSOLE_SHELL_NOT_STARTED));
     assert_eq!(failure.priority, Priority::Warning);
     assert!(failure.text.contains("no shell today"), "{}", failure.text);
     assert!(!tab.closes_on_exit());
@@ -991,10 +991,13 @@ fn stray_ends() {
         .expect("sent");
     ran_for(Duration::from_millis(800));
     assert!(!tab.ended(), "an end said while the owner is no image's");
-    let unchecked = journal::awaited(Sought::Failure(
-        "an end of a shell said by another name was not checked",
-    ));
+    let unchecked = journal::awaited(Sought::Message(&CONSOLE_SHELL_END_PASSED_OVER));
     assert_eq!(unchecked.priority, Priority::Notice);
+    assert!(
+        unchecked.text.contains(" was not checked: "),
+        "{}",
+        unchecked.text
+    );
     Host::get().state().unit = host::installed();
     typed(&tab, "exit\n");
     until("the window closes", || !window.is_visible());
@@ -1325,27 +1328,6 @@ fn shortcuts() {
     closed();
 }
 
-/// The main window opens at the size the last one closed at, which the kit
-/// keeps in the Console's settings (the rulebook, R23.13). Technique:
-/// state transition, a window closed and one opened; oracle: the size the
-/// first was closed at.
-fn reopened() {
-    let application = registered();
-    let settings = fresh_settings();
-    let opened = || {
-        let window = Window::new(&application, &settings);
-        window.add_tab(None, None, Some("Shell"));
-        window.upcast::<gtk::Window>()
-    };
-    assert_eq!(
-        window_state::reopened(&application, &settings, opened),
-        Vec::<String>::new()
-    );
-    fresh_settings();
-    program::set_settings(&application, &gio::Settings::new(settings::SCHEMA.word()));
-    closed();
-}
-
 /// The committed resource is what GLib's compiler makes of its list.
 fn compiled_resource() {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources");
@@ -1572,7 +1554,7 @@ fn clipboard_without_text() {
     clipboard.set_content(Some(&provider)).expect("set");
     act(&tab, "term.paste");
     toasted(&tab, "Couldn't Paste Text");
-    let failure = journal::awaited(Sought::Failure("the clipboard could not be read"));
+    let failure = journal::awaited(Sought::Message(&CONSOLE_CLIPBOARD_UNREAD));
     assert_eq!(failure.priority, Priority::Info);
     // Text that is none pastes nothing.
     let nothing = gtk::gdk::ContentProvider::for_value(&None::<String>.to_value());
@@ -1784,7 +1766,7 @@ fn application_paths() {
     assert_eq!(unregistered.priority, Priority::Error);
     application::started(Ok(()));
     PROGRAM.translate_from(Path::new("in\0valid"));
-    let unbound = journal::awaited(Sought::Failure("the translations could not be bound"));
+    let unbound = journal::awaited(Sought::Message(&APP_TRANSLATIONS_NOT_BOUND));
     assert_eq!(unbound.priority, Priority::Warning);
     PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
     application.activate();

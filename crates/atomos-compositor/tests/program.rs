@@ -124,7 +124,7 @@ fn an_unknown_argument_is_refused_with_the_known_ones() {
     assert_eq!(
         said,
         "<3>unknown argument \"--fullscreen\"; known: --check-every-frame, --frame-records, \
-         --headless, --device PATH, --bus ADDRESS, --session-target UNIT, \
+         --headless, --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
          --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH\n"
     );
 }
@@ -683,6 +683,59 @@ fn asked_to_stop_it_tells_systemd_it_stops_as_it_told_it_was_ready() {
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
     assert_eq!(systemd_was_told(&systemd), "STOPPING=1");
+}
+
+#[test]
+fn the_state_directory_s_record_is_read_as_it_starts_and_one_unread_is_set_aside() {
+    // Decision 0361: `--state` names the directory the windows' layouts
+    // are kept in, read before any client. A record of another shape is
+    // set aside and said, and the program serves.
+    let state = tempfile::tempdir().expect("a state directory");
+    std::fs::write(state.path().join("windows.json"), b"{}").expect("written");
+    let program = started_on(&[OsStr::new("--state"), state.path().as_os_str()], &[]);
+    let before = program.before.clone();
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    let all = format!("{before}{said}");
+    assert!(
+        all.contains("<4>the windows open as new ones: the record of their layouts"),
+        "{all}"
+    );
+    assert_eq!(
+        std::fs::read(state.path().join("windows.json.unreadable")).expect("set aside"),
+        b"{}"
+    );
+}
+
+/// Requirement: a state the unit handed that is not the person's own
+/// directory is neither read nor written, that is said, and the program
+/// serves (decision 0361, the person's own places). Technique: `--state`
+/// naming a file. Oracle: the error the program says, and the file as it
+/// was, nothing made beside it.
+#[test]
+fn a_state_that_is_no_directory_is_said_and_kept_no_window_s_place() {
+    let place = tempfile::tempdir().expect("a directory");
+    let state = place.path().join("state");
+    std::fs::write(&state, b"a file").expect("written");
+    let program = started_on(&[OsStr::new("--state"), state.as_os_str()], &[]);
+    let before = program.before.clone();
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    let all = format!("{before}{said}");
+    assert!(
+        all.contains(&format!(
+            "<3>the state handed at {} is not the person's own directory (",
+            state.display()
+        )),
+        "{all}"
+    );
+    assert!(all.contains("so no window's place is kept\n"), "{all}");
+    assert_eq!(std::fs::read(&state).expect("the file"), b"a file");
+    let beside: Vec<_> = std::fs::read_dir(place.path())
+        .expect("the directory")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    assert_eq!(beside, [OsStr::new("state")]);
 }
 
 #[test]
