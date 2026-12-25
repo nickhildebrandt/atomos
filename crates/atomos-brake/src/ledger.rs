@@ -59,8 +59,6 @@
 
 use std::fmt::Write as _;
 
-use atomos_cryptography::digest::sha256;
-
 use crate::class::Class;
 use crate::clock::{Reading, authenticated, elapsed};
 use crate::limits::Window;
@@ -360,7 +358,7 @@ impl Ledger {
         // An epoch's entry is digits and a digest alone, and always reads
         // back (the round trip's property test).
         let cause = Record::Broken(Cause::Unread {
-            ledger: sha256(broken),
+            ledger: atomos_cryptography::digest::content(broken),
         });
         let _ = ledger.append(at, cause);
         ledger
@@ -621,7 +619,7 @@ impl Ledger {
         for entry in &self.entries {
             let _ = writeln!(text, "{}", entry.leaf());
         }
-        let sum = hex::encode(sha256(text.as_bytes()));
+        let sum = hex::encode(atomos_cryptography::digest::content(text.as_bytes()));
         let _ = writeln!(text, "{SUMMED} {sum}");
         text
     }
@@ -646,7 +644,12 @@ impl Ledger {
             .and_then(|text| text.rsplit_once('\n'))
             .ok_or(Error::Sum)?;
         let summed = &text[..=summed.len()];
-        if sum != format!("{SUMMED} {}", hex::encode(sha256(summed.as_bytes()))) {
+        if sum
+            != format!(
+                "{SUMMED} {}",
+                hex::encode(atomos_cryptography::digest::content(summed.as_bytes()))
+            )
+        {
             return Err(Error::Sum);
         }
         let mut entries: Vec<Entry> = Vec::new();
@@ -787,7 +790,6 @@ pub enum Error {
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::digest::sha256;
 
     use super::{
         Acted, Block, Cause, Entry, Error, FIRST_LINE, Ledger, Outcome, RECOVERY, Record, SUMMED,
@@ -974,7 +976,9 @@ mod tests {
             empty,
             format!(
                 "{FIRST_LINE}\n{SUMMED} {}\n",
-                hex::encode(sha256(format!("{FIRST_LINE}\n").as_bytes()))
+                hex::encode(atomos_cryptography::digest::content(
+                    format!("{FIRST_LINE}\n").as_bytes()
+                ))
             )
         );
         assert_eq!(Ledger::read(empty.as_bytes()).expect("empty").entries(), []);
@@ -995,7 +999,7 @@ mod tests {
         }
         // A line summed again that is no entry.
         let summed = |body: String| {
-            let sum = hex::encode(sha256(body.as_bytes()));
+            let sum = hex::encode(atomos_cryptography::digest::content(body.as_bytes()));
             format!("{body}{SUMMED} {sum}\n")
         };
         let body = text.rsplit_once(SUMMED).expect("summed").0.to_owned();
