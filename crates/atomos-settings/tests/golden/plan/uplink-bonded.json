@@ -89,9 +89,11 @@
       "over": "external_vlan",
       "username": "isp-user@provider",
       "authentication": "chap",
-      "password": "isp"
+      "password": "isp",
+      "renewal": "learnt"
     }
   ],
   "wlans": [],
-  "vrrp": []
+  "vrrp": [],
+  "vetoes": []
 }

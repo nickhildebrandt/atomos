@@ -267,6 +267,59 @@ fn the_tracker_s_table_is_claimed_as_the_machine_works_it_out() {
     );
 }
 
+/// Verifies: REQ-NET-805. Technique: partition (a machine that dials a
+/// PPPoE session, one at a written address). Oracle: specification (roadmap
+/// M21.33: the Network Manager learns the line's quiet time from what the
+/// tracker counted and stamped of each connection, so a machine that dials
+/// is held to both settings by a claim of their own, broken by both turned
+/// off; the table's size is its own claim on every machine, broken by a
+/// smaller table, whatever else the machine is held to).
+#[test]
+fn a_machine_that_dials_is_held_to_its_tracker_counting_each_connection() {
+    let dialled = public(&PUBLIC.replace(
+        "    address: 5.1.0.20/24\n    gateway: 5.1.0.1\n",
+        "    pppoe:\n      username: someone\n      password: vault:pppoe\n",
+    ));
+    let held = claim(&dialled, "firewall:tracking/accounted");
+    assert_eq!(held.level, Level::Three);
+    let Check::CommandSucceeds { argv } = &held.check else {
+        panic!("a command");
+    };
+    assert_eq!(
+        argv[2],
+        "test \"$(sysctl -n net.netfilter.nf_conntrack_acct)\" = 1 && test \"$(sysctl -n \
+         net.netfilter.nf_conntrack_timestamp)\" = 1"
+    );
+    // Its breaker turns both off, and its mend on again.
+    assert_eq!(
+        breaks(held),
+        "sysctl -q -w net.netfilter.nf_conntrack_acct=0 net.netfilter.nf_conntrack_timestamp=0"
+    );
+    assert!(
+        matches!(&held.breaker, Breaker::Commands { mends, .. } if mends == "sysctl -q -w net.netfilter.nf_conntrack_acct=1 net.netfilter.nf_conntrack_timestamp=1"),
+        "{:?}",
+        held.breaker
+    );
+    // The table's size is its own claim there too, held and broken by the
+    // size alone.
+    let fixed = public(PUBLIC);
+    for machine in [&dialled, &fixed] {
+        let table = claim(machine, "firewall:connection_table");
+        let Check::CommandSucceeds { argv } = &table.check else {
+            panic!("a command");
+        };
+        assert!(!argv[2].contains("nf_conntrack_acct"), "{}", argv[2]);
+        assert!(!argv[2].contains("nf_conntrack_timestamp"), "{}", argv[2]);
+        assert_eq!(
+            breaks(table),
+            "echo 65536 > /proc/sys/net/netfilter/nf_conntrack_max"
+        );
+    }
+    // A machine that does not dial counts nothing, and is held to nothing
+    // of it.
+    assert!(!ids(&fixed).contains(&"firewall:tracking/accounted"));
+}
+
 #[test]
 fn the_syn_proxy_s_thresholds_are_claimed_as_atomos_connection_table_derives_them() {
     let claims = public(&PUBLIC.replace("speaks: [https]", "speaks: [https, https/8443]"));

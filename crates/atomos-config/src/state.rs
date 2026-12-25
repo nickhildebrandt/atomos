@@ -87,7 +87,8 @@ pub enum Keeper {
     /// place is kept.
     Shipper,
     /// The atomos Network Manager, where it runs (roadmap M21.31, decision
-    /// 0245): the persons' profiles and what each learnt.
+    /// 0245): the persons' profiles and what each learnt, and what its
+    /// scheduled renewal learnt of each line it dials (roadmap M21.33).
     NetworkManager,
     /// The shipper of the machine's own metrics, where the journal's is
     /// kept and the machine runs a producer of them (roadmap M7.2): its
@@ -589,7 +590,11 @@ pub const BUFFER: Place = Place {
 /// persons' network profiles, one file each, with what each learnt of its
 /// network -- that it takes WPA3's SAE alone, the channels it was last
 /// found on. One place for everything the service keeps, which the
-/// reconciler's own kept state joins (roadmap M21.3).
+/// reconciler's own kept state joins (roadmap M21.3), as what its scheduled
+/// renewal learnt of each `PPPoE` line it dials does (roadmap M21.33,
+/// Q-588): the provider's deadline, the row of its endings and the week's
+/// costs of the line's traffic, one file a network in `renewal/`, mode
+/// 0600.
 pub const NETWORK: Place = Place {
     keeper: Keeper::NetworkManager,
     path: "/var/lib/atomos-network-manager",
@@ -601,19 +606,22 @@ pub const NETWORK: Place = Place {
     group: "atomos-network",
     // The service's alone: everyone's profiles hold their secrets.
     mode: 0o700,
-    // At most 256 profiles of a few KiB each, each written beside itself
-    // and renamed: the least room a place keeps.
+    // At most 256 profiles of a few KiB each and a file of about 20 KiB a
+    // line dialled, each written beside itself and renamed: the least room
+    // a place keeps.
     reservation: LEAST_ROOM,
     // Writers at once: one, the service.
     writers: 1,
     // A person forgets a profile as they please: the place's own outliving
     // is what the claim asks.
     content: None,
-    holds: "the persons' network profiles and what each learnt of its network",
+    holds: "the persons' network profiles and what each learnt of its network, and what the \
+            scheduled renewal learnt of each PPPoE line: its deadline and its week",
     lost: "every person's network profile and what each learnt -- that its network takes WPA3's \
            SAE alone, so that a twin of it offering less is refused -- and everyone's profiles' \
            secrets: each start joins a twin offering a pre-shared key again, and the persons \
-           join their networks anew",
+           join their networks anew; and each PPPoE line's deadline and week, learnt again \
+           while its provider cuts it when it will",
     reach: Reach::Required,
     // A twin of a network offering less is joined again: somebody left
     // unprotected.
@@ -1252,6 +1260,47 @@ mod tests {
             config(&format!("hardware: [audio]\n{pooled}")).state_places(),
             [&CLOCK, &TIMERS]
         );
+    }
+
+    /// Verifies: REQ-NET-808. Technique: partition (the place's own
+    /// fields; a machine that dials a `PPPoE` session with a pool, one
+    /// without). Oracle: specification (decision 0094: one place for
+    /// everything the atomos Network Manager keeps, the renewal's lines
+    /// among it; kept only where a machine runs its service, which no image
+    /// does yet).
+    #[test]
+    fn the_network_manager_s_renewal_is_kept_in_its_place_no_machine_keeps_until_an_image_runs_it()
+    {
+        // The service's one place, which says the renewal's lines among
+        // what it holds and what its loss costs.
+        assert_eq!(class("atomos-network-manager"), Some(Class::Kept(&NETWORK)));
+        assert!(
+            NETWORK
+                .holds
+                .contains("what the scheduled renewal learnt of each PPPoE line")
+        );
+        assert!(NETWORK.lost.contains("each PPPoE line's deadline and week"));
+        // No machine keeps it while no image runs the manager: not one that
+        // dials with a pool, nor one without.
+        let config = |source: &str| {
+            crate::recommended::on("networks:\n  - name: uplink\n    internet: none\n", source)
+                .expect("the case reads")
+        };
+        let dials = "networks:\n  - network: uplink\n    pppoe:\n      username: isp\n      \
+                     password: vault:isp\nvault:\n  unlock: passphrase\n";
+        let pooled = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                      datasets:\n      - name: srv\n        path: /srv\n";
+        for source in [dials.to_owned(), format!("{dials}{pooled}")] {
+            let machine = config(&source);
+            assert!(
+                machine
+                    .networks
+                    .iter()
+                    .any(crate::schema::networks::Network::dials)
+            );
+            assert!(!machine.keeps(super::Keeper::NetworkManager), "{source}");
+            assert!(!machine.state_places().contains(&&NETWORK), "{source}");
+        }
     }
 
     #[test]

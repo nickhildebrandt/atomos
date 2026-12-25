@@ -8,7 +8,9 @@
 use atomos_config::error::Error;
 use atomos_config::project;
 use atomos_config::schema::Config;
-use atomos_config::schema::backup::{Source, host_entry, pull_entry, restore_entry, signer_entry};
+use atomos_config::schema::backup::{
+    Source, host_entry, pull_entry, pull_unit, restore_entry, signer_entry, snapshot_unit,
+};
 
 /// A project of one site: a hub, `keeper`, a machine it pulls, `files`, a
 /// class, `desks`, and `blocks` -- the project's `backup`, say -- before
@@ -791,4 +793,36 @@ fn the_world_of_a_machine_pulled_names_its_hub_which_a_test_boots_beside_it() {
         }))
     );
     assert!(!world(machine_named(&machines, "keeper")).contains("hub\t"));
+}
+
+/// Verifies: M21.33 (research pppoe-experience section 4.2). Technique:
+/// partition -- the hub, a machine it pulls, and that machine without a
+/// vault. Oracle: the backup's unit names (`schema::backup`): a renewal
+/// waits for the hub's pull of each machine and for each pool's snapshot
+/// of a machine backed up, and for nothing of a backup no vault gives its
+/// keys, which carries none ([`Config::backup_carried`]).
+#[test]
+fn a_renewal_waits_for_the_backup_s_units_only_where_the_backup_is_carried() {
+    let mut machines = site_assembled(
+        &site_project(""),
+        &[("keeper", &keeper()), ("files", &files())],
+    )
+    .expect("the project assembles");
+    let units = |config: &Config| -> Vec<String> {
+        config.vetoes().into_iter().map(|veto| veto.unit).collect()
+    };
+    let keeper = machine_named(&machines, "keeper");
+    assert!(keeper.backup_carried().is_some());
+    assert_eq!(units(keeper), [pull_unit("files")]);
+    let files = machine_named(&machines, "files");
+    assert!(files.backup_carried().is_some());
+    assert_eq!(units(files), [snapshot_unit("data")]);
+    let at = machines
+        .iter()
+        .position(|config| config.name.value == "files")
+        .expect("files");
+    let mut locked = machines.swap_remove(at);
+    locked.vault = None;
+    assert!(locked.backup.is_some() && locked.backup_carried().is_none());
+    assert_eq!(units(&locked), [] as [String; 0]);
 }

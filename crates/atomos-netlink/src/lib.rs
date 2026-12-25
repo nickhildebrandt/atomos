@@ -22,6 +22,9 @@
 //! - [`diagnostics`]: the sockets' diagnostics -- every socket of a network
 //!   namespace, of the internet's, the Unix and the packet families, with
 //!   what the kernel says of each.
+//! - [`conntrack`]: the connection tracker's requests and the entries of
+//!   its dump -- each connection's ends, protocol, status, TCP state,
+//!   counters and start, and the bytes that name it for its deletion.
 //! - [`generic`]: the generic families, each by the number its controller
 //!   says ([`generic::controller::Families`]); of them [`ethtool`] -- a
 //!   card's features, link modes, link state, channels and rings -- and
@@ -84,6 +87,7 @@
 #![forbid(unsafe_code)]
 
 pub mod attributes;
+pub mod conntrack;
 pub mod diagnostics;
 pub mod ethtool;
 pub mod generic;
