@@ -180,13 +180,12 @@ disallowed-methods = [
     # policy::Digest, OpenSSL's digest by name by the two formats that have no
     # other, dpkg's MD5 and CHAP's -- but in atomos-openssl's own tests of what
     # it binds, which no crate but atomos-cryptography links (C-CRYPTO-1). The
-    # kernel's SHA-256 (AF_ALG) is the programs' that link the C library alone:
-    # PID 1's machine identity and the hardware harness's firmware (decisions
-    # 0039, 0263).
+    # kernel's SHA-256 (AF_ALG) is the program's that links the C library
+    # alone: PID 1's machine identity (decision 0039).
     { path = "atomos_openssl::sha::sha256", reason = "a SHA-256 is made by atomos_cryptography::digest's constructor of what it is of: content, a named standard, a name another program shares, or the framing (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
     { path = "atomos_openssl::hash::MessageDigest::sha256", reason = "a signature takes its digest by the standard's name for it, atomos_cryptography::policy::Digest (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
     { path = "atomos_openssl::hash::hash", reason = "a digest is one of atomos_cryptography::digest's named digests; OpenSSL's digest by its name is dpkg's MD5 and CHAP's alone, which have no other (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
-    { path = "atomos_syscall::net::alg::sha256", reason = "the kernel's SHA-256 is a program's that links the C library alone, PID 1 and the hardware harness (decisions 0039, 0263); every other is atomos_cryptography::digest's (CONTRIBUTING.md §13)", allow-invalid = true },
+    { path = "atomos_syscall::net::alg::sha256", reason = "the kernel's SHA-256 is the program's that links the C library alone, PID 1 (decision 0039); every other is atomos_cryptography::digest's (CONTRIBUTING.md §13)", allow-invalid = true },
     { path = "atomos_cryptography::digest::Pinned::of", reason = "a signed statement's pin is made where the statement names its value, the release timestamp alone: what atomos signs rests on SHA-512 (REQ-SIGN-95), and a value is pinned by it nowhere else (CONTRIBUTING.md §13, decision 0159)", allow-invalid = true },
     # A file or a link in a directory systemd reads units or presets from, or
     # runs generators or programs from, is something systemd starts: the
