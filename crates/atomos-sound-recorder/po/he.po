@@ -10,11 +10,13 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n>10 && n%10==0 ? 2 : 3)\n"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Microphone"
-msgstr ""
+msgstr "מיקרופון"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Input Level"
-msgstr ""
+msgstr "רמת קלט"
 
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
@@ -37,23 +39,28 @@ msgstr "Vorbis"
 msgid "MP3"
 msgstr "MP3"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Quality"
-msgstr ""
+msgstr "איכות"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Speech"
-msgstr ""
+msgstr "דיבור"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Standard"
-msgstr ""
+msgstr "רגילה"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "High"
-msgstr ""
+msgstr "גבוהה"
 
 msgid "Audio Channel"
 msgstr "ערוץ שמע"
 
+# Taken from GNOME's gnome-control-center catalogue (main, 61e90fe15534).
 msgid "Automatic"
-msgstr ""
+msgstr "אוטומטי"
 
 msgid "Mono"
 msgstr "חדקולי (מונו)"
@@ -61,17 +68,21 @@ msgstr "חדקולי (מונו)"
 msgid "Stereo"
 msgstr "דו־קולי (סטריאו)"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "מיקום"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recordings Folder"
-msgstr ""
+msgstr "תיקיית ההקלטות"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Reset to Default"
-msgstr ""
+msgstr "איפוס לברירת המחדל"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose Folder"
-msgstr ""
+msgstr "בחירת תיקייה"
 
 msgid "Resume Recording"
 msgstr "המשך הקלטה"
@@ -106,8 +117,9 @@ msgstr "קפיצה 10 שניות קדימה"
 msgid "Export"
 msgstr "ייצוא"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "More Options"
-msgstr ""
+msgstr "אפשרויות נוספות"
 
 msgid "Save"
 msgstr "שמירה"
@@ -118,14 +130,17 @@ msgstr "רשמקול"
 msgid "Record"
 msgstr "הקלטה"
 
+# Taken from GNOME's gnome-sound-recorder catalogue (main, 902c7ee099f6).
 msgid "Main Menu"
-msgstr ""
+msgstr "תפריט ראשי"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "חיפוש"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Search recordings"
-msgstr ""
+msgstr "חיפוש הקלטות"
 
 msgid "Add Recordings"
 msgstr "הוספת הקלטות"
@@ -133,11 +148,13 @@ msgstr "הוספת הקלטות"
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "יש להשתמש בכפתור <b>הקלטה</b> כדי להקליט צלילים"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "No Results Found"
-msgstr ""
+msgstr "לא נמצאו תוצאות"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
-msgstr ""
+msgstr "יש לנסות חיפוש שונה"
 
 msgid "Yesterday"
 msgstr "אתמול"
@@ -187,137 +204,170 @@ msgstr[3] "לפני %d שנים"
 msgid "Recording %d"
 msgstr "הקלטה %d"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name cannot be empty"
-msgstr ""
+msgstr "השם לא יכול להיות ריק"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the character a file name cannot hold, such as /.
 msgid "The name cannot contain “%s”"
-msgstr ""
+msgstr "השם לא יכול להכיל „%s”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name cannot be “.” or “..”"
-msgstr ""
+msgstr "השם לא יכול להיות „.” או „..”"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The name is too long"
-msgstr ""
+msgstr "השם ארוך מדי"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "צירופי מקשים"
 
 msgid "translator-credits"
 msgstr ""
 "יוסף אור בוצ׳קו\n"
 "מיזם תרגום GNOME לעברית"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_העדפות"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_צירופי מקשים"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "ע_זרה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "חלק משולחן העבודה atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "תוכנית זו מגיעה ללא כל אחריות. מותר לשתף ולשנות אותה בהתאם לתנאי <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "התוכנית מופצת בהתאם לתנאי <a href=\"%1$s\">%2$s</a>. שולחן העבודה atomos שינה אותה בשנת %3$s, והגרסה המשונה מופצת בהתאם לתנאי <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "הרישיונות והיוצרים שלה מפורטים ב<a href=\"%s\">קובץ זכויות היוצרים שלה</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "היוצרים של %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי של גנו, גרסה 2 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי של גנו, גרסה 3 או כל גרסה מאוחרת יותר"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי לספריות של גנו, גרסה 2 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי המוקטן של גנו, גרסה 2.1 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "הרישיון הציבורי הכללי המוקטן של גנו, גרסה 3 או כל גרסה מאוחרת יותר"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "רישיון אפאצ'י, גרסה 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "המדריך אינו מותקן"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "לא ניתן לפתוח את המדריך"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "פעולות"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "ביטול"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "הסתיימה"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "בוטל"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "‏%d פעולה הסתיימה"
+msgstr[1] "‏%d פעולות הסתיימו"
+msgstr[2] "‏%d פעולות הסתיימו"
+msgstr[3] "‏%d פעולות הסתיימו"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "פעולות מתבצעות כעת"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "פעולה עדיין מתבצעת"
+msgstr[1] "פעולות עדיין מתבצעות"
+msgstr[2] "פעולות עדיין מתבצעות"
+msgstr[3] "פעולות עדיין מתבצעות"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "היא יכולה להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומה."
+msgstr[1] "הן יכולות להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומן."
+msgstr[2] "הן יכולות להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומן."
+msgstr[3] "הן יכולות להמשיך לפעול לאחר סגירת החלון, והודעה תבשר על סיומן."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_המשך פעולה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
+msgstr[0] "_ביטול הפעולה"
+msgstr[1] "_ביטול הפעולות"
+msgstr[2] "_ביטול הפעולות"
+msgstr[3] "_ביטול הפעולות"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_אחורה"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "אפשרויות תצוגה"
 
 msgid "Record sound via the microphone and play it back"
 msgstr "להקליט קול באמצעות המיקרופון ולנגן שוב"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Sound Recorder"
-msgstr ""
+msgstr "_על רשמקול"
 
 #. Translators: %s is the name of the recording that was deleted.
 msgid "\"%s\" deleted"
@@ -326,15 +376,18 @@ msgstr "‏„%s” נמחק"
 msgid "Undo"
 msgstr "ביטול"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "\"%s\" is not connected: recording from the default microphone"
-msgstr ""
+msgstr "‏„%s” אינו מחובר: ההקלטה מתבצעת ממיקרופון ברירת המחדל"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No microphone is connected"
-msgstr ""
+msgstr "אין מיקרופון מחובר"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No sound service is running, so no microphone can be found"
-msgstr ""
+msgstr "אין שירות שמע פועל, ולכן לא ניתן למצוא מיקרופון"
 
 msgid "Export Recording"
 msgstr "ייצור הקלטה"
@@ -342,35 +395,45 @@ msgstr "ייצור הקלטה"
 msgid "_Export"
 msgstr "_ייצוא"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording failed"
-msgstr ""
+msgstr "ההקלטה נכשלה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be exported"
-msgstr ""
+msgstr "לא ניתן לייצא את ההקלטה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be deleted"
-msgstr ""
+msgstr "לא ניתן למחוק את ההקלטה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording with that name already exists"
-msgstr ""
+msgstr "כבר קיימת הקלטה בשם הזה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be renamed"
-msgstr ""
+msgstr "לא ניתן לשנות את שם ההקלטה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording is in progress"
-msgstr ""
+msgstr "מתבצעת הקלטה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A recording is playing"
-msgstr ""
+msgstr "מתנגנת הקלטה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Playback position"
-msgstr ""
+msgstr "מיקום הניגון"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The recording could not be played"
-msgstr ""
+msgstr "לא ניתן לנגן את ההקלטה"
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Print version information and exit"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -396,21 +459,24 @@ msgctxt "shortcut window"
 msgid "Open menu"
 msgstr "פתיחת תפריט"
 
+# Taken from GNOME's gnome-maps catalogue (main, b52c30113d9c).
 msgctxt "shortcut window"
 msgid "Show Preferences"
-msgstr ""
+msgstr "הצגת העדפות"
 
 msgctxt "shortcut window"
 msgid "Keyboard shortcuts"
 msgstr "צירופי מקשים"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Show Help"
-msgstr ""
+msgstr "הצגת עזרה"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "סגירת חלון"
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -436,29 +502,35 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "ייצוא"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgctxt "shortcut window"
 msgid "Search"
-msgstr ""
+msgstr "חיפוש"
 
+# Taken from GNOME's gnome-maps catalogue (main, b52c30113d9c).
 msgid "System Default"
-msgstr ""
+msgstr "ברירת המחדל של המערכת"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".
 msgid "%s (not connected)"
-msgstr ""
+msgstr "‏%s (לא מחובר)"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Select"
-msgstr ""
+msgstr "_בחירה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only a folder on this computer can hold recordings"
-msgstr ""
+msgstr "רק תיקייה במחשב זה יכולה להכיל הקלטות"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "שמע;אודיו;יישום;הקלטה;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
-msgstr ""
+msgstr "רשמקול מספק מנשק פשוט ומודרני המאפשר להקליט ולנגן תזכירים קוליים בקלות."
 
 msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
 msgstr "רשמקול מטפל באופן אוטומטי בתהליך השמירה כך שלא נדרש לדאוג על השלכה בטעות של הקלטה קודמת."
@@ -466,8 +538,9 @@ msgstr "רשמקול מטפל באופן אוטומטי בתהליך השמיר�
 msgid "Supported audio formats:"
 msgstr "תבניות שמע נתמכות:"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Ogg Vorbis, Opus, FLAC and MP3"
-msgstr ""
+msgstr "‏Ogg Vorbis, Opus, FLAC ו־MP3"
 
 msgid "Maps media types to audio encoder preset names."
 msgstr "Maps media types to audio encoder preset names."
@@ -475,41 +548,53 @@ msgstr "Maps media types to audio encoder preset names."
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recording quality"
-msgstr ""
+msgstr "איכות ההקלטה"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
-msgstr ""
+msgstr "רמת הגדרות המקודד שבה נעשית ההקלטה: דיבור (speech), רגילה (standard) או גבוהה (high). ל־FLAC, שהוא ללא אובדן, אין רמה כזו."
 
 msgid "Available channels"
 msgstr "Available channels"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
-msgstr ""
+msgstr "הערוצים שההקלטה שומרת: אוטומטי (automatic) – סטריאו עבור מיקרופון בעל שני ערוצים בדיוק ומונו עבור כל מיקרופון אחר; או מונו (mono) או סטריאו (stereo)."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
-msgstr ""
+msgstr "שם המקור בשרת השמע שממנו ההקלטה קולטת, ותיאורו, שההעדפות מציגות כל עוד הוא אינו מחובר; שם ריק עבור מיקרופון ברירת המחדל של המערכת."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Recordings folder"
-msgstr ""
+msgstr "תיקיית ההקלטות"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
-msgstr ""
+msgstr "כתובת ה־URI של התיקייה שבה נשמרות ההקלטות; ריק עבור התיקייה Recordings שבתיקיית המוזיקה."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "רוחב החלון"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "רוחב החלון הראשי בפעם האחרונה שנסגר, כשלא היה מוגדל; ‎-1 אם מעולם לא נסגר."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "גובה החלון"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "גובה החלון הראשי בפעם האחרונה שנסגר, כשלא היה מוגדל; ‎-1 אם מעולם לא נסגר."
 
+# Taken from GNOME's gnome-calendar catalogue (main, 05da7a0c7baf).
 msgid "Window maximized"
-msgstr ""
+msgstr "Window maximized"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "האם החלון הראשי היה מוגדל בפעם האחרונה שנסגר."

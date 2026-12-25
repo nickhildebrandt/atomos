@@ -30,25 +30,27 @@
 //! definition's; a comment just before a desktop entry's key is one of the
 //! key's.
 //!
-//! Every catalogue is a language's translations taken over from GNOME
-//! Sound Recorder's by context and identifier -- its main branch's, and
-//! where that has none, 43.beta's, the last release named Sound Recorder --
-//! a fuzzy one left behind -- the preferences' heading "Recording" (context
+//! Every catalogue is a language's translations taken over from GNOME Sound
+//! Recorder's by context and identifier -- its main branch's, and where that
+//! has none, 43.beta's, the last release named Sound Recorder -- a fuzzy one
+//! left behind -- the preferences' heading "Recording" (context
 //! `preferences`), which neither upstream has, with the translations of
 //! upstream's heading of the same words in its shortcuts window (context
-//! `shortcut window`); `untranslated.tsv` lists, one row each,
-//! `context`, `identifier` and why, the messages neither upstream template
-//! has; and a language is
-//! complete, and listed in `LINGUAS`, when it translates every message the
-//! list does not name.
+//! `shortcut window`); a message no upstream catalogue translates is
+//! translated from another GNOME catalogue that has its context and
+//! identifier, else by atomos, each with a translator's comment saying which
+//! (R9.5); `untranslated.tsv` holds, one row each, `context`, `identifier`
+//! and the release that translates it, a message new in the port only until
+//! the next release; and a language is complete, and listed in `LINGUAS`,
+//! when it translates every message the list does not name.
 //!
 //! `ATOMOS_BLESS=1 cargo test -p atomos-sound-recorder --test translations`
 //! writes the template, merges every catalogue with it -- a translation kept
 //! by its context and identifier, a new message added untranslated, a
 //! message no longer in the template dropped, the header kept -- writes each
 //! in the canonical form `atomos_gettext` writes, and writes `LINGUAS`. The
-//! list of untranslated messages is written by hand: it grows only by
-//! messages new in the port, the app's own or the kit's (R9.5).
+//! list of untranslated messages is written by hand, and holds a message
+//! only until the next release (R9.5).
 //!
 //! The checks, and the reading of every source, are the desktop's test
 //! kit's, [`atomos_desktop_testkit::translations`]; this file names the
@@ -62,34 +64,15 @@ use atomos_sound_recorder::application::PROGRAM;
 use atomos_sound_recorder::messages;
 use atomos_testkit::golden::Mode;
 
+/// The catalogues hold to every check of the desktop's test kit
+/// ([`Catalogues::findings`]): the template, each catalogue's messages and
+/// form, the untranslated list, `LINGUAS`, the plural rules and the access
+/// keys.
+/// Verifies: R9.4, R9.5. Technique: property over every shipped catalogue of
+/// the app. Oracle: the test kit's checks, each finding named.
 #[test]
-fn the_template_is_the_one_the_sources_make() {
-    assert_eq!(catalogues().template_differences(), Vec::<String>::new());
-}
-
-#[test]
-fn every_catalogue_holds_exactly_the_template_s_messages() {
-    assert_eq!(catalogues().catalogue_differences(), Vec::<String>::new());
-}
-
-#[test]
-fn every_catalogue_is_written_in_the_canonical_form() {
-    assert_eq!(catalogues().uncanonical(), Vec::<String>::new());
-}
-
-#[test]
-fn the_untranslated_list_names_template_messages_in_their_order() {
-    assert_eq!(catalogues().misplaced_rows(), Vec::<String>::new());
-}
-
-#[test]
-fn linguas_names_every_complete_language() {
-    assert_eq!(catalogues().linguas_differences(), Vec::<String>::new());
-}
-
-#[test]
-fn a_listed_language_leaves_nothing_unlisted_untranslated() {
-    assert_eq!(catalogues().incomplete_languages(), Vec::<String>::new());
+fn the_catalogues_keep_the_rulebook() {
+    assert_eq!(catalogues().findings(), Vec::<String>::new());
 }
 
 /// The crate's `po/` directory, read against the template its sources make
@@ -114,7 +97,7 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
             atomos_sound_recorder_model::text::messages(),
             messages::note,
         )?
-        .kit_messages()?
+        .program(&PROGRAM)?
         .messages("the program's messages", messages::all(), messages::note)?
         .descriptions(&data, PROGRAM.identifier)?;
     Catalogues::load(&directory.join("po"), &template, Mode::asked())

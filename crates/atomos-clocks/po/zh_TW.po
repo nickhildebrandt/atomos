@@ -10,14 +10,16 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Alarms"
-msgstr ""
+msgstr "沒有鬧鈴"
 
 msgid "Add A_larm"
 msgstr "加入鬧鈴(_L)"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Select"
-msgstr ""
+msgstr "選取"
 
 msgid "Repeats"
 msgstr "重複"
@@ -49,8 +51,9 @@ msgstr "分鐘"
 msgid "Name"
 msgstr "名稱"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Colour"
-msgstr ""
+msgstr "顏色"
 
 msgid "Alarm Sound"
 msgstr "鬧鈴聲音"
@@ -98,29 +101,38 @@ msgstr "停止(_S)"
 msgid "S_nooze"
 msgstr "推遲(_N)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Stopwatches"
-msgstr ""
+msgstr "沒有碼表"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Add Stopwatch"
-msgstr ""
+msgstr "加入碼表(_A)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Edit…"
-msgstr ""
+msgstr "編輯(_E)…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Copy Laps"
-msgstr ""
+msgstr "複製分圈(_C)"
 
-msgid "_Export Laps…"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "E_xport Laps…"
+msgstr "匯出分圈(_X)…"
 
+# Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "_Delete"
-msgstr ""
+msgstr "刪除(_D)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Stopwatch Menu"
-msgstr ""
+msgstr "碼表選單"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Lap"
-msgstr ""
+msgstr "分圈"
 
 msgid "Reset"
 msgstr "重設"
@@ -131,14 +143,17 @@ msgstr "開始"
 msgid "Pause"
 msgstr "暫停"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "New Stopwatch"
-msgstr ""
+msgstr "新碼表"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No Timers"
-msgstr ""
+msgstr "沒有計時器"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Add Timer"
-msgstr ""
+msgstr "加入計時器(_A)"
 
 msgid "Quick Start"
 msgstr "快速開始"
@@ -216,8 +231,9 @@ msgstr "秒"
 msgid "New Timer"
 msgstr "新計時器"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Start"
-msgstr ""
+msgstr "啟動(_S)"
 
 msgid "Clocks"
 msgstr "時鐘"
@@ -237,20 +253,23 @@ msgstr "碼表(_S)"
 msgid "_Timer"
 msgstr "計時器(_T)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Select _All"
-msgstr ""
+msgstr "全選(_A)"
 
 msgid "Clock"
 msgstr "時鐘"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Stopwatch"
-msgstr ""
+msgstr "碼表"
 
 msgid "Alarm Ringing"
 msgstr "閙鐘鈴聲"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No World Clocks"
-msgstr ""
+msgstr "沒有世界時鐘"
 
 msgid "_Add World Clock"
 msgstr "加入世界時鐘(_A)"
@@ -354,20 +373,22 @@ msgid "%s minute"
 msgid_plural "%s minutes"
 msgstr[0] "%s 分鐘"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Two parts of the time until an alarm rings, each a
 #. whole phrase such as "2 hours" or "5 minutes", the larger first;
 #. write them as your language lists the units of a duration
 msgctxt "Units of a duration"
 msgid "%1$s, %2$s"
-msgstr ""
+msgstr "%1$s %2$s"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Three parts of the time until an alarm rings, each a
 #. whole phrase such as "1 day", "2 hours" or "5 minutes", the
 #. largest first; write them as your language lists the units of a
 #. duration
 msgctxt "Units of a duration"
 msgid "%1$s, %2$s, %3$s"
-msgstr ""
+msgstr "%1$s %2$s %3$s"
 
 msgid "Tomorrow"
 msgstr "隔天"
@@ -503,26 +524,30 @@ msgstr "玩具"
 msgid "Lap %i"
 msgstr "第 %i 圈"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A column's heading of a stopwatch's laps, copied to
 #. be pasted into a spreadsheet
 msgctxt "Columns of the laps copied"
 msgid "Lap"
-msgstr ""
+msgstr "分圈"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A column's heading of a stopwatch's laps, copied to
 #. be pasted into a spreadsheet
 msgctxt "Columns of the laps copied"
 msgid "Lap time"
-msgstr ""
+msgstr "分圈時間"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A column's heading of a stopwatch's laps, copied to
 #. be pasted into a spreadsheet
 msgctxt "Columns of the laps copied"
 msgid "Total"
-msgstr ""
+msgstr "總時間"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "鍵盤快捷鍵"
 
 msgid "translator-credits"
 msgstr ""
@@ -530,8 +555,9 @@ msgstr ""
 "Yi-Jyun Pan, 2020, 2025.\n"
 "Freddy Cheng, 2022."
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "偏好設定(_P)"
 
 msgid "_Keyboard Shortcuts"
 msgstr "鍵盤快捷鍵(_K)"
@@ -539,95 +565,122 @@ msgstr "鍵盤快捷鍵(_K)"
 msgid "_Help"
 msgstr "求助(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos 桌面的一部分。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "本程式不提供任何擔保。您可以依據 <a href=\"%1$s\">%2$s</a> 的條款分享與修改本程式。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "以 <a href=\"%1$s\">%2$s</a> 授權。atomos 桌面於 %3$s 年修改了本程式，修改後的版本以 <a href=\"%4$s\">%5$s</a> 授權。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "其授權條款與作者列於<a href=\"%s\">其版權檔案</a>中。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s 的作者群"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "《GNU 通用公眾授權條款 2 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "《GNU 通用公眾授權條款 3 版》或後續版本"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "《GNU 程式庫通用公眾授權條款 2 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "《GNU 較寬鬆通用公眾授權條款 2.1 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "《GNU 較寬鬆通用公眾授權條款 3 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "《Apache 授權條款 2.0 版》"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "未安裝使用手冊"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "無法開啟使用手冊"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "操作"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "取消"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "已完成"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "已取消"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d 項操作已結束"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "正在進行操作"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "操作仍在進行中"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "視窗關閉後操作仍可繼續進行，結束時會以通知告知。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "繼續進行(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "取消操作(_C)"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "返回(_B)"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "搜尋"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "位置"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "檢視選項"
 
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "附有世界時間、鬧鈴、碼表和計時器功能的時鐘"
@@ -638,11 +691,13 @@ msgstr "關於時鐘(_A)"
 msgid "Print version information and exit"
 msgstr "輸出版本資訊並離開"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Edit Timer"
-msgstr ""
+msgstr "編輯計時器"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Timer"
-msgstr ""
+msgstr "計時器"
 
 msgid "Edit Alarm"
 msgstr "編輯鬧鈴"
@@ -669,11 +724,13 @@ msgstr "時間到！"
 msgid "Timer countdown finished"
 msgstr "計時器倒數結束"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Alarms and timers could not be changed"
-msgstr ""
+msgstr "無法變更鬧鈴與計時器"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The sound could not be played"
-msgstr ""
+msgstr "無法播放聲音"
 
 msgid "_Pause"
 msgstr "暫停(_P)"
@@ -690,96 +747,119 @@ msgstr "開始(_S)"
 msgid "_Clear"
 msgstr "清除(_C)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Edit Stopwatch"
-msgstr ""
+msgstr "編輯碼表"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many laps a stopwatch took, such as 3.
 msgid "%s lap"
 msgid_plural "%s laps"
-msgstr[0] ""
+msgstr[0] "%s 圈"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Fastest"
-msgstr ""
+msgstr "最快"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Slowest"
-msgstr ""
+msgstr "最慢"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Undo"
-msgstr ""
+msgstr "還原(_U)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s world clock deleted"
 msgid_plural "%s world clocks deleted"
-msgstr[0] ""
+msgstr[0] "已刪除 %s 個世界時鐘"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s alarm deleted"
 msgid_plural "%s alarms deleted"
-msgstr[0] ""
+msgstr[0] "已刪除 %s 個鬧鈴"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s stopwatch deleted"
 msgid_plural "%s stopwatches deleted"
-msgstr[0] ""
+msgstr[0] "已刪除 %s 個碼表"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many were deleted, such as 3.
 msgid "%s timer deleted"
 msgid_plural "%s timers deleted"
-msgstr[0] ""
+msgstr[0] "已刪除 %s 個計時器"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is how many items are selected, such as 3.
 msgid "%s Selected"
 msgid_plural "%s Selected"
-msgstr[0] ""
+msgstr[0] "已選取 %s 個"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "None"
-msgstr ""
+msgstr "無"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Blue"
-msgstr ""
+msgstr "藍色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Teal"
-msgstr ""
+msgstr "藍綠色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Green"
-msgstr ""
+msgstr "綠色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Yellow"
-msgstr ""
+msgstr "黃色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Orange"
-msgstr ""
+msgstr "橘色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Red"
-msgstr ""
+msgstr "紅色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Pink"
-msgstr ""
+msgstr "粉紅色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Purple"
-msgstr ""
+msgstr "紫色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "label colour"
 msgid "Slate"
-msgstr ""
+msgstr "石板灰"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Laps copied"
-msgstr ""
+msgstr "已複製分圈"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Export Laps"
-msgstr ""
+msgstr "匯出分圈"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The laps could not be written"
-msgstr ""
+msgstr "無法寫入分圈"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -797,9 +877,10 @@ msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "鍵盤捷徑鍵"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "關閉視窗"
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -829,13 +910,15 @@ msgctxt "shortcut window"
 msgid "Go to the Timer Section"
 msgstr "切換至計時器分頁"
 
+# Taken from GNOME's papers catalogue (main, dbb0a526751e).
 msgctxt "shortcut window"
 msgid "Select All"
-msgstr ""
+msgstr "全部選取"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Delete the Selected Items"
-msgstr ""
+msgstr "刪除選取的項目"
 
 msgctxt "shortcut window"
 msgid "World Clocks"
@@ -861,9 +944,10 @@ msgctxt "shortcut window"
 msgid "Reset"
 msgstr "重設計時器"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "New Stopwatch"
-msgstr ""
+msgstr "新碼表"
 
 msgctxt "shortcut window"
 msgid "Timer"
@@ -911,17 +995,21 @@ msgstr "面板狀態"
 msgid "Current clock panel."
 msgstr "目前的時鐘面板。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "視窗寬度"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
+msgstr "視窗上次關閉時的寬度（非最大化狀態）；-1 表示使用視窗本身的寬度。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "視窗高度"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
+msgstr "視窗上次關閉時的高度（非最大化狀態）；-1 表示使用視窗本身的高度。"
 
 msgid "Window maximized"
 msgstr "視窗最大化狀態"

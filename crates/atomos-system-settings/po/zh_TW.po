@@ -56,11 +56,13 @@ msgstr "share;sharing;bluetooth;obex;分享;共享;藍牙;"
 msgid "Displays"
 msgstr "顯示器"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "選擇如何使用已連接的顯示器與投影機"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;面板;投影機;螢幕;解析度;更新頻率;顯示器;"
 
 msgid "Sound"
 msgstr "音效"
@@ -194,11 +196,13 @@ msgstr "效能模式已由「%s」啟動"
 msgid "Wired"
 msgstr "有線網路"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "這些網路屬於系統組態的一部分，會隨著新版本的系統組態而變更。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "未設定有線網路。"
 
 msgid "Connected"
 msgstr "已連線"
@@ -245,8 +249,9 @@ msgstr "日期與時間(_T)"
 msgid "Time Z_one"
 msgstr "時區(_O)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "由系統組態設定"
 
 msgid "Time _Format"
 msgstr "時間格式(_F)"
@@ -268,14 +273,17 @@ msgstr "%Y年%-m月%-e日，%R"
 msgid "Automatic _Date &amp; Time"
 msgstr "自動調整日期與時間(_D)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "由時間服務透過 NTS 從時間伺服器取得"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "已同步"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "未同步"
 
 msgid "Unknown"
 msgstr "未知"
@@ -283,8 +291,9 @@ msgstr "未知"
 msgid "Input Sources"
 msgstr "輸入來源"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "鍵盤配置屬於系統組態的一部分。"
 
 msgid "Output"
 msgstr "輸出"
@@ -328,8 +337,9 @@ msgstr "音量"
 msgid "_Name"
 msgstr "名稱(_N)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "由系統組態或組織的身分識別服務設定"
 
 msgid "No Bluetooth Found"
 msgstr "找不到藍牙"
@@ -340,31 +350,38 @@ msgstr "接上藍牙配接器以使用藍牙"
 msgid "Bluetooth Turned Off"
 msgstr "藍牙已關閉"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "開啟以連接裝置"
 
 msgid "Devices"
 msgstr "裝置"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Searching for devices…"
-msgstr ""
+msgstr "正在搜尋裝置…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "已斷線"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "尚未設定"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "此設定目前尚無法使用。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "負責此設定的服務沒有回應。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "負責此設定的服務不允許此帳號讀取。"
 
 msgid "Keyboard Shortcuts"
 msgstr "鍵盤快捷鍵"
@@ -382,8 +399,9 @@ msgstr ""
 "Tai-Juin Lee <taijuin@gmail.com>, 2024.\n"
 "Cheng-Chia Tseng <zerngjia@gmail.com>, 2025."
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "偏好設定(_P)"
 
 msgid "_Keyboard Shortcuts"
 msgstr "鍵盤快捷鍵(_K)"
@@ -391,95 +409,120 @@ msgstr "鍵盤快捷鍵(_K)"
 msgid "_Help"
 msgstr "求助(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos 桌面的一部分。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "本程式不提供任何擔保。您可以依據 <a href=\"%1$s\">%2$s</a> 的條款分享與修改本程式。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "以 <a href=\"%1$s\">%2$s</a> 授權。atomos 桌面於 %3$s 年修改了本程式，修改後的版本以 <a href=\"%4$s\">%5$s</a> 授權。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "其授權條款與作者列於<a href=\"%s\">其版權檔案</a>中。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s 的作者群"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "《GNU 通用公眾授權條款 2 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "《GNU 通用公眾授權條款 3 版》或後續版本"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "《GNU 程式庫通用公眾授權條款 2 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "《GNU 較寬鬆通用公眾授權條款 2.1 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "《GNU 較寬鬆通用公眾授權條款 3 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "《Apache 授權條款 2.0 版》"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "未安裝使用手冊"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "無法開啟使用手冊"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "操作"
 
 msgid "Cancel"
 msgstr "取消"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "已完成"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "已取消"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d 項操作已結束"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "正在進行操作"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "操作仍在進行中"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "視窗關閉後操作仍可繼續進行，結束時會以通知告知。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "繼續進行(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "取消操作(_C)"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "返回(_B)"
 
 msgid "Location"
 msgstr "位置"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "檢視選項"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "設定您的系統"
 
 msgid "_About Settings"
 msgstr "關於設定(_A)"
@@ -496,12 +539,14 @@ msgstr "搜尋字串"
 msgid "Panel to display"
 msgstr "要顯示的面板"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "沒有名為「%s」的面板。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "無法變更設定"
 
 msgctxt "shortcuts dialog"
 msgid "General"
@@ -535,9 +580,10 @@ msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "取消搜尋"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Close window"
-msgstr ""
+msgstr "關閉視窗"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -549,23 +595,30 @@ msgstr "《設定》是設定系統的主要介面。"
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "最後開啟的設定面板識別碼"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "上次開啟的《設定》面板識別碼。無法辨識的值將被忽略，並選取「網路」面板。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "視窗寬度"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "主視窗上次關閉時的寬度（非最大化狀態）；-1 表示從未關閉過。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "視窗高度"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "主視窗上次關閉時的高度（非最大化狀態）；-1 表示從未關閉過。"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "視窗最大化"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "主視窗上次關閉時是否為最大化狀態。"

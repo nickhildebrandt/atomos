@@ -56,11 +56,13 @@ msgstr "share;sharing;bluetooth;obex;апублікаваць;абагуліць
 msgid "Displays"
 msgstr "Дысплэі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Choose how to use connected monitors and projectors"
-msgstr ""
+msgstr "Выбар спосабу выкарыстання падлучаных манітораў і праектараў"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;"
-msgstr ""
+msgstr "Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;Панэль;Праектар;Экран;Раздзяляльнасць;Частата;Абнаўленне;Манітор;"
 
 msgid "Sound"
 msgstr "Гук"
@@ -194,11 +196,13 @@ msgstr "Праграма «%s» задзейнічала рэжым прадук
 msgid "Wired"
 msgstr "Правадное"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "These networks are part of the system configuration and change with a new version of it."
-msgstr ""
+msgstr "Гэтыя сеткі — частка канфігурацыі сістэмы і змяняюцца разам з яе новай версіяй."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "No wired network is configured."
-msgstr ""
+msgstr "Правадная сетка не наладжана."
 
 msgid "Connected"
 msgstr "Злучана"
@@ -245,8 +249,9 @@ msgstr "Дата і _час"
 msgid "Time Z_one"
 msgstr "Часавы п_ояс"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration"
-msgstr ""
+msgstr "Задаецца канфігурацыяй сістэмы"
 
 msgid "Time _Format"
 msgstr "_Фармат часу"
@@ -268,14 +273,17 @@ msgstr "%e %B %Y, %R"
 msgid "Automatic _Date &amp; Time"
 msgstr "_Аўтаматычнае вызначэнне даты і часу"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Kept by the time service, from time servers over NTS"
-msgstr ""
+msgstr "Сінхранізуецца службай часу з серверамі часу праз NTS"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Synchronised"
-msgstr ""
+msgstr "Сінхранізавана"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not synchronised"
-msgstr ""
+msgstr "Не сінхранізавана"
 
 msgid "Unknown"
 msgstr "Невядома"
@@ -283,8 +291,9 @@ msgstr "Невядома"
 msgid "Input Sources"
 msgstr "Крыніцы ўводу"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The keyboard layouts are part of the system configuration."
-msgstr ""
+msgstr "Раскладкі клавіятуры — частка канфігурацыі сістэмы."
 
 msgid "Output"
 msgstr "Выхад"
@@ -328,8 +337,9 @@ msgstr "Гучнасць"
 msgid "_Name"
 msgstr "_Назва"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
+msgstr "Задаецца канфігурацыяй сістэмы або службай ідэнтыфікацыі арганізацыі"
 
 msgid "No Bluetooth Found"
 msgstr "Bluetooth не знойдзены"
@@ -340,31 +350,38 @@ msgstr "Каб карыстацца Bluetooth, падключыце адапта
 msgid "Bluetooth Turned Off"
 msgstr "Bluetooth выключаны"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Turn on to connect devices"
-msgstr ""
+msgstr "Уключыце, каб падлучаць прылады"
 
 msgid "Devices"
 msgstr "Прылады"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Searching for devices…"
-msgstr ""
+msgstr "Пошук прылад…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Disconnected"
-msgstr ""
+msgstr "Адлучана"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
-msgstr ""
+msgstr "Не наладжана"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
-msgstr ""
+msgstr "Гэты параметр пакуль недаступны."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not answer."
-msgstr ""
+msgstr "Служба, якая кіруе гэтым параметрам, не адказвае."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The service that owns this setting does not let this account read it."
-msgstr ""
+msgstr "Служба, якая кіруе гэтым параметрам, не дазваляе гэтаму ўліковаму запісу чытаць яго."
 
 msgid "Keyboard Shortcuts"
 msgstr "Спалучэнні клавіш"
@@ -372,8 +389,9 @@ msgstr "Спалучэнні клавіш"
 msgid "translator-credits"
 msgstr "Юрась Шумовіч <shumovichy@gmail.com>"
 
+# Taken from GNOME's console catalogue (main, d54534d57281).
 msgid "_Preferences"
-msgstr ""
+msgstr "_Налады"
 
 msgid "_Keyboard Shortcuts"
 msgstr "_Спалучэнні клавіш"
@@ -381,103 +399,128 @@ msgstr "_Спалучэнні клавіш"
 msgid "_Help"
 msgstr "_Даведка"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Уваходзіць у склад atomos Desktop."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Гэта праграма пастаўляецца без аніякіх гарантый. Вы можаце распаўсюджваць і змяняць яе на ўмовах ліцэнзіі: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Ліцэнзія: <a href=\"%1$s\">%2$s</a>. У %3$s годзе праграма была зменена ў atomos Desktop, і змененая версія распаўсюджваецца на ўмовах ліцэнзіі: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Ліцэнзіі і аўтары пералічаны ў <a href=\"%s\">файле аўтарскіх правоў</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Аўтары %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Агульная Грамадская Ліцэнзія GNU версіі 2 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Агульная Грамадская Ліцэнзія GNU версіі 3 або любой пазнейшай"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Бібліятэчная Агульная Грамадская Ліцэнзія GNU версіі 2 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Спрошчаная Агульная Грамадская Ліцэнзія GNU версіі 2.1 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Спрошчаная Агульная Грамадская Ліцэнзія GNU версіі 3 або любой пазнейшай"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Ліцэнзія Apache, версія 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Даведка не ўсталявана"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Не ўдалося адкрыць даведку"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Аперацыі"
 
 msgid "Cancel"
 msgstr "Скасаваць"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Завершана"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Скасаваны"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "%d аперацыя скончылася"
+msgstr[1] "%d аперацыі скончыліся"
+msgstr[2] "%d аперацый скончылася"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Выконваюцца аперацыі"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Аперацыя яшчэ выконваецца"
+msgstr[1] "Аперацыі яшчэ выконваюцца"
+msgstr[2] "Аперацыі яшчэ выконваюцца"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Яна можа выконвацца і пасля закрыцця акна, а апавяшчэнне паведаміць, калі яна скончыцца."
+msgstr[1] "Яны могуць выконвацца і пасля закрыцця акна, а апавяшчэнне паведаміць, калі яны скончацца."
+msgstr[2] "Яны могуць выконвацца і пасля закрыцця акна, а апавяшчэнне паведаміць, калі яны скончацца."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Працягнуць выкананне"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Скасаваць аперацыю"
+msgstr[1] "_Скасаваць аперацыі"
+msgstr[2] "_Скасаваць аперацыі"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Назад"
 
 msgid "Location"
 msgstr "Размяшчэнне"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Параметры прагляду"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Configure your system"
-msgstr ""
+msgstr "Наладжванне сістэмы"
 
 msgid "_About Settings"
 msgstr "_Аб праграме"
@@ -494,12 +537,14 @@ msgstr "Пошук радка"
 msgid "Panel to display"
 msgstr "Панэль для паказу"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the panel name the command line gave.
 msgid "There is no panel named “%s”."
-msgstr ""
+msgstr "Няма панэлі з назвай «%s»."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The setting could not be changed"
-msgstr ""
+msgstr "Не ўдалося змяніць параметр"
 
 msgctxt "shortcuts dialog"
 msgid "General"
@@ -533,9 +578,10 @@ msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Скасаваць пошук"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Close window"
-msgstr ""
+msgstr "Закрыць акно"
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"
@@ -547,23 +593,30 @@ msgstr "Налады — гэта асноўны інтэрфейс для ка�
 msgid "The identifier for the last Settings panel to be opened"
 msgstr "Ідэнтыфікатар апошняй адкрытай панэлі Налад"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The identifier for the last Settings panel to be opened. Unrecognised values will be ignored and the Network panel selected."
-msgstr ""
+msgstr "Ідэнтыфікатар апошняй адкрытай панэлі Налад. Нераспазнаныя значэнні будуць ігнаравацца, і будзе выбрана панэль «Сетка»."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Шырыня акна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Шырыня галоўнага акна пры апошнім закрыцці ў неразгорнутым стане; -1, калі акно ніколі не закрывалася."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Вышыня акна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Вышыня галоўнага акна пры апошнім закрыцці ў неразгорнутым стане; -1, калі акно ніколі не закрывалася."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Разгортванне акна"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Ці было галоўнае акно разгорнута пры апошнім закрыцці."

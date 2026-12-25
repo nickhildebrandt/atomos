@@ -144,8 +144,9 @@ msgstr "記憶體對映(_M)"
 msgid "_Open Files"
 msgstr "開啟的檔案(_O)"
 
-msgid "_Pause…"
-msgstr "暫停(_P)…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_ause…"
+msgstr "暫停(_A)…"
 
 msgid "_Resume"
 msgstr "繼續(_R)"
@@ -383,8 +384,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "鍵盤快捷鍵"
 
 msgid "translator-credits"
 msgstr ""
@@ -405,92 +407,118 @@ msgstr "鍵盤快捷鍵(_K)"
 msgid "_Help"
 msgstr "求助(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos 桌面的一部分。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "本程式不提供任何擔保。您可以依據 <a href=\"%1$s\">%2$s</a> 的條款分享與修改本程式。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "以 <a href=\"%1$s\">%2$s</a> 授權。atomos 桌面於 %3$s 年修改了本程式，修改後的版本以 <a href=\"%4$s\">%5$s</a> 授權。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "其授權條款與作者列於<a href=\"%s\">其版權檔案</a>中。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s 的作者群"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "《GNU 通用公眾授權條款 2 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "《GNU 通用公眾授權條款 3 版》或後續版本"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "《GNU 程式庫通用公眾授權條款 2 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "《GNU 較寬鬆通用公眾授權條款 2.1 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "《GNU 較寬鬆通用公眾授權條款 3 版》或後續版本"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "《Apache 授權條款 2.0 版》"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "未安裝使用手冊"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "無法開啟使用手冊"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "操作"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "取消"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "已完成"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "已取消"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d 項操作已結束"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "正在進行操作"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "操作仍在進行中"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "視窗關閉後操作仍可繼續進行，結束時會以通知告知。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "繼續進行(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "取消操作(_C)"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "返回(_B)"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "位置"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "檢視選項"
 
 msgid "View current processes and monitor system state"
 msgstr "檢視執行中的程序與監控系統運作狀況"
@@ -498,8 +526,9 @@ msgstr "檢視執行中的程序與監控系統運作狀況"
 msgid "_About System Monitor"
 msgstr "關於《系統監控》(_A)"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "輸出版本資訊並離開"
 
 msgid "Show the Processes tab"
 msgstr "顯示程序列表分頁"
@@ -517,12 +546,14 @@ msgstr "資訊欄位"
 msgid "%s (PID %u)"
 msgstr "%s (PID %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "程序已結束"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "無法讀取程序：%s"
 
 msgid "Memory Maps"
 msgstr "記憶體對映"
@@ -593,9 +624,10 @@ msgstr "快取 %s"
 msgid "not available"
 msgstr "無法使用"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%1$s (%2$s%%)，共 %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -607,23 +639,29 @@ msgstr "關閉(_C)"
 msgid "_Cancel"
 msgstr "取消(_C)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "無法讀取系統狀態"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "未列出所有程序：執行中的程序超過列表可容納的數量"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "CPU 歷史紀錄"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "記憶體與交換空間歷史紀錄"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "網路歷史紀錄"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "磁碟歷史紀錄"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -738,8 +776,9 @@ msgstr "檢視與管理系統資源"
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "《系統監控》為程序檢視器與系統監視器，具有優雅且易於使用的介面。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "《系統監控》可協助您找出哪些應用程式正在使用電腦的處理器或記憶體，能管理執行中的應用程式、強行終止沒有回應的程序，並變更現有程序的狀態。"
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "資源圖表功能為電腦運作情況的快速概覽，能顯示網路、記憶體與處理器的即時用量。"
@@ -747,20 +786,23 @@ msgstr "資源圖表功能為電腦運作情況的快速概覽，能顯示網路
 msgid "Saves the currently viewed tab"
 msgstr "紀錄目前停留的分頁以供下次啟動時顯示"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "視窗開啟時顯示的頁面：resources、processes 或 disks（檔案系統）。由命令列指定的頁面會直接顯示，不會儲存於此。"
 
 msgid "Determines which processes to show."
 msgstr "設定要顯示的程序有哪些。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "所有程序 (all)、使用者自己的程序 (user)，或自上次更新以來曾執行的程序 (active)。"
 
 msgid "Show process dependencies in tree form"
 msgstr "以樹狀結構顯示程序的依賴關係"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "是否以樹狀結構列出程序（每個程序位於啟動它的程序之下），而非平面列表。"
 
 msgid "Solaris mode for CPU percentage"
 msgstr "使用 Solaris 模式顯示 CPU 百分比"
@@ -771,44 +813,51 @@ msgstr "若設為「True」，《system-monitor》會以「Solaris 模式」運�
 msgid "Show memory in IEC"
 msgstr "以 IEC 單位顯示記憶體"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "程序的記憶體是否以二進位單位 (KiB、MiB、GiB) 而非十進位單位 (kB、MB、GB) 表示。"
 
 msgid "Enable/Disable smooth refresh"
 msgstr "啟用/停用平滑更新"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "當更新程序列表佔用《系統監控》超過五分之一個處理器時，程序的更新間隔是否延長（最多為設定值的兩倍），並在不再超過時縮回。"
 
 msgid "Show warning dialog when killing processes"
 msgstr "欲截殺程序時顯示警告訊息對話框"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "結束或強行終止程序前是否先詢問。"
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "程序頁面列表更新時間間隔（毫秒）"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "重新讀取程序列表的頻率，以毫秒為單位。"
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "資源頁面圖表更新時間間隔（毫秒）"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "圖表取點的頻率，以毫秒為單位。"
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "檔案系統頁面列表更新時間間隔（毫秒）"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "重新讀取檔案系統列表的頻率，以毫秒為單位。"
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "資源圖表的資料點時間間隔"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "每個圖表容納的資料點數：即以更新次數計算的寬度。"
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "是否要顯示所有檔案系統的相關資訊"
@@ -831,125 +880,150 @@ msgstr "若設為「True」，《系統監控》會將 CPU 圖表顯示為堆疊
 msgid "Show memory and swap in IEC"
 msgstr "以 IEC 單位顯示記憶體與交換空間"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "「資源」頁面是否以二進位單位 (KiB、MiB、GiB) 而非十進位單位 (kB、MB、GB) 表示記憶體與交換空間。"
 
 msgid "Show memory in logarithmic scale"
 msgstr "以對數尺度顯示記憶體"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "記憶體與交換空間圖表是否以對數尺度繪製，讓少量的用量在龐大的總量旁也能看得出來。"
 
 msgid "Show network traffic in bits"
 msgstr "以位元單位顯示網路流量"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "網路速度是否以每秒位元而非位元組表示。"
 
 msgid "Show network totals in bits"
 msgstr "以位元單位顯示總網路流量"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "網路的總接收與總傳送量是否以位元而非位元組表示。"
 
 msgid "CPU colors"
 msgstr "CPU 顏色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "每個處理器線條的顏色，依處理器的順序排列，以 CSS 的顏色寫法表示；超出列表的處理器會以調色盤中對應的顏色繪製。"
 
 msgid "Default graph memory color"
 msgstr "記憶體圖表的預設顏色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "記憶體線條的顏色，以 CSS 的顏色寫法表示。"
 
 msgid "Default graph swap color"
 msgstr "交換空間圖表的預設顏色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "交換空間線條的顏色，以 CSS 的顏色寫法表示。"
 
 msgid "Default graph incoming network traffic color"
 msgstr "網路圖表的預設顏色（接收中）"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "網路接收量線條的顏色，以 CSS 的顏色寫法表示。"
 
 msgid "Default graph outgoing network traffic color"
 msgstr "網路圖表的預設顏色（傳送中）"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "網路傳送量線條的顏色，以 CSS 的顏色寫法表示。"
 
 msgid "Default graph disk read color"
 msgstr "磁碟圖表的讀取預設顏色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "磁碟讀取量線條的顏色，以 CSS 的顏色寫法表示。"
 
 msgid "Default graph disk write color"
 msgstr "磁碟圖表的寫入預設顏色"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "磁碟寫入量線條的顏色，以 CSS 的顏色寫法表示。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "視窗寬度"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "主視窗上次關閉時的寬度（非最大化狀態）；-1 表示從未關閉過。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "視窗高度"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "主視窗上次關閉時的高度（非最大化狀態）；-1 表示從未關閉過。"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "視窗最大化"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "主視窗上次關閉時是否為最大化狀態。"
 
 msgid "Process view columns order"
 msgstr "程序列表的欄位排列順序"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "程序列表顯示的欄位，依顯示順序排列，各以其代稱表示：name、user、status、virtual-memory、resident-memory、writable-memory、shared-memory、cpu、cpu-time、started、nice、pid、security-context、command-line、memory、waiting-channel、control-group、disk-read-total、disk-write-total、disk-read、disk-write、priority。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "欄位寬度"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "使用者調整過大小的各欄位寬度（像素），以欄位代稱表示，於視窗關閉時寫入；未列出的欄位採用其內容所需的寬度。"
 
 msgid "Process view sort column"
 msgstr "程序列表的欄位排序依據"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "程序列表排序依據的欄位，以其代稱表示。"
 
 msgid "Process view sort order"
 msgstr "程序列表的欄位排序方向（遞增或遞減）"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "程序列表是否從最大值往下排序。"
 
 msgid "Disk view columns order"
 msgstr "磁碟列表的欄位排列順序"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "檔案系統列表顯示的欄位，依顯示順序排列，各以其代稱表示：device、directory、type、total、free、available、used。"
 
 msgid "Disk view sort column"
 msgstr "磁碟列表的欄位排序依據"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "檔案系統列表排序依據的欄位，以其代稱表示。"
 
 msgid "Disk view sort order"
 msgstr "磁碟列表的欄位排序方向（遞增或遞減）"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "檔案系統列表是否從最大值往下排序。"

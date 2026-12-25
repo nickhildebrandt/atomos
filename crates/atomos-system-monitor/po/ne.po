@@ -144,7 +144,7 @@ msgstr "स्मृति मानचित्र"
 msgid "_Open Files"
 msgstr ""
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr ""
 
 msgid "_Resume"

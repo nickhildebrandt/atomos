@@ -278,7 +278,8 @@ Upstream has none. The port's:
 - The kit's messages -- its menu items, the about dialog's notices and
   licence names, the help's toasts -- are this domain's too (R9.4).
   `_Keyboard Shortcuts`, `_Help` and `translator-credits` keep upstream's
-  translations; the rest are listed in `po/untranslated.tsv`.
+  translations; every language of `po/LINGUAS` translates the rest, as
+  R9.5 says.
 - 39 of the 83 languages are complete and ship. The schema's description
   of `world-clocks`, "List of world clocks to show.", is 51.0's own message,
   and 51.0's catalogues translate it in 79 languages. The port's catalogues

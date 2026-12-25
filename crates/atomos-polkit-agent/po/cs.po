@@ -38,11 +38,13 @@ msgstr "Heslo"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Ověření bohužel nebylo úspěšné. Zkuste to prosím znovu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Ověření není k dispozici: službu ověřování nelze kontaktovat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Tuto odpověď nelze předat: je příliš dlouhá nebo obsahuje zalomení řádku."
 
 msgid "Identity"
 msgstr "Identita"

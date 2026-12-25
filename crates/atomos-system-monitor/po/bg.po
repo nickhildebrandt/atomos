@@ -144,17 +144,20 @@ msgstr "_Карти на паметта"
 msgid "_Open Files"
 msgstr "_Отворени файлове"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr "_Пауза…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Resume"
-msgstr "_Продължаване"
+msgstr "П_родължаване"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_End…"
-msgstr "_Прекратяване…"
+msgstr "Пр_екратяване…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Force Stop…"
-msgstr "_Принудително спиране…"
+msgstr "Принудително _спиране…"
 
 msgid "Search processes and users"
 msgstr "Търсене на процеси и потребители"
@@ -386,8 +389,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Клавишни комбинации"
 
 msgid "translator-credits"
 msgstr ""
@@ -410,96 +414,122 @@ msgstr "_Клавишни комбинации"
 msgid "_Help"
 msgstr "Помо_щ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Част от работната среда atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Тази програма идва без абсолютно никакви гаранции. Можете да я разпространявате и променяте според условията на <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Програмата е лицензирана според условията на <a href=\"%1$s\">%2$s</a>. Работната среда atomos я промени през %3$s, а променената версия е лицензирана според условията на <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Лицензите и авторите ѝ са посочени във <a href=\"%s\">файла ѝ с авторските права</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Автори на %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Общ публичен лиценз на GNU (GNU GPL), версия 2 или по-нова"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Общ публичен лиценз на GNU (GNU GPL), версия 3 или по-нова"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Библиотечен общ публичен лиценз на GNU (GNU LGPL), версия 2 или по-нова"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "По-малък общ публичен лиценз на GNU (GNU LGPL), версия 2.1 или по-нова"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "По-малък общ публичен лиценз на GNU (GNU LGPL), версия 3 или по-нова"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Лиценз на Apache, версия 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Ръководството не е инсталирано"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ръководството не може да бъде отворено"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Операции"
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Cancel"
-msgstr ""
+msgstr "Отмяна"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Завърши"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Отказано"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d операция завърши"
+msgstr[1] "%d операции завършиха"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Изпълняват се операции"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Операцията още се изпълнява"
+msgstr[1] "Операциите още се изпълняват"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Тя може да продължи да се изпълнява след затварянето на прозореца, а известие ще ви уведоми, когато завърши."
+msgstr[1] "Те могат да продължат да се изпълняват след затварянето на прозореца, а известие ще ви уведоми, когато завършат."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Продължаване"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Отмяна на операцията"
+msgstr[1] "_Отмяна на операциите"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "На_зад"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Местоположение"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Настройки на изглед"
 
 msgid "View current processes and monitor system state"
 msgstr "Показване на текущите процеси и следене на състоянието на системата"
@@ -507,8 +537,9 @@ msgstr "Показване на текущите процеси и следен�
 msgid "_About System Monitor"
 msgstr "_Относно „Наблюдение на системата“"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Извеждане на версията и спиране на програмата"
 
 msgid "Show the Processes tab"
 msgstr "Показване на подпрозорец „Процеси“"
@@ -526,12 +557,14 @@ msgstr "Полета с информация"
 msgid "%s (PID %u)"
 msgstr "%s (ИдПр %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "Процесът е приключил"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "Процесът не може да бъде прочетен: %s"
 
 msgid "Memory Maps"
 msgstr "Карти на паметта"
@@ -602,9 +635,10 @@ msgstr "Кеширани %s"
 msgid "not available"
 msgstr "няма"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%1$s (%2$s%%) от %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -616,23 +650,29 @@ msgstr "_Затваряне"
 msgid "_Cancel"
 msgstr "_Отказ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "Състоянието на системата не може да бъде прочетено"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "Не са изброени всички процеси: работят повече, отколкото побира списъкът"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "История на процесорите"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "История на физическата/виртуалната памет"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "История на мрежата"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "История на диска"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -747,8 +787,9 @@ msgstr "Наблюдение и управление на системните �
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "„Наблюдение на системата“ е програма за наблюдаване на процесите и системата. Притежава привлекателен и лесен за работа интерфейс."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "„Наблюдение на системата“ ви помага да разберете кои програми използват процесора или паметта на компютъра ви, може да управлява работещите програми, да спира принудително процеси, които не отговарят, и да променя състоянието на съществуващите процеси."
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "Разделът „Ресурси“ дава общ изглед какво се случва с вашия компютър. Показва информация за мрежата, паметта и натоварването на процесора."
@@ -756,20 +797,23 @@ msgstr "Разделът „Ресурси“ дава общ изглед ка�
 msgid "Saves the currently viewed tab"
 msgstr "Запазване на текущия подпрозорец"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "Страницата, която прозорецът показва при отварянето си: ресурси, процеси или дискове (файловите системи). Страница, заявена от командния ред, се показва, без да се запазва тук."
 
 msgid "Determines which processes to show."
 msgstr "Определяне кои процеси да се показват."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "Всички процеси (all), собствените процеси на потребителя (user) или тези, които са работили след последното обновяване (active)."
 
 msgid "Show process dependencies in tree form"
 msgstr "Показване на зависимостите на процес чрез дървовиден изглед"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "Дали процесите да се изброяват като дърво, всеки под процеса, който го е стартирал, вместо като плосък списък."
 
 msgid "Solaris mode for CPU percentage"
 msgstr "Режим на Solaris за процентите на процесорите"
@@ -780,44 +824,51 @@ msgstr "Ако е истина, system-monitor работи в режим на S
 msgid "Show memory in IEC"
 msgstr "Двоични представки за количеството памет (IEC)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Дали паметта на процесите да се изписва в двоични единици (KiB, MiB, GiB) вместо в десетични (kB, MB, GB)."
 
 msgid "Enable/Disable smooth refresh"
 msgstr "Включване/изключване на гладкото опресняване"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "Дали интервалът на обновяване на процесите да нараства до два пъти зададения, докато обновяването им отнема на „Наблюдение на системата“ повече от една пета от процесор, и да се връща обратно, щом това престане."
 
 msgid "Show warning dialog when killing processes"
 msgstr "Показване на предупреждение при убиване на процес"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "Дали да се иска потвърждение преди прекратяване или принудително спиране на процеси."
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "Време в милисекунди между интервалите за обновяване на списъка с процеси"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "Колко често списъкът с процеси се прочита наново, в милисекунди."
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "Време в милисекунди между интервалите за обновяване на графиките"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "Колко често графиките добавят точка, в милисекунди."
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "Време в милисекунди между интервалите за обновяване на списъка с устройства"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "Колко често списъкът с файлови системи се прочита наново, в милисекунди."
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "Интервал време за данните в графиките на ресурси"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "Колко точки съдържа всяка графика: широчината ѝ в брой обновявания."
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "Дали да се показва информация за всички файлови системи"
@@ -840,125 +891,150 @@ msgstr "Ако е отбелязано, „Наблюдение на систе�
 msgid "Show memory and swap in IEC"
 msgstr "Двоични представки за единиците за физическа/виртуална памет"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Дали страницата „Ресурси“ да изписва физическата и виртуалната памет в двоични единици (KiB, MiB, GiB) вместо в десетични (kB, MB, GB)."
 
 msgid "Show memory in logarithmic scale"
 msgstr "Извеждане на паметта в логаритмична ска̀ла"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "Дали графиката на физическата и виртуалната памет да се чертае в логаритмична ска̀ла, така че малкото използване да се вижда до голямото цяло."
 
 msgid "Show network traffic in bits"
 msgstr "Извеждане на пренесените данни по мрежата в битове"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "Дали скоростите на мрежата да се изписват в битове в секунда вместо в байтове."
 
 msgid "Show network totals in bits"
 msgstr "Извеждане на общо пренесените данни по мрежата в битове"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "Дали общо получените и изпратените данни по мрежата да се изписват в битове вместо в байтове."
 
 msgid "CPU colors"
 msgstr "Цветове на процесорите"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "Цветът на линията на всеки процесор, по реда на процесорите, записан като цвят в CSS; процесор извън списъка се чертае с цвета за него от палитрата."
 
 msgid "Default graph memory color"
 msgstr "Стандартен цвят на графиката за паметта"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "Цветът на линията на паметта, записан като цвят в CSS."
 
 msgid "Default graph swap color"
 msgstr "Стандартен цвят на графиката за виртуалната памет"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "Цветът на линията на виртуалната памет, записан като цвят в CSS."
 
 msgid "Default graph incoming network traffic color"
 msgstr "Стандартен цвят на графиката за входящия трафик"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "Цветът на линията на получените по мрежата данни, записан като цвят в CSS."
 
 msgid "Default graph outgoing network traffic color"
 msgstr "Стандартен цвят на графиката за изходящия трафик"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "Цветът на линията на изпратените по мрежата данни, записан като цвят в CSS."
 
 msgid "Default graph disk read color"
 msgstr "Стандартен цвят на графиката за четене от диска"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "Цветът на линията на прочетените от дисковете данни, записан като цвят в CSS."
 
 msgid "Default graph disk write color"
 msgstr "Стандартен цвят на графиката за запис на диска"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "Цветът на линията на записаните на дисковете данни, записан като цвят в CSS."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Широчина на прозореца"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Широчината на основния прозорец при последното му затваряне, когато не е бил максимизиран; -1, ако никога не е бил затварян."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Височина на прозореца"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Височината на основния прозорец при последното му затваряне, когато не е бил максимизиран; -1, ако никога не е бил затварян."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Максимизиран прозорец"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Дали основният прозорец е бил максимизиран при последното му затваряне."
 
 msgid "Process view columns order"
 msgstr "Ред на колоните за процесите"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "Колоните, които списъкът с процеси показва, в реда на показване, всяка чрез своята дума: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "Широчини на колоните"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "Широчината в пиксели на всяка колона, чийто размер е променян, чрез нейната дума, записвана при затваряне на прозореца; колона, която не е посочена, получава широчината, която съдържанието ѝ изисква."
 
 msgid "Process view sort column"
 msgstr "Колона за подреждане на процесите"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "Колоната, по която се подрежда списъкът с процеси, чрез нейната дума."
 
 msgid "Process view sort order"
 msgstr "Ред за подреждане на процесите"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "Дали списъкът с процеси да се подрежда от най-голямата стойност надолу."
 
 msgid "Disk view columns order"
 msgstr "Подредба на колоните при дисковете"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "Колоните, които списъкът с файлови системи показва, в реда на показване, всяка чрез своята дума: device, directory, type, total, free, available, used."
 
 msgid "Disk view sort column"
 msgstr "Колона за подреждане при дисковете"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "Колоната, по която се подрежда списъкът с файлови системи, чрез нейната дума."
 
 msgid "Disk view sort order"
 msgstr "Ред за подреждане при дисковете"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "Дали списъкът с файлови системи да се подрежда от най-голямата стойност надолу."

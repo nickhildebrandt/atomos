@@ -144,7 +144,7 @@ msgstr "_Memóriatérképek"
 msgid "_Open Files"
 msgstr "_Nyitott fájlok"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr "_Szüneteltetés…"
 
 msgid "_Resume"
@@ -199,8 +199,9 @@ msgstr "Írva összesen"
 msgid "Ac_tive Processes"
 msgstr "_Aktív folyamatok"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "All Pro_cesses"
-msgstr "Összes foly_amat"
+msgstr "_Összes folyamat"
 
 msgid "_My Processes"
 msgstr "_Saját folyamatok"
@@ -386,8 +387,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u,%02u"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Gyorsbillentyűk"
 
 msgid "translator-credits"
 msgstr ""
@@ -407,96 +409,122 @@ msgstr "_Gyorsbillentyűk"
 msgid "_Help"
 msgstr "_Súgó"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Az atomos Desktop része."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ehhez a programhoz semmilyen garancia nem jár. Terjesztheti és módosíthatja a(z) <a href=\"%1$s\">%2$s</a> feltételei szerint."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Licenc: <a href=\"%1$s\">%2$s</a>. Az atomos Desktop módosította (%3$s), a módosított változat licence pedig: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Licencei és szerzői a <a href=\"%s\">szerzői jogi fájljában</a> vannak felsorolva."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "A(z) %s szerzői"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License 2. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License 3. vagy újabb verzió"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License 2. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License 2.1. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License 3. vagy újabb verzió"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache License, 2.0-s verzió"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "A kézikönyv nincs telepítve"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "A kézikönyvet nem sikerült megnyitni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Műveletek"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Mégse"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Befejeződött"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Megszakítva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%d művelet befejeződött"
+msgstr[1] "%d művelet befejeződött"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Műveletek vannak folyamatban"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Egy művelet még fut"
+msgstr[1] "Műveletek még futnak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Az ablak bezárása után is tovább futhat, és egy értesítés jelzi, ha befejeződött."
+msgstr[1] "Az ablak bezárása után is tovább futhatnak, és egy értesítés jelzi, ha befejeződtek."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "Futás _folytatása"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Művelet _megszakítása"
+msgstr[1] "Műveletek _megszakítása"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Vissza"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Hely"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Nézet beállításai"
 
 msgid "View current processes and monitor system state"
 msgstr "A jelenlegi folyamatok megtekintése és a rendszerállapot figyelése"
@@ -504,8 +532,9 @@ msgstr "A jelenlegi folyamatok megtekintése és a rendszerállapot figyelése"
 msgid "_About System Monitor"
 msgstr "A Rendszerfigyelő _névjegye"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Verzióinformációk kiírása és kilépés"
 
 msgid "Show the Processes tab"
 msgstr "A Folyamatok lap megjelenítése"
@@ -523,12 +552,14 @@ msgstr "Információs mezők"
 msgid "%s (PID %u)"
 msgstr "%s (PID %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "A folyamat befejeződött"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "A folyamat nem olvasható: %s"
 
 msgid "Memory Maps"
 msgstr "Memóriatérképek"
@@ -599,9 +630,10 @@ msgstr "%s gyorsítótárazása"
 msgid "not available"
 msgstr "nem érhető el"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%1$s (%2$s%%) / %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -613,23 +645,29 @@ msgstr "_Bezárás"
 msgid "_Cancel"
 msgstr "_Mégse"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "A rendszer állapota nem olvasható"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "Nem minden folyamat látható: több fut, mint amennyit a lista tartalmazhat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "Processzorelőzmények"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "Memória- és cserehely-előzmények"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "Hálózati előzmények"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "Lemezelőzmények"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -744,8 +782,9 @@ msgstr "Rendszer-erőforrások megjelenítése és kezelése"
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "A Rendszerfigyelő egy folyamatmegjelenítő és rendszerfigyelő alkalmazás vonzó, egyszerűen használható felülettel."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "A Rendszerfigyelő segít kideríteni, mely alkalmazások használják a számítógép processzorát vagy memóriáját, kezelheti a futó alkalmazásokat, kényszerítetten leállíthatja a nem válaszoló folyamatokat, és módosíthatja a futó folyamatok állapotát."
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "A hálózat-, memória- és processzorhasználatot megjelenítő erőforrás-grafikonokon gyorsan áttekintheti, hogy mi történik a számítógépén."
@@ -753,20 +792,23 @@ msgstr "A hálózat-, memória- és processzorhasználatot megjelenítő erőfor
 msgid "Saves the currently viewed tab"
 msgstr "Elmenti a jelenleg megjelenített lapot"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "Az ablak megnyitásakor megjelenített lap: erőforrások (resources), folyamatok (processes) vagy lemezek (disks, a fájlrendszerek). A parancssorban kért lap itt mentés nélkül jelenik meg."
 
 msgid "Determines which processes to show."
 msgstr "Megadja, hogy alapértelmezésben mely folyamatok látszódjanak."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "Minden folyamat (all), a felhasználó saját folyamatai (user), vagy azok, amelyek a legutóbbi frissítés óta futottak (active)."
 
 msgid "Show process dependencies in tree form"
 msgstr "Folyamat függőségeinek megjelenítése fanézetben"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "A folyamatok faként legyenek-e listázva, mindegyik az őt indító folyamat alatt, egyszerű lista helyett."
 
 msgid "Solaris mode for CPU percentage"
 msgstr "Solaris mód a processzor százalékos arányhoz"
@@ -777,44 +819,51 @@ msgstr "Ha ez be van állítva, akkor a rendszerfigyelő Solaris módban működ
 msgid "Show memory in IEC"
 msgstr "Memória megjelenítése IEC-ben"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "A folyamatok memóriája bináris egységekben (KiB, MiB, GiB) legyen-e kiírva decimális egységek (kB, MB, GB) helyett."
 
 msgid "Enable/Disable smooth refresh"
 msgstr "Egyenletes frissítés engedélyezése/tiltása"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "A folyamatok frissítési időköze növekedjen-e a beállított érték legfeljebb kétszereséig, amíg a frissítésük a processzor ötödénél többet vesz igénybe a Rendszerfigyelőtől, és csökkenjen-e vissza, amint már nem."
 
 msgid "Show warning dialog when killing processes"
 msgstr "Folyamatok kilövésénél figyelmeztető párbeszédablak megjelenítése"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "A folyamatok befejeztetése vagy kényszerített leállítása előtt legyen-e megerősítés kérve."
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "A folyamatnézet frissítései közötti idő ezredmásodpercben"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "Milyen gyakran legyen újraolvasva a folyamatok listája, ezredmásodpercben."
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "Az grafikonok frissítései közötti idő ezredmásodpercben"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "Milyen gyakran vegyenek fel a grafikonok egy pontot, ezredmásodpercben."
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "Az eszközlista frissítései közötti idő ezredmásodpercben"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "Milyen gyakran legyen újraolvasva a fájlrendszerek listája, ezredmásodpercben."
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "Adatpontok időmennyisége az erőforrás-grafikonokon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "Hány pontot tartalmaz egy grafikon: a szélessége frissítésekben mérve."
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "A fájlrendszer-információk megjelenjenek-e"
@@ -837,125 +886,150 @@ msgstr "Ha igazra van állítva, akkor a Rendszerfigyelő a processzordiagramot 
 msgid "Show memory and swap in IEC"
 msgstr "Memória és cserehely megjelenítése IEC-ben"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Az Erőforrások lap a memóriát és a cserehelyet bináris egységekben (KiB, MiB, GiB) írja-e ki decimális egységek (kB, MB, GB) helyett."
 
 msgid "Show memory in logarithmic scale"
 msgstr "Memória megjelenítése logaritmikus skálán"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "A memória- és cserehelygrafikon logaritmikus skálán legyen-e rajzolva, hogy a kis használat is látható legyen a nagy egész mellett."
 
 msgid "Show network traffic in bits"
 msgstr "Hálózati forgalom megjelenítése bitekben"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "A hálózati sebességek bit/másodpercben legyenek-e kiírva bájtok helyett."
 
 msgid "Show network totals in bits"
 msgstr "Hálózati összforgalom megjelenítése bitekben"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "A hálózaton fogadott és küldött összforgalom bitekben legyen-e kiírva bájtok helyett."
 
 msgid "CPU colors"
 msgstr "Processzor színei"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "Az egyes processzorok vonalának színe a processzorok sorrendjében, CSS színmegadással; a listán túli processzor vonala a paletta neki megfelelő színével lesz rajzolva."
 
 msgid "Default graph memory color"
 msgstr "A memória alapértelmezett színe a grafikonon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "A memória vonalának színe, CSS színmegadással."
 
 msgid "Default graph swap color"
 msgstr "A cserehely alapértelmezett színe a grafikonon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "A cserehely vonalának színe, CSS színmegadással."
 
 msgid "Default graph incoming network traffic color"
 msgstr "A hálózati bejövő forgalom alapértelmezett színe a grafikonon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "A hálózaton fogadott adatok vonalának színe, CSS színmegadással."
 
 msgid "Default graph outgoing network traffic color"
 msgstr "A hálózati kimenő forgalom alapértelmezett színe a grafikonon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "A hálózaton küldött adatok vonalának színe, CSS színmegadással."
 
 msgid "Default graph disk read color"
 msgstr "A lemezolvasás alapértelmezett színe a grafikonon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "A lemezekről olvasott adatok vonalának színe, CSS színmegadással."
 
 msgid "Default graph disk write color"
 msgstr "A lemezírás alapértelmezett színe a grafikonon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "A lemezekre írt adatok vonalának színe, CSS színmegadással."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Ablakszélesség"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "A főablak szélessége a legutóbbi bezáráskor, nem teljes méretű állapotban; -1, ha még sosem volt bezárva."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Ablakmagasság"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "A főablak magassága a legutóbbi bezáráskor, nem teljes méretű állapotban; -1, ha még sosem volt bezárva."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Ablak teljes méretű"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "A főablak teljes méretű volt-e a legutóbbi bezáráskor."
 
 msgid "Process view columns order"
 msgstr "Folyamatnézet oszlopsorrend"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "A folyamatlista által megjelenített oszlopok a megjelenítés sorrendjében, mindegyik a saját szavával: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "Az oszlopok szélessége"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "A felhasználó által átméretezett oszlopok szélessége képpontban, a saját szavukkal megadva, az ablak bezárásakor kiírva; a meg nem nevezett oszlop a tartalma által igényelt szélességet kapja."
 
 msgid "Process view sort column"
 msgstr "Folyamatnézet rendezése ezen oszlop szerint"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "Az oszlop, amely szerint a folyamatlista rendezve van, a saját szavával megadva."
 
 msgid "Process view sort order"
 msgstr "Folyamatnézet rendezési iránya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "A folyamatlista a legnagyobb értéktől lefelé legyen-e rendezve."
 
 msgid "Disk view columns order"
 msgstr "Lemeznézet rendezési iránya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "A fájlrendszerlista által megjelenített oszlopok a megjelenítés sorrendjében, mindegyik a saját szavával: device, directory, type, total, free, available, used."
 
 msgid "Disk view sort column"
 msgstr "Lemeznézet rendezése ezen oszlop szerint"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "Az oszlop, amely szerint a fájlrendszerlista rendezve van, a saját szavával megadva."
 
 msgid "Disk view sort order"
 msgstr "Lemeznézet rendezési iránya"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "A fájlrendszerlista a legnagyobb értéktől lefelé legyen-e rendezve."

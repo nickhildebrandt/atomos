@@ -409,7 +409,8 @@ Domain `atomos-camera`. Each language's catalogue is taken from upstream's
 `po/` at 6a81ba8, by context and identifier, translated and not fuzzy
 entries only; the translators' addresses are taken out of the headers. The
 template has upstream's messages the port shows, the kit's, and the port's
-own new ones, listed in `po/untranslated.tsv` with why.
+own new ones. Every language of `po/LINGUAS` translates every message,
+as R9.5 says.
 
 ## 9. Dropped, and why
 
