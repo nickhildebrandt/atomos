@@ -493,9 +493,13 @@ pub struct Machine {
     /// test's connection there: stopped with it, before its directory,
     /// which the bus's socket is in.
     monitors: Option<MonitorBus>,
-    /// The directory QEMU was started in, held open: its sockets are
-    /// reached through it, and their addresses are its while it is held.
-    _directory: Directory,
+    /// What it holds while it runs: the directory QEMU was started in, held
+    /// open -- its sockets are reached through it, and their addresses are
+    /// its while it is held -- and its memory, reserved at its run's broker
+    /// where the run names one (`atomos_qemu::reservation`), given back once
+    /// the machine has been stopped, as a field is dropped after
+    /// [`Drop::drop`] has run.
+    _held: (Directory, atomos_qemu::reservation::Reservation),
 }
 
 impl Machine {
@@ -521,7 +525,8 @@ impl Machine {
     /// If the firmware variables cannot be copied, the description cannot
     /// be told, its directory not opened, QEMU is not installed, or `swtpm`
     /// -- every machine's TPM (decision 0063) -- does not start: all of
-    /// which the `effect` stage checks for before it runs anything.
+    /// which the `effect` stage checks for before it runs anything; or if
+    /// its run's broker refuses its memory, or cannot be asked.
     #[must_use]
     pub fn start(firmware: &Firmware, workspace: &Path, described: &machine::Machine) -> Self {
         std::fs::copy(&firmware.variables, &described.variables)
@@ -580,7 +585,7 @@ impl Machine {
             picture: workspace.join("screen.ppm"),
             tpm,
             monitors,
-            _directory: prepared.directory,
+            _held: (prepared.directory, prepared.reservation),
         };
         // Held until its monitors are told (`Machine::arguments`).
         started.given_its_monitors(described);
@@ -1465,7 +1470,9 @@ pub fn workspace() -> Workspace {
 /// through the description's directory, held open; each socket an earlier
 /// machine left taken away. Found before anything is started, so that a
 /// description QEMU cannot be told, or a socket with no address, fails the
-/// test with no QEMU or swtpm left running.
+/// test with no QEMU or swtpm left running. Its memory is reserved last,
+/// where its run admits machines by what they are given: the machine waits
+/// here until the run has room for it.
 #[derive(Debug)]
 struct Prepared {
     arguments: Vec<String>,
@@ -1480,15 +1487,31 @@ struct Prepared {
     /// as long as the harness's own work of starting it lasts: what is
     /// left of this when the rest is taken into the machine.
     _starting: crate::evidence::Marked,
+    reservation: atomos_qemu::reservation::Reservation,
 }
 
-/// [`Prepared`], of `described`.
+/// [`Prepared`], of `described`, its run's broker named by the process's
+/// environment.
 ///
 /// # Panics
 ///
-/// Where it cannot be told to QEMU, its directory cannot be opened, or a
-/// socket has no address.
+/// As [`prepared_in`].
 fn prepared(described: &machine::Machine) -> Prepared {
+    prepared_in(described, |variable| std::env::var_os(variable))
+}
+
+/// [`Prepared`], of `described`, its run's broker named by `environment`
+/// (`atomos_qemu::reservation::Reservation::named_by`).
+///
+/// # Panics
+///
+/// Where it cannot be told to QEMU, its directory cannot be opened, a
+/// socket has no address, or its run's broker refuses its memory or cannot
+/// be asked.
+fn prepared_in(
+    described: &machine::Machine,
+    environment: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Prepared {
     let arguments = described.arguments().unwrap_or_else(|error| {
         panic!(
             "the machine cannot be told to QEMU: {}",
@@ -1527,6 +1550,9 @@ fn prepared(described: &machine::Machine) -> Prepared {
         .as_ref()
         .map(|monitors| addressed(&monitors.bus).1);
     let starting = crate::evidence::started(&serial, &described.directory);
+    let reservation =
+        atomos_qemu::reservation::Reservation::named_by(described.memory.get(), environment)
+            .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
     Prepared {
         arguments,
         serial,
@@ -1536,6 +1562,7 @@ fn prepared(described: &machine::Machine) -> Prepared {
         bus,
         directory,
         _starting: starting,
+        reservation,
     }
 }
 
