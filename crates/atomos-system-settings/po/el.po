@@ -299,6 +299,9 @@ msgstr "Συγχρονισμένο"
 msgid "Not synchronised"
 msgstr "Μη συγχρονισμένο"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Άγνωστο"
 

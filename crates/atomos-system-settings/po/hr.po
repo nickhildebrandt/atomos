@@ -326,6 +326,9 @@ msgstr "Usklađeno"
 msgid "Not synchronised"
 msgstr "Nije usklađeno"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Nepoznato"
 

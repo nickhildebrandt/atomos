@@ -305,6 +305,9 @@ msgstr "Sincronizat"
 msgid "Not synchronised"
 msgstr "Nesincronizat"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "Necunoscut"
 
