@@ -344,3 +344,24 @@ Debian's journald, in namespaces of the test's own, takes an entry by its
 socket with every field, a two-line message in its binary form, and
 `journalctl -x` explains it from the catalogue the image carries. The
 journal module's test that every machine carries the catalogue.
+
+## Amendment (2026-12-25, block saidtests): a window test asks the process's journal
+
+§1's "A test's journal is any `std::io::Write`" holds for a program that
+hands its journal through its code. An app of the desktop does not: it says
+through the process's journal (`atomos_desktop_kit::journal`), and its window
+tests run it in the test's own process, where that journal wrote text on
+standard error that no test read -- a test named for a failure said could
+not assert that it was said (the brief saidtests). The process's journal can now
+be given its place by a test before its first entry, as `keep_the_stream`
+gives it the stream: `atomos_journal::say_to(journal)`, in place of
+journald's socket and standard error, each line still held to its limit.
+The desktop's harness gives it one in the tests' process, which keeps every
+entry with the fields journald would take (`Entry::journal_fields`, the one
+list the native datagram is written from, so that the program's name now
+leads the datagram) and writes its text on standard error as before; a test
+waits for an entry by `atomos_desktop_testkit::journal::awaited`, by the
+catalogue's message or a field, on the main loop, which an entry said on any
+thread wakes. It matches an identity once the app's lines are messages of
+the catalogue (the journalsays block, archreview-r40 R40-3); until then a
+window test seeks a failure by what failed, the text before its cause.

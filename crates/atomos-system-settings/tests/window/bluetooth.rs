@@ -8,6 +8,8 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_system_settings_model::panel::Panel;
 use atomos_varlink::message::Reply;
 
@@ -182,8 +184,8 @@ fn asked() {
     window.destroy();
 }
 
-/// A switch the daemon refuses is said in a toast, and stands where the
-/// daemon's state has it.
+/// A switch the daemon refuses is said in a toast and warned of in the
+/// journal, and stands where the daemon's state has it.
 fn refused() {
     let daemon = daemon(false, true);
     let (_directory, sources) = sources_of_bluetooth(&daemon);
@@ -201,6 +203,8 @@ fn refused() {
             .iter()
             .any(|text| text == "The setting could not be changed")
     });
+    let failure = journal::awaited(Sought::Failure("a setting could not be changed"));
+    assert_eq!(failure.priority(), Priority::Warning);
     until("the switch stands where the daemon has it", || {
         !switch(&page).is_active()
     });
