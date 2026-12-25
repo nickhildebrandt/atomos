@@ -19,8 +19,10 @@ use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Prog
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation, window_state};
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{accessibility, keys, picture, translations};
 use atomos_gettext::Message;
+use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 
 use common::fixture;
@@ -981,6 +983,7 @@ fn help_missing() {
         "{:#?}",
         labels(window.upcast_ref())
     );
+    unshown_help("is not installed");
     window.destroy();
     // Without a window, the journal alone says it.
     glib::MainContext::default().block_on(help::said(
@@ -988,6 +991,20 @@ fn help_missing() {
         &PROGRAM,
         help::page(&fixture("help/absent"), &PROGRAM),
     ));
+    unshown_help("is not installed");
+}
+
+/// Waits for the journal's entry of a manual's page not shown, at
+/// warning, whose cause after the page's name `cause` begins.
+#[track_caller]
+fn unshown_help(cause: &str) {
+    let entry = journal::awaited(Sought::Failure("help"));
+    assert_eq!(entry.priority(), Priority::Warning);
+    let page = entry
+        .message()
+        .strip_prefix("help: the manual's page ")
+        .unwrap_or_else(|| panic!("the entry names the page: {entry}"));
+    assert!(page.contains(&format!(" {cause}: ")), "{entry}");
 }
 
 fn help_unopened() {
@@ -1012,6 +1029,7 @@ fn help_unopened() {
         page,
     ));
     assert!(until(|| toasted(&window, "The manual could not be opened")));
+    unshown_help("could not be opened");
     window.destroy();
 }
 

@@ -870,6 +870,9 @@ and why:
   marked pauses both ways. A window test makes no deadline on the clock:
   it waits through `atomos_desktop_testkit::main_loop`, or bounds a wait
   off the main loop on its own time (§5d rule 44 deadlines).
+  A window test named for what its app says, said, told or warned of
+  waits for the journal's entry by `atomos_desktop_testkit::journal`, or
+  `ci/said-tests.tsv` names it with why, a debt (§5d rule 27 said).
 - **A tool never changes what it judges.** Every run of Cargo in a stage
   is locked -- `cargo metadata --locked`, `cargo deny --frozen` -- so that
   a lock that no longer fits its manifests is a finding, not rewritten

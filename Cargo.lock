@@ -918,6 +918,7 @@ dependencies = [
  "atomos-desktop-kit",
  "atomos-error",
  "atomos-gettext",
+ "atomos-journal",
  "atomos-label-colour",
  "atomos-testkit",
  "atomos-xml",

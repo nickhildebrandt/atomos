@@ -9,6 +9,8 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_syscall::fs::{self, FileType, Mode};
 use atomos_syscall_process::Errno;
 use atomos_system_settings::feeds::{self, Error, PICTURE, PICTURE_SIDE};
@@ -129,15 +131,19 @@ fn rewritten() {
     until("the name changed with it is shown", || {
         texts(&page).iter().any(|text| text == "Augusta Ada King")
     });
-    // Where the person cannot be read again, the page keeps what it holds:
-    // a picture said by a property's change after the refusal is shown
-    // with the name read before.
+    // Where the person cannot be read again, the page keeps what it holds,
+    // and the journal notes the refusal: a picture said by a property's
+    // change after the refusal is shown with the name read before.
     buses.person_refusing(true);
     let refusals = buses.refusals();
     buses.person_rewritten("RealName", "Unread Name");
     until("the reading again is refused", || {
         buses.refusals() > refusals
     });
+    let unread = journal::awaited(Sought::Failure(
+        "the person's properties could not be read again",
+    ));
+    assert_eq!(unread.priority(), Priority::Notice);
     // Every reading the change asked for refused and taken in, not only
     // the first: a page's reading after the refusal is lifted would read
     // the name.
@@ -274,7 +280,7 @@ fn pictures() {
 }
 
 /// accountsservice refuses to find the person: the page says it does not
-/// let this account read it.
+/// let this account read it, and the journal notes it.
 fn accounts_refusing() {
     let buses = Buses::get();
     buses.refusing(true);
@@ -289,11 +295,17 @@ fn accounts_refusing() {
         "{:?}",
         texts(&page)
     );
+    let refused = journal::awaited(Sought::Failure(
+        "a setting's service could not be followed: the service on the bus could not be asked: \
+         GDBus.Error:org.freedesktop.DBus.Error.AccessDenied",
+    ));
+    assert_eq!(refused.priority(), Priority::Notice);
     buses.refusing(false);
     window.destroy();
 }
 
-/// A bus without accountsservice: the page says it does not answer.
+/// A bus without accountsservice: the page says it does not answer, and
+/// the journal notes it.
 fn accounts_absent() {
     let directory = scratch("users-");
     let mut sources = nowhere(directory.path());
@@ -308,5 +320,12 @@ fn accounts_absent() {
         "{:?}",
         texts(&page)
     );
+    let unanswered = journal::awaited(Sought::Field(
+        "MESSAGE",
+        "a setting's service could not be followed: the service on the bus could not be asked: \
+         Cannot determine bus address because the DBUS_STARTER_BUS_TYPE environment variable is \
+         not set",
+    ));
+    assert_eq!(unanswered.priority(), Priority::Notice);
     window.destroy();
 }

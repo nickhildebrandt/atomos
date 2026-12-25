@@ -9,12 +9,14 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_document_scanner::page_item::PageItem;
 use atomos_document_scanner::settings::keys;
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::pixels::Colour;
 use atomos_document_scanner_model::text::Text;
+use atomos_journal::Priority;
 use serde_json::{Map, Value, json};
 
 use super::service::{
@@ -301,7 +303,8 @@ fn batch_stopped_in_pause() {
 }
 
 /// A scan stopped while the scanner holds its page keeps no page and says
-/// nothing; the status page stays.
+/// nothing in the window; the journal says the scan's end, the service's
+/// refusal of a cancelled scan; the status page stays.
 fn stopped() {
     let service = ScanService::serving(Script::one_scanner());
     service.script(|script| script.scans.push_back(vec![Step::Held]));
@@ -312,6 +315,8 @@ fn stopped() {
     assert!(!enabled(&window, "win.save"));
     act(&window, "win.stop", None);
     until("the scan stops", || !window.scanning());
+    let cancelled = journal::awaited(Sought::Failure("the scan service refused"));
+    assert_eq!(cancelled.priority(), Priority::Warning);
     until("the service sees the app go", || !service.holding());
     idle(&window);
     assert_eq!(window.pages(), []);
@@ -394,7 +399,8 @@ fn source_lacking() {
 }
 
 /// The service gone between the scanner's answer and the scan: the window
-/// says it cannot connect, and scans nothing.
+/// says it cannot connect, the journal holds it as a warning, and nothing
+/// is scanned.
 fn service_gone() {
     let mut service = ScanService::serving(Script::one_scanner());
     let window = opened(&service);
@@ -407,6 +413,8 @@ fn service_gone() {
             text(advice::SERVICE_MISSING)
         )
     );
+    let refusal = journal::awaited(Sought::Failure("the scan service refused"));
+    assert_eq!(refusal.priority(), Priority::Warning);
     dismissed(&window);
     assert!(!window.scanning());
     assert!(enabled(&window, "win.scan"));

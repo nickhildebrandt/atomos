@@ -52,11 +52,30 @@ const FOUND: &str = "a deadline on the clock in a window test, which a loaded ma
 /// What names a target the desktop's harness runs.
 const HARNESS: &[u8] = b"atomos_desktop_testkit::harness";
 
-/// The places of the test targets the desktop's harness runs, from the
-/// repository's root: each such target's root file and its directory, and
-/// its crate's `tests/common/`.
-fn harnessed(tree: &Tree) -> Vec<String> {
-    let mut places = Vec::new();
+/// A test target the desktop's harness runs.
+pub(crate) struct Harnessed {
+    /// Its crate's directory under `crates/`.
+    pub(crate) krate: String,
+    /// The target's name.
+    pub(crate) name: String,
+    /// Its places, from the repository's root: its root file, its
+    /// directory, and its crate's `tests/common/`.
+    pub(crate) places: [String; 3],
+}
+
+impl Harnessed {
+    /// Whether `path` lies in one of its places.
+    pub(crate) fn holds(&self, path: &str) -> bool {
+        self.places
+            .iter()
+            .any(|place| path.starts_with(place.as_str()))
+    }
+}
+
+/// The test targets the desktop's harness runs: each a crate's
+/// `tests/<target>.rs` that names `atomos_desktop_testkit::harness`.
+pub(crate) fn targets(tree: &Tree) -> Vec<Harnessed> {
+    let mut targets = Vec::new();
     for (path, bytes) in tree.under(PLACES) {
         let Some((krate, target)) = path
             .strip_prefix("crates/")
@@ -70,11 +89,24 @@ fn harnessed(tree: &Tree) -> Vec<String> {
         if name.contains('/') || !bytes.windows(HARNESS.len()).any(|window| window == HARNESS) {
             continue;
         }
-        places.push(path.to_owned());
-        places.push(format!("crates/{krate}/tests/{name}/"));
-        places.push(format!("crates/{krate}/tests/common/"));
+        targets.push(Harnessed {
+            krate: krate.to_owned(),
+            name: name.to_owned(),
+            places: [
+                path.to_owned(),
+                format!("crates/{krate}/tests/{name}/"),
+                format!("crates/{krate}/tests/common/"),
+            ],
+        });
     }
-    places
+    targets
+}
+
+/// Whether `path` is a Rust source of a test target: no fixture's or
+/// golden file's.
+pub(crate) fn is_source(path: &str) -> bool {
+    let within = within_crate(path);
+    is_rust(path) && !within.starts_with("tests/fixtures/") && !within.starts_with("tests/golden/")
 }
 
 /// Whether `expression` is a call of `Instant::now`, by any path that ends
@@ -129,15 +161,10 @@ impl<'ast> Visit<'ast> for Reader {
 /// Every deadline on the clock in the test targets the desktop's harness
 /// runs.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let places = harnessed(tree);
+    let targets = targets(tree);
     let mut findings = Vec::new();
     for (path, bytes) in tree.under(PLACES) {
-        let within = within_crate(path);
-        if !is_rust(path)
-            || within.starts_with("tests/fixtures/")
-            || within.starts_with("tests/golden/")
-            || !places.iter().any(|place| path.starts_with(place.as_str()))
-        {
+        if !is_source(path) || !targets.iter().any(|target| target.holds(path)) {
             continue;
         }
         // Every deadline the rule finds is named by `Instant`: a file

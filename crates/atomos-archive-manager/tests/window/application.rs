@@ -22,7 +22,9 @@ use atomos_archive_manager_model::register::Partial;
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::main_loop::until_unsettled;
+use atomos_journal::Priority;
 
 use super::{
     alert, dialog, dialog_compared, dismissed, fresh_settings, laid_out, linked_reader, made,
@@ -721,13 +723,16 @@ fn batch_failures() {
     );
 }
 
-/// The manual, where the system cannot open it, is said in a toast.
+/// The manual, where the system cannot open it, is said in a toast, and
+/// in the journal as a warning.
 fn manual() {
     let application = registered();
     let window = window();
     window.present();
     application.activate_action("help", None);
     toasted(&window, "manual");
+    let failure = journal::awaited(Sought::Failure("help"));
+    assert_eq!(failure.priority(), Priority::Warning);
     window.destroy();
 }
 

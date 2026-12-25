@@ -27,8 +27,10 @@ use atomos_console::tab::Tab;
 use atomos_console::window::Window;
 use atomos_console_model::status::Status;
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::main_loop::{ran_for, settled, until};
 use atomos_desktop_testkit::{accessibility, activation, conformance, picture};
+use atomos_journal::Priority;
 use atomos_peer::unit::Unit;
 use atomos_shell_interface::file_actions;
 use atomos_testkit::run::{Run, ended};
@@ -793,7 +795,8 @@ fn command_ends() {
     closed();
 }
 
-/// A shell the service could not start leaves its tab with the reason.
+/// A shell the service could not start leaves its tab with the reason,
+/// which the journal says as a warning.
 fn refused() {
     let application = registered();
     Host::get().state().refusal = Some("no shell today".to_owned());
@@ -811,6 +814,13 @@ fn refused() {
         banner.title().contains("no shell today"),
         "{}",
         banner.title()
+    );
+    let failure = journal::awaited(Sought::Failure("a shell could not be started"));
+    assert_eq!(failure.priority(), Priority::Warning);
+    assert!(
+        failure.message().contains("no shell today"),
+        "{}",
+        failure.message()
     );
     assert!(!tab.closes_on_exit());
     assert_eq!(window.tab_view().n_pages(), 1);
@@ -927,7 +937,8 @@ fn ends_with_codes() {
 
 /// An end of the shell said by another name than the service's is passed
 /// over: by a stranger, and by anyone while the name's owner is not the
-/// image's service; and one of another form than `Exited`'s by anyone.
+/// image's service; and one of another form than `Exited`'s by anyone. An
+/// end of `Exited`'s form passed over is said in the journal as a notice.
 fn stray_ends() {
     let (window, tab) = window();
     let unit = tab.unit().expect("its unit");
@@ -960,6 +971,12 @@ fn stray_ends() {
         !tab.ended(),
         "an end a stranger says, in its form or another"
     );
+    let passed_over = format!(
+        "an end of a shell said by {}, not the service, is passed over",
+        stranger.unique_name()
+    );
+    let stray = journal::awaited(Sought::Field("MESSAGE", &passed_over));
+    assert_eq!(stray.priority(), Priority::Notice);
     Host::get().state().unit = Unit {
         transient: true,
         ..host::installed()
@@ -969,6 +986,10 @@ fn stray_ends() {
         .expect("sent");
     waited(Duration::from_millis(800));
     assert!(!tab.ended(), "an end said while the owner is no image's");
+    let unchecked = journal::awaited(Sought::Failure(
+        "an end of a shell said by another name was not checked",
+    ));
+    assert_eq!(unchecked.priority(), Priority::Notice);
     Host::get().state().unit = host::installed();
     typed(&tab, "exit\n");
     until("the window closes", || !window.is_visible());
@@ -1492,6 +1513,8 @@ fn clipboard_without_text() {
     clipboard.set_content(Some(&provider)).expect("set");
     act(&tab, "term.paste");
     toasted(&tab, "Couldn't Paste Text");
+    let failure = journal::awaited(Sought::Failure("the clipboard could not be read"));
+    assert_eq!(failure.priority(), Priority::Info);
     // Text that is none pastes nothing.
     let nothing = gtk::gdk::ContentProvider::for_value(&None::<String>.to_value());
     clipboard.set_content(Some(&nothing)).expect("set");
@@ -1687,12 +1710,18 @@ fn font_dialog() {
     closed();
 }
 
-/// The application's start, activation and failures.
+/// The application's start, activation and failures, which the journal
+/// says.
 fn application_paths() {
     let application = registered();
     application::started(Err(glib::Error::new(gio::IOErrorEnum::Failed, "no bundle")));
+    let unregistered =
+        journal::awaited(Sought::Failure("the status icons could not be registered"));
+    assert_eq!(unregistered.priority(), Priority::Error);
     application::started(Ok(()));
     application::translate_from(Path::new("in\0valid"));
+    let unbound = journal::awaited(Sought::Failure("the translations could not be bound"));
+    assert_eq!(unbound.priority(), Priority::Warning);
     application::translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
     application.activate();
     until("a window", || application.active_window().is_some());

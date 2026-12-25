@@ -698,6 +698,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/registry.rs | critical | REQ-CI-592 | the registry of the rules' ids, each in the grammar and none twice; a false pass lets two rules share an id |
 | crates/atomos-conformance/src/rule_ids.rs | critical | REQ-CI-608 | the rule that every id cited names a rule; a false pass lets a citation of no rule through |
 | crates/atomos-conformance/src/rustdoc.rs | critical | CONTRIBUTING §5d; REQ-CI-35; REQ-CI-37 | the rules of the crates' documentation in their code; a false pass lets an item through undocumented |
+| crates/atomos-conformance/src/said_tests.rs | critical | CONTRIBUTING §5d | the rule that a window test named for what is said waits for the journal's entry; a false pass lets a test promise an entry it never checks |
 | crates/atomos-conformance/src/search.rs | critical | R23.4; CONTRIBUTING §5d | the rule that a search entry's search and its keys are joined through the kit's one construction; a false pass lets a key act on what was searched before |
 | crates/atomos-conformance/src/secrets.rs | critical | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md); CONTRIBUTING §5d | the rule that no derived Debug prints a secret; a false pass lets the gate pass a secret printed |
 | crates/atomos-conformance/src/specification/ | critical | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); M0.131 | the rules over the specification's rows, sources and levels; a false pass lets the gate pass a broken trace |

@@ -84,6 +84,7 @@ mod records;
 mod registry;
 mod rule_ids;
 mod rustdoc;
+mod said_tests;
 mod search;
 mod secrets;
 pub mod specification;
@@ -372,6 +373,7 @@ pub const RULES: &[Rule] = &[
     specification::levels::RULE,
     float_ranges::RULE,
     window_waits::RULE,
+    said_tests::RULE,
     markers::RULE,
     records::RULE,
     places::RULE,
@@ -596,6 +598,7 @@ mod tests {
         "C-SPEC-3",
         "C-TESTCODE-6",
         "C-WAITS-1",
+        "C-TESTCODE-7",
         "C-COMMIT-1",
         "C-RECORDS-1",
         "C-REFUSALS-1",

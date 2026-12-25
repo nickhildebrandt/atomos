@@ -15,7 +15,9 @@ use adw::prelude::*;
 use atomos_desktop_kit::help;
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{conformance, layout, picture, warnings};
+use atomos_journal::Priority;
 use atomos_text_editor::application::PROGRAM;
 use atomos_text_editor::window::Window;
 
@@ -90,7 +92,7 @@ fn conforms() {
 }
 
 /// Help where the manual is not installed says so in a toast of the
-/// window.
+/// window, and in the journal as a warning.
 fn help_said() {
     let window = window();
     let nowhere = scratch();
@@ -106,6 +108,8 @@ fn help_said() {
             .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
             .any(|label| label.label().contains("The manual is not installed"))
     });
+    let failure = journal::awaited(Sought::Failure("help"));
+    assert_eq!(failure.priority(), Priority::Warning);
     window.destroy();
 }
 
