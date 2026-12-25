@@ -84,8 +84,9 @@ use super::alarms::Desktop;
 /// roots reach -- the atomos Desktop's (`atomos_programs::desktop`), the
 /// scan service among them once the Desktop root takes it (roadmap M22.130)
 /// and not before, the programs every image carries
-/// (`atomos_programs::every_image`) and the firewall's ingress program
-/// -- each laid at its place in the table. The test daemon, which
+/// (`atomos_programs::every_image`), the firewall's ingress program and the
+/// print service the modules run on a desktop machine (decision 0249) --
+/// each laid at its place in the table. The test daemon, which
 /// serves the simulated scanners, is laid only into the image a test boots,
 /// made from this one (`atomos_engine::deliver::tested`): what ships is the
 /// record's.
@@ -120,7 +121,7 @@ pub(crate) fn the_image_lays_what_its_roots_reach(at: &Path) {
     let reached: BTreeSet<(String, String)> = atomos_programs::desktop()
         .into_iter()
         .chain(atomos_programs::every_image())
-        .chain([&atomos_programs::INGRESS])
+        .chain([&atomos_programs::INGRESS, &atomos_programs::PRINTD])
         .map(|program| (program.name.to_owned(), program.path.to_owned()))
         .collect();
     assert_eq!(laid, reached, "the programs the image's record lays");
@@ -233,15 +234,18 @@ fn at(line: &Value) -> u64 {
 /// The lines a program of the guest says, kept as they come and printed for
 /// the test's log, each read as JSON; and whoever waits for one, told when
 /// one comes.
-struct Heard {
-    lines: Mutex<Vec<Value>>,
+pub(crate) struct Heard {
+    pub(crate) lines: Mutex<Vec<Value>>,
     came: Condvar,
 }
 
 impl Heard {
     /// The lines `output` brings, read on a thread of their own until it
     /// ends, each printed after `who`.
-    fn from(output: impl Read + Send + 'static, who: &'static str) -> (Arc<Self>, JoinHandle<()>) {
+    pub(crate) fn from(
+        output: impl Read + Send + 'static,
+        who: &'static str,
+    ) -> (Arc<Self>, JoinHandle<()>) {
         let heard = Arc::new(Self {
             lines: Mutex::new(Vec::new()),
             came: Condvar::new(),
@@ -266,7 +270,7 @@ impl Heard {
     }
 
     /// How many lines came so far.
-    fn count(&self) -> usize {
+    pub(crate) fn count(&self) -> usize {
         self.lines
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -275,7 +279,7 @@ impl Heard {
 
     /// The lines from the `from`th on, once they are `done`, waited for
     /// within `within`; the test fails with every line where they are not.
-    fn settled(
+    pub(crate) fn settled(
         &self,
         from: usize,
         what: &str,
@@ -305,7 +309,7 @@ impl Heard {
 
     /// The first line from the `from`th on that `matches`, waited for
     /// within `within`; the test fails with every line where none comes.
-    fn awaited(
+    pub(crate) fn awaited(
         &self,
         from: usize,
         what: &str,
@@ -342,14 +346,18 @@ impl Heard {
 /// it says heard as it comes, and the program waited for to its end -- or
 /// ended, past [`Timeout::Answer`] -- when the value goes, a failed step's
 /// panic among the ways (CONTRIBUTING §5d rule 35).
-struct Driven {
+pub(crate) struct Driven {
     program: Child,
     reading: Vec<JoinHandle<()>>,
 }
 
 impl Driven {
     /// `program`, its output heard after `who` and its errors after `who!`.
-    fn from(mut program: Child, who: &'static str, errors: &'static str) -> (Self, Arc<Heard>) {
+    pub(crate) fn from(
+        mut program: Child,
+        who: &'static str,
+        errors: &'static str,
+    ) -> (Self, Arc<Heard>) {
         let (heard, said) = Heard::from(program.stdout.take().expect("its output"), who);
         let (_, complained) = Heard::from(program.stderr.take().expect("its errors"), errors);
         (
@@ -363,7 +371,7 @@ impl Driven {
 
     /// Whether the program ended by itself within [`Timeout::Answer`] --
     /// ended where it did not -- what it said read to its end.
-    fn stopped(&mut self) -> bool {
+    pub(crate) fn stopped(&mut self) -> bool {
         let by_itself = ended(&self.program, Timeout::Answer).unwrap_or(false);
         let _ = self.program.kill();
         let _ = self.program.wait();

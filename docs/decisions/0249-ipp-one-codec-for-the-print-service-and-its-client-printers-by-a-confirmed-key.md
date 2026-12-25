@@ -9,6 +9,58 @@ for the GTK-4-only base (below), the print service built (roadmap M12.72,
 its first part) ·
 **Paragraphs:** §4, §5, §7, §12 · **Amends:** nothing
 
+**Amended 2026-12-24 -- printers are not searched for** (Nick,
+2026-12-24 13:40, D-20261224-1340-2: "Printers are not searched for: they
+are fixed infrastructure. The configuration says where each is; atomos
+advises networks of their own, closed off. One print service in Rust with
+authentication, secure printing and every feature of a modern print
+server; it is configured and the clients are bound to it"; block
+printmodule, roadmap M12.103). So:
+
+- **A printer is named by its address**, `ipps://<address or DNS
+  name>[:port]/<path>`, with the key confirmed for it. The service asks
+  exactly that address, takes the printer by its key alone, and asks no
+  other: no browse, no multicast DNS. An `ipp://` address is refused as it
+  is read, saying that printing is over IPPS alone. A name is resolved when
+  the printer is asked, and an address outside the local networks
+  (`atomos_mdns::admission::admits`: never the machine's own, never the
+  internet) is refused, the reason said; so is a name none of whose
+  addresses is a local network's. Of a name's addresses the first the
+  local networks hold is asked (a dual-stack printer's global IPv6 address
+  beside its private IPv4 one is no refusal), and the key decides whether
+  it is the printer.
+- **The discovery is removed**: `atomos-ipp`'s `dnssd`, its fuzz target
+  `read_ipp_advertisement`, the service's browse and its standings of a
+  printer not found or found without TLS. "The printers a DNS-SD browse
+  found" and "which addresses may be reached is decided once in
+  `atomos-mdns`" below hold for the scan service alone; for printing they
+  are withdrawn. A printer's UUID names nothing any more: the address
+  names the printer, and the key proves it.
+- **The test printer moves** from `atomos_testkit::ipp` to its own crate,
+  `atomos-ipp-simulator`, on the device simulator's server, so that the
+  test daemon stands printers up on a machine under test as it stands
+  scanners; it stays independent of the codec, as below.
+- **Until the project names its printers** (the study 00-printserver writes
+  the schema and the central print service: queues, rights, accounting,
+  secure release, the clients bound to it), the printers are read from a
+  file written by hand, one line `<name> <ipps-uri> <key> [default]`,
+  through one reader (`directory`), so that the schema replaces the file
+  without touching the service's logic. The file, and the print rights',
+  lie in root's directory `/etc/atomos-printd`, read-only to the unit
+  (`ConfigurationDirectory=`), never in the service's own state directory,
+  where the service could put a link in place of an absent file for root
+  to write through (the review of 2026-12-24). The state directory holds
+  the queue alone, which the service empties as it starts: a job a start
+  ended is lost, and printed again. Until then the unit's
+  reach is the local networks' (`IPAddressAllow=`); once the project names
+  the addresses, the unit and the firewall hold the service to exactly
+  those.
+- **The service is laid** on every machine with a desktop session by the
+  module `printing` (docs/modules/printing.md): its own account, its socket
+  and its unit. No configuration block of its own: nothing of it is a
+  choice yet (Q-366, Q-487, decision 0282); one comes with the first
+  configuration that refers to a printer.
+
 **Amended 2026-12-23 -- no CUPS on the machine** (the owner, voice,
 2026-12-23 02:29, D-20261223-0229-4: the base has no GTK 2 or 3 and no
 CUPS; archreview-r24 R24-1). This decision's local design served the

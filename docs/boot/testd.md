@@ -1641,6 +1641,73 @@ covered by the daemon's tests, the answers read back by the browse's own
 reader; the machine's own part -- the card changed, the sockets bound on a
 booted machine -- by the acceptance that runs it.
 
+### A person's printers
+
+A machine with a desktop session prints through its print service to the
+printers its configuration names, each by its address and the key confirmed
+for it ([decision 0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)); it searches
+for none. Its acceptance stands them up behind the machine on the scanners'
+plumbing -- one implementation for both kinds of device, the daemon's
+`behind`: a network namespace at the far end of a virtual wire, made by the
+test with `ip`, each device's address put on the card at the far end and
+the card set up -- and in it `serve-printers <card>`, run there by `ip netns
+exec`. It stands two printers at fixed addresses of 10.231.0.0/24, each the
+IPP Everywhere printer of `atomos-ipp-simulator`, which the print service's
+own tests are held to, taking PDF, over TLS at port 631 under a key of its
+own: `office` at 10.231.0.20 and `impostor` at 10.231.0.21 -- the printer
+whose key the test does not confirm. No printer is published by multicast
+DNS.
+
+What it says is one JSON object a line, `at` beside each as
+`serve-scanners` says it: each printer as it stands -- its name (`printer`),
+its URI (`uri`, `ipps://<address>:631/ipp/print`) and its key's
+fingerprints as a person compares them (`fingerprint`, `keySha256`) --
+then `"printers": "listening"` once every printer stands, the moment a test
+may print; then every request each printer hears (`heard`, its method and
+path), as it hears it, and after the request that brought it each job the
+printer took (`job`, its number, `state` as IPP numbers it, `document`, its
+length and SHA-256, and every `operation` and job attribute it was sent, as
+text). It takes no orders: it ends with its input, every printer stopped
+and every thread it started waited for, and a line that is not blank ends
+it as a refusal.
+
+`print <printer> <file>` is the app: the file sent as a PDF in a Print-Job
+to the service's printer `ipp://localhost/printers/<printer>` at its socket
+`/run/atomos-printd/ipp`, IPP over HTTP/1.1 (RFC 8010 section 4), each
+request a `POST` of a connection of its own, written by atomos-ipp's writer
+of messages, and no `requesting-user-name` sent: the service names its
+caller by the kernel's word alone. It sends that one Print-Job and says
+its answer; it does not follow the job. `job <printer> <job-id>` asks
+after a job once: one Get-Job-Attributes (RFC 8011 section 4.3.4) for the
+job `<job-id>` -- a positive 32-bit integer, as `job-id` is -- at the same
+printer and socket, asking for the attributes atomos-ipp's reader of a job
+reads, and says its answer. A test that waits for a job's end waits for
+the service's journal line of it (`job <id> is over: ...`) and then asks
+once with `job`: no pause of the app's stands for that event. Each says
+one line, `at` beside it:
+
+| Field | What it holds |
+| --- | --- |
+| `printer` | the printer asked for |
+| `status`, `code` | the answer's status, by IPP's name (`null` for one it names none) and as `0x....` |
+| `statusMessage` | the answer's `status-message`, `null` where it said none |
+| `job`, `state`, `reasons`, `jobMessage`, `impressions` | the job as the answer says it -- its number, `job-state` by RFC 8011's word, `job-state-reasons` but `none`, `job-state-message`, `job-impressions-completed` -- each `null` where the answer is a refusal or said none |
+| `over` | whether the job was over: completed, cancelled or aborted |
+
+A refusal is said as any other answer -- a print the service will not
+take is refused in the answer to its Print-Job, no job made; the program
+fails only where no
+conversation could be had -- no file, no service, an answer that is no
+HTTP, of a status other than 200, of no length, cut short or no IPP, or
+none within 120 seconds.
+
+The parts that decide -- the arguments and the input read, each printer's
+address and device, the lines said of them, the requests written, the
+answers read, one request a command -- are covered by the daemon's
+tests, the app against a service of the test's own over a socket pair; the
+machine's own part -- the card changed, the printers stood up on a booted
+machine -- by the acceptance that runs it.
+
 ## What reading the system costs
 
 A measurement asks the daemon what reading the system from its slot costs

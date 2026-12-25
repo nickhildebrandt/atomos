@@ -1,31 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the crate's integration tests share (§5d rule 30): the print
-//! service of a test's printers and rights, finding the IPP Everywhere
-//! simulator (`atomos_testkit::ipp`) as a browse finds a printer of the
-//! local network, and a journal to read what it said.
+//! service of a test's printers and rights, the directory naming the IPP
+//! Everywhere simulator (`atomos_ipp_simulator`) by its own `ipps` URI on
+//! the loopback -- which the test's admission takes, the one seam -- and a
+//! journal to read what it said.
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
 use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::str::FromStr as _;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_dns::name::Name;
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
-use atomos_mdns::browse::{Instance, Unasked};
+use atomos_ipp_simulator as simulator;
 use atomos_printd::jobs::Patience;
-use atomos_printd::printers::Discovery;
+use atomos_printd::printers::Admission;
 use atomos_printd::service::{Caller, Places, Service};
 use atomos_printd::serving;
 use atomos_syscall_process::Errno;
-use atomos_testkit::ipp as simulator;
 use atomos_testkit::timeout::Timeout;
 
 /// A page of PDF, as small as one is.
@@ -34,47 +32,30 @@ pub(crate) const PAGE: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>e
     3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\n\
     trailer<</Root 1 0 R>>\n%%EOF\n";
 
-/// The UUID the office printer advertises.
-pub(crate) const OFFICE: &str = "4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81";
-
-/// The printers a test stands up, as a browse would find them: shared
-/// with the test, which may change them.
-pub(crate) struct Standing(pub(crate) Arc<Mutex<Vec<Instance>>>);
-
-impl Discovery for Standing {
-    fn found(&self) -> Result<Vec<Instance>, Unasked> {
-        Ok(self.0.lock().expect("the instances").clone())
-    }
-
-    // The test's printers are this machine's own.
-    fn admits(&self, address: IpAddr) -> bool {
-        address.is_loopback()
-    }
+/// The admission of a test's printers: the loopback they listen on, this
+/// machine's own, which the service's own admission refuses.
+pub(crate) fn loopback() -> Admission {
+    Box::new(|address: IpAddr| address.is_loopback())
 }
 
-/// The instance `simulated` is found as under `_ipps._tcp`, its device's
-/// UUID `uuid`.
-pub(crate) fn instance(simulated: &simulator::Printer, uuid: &str) -> Instance {
-    let uri = simulated.uri();
-    let (port, path) = uri
-        .strip_prefix("ipps://localhost:")
-        .and_then(|rest| rest.split_once('/'))
-        .expect("an ipps address");
-    let service = Name::from_str("_ipps._tcp.local").expect("a service");
-    Instance {
-        name: Name::below(b"Office", &service).expect("a name"),
-        instance: "Office".to_owned(),
-        service,
-        host: Name::from_str("printer.local").expect("a host"),
-        port: port.parse().expect("a port"),
-        addresses: vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
-        text: atomos_mdns::text::read(&[
-            format!("UUID={uuid}").into_bytes(),
-            format!("rp={path}").into_bytes(),
-            b"ty=Simulated Laser 1".to_vec(),
-            b"pdl=application/pdf,image/pwg-raster".to_vec(),
-        ])
-        .expect("a TXT record"),
+/// A printer that does not answer: an `ipps` URI on the loopback where
+/// nothing listens, for as long as the value lives.
+pub(crate) struct Nowhere {
+    /// Its URI.
+    pub(crate) uri: String,
+    /// The port, held on `127.0.0.1` alone: nothing else of this machine
+    /// is given it while the value lives, and a connection to
+    /// `127.0.0.2` at it is refused, as no listener takes it there.
+    _held: TcpListener,
+}
+
+/// A printer that does not answer ([`Nowhere`]).
+pub(crate) fn nowhere() -> Nowhere {
+    let held = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    let port = held.local_addr().expect("its address").port();
+    Nowhere {
+        uri: format!("ipps://127.0.0.2:{port}/ipp/print"),
+        _held: held,
     }
 }
 
@@ -148,41 +129,26 @@ pub(crate) const QUICK: Patience = Patience {
     incoming: Duration::from_secs(20),
 };
 
-/// A service with the printers and rights a test wrote, finding printers
-/// by `discovery`.
+/// A service with the printers and rights a test wrote.
 pub(crate) struct Served {
     pub(crate) service: Arc<Service>,
     pub(crate) journal: Journal,
     pub(crate) directory: tempfile::TempDir,
-    /// What a browse finds, as the test changes it.
-    pub(crate) instances: Arc<Mutex<Vec<Instance>>>,
 }
 
 impl Served {
     /// The service of the printers `printers` and the rights `rights`,
-    /// each the file's text, finding `instances`, waiting with
-    /// `patience`.
-    pub(crate) fn new(
-        printers: &str,
-        rights: &str,
-        instances: Vec<Instance>,
-        patience: Patience,
-    ) -> Self {
-        let instances = Arc::new(Mutex::new(instances));
-        let mut served = Self::with(
-            Box::new(Standing(Arc::clone(&instances))),
-            printers,
-            rights,
-            patience,
-        );
-        served.instances = instances;
-        served
+    /// each the file's text, reaching them on the loopback ([`loopback`]),
+    /// waiting with `patience`.
+    pub(crate) fn new(printers: &str, rights: &str, patience: Patience) -> Self {
+        Self::with(loopback(), printers, rights, patience)
     }
 
     /// The service of the printers `printers` and the rights `rights`,
-    /// finding printers by `discovery`, waiting with `patience`.
+    /// reaching them at the addresses `admission` takes, waiting with
+    /// `patience`.
     pub(crate) fn with(
-        discovery: Box<dyn Discovery>,
+        admission: Admission,
         printers: &str,
         rights: &str,
         patience: Patience,
@@ -196,7 +162,7 @@ impl Served {
         std::fs::create_dir(&spool).expect("the spool");
         let journal = Journal::default();
         let service = Arc::new(Service::new(
-            discovery,
+            admission,
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),
@@ -211,7 +177,6 @@ impl Served {
             service,
             journal,
             directory,
-            instances: Arc::default(),
         }
     }
 
@@ -253,16 +218,11 @@ impl Served {
         }
     }
 
-    /// The service of the office printer `simulated`, its key the one it
-    /// presents, the default, and `alice` alone with the right to it.
+    /// The service of the office printer `simulated`, at its own URI, its
+    /// key the one it presents, the default, and `alice` alone with the
+    /// right to it.
     pub(crate) fn office(simulated: &simulator::Printer, patience: Patience) -> Self {
-        let key = simulated.fingerprint().expect("a key");
-        Self::new(
-            &format!("office {OFFICE} {key} default\n"),
-            "office alice\n",
-            vec![instance(simulated, OFFICE)],
-            patience,
-        )
+        Self::new(&office(simulated), "office alice\n", patience)
     }
 
     /// `request` sent for `caller` over HTTP on a connection of the
@@ -293,6 +253,13 @@ impl Served {
     pub(crate) fn over(&self, id: i32, within: Timeout) -> atomos_printd::jobs::Job {
         self.when(id, |job| job.state.is_over(), within)
     }
+}
+
+/// The directory's line of the office printer `simulated`: at its own URI,
+/// its key the one it presents, the default.
+pub(crate) fn office(simulated: &simulator::Printer) -> String {
+    let key = simulated.fingerprint().expect("a key");
+    format!("office {} {key} default\n", simulated.uri())
 }
 
 /// `request` as an HTTP request posting it.
