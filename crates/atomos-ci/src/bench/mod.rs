@@ -75,7 +75,7 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_output::{Output, Summary};
 
@@ -1167,10 +1167,10 @@ fn ran(
             .input(format!("{}\n", arm.passphrase));
     }
     let before = host::now().ok_or(Error::Unaccounted)?;
-    let began = Instant::now();
     let mut started = program.start(&log, None)?;
     let finished = started.finished(deadline, None);
-    let took = began.elapsed();
+    // To its end, however late the look that learnt it.
+    let took = started.elapsed();
     let after = host::now().ok_or(Error::Unaccounted)?;
     let own = started.account().and_then(host::own_of);
     // A run past its deadline is its version's failure; anything else

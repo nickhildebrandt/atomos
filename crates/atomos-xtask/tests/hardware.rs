@@ -22,9 +22,10 @@ const NEW: &str = "22222222-2222-4222-8222-222222222222";
 
 /// The machine as the tests' `ssh` plays it. What each command answers is
 /// set by the case's files in `$FAKE_DIR`: `boots`, the identities the
-/// machine answers with in turn -- `old`, `new`, `image` (a new boot of
-/// another image), `garbage`, `down` (no connection) or `key` (another host
-/// key), the last repeated -- `states`, what the claim's unit is each time
+/// machine answers with in turn -- `old`, `new`, `late` (the new boot,
+/// answered two seconds after it was asked), `image` (a new boot of another
+/// image), `garbage`, `down` (no connection) or `key` (another host key),
+/// the last repeated -- `states`, what the claim's unit is each time
 /// it is looked at -- `running`, `exited`, `failed`, `down` or `key`, the
 /// last repeated -- `record`, what the claim wrote to its output, `archive`,
 /// the archive a capture wrote, `exit`,
@@ -52,6 +53,7 @@ case "$command" in
     case "$(next boots)" in
       old) printf '%s\nquiet roothash=aaaa\n' 11111111-1111-4111-8111-111111111111 ;;
       new) printf '%s\nquiet roothash=aaaa\n' 22222222-2222-4222-8222-222222222222 ;;
+      late) sleep 2; printf '%s\nquiet roothash=aaaa\n' 22222222-2222-4222-8222-222222222222 ;;
       image) printf '%s\nquiet roothash=bbbb\n' 22222222-2222-4222-8222-222222222222 ;;
       plain) printf '%s\nquiet\n' 11111111-1111-4111-8111-111111111111 ;;
       plainnew) printf '%s\nquiet\n' 22222222-2222-4222-8222-222222222222 ;;
@@ -831,6 +833,28 @@ fn a_reboot_that_does_not_come_back_as_it_went_fails() {
     let evidence = case.rows()[0]["record"]["evidence"].to_string();
     assert!(
         evidence.contains("the runtime files were not restored"),
+        "{evidence}"
+    );
+}
+
+/// Verifies: REQ-CI-785. A machine is back within its time by the
+/// moment its answer came, never by when the look that heard it began.
+/// Technique: boundary value, the order forced -- the first look after the
+/// reboot begins within the bound of a second and its answer, in the new
+/// boot, comes two seconds after it was asked. Oracle: the answer's own
+/// delay, past the bound.
+#[test]
+fn a_reboot_answered_only_past_its_time_did_not_come_back_within_it() {
+    let case = Case::new("old late");
+    let (status, _, errors) = reboot(&case, &["--within", "1"]);
+    assert_eq!(status, Some(1), "{errors}");
+    let rows = case.rows();
+    assert_eq!(rows[0]["record"]["verdict"], "failed");
+    let evidence = rows[0]["record"]["evidence"].to_string();
+    assert!(
+        evidence.contains(
+            "it did not come back in another boot within 1 s: it answered in one only after"
+        ),
         "{evidence}"
     );
 }
