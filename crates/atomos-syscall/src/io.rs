@@ -46,7 +46,7 @@ pub fn read(file: impl AsFd, buffer: &mut [u8]) -> Result<usize, Errno> {
 ///
 /// What the kernel answered.
 pub fn dup(file: impl AsFd) -> Result<OwnedFd, Errno> {
-    raw::io::dup(file.as_fd())
+    raw::io::dup(file.as_fd(), 0)
 }
 
 /// `fcntl(F_GETFD)`: the descriptor's own flags.
