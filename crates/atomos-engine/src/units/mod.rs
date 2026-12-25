@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
+use reader::{UNKNOWN, Unit, specified};
+
 /// Where systemd reads the units written for this machine: its own
 /// directory, not any module's.
 pub(crate) const WRITTEN: &str = "etc/systemd/system/";
@@ -43,6 +45,56 @@ pub(crate) const SEARCHED: &[&str] = &[
     "bin",
 ];
 
+/// One of systemd's two managers: the machine's, PID 1, and the one it
+/// starts for each person (`user@.service`). Each reads its units and its
+/// configuration from directories of its own (systemd.unit(5),
+/// systemd-system.conf(5)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Manager {
+    /// The machine's.
+    System,
+    /// A person's.
+    User,
+}
+
+impl Manager {
+    /// Both, the machine's first.
+    pub(crate) const BOTH: [Self; 2] = [Self::System, Self::User];
+
+    /// The directories of an image it reads units from, the one that takes
+    /// precedence first (systemd.unit(5), "Unit File Load Path"; those under
+    /// `/run` and a person's home are a running machine's, never an
+    /// image's): together, `atomos_config::schema::UNIT_DIRECTORIES`.
+    pub(crate) fn directories(self) -> &'static [&'static str] {
+        match self {
+            Self::System => &[
+                "etc/systemd/system.control/",
+                WRITTEN,
+                "etc/systemd/system.attached/",
+                "usr/local/lib/systemd/system/",
+                SHIPPED,
+                "lib/systemd/system/",
+            ],
+            Self::User => &[
+                "etc/xdg/systemd/user/",
+                "etc/systemd/user/",
+                "usr/local/share/systemd/user/",
+                "usr/share/systemd/user/",
+                "usr/local/lib/systemd/user/",
+                "usr/lib/systemd/user/",
+            ],
+        }
+    }
+
+    /// The name of its configuration file: `system.conf`, `user.conf`.
+    fn configuration(self) -> &'static str {
+        match self {
+            Self::System => "system.conf",
+            Self::User => "user.conf",
+        }
+    }
+}
+
 /// A service unit as systemd loads it: the file that takes precedence, then
 /// every drop-in over it in the order systemd reads them, the `[Unit]` and
 /// the `[Service]` sections' assignments of each, a line continued with a
@@ -56,19 +108,51 @@ pub(crate) struct Loaded {
     pub(crate) service: Section,
 }
 
-/// The assignments of one section of a unit, in order: the key and the value
-/// as written.
+/// The assignments of one section of a unit, in order.
 #[derive(Default)]
-pub(crate) struct Section(Vec<(String, String)>);
+pub(crate) struct Section(Vec<Line>);
+
+/// One assignment of a unit, a drop-in or a manager's configuration: the
+/// file it is in, as the image keys it, and its key and its value as
+/// written -- what a finding names as the line that says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Line {
+    /// The file, `/` and its path.
+    pub(crate) file: String,
+    /// The key.
+    pub(crate) key: String,
+    /// The value.
+    pub(crate) value: String,
+}
+
+impl std::fmt::Display for Line {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}={} in {}", self.key, self.value, self.file)
+    }
+}
 
 impl Section {
+    /// Every assignment of `key`, in order.
+    fn lines<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a Line> {
+        self.0.iter().filter(move |line| line.key == key)
+    }
+
     /// Every value assigned `key`, in order, the empty one included -- which
     /// takes back what was assigned before it.
     pub(crate) fn assigned<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str> {
-        self.0
-            .iter()
-            .filter(move |(name, _)| name == key)
-            .map(|(_, value)| value.as_str())
+        self.lines(key).map(|line| line.value.as_str())
+    }
+
+    /// The last assignment of `key` whose value `read` reads, as systemd
+    /// keeps the last value it can read and ignores one it cannot.
+    fn last_read<'a, T>(
+        &'a self,
+        key: &'a str,
+        read: impl Fn(&str) -> Option<T>,
+    ) -> Option<(T, &'a Line)> {
+        self.lines(key)
+            .filter_map(|line| Some((read(&line.value)?, line)))
+            .last()
     }
 
     /// The last value assigned `key`, as systemd reads a single setting.
@@ -250,6 +334,330 @@ const NAMESPACED_BY_A_SWITCH: &[&str] = &[
 /// an empty value takes them back to it ([`Loaded::switched`]).
 const NAMESPACED_BY_A_TRISTATE: &[&str] = &["PrivateMounts", "MountAPIVFS"];
 
+/// The connection systemd hands a service as a standard stream: the
+/// socket that started it, or a descriptor of its socket units by name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Connection {
+    /// `socket`.
+    Socket,
+    /// `fd:<name>`, and `fd`, which names the stream's own (`stdin`,
+    /// `stdout`, `stderr`).
+    Named(String),
+}
+
+/// Where a service's standard input comes from, as systemd.exec(5) names
+/// the values of `StandardInput=`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Input {
+    /// Nothing an output can be taken from: `null`, and `data`, the text
+    /// the unit carries.
+    Nothing,
+    /// The service's terminal: `tty`, `tty-force` and `tty-fail`.
+    Terminal,
+    /// A connection systemd hands it: `socket`, `fd` and `fd:<name>`.
+    Connection(Connection),
+    /// A file, by its absolute path: `file:`.
+    File(String),
+}
+
+impl Input {
+    /// The input a value of `StandardInput=` of `unit` names, where it
+    /// names one.
+    fn said(value: &str, unit: &Unit) -> Option<Self> {
+        Some(match value {
+            "null" | "data" => Self::Nothing,
+            "tty" | "tty-force" | "tty-fail" => Self::Terminal,
+            "socket" => Self::Connection(Connection::Socket),
+            "fd" => Self::Connection(Connection::Named("stdin".to_owned())),
+            _ => match value.split_once(':')? {
+                ("fd", name) if !name.is_empty() => {
+                    Self::Connection(Connection::Named(name.to_owned()))
+                }
+                ("file", path) => Self::File(a_path(path, unit)?),
+                _ => return None,
+            },
+        })
+    }
+
+    /// Whether systemd leaves an output that inherits from it as it is,
+    /// a stream both ways: a terminal or a connection (systemd's
+    /// `service_fix_stdio`).
+    fn both_ways(&self) -> bool {
+        matches!(self, Self::Terminal | Self::Connection(_))
+    }
+}
+
+/// Where a service's standard output or standard error leads, as
+/// systemd.exec(5) names the values of `StandardOutput=` and
+/// `StandardError=`, once an `inherit` is followed ([`Said::Inherit`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Output {
+    /// The journal, a copy beside it in the kernel's log buffer or on the
+    /// console or not: `journal`, `kmsg`, their `+console` forms, and
+    /// `syslog`, which systemd reads as `journal`.
+    Journal,
+    /// The service's terminal: `tty`.
+    Terminal,
+    /// A connection systemd hands it: `socket`, `fd` and `fd:<name>`.
+    Connection(Connection),
+    /// Nowhere: `null`.
+    Nowhere,
+    /// A file, by its absolute path: `file:`, `append:` and `truncate:`.
+    File(String),
+}
+
+impl Output {
+    /// The output that is the stream `input` is, the same terminal,
+    /// connection or file: where output that inherits from it leads.
+    fn of(input: &Input) -> Option<Self> {
+        match input {
+            Input::Terminal => Some(Self::Terminal),
+            Input::Connection(connection) => Some(Self::Connection(connection.clone())),
+            Input::File(path) => Some(Self::File(path.clone())),
+            Input::Nothing => None,
+        }
+    }
+}
+
+/// A value of `StandardOutput=` or `StandardError=`: where it leads, or
+/// that it leads where the stream it is taken from does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Said {
+    /// Where it leads.
+    Leads(Output),
+    /// `inherit`: where standard input leads, for standard output; where
+    /// standard output leads, for standard error.
+    Inherit,
+}
+
+impl Said {
+    /// What a value of `StandardOutput=` or `StandardError=` says, where it
+    /// says something; `own`, the name `fd` alone names (`stdout`,
+    /// `stderr`); `unit` the unit it is of, whose specifiers a file's
+    /// path resolves, or none for the manager's defaults, which name
+    /// neither a connection nor a file (systemd-system.conf(5)).
+    fn of(value: &str, own: &str, unit: Option<&Unit>) -> Option<Self> {
+        let output = match value {
+            "inherit" => return Some(Self::Inherit),
+            "null" => Output::Nowhere,
+            "tty" => Output::Terminal,
+            "journal" | "journal+console" | "kmsg" | "kmsg+console" | "syslog"
+            | "syslog+console" => Output::Journal,
+            "socket" => Output::Connection(Connection::Socket),
+            "fd" => Output::Connection(Connection::Named(own.to_owned())),
+            _ => match value.split_once(':')? {
+                ("fd", name) if !name.is_empty() => {
+                    Output::Connection(Connection::Named(name.to_owned()))
+                }
+                ("file" | "append" | "truncate", path) => Output::File(a_path(path, unit?)?),
+                _ => return None,
+            },
+        };
+        let unrestricted = matches!(output, Output::Connection(_) | Output::File(_));
+        (unit.is_some() || !unrestricted).then_some(Self::Leads(output))
+    }
+}
+
+/// The specifiers that stand for a directory of the manager's, an absolute
+/// path for either manager -- the runtime, state, cache, logs,
+/// configuration and home directories -- though the image determines them
+/// for the machine's alone (systemd.unit(5), "Specifiers").
+const DIRECTORIES: [char; 6] = ['t', 'S', 'C', 'L', 'E', 'h'];
+
+/// The file `path` of a `file:`, `append:` or `truncate:` value of `unit`
+/// names, as systemd reads it (`config_parse_exec_input`,
+/// `config_parse_exec_output`): its specifiers resolved, and only then held
+/// to be absolute -- `None` where systemd ignores the value, a specifier
+/// it does not know or a relative path. Said resolved where the image
+/// determines every specifier of it, and as written where only the machine
+/// does, a person's `%L` among them.
+fn a_path(path: &str, unit: &Unit) -> Option<String> {
+    let resolved = specified(path, unit).ok()?;
+    let a_directory = path
+        .strip_prefix('%')
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|specifier| DIRECTORIES.contains(&specifier));
+    if !resolved.starts_with('/') && !a_directory {
+        return None;
+    }
+    Some(if resolved.contains(UNKNOWN) {
+        path.to_owned()
+    } else {
+        resolved
+    })
+}
+
+/// What a manager gives the standard output and the standard error of a
+/// service that leaves them to it (systemd-system.conf(5)):
+/// `DefaultStandardOutput=`, `journal` unless it says otherwise, and
+/// `DefaultStandardError=`, `inherit`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Defaults {
+    /// Whose defaults they are.
+    pub(crate) manager: Manager,
+    /// `DefaultStandardOutput=`, and the line that says it where one does.
+    pub(crate) output: (Said, Option<Line>),
+    /// `DefaultStandardError=`, and the line that says it where one does.
+    pub(crate) error: (Said, Option<Line>),
+}
+
+/// Where a manager's configuration is read, the machine's before a
+/// package's, as for its units: its file (`system.conf`, `user.conf`), the
+/// first found, then every drop-in of its `.d` directory, the one that
+/// takes precedence of a name before the others of that name, in the
+/// order of their names (systemd-system.conf(5), "Configuration
+/// Directories and Precedence").
+const CONFIGURED: [&str; 3] = ["etc/systemd/", "usr/local/lib/systemd/", "usr/lib/systemd/"];
+
+/// The [`Defaults`] of `manager` in `image`: each the last value of its
+/// setting in its `[Manager]` sections that names a lead, as systemd
+/// ignores one that does not.
+pub(crate) fn defaults(image: &Rootfs, manager: Manager) -> Defaults {
+    let file = manager.configuration();
+    let entries = image.entries();
+    let text = |path: &str| match entries.get(path).map(|entry| &entry.content) {
+        Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
+        _ => None,
+    };
+    let main = CONFIGURED.iter().find_map(|directory| {
+        let path = format!("{directory}{file}");
+        text(&path).map(|contents| (path, contents))
+    });
+    let mut drop_ins: BTreeMap<&str, (&str, String)> = BTreeMap::new();
+    for directory in CONFIGURED {
+        let prefix = format!("{directory}{file}.d/");
+        for (path, _) in entries.range(prefix.clone()..) {
+            let Some(own) = path.strip_prefix(&prefix) else {
+                break;
+            };
+            if !own.contains('/')
+                && std::path::Path::new(own)
+                    .extension()
+                    .is_some_and(|extension| extension == "conf")
+                && !drop_ins.contains_key(own)
+                && let Some(contents) = text(path)
+            {
+                drop_ins.insert(own, (path, contents));
+            }
+        }
+    }
+    let files = main.into_iter().chain(
+        drop_ins
+            .into_values()
+            .map(|(path, contents)| (path.to_owned(), contents)),
+    );
+    let section = Section(
+        files
+            .flat_map(|(path, contents)| lines_of(&path, &contents, "Manager"))
+            .collect(),
+    );
+    let last = |key: &str, own: &str, unset: Said| {
+        section
+            .last_read(key, |value| Said::of(value, own, None))
+            .map_or((unset, None), |(said, line)| (said, Some(line.clone())))
+    };
+    Defaults {
+        manager,
+        output: last(
+            "DefaultStandardOutput",
+            "stdout",
+            Said::Leads(Output::Journal),
+        ),
+        error: last("DefaultStandardError", "stderr", Said::Inherit),
+    }
+}
+
+/// Where a service's three standard streams lead once systemd has read
+/// its unit and its manager's [`Defaults`] (systemd.exec(5)), every
+/// `inherit` followed to what it is taken from, and the lines that lead
+/// each output there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Streams {
+    /// Its standard input.
+    pub(crate) input: Input,
+    /// Its standard output.
+    pub(crate) output: Output,
+    /// Its standard error.
+    pub(crate) error: Output,
+    /// The lines that lead its standard output where it leads, in the
+    /// order they are followed: none where nothing the image holds says
+    /// it, systemd's own default.
+    pub(crate) output_by: Vec<Line>,
+    /// The lines that lead its standard error where it leads, as for its
+    /// output.
+    pub(crate) error_by: Vec<Line>,
+}
+
+impl Loaded {
+    /// Where its standard streams lead, `defaults` its manager's: each the
+    /// last value of its setting that names a lead, as systemd ignores one
+    /// that does not; an output unsaid is `inherit`. As systemd loads the
+    /// unit (`service_fix_stdio`), an input that is not a stream both ways
+    /// gives an output that inherits the manager's default, and errors
+    /// that inherit beside it the manager's default for errors. As it
+    /// starts the service (`setup_output`), output that still inherits is
+    /// what the input is -- from nothing, `/dev/null` for the machine's
+    /// manager and the person's manager's own output for a person's -- and
+    /// errors that inherit are where the output leads.
+    pub(crate) fn streams(&self, defaults: &Defaults) -> Streams {
+        let unit = Unit::of(&self.path, &self.path);
+        let (input, input_by) = self
+            .service
+            .last_read("StandardInput", |value| Input::said(value, &unit))
+            .map_or((Input::Nothing, None), |(input, line)| {
+                (input, Some(line.clone()))
+            });
+        let said = |key: &str, own: &str| {
+            self.service
+                .last_read(key, |value| Said::of(value, own, Some(&unit)))
+                .map_or((Said::Inherit, Vec::new()), |(said, line)| {
+                    (said, vec![line.clone()])
+                })
+        };
+        let ((mut output, mut output_by), (mut error, mut error_by)) = (
+            said("StandardOutput", "stdout"),
+            said("StandardError", "stderr"),
+        );
+        if !input.both_ways() {
+            if (&output, &error) == (&Said::Inherit, &Said::Inherit) {
+                error = defaults.error.0.clone();
+                error_by.extend(defaults.error.1.clone());
+            }
+            if output == Said::Inherit {
+                output = defaults.output.0.clone();
+                output_by.extend(defaults.output.1.clone());
+            }
+        }
+        let output = match output {
+            Said::Leads(output) => output,
+            Said::Inherit => match Output::of(&input) {
+                Some(output) => {
+                    output_by.extend(input_by);
+                    output
+                }
+                None => match defaults.manager {
+                    Manager::System => Output::Nowhere,
+                    Manager::User => Output::Journal,
+                },
+            },
+        };
+        let error = match error {
+            Said::Leads(error) => error,
+            Said::Inherit => {
+                error_by.extend(output_by.iter().cloned());
+                output.clone()
+            }
+        };
+        Streams {
+            input,
+            output,
+            error,
+            output_by,
+            error_by,
+        }
+    }
+}
+
 /// Whether a boolean setting says yes, as systemd reads one.
 pub(crate) fn yes(value: &str) -> bool {
     matches!(
@@ -317,26 +725,37 @@ fn drop_in_directories(name: &str) -> Vec<String> {
     out
 }
 
-/// Every service unit of the image as systemd loads it ([`Loaded`]): the
-/// one in `/etc/systemd/system` before a package's of the same name, a
-/// link -- an alias, or a unit masked -- not read; its drop-ins from both
-/// directories, the one in `/etc` before a package's of the same name, read
-/// in the order of their names.
+/// Every service unit of the machine's manager in the image, as systemd
+/// loads it ([`Loaded`]): the one of the directory that takes precedence
+/// before another's of the same name, `/etc/systemd/system` before a
+/// package's; a link -- an alias, or a unit masked -- not read; its
+/// drop-ins from every directory, the one of the directory that takes
+/// precedence before another's of the same name, read in the order of
+/// their names.
 pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
+    services_of(image, Manager::System)
+}
+
+/// Every service unit of `manager` in the image, read as [`services`]
+/// reads the machine's, from its manager's directories
+/// ([`Manager::directories`]).
+pub(crate) fn services_of(image: &Rootfs, manager: Manager) -> Vec<Loaded> {
+    let directories = manager.directories();
     let entries = image.entries();
     let text = |path: &str| match entries.get(path).map(|entry| &entry.content) {
         Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
         _ => None,
     };
-    // Whatever is at a name in `/etc` decides it: a link there is an alias,
-    // read under the name it points at, or a unit masked, read by nobody.
+    // Whatever is at a name in the directory that takes precedence decides
+    // it: a link there is an alias, read under the name it points at, or a
+    // unit masked, read by nobody.
     let mut units: BTreeMap<&str, &str> = BTreeMap::new();
-    for directory in [WRITTEN, SHIPPED] {
-        for path in entries.keys() {
-            if let Some(name) = path.strip_prefix(directory)
-                && !name.contains('/')
-                && name.ends_with(".service")
-            {
+    for directory in directories {
+        for (path, _) in entries.range(directory.to_string()..) {
+            let Some(name) = path.strip_prefix(directory) else {
+                break;
+            };
+            if !name.contains('/') && name.ends_with(".service") {
                 units.entry(name).or_insert(path);
             }
         }
@@ -345,8 +764,10 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
         .into_iter()
         .filter(|(_, path)| text(path).is_some())
         .map(|(name, path)| {
-            let mut drop_ins: BTreeMap<&str, String> = BTreeMap::new();
-            for directory in [SHIPPED, WRITTEN] {
+            // Of drop-ins of one name, the one of the directory that takes
+            // precedence, which is read last here.
+            let mut drop_ins: BTreeMap<&str, (&str, String)> = BTreeMap::new();
+            for directory in directories.iter().rev() {
                 for within in drop_in_directories(name) {
                     let prefix = format!("{directory}{within}/");
                     for (file, _) in entries.range(prefix.clone()..) {
@@ -359,12 +780,13 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
                                 .is_some_and(|extension| extension == "conf")
                             && let Some(contents) = text(file)
                         {
-                            drop_ins.insert(own, contents);
+                            drop_ins.insert(own, (file, contents));
                         }
                     }
                 }
             }
-            let files: Vec<String> = text(path)
+            let files: Vec<(&str, String)> = text(path)
+                .map(|contents| (path, contents))
                 .into_iter()
                 .chain(drop_ins.into_values())
                 .collect();
@@ -372,7 +794,7 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
                 Section(
                     files
                         .iter()
-                        .flat_map(|contents| assignments(contents, name))
+                        .flat_map(|(file, contents)| lines_of(file, contents, name))
                         .collect(),
                 )
             };
@@ -381,6 +803,20 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
                 unit: of("Unit"),
                 service: of("Service"),
             }
+        })
+        .collect()
+}
+
+/// The assignments of the sections named `section` of the file at `path`,
+/// as the image keys it, whose text is `contents`: a unit file, a drop-in
+/// or a manager's configuration, read as [`assignments`] reads it.
+fn lines_of(path: &str, contents: &str, section: &str) -> Vec<Line> {
+    assignments(contents, section)
+        .into_iter()
+        .map(|(key, value)| Line {
+            file: format!("/{path}"),
+            key,
+            value,
         })
         .collect()
 }
@@ -420,7 +856,10 @@ fn assignments(contents: &str, section: &str) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Loaded, Section};
+    //! The directories the managers read, against the one list of them;
+    //! where systemd puts a unit in a mount namespace of its own.
+
+    use super::{Line, Loaded, Manager, Section};
 
     /// A service of `settings`, each `key=value`, in order.
     fn service(settings: &[&str]) -> Loaded {
@@ -432,7 +871,11 @@ mod tests {
                     .iter()
                     .map(|setting| {
                         let (key, value) = setting.split_once('=').unwrap_or((setting, ""));
-                        (key.to_owned(), value.to_owned())
+                        Line {
+                            file: "/usr/lib/systemd/system/atomos-a.service".to_owned(),
+                            key: key.to_owned(),
+                            value: value.to_owned(),
+                        }
                     })
                     .collect(),
             ),
@@ -579,5 +1022,30 @@ mod tests {
                 "{settings:?}"
             );
         }
+    }
+
+    /// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: the directories
+    /// the two managers read units from are, together, every directory of
+    /// an image systemd reads units from, each read by one manager.
+    /// Technique: equivalence of two definitions. Oracle:
+    /// `atomos_config::schema::UNIT_DIRECTORIES`, the one list of them,
+    /// written from systemd.unit(5).
+    #[test]
+    fn the_managers_read_every_directory_of_units_an_image_has() {
+        let mut read: Vec<String> = Manager::BOTH
+            .iter()
+            .flat_map(|manager| manager.directories().iter())
+            .map(|directory| format!("/{}", directory.trim_end_matches('/')))
+            .collect();
+        let count = read.len();
+        read.sort();
+        read.dedup();
+        assert_eq!(read.len(), count);
+        let mut listed: Vec<String> = atomos_config::schema::UNIT_DIRECTORIES
+            .iter()
+            .map(|directory| (*directory).to_owned())
+            .collect();
+        listed.sort();
+        assert_eq!(read, listed);
     }
 }
