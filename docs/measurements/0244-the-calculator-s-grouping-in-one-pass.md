@@ -137,3 +137,31 @@ GTK's thread: at the bound of 65,536 characters a paste is under half a
 millisecond and a keystroke under 5 ms. Measure again when the editor's
 grouping, its snapshots or its bound change: run the ignored test in both
 trees as above.
+
+**Amended 2026-12-24** (calculatorbound): the bound no longer weighs an
+edit before it is made but judges the expression it leaves, and takes a
+refused command back whole (`editor::bound`), so the harness was run again
+as the conclusion asks. Hardware: `atomos-build11`, AMD EPYC 9V45, 64
+vCPUs, Linux 6.12.122, rustc 1.101.0, load average 22 to 28; three rounds,
+interleaved, the tree before being develop cdf07dda3a's eight files
+(`src/editor/{bits,bound,edit,format,history,insert,mod}.rs` and
+`src/number/literal.rs`) over the tree after, in a target directory of its
+own, by the command lines above. Medians of five runs, the range over the
+rounds:
+
+| tree | paste of 65,535 ms | digit after it ms | paste of 100,000 ms |
+|---|---|---|---|
+| before (develop) | 0.417 to 0.454 | 4.419 to 4.600 | 0.032 (refused) |
+| after | 2.548 to 2.569 | 4.355 to 4.903 | 0.048 (refused) |
+
+A typed digit costs what it cost: the judgement's own reading of the
+equation, about 2 ms at this length, is paid for by a faster reading
+everywhere -- each character judged a digit once, where it was judged twice,
+and `literal::decimal_digit` a binary search of Unicode's 76 runs of digits,
+where it walked them one by one for every character that is no ASCII digit
+(a first version without these two took 6.8 ms against develop's 5.5 on
+`atomos-build13`). A paste pays that reading once more, 2.1 ms at 65,535
+digits, a sixth of a frame. A text longer than the bound is refused by a
+count of its characters before it is taken in, as before; one that the
+bound refuses only together with what the display holds is made and taken
+back, at most the cost of the paste above.

@@ -6,6 +6,7 @@
 //! them; each test here derives its expectation from the upstream lines it
 //! cites. A job runs where the test runs it, as the program's thread would.
 
+use atomos_calculator_model::budget::Limits;
 use atomos_calculator_model::editor::{Editor, NumberMode};
 use atomos_calculator_model::equation::{ENGLISH_KEYWORDS, Effect, Settings};
 use atomos_calculator_model::functions::Functions;
@@ -215,6 +216,22 @@ fn brackets_left_open_or_closed_by_an_error_are_taken_in() {
         assert_eq!(status_line(&session), expected, "{text}");
         assert_eq!(session.editor().selection(), Some(selected), "{text}");
     }
+}
+
+#[test]
+fn a_refused_edit_keeps_the_error_selected() {
+    // Requirement: a refused edit changes nothing, the characters a failed
+    // solve marked included (the editor's bound). Technique: an edit the
+    // bound refuses right after a failed solve, the expression at the
+    // bound. Oracle: the error's span and the selection the solve left.
+    let bound = Limits::interactive().input_characters;
+    let mut session = session_showing(&format!("x+{}", "1".repeat(bound - 2)), false);
+    pressed_equals(&mut session);
+    assert_eq!(session.editor().error_span(), Some(0..1));
+    session.editor_mut().paste("23");
+    assert_eq!(status_line(&session), "Expression is too long");
+    assert_eq!(session.editor().error_span(), Some(0..1));
+    assert_eq!(session.editor().selection(), Some(0..1));
 }
 
 #[test]

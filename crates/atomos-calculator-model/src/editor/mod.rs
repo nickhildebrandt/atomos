@@ -37,7 +37,7 @@ mod insert;
 use std::ops::Range;
 
 use self::buffer::Buffer;
-use self::history::Snapshot;
+use self::history::{Snapshot, Stack};
 use crate::equation::Settings;
 use crate::number::{Number, literal};
 use crate::serialiser::Serialiser;
@@ -128,9 +128,9 @@ pub struct Editor {
     linked: bool,
     /// The snapshots undo returns to, the latest last, `state` above them
     /// while `linked`.
-    undo: Vec<Snapshot>,
+    undo: Stack<Snapshot>,
     /// The snapshots redo returns to, the latest last.
-    redo: Vec<Snapshot>,
+    redo: Stack<Snapshot>,
     /// The characters of the display the last solve's error is about.
     error: Option<(usize, usize)>,
     /// Whether a solve is running, which [`crate::session`] says: an edit
@@ -159,8 +159,8 @@ impl Editor {
             can_super_minus: false,
             state: Snapshot::initial(answer),
             linked: false,
-            undo: Vec::new(),
-            redo: Vec::new(),
+            undo: Stack::default(),
+            redo: Stack::default(),
             error: None,
             solving: false,
             flags: Flags::default(),

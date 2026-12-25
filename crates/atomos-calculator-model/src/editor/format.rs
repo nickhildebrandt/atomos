@@ -17,11 +17,11 @@
 //! took them (`error_token_fix_parenthesis`, :1469-1530).
 
 use super::Editor;
-use super::buffer::Splice;
+use super::buffer::{Buffer, Splice};
 use super::history::ANSWER_NAME;
 use crate::error::{Error, Kind};
 use crate::number::{AngleUnit, literal};
-use crate::serialiser::Format;
+use crate::serialiser::{Format, Serialiser};
 
 impl Editor {
     /// The text an evaluation reads (`equation`): the answer's span as
@@ -29,10 +29,15 @@ impl Editor {
     /// `.`.
     #[must_use]
     pub fn equation(&self) -> String {
-        self.read_equation()
-            .into_iter()
+        self.equation_characters()
             .map(|(character, _)| character)
             .collect()
+    }
+
+    /// How many characters the equation has: what the bound counts
+    /// ([`super::bound`]), as the evaluation counts them.
+    pub(super) fn equation_length(&self) -> usize {
+        self.equation_characters().count()
     }
 
     /// Sets the digits of the fraction at most (`accuracy`), and writes the
@@ -75,9 +80,10 @@ impl Editor {
     }
 
     /// Sets the base (`number_base`): the display is written anew, and a
-    /// number being typed is written in the new base.
+    /// number being typed is written in the new base; a setting, which the
+    /// bound does not judge (the editor's bound).
     pub fn set_base(&mut self, base: u32) {
-        self.command(|editor| {
+        self.setting(|editor| {
             if editor.serialiser.base == base && editor.serialiser.representation_base == base {
                 return;
             }
@@ -104,51 +110,13 @@ impl Editor {
     /// Whether a character is a digit of the representation base
     /// (`isdigit`): of any script, and `a` to `f` in hexadecimal.
     pub(super) fn is_digit(&self, character: char) -> bool {
-        if self.serialiser.representation_base == 16 {
-            literal::hexadecimal_digit(character).is_some()
-        } else {
-            literal::is_decimal_digit(character)
-        }
+        is_digit(&self.serialiser, character)
     }
 
     /// The equation's characters, each with the characters of the display
-    /// it stands for: the answer's `_` for its whole span, the space after
-    /// it for none at its end.
-    fn read_equation(&self) -> Vec<(char, (usize, usize))> {
-        let characters = self.buffer.characters();
-        let mut spliced: Vec<(char, (usize, usize))> = Vec::with_capacity(characters.len());
-        let answer = self.buffer.answer();
-        for (offset, &character) in characters.iter().enumerate() {
-            if let Some((start, end)) = answer
-                && offset >= start
-                && offset < end
-            {
-                if offset == start {
-                    spliced.extend(ANSWER_NAME.chars().zip([(start, end), (end, end)]));
-                }
-                continue;
-            }
-            spliced.push((character, (offset, offset + 1)));
-        }
-        let separator = self.serialiser.group_separator();
-        let radix = self.serialiser.radix;
-        let mut equation = Vec::with_capacity(spliced.len());
-        let mut last_is_digit = false;
-        for (index, &(character, span)) in spliced.iter().enumerate() {
-            let is_digit = self.is_digit(character);
-            let next_is_digit = spliced
-                .get(index + 1)
-                .is_some_and(|(next, _)| self.is_digit(*next));
-            if character != separator || !last_is_digit || !next_is_digit {
-                if character == radix && (last_is_digit || next_is_digit) {
-                    equation.push(('.', span));
-                } else {
-                    equation.push((character, span));
-                }
-            }
-            last_is_digit = is_digit;
-        }
-        equation
+    /// it stands for ([`equation_characters`]).
+    fn equation_characters(&self) -> impl Iterator<Item = (char, (usize, usize))> + '_ {
+        equation_characters(&self.buffer, &self.serialiser)
     }
 
     /// Writes the answer anew and regroups the digits
@@ -287,7 +255,7 @@ impl Editor {
             error.kind,
             Kind::UnknownVariable | Kind::UnknownFunction | Kind::UnknownUnit | Kind::Mathematical
         );
-        let read = self.read_equation();
+        let read: Vec<_> = self.equation_characters().collect();
         let unchanged = read
             .iter()
             .map(|(character, _)| *character)
@@ -335,4 +303,63 @@ impl Editor {
         }
         (start, end)
     }
+}
+
+/// Whether a character is a digit of the serialiser's representation base
+/// (`isdigit`): of any script, and `a` to `f` in hexadecimal.
+fn is_digit(serialiser: &Serialiser, character: char) -> bool {
+    if serialiser.representation_base == 16 {
+        literal::hexadecimal_digit(character).is_some()
+    } else {
+        literal::is_decimal_digit(character)
+    }
+}
+
+/// The equation's characters of a display's text as `serialiser` reads it,
+/// each with the characters of the display it stands for: the answer's `_`
+/// for its whole span, the space after it for none at its end; a separator
+/// between two digits read past, a radix next to a digit read as `.`. One
+/// reading, made as it is asked for and each character judged a digit once,
+/// which the equation, its length and an error's place share.
+pub(super) fn equation_characters<'a>(
+    buffer: &'a Buffer,
+    serialiser: &'a Serialiser,
+) -> impl Iterator<Item = (char, (usize, usize))> + 'a {
+    let answer = buffer.answer();
+    let mut spliced = buffer
+        .characters()
+        .iter()
+        .enumerate()
+        .flat_map(move |(offset, &character)| match answer {
+            Some((start, end)) if offset >= start && offset < end => {
+                let mut name = ANSWER_NAME.chars().zip([(start, end), (end, end)]);
+                if offset == start {
+                    [name.next(), name.next()]
+                } else {
+                    [None, None]
+                }
+            }
+            _ => [Some((character, (offset, offset + 1))), None],
+        })
+        .flatten()
+        .map(|(character, span)| (character, span, is_digit(serialiser, character)));
+    let separator = serialiser.group_separator();
+    let radix = serialiser.radix;
+    let mut next = spliced.next();
+    let mut last_is_digit = false;
+    std::iter::from_fn(move || {
+        loop {
+            let (character, span, digit) = next.take()?;
+            next = spliced.next();
+            let next_is_digit = next.is_some_and(|(_, _, next_digit)| next_digit);
+            let follows_digit = std::mem::replace(&mut last_is_digit, digit);
+            if character == separator && follows_digit && next_is_digit {
+                continue;
+            }
+            if character == radix && (follows_digit || next_is_digit) {
+                return Some(('.', span));
+            }
+            return Some((character, span));
+        }
+    })
 }
