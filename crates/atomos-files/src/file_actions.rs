@@ -19,7 +19,7 @@
 //! No action is offered in the trash, nor in Recent, Starred or a search's
 //! background, which are no folder.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::path::Path;
 
 use adw::prelude::*;
@@ -40,6 +40,11 @@ pub const ACTION: &str = atomos_desktop_kit::menu::FILE_ACTION;
 thread_local! {
     /// The process's catalogue, read from the first window's making on.
     static CATALOGUE: OnceCell<Catalogue> = const { OnceCell::new() };
+    /// The file action asked last, while it runs: the next waits for it,
+    /// so that the apps are asked in the order the person chose -- each
+    /// run checks its files on GIO's threads first, which end in any
+    /// order, and an action asked second was run first.
+    static LAST: RefCell<Option<glib::JoinHandle<()>>> = const { RefCell::new(None) };
 }
 
 /// The process's catalogue of the apps installed beneath `installed`, each
@@ -125,8 +130,8 @@ pub fn with_actions(window: &Window, menu: &gio::MenuModel) -> gio::MenuModel {
 }
 
 /// Runs the action of the app `app` on what `window`'s menu was for, where
-/// the app's action still takes it; a failure said in a toast and to the
-/// journal.
+/// the app's action still takes it, once the action asked before it, in
+/// any window, has run; a failure said in a toast and to the journal.
 pub fn run(window: &Window, app: &str) {
     let Some((files, types)) = chosen(window) else {
         return;
@@ -141,20 +146,24 @@ pub fn run(window: &Window, app: &str) {
         None::<&gio::AppInfo>,
         &files,
     );
-    glib::spawn_future_local(glib::clone!(
-        #[weak]
-        window,
-        async move {
-            if let Err(error) =
-                file_actions::launched(&chosen, &files, context.upcast_ref(), token.as_deref())
-                    .await
-            {
-                journal::failed(Priority::Warning, "a file action did not run", &error);
+    let before = LAST.with(|last| last.borrow_mut().take());
+    let window = window.downgrade();
+    let running = glib::spawn_future_local(async move {
+        if let Some(before) = before {
+            // However it ended: its end is what this one waits for.
+            let _ = before.await;
+        }
+        if let Err(error) =
+            file_actions::launched(&chosen, &files, context.upcast_ref(), token.as_deref()).await
+        {
+            journal::failed(Priority::Warning, "a file action did not run", &error);
+            if let Some(window) = window.upgrade() {
                 window.toast(
                     &filled(messages::COULD_NOT_RUN, &[chosen.action.name()]),
                     None,
                 );
             }
         }
-    ));
+    });
+    LAST.with(|last| *last.borrow_mut() = Some(running));
 }
