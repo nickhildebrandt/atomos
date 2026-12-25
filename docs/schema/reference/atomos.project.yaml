@@ -74,9 +74,10 @@ threats:
 
 # Where the machines keep time from, each asked over NTS alone. A choice,
 # written where a machine of the project reaches the internet; PTB's, Netnod's
-# and TimeNL's are recommended, two of each, so an operator that lies is outvoted.
+# and BEV's, two of each, and Cloudflare's are recommended, so an operator that
+# lies is outvoted.
 time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, gbg1.nts.netnod.se, bevtime1.metrologie.at, bevtime2.metrologie.at, time.cloudflare.com]
 
 # What holds for the resolver of every machine of the project (decision
 # 0089). Default: none.
