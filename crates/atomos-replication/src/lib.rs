@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! atomos's own replication of the volumes that do not replicate
-//! themselves -- an acknowledged local volume, a virtual machine's disk --
-//! decided alike by every party (decision 0127; the owner's F10 and its
-//! addendum of 2026-12-20; replication-review §2).
+//! themselves -- each a volume its workload's configuration acknowledges,
+//! a single-instance application's local volume or a virtual machine's
+//! disk -- decided alike by every party (decision 0127; the owner's F10
+//! and its addendum of 2026-12-20; replication-review §2).
 //!
 //! Such a volume has copies on the other machines its configuration names,
 //! each pulled from its holder by an incremental raw ZFS send, still
 //! encrypted on the wire and at the copy. Exactly one machine holds it --
 //! serves it and writes it -- at a time: the machine its Kubernetes Lease
 //! names, which renews the Lease, fences itself before its belief ends
-//! when it cannot -- sealing the volume, so that no copy is ever received
+//! when it cannot -- quiescing the volume, so that no copy is ever received
 //! over writes nobody snapshotted -- and is
 //! taken over only by a copy holder that waited out the Lease, holds the
 //! newest copy, and raised the volume's generation, the fencing token every
