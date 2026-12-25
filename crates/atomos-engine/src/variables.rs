@@ -397,12 +397,12 @@ fn said(value: &Datum) -> String {
 /// Read a command's two pipes on threads of their own while the caller waits:
 /// a command that filled a pipe nobody read would stop, waiting for a reader,
 /// and look like one that hangs. Each says which it was and what it read --
-/// [`LARGEST`] and one byte more at most, and it raises `too_much` when it
-/// got that far, so that the caller stops the command rather than waiting
-/// for it.
+/// [`LARGEST`] and one byte more at most -- and adds to `too_much`, an
+/// eventfd, when it got that far, so that the caller, waiting on it beside
+/// the command's end, stops the command rather than waiting for it.
 fn read_both(
     child: &mut std::process::Child,
-    too_much: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    too_much: &std::sync::Arc<std::fs::File>,
 ) -> std::sync::mpsc::Receiver<(usize, Vec<u8>)> {
     use std::io::Read as _;
 
@@ -424,13 +424,33 @@ fn read_both(
             if let Some(pipe) = pipe {
                 let _ = std::io::Read::take(pipe, LARGEST + 1).read_to_end(&mut bytes);
             }
-            if bytes.len() as u64 > LARGEST {
-                too_much.store(true, std::sync::atomic::Ordering::Relaxed);
+            if over(&bytes) {
+                // A counter's write of one cannot overflow it; where it still
+                // failed, the command is stopped at its deadline instead, and
+                // what it printed is refused all the same.
+                let _ = std::io::Write::write_all(&mut &*too_much, &1_u64.to_ne_bytes());
             }
             let _ = said.send((which, bytes));
         }));
     }
     heard
+}
+
+/// A counter the readers tell, by writing it, that a command printed too
+/// much (`eventfd(2)`), shared by both.
+///
+/// # Errors
+///
+/// What the kernel answered where it made none.
+fn counter() -> Result<std::sync::Arc<std::fs::File>, std::io::Error> {
+    let counter = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::CLOEXEC)?;
+    Ok(std::sync::Arc::new(std::fs::File::from(counter)))
+}
+
+/// Whether `bytes`, what a reader of [`read_both`] read, is more than a
+/// command may print: it read [`LARGEST`] and one byte more at most.
+fn over(bytes: &[u8]) -> bool {
+    bytes.len() as u64 > LARGEST
 }
 
 /// What both pipes said, standard output first, if both ended by `deadline`
@@ -481,6 +501,46 @@ fn command_in(program: &str, arguments: &[String], directory: &Path) -> Command 
     command
 }
 
+/// How the wait for a command ended ([`waited`]).
+enum Waited {
+    /// It ended.
+    Ended,
+    /// Its readers said that it printed past the bound.
+    TooMuch,
+    /// The deadline came first.
+    Late,
+}
+
+/// The command `child`'s end, by its pidfd -- opened while it is a child not
+/// yet reaped, so that it names this command whatever reuses its ID -- or
+/// its readers' word on `too_much` ([`read_both`]), whichever comes first,
+/// waited on together until `deadline`: never a look again after a pause.
+/// Where both came, the word: the command printed past the bound.
+fn waited(
+    child: &std::process::Child,
+    too_much: &std::fs::File,
+    deadline: Option<Instant>,
+) -> Result<Waited, atomos_syscall_process::Errno> {
+    use atomos_syscall::event::{PollFd, PollFlags};
+
+    let pid = atomos_syscall_process::process::Pid::from_child(child.id())
+        .ok_or(atomos_syscall_process::Errno::SRCH)?;
+    let process =
+        atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())?;
+    let mut asked = [
+        PollFd::new(&process, PollFlags::IN),
+        PollFd::new(too_much, PollFlags::IN),
+    ];
+    atomos_syscall::event::poll_until(&mut asked, deadline)?;
+    Ok(if !asked[1].revents().is_empty() {
+        Waited::TooMuch
+    } else if asked[0].revents().is_empty() {
+        Waited::Late
+    } else {
+        Waited::Ended
+    })
+}
+
 /// Run one command and take what it printed, given this long -- or, with
 /// `None`, as long as it takes, which only a variable's `timeout: unlimited` asks for.
 fn ran_within(
@@ -512,6 +572,8 @@ fn ran_within(
         argv: argv.join(" "),
         because: error.to_string(),
     };
+    // The readers' word that it printed too much, made before it starts.
+    let too_much = counter().map_err(unstartable)?;
     let mut child = command.spawn().map_err(unstartable)?;
     let group = atomos_syscall_process::process::Pid::from_child(child.id());
     // Everything in its group, the command included; quietly, because a group
@@ -530,32 +592,23 @@ fn ran_within(
         seconds: patience.map_or(0, |patience| patience.as_secs()),
     };
 
-    let too_much = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let heard = read_both(&mut child, &too_much);
 
     let deadline = patience.map(|patience| Instant::now() + patience);
-    let status = loop {
+    let status = match waited(&child, &too_much, deadline) {
+        Ok(Waited::Ended) => child.wait().map_err(unstartable)?,
         // A command still printing past the bound is stopped here; whether
         // what it printed is too much is asked once it is all read, below.
-        if too_much.load(std::sync::atomic::Ordering::Relaxed) {
+        Ok(Waited::TooMuch) => {
             stop_the_group();
-            break child.wait().map_err(unstartable)?;
+            child.wait().map_err(unstartable)?
         }
-        if let Some(status) = child.try_wait().map_err(unstartable)? {
-            break status;
-        }
-        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+        late => {
             stop_the_group();
             let _ = child.wait();
+            late.map_err(|errno| unstartable(errno.into()))?;
             return Err(slow());
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of the command's end, of its readers' word that it printed too much \
-                      and of the deadline; the events would be its pidfd and a message from the \
-                      readers, waited on together until the deadline"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
     };
     // The output against the same bound: a helper the command started can hold
     // its output open long after the command itself has ended.
@@ -569,7 +622,7 @@ fn ran_within(
     // ended: one that printed a little past the bound ends before its reader
     // has said so, and what is read of it is cut off -- not an answer, and
     // refused for that before its exit status is looked at.
-    if too_much.load(std::sync::atomic::Ordering::Relaxed) {
+    if over(&stdout) || over(&stderr) {
         return Err(Error::TooMuch {
             name: name.to_owned(),
             from: argv.join(" "),
@@ -636,7 +689,10 @@ mod tests {
             .stderr(std::process::Stdio::null())
             .spawn()
             .expect("started");
-        let too_much = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let too_much = std::sync::Arc::new(std::fs::File::from(
+            atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::CLOEXEC)
+                .expect("an eventfd"),
+        ));
         let heard = super::read_both(&mut child, &too_much);
         let _ = child.wait();
         assert_eq!(
@@ -664,6 +720,48 @@ mod tests {
         assert!(
             started.elapsed() < Duration::from_secs(10),
             "and it was stopped rather than waited for"
+        );
+    }
+
+    /// State transition, oracle the readers' word: a command that prints
+    /// without end is stopped as soon as it printed past the bound --
+    /// woken by its readers' word, long before its patience -- and one that
+    /// printed past it and ended by itself is refused all the same.
+    #[test]
+    fn a_command_that_prints_too_much_is_stopped_at_once_and_refused() {
+        let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+        let started = std::time::Instant::now();
+        let Err(error) = ran_within(
+            "release",
+            &["/usr/bin/yes".to_owned()],
+            Path::new("/"),
+            Some(patience),
+        ) else {
+            panic!("yes prints without end");
+        };
+        assert!(
+            matches!(error, Error::TooMuch { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(started.elapsed() < patience, "woken by the readers' word");
+        let Err(error) = ran_within(
+            "release",
+            &[
+                "/usr/bin/head".to_owned(),
+                "-c".to_owned(),
+                (super::LARGEST + 1).to_string(),
+                "/dev/zero".to_owned(),
+            ],
+            Path::new("/"),
+            None,
+        ) else {
+            panic!("a byte past the bound");
+        };
+        assert!(
+            matches!(error, Error::TooMuch { .. }),
+            "{}",
+            atomos_error::said(&error)
         );
     }
 

@@ -1371,8 +1371,8 @@ mod tests {
             #[expect(
                 clippy::disallowed_methods,
                 reason = "debt (ci/pauses.tsv): the second command waiting on the store's lock; \
-                          the event would be its refused try, which the lock's poll says to no one \
-                          (a blocking flock(2) would be listed in /proc/locks)"
+                          the event would be its wait in flock(2) begun, which the kernel says \
+                          to no one but /proc/locks"
             )]
             std::thread::sleep(std::time::Duration::from_millis(300));
             drop(store);

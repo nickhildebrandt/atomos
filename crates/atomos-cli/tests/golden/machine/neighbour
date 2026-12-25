@@ -26,11 +26,11 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 none
 -no-reboot
 -chardev
-socket,id=serial,path=beside/files.serial.sock,server=on,wait=off,logfile=<run>/beside/files.serial.log
+socket,id=serial,fd=3,server=on,wait=off,logfile=<run>/beside/files.serial.log,logappend=on
 -serial
 chardev:serial
 -chardev
-socket,id=monitor,path=beside/files.qmp.sock,server=on,wait=off
+socket,id=monitor,fd=4,server=on,wait=off
 -mon
 chardev=monitor,mode=control
 -chardev

@@ -123,14 +123,139 @@ pub fn poll(descriptors: &mut [PollFd<'_>], timeout: Option<&Timespec>) -> Resul
     Ok(ready)
 }
 
+/// [`poll`] until `deadline` -- never, for `None` -- however many signals
+/// come meanwhile: the kernel ends a `poll` with [`Errno::INTR`] when a
+/// handler ran, and never restarts it, whatever `SA_RESTART` says
+/// (`signal(7)`), which tells nothing of what is waited for; so it is
+/// asked again with the time left, never with the whole bound again. How
+/// many of `descriptors` are ready: nought where the deadline came first.
+///
+/// The one bounded wait on descriptors every program of atomos makes: a
+/// child's end on its pidfd beside a word on a pipe or an eventfd, a
+/// file's change by inotify, a socket's readiness.
+///
+/// # Errors
+///
+/// What the kernel answered but [`Errno::INTR`].
+pub fn poll_until(
+    descriptors: &mut [PollFd<'_>],
+    deadline: Option<std::time::Instant>,
+) -> Result<usize, Errno> {
+    asked_until(deadline, |left| poll(descriptors, left))
+}
+
+/// What `asked` answered, given the time left until `deadline` -- none for
+/// no deadline -- and asked again with what is left where a signal ended
+/// it ([`Errno::INTR`]).
+fn asked_until(
+    deadline: Option<std::time::Instant>,
+    mut asked: impl FnMut(Option<&Timespec>) -> Result<usize, Errno>,
+) -> Result<usize, Errno> {
+    loop {
+        let left = deadline.map(|deadline| {
+            Timespec::from(deadline.saturating_duration_since(std::time::Instant::now()))
+        });
+        match asked(left.as_ref()) {
+            Err(Errno::INTR) => {}
+            answered => return answered,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
+    use std::time::{Duration, Instant};
 
     use atomos_syscall_process::Errno;
+    use atomos_testkit::timeout::Timeout;
 
-    use super::{PollFd, PollFlags};
+    use super::{PollFd, PollFlags, asked_until, poll_until};
     use crate::time::Timespec;
+
+    /// The nanoseconds `left` says.
+    fn nanoseconds(left: &Timespec) -> i128 {
+        i128::from(left.tv_sec) * 1_000_000_000 + i128::from(left.tv_nsec)
+    }
+
+    /// Fault injection, oracle `signal(7)` (`poll` is never restarted): a
+    /// wait a signal ends twice is asked again each time, with no more time
+    /// than was left before and never more than the bound, and its answer
+    /// is the wait's.
+    #[test]
+    fn a_wait_a_signal_ends_is_asked_again_with_the_time_left() {
+        let bound = Timeout::Answer.duration();
+        let deadline = Instant::now() + bound;
+        let mut asked: Vec<i128> = Vec::new();
+        let answered = asked_until(Some(deadline), |left| {
+            asked.push(nanoseconds(left.expect("a deadline gives a bound")));
+            if asked.len() < 3 {
+                Err(Errno::INTR)
+            } else {
+                Ok(1)
+            }
+        });
+        assert_eq!(answered, Ok(1));
+        assert_eq!(asked.len(), 3);
+        assert!(asked.windows(2).all(|pair| pair[1] <= pair[0]), "{asked:?}");
+        let bound = i128::try_from(bound.as_nanos()).expect("small");
+        assert!(asked.iter().all(|left| *left <= bound), "{asked:?}");
+    }
+
+    /// Equivalence partitioning of the answers and the bounds: any answer
+    /// but a signal's is the wait's at once, a deadline that has passed
+    /// leaves no time, and no deadline is no bound.
+    #[test]
+    fn any_other_answer_ends_the_wait_at_once_and_no_deadline_is_no_bound() {
+        let mut times = 0;
+        let answered = asked_until(Some(Instant::now()), |left| {
+            times += 1;
+            assert_eq!(
+                left.map(nanoseconds),
+                Some(0),
+                "a deadline passed leaves no time"
+            );
+            Err(Errno::BADF)
+        });
+        assert_eq!((answered, times), (Err(Errno::BADF), 1));
+        let unbounded = asked_until(None, |left| {
+            assert!(left.is_none(), "no deadline, no bound");
+            Ok(2)
+        });
+        assert_eq!(unbounded, Ok(2));
+    }
+
+    /// State transition, oracle `poll(2)`: a pipe with nothing to read is
+    /// waited for to the deadline and answers nought, and one written to
+    /// from another thread wakes the wait at once, long before its bound.
+    #[test]
+    fn a_wait_ends_at_its_deadline_or_when_a_descriptor_is_ready_whichever_comes_first() {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let short = Duration::from_millis(30);
+        let began = Instant::now();
+        let ready = poll_until(
+            &mut [PollFd::new(&reader, PollFlags::IN)],
+            Some(began + short),
+        );
+        assert_eq!(ready, Ok(0));
+        assert!(began.elapsed() >= short, "{:?}", began.elapsed());
+        let (written, write) = std::sync::mpsc::channel::<()>();
+        // The write end handed back, open until the wait was read: closed
+        // before, it would add its hang-up to what the wait says.
+        let writing = std::thread::spawn(move || {
+            write.recv().expect("told to write");
+            writer.write_all(b"x").expect("written");
+            writer
+        });
+        let long = Timeout::Answer.duration();
+        let began = Instant::now();
+        written.send(()).expect("the writer waits");
+        let mut asked = [PollFd::new(&reader, PollFlags::IN)];
+        assert_eq!(poll_until(&mut asked, Some(began + long)), Ok(1));
+        assert_eq!(asked[0].revents(), PollFlags::IN);
+        assert!(began.elapsed() < long, "woken by the write, not the bound");
+        drop(writing.join().expect("the writer ended"));
+    }
 
     #[test]
     fn an_eventfd_counts_what_is_written_and_is_ready_until_it_is_read() {
