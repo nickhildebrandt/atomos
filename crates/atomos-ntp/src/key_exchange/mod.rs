@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// Follows ntp-proto 1.9.0's src/nts/mod.rs and src/nts/messages.rs by the
-// ntpd-rs contributors (Trifecta Tech Foundation, Tweede Golf), under
-// Apache-2.0 OR MIT (ATTRIBUTION.md).
+// Follows statime-ntp 2.0.0's src/nts/mod.rs and src/nts/messages.rs
+// (ntp-proto 1.9.0's, before its upstream, ntpd-rs, was renamed Statime), by
+// the ntpd-rs and Statime contributors (Trifecta Tech Foundation, Tweede
+// Golf), under Apache-2.0 OR MIT (ATTRIBUTION.md).
 
 //! NTS's key exchange as a client makes it (RFC 8915 section 4), without
 //! the TLS around it: the request's bytes, whether what has come is the
 //! whole answer yet, the answer read, and what the keys are exported from
 //! the TLS session as (section 5.1). The caller speaks TLS 1.3 with the
-//! protocol [`ALPN`] and hands the bytes in and out. A server's side is
+//! protocol `ntske/1` -- `atomos_cryptography::tls::nts::NTS_PROTOCOL`, the
+//! policy's -- and hands the bytes in and out. A server's side is
 //! [`crate::server::key_exchange`], of the same records.
 
 pub(crate) mod record;
@@ -16,9 +18,6 @@ pub(crate) mod record;
 use atomos_cryptography::nts::Algorithm;
 
 use record::Record;
-
-/// The ALPN protocol the key exchange's TLS agrees (RFC 8915 section 4).
-pub const ALPN: &[u8] = b"ntske/1";
 
 /// The port a server answers the key exchange on (RFC 8915 section 4).
 pub const PORT: u16 = 4460;
@@ -32,38 +31,18 @@ pub const EXPORTER_LABEL: &str = "EXPORTER-network-time-security";
 
 /// The longest answer read: upstream's bound, which an answer of eight
 /// cookies fits many times over.
-pub const LONGEST: usize = 4096;
+pub(crate) const LONGEST: usize = 4096;
 
 /// NTP version 4's number among the next protocols (RFC 8915 section 7.7).
 pub(crate) const NTPV4: u16 = 0;
 
 /// The algorithms a client offers, the strongest first.
-pub const ALGORITHMS: [Algorithm; 2] = [Algorithm::SivCmac512, Algorithm::SivCmac256];
-
-/// Whether `name` is a host name (RFC 1123 section 2.1): dot-separated
-/// labels of one to 63 ASCII letters, digits and hyphens, none beginning or
-/// ending with a hyphen, 253 bytes at most in all. A name an NTS key
-/// exchange answer gives a server by is one of these or an IP address;
-/// the configuration names its servers by the same rule.
-#[must_use]
-pub fn host_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 253
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
-}
+pub(crate) const ALGORITHMS: [Algorithm; 2] = [Algorithm::SivCmac512, Algorithm::SivCmac256];
 
 /// Why the key exchange's answer is none to take.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Longer than [`LONGEST`] without its end.
+    /// Longer than 4096 bytes, upstream's bound, without its end.
     #[error("an NTS key exchange answer longer than {LONGEST} bytes")]
     Oversized,
     /// A record whose body is not the shape its type has.
@@ -72,11 +51,15 @@ pub enum Error {
         /// The record's type.
         record_type: u16,
     },
-    /// A server named neither by an IP address nor by a [`host_name`]
-    /// (RFC 8915 section 4.1.7): nothing the answer says reaches the
-    /// journal or the resolver unchecked.
+    /// A server named neither by an IP address nor by a host name, as
+    /// [`atomos_dns::name::is_host_name`] reads one (RFC 8915 section
+    /// 4.1.7): nothing the answer says reaches the journal or the resolver
+    /// unchecked.
     #[error("an NTS key exchange answer naming a server by neither a host name nor an IP address")]
     Server,
+    /// A port of 0, which no server answers on (RFC 8915 section 4.1.8).
+    #[error("an NTS key exchange record naming port 0")]
+    Port,
     /// A record that may appear once, twice.
     #[error("an NTS key exchange answer with its {record} twice")]
     Repeated {
@@ -140,7 +123,7 @@ const fn meaning(code: u16) -> &'static str {
 }
 
 /// The request's bytes, written at once: NTP version 4 as the next protocol, the
-/// algorithms of [`ALGORITHMS`], and the end -- one write, as ntpsec's
+/// algorithms -- AES-SIV-CMAC-512 first, then -256 -- and the end -- one write, as ntpsec's
 /// server needs it to be one segment.
 #[must_use]
 pub fn request() -> Vec<u8> {
@@ -163,7 +146,7 @@ pub fn request() -> Vec<u8> {
 /// # Errors
 ///
 /// A record whose body is malformed, and [`Error::Oversized`] where
-/// [`LONGEST`] bytes have come without the end.
+/// 4096 bytes have come without the end.
 pub fn complete(bytes: &[u8]) -> Result<Option<usize>, Error> {
     ended(bytes, LONGEST)
 }

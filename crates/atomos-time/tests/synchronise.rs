@@ -19,8 +19,8 @@ use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::{NTS_PROTOCOL, NtsClient, Server, Uninterrupted};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange::{self, Direction};
-use atomos_ntp::packet::{self, Answer, NtpLeapIndicator};
-use atomos_ntp::time::NtpDuration;
+use atomos_ntp::packet::{self, Answer, LeapIndicator};
+use atomos_ntp::time::SignedDuration;
 use atomos_syscall::ptp::Reading;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_testkit::timeout::Timeout;
@@ -168,11 +168,11 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         let answer = request
             .answer(
                 &Answer {
-                    leap: NtpLeapIndicator::NoWarning,
+                    leap: LeapIndicator::NoWarning,
                     stratum: 1,
                     precision: -20,
-                    root_delay: NtpDuration::ZERO,
-                    root_dispersion: NtpDuration::ZERO,
+                    root_delay: SignedDuration::ZERO,
+                    root_dispersion: SignedDuration::ZERO,
                     reference_id: ReferenceId::from_bytes(*b"PTB\0"),
                     reference_timestamp: now,
                     receive: now,
