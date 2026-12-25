@@ -88,14 +88,20 @@ candidate_port() {
 # `*` and the kernel's socket diagnostics, which ss reads, say; one at
 # another address -- `[::]` IPv6's alone, `[::1]`, another of the
 # loopback's -- is nobody's concern. `timeout` runs QEMU as its child, so
-# the children are looked at too.
+# the children are looked at too: a child in a network namespace of its own
+# holds no port of this one's, and is passed over -- a test runner's other
+# test programs are children of the runner too, some in a network of their
+# own -- while process $1 there proves nothing.
 holds_port() {
     local pid namespace local_address details inode taking=0 holders=() owned=()
     mapfile -t holders < <(printf '%s\n' "$1"; cat "/proc/$1/task/"*/children 2>/dev/null | tr ' ' '\n')
     for pid in "${holders[@]}"; do
         # A process ending shows its namespace to nobody, and holds nothing.
         namespace="$(readlink "/proc/$pid/ns/net")" || continue
-        [ "$namespace" = "$(readlink /proc/self/ns/net)" ] || return 1
+        if [ "$namespace" != "$(readlink /proc/self/ns/net)" ]; then
+            [ "$pid" != "$1" ] || return 1
+            continue
+        fi
         mapfile -t -O "${#owned[@]}" owned < <(find "/proc/$pid/fd" -lname 'socket:\[*\]' -printf '%l\n' 2>/dev/null)
     done
     while read -r _ _ _ local_address _ details; do

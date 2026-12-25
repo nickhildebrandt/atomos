@@ -131,7 +131,6 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/backend/libc/mount/syscalls.rs` -> `src/raw/mount.rs`
 - `rustix:src/backend/libc/mount/types.rs` -> `src/mount.rs`
 - `rustix:src/backend/libc/net/addr.rs` -> `src/net/address.rs`
-- `rustix:src/backend/libc/net/netdevice.rs` -> `src/net/netdevice.rs`
 - `rustix:src/backend/libc/net/read_sockaddr.rs` -> `src/net/address.rs`
 - `rustix:src/backend/libc/net/send_recv.rs` -> `src/net/message.rs` -- `SendFlags`
 - `rustix:src/backend/libc/net/send_recv.rs` -> `src/net/mod.rs` -- `RecvFlags`
@@ -171,7 +170,6 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/mount/mount_unmount.rs` -> `src/mount.rs`
 - `rustix:src/mount/types.rs` -> `src/mount.rs`
 - `rustix:src/net/addr.rs` -> `src/net/address.rs` -- each address held as the bytes the kernel reads, and PPPoE's `sockaddr_pppox`: atomos's own
-- `rustix:src/net/netdevice.rs` -> `src/net/netdevice.rs` -- the index by a name; the list of every card and a card's flags atomos's own
 - `rustix:src/net/send_recv/mod.rs` -> `src/net/mod.rs`
 - `rustix:src/net/send_recv/msg.rs` -> `src/net/message.rs` -- `sendmsg` and `recvmsg`; the control data held as bytes and read by safe code, and the kernel's receive time read from its control message, atomos's own
 - `rustix:src/net/socket.rs` -> `src/net/mod.rs` -- every socket made close-on-exec; packet sockets (`net::packet_socket`) atomos's own
@@ -192,7 +190,6 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/thread/id.rs` -> `src/thread.rs`
 - `rustix:src/thread/libcap.rs` -> `src/thread.rs`
 - `rustix:src/thread/prctl.rs` -> `src/thread.rs`
-- `rustix:src/thread/setns.rs` -> `src/thread.rs` -- `unshare` safe, as no flag unshares the descriptor table: atomos's own
 - `rustix:src/time/clock.rs` -> `src/time.rs`
 - `rustix:src/time/timerfd.rs` -> `src/time.rs`
 - `rustix:src/timespec.rs` -> `src/time.rs`
@@ -212,6 +209,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/lib.rs`
 - own -> `src/net/alg.rs` -- the kernel's crypto API, `AF_ALG`
 - own -> `src/net/filter.rs` -- rustix has no socket filter (roadmap M21.7); written from socket(7) and the kernel's `filter.h`
+- own -> `src/net/netdevice.rs` -- the list of every card, by `if_nameindex(3)`; a card's index and flags by its name are atomos-syscall-process's
 - own -> `src/net/netlink/uevent.rs` -- the kernel's announcements of its devices, `NETLINK_KOBJECT_UEVENT`, as `lib/kobject_uevent.c` writes them
 - own -> `src/ppp.rs` -- rustix has no PPP (roadmap M21.7); written from the kernel's `if_ppp.h`
 - own -> `src/ptp.rs` -- a PTP clock's offset requests, which rustix has not

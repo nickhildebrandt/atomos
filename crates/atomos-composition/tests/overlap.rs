@@ -53,8 +53,8 @@ use atomos_composition::{
     InetSocket, NetworkNamespace, Port, SocketKey, SocketPath, Transport, UnixType,
 };
 use atomos_syscall::net::{self, AddressFamily, SocketAddrUnix, SocketType, netdevice, sockopt};
-use atomos_syscall::thread::UnshareFlags;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::thread::UnshareFlags;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
@@ -125,7 +125,7 @@ impl Elsewhere {
         let (making, made) = mpsc::channel();
         let (ready, entered) = mpsc::channel();
         std::thread::spawn(move || {
-            let unshared = atomos_syscall::thread::unshare(UnshareFlags::NEWNET);
+            let unshared = atomos_syscall_process::thread::unshare(UnshareFlags::NEWNET);
             if unshared.is_ok() {
                 nonlocal();
             }
