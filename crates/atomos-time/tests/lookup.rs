@@ -81,6 +81,7 @@ fn counting() -> impl FnMut() -> u16 {
     }
 }
 
+/// Verifies: REQ-TIME-195. Technique: partition. Oracle: specification.
 #[test]
 fn an_address_is_its_own_address_and_asks_nobody() {
     let found = addresses(
@@ -93,6 +94,7 @@ fn an_address_is_its_own_address_and_asks_nobody() {
     assert_eq!(found, [IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7))]);
 }
 
+/// Verifies: REQ-TIME-251. Technique: partition. Oracle: specification.
 #[test]
 fn no_resolver_named_is_said_so() {
     let error = addresses(
@@ -110,6 +112,7 @@ fn no_resolver_named_is_said_so() {
     );
 }
 
+/// Verifies: REQ-TIME-46, REQ-TIME-195. Technique: scenario. Oracle: specification.
 #[test]
 fn both_families_are_asked_with_checking_disabled() {
     let given = [
@@ -132,6 +135,7 @@ fn both_families_are_asked_with_checking_disabled() {
     }
 }
 
+/// Verifies: REQ-TIME-169. Technique: fault-injection. Oracle: specification.
 #[test]
 fn an_answer_to_another_question_is_passed_over() {
     let given = [IpAddr::V4(Ipv4Addr::new(192, 0, 2, 9))];
@@ -155,6 +159,7 @@ fn an_answer_to_another_question_is_passed_over() {
     assert_eq!(answering.join().expect("asked").len(), 2);
 }
 
+/// Verifies: REQ-TIME-171. Technique: scenario. Oracle: specification.
 #[test]
 fn a_truncated_answer_is_asked_again_over_tcp() {
     // The resolver's UDP and TCP on one port number, as a resolver has
@@ -202,6 +207,7 @@ fn a_truncated_answer_is_asked_again_over_tcp() {
     answering.join().expect("answered");
 }
 
+/// Verifies: REQ-TIME-251. Technique: partition. Oracle: specification.
 #[test]
 fn a_refusal_from_every_resolver_is_said_and_an_empty_answer_too() {
     let (refusing, answering) = resolver(2, |asked| vec![answer(asked, [0x81, 0x83], &[])]);
@@ -234,6 +240,7 @@ fn a_refusal_from_every_resolver_is_said_and_an_empty_answer_too() {
     answering.join().expect("asked");
 }
 
+/// Verifies: REQ-TIME-172. Technique: fault-injection. Oracle: specification.
 #[test]
 fn the_next_resolver_is_asked_where_one_refuses_the_datagram() {
     let (_held, refused) = atomos_testkit::listening::refusing_datagrams();
@@ -262,6 +269,7 @@ fn the_next_resolver_is_asked_where_one_refuses_the_datagram() {
     );
 }
 
+/// Verifies: REQ-TIME-252. Technique: partition. Oracle: specification.
 #[test]
 fn a_name_dns_cannot_carry_is_not_asked() {
     // Refused before anybody is asked: the resolver named is never sent to.
@@ -280,6 +288,7 @@ fn a_name_dns_cannot_carry_is_not_asked() {
     );
 }
 
+/// Verifies: REQ-TIME-172. Technique: partition. Oracle: specification.
 #[test]
 fn a_resolver_of_the_other_family_is_asked_from_its_own() {
     let given = [IpAddr::V4(Ipv4Addr::new(192, 0, 2, 9))];
@@ -297,6 +306,7 @@ fn a_resolver_of_the_other_family_is_asked_from_its_own() {
     assert_eq!(answering.join().expect("answered").len(), 2);
 }
 
+/// Verifies: REQ-TIME-168, REQ-TIME-169. Technique: fault-injection. Oracle: invariant.
 #[test]
 fn strays_that_keep_coming_end_the_wait_at_its_bound() {
     let within = Timeout::Answer.duration() / 100;
