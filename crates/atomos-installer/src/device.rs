@@ -525,7 +525,7 @@ fn streamed(file: &mut std::fs::File, stream: &Stream<'_>) -> Result<(), Error> 
         let rest = copied((&held.file, shared), file, held.bytes - shared)?;
         all_of(shared + rest, held)?;
         file.seek(SeekFrom::Start(stream.at))?;
-        digest_of(&mut (&mut *file).take(held.bytes))?
+        crate::held::sha256_of(&mut (&mut *file).take(held.bytes))?
     } else {
         let (copied, sha256) = by_reading((&held.file, 0), file, stream.at, held.bytes)?;
         all_of(copied, held)?;
@@ -592,19 +592,6 @@ fn by_reading(
         hashing.write_all(piece)
     })?;
     Ok((copied, hex::encode(hashing.finish())))
-}
-
-/// The SHA-256 of all `read` holds, as hexadecimal, read a piece at a time
-/// ([`atomos_cryptography::digest::Sha256::update_from`]): what a placed
-/// stream is read back and held to.
-///
-/// # Errors
-///
-/// What reading it said.
-fn digest_of(read: &mut dyn std::io::Read) -> Result<String, std::io::Error> {
-    let mut digest = atomos_cryptography::digest::Sha256::new();
-    digest.update_from(read)?;
-    Ok(hex::encode(digest.finish()))
 }
 
 /// `bytes` of `from` read from its offset and written into `into` where it
@@ -1815,7 +1802,7 @@ mod tests {
             path: "held.raw".into(),
             file,
             bytes: bytes.len() as u64,
-            sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
+            sha256: hex::encode(atomos_cryptography::digest::content(bytes)),
         }
     }
 
@@ -1854,7 +1841,7 @@ mod tests {
         assert_eq!(&written[4096..], system.as_slice());
         // Written to since it was verified: refused by what was written.
         let mut changed = held_in_memory(b"a system");
-        changed.sha256 = hex::encode(atomos_cryptography::digest::sha256(b"another"));
+        changed.sha256 = hex::encode(atomos_cryptography::digest::content(b"another"));
         let said = atomos_error::said(
             &super::streamed(
                 &mut file,
@@ -2128,8 +2115,8 @@ mod tests {
         } else {
             copied_within_the_kernel(&held.file, file, 1 << 20, held.bytes);
             std::io::Seek::seek(file, std::io::SeekFrom::Start(1 << 20)).expect("its start");
-            let sha256 =
-                super::digest_of(&mut std::io::Read::take(file, held.bytes)).expect("read back");
+            let sha256 = crate::held::sha256_of(&mut std::io::Read::take(file, held.bytes))
+                .expect("read back");
             held.unchanged(&sha256).expect("as verified");
         }
     }

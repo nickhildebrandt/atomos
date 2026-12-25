@@ -31,7 +31,7 @@
 //! ([`Log::verify`]): there the log and the firmware first part, and that
 //! event is named.
 
-use atomos_cryptography::digest::sha256;
+use atomos_cryptography::digest::{Standard, standard};
 use atomos_image::pcr::{SHA256_BANK, extend};
 
 use super::{Event, Kind, Log, variable};
@@ -223,10 +223,11 @@ fn measures_its_data(event: &Event) -> bool {
 /// of: its data's, or, for an authority, its data's or its entry's.
 fn digest_holds(event: &Event, digest: &[u8]) -> bool {
     if event.kind == Kind::VariableAuthority {
-        return digest == sha256(&event.data)
-            || variable::read(&event.data).is_ok_and(|entry| digest == sha256(&entry.data));
+        return digest == standard(Standard::TcgPcClientEvent, &event.data)
+            || variable::read(&event.data)
+                .is_ok_and(|entry| digest == standard(Standard::TcgPcClientEvent, &entry.data));
     }
-    !measures_its_data(event) || digest == sha256(&event.data)
+    !measures_its_data(event) || digest == standard(Standard::TcgPcClientEvent, &event.data)
 }
 
 impl Log {
