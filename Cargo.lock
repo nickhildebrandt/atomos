@@ -683,6 +683,7 @@ dependencies = [
  "atomos-wake-interface",
  "atomos-wayland",
  "atomos-yaml",
+ "atomos-yaml-edit",
  "clap",
  "clap_complete",
  "clap_mangen",
@@ -938,9 +939,6 @@ dependencies = [
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",
- "atomos-secret",
- "atomos-syscall",
- "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-tsv",
@@ -4672,6 +4670,26 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-yaml-edit"
+version = "0.1.0"
+dependencies = [
+ "atomos-config",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-yaml",
+ "hex",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
  "thiserror",
 ]
 
