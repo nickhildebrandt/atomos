@@ -36,14 +36,15 @@
 //!
 //! [decision 0024]: ../../../docs/decisions/0024-a-verifier-of-our-own.md
 
+use std::io;
 use std::time::SystemTime;
 
-use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, Xz, decode};
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Xz};
 use atomos_recipe::source::{Authentication, Pin, Signed, Source, Tag};
 use atomos_recipe::value::{Moment, Sha256};
 
 use crate::content;
-use crate::openpgp::{Keyring, verify as verify_cleartext, verify_detached};
+use crate::openpgp::{DetachedVerifier, Keyring, verify as verify_cleartext, verify_detached};
 
 /// The largest release decompressed for a signature over its uncompressed
 /// bytes: kernel.org's linux tarball is about 1.5 GiB uncompressed.
@@ -249,8 +250,11 @@ pub fn verify(
         ..
     } = &source.authentication
     {
-        let decompressed = decompressed(file, &url, LARGEST_DECOMPRESSED)?;
-        verify_detached(&keyring, &decompressed, said, now).map_err(refused)?
+        // The file's bytes decompressed go to the check alone, as they come,
+        // and nowhere else: nothing reads them, and none is held.
+        let mut verifier = DetachedVerifier::new(&keyring, said, now).map_err(refused)?;
+        decompress_into(file, &url, LARGEST_DECOMPRESSED, &mut verifier)?;
+        verifier.finish().map_err(refused)?
     } else {
         verify_detached(&keyring, file, said, now).map_err(refused)?
     };
@@ -365,45 +369,62 @@ fn names(list: &str, sha256: &str, name: &str) -> bool {
 }
 
 /// `file`, fetched from `url`, decompressed by its format's magic -- xz or
-/// gzip -- to at most `largest` bytes.
-fn decompressed(file: &[u8], url: &str, largest: u64) -> Result<Vec<u8>, Unverified> {
+/// gzip -- into `into` as it comes, to at most `largest` bytes.
+fn decompress_into(
+    file: &[u8],
+    url: &str,
+    largest: u64,
+    into: &mut impl io::Write,
+) -> Result<(), Unverified> {
     let disagrees = |why: String| Unverified::Disagrees {
         url: url.to_owned(),
         why,
     };
     // Every stream of the file, as tar's own decompression reads it, by the
-    // one bounded decoder (roadmap M4.80): a decoder that stopped after the
-    // first would check a signature over that one and build what follows
-    // it unsigned, and a byte past `largest` is refused there, never read
-    // on.
+    // one bounded decoder (roadmap M4.80), handed on into `into` as it
+    // comes: a decoder that stopped after the first would check a signature
+    // over that one and build what follows it unsigned, and a byte past
+    // `largest` is refused there, never read on.
     let bounds = Bounds {
         expanded_bytes: largest,
         memory_bytes: PRESET_MEMORY,
     };
-    let decoded = if file.starts_with(b"\xfd7zXZ\x00") {
-        decode(Xz, file, bounds)
+    let written = if file.starts_with(b"\xfd7zXZ\x00") {
+        io::copy(&mut Decoder::new(Xz, file, bounds), into)
     } else if file.starts_with(b"\x1f\x8b") {
-        decode(Gzip, file, bounds)
+        io::copy(&mut Decoder::new(Gzip, file, bounds), into)
     } else {
         return Err(disagrees(
             "it is signed decompressed, and is neither xz nor gzip".to_owned(),
         ));
     };
-    let out = match decoded {
-        Ok(out) => out,
-        Err(atomos_archive_decoder::Error::Expanded { .. }) => {
-            return Err(disagrees(format!(
-                "it decompresses past the {largest} bytes a release is"
-            )));
+    // A refusal of the check's own, carried through the copy, is said as
+    // what it is -- a signature not checked -- and not as the decoder's.
+    written.map_err(|error| {
+        if let Some(refusal) = error
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<crate::openpgp::Error>())
+        {
+            return Unverified::Signature {
+                url: url.to_owned(),
+                why: atomos_error::said(refusal),
+            };
         }
-        Err(error) => {
-            return Err(disagrees(format!(
+        match atomos_archive_decoder::Error::of(&error) {
+            Some(atomos_archive_decoder::Error::Expanded { .. }) => disagrees(format!(
+                "it decompresses past the {largest} bytes a release is"
+            )),
+            Some(refused) => disagrees(format!(
+                "it does not decompress: {}",
+                atomos_error::said(refused)
+            )),
+            None => disagrees(format!(
                 "it does not decompress: {}",
                 atomos_error::said(&error)
-            )));
+            )),
         }
-    };
-    Ok(out)
+    })?;
+    Ok(())
 }
 
 /// Why a tag object is not taken.
@@ -456,7 +477,7 @@ mod tests {
     use std::io::Write as _;
     use std::time::SystemTime;
 
-    use super::{LARGEST_EVIDENCE, Unverified, decompressed, listed};
+    use super::{LARGEST_EVIDENCE, Unverified, decompress_into, listed};
     use crate::openpgp::Keyring;
 
     /// The fixtures' signed list of checksums, the key that signed it and
@@ -537,6 +558,13 @@ mod tests {
         ));
     }
 
+    /// `file` decompressed into a buffer of the test's own, to at most
+    /// `largest` bytes.
+    fn decompressed(file: &[u8], largest: u64) -> Result<Vec<u8>, Unverified> {
+        let mut out = Vec::new();
+        decompress_into(file, "u", largest, &mut out).map(|()| out)
+    }
+
     /// A release signed decompressed is refused where it does
     /// not decompress, or decompresses past what a release is -- read no
     /// further than that, so that a small file cannot fill the memory.
@@ -547,18 +575,80 @@ mod tests {
         let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
         encoder.write_all(&[0; 100]).expect("written");
         let gzip = encoder.finish().expect("compressed");
-        assert_eq!(
-            decompressed(&gzip, "u", 100).expect("at the bound"),
-            [0; 100]
-        );
+        assert_eq!(decompressed(&gzip, 100).expect("at the bound"), [0; 100]);
         assert!(matches!(
-            decompressed(&gzip, "u", 99),
+            decompressed(&gzip, 99),
             Err(Unverified::Disagrees { why, .. })
                 if why == "it decompresses past the 99 bytes a release is"
         ));
         assert!(matches!(
-            decompressed(b"\xfd7zXZ\x00 and nothing of xz", "u", 99),
+            decompressed(b"\xfd7zXZ\x00 and nothing of xz", 99),
             Err(Unverified::Disagrees { why, .. }) if why.starts_with("it does not decompress: ")
+        ));
+    }
+
+    /// A check that refuses every byte it is given, as the verifier does
+    /// where OpenSSL will not digest them.
+    #[derive(Debug)]
+    struct Refusing;
+
+    impl std::io::Write for Refusing {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other(crate::openpgp::Error::Uncomputed(
+                "refused".to_owned(),
+            )))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Requirement: a check that refuses the bytes decompressed is said as
+    /// a signature not checked, never as a file that does not decompress --
+    /// the file is intact. Technique: fault injection at the check's
+    /// writer. Oracle: the refusal's own words, as `verify` says a
+    /// refusal at the check's end.
+    #[test]
+    fn a_check_refusing_the_bytes_decompressed_is_a_signature_not_checked() {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        encoder.write_all(&[0; 100]).expect("written");
+        let gzip = encoder.finish().expect("compressed");
+        assert_eq!(
+            decompress_into(&gzip, "u", 100, &mut Refusing),
+            Err(Unverified::Signature {
+                url: "u".to_owned(),
+                why: "the digest a signature is over was not computed: refused".to_owned(),
+            })
+        );
+    }
+
+    /// A writer that fails for a reason of its own, as a full disk would.
+    #[derive(Debug)]
+    struct Full;
+
+    impl std::io::Write for Full {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("no space left"))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Requirement: what neither the decoder nor the check refuses is said
+    /// with its own reason. Technique: fault injection at the writer.
+    /// Oracle: the writer's own words, behind what the release is.
+    #[test]
+    fn a_writer_failing_of_its_own_is_said_with_its_reason() {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        encoder.write_all(&[0; 100]).expect("written");
+        let gzip = encoder.finish().expect("compressed");
+        assert!(matches!(
+            decompress_into(&gzip, "u", 100, &mut Full),
+            Err(Unverified::Disagrees { url, why })
+                if url == "u" && why == "it does not decompress: no space left"
         ));
     }
 }
