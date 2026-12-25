@@ -263,20 +263,76 @@ pub(crate) fn sigwait(set: &libc::sigset_t) -> Result<i32, Errno> {
 /// stays held in the child, which would then wait for ever: the child is
 /// waited for [`FORKED_WITHIN`] at most, then killed, and the test fails
 /// saying so.
+///
+/// A panic in the child fails the test with the child's own words: where it
+/// panicked and its message. The test harness captures a panic's message
+/// in the test's thread, and the child, a copy of that thread, would write
+/// it into a copy of the capture that ends with it; so the child's panic
+/// is told over a socket of its own to this process, which says it --
+/// beside the deadline's words too, where the child told it and then did
+/// not end. The panic hook that tells it is set once, before the first
+/// fork, so that no child holds the hook's lock as a thread left it; it
+/// finds the child's socket in [`CHILD_S_REPORT`], which only a child
+/// sets. What it takes in the child is the hook's lock to read, which no
+/// thread writes after, and the allocator's, which the C library hands a
+/// child unheld.
 #[cfg(test)]
 #[expect(
     clippy::disallowed_methods,
     reason = "the tests' child, which runs a closure and ends, and becomes no program (ci/owners.tsv)"
 )]
 pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
+    use std::io::Read as _;
+    use std::os::fd::AsFd as _;
+    // Set before any fork of ours -- a thread that forks waits here until it
+    // is set -- so that no child is a copy of a process whose hook was being
+    // set, which would leave the hook's lock held in the child for ever.
+    static HOOK_SET: std::sync::Once = std::sync::Once::new();
+    HOOK_SET.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |panic| match CHILD_S_REPORT.get() {
+            Some(report) => drop(std::io::Write::write_all(
+                &mut &*report,
+                format!("{panic}").as_bytes(),
+            )),
+            None => previous(panic),
+        }));
+    });
+    // The child's end never waits: a report longer than the socket holds is
+    // cut, never a child kept from ending. Ours is read once the child has
+    // ended, and never waits either: a process the child left behind may
+    // hold its end open.
+    let (told, telling) =
+        std::os::unix::net::UnixStream::pair().expect("a socket pair for the child's report");
+    telling
+        .set_nonblocking(true)
+        .expect("the child's end not waiting");
+    // The child's end far above the numbers a test puts descriptors at,
+    // which `close_above_standard_streams` leaves it -- moved there before
+    // the fork, so that a process allowed fewer descriptors fails here,
+    // saying so, and never in a child that could not yet tell it. The C
+    // library's errno says what the kernel answered.
+    let telling = std::os::unix::net::UnixStream::from(
+        super::io::dup(telling.as_fd(), REPORT_FROM).unwrap_or_else(|_| {
+            panic!(
+                "the report's socket at {REPORT_FROM} or above: {}",
+                Errno::last()
+            )
+        }),
+    );
     // SAFETY: SC-16 -- fork(2) takes nothing; in the child only this
     // thread runs, and it runs `child` and exits without returning into the
     // test.
     let pid = unsafe { libc::fork() };
     if pid == 0 {
+        drop(told);
+        // A child's child keeps the first child's socket: its panic is told
+        // to the test, as the first child's own is.
+        drop(CHILD_S_REPORT.set(telling));
         let passed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(child));
         std::process::exit(i32::from(!matches!(passed, Ok(true))));
     }
+    drop(telling);
     assert!(pid > 0, "fork: {}", Errno::last());
     // Its end told by its pidfd, ready to read once it has ended, and
     // waited for until the deadline; a signal makes it wait again for what
@@ -300,6 +356,15 @@ pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
         }
     }
     .unwrap_or_else(|_| panic!("poll of the forked child's pidfd: {}", Errno::last()));
+    // What the child told, once it has ended or is killed: whatever the
+    // read ends on -- the end of the stream, or nothing more ready -- what
+    // came before it is the report.
+    let report = || {
+        told.set_nonblocking(true).expect("our end not waiting");
+        let mut report = Vec::new();
+        drop((&told).read_to_end(&mut report));
+        String::from_utf8_lossy(&report).into_owned()
+    };
     let mut status = 0;
     if !ended {
         // SAFETY: SC-16, SC-4 -- a child of this process, not yet reaped, so
@@ -308,19 +373,49 @@ pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
             libc::kill(pid, libc::SIGKILL);
             libc::waitpid(pid, &raw mut status, 0);
         }
-        panic!("the forked child did not end within {FORKED_WITHIN:?}: a lock held at the fork?");
+        panic!(
+            "the forked child did not end within {FORKED_WITHIN:?}: a lock held at the fork? {}",
+            report()
+        );
     }
     // SAFETY: SC-4 -- the child just forked, ended and not yet reaped, and a
     // status the call writes; it does not wait, as the child has ended.
     let waited = unsafe { libc::waitpid(pid, &raw mut status, 0) };
     assert_eq!(waited, pid, "waitpid: {}", Errno::last());
+    let report = report();
+    assert!(
+        report.is_empty(),
+        "the forked child (status {status:#x}) {report}"
+    );
     status
+}
+
+/// The socket over which a child [`forked`] made tells its panic; set in
+/// the child alone, and read by the panic hook without a lock.
+#[cfg(test)]
+static CHILD_S_REPORT: std::sync::OnceLock<std::os::unix::net::UnixStream> =
+    std::sync::OnceLock::new();
+
+/// The lowest number a child's report socket takes: far above the numbers
+/// a test's child puts descriptors at, and below the 1024 a process may
+/// open by default.
+#[cfg(test)]
+pub(crate) const REPORT_FROM: libc::c_int = 512;
+
+/// The number of the report socket of the child [`forked`] made that calls
+/// it.
+#[cfg(test)]
+pub(crate) fn child_s_report() -> libc::c_uint {
+    let report = CHILD_S_REPORT
+        .get()
+        .expect("asked in a child that forked made");
+    libc::c_uint::try_from(report.as_raw_fd()).expect("a descriptor's number")
 }
 
 /// How long [`forked`] waits for its child: what the slowest child does --
 /// a namespace made and a file system mounted -- takes milliseconds.
 #[cfg(test)]
-const FORKED_WITHIN: std::time::Duration = std::time::Duration::from_secs(120);
+pub(crate) const FORKED_WITHIN: std::time::Duration = std::time::Duration::from_secs(120);
 
 #[cfg(test)]
 mod tests {
@@ -422,5 +517,99 @@ mod tests {
         // No two rows name one function, and each is one.
         assert_eq!(starters.len(), 17);
         assert!(starters.iter().all(|starter| !starter.is_null()));
+    }
+
+    /// Verifies: REQ-SYSCALL-103. Technique: partition. Oracle: specification.
+    /// A child's answer is its exit status: nought for true, one for false,
+    /// and neither fails the test by itself.
+    #[test]
+    fn a_forked_child_s_answer_is_its_exit_status() {
+        assert_eq!(super::forked(|| true), 0);
+        let status = super::forked(|| false);
+        assert!(libc::WIFEXITED(status), "{status:#x}");
+        assert_eq!(libc::WEXITSTATUS(status), 1);
+    }
+
+    /// Verifies: REQ-SYSCALL-103. Technique: fault-injection. Oracle: specification.
+    /// A child that panics fails the test with its own words and place: a
+    /// failure under load is then known by its cause, never by a status
+    /// alone.
+    #[test]
+    fn a_forked_child_s_panic_fails_the_test_with_its_place_and_words() {
+        let line = line!() + 2;
+        let failed = std::panic::catch_unwind(|| {
+            super::forked(|| panic!("the child's own words, {}", 7 * 6))
+        })
+        .expect_err("the test failed");
+        let said = failed
+            .downcast_ref::<String>()
+            .expect("the test's failure in words");
+        assert!(
+            said.starts_with("the forked child (status 0x100) "),
+            "{said}"
+        );
+        assert!(said.contains(&format!("{}:{line}:", file!())), "{said}");
+        assert!(said.ends_with("the child's own words, 42"), "{said}");
+    }
+
+    /// Verifies: REQ-SYSCALL-103. Technique: fault-injection. Oracle: specification.
+    /// A child made as bare as a service -- every descriptor above its
+    /// standard streams closed -- still tells its panic, and the numbers
+    /// above them are free for the test's own.
+    #[test]
+    fn a_bare_child_s_panic_is_told_and_its_numbers_are_the_test_s() {
+        let failed = std::panic::catch_unwind(|| {
+            super::forked(|| {
+                crate::raw::io::close_above_standard_streams();
+                let first = tempfile::tempfile().expect("a file");
+                assert_eq!(std::os::fd::AsRawFd::as_raw_fd(&first), 3);
+                panic!("told though bare")
+            })
+        })
+        .expect_err("the test failed");
+        let said = failed
+            .downcast_ref::<String>()
+            .expect("the test's failure in words");
+        assert!(said.ends_with("told though bare"), "{said}");
+    }
+
+    /// Verifies: REQ-SYSCALL-103. Technique: fault-injection. Oracle: specification.
+    /// A process allowed fewer descriptors than the report's number fails
+    /// before it forks, saying so: here a child allowed 256, whose own
+    /// `forked` is refused and tells the test -- it ends with one, its
+    /// answer never reached.
+    #[test]
+    fn a_report_that_cannot_be_made_fails_before_the_fork() {
+        let failed = std::panic::catch_unwind(|| {
+            super::forked(|| {
+                let allowed =
+                    crate::process::getrlimit(crate::process::Resource::Nofile).expect("the limit");
+                crate::process::setrlimit(
+                    crate::process::Resource::Nofile,
+                    crate::process::Rlimit {
+                        current: Some(256),
+                        maximum: allowed.maximum,
+                    },
+                )
+                .expect("lowered");
+                super::forked(|| true);
+                true
+            })
+        })
+        .expect_err("the test failed");
+        let said = failed
+            .downcast_ref::<String>()
+            .expect("the test's failure in words");
+        assert!(
+            said.starts_with("the forked child (status 0x100) "),
+            "{said}"
+        );
+        assert!(
+            said.contains(&format!(
+                "the report's socket at {} or above: ",
+                super::REPORT_FROM
+            )),
+            "{said}"
+        );
     }
 }
