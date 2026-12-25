@@ -61,10 +61,13 @@ fn crate_key(seed: &[u8]) -> Key {
 /// An image with one step's worth of change in it.
 fn stepped() -> (Rootfs, std::collections::BTreeSet<String>) {
     let mut image = Rootfs::new();
+    let record = image.recorded();
     image
         .put("/etc/hostname", Entry::file("gw01\n", 0o644))
         .expect("written");
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     (image, changed)
 }
 
@@ -89,11 +92,15 @@ fn a_step_whose_result_was_kept_does_not_have_to_run() {
     assert!(!cache.holds(&crate_key(b"another step")));
 
     let mut fresh = Rootfs::new();
+    let fresh_record = fresh.recorded();
     assert!(restored(&cache, &key(), &mut fresh));
     assert_eq!(fresh.read("/etc/hostname").expect("read"), b"gw01\n");
-    assert!(
-        fresh.take_changes().is_empty(),
-        "what a layer put back is the step's own change, and the step is not running"
+    assert_eq!(
+        fresh_record
+            .take_changes(&mut fresh)
+            .expect("in its record's custody"),
+        changed,
+        "what a layer put back is recorded as the step's own change, for the build to take"
     );
 }
 
@@ -154,13 +161,16 @@ fn a_large_entry_is_checked_in_every_part_of_it() {
     let workspace = common::directory("damaged-large");
     let cache = cache_at(&workspace);
     let mut image = Rootfs::new();
+    let record = image.recorded();
     let large: Vec<u8> = (0..5u32 << 20)
         .map(|index| index.to_le_bytes()[1])
         .collect();
     image
         .write("/usr/lib/large", &large, 0o644)
         .expect("written");
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     cache
         .keep(
             &key(),
@@ -230,18 +240,24 @@ fn a_directory_that_became_a_link_comes_back_as_one() {
     let cache = cache_at(&workspace);
     let base = || {
         let mut image = Rootfs::new();
+        let record = image.recorded();
         image.write("/opt/thing", b"x", 0o644).expect("written");
         image
             .write("/opt/deeper/other", b"y", 0o644)
             .expect("written");
-        image.take_changes();
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody");
         image
     };
 
     let mut image = base();
+    let record = image.recorded();
     image.remove("/opt").expect("removed");
     image.link("/opt", "/srv").expect("linked");
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     cache
         .keep(
             &key(),
@@ -270,10 +286,15 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
     let workspace = common::directory("midway");
     let cache = cache_at(&workspace);
     let mut image = Rootfs::new();
+    let record = image.recorded();
     image.write("/opt/thing", b"x", 0o644).expect("written");
-    image.take_changes();
+    record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     image.remove("/opt/thing").expect("removed");
-    let changed = image.take_changes();
+    let changed = record
+        .take_changes(&mut image)
+        .expect("in its record's custody");
     cache
         .keep(
             &key(),
@@ -834,10 +855,15 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     // What the step is kept as: a file under /opt removed. Put back into an
     // image where /opt is a link, it stops at the removal.
     let mut kept = Rootfs::new();
+    let kept_record = kept.recorded();
     kept.write("/opt/thing", b"x", 0o644).expect("written");
-    kept.take_changes();
+    kept_record
+        .take_changes(&mut kept)
+        .expect("in its record's custody");
     kept.remove("/opt/thing").expect("removed");
-    let changed = kept.take_changes();
+    let changed = kept_record
+        .take_changes(&mut kept)
+        .expect("in its record's custody");
     cache
         .keep(
             &plan.steps[0].key,

@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 
 use atomos_modulekit::sources::{
-    EXECUTABLE_MODE, Error, FILE_MODE, Source, Sources, directory_mode, file_mode,
+    EXECUTABLE_MODE, Error, FILE_MODE, Need, Source, Sources, directory_mode, file_mode,
 };
 
 /// A directory of its own per test, cleaned up afterwards.
@@ -475,4 +475,61 @@ fn a_bounded_read_refuses_a_larger_file_before_reading_it() {
         sources.read_at_most("missing", 10),
         Err(Error::Io { .. })
     ));
+}
+
+/// The path `result` refuses as no source its step declared.
+fn refused<T: std::fmt::Debug>(result: Result<T, Error>) -> String {
+    match result {
+        Err(Error::Undeclared { path }) => path,
+        other => panic!("refused as undeclared: {other:?}"),
+    }
+}
+
+#[test]
+fn a_step_reads_what_it_declared_and_nothing_else() {
+    // What a step reads is what its key was derived over (§13): handed the
+    // sources as far as it declared them, a step reads each declared file
+    // and tree, and every other read -- another file, a tree read as a
+    // file, a tree with another dot-file answer -- is refused by its path.
+    let workspace = Workspace::new("declared");
+    workspace.file("motd", "welcome\n", 0o644);
+    workspace.file("issue", "atomos\n", 0o644);
+    workspace.file("site/index.html", "page", 0o644);
+    workspace.file("site/.htaccess", "rules", 0o644);
+    let whole = workspace.sources();
+    let step = whole.declared(&[Need::file("motd"), Need::tree("site", false)]);
+
+    assert_eq!(
+        step.read("motd").expect("declared"),
+        whole.read("motd").expect("there")
+    );
+    assert_eq!(
+        step.read_at_most("motd", 64).expect("declared"),
+        whole.read("motd").expect("there")
+    );
+    assert_eq!(step.tree_root("site").expect("declared"), Source::Directory);
+    assert_eq!(
+        step.walk("site", false).expect("declared"),
+        whole.walk("site", false).expect("there")
+    );
+    assert_eq!(refused(step.read("issue")), "issue");
+    assert_eq!(refused(step.read_at_most("issue", 64)), "issue");
+    assert_eq!(refused(step.read("site")), "site");
+    assert_eq!(refused(step.walk("site", true)), "site");
+    assert_eq!(refused(step.tree_root("motd")), "motd");
+    assert_eq!(
+        Error::Undeclared {
+            path: "issue".to_owned()
+        }
+        .to_string(),
+        "\"issue\" is no source this step declared it reads: what a step reads goes into its \
+         key, so that a changed file changes the step (§13), and a step reads only what it \
+         names as a Need"
+    );
+
+    // A view of a view never widens: what the first left out stays out.
+    let narrower = step.declared(&[Need::file("motd"), Need::file("issue")]);
+    assert!(narrower.read("motd").is_ok());
+    assert_eq!(refused(narrower.read("issue")), "issue");
+    assert_eq!(refused(narrower.walk("site", false)), "site");
 }
