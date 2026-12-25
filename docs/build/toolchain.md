@@ -26,14 +26,21 @@ line's own):
 `Toolchain::plan` prints every pass's plan, each titled with its reason,
 which the golden `crates/atomos-recipe/tests/fixtures/plans/toolchain.txt`
 holds. `Toolchain::key` is made to be **the environment of every other
-recipe** (`Inputs::environment`) once the build facility runs the passes
-(M24.4); until then nothing takes it, and no recipe's key moves with it.
-It is made of the Debian environment's key, the compiler's pin, every
-pass's place, plan and recipe key -- every source and switch, the line's
-processor level and build profile -- the proof, and the engine's epoch: a
-changed environment, compiler, pass, switch, source, level or profile is to
-rebuild the whole line, and a changed reason, citation, watch or licence
-nothing.
+recipe** (the `environment` of a recipe's key, [recipes.md](recipes.md#its-key))
+once the build facility runs the passes (M24.4); until then nothing takes
+it, and no recipe's key moves with it. It is made of the Debian
+environment's output digest and its description's, the compiler's pin,
+every pass's place, its plan's build as a recipe's key prints it (no
+output's owner or licence) and its check, and the `source` part of its
+recipe's key -- every source and switch -- the key's `line` part, the
+line's processor level and build profile, the proof, and the `protocol`
+part, the epoch of the code that carries a plan out: a changed
+environment, compiler, pass, switch, source, level, profile or protocol is
+to rebuild the whole line, and a changed reason, citation, watch, owner or
+licence nothing. A pass is keyed by these parts and not by a recipe's
+whole key, whose `compiler` parts name the compilers the toolchain itself
+makes; so a pass's recipe declares no inputs, which no part of the
+toolchain's key would hold.
 
 ## The passes
 

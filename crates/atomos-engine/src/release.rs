@@ -454,8 +454,88 @@ fn tagged(
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
+    use std::time::SystemTime;
 
-    use super::{Unverified, decompressed};
+    use super::{LARGEST_EVIDENCE, Unverified, decompressed, listed};
+    use crate::openpgp::Keyring;
+
+    /// The fixtures' signed list of checksums, the key that signed it and
+    /// another (`tests/fixtures/release/make-fixtures.sh`).
+    const LIST: &[u8] = include_bytes!("../tests/fixtures/release/sha256sums.asc");
+    const SIGNER: &[u8] = include_bytes!("../tests/fixtures/release/signer.asc");
+    const OTHER: &[u8] = include_bytes!("../tests/fixtures/release/other.asc");
+
+    /// What the list names for the fixtures' release.
+    const NAMED: (&str, &str) = (
+        "d2aa5021e67aa49aa92aad5c7915275b376f2ac64c11d5c7e97581dd00e6ff8c",
+        "release-1.0.tar.gz",
+    );
+
+    /// The pin of the key `key` carries.
+    fn pin(key: &[u8]) -> String {
+        let mut keyring = Keyring::default();
+        keyring.read(key).expect("a key");
+        keyring.pins().remove(0)
+    }
+
+    /// Verifies: REQ-SIGN-33. Requirement: the build facility takes a list
+    /// of checksums only where the key atomos carries and pins signed it as
+    /// it is, and it names the release (recipeeffective-fix3's owed test,
+    /// beside the function). Technique: fault injection, each part of the
+    /// list or the key changed alone. Oracle: the signature over the list's
+    /// text, the pin, and the list's own line for the file.
+    #[test]
+    fn a_list_holds_only_as_its_pinned_key_signed_it_and_naming_the_release() {
+        let url = "https://example.org/s.asc";
+        let now = SystemTime::now();
+        let signer = pin(SIGNER);
+        let held = listed(url, ("signer.asc", SIGNER, &signer), LIST, NAMED, now).expect("held");
+        assert_eq!(held.len(), 1, "one signer: {held:?}");
+        // One digit of the signed text changed: its signature no longer
+        // holds.
+        let text = String::from_utf8(LIST.to_vec()).expect("text");
+        assert!(text.contains("d2aa5021"));
+        let changed = text.replacen("d2aa5021", "d2aa5022", 1);
+        let refused = listed(
+            url,
+            ("signer.asc", SIGNER, &signer),
+            changed.as_bytes(),
+            NAMED,
+            now,
+        );
+        assert!(
+            matches!(&refused, Err(Unverified::Signature { url, .. }) if url.ends_with("the signed list of checksums")),
+            "{refused:?}"
+        );
+        // Signed as it is, it names another digest, or another file.
+        for named in [
+            ("0".repeat(64).as_str(), NAMED.1),
+            (NAMED.0, "release-1.1.tar.gz"),
+        ] {
+            let refused = listed(url, ("signer.asc", SIGNER, &signer), LIST, named, now);
+            assert!(
+                matches!(&refused, Err(Unverified::Disagrees { why, .. }) if why.contains("does not name")),
+                "{refused:?}"
+            );
+        }
+        // Another key pinned as itself did not sign it; a key that is not
+        // the one pinned is refused before any signature is read.
+        let other = pin(OTHER);
+        assert!(matches!(
+            listed(url, ("other.asc", OTHER, &other), LIST, NAMED, now),
+            Err(Unverified::Signature { .. })
+        ));
+        assert!(matches!(
+            listed(url, ("other.asc", OTHER, &signer), LIST, NAMED, now),
+            Err(Unverified::Key { .. })
+        ));
+        // A list past what evidence is, read no further.
+        let large = vec![b'x'; LARGEST_EVIDENCE + 1];
+        assert!(matches!(
+            listed(url, ("signer.asc", SIGNER, &signer), &large, NAMED, now),
+            Err(Unverified::Disagrees { .. })
+        ));
+    }
 
     /// Requirement: a release signed decompressed is refused where it does
     /// not decompress, or decompresses past what a release is -- read no

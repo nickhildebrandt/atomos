@@ -518,3 +518,45 @@ fn readelf_and_the_reader_agree_on_how_programs_and_libraries_are_hardened() {
         assert_eq!(read, readelf_hardening(path), "{path}");
     }
 }
+
+/// Verifies: REQ-IMAGE-324. Technique: differential. Oracle: reference --
+/// binutils' readelf, which reads a library's dynamic symbol table by its
+/// section headers (`.dynsym`) and by its dynamic section (`SYMTAB`) apart.
+/// Every library of the build VM's Debian is placed alike by both views,
+/// so the reader reads its interface, never refusing it as one a linker
+/// would read otherwise (the review of 02-recipekeys, finding 5).
+#[test]
+#[ignore = "an oracle: needs readelf, and the mechanism stage runs it"]
+fn readelf_and_the_reader_agree_that_a_library_s_two_views_place_its_symbols_alike() {
+    let mut libraries = 0;
+    for path in binaries() {
+        let bytes = std::fs::read(&path).expect("the binary");
+        if !atomos_image::elf::library(&bytes).expect("read") {
+            continue;
+        }
+        libraries += 1;
+        let out = atomos_testkit::run::command("readelf")
+            .args(["--section-headers", "--dynamic", "--wide", &path])
+            .output()
+            .expect("readelf is installed; the mechanism stage checks for it");
+        let said = String::from_utf8_lossy(&out.stdout);
+        let section = said.lines().find_map(|line| {
+            let mut words = line.split(']').nth(1)?.split_whitespace();
+            (words.next()? == ".dynsym").then_some(())?;
+            u64::from_str_radix(words.nth(1)?, 16).ok()
+        });
+        let tag = said.lines().find_map(|line| {
+            let value = line.split_once("(SYMTAB)")?.1.trim();
+            u64::from_str_radix(value.strip_prefix("0x")?, 16).ok()
+        });
+        assert!(
+            section.is_some() && section == tag,
+            "{path}: {section:?} {tag:?}"
+        );
+        assert!(
+            atomos_image::elf::interface(&bytes).is_ok_and(|read| read.is_some()),
+            "{path}"
+        );
+    }
+    assert!(libraries >= 4, "the libraries of binaries()");
+}
