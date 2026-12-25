@@ -206,26 +206,13 @@ pub(crate) fn running_uki() -> Vec<u8> {
 /// a disk and two ports -- no AES-NI.
 pub(crate) static HARDWARE: std::sync::LazyLock<atomos_hardware::inventory::Inventory> =
     std::sync::LazyLock::new(|| {
-        use atomos_hardware::capability::Capability;
-        atomos_hardware::inventory::Inventory {
-            memory: 4 << 30,
-            cores: 2,
-            capabilities: [
-                Capability::MicroarchitectureLevel,
-                Capability::Tpm2,
-                Capability::Uefi,
-                Capability::SecureBoot,
-            ]
-            .into(),
-            secure_boot: atomos_hardware::sysfs::SecureBoot::On,
-            disks: vec![atomos_hardware::inventory::Disk {
-                name: "vda".to_owned(),
-                bytes: 32 << 30,
-                identity: "vda".to_owned(),
-                nvme: false,
-            }],
-            ports: vec!["enp0s2".to_owned(), "enp0s3".to_owned()],
-        }
+        // As the hardware unit records it, read as the writer reads it.
+        atomos_hardware::inventory::read(
+            "memory 4294967296\ncores 2\ncapabilities x86-64-v3,tpm-2.0,uefi,secure-boot\n\
+             capabilities-not-known none\nsecure-boot on\nflaws known\ndisk vda 34359738368 \
+             vda\nport enp0s2\nport enp0s3\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     });
 
 /// What every version of the tests needs: a gibibyte and a quarter, one

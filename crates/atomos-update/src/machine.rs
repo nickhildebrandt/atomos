@@ -137,6 +137,12 @@ pub enum Error {
          UKI, which atomos-init names it by"
     )]
     Unversioned,
+    /// No image named.
+    #[error(
+        "/etc/os-release says no IMAGE_ID: this machine was not started from an atomos image, \
+         whose own os-release names it"
+    )]
+    Unnamed,
     /// The identifier the kernel shows of the verified root names no root
     /// hash.
     #[error(
@@ -388,7 +394,7 @@ impl Machine {
     /// [`Error::Write`].
     pub fn record_hardware(
         &self,
-        processor: std::collections::BTreeSet<atomos_hardware::capability::Capability>,
+        processor: &atomos_hardware::cpuid::Processor,
     ) -> Result<atomos_hardware::inventory::Inventory, Error> {
         let at = self
             .recorded_hardware()
@@ -516,6 +522,22 @@ impl Machine {
                 unsensed: Some(why),
             },
         }
+    }
+
+    /// The image the machine runs, by its configuration's name: the
+    /// `IMAGE_ID` the measured image's own `os-release` says, which
+    /// `atomos-init` carries into `/etc/os-release` beside the version.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`] or [`Error::Unnamed`].
+    pub fn named(&self) -> Result<String, Error> {
+        self.text(OS_RELEASE)?
+            .lines()
+            .find_map(|line| line.strip_prefix("IMAGE_ID="))
+            .map(|value| value.trim_matches('"').to_owned())
+            .filter(|value| !value.is_empty())
+            .ok_or(Error::Unnamed)
     }
 
     /// The version the machine runs, as `atomos-init` wrote it into

@@ -328,7 +328,7 @@ fn said_hardware(version: &str, hardware: &written::Hardware) {
 /// what the version that runs needs -- each said at the highest priority,
 /// as no update is refused for it.
 fn hardware(machine: &Machine) -> u8 {
-    let read = match machine.record_hardware(atomos_hardware::cpuid::capabilities()) {
+    let read = match machine.record_hardware(&atomos_hardware::cpuid::Processor::detected()) {
         Ok(read) => read,
         Err(error) => {
             say(
@@ -378,7 +378,11 @@ fn hardware(machine: &Machine) -> u8 {
                     &proof.minimum,
                     &proof.minimum,
                 );
-                let judgement = atomos_hardware::judged::judged(&needs, &read);
+                // The minimum alone, and no rule: this unit knows no
+                // configuration, and the hardware's rules are the
+                // installer's and `atomos doctor`'s (decision 0099 as
+                // amended 2026-12-24).
+                let judgement = atomos_hardware::judged::judged(&needs, None, &read);
                 for shortfall in judgement.below(atomos_hardware::requirements::Bound::Minimum) {
                     held = false;
                     say(

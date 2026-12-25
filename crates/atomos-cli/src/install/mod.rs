@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
+use atomos_hardware::cpuid::Processor;
 use atomos_output::{Output, Summary};
 use atomos_pools::Machine;
 
@@ -445,16 +446,14 @@ pub(super) enum Destination {
     Another(String),
 }
 
-/// A machine whose hardware is read: its root, and what its processor has.
-type Hardware<'a> = (
-    &'a Path,
-    std::collections::BTreeSet<atomos_hardware::capability::Capability>,
-);
+/// A machine whose hardware is read: its root, and what its processor
+/// answers.
+type Hardware<'a> = (&'a Path, Processor);
 
 /// This machine, as its hardware is read: from its root, and its
 /// processor's by CPUID.
 fn this_machine() -> Hardware<'static> {
-    (Path::new("/"), atomos_hardware::cpuid::capabilities())
+    (Path::new("/"), Processor::detected())
 }
 
 /// Whose hardware an installation onto `disks` is held to -- each a device
@@ -491,8 +490,11 @@ pub(super) fn destination(
 /// decision of 2026-12-16), before anything is written: where it is this
 /// machine ([`Destination::This`]), its hardware read under `root` and its
 /// processor's as `processor` says, refused below the minimum, and below the
-/// recommended level where `config` does not acknowledge the shortfall
-/// ([`atomos_config::requirements::held`], decision 0154).
+/// recommended level, or at a finding of the hardware's rules, where
+/// `config` does not acknowledge it ([`atomos_config::requirements::held`],
+/// decision 0154), and where `config` acknowledges a finding this machine
+/// is known not to raise ([`atomos_config::requirements::stale`]). What the
+/// image needed and could not be judged is said once, neutrally.
 /// Another machine's is said to be checked by nothing here, and why: by its
 /// own updates, which refuse what it cannot carry, and `atomos doctor` on
 /// it. Its build is held to saying what it needs all the same.
@@ -516,16 +518,28 @@ fn hardware_held(
         ));
         return Ok(());
     }
-    let inventory = atomos_hardware::inventory::Inventory::of(root, processor).context(
+    let inventory = atomos_hardware::inventory::Inventory::of(root, &processor).context(
         "reading this machine's hardware, which the image is held to before anything is \
                  written: nothing has been written",
     )?;
-    let judgement = atomos_hardware::judged::judged(&requirements, &inventory);
+    let image = atomos_hardware::fitness::Image {
+        configuration: atomos_config::requirements::configuration(config),
+        running: crate::doctor::running(root, built),
+    };
+    let judgement = atomos_hardware::judged::judged(&requirements, Some(&image), &inventory);
     let said = atomos_config::requirements::held(
         &atomos_config::requirements::acknowledged(config),
         &judgement,
     )
     .context("this machine does not carry the image, and nothing has been written")?;
+    let stale = atomos_config::requirements::stale(config, &judgement, &inventory);
+    if !stale.is_empty() {
+        return Err(atomos_config::requirements::Unmet::Stale(stale))
+            .context("before anything is written, and nothing has been written");
+    }
+    if let Some(unknown) = crate::doctor::not_judged(&judgement.not_judged) {
+        output.note(&unknown);
+    }
     reading::warned(output, &said);
     Ok(())
 }
@@ -1256,16 +1270,29 @@ mod tests {
             why.contains("processors: 4 processors at the recommended"),
             "{why}"
         );
-        assert_eq!(
-            held(
-                &config(
-                    "acknowledge:\n  - warning: below-recommended-processors\n    because: a \
-                     household's traffic, measured light enough here\n"
-                ),
-                &here,
-                &machine
-            ),
-            Ok(())
+        let processors = "acknowledge:\n  - warning: below-recommended-processors\n    because: a \
+                          household's traffic, measured light enough here\n";
+        assert_eq!(held(&config(processors), &here, &machine), Ok(()));
+        // Its kernel lists its processor's flaws, none unmitigated: every
+        // fact known, nothing left unjudged.
+        let flaws = machine.join("sys/devices/system/cpu/vulnerabilities");
+        std::fs::create_dir_all(&flaws).expect("made");
+        std::fs::write(flaws.join("mds"), "Not affected\n").expect("written");
+        assert_eq!(held(&config(processors), &here, &machine), Ok(()));
+        // Acknowledged in advance, from the build's advice, and this machine
+        // is known to have the memory: refused as answering nothing, before
+        // anything is written (decision 0099 as amended 2026-12-24).
+        let advance = format!(
+            "{processors}  - warning: below-recommended-memory\n    because: advised at the \
+             build\n"
+        );
+        let why = held(&config(&advance), &here, &machine).expect_err("stale");
+        assert!(
+            why.starts_with("before anything is written")
+                && why.contains("\"below-recommended-memory\" is acknowledged")
+                && why.contains("this machine is known not to raise")
+                && why.contains("nothing raises it: take the acknowledgement out"),
+            "{why}"
         );
     }
 
