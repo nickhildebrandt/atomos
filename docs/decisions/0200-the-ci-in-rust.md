@@ -137,7 +137,16 @@ would compile them a second time. The alias is
 `xtask = "run --quiet --profile tooling --package atomos-xtask --"`, the
 profile `[profile.tooling] inherits = "dev", opt-level = 1`: the full parse
 of the repository's Rust takes 0.39 s at opt-level 1 against 1.70 s in dev
-(measured for the research).
+(measured for the research). (*Amended 2026-12-25*, block slowesttests,
+roadmap M0.425: the profile inherits the debug profile's `opt-level = 3`
+for `atomos-conformance`, syn, proc-macro2 and the regular expressions'
+three crates, which the rules' run over the working tree needs -- 219 s
+against 55 s, [measurement 0387](../measurements/0387-the-slowest-test-programs-of-stage-2.md)
+--; the driver's cold build takes 68 s against 30, and its lint on the
+index 54 s against 68 at the median of three. The profile's own level
+stays 1. Accepted by the coordinator, 2026-12-25, on the whole sum of a
+cold stage 2 in that record: 129 s more building in the four build
+directories, 328 s less running.)
 
 ### A run
 

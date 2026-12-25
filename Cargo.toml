@@ -697,6 +697,36 @@ opt-level = 3
 [profile.dev.package.atomos-hardware-harness]
 opt-level = 3
 
+# The repository's rules (decision 0200) read every Rust file of the workspace
+# by its syntax tree or its tokens, and most rules visit all of them: the test
+# that runs every rule on the working tree took a median of 219 s unoptimised
+# and 55 s optimised on a loaded build VM, the same findings
+# ([measurement 0387](docs/measurements/0387-the-slowest-test-programs-of-stage-2.md)).
+# Their time is the rules' own more than the parse's, and the rules' visits are
+# syn's generic code instantiated in the crate: syn and proc-macro2 alone cut a
+# third, the crate alone nothing, the crate with its parser and its regular
+# expressions most of the rest. A cold build of the workspace's tests takes
+# about a minute longer, while every stage-2 run of the rules' test saves about
+# 160 s. The CI's driver, whose profile inherits these, runs the rules on the
+# index with them. Their overflow checks stay on, as a debug build has them.
+[profile.dev.package.atomos-conformance]
+opt-level = 3
+
+[profile.dev.package.proc-macro2]
+opt-level = 3
+
+[profile.dev.package.regex]
+opt-level = 3
+
+[profile.dev.package.regex-automata]
+opt-level = 3
+
+[profile.dev.package.regex-syntax]
+opt-level = 3
+
+[profile.dev.package.syn]
+opt-level = 3
+
 # The workspace's own tasks, `cargo xtask` and the CI's driver behind it
 # (decision 0200): built once per tree and started at every commit, so it is
 # compiled quickly and runs fast enough to read the whole tree. At opt-level 1
@@ -704,7 +734,11 @@ opt-level = 3
 # threads against 1.70 s unoptimised, and a cold build of its dependencies
 # takes 12.5 s (the CI research of 2026-12-20, appendix A). A profile of its
 # own, so that the product's debug build is not optimised for it, and its
-# programs land in target/tooling, beside no product program.
+# programs land in target/tooling, beside no product program. It inherits the
+# repository's rules and their parser optimised further, as the debug
+# profile's tables above say: its cold build took 30 s on a build VM and takes
+# 68 s, and its lint on the index 54 s against 68 at the median of three runs
+# (measurement 0387, accepted by the coordinator on 2026-12-25).
 [profile.tooling]
 inherits = "dev"
 opt-level = 1

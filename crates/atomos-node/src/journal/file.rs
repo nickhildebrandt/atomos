@@ -542,6 +542,7 @@ fn unpacked(object: &Object<'_>, left: &mut u64) -> Result<Vec<u8>, Unread> {
 mod tests {
     use std::cell::{Cell, RefCell};
     use std::io::Read as _;
+    use std::sync::OnceLock;
 
     use atomos_journal::file::OBJECT_HEADER;
     use atomos_journal::reader::{Reader, Source, Stamp};
@@ -1413,7 +1414,14 @@ mod tests {
         );
     }
 
-    /// A data object of the property's pool, as the file `bytes` holds it.
+    /// A data object of the property's pool, as the file `bytes` holds it,
+    /// each at a bound of the reader's: 0 a field of a few bytes; 1 one
+    /// whose object is [`SMALL`] bytes in a compact file, the most a field
+    /// is read to before the selection, and 2 one past it; 3 one whose
+    /// object is [`LARGEST`] bytes in a compact file, the largest read; 4
+    /// one packed by Zstandard that unpacks to [`LARGEST`] bytes, and 5 one
+    /// packed by XZ that unpacks past [`SMALL`]; 6 one whose object says it
+    /// is past [`LARGEST`], which is not read; 7 one with no `=`.
     fn pooled(bytes: &[u8], which: usize) -> Vec<u8> {
         let sized = |name: &[u8], size: u64| {
             let mut payload = name.to_vec();
@@ -1434,6 +1442,33 @@ mod tests {
             }
             _ => data(bytes, 0, b"UNNAMED"),
         }
+    }
+
+    /// The file the property's entries are made in, `wide` or not, and
+    /// where its pool lies: its header saying XZ is among its compressions,
+    /// the pool's eight objects ([`pooled`]) appended, and a broken one --
+    /// an offset in the file's header -- last. The cases of one kind of
+    /// file name the same pool, and making it is most of a case's work --
+    /// two of its objects repeat a byte to about [`LARGEST`] bytes, and one
+    /// of them is then packed by Zstandard -- so each pool is made once a
+    /// run and held to the program's end, a little over 16 MiB each, and
+    /// each case copies it; the cases differ in the entry that names the
+    /// pool, which each makes anew.
+    fn pooled_file(wide: bool) -> &'static (Vec<u8>, Vec<u64>) {
+        static ARCHIVED_POOL: OnceLock<(Vec<u8>, Vec<u64>)> = OnceLock::new();
+        static WIDE_POOL: OnceLock<(Vec<u8>, Vec<u64>)> = OnceLock::new();
+        let made = if wide { &WIDE_POOL } else { &ARCHIVED_POOL };
+        made.get_or_init(|| {
+            let mut bytes = if wide { WIDE } else { ARCHIVED }.to_vec();
+            bytes[12] |= 1;
+            let mut pool = Vec::new();
+            for which in 0..8 {
+                let object = pooled(&bytes, which);
+                pool.push(appended(&mut bytes, &object));
+            }
+            pool.push(8);
+            (bytes, pool)
+        })
     }
 
     proptest! {
@@ -1457,16 +1492,8 @@ mod tests {
             // from the reader's own count; and metamorphic, the entry kept
             // reads no more and costs no more than the entry shipped, and
             // its fields are among the shipped one's, in their order.
-            let mut bytes = if wide { WIDE } else { ARCHIVED }.to_vec();
-            // The header says XZ is among its compressions.
-            bytes[12] |= 1;
-            let mut pool = Vec::new();
-            for which in 0..8 {
-                let object = pooled(&bytes, which);
-                pool.push(appended(&mut bytes, &object));
-            }
-            // Broken: an object in the file's header.
-            pool.push(8);
+            let (file, pool) = pooled_file(wide);
+            let mut bytes = file.clone();
             let mut items = Vec::new();
             for (which, times) in named {
                 items.extend(std::iter::repeat_n(pool[which], times));
