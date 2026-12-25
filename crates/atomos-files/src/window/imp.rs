@@ -56,6 +56,10 @@ pub struct Window {
     /// ([`atomos_desktop_kit::menu::Host`]).
     #[template_child]
     pub(super) menu_host: TemplateChild<adw::Bin>,
+    /// The banner of an earlier version of a folder, whose button shows
+    /// the folder as it is now.
+    #[template_child]
+    pub(super) version_banner: TemplateChild<adw::Banner>,
     /// The grid, the list, or the page that says why there are no items.
     #[template_child]
     pub(super) pages: TemplateChild<adw::ViewStack>,
@@ -129,6 +133,9 @@ pub struct Window {
     /// The place the view was last given the keyboard for: a place read
     /// again -- a change on disk, a reload -- does not take it back.
     pub(super) focused_for: RefCell<Option<atomos_files_model::location::Location>>,
+    /// What the folder shown is to earlier versions, read once a folder:
+    /// the selection changes far more often than the folder.
+    pub(super) versions_seen: RefCell<Option<super::actions::Seen>>,
 }
 
 /// The views' selection, its items given once the window is made.
