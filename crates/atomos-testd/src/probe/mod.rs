@@ -1257,18 +1257,23 @@ fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, 
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) {
-    for line in probed_lines(prober, claim, (answer, took), beside::run) {
+    for line in probed_lines(
+        prober,
+        claim,
+        (answer, took, crate::answer::now()),
+        beside::run,
+    ) {
         println!("{line}");
     }
 }
 
-/// What the prober says of `claim`, its answer and how long asking it took:
-/// the answer's line, after the prober's own state, read by `run`, where
-/// the claim failed asked from a network.
+/// What the prober says of `claim`, its answer, how long asking it took and
+/// when it was given: the answer's line, after the prober's own state, read
+/// by `run`, where the claim failed asked from a network.
 fn probed_lines(
     prober: &Prober,
     claim: &Claim,
-    (answer, took): (&Answer, Duration),
+    (answer, took, at): (&Answer, Duration, u64),
     run: impl Fn(&[&str]) -> Result<String, String>,
 ) -> Vec<String> {
     let from = prober.asked_from(claim);
@@ -1280,7 +1285,7 @@ fn probed_lines(
     lines.push(answer.line(
         atomos_test_world::answer::Speaker::Prober,
         claim,
-        (from, took),
+        (from, took, at),
     ));
     lines
 }
@@ -1429,9 +1434,19 @@ fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> S
         Some((claim, (answer, took))) => answer.line(
             atomos_test_world::answer::Speaker::Prober,
             claim,
-            (prober.asked_from(claim), took),
+            (prober.asked_from(claim), took, crate::answer::now()),
         ),
-        None => format!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"),
+        None => atomos_test_world::answer::Answer {
+            reason: "not asked: no claim of the prober's".to_owned(),
+            at: Some(crate::answer::now()),
+            ..atomos_test_world::answer::Answer::new(
+                atomos_test_world::answer::Speaker::Prober,
+                atomos_test_world::answer::Verdict::Failed,
+                id,
+                "-",
+            )
+        }
+        .written(),
     }
 }
 
@@ -1593,23 +1608,42 @@ mod tests {
             ["ip", "-n", namespace, "-br", "addr", "show"] => Ok(format!("wire UP {namespace}\n")),
             _ => Ok(String::new()),
         };
-        let said = super::probed_lines(&prober, &claims[0], (&failed, took), addresses);
+        let at = 1_798_400_000_000;
+        let said = super::probed_lines(&prober, &claims[0], (&failed, took, at), addresses);
         assert_eq!(
             said,
             [
-                "TESTD probed network probe1 addresses\twire UP probe1",
-                "TESTD probed network probe2 addresses\twire UP probe2",
-                "TESTD probed failed firewall:routes/private->dmz [firewall.routes.from:53]\t\
-                 did not get through\tfrom=private\ttook=2030",
+                "TESTD probed network probe1 addresses\twire UP probe1".to_owned(),
+                "TESTD probed network probe2 addresses\twire UP probe2".to_owned(),
+                failed.line(
+                    atomos_test_world::answer::Speaker::Prober,
+                    &claims[0],
+                    (Some("private"), took, at)
+                ),
             ]
+        );
+        assert!(
+            said[2].starts_with(
+                "TESTD probed failed firewall:routes/private->dmz [firewall.routes.from:53]\t\
+                 did not get through\t"
+            ) && said[2].contains("\tfrom=private\t")
+                && said[2].contains("\ttook=2030"),
+            "{}",
+            said[2]
         );
         let unread = |_: &[&str]| -> Result<String, String> { panic!("nothing is read") };
         assert_eq!(
-            super::probed_lines(&prober, &claims[0], (&Answer::Ok, took), unread).len(),
+            super::probed_lines(
+                &prober,
+                &claims[0],
+                (&Answer::Ok(crate::answer::value("")), took, at),
+                unread
+            )
+            .len(),
             1
         );
         assert_eq!(
-            super::probed_lines(&prober, &claims[1], (&failed, took), unread).len(),
+            super::probed_lines(&prober, &claims[1], (&failed, took, at), unread).len(),
             1
         );
     }
@@ -2301,24 +2335,29 @@ mod tests {
                 &["/etc/hostname", "gw"],
             ),
         ];
-        // How long asking took is measured, and so left out of the line
-        // compared: the oracle is the line format of docs/boot/testd.md.
+        // How long asking took and when its verdict was given are
+        // measured, and so left out of the line compared: the oracle is the
+        // line format of docs/boot/testd.md, the claim's kind and what was
+        // asked among it.
         let said = |id: &str, when| {
             let line = super::said_again(&prober, &claims, id, when);
             let mut answer = atomos_test_world::answer::Answer::read(&line).expect("an answer");
+            assert!(answer.at.is_some(), "{line}");
             answer.took = None;
+            answer.at = None;
             answer.written()
         };
         for when in [When::Now, When::Beyond] {
             assert_eq!(
                 said("tests:a-day", when),
-                "TESTD probed failed tests:a-day [tests.tls:9]\tnot asked: no wire is on lan"
+                "TESTD probed failed tests:a-day [tests.tls:9]\tnot asked: no wire is on lan\t\
+                 kind=tls\tasked=lan\\tlan\\tx.example.org\\t443\\t86400"
             );
         }
         assert_eq!(
             said("tests:trusted", When::Beyond),
             "TESTD probed failed tests:trusted [tests.tls:9]\tnot asked: no horizon of a \
-             certificate to ask beyond"
+             certificate to ask beyond\tkind=tls\tasked=lan\\tlan\\tx.example.org\\t443"
         );
         for (id, when) in [
             ("system:hostname/live", When::Now),

@@ -918,14 +918,20 @@ impl Broken {
         }
     }
 
-    /// The line that says how `claim` came out, breaking it having taken
-    /// `took` milliseconds: why escaped as a field is, so that every line of
-    /// it reaches the run (a command's why is a script and what it said,
-    /// over many lines), on the one line of the claim.
-    fn line(&self, claim: &Claim, took: u128) -> String {
+    /// The line the breaking run says of `claim` -- its id and its origin
+    /// -- as it came out, having taken `took` milliseconds, `at`, in
+    /// milliseconds since the Unix epoch: `TESTD broken <word> <id>
+    /// [<origin>]`, after a tab why -- empty where there is nothing to say,
+    /// escaped as a field is, so that every line of it reaches the run (a
+    /// command's why is a script and what it said, over many lines), on the
+    /// one line of the claim -- after another `took=` and how long
+    /// breaking, asking, mending and asking again took, and after a third
+    /// `at=` and when, so that the run's record of the claim says when its
+    /// breaking was judged (roadmap M0.268).
+    fn line(&self, claim: &Claim, (took, at): (u128, u64)) -> String {
         let (Self::Failed(why) | Self::Held(why) | Self::Unmended(why) | Self::None(why)) = self;
         format!(
-            "TESTD broken {} {} [{}]\t{}\ttook={took}",
+            "TESTD broken {} {} [{}]\t{}\ttook={took}\tat={at}",
             self.word(),
             claim.id,
             claim.origin,
@@ -1078,7 +1084,7 @@ pub(crate) fn run_over(
             Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
             Broken::None(_) => none += 1,
         }
-        println!("{}", came.line(claim, took));
+        println!("{}", came.line(claim, (took, crate::answer::now())));
     }
     println!(
         "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
@@ -1110,6 +1116,41 @@ mod tests {
             live: false,
             kind: kind.to_owned(),
             fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        }
+    }
+
+    #[test]
+    fn each_line_of_the_breaking_run_says_how_the_claim_came_out_why_and_when() {
+        // Technique: partition of how a claim comes out of being broken,
+        // with a reason and without one. Oracle: the line's form, which
+        // `atomos test` reads (docs/boot/testd.md): the word, the claim,
+        // why after a tab -- empty where nothing is said -- `took=` after
+        // another and `at=` after a third (roadmap M0.268).
+        let at = 1_798_134_594_123;
+        let held = claim("command-succeeds", &["true"]);
+        for (came, said) in [
+            (
+                Broken::Failed("nothing matched".to_owned()),
+                "TESTD broken failed a:b [a:1]\tnothing matched\ttook=212\tat=1798134594123",
+            ),
+            (
+                Broken::Failed(String::new()),
+                "TESTD broken failed a:b [a:1]\t\ttook=212\tat=1798134594123",
+            ),
+            (
+                Broken::Held("it held".to_owned()),
+                "TESTD broken held a:b [a:1]\tit held\ttook=212\tat=1798134594123",
+            ),
+            (
+                Broken::Unmended("why".to_owned()),
+                "TESTD broken unmended a:b [a:1]\twhy\ttook=212\tat=1798134594123",
+            ),
+            (
+                Broken::None("no breaker".to_owned()),
+                "TESTD broken none a:b [a:1]\tno breaker\ttook=212\tat=1798134594123",
+            ),
+        ] {
+            assert_eq!(came.line(&held, (212, at)), said);
         }
     }
 
@@ -1266,7 +1307,7 @@ mod tests {
                 asks.set(asks.get() + 1);
                 match std::fs::remove_file(&imported) {
                     Ok(()) if marked.exists() => Answer::Failed("broken".to_owned()),
-                    Ok(()) => Answer::Ok,
+                    Ok(()) => Answer::Ok(crate::answer::value("imported")),
                     Err(error) => {
                         Answer::Failed(format!("nothing to import: {}", atomos_error::said(&error)))
                     }
@@ -1904,17 +1945,17 @@ mod tests {
         // A command's why: the script over lines, a tab, and what it said.
         let why = "timeout 180 sh -c node=$0\nroot=/sys/fs/cgroup/$1\texited 1: a\\b\r";
         let held = claim("command-succeeds", &["true"]);
-        let line = Broken::Failed(why.to_owned()).line(&held, 212);
+        let line = Broken::Failed(why.to_owned()).line(&held, (212, 1));
         assert!(!line.contains(['\n', '\r']), "{line}");
         let (said, took) = line
             .strip_prefix("TESTD broken failed a:b [a:1]\t")
             .and_then(|rest| rest.rsplit_once("\ttook="))
             .expect(&line);
-        assert_eq!(took, "212");
+        assert_eq!(took, "212\tat=1");
         assert_eq!(atomos_test_world::unescape(said), why);
         assert_eq!(
-            Broken::None(String::new()).line(&held, 0),
-            "TESTD broken none a:b [a:1]\t\ttook=0"
+            Broken::None(String::new()).line(&held, (0, 1)),
+            "TESTD broken none a:b [a:1]\t\ttook=0\tat=1"
         );
     }
 
@@ -2492,7 +2533,10 @@ mod tests {
     #[test]
     fn why_a_claim_failed_while_broken_is_what_its_answer_said() {
         use crate::answer::Answer;
-        assert_eq!(super::why_failed(Answer::Ok), None);
+        assert_eq!(
+            super::why_failed(Answer::Ok(crate::answer::value("gw"))),
+            None
+        );
         assert_eq!(
             super::why_failed(Answer::Measured("38 ns".to_owned())),
             None
