@@ -191,7 +191,7 @@ pub mod toolchain;
 pub mod value;
 pub mod watch;
 
-use atomos_hardware::level::Level;
+use atomos_hardware::level::{BASELINE, Level};
 use serde::Deserialize;
 
 use self::compiler::Compiler;
@@ -720,6 +720,24 @@ pub struct Line {
     /// Where it installs into.
     pub layout: Layout,
 }
+
+/// The base line: the one processor baseline every recipe is compiled for
+/// (decision 0301), the one build profile, and the layout every recipe
+/// installs into -- `/usr`, one library directory, the system's state where
+/// the FHS puts it. It describes the line, not a recipe, so that the engine
+/// reads the base's places from it and links no recipe of the line, which
+/// atomos-base-line holds (roadmap M24.4).
+pub const BASE: Line = Line {
+    baseline: BASELINE,
+    profile: profile::PROFILE,
+    layout: Layout {
+        prefix: "/usr",
+        libraries: "/usr/lib",
+        configuration: "/etc",
+        state: "/var",
+        runtime: "/run",
+    },
+};
 
 impl Recipe {
     /// The language whose half of the profile it builds with.
