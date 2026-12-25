@@ -25,7 +25,8 @@
 //! and nothing lifts it. Everything else runs as it did.
 
 use atomos_syscall::seccomp::{
-    AUDIT_ARCH_X86_64, Action, Instruction, SystemCall, Unknown, X32_SYSTEM_CALL_BIT,
+    AUDIT_ARCH_X86_64, Action, Argument, Half, Instruction, SystemCall, Unknown,
+    X32_SYSTEM_CALL_BIT,
 };
 use atomos_syscall_process::Errno;
 
@@ -72,7 +73,7 @@ pub fn filter(answer: Action) -> Result<[Instruction; 12], Error> {
         Instruction::jump_if_equal(ioctl.number(), 0, 4),
         // The kernel reads the request as an `unsigned int`: its low half
         // is all of it.
-        Instruction::load_second_argument_low(),
+        Instruction::load_argument(Argument::Second, Half::Low),
         Instruction::jump_if_at_least(CONSOLE_REQUESTS.start, 0, 2),
         Instruction::jump_if_at_least(CONSOLE_REQUESTS.end, 1, 0),
         Instruction::give(answer),

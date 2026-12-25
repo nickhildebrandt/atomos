@@ -1,0 +1,18 @@
+# The system calls a link's engine makes once it is confined (decision 0139; roadmap M21.6).
+# A call with a reason after it is the margin, allowed though the trace need not show it.
+brk  # the allocator grows its heap for a frame read and a fact written
+clock_gettime  # the monotonic time a neighbour's time to live is counted by, where the vDSO does not answer
+close  # a descriptor that came beside a message the engine refuses, closed
+exit_group  # the engine ends with its connection
+fcntl  # the standard library asks whether a descriptor it closes is open, in a build with debug assertions (restricted to F_GETFD)
+futex  # a lock of the standard library's taken while another holds it
+madvise  # the allocator gives memory back
+mmap  # the allocator takes memory for a large buffer
+mremap  # the allocator grows a large buffer
+munmap  # the allocator gives a large buffer back
+ppoll  # the connection and the slots waited on together
+recvfrom  # a frame read from a slot
+recvmsg  # the connection read, with what came beside a message
+rt_sigreturn  # the return from the standard library's handler of a stack overflow
+sendmsg  # a reply sent on the connection alone (restricted to its number)
+write  # a line said to the journal on the standard error alone (restricted to its number)

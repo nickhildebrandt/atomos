@@ -1756,6 +1756,7 @@ name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
@@ -1771,6 +1772,7 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "hex",
+ "libtest-mimic",
  "netlink-packet-core",
  "netlink-packet-route",
  "proptest",

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), and the profiles a person keeps (decision 0245)"
+description = "The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6)"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
@@ -15,10 +15,22 @@ description = "The atomos Network Manager (decision 0121): the one writer of a m
 carried = false
 role = "service"
 
+# The measurement that a link's engine can send by no other card: each
+# attempt a process of its own, ended by its filter or not, in a network
+# namespace of the test's own, which a libtest harness, starting its threads
+# first, could not enter (roadmap M21.6).
+[[test]]
+harness = false
+name = "engine"
+
 [dependencies]
 # The accounts' lines of passwd(5), read by the one reader of them
 # (decision 0290): the uids the scopes are granted to.
 atomos-accounts = { workspace = true }
+# A link's engine confines itself as every program of atomos's that reads
+# untrusted input does: its limits, no new privileges, Landlock and its
+# seccomp allow-list, keyed by its slots (decision 0139, roadmap M21.6).
+atomos-confinement = { workspace = true }
 # A card's own address on each person's network, derived by the policy's
 # HKDF from the machine's secret (roadmap M21.12, the MAC policy).
 atomos-cryptography = { workspace = true }
@@ -70,6 +82,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# arguments and output (decision 0104): tests/engine.rs.
+libtest-mimic = { workspace = true }
 # Property tests over the states the kernel starts in (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

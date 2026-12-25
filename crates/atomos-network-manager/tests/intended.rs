@@ -369,6 +369,7 @@ fn each_learnt_network_without_a_place_has_a_table_and_a_rule_of_its_own() {
         ]
         .into_iter()
         .collect(),
+        ..Facts::default()
     };
     let wanted = intended(&plan, &facts);
     // The uplink third among the plan's networks, the lab fourth: the
@@ -613,6 +614,7 @@ fn of_two_leases_routes_over_one_subnet_the_one_asked_first_yields() {
         ]
         .into_iter()
         .collect(),
+        ..Facts::default()
     };
     let wanted = intended(&plan, &facts);
     assert_eq!(routed_by(&wanted, "uplink"), [] as [Prefix; 0]);

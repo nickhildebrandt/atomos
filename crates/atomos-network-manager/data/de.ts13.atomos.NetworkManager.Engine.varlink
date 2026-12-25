@@ -1,0 +1,78 @@
+# A link's engine (roadmap M21.6): the process that speaks one link's
+# protocols with no capability, started by systemd for each connection the
+# reconciler makes. The reconciler calls Serve once, with the link's sockets
+# beside the call, one for each slot it names in order; the engine places
+# each at its slot, confines itself, and answers with the link's facts as
+# they change, for as long as the connection lasts.
+interface de.ts13.atomos.NetworkManager.Engine
+
+# A slot of a socket handed to an engine: the link's LLDP frames, which it
+# receives alone.
+type Slot (neighbours)
+
+# What a chassis's identifier is (IEEE 802.1AB-2016, table 8-2).
+type ChassisSubtype (
+  chassisComponent,
+  interfaceAlias,
+  portComponent,
+  macAddress,
+  networkAddress,
+  interfaceName,
+  locallyAssigned
+)
+
+# What a port's identifier is (IEEE 802.1AB-2016, table 8-3).
+type PortSubtype (
+  interfaceAlias,
+  portComponent,
+  macAddress,
+  networkAddress,
+  interfaceName,
+  agentCircuitIdentifier,
+  locallyAssigned
+)
+
+# A neighbour of the link, by its LLDP frames (IEEE 802.1AB): its key --
+# its chassis's and its port's identifier, each by its subtype and its
+# octets in hexadecimal --, the two as they are shown, how long its frame
+# holds, and what it says of itself. The key alone tells neighbours apart:
+# two can be shown alike.
+type Neighbour (
+  chassisSubtype: ChassisSubtype,
+  chassisIdentifier: string,
+  portSubtype: PortSubtype,
+  portIdentifier: string,
+  chassis: string,
+  port: string,
+  timeToLive: int,
+  portDescription: ?string,
+  systemName: ?string,
+  systemDescription: ?string,
+  capabilities: ?[]string,
+  managementAddresses: []string
+)
+
+# A neighbour gone, by its key: it said it leaves, or its time to live
+# passed.
+type NeighbourGone (
+  chassisSubtype: ChassisSubtype,
+  chassisIdentifier: string,
+  portSubtype: PortSubtype,
+  portIdentifier: string
+)
+
+# One fact of the link: exactly one of its fields.
+type Fact (
+  neighbour: ?Neighbour,
+  neighbourGone: ?NeighbourGone
+)
+
+# Serves `link` with the sockets beside the call, one for each of `slots`
+# in order; each reply the facts that changed, the first those the engine
+# holds when it is confined. A call that wants no stream, a link's name the
+# plan could not hold, a slot named twice, or sockets of another count than
+# its slots is answered with org.varlink.service.InvalidParameter.
+method Serve(link: string, slots: []Slot) -> (facts: []Fact)
+
+# The sockets cannot be served as asked: one cannot be placed at its slot.
+error Refused (reason: string)

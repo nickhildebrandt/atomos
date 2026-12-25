@@ -8,8 +8,9 @@
 //! a listener that lets it run.
 //!
 //! A filter is a classic BPF program over the call's `seccomp_data`. Its
-//! instructions are the few [`Instruction`] makes -- the call's number and
-//! architecture loaded, jumps on constants, an [`Action`] returned -- and no
+//! instructions are the few [`Instruction`] makes -- the call's number,
+//! architecture and a half of any of its arguments loaded, a mask, jumps on
+//! constants, an [`Action`] returned -- and no
 //! other, so that no filter can make a call seem to succeed that never ran
 //! (SC-12). A thread may install one only with `no_new_privs` set, or with
 //! `CAP_SYS_ADMIN`; filters stack, and the strictest answer of all of them
@@ -135,16 +136,67 @@ const SYSTEM_CALL_OFFSET: u32 = 0;
 /// `offsetof(struct seccomp_data, arch)`.
 const ARCHITECTURE_OFFSET: u32 = 4;
 /// `offsetof(struct seccomp_data, args)`: the first argument, its low word
-/// first on a little-endian processor.
+/// first on a little-endian processor; each next one eight bytes on.
 const FIRST_ARGUMENT_OFFSET: u32 = 16;
-/// `offsetof(struct seccomp_data, args[1])`: the second argument, eight
-/// bytes on.
-const SECOND_ARGUMENT_OFFSET: u32 = FIRST_ARGUMENT_OFFSET + 8;
+
+/// One of the six arguments a system call of x86-64 takes, `args[0]` to
+/// `args[5]` of `seccomp_data`, each 64 bits wide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Argument {
+    /// The first: a descriptor, for every call made on one.
+    First,
+    /// The second.
+    Second,
+    /// The third.
+    Third,
+    /// The fourth.
+    Fourth,
+    /// The fifth: the address `sendto(2)` sends to.
+    Fifth,
+    /// The sixth: that address's length.
+    Sixth,
+}
+
+impl Argument {
+    /// Every argument, first to sixth.
+    pub const ALL: [Self; 6] = [
+        Self::First,
+        Self::Second,
+        Self::Third,
+        Self::Fourth,
+        Self::Fifth,
+        Self::Sixth,
+    ];
+
+    /// Where its low word lies in `seccomp_data`.
+    const fn offset(self) -> u32 {
+        let index = match self {
+            Self::First => 0,
+            Self::Second => 1,
+            Self::Third => 2,
+            Self::Fourth => 3,
+            Self::Fifth => 4,
+            Self::Sixth => 5,
+        };
+        FIRST_ARGUMENT_OFFSET + 8 * index
+    }
+}
+
+/// One half of a 64-bit argument, which a filter loads a word at a time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Half {
+    /// Its low 32 bits: all of it the kernel reads where the argument is an
+    /// `int` or an `unsigned int`, as a descriptor and `ioctl`'s request
+    /// are (decision 0293).
+    Low,
+    /// Its high 32 bits.
+    High,
+}
 
 /// One instruction of a filter, `struct sock_filter`: only the kinds a
 /// filter of atomos's is made of (SC-12) -- loads of the call's number, its
-/// architecture, its first argument and the low half of its second, a mask
-/// of what was loaded, jumps on constants, and returns.
+/// architecture and a half of any of its arguments, a mask of what was
+/// loaded, jumps on constants, and returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Instruction {
     code: u16,
@@ -166,24 +218,15 @@ impl Instruction {
         Self::of(LOAD_WORD, SYSTEM_CALL_OFFSET, 0, 0)
     }
 
-    /// The low 32 bits of the call's first argument, loaded.
+    /// One half of the call's `argument`, loaded: the low word first on a
+    /// little-endian processor, the high four bytes on.
     #[must_use]
-    pub const fn load_first_argument_low() -> Self {
-        Self::of(LOAD_WORD, FIRST_ARGUMENT_OFFSET, 0, 0)
-    }
-
-    /// The high 32 bits of the call's first argument, loaded.
-    #[must_use]
-    pub const fn load_first_argument_high() -> Self {
-        Self::of(LOAD_WORD, FIRST_ARGUMENT_OFFSET + 4, 0, 0)
-    }
-
-    /// The low 32 bits of the call's second argument, loaded: all of it
-    /// the kernel reads where the argument is an `unsigned int`, as
-    /// `ioctl`'s request is (decision 0293).
-    #[must_use]
-    pub const fn load_second_argument_low() -> Self {
-        Self::of(LOAD_WORD, SECOND_ARGUMENT_OFFSET, 0, 0)
+    pub const fn load_argument(argument: Argument, half: Half) -> Self {
+        let offset = match half {
+            Half::Low => argument.offset(),
+            Half::High => argument.offset() + 4,
+        };
+        Self::of(LOAD_WORD, offset, 0, 0)
     }
 
     /// What was loaded, its bits outside `mask` cleared.
@@ -210,6 +253,20 @@ impl Instruction {
     #[must_use]
     pub const fn give(action: Action) -> Self {
         Self::of(RETURN, action.raw(), 0, 0)
+    }
+
+    /// Its four fields as the kernel reads them, `struct sock_filter`'s:
+    /// the code, the jumps where the comparison holds and where it does
+    /// not, and the constant -- so that a filter can be read back and run
+    /// by a reader of its own, as a test's oracle does.
+    #[must_use]
+    pub const fn parts(self) -> (u16, u8, u8, u32) {
+        (
+            self.code,
+            self.jump_if_true,
+            self.jump_if_false,
+            self.constant,
+        )
     }
 
     /// An instruction of its four fields.
@@ -321,7 +378,7 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        AUDIT_ARCH_X86_64, Action, Instruction, Notification, SystemCall, Unknown,
+        AUDIT_ARCH_X86_64, Action, Argument, Half, Instruction, Notification, SystemCall, Unknown,
         X32_SYSTEM_CALL_BIT, seccomp_notify_continue, seccomp_notify_receive,
         seccomp_set_mode_filter, seccomp_set_mode_filter_listener, table,
     };
@@ -387,11 +444,12 @@ mod tests {
         );
     }
 
-    /// The instructions a filter is made of are the kernel's codes and offsets:
-    /// loads of the call's number and architecture, jumps on constants, and
-    /// returns of the actions `Action` names.
+    /// Verifies: SC-12, REQ-SYSCALL-8. Technique: partition. Oracle: reference.
     ///
-    /// Verifies: SC-12
+    /// The instructions a filter is made of are the kernel's codes and offsets:
+    /// loads of the call's number, its architecture and either half of each
+    /// of its six arguments, jumps on constants, and returns of the actions
+    /// `Action` names.
     #[test]
     fn the_instructions_are_the_kernel_s_codes_and_offsets() {
         use linux_raw_sys::ptrace as kernel;
@@ -417,21 +475,30 @@ mod tests {
             kernel::BPF_ALU | kernel::BPF_AND | kernel::BPF_K
         );
         assert_eq!(Instruction::and(0xff).raw().k, 0xff);
+        // Each argument's halves where the kernel's `seccomp_data` has
+        // them: `args` an array of six 64-bit words, the low word first.
         let arguments =
             u32::try_from(std::mem::offset_of!(kernel::seccomp_data, args)).expect("small");
-        for (load, offset) in [
-            (Instruction::load_first_argument_low(), arguments),
-            (Instruction::load_first_argument_high(), arguments + 4),
-            (Instruction::load_second_argument_low(), arguments + 8),
-        ] {
-            assert_eq!(
-                u32::from(load.raw().code),
-                kernel::BPF_LD | kernel::BPF_W | kernel::BPF_ABS
-            );
-            assert_eq!(load.raw().k, offset);
+        let width = u32::try_from(std::mem::size_of::<u64>()).expect("small");
+        let data = u32::try_from(std::mem::size_of::<kernel::seccomp_data>()).expect("small");
+        for (index, argument) in (0..).zip(Argument::ALL) {
+            for (half, past) in [(Half::Low, 0), (Half::High, 4)] {
+                let load = Instruction::load_argument(argument, half).raw();
+                assert_eq!(
+                    u32::from(load.code),
+                    kernel::BPF_LD | kernel::BPF_W | kernel::BPF_ABS
+                );
+                assert_eq!(load.k, arguments + width * index + past, "{argument:?}");
+                assert!(load.k + 4 <= data, "{argument:?} lies within the data");
+            }
         }
+        assert_eq!(Argument::ALL.len(), 6, "x86-64's calls take six at most");
         let jump = Instruction::jump_if_equal(7, 2, 3).raw();
         assert_eq!((jump.k, jump.jt, jump.jf), (7, 2, 3));
+        assert_eq!(
+            Instruction::jump_if_equal(7, 2, 3).parts(),
+            (jump.code, jump.jt, jump.jf, jump.k)
+        );
         assert_eq!(
             Instruction::load_system_call().raw().k,
             u32::try_from(std::mem::offset_of!(kernel::seccomp_data, nr)).expect("small")
@@ -504,9 +571,9 @@ mod tests {
         let filter = [
             Instruction::load_system_call(),
             Instruction::jump_if_equal(fcntl.number(), 0, 6),
-            Instruction::load_first_argument_high(),
+            Instruction::load_argument(Argument::First, Half::High),
             Instruction::jump_if_equal(0, 0, 3),
-            Instruction::load_first_argument_low(),
+            Instruction::load_argument(Argument::First, Half::Low),
             Instruction::and(0xffff),
             Instruction::jump_if_equal(2, 1, 0),
             Instruction::give(Action::Unsupported),
@@ -534,7 +601,7 @@ mod tests {
         let filter = [
             Instruction::load_system_call(),
             Instruction::jump_if_equal(fcntl.number(), 0, 3),
-            Instruction::load_second_argument_low(),
+            Instruction::load_argument(Argument::Second, Half::Low),
             Instruction::jump_if_equal(duplicate, 0, 1),
             Instruction::give(Action::Unsupported),
             Instruction::give(Action::Allow),

@@ -91,7 +91,9 @@
 //!   both take under: a second taking finds the flag and is refused.
 //! - **SC-12** A seccomp filter is made of the instructions
 //!   `seccomp::Instruction` makes, and of no other: loads of the call's
-//!   number, its architecture and either half of its first argument, an
+//!   number, its architecture and either half of any of its six arguments
+//!   (decision 0139 as amended 2026-12-24: a call restricted by its
+//!   descriptor and by the address it names, roadmap M21.6), an
 //!   `and` with a constant, jumps on constants, and returns of the actions
 //!   `seccomp::Action` names. No program returns a value it computed, nor
 //!   an error of nought, which would make a call seem to succeed that

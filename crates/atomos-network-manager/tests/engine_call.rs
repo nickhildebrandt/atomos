@@ -1,0 +1,539 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The engine's call and replies (`de.ts13.atomos.NetworkManager.Engine`):
+//! the reconciler's `Serve` read back as it was written, every way a call
+//! could ask what an engine cannot serve refused, the facts written as the
+//! interface describes them; its slots by their words and numbers; and the
+//! list it confines itself with, read and restricted to its connection and
+//! journal.
+
+mod common;
+
+use std::num::NonZeroU16;
+
+use atomos_network_manager::engine::confinement::{allow_list, restrictions};
+use atomos_network_manager::engine::interface::{
+    DEFINITION, REFUSED, SERVE, Serve, facts, read_serve, refused, serve_call,
+};
+use atomos_network_manager::engine::lldp::{
+    Capabilities, ChassisIdentifier, ChassisSubtype, ManagementAddress, Msap, Neighbour, Numbering,
+    PortIdentifier, PortSubtype,
+};
+use atomos_network_manager::engine::neighbours::Change;
+use atomos_network_manager::engine::serve;
+use atomos_network_manager::engine::slot::{CONNECTION, FIRST, Slot, UnknownSlot};
+use atomos_syscall::seccomp::{Argument, SystemCall};
+use atomos_varlink::message::Call;
+use atomos_varlink::service::Failure;
+use serde_json::{Map, Value, json};
+
+use common::name;
+
+/// A call of `method` with `parameters`, wanting more.
+fn streaming_call(method: &str, parameters: Value) -> Call {
+    let Value::Object(parameters) = parameters else {
+        panic!("parameters are an object");
+    };
+    Call {
+        more: true,
+        ..Call::new(method, parameters)
+    }
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: relation.
+#[test]
+fn the_reconciler_s_call_reads_back_as_it_was_written() {
+    let written = serve_call(&name("eth0"), &[Slot::Neighbours]);
+    assert_eq!(
+        read_serve(&written, 1),
+        Ok(Serve {
+            link: name("eth0"),
+            slots: vec![Slot::Neighbours],
+        })
+    );
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
+#[test]
+fn a_call_an_engine_cannot_serve_is_refused_naming_why() {
+    for (what, asked, handed, expected) in unservable() {
+        assert_eq!(read_serve(&asked, handed), expected, "{what}");
+    }
+}
+
+/// Every way a call asks what an engine cannot serve: what it is, the call,
+/// how many descriptors came beside it, and the refusal.
+fn unservable() -> Vec<(&'static str, Call, usize, Result<Serve, Failure>)> {
+    let invalid = |parameter: &str| Err(Failure::InvalidParameter(parameter.to_owned()));
+    let good = json!({ "link": "eth0", "slots": ["neighbours"] });
+    vec![
+        (
+            "another method",
+            streaming_call("org.varlink.service.GetInfo", json!({})),
+            1,
+            Err(Failure::MethodNotFound(
+                "org.varlink.service.GetInfo".to_owned(),
+            )),
+        ),
+        (
+            "no stream wanted",
+            Call {
+                more: false,
+                ..streaming_call(SERVE, good.clone())
+            },
+            1,
+            invalid("more"),
+        ),
+        (
+            "oneway",
+            Call {
+                oneway: true,
+                ..streaming_call(SERVE, good.clone())
+            },
+            1,
+            invalid("more"),
+        ),
+        (
+            "upgrade",
+            Call {
+                upgrade: true,
+                ..streaming_call(SERVE, good.clone())
+            },
+            1,
+            invalid("more"),
+        ),
+        (
+            "a parameter not taken",
+            streaming_call(
+                SERVE,
+                json!({ "link": "eth0", "slots": ["neighbours"], "send": true }),
+            ),
+            1,
+            invalid("send"),
+        ),
+        (
+            "no link",
+            streaming_call(SERVE, json!({ "slots": ["neighbours"] })),
+            1,
+            invalid("link"),
+        ),
+        (
+            "a link of no name",
+            streaming_call(SERVE, json!({ "link": "", "slots": ["neighbours"] })),
+            1,
+            invalid("link"),
+        ),
+        (
+            "a link not text",
+            streaming_call(SERVE, json!({ "link": 7, "slots": ["neighbours"] })),
+            1,
+            invalid("link"),
+        ),
+    ]
+    .into_iter()
+    .chain(unservable_slots())
+    .collect()
+}
+
+/// The ways of [`unservable`] its slots ask.
+fn unservable_slots() -> Vec<(&'static str, Call, usize, Result<Serve, Failure>)> {
+    let invalid = |parameter: &str| Err(Failure::InvalidParameter(parameter.to_owned()));
+    let good = json!({ "link": "eth0", "slots": ["neighbours"] });
+    vec![
+        (
+            "no slots",
+            streaming_call(SERVE, json!({ "link": "eth0" })),
+            1,
+            invalid("slots"),
+        ),
+        (
+            "slots not a list",
+            streaming_call(SERVE, json!({ "link": "eth0", "slots": "neighbours" })),
+            1,
+            invalid("slots"),
+        ),
+        (
+            "an empty list",
+            streaming_call(SERVE, json!({ "link": "eth0", "slots": [] })),
+            0,
+            invalid("slots"),
+        ),
+        (
+            "a word no slot has",
+            streaming_call(SERVE, json!({ "link": "eth0", "slots": ["dhcp"] })),
+            1,
+            invalid("slots"),
+        ),
+        (
+            "a slot not text",
+            streaming_call(SERVE, json!({ "link": "eth0", "slots": [16] })),
+            1,
+            invalid("slots"),
+        ),
+        (
+            "a slot named twice",
+            streaming_call(
+                SERVE,
+                json!({ "link": "eth0", "slots": ["neighbours", "neighbours"] }),
+            ),
+            2,
+            invalid("slots"),
+        ),
+        (
+            "a slot without its socket",
+            streaming_call(SERVE, good.clone()),
+            0,
+            invalid("slots"),
+        ),
+        (
+            "a socket without its slot",
+            streaming_call(SERVE, good),
+            2,
+            invalid("slots"),
+        ),
+    ]
+}
+
+/// The neighbour every field of whose is told.
+fn full() -> Neighbour {
+    Neighbour {
+        msap: Msap {
+            chassis: ChassisIdentifier {
+                subtype: ChassisSubtype::MacAddress,
+                value: vec![0x00, 0x1c, 0x73, 0xaa, 0xbb, 0xcc],
+            },
+            port: PortIdentifier {
+                subtype: PortSubtype::InterfaceName,
+                value: b"Ethernet1".to_vec(),
+            },
+        },
+        time_to_live: NonZeroU16::new(120).unwrap(),
+        port_description: Some("uplink".to_owned()),
+        system_name: Some("switch".to_owned()),
+        system_description: Some("a switch".to_owned()),
+        capabilities: Some(Capabilities {
+            system: Capabilities::BRIDGE | Capabilities::ROUTER | Capabilities::TWO_PORT_RELAY,
+            enabled: Capabilities::BRIDGE | Capabilities::TWO_PORT_RELAY,
+        }),
+        management_addresses: vec![ManagementAddress {
+            family: 1,
+            address: vec![192, 0, 2, 7],
+            numbering: Numbering::InterfaceIndex,
+            interface: 3,
+            object: Vec::new(),
+        }],
+        organisational: 2,
+        unrecognised: 1,
+    }
+}
+
+/// Verifies: REQ-NET-11. Technique: partition. Oracle: specification.
+#[test]
+fn the_facts_are_written_as_the_interface_describes_them() {
+    let bare = Neighbour {
+        port_description: None,
+        system_name: None,
+        system_description: None,
+        capabilities: None,
+        management_addresses: Vec::new(),
+        ..full()
+    };
+    let reply = facts(&[
+        Change::Present(full()),
+        Change::Present(bare.clone()),
+        Change::Gone(bare.msap),
+    ]);
+    assert!(reply.continues, "more facts follow");
+    assert_eq!(reply.error, None);
+    let key = json!({
+        "chassisSubtype": "macAddress",
+        "chassisIdentifier": "001c73aabbcc",
+        "portSubtype": "interfaceName",
+        "portIdentifier": "45746865726e657431",
+    });
+    let mut present = key.clone();
+    present["chassis"] = json!("00:1c:73:aa:bb:cc");
+    present["port"] = json!("Ethernet1");
+    present["timeToLive"] = json!(120);
+    present["managementAddresses"] = json!([]);
+    assert_eq!(
+        Value::Object(reply.parameters),
+        json!({ "facts": [
+            { "neighbour": {
+                "chassisSubtype": "macAddress",
+                "chassisIdentifier": "001c73aabbcc",
+                "portSubtype": "interfaceName",
+                "portIdentifier": "45746865726e657431",
+                "chassis": "00:1c:73:aa:bb:cc",
+                "port": "Ethernet1",
+                "timeToLive": 120,
+                "portDescription": "uplink",
+                "systemName": "switch",
+                "systemDescription": "a switch",
+                "capabilities": ["bridge", "twoPortRelay"],
+                "managementAddresses": ["192.0.2.7"],
+            } },
+            { "neighbour": present },
+            { "neighbourGone": key },
+        ] })
+    );
+    assert_eq!(
+        Value::Object(facts(&[]).parameters),
+        json!({ "facts": [] }),
+        "the first reply tells nothing yet"
+    );
+}
+
+/// The key of the neighbour on `port` of `chassis`.
+fn identified_by(chassis: (ChassisSubtype, &[u8]), port: (PortSubtype, &[u8])) -> Msap {
+    Msap {
+        chassis: ChassisIdentifier {
+            subtype: chassis.0,
+            value: chassis.1.to_vec(),
+        },
+        port: PortIdentifier {
+            subtype: port.0,
+            value: port.1.to_vec(),
+        },
+    }
+}
+
+/// Verifies: REQ-NET-11. Technique: partition. Oracle: specification.
+///
+/// Two neighbours whose identifiers are shown alike are told apart by
+/// their keys (IEEE 802.1AB-2016 clause 6.5: an identifier is its subtype
+/// and its octets): a MAC address and a locally assigned text that reads as
+/// it; an agent circuit's identifier, shown in hexadecimal, and a text of
+/// its digits; a text holding a control character, shown in hexadecimal,
+/// and a text of its digits, both locally assigned.
+#[test]
+fn neighbours_shown_alike_are_told_apart_by_their_keys() {
+    let mac = (ChassisSubtype::MacAddress, &[2_u8, 0, 0, 0, 0, 0x0a][..]);
+    let port = (PortSubtype::InterfaceName, &b"swp7"[..]);
+    let collisions = [
+        (
+            identified_by(mac, port),
+            identified_by(
+                (ChassisSubtype::LocallyAssigned, b"02:00:00:00:00:0a"),
+                port,
+            ),
+        ),
+        (
+            identified_by(mac, (PortSubtype::AgentCircuitIdentifier, &[0xab, 0xcd])),
+            identified_by(mac, (PortSubtype::LocallyAssigned, b"abcd")),
+        ),
+        (
+            identified_by(mac, (PortSubtype::LocallyAssigned, &[0x01, 0x02])),
+            identified_by(mac, (PortSubtype::LocallyAssigned, b"0102")),
+        ),
+    ];
+    for (one, other) in collisions {
+        assert_eq!(one.to_string(), other.to_string(), "shown alike");
+        let told = facts(&[Change::Gone(one.clone()), Change::Gone(other.clone())]);
+        let gone = &told.parameters["facts"];
+        assert_ne!(
+            gone[0]["neighbourGone"], gone[1]["neighbourGone"],
+            "{one} told apart"
+        );
+    }
+    let told = facts(&[Change::Gone(identified_by(
+        (ChassisSubtype::LocallyAssigned, b"02:00:00:00:00:0a"),
+        (PortSubtype::AgentCircuitIdentifier, &[0xab, 0xcd]),
+    ))]);
+    assert_eq!(
+        told.parameters["facts"][0]["neighbourGone"],
+        json!({
+            "chassisSubtype": "locallyAssigned",
+            "chassisIdentifier": "30323a30303a30303a30303a30303a3061",
+            "portSubtype": "agentCircuitIdentifier",
+            "portIdentifier": "abcd",
+        })
+    );
+}
+
+/// Verifies: REQ-NET-11. Technique: exhaustive. Oracle: specification.
+///
+/// Every subtype of a chassis's and a port's identifier is named by the
+/// word the interface's description declares for it (tables 8-2, 8-3).
+#[test]
+fn every_identifier_s_subtype_is_named_by_its_word() {
+    let chassis = [
+        (ChassisSubtype::ChassisComponent, "chassisComponent"),
+        (ChassisSubtype::InterfaceAlias, "interfaceAlias"),
+        (ChassisSubtype::PortComponent, "portComponent"),
+        (ChassisSubtype::MacAddress, "macAddress"),
+        (ChassisSubtype::NetworkAddress, "networkAddress"),
+        (ChassisSubtype::InterfaceName, "interfaceName"),
+        (ChassisSubtype::LocallyAssigned, "locallyAssigned"),
+    ];
+    let ports = [
+        (PortSubtype::InterfaceAlias, "interfaceAlias"),
+        (PortSubtype::PortComponent, "portComponent"),
+        (PortSubtype::MacAddress, "macAddress"),
+        (PortSubtype::NetworkAddress, "networkAddress"),
+        (PortSubtype::InterfaceName, "interfaceName"),
+        (
+            PortSubtype::AgentCircuitIdentifier,
+            "agentCircuitIdentifier",
+        ),
+        (PortSubtype::LocallyAssigned, "locallyAssigned"),
+    ];
+    for ((chassis_subtype, chassis_word), (port_subtype, port_word)) in
+        chassis.into_iter().zip(ports)
+    {
+        let told = facts(&[Change::Gone(identified_by(
+            (chassis_subtype, b"a"),
+            (port_subtype, b"b"),
+        ))]);
+        let gone = &told.parameters["facts"][0]["neighbourGone"];
+        assert_eq!(gone["chassisSubtype"], chassis_word);
+        assert_eq!(gone["portSubtype"], port_word);
+        assert!(
+            DEFINITION
+                .description()
+                .contains(&format!("  {chassis_word}")),
+            "{chassis_word} declared"
+        );
+        assert!(
+            DEFINITION.description().contains(&format!("  {port_word}")),
+            "{port_word} declared"
+        );
+    }
+}
+
+/// Verifies: REQ-NET-11. Technique: exhaustive. Oracle: specification.
+#[test]
+fn every_capability_enabled_is_named_by_its_word() {
+    let words = [
+        "other",
+        "repeater",
+        "bridge",
+        "accessPoint",
+        "router",
+        "telephone",
+        "cableDevice",
+        "station",
+        "customerVlan",
+        "serviceVlan",
+        "twoPortRelay",
+    ];
+    for (bit, word) in words.iter().enumerate() {
+        let neighbour = Neighbour {
+            capabilities: Some(Capabilities {
+                system: u16::MAX,
+                enabled: 1 << bit,
+            }),
+            ..full()
+        };
+        let reply = facts(&[Change::Present(neighbour)]);
+        assert_eq!(
+            reply.parameters["facts"][0]["neighbour"]["capabilities"],
+            json!([word]),
+            "bit {bit}"
+        );
+    }
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
+#[test]
+fn a_refusal_is_the_interface_s_error_with_its_reason() {
+    let reply = refused("a slot without its socket");
+    assert_eq!(reply.error.as_deref(), Some(REFUSED));
+    assert!(!reply.continues);
+    let mut reason = Map::new();
+    reason.insert(
+        "reason".to_owned(),
+        Value::String("a slot without its socket".to_owned()),
+    );
+    assert_eq!(reply.parameters, reason);
+    assert!(
+        DEFINITION.description().contains("error Refused"),
+        "the description declares the error"
+    );
+}
+
+/// Verifies: REQ-NET-10. Technique: exhaustive. Oracle: specification.
+#[test]
+fn every_slot_is_read_by_its_word_and_sits_above_the_engine_s_own_numbers() {
+    for slot in Slot::ALL {
+        assert_eq!(slot.word().parse::<Slot>(), Ok(slot));
+        assert_eq!(slot.to_string(), slot.word());
+        assert!(slot.number() >= FIRST);
+    }
+    assert_eq!(
+        "Neighbours".parse::<Slot>(),
+        Err(UnknownSlot("Neighbours".to_owned()))
+    );
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
+#[test]
+fn the_engine_s_list_sends_on_its_connection_writes_its_journal_and_copies_nothing() {
+    let list = allow_list().unwrap();
+    let system_call = |name: &str| name.parse::<SystemCall>().unwrap();
+    for (name, argument, value) in [
+        // The numbers as Linux has them: the connection systemd hands at 3,
+        // standard error at 2, F_GETFD 1 (include/uapi/asm-generic/fcntl.h).
+        ("sendmsg", Argument::First, 3),
+        ("write", Argument::First, 2),
+        ("fcntl", Argument::Second, 1),
+    ] {
+        let conditions = list.restriction(system_call(name)).expect(name);
+        assert_eq!(conditions.len(), 1, "{name}");
+        assert_eq!(conditions[0].argument, argument, "{name}");
+        assert_eq!(conditions[0].values, [value].into(), "{name}");
+    }
+    assert_eq!(restrictions().unwrap().len(), 3);
+    // Exactly these: no call that sends by an address, binds, connects,
+    // sets an option, copies a descriptor, opens or starts anything.
+    let listed: Vec<String> = list
+        .entries()
+        .iter()
+        .map(|entry| entry.call.to_string())
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            "brk",
+            "clock_gettime",
+            "close",
+            "exit_group",
+            "fcntl",
+            "futex",
+            "madvise",
+            "mmap",
+            "mremap",
+            "munmap",
+            "ppoll",
+            "recvfrom",
+            "recvmsg",
+            "rt_sigreturn",
+            "sendmsg",
+            "write",
+        ]
+    );
+}
+
+/// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
+#[test]
+fn an_engine_whose_connection_is_off_its_number_ends_before_it_reads() {
+    let (pair, _reconciler) = atomos_syscall::net::socketpair(
+        atomos_syscall::net::AddressFamily::UNIX,
+        atomos_syscall::net::SocketType::STREAM,
+        None,
+    )
+    .unwrap();
+    // A number no test of this program takes, and not the connection's.
+    let connection = atomos_syscall::io::dup_at_slot(&pair, 100).unwrap();
+    let number = std::os::fd::AsRawFd::as_raw_fd(&connection);
+    assert_eq!(number, 100);
+    let mut journal = Vec::new();
+    assert_eq!(serve::serve(connection, &mut journal), 1);
+    let said = String::from_utf8(journal).unwrap();
+    assert!(
+        said.contains(&format!(
+            "the connection is at descriptor {number}, not at {CONNECTION}"
+        )),
+        "{said}"
+    );
+}

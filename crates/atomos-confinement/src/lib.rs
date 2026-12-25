@@ -3,7 +3,10 @@
 //! The confinement of the atomos Desktop's helpers (decision 0139): a
 //! program of atomos's own that a desktop program starts to do one piece of
 //! work on input it must not trust -- an archive read, an image decoded --
-//! and that can reach nothing but what it is handed.
+//! and that can reach nothing but what it is handed. The atomos Network
+//! Manager's engines, which parse what a link's parties send, confine
+//! themselves by the same layers, their allow-list restricting some calls
+//! by their arguments (decision 0139 as amended 2026-12-24, roadmap M21.6).
 //!
 //! Two sides, one mechanism (the first slice of the per-app confinement of
 //! roadmap M22.3, never a second one):
