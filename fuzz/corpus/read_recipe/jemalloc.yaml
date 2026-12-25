@@ -1,0 +1,135 @@
+# jemalloc 5.4.0, the allocator of the `atomos` command (decision 0020; as
+# amended by 0300, atomos's own build of the release replaces Debian's
+# libjemalloc2 in M24.18). Its one consumer is crates/atomos-cli, whose
+# build.rs links `-ljemalloc` ahead of the C library so that the program's
+# own `malloc` and `free` -- Rust's allocations among them -- resolve to it.
+#
+# What atomos relies on (evidence: jemalloc.evidence.md): the public API
+# unprefixed, so that libjemalloc exports `malloc` and `free` themselves
+# (jemalloc's default on every ELF platform, configure.ac:1246-1257,
+# JEMALLOC_IS_MALLOC defined), and no compiled-in `malloc_conf`
+# (configure.ac:1357-1364, "" by default), so the allocator runs "as it
+# comes" (0020). Both are upstream defaults the record shows
+# (`#define JEMALLOC_IS_MALLOC  `, `#define JEMALLOC_CONFIG_MALLOC_CONF ""`)
+# but no switch holds: the switches that would set them take an empty value
+# (`--with-jemalloc-prefix=`, `--with-malloc-conf=`), and a switch's value is
+# a word, never empty -- the one thing the format still cannot say here.
+#
+# jemalloc records its features as definitions with a space for a value
+# (AC_DEFINE([X], [ ], [ ]), `#define X  ` in confdefs.h), held as
+# `records: " "`; the features it turns off leave theirs undefined.
+#
+# The sizes the build host would otherwise decide are pinned, each held to
+# the definition configure writes: the page 2^12 = 4 KiB and the huge page
+# 2^21 = 2 MiB, the x86-64 base and PMD page sizes, Debian's values too
+# (debian/rules of 5.3.0-3: --with-lg-page=12 --with-lg-hugepage=21);
+# left to configure, LG_PAGE is a run-check of sysconf(_SC_PAGESIZE)
+# (configure.ac:2050-2091) and LG_HUGEPAGE the build host's /proc/meminfo
+# (configure.ac:2109-2131). The virtual address bits are pinned at 48, the
+# user address space Linux gives a process on x86-64 whatever its paging
+# depth (a kernel with 5-level paging maps above 2^47 only where mmap is
+# asked to): left to configure they are a cpuid run-check of the build
+# host's processor (configure.ac:559-604), 57 on one that can do 5-level
+# paging. One build, the same on every build host.
+#
+# Two `enable` defaults that reach the library are switches held to their
+# definitions, so that a build host without them fails the hold instead of
+# building a different library: dlsym (configure.ac:2167-2176) and
+# syscall(2), whose check compiles with -Werror and so would fall away
+# silently on a warning (configure.ac:2367-2383).
+#
+# Left out on purpose, each by the release's own switch: the C++ operators
+# (no C++ in the one consumer; libstdc++ and libgcc_s leave DT_NEEDED --
+# Debian's libjemalloc2 needs both), heap profiling (upstream's default;
+# nothing of atomos reads a heap profile), sbrk(2) allocation (DSS), the
+# static archive. The install is the release's own targets for the headers
+# and the library (Makefile.in:663-697), not `install` (Makefile.in:715),
+# whose install_bin lays jeprof (Perl), jemalloc.sh and jemalloc-config
+# with no switch to leave them out (Makefile.in:101, 656-661) and whose
+# install_doc lays the manual where enable_doc is 1 (Makefile.in:717-719):
+# neither is installed, and `--disable-doc` decides nothing else
+# (`make` builds build_lib alone, Makefile.in:442), so it is no switch.
+name: jemalloc
+version: 5.4.0
+tag: 5.4.0
+# Unsigned: the date upstream announces -- the GitHub release's
+# published_at (api.github.com/repos/jemalloc/jemalloc/releases/tags/5.4.0)
+# and ChangeLog:12@5.4.0 "5.4.0 (Sep 17, 2026)". The unsigned tag object's
+# tagger time is 2026-09-17T06:07:18Z.
+released: 2026-09-17T18:31:30Z
+licence:
+  expression: BSD-2-Clause
+  verified_in: [COPYING:1-27]
+source:
+  url: https://github.com/jemalloc/jemalloc/releases/download/5.4.0/jemalloc-5.4.0.tar.bz2
+  sha256: 200776fac271093e7c2f21edd6d62657ecd2be578d9328633f2a86bfa6ef4f1d
+  size: 913812
+  unsigned:
+    reason: "jemalloc publishes no signature: the GitHub release 5.4.0 carries the tarball alone (no .asc, .sig or checksum list; probed 2026-12-24), its tag 5.4.0 is an unsigned annotated tag (as are 5.3.1, 5.3.0 and 5.2.1), and jemalloc.net names no key. The tarball's tree is the tag's tree plus four generated files (VERSION, configure, doc/jemalloc.3, doc/jemalloc.html), every other file identical (diff -r, 2026-12-24); that ties it to the repository, not to its authors."
+    announced: https://github.com/jemalloc/jemalloc/releases/tag/5.4.0
+watch:
+  github: jemalloc/jemalloc
+  fixes_in: series
+build:
+  autotools:
+    install:
+      targets: [install_include, install_lib]
+      verified_in: [Makefile.in:663-668, Makefile.in:670-697, Makefile.in:715-719]
+    switches:
+      - disable: cxx
+        verified_in: [configure.ac:315-324, configure.ac:379-381]
+        reason: {decision: D-20261223-0556-4}
+        define: JEMALLOC_ENABLE_CXX
+      - disable: prof
+        verified_in: [configure.ac:1540-1550, configure.ac:1648-1653]
+        reason: {decision: D-20261223-0556-4}
+        define: JEMALLOC_PROF
+      - disable: dss
+        verified_in: [configure.ac:1672-1699]
+        reason: {decision: D-20261223-0206}
+        define: JEMALLOC_DSS
+      - disable: static
+        verified_in: [configure.ac:1205-1216, Makefile.in:652-654, Makefile.in:694-696]
+        reason: {decision: D-20261223-2358}
+        output: enable_static
+        records: "0"
+      - enable: libdl
+        verified_in: [configure.ac:2138-2151, configure.ac:2167-2176]
+        reason: {row: M24.18}
+        define: JEMALLOC_HAVE_DLSYM
+        records: " "
+      - enable: syscall
+        verified_in: [configure.ac:2357-2383]
+        reason: {row: M24.18}
+        define: JEMALLOC_USE_SYSCALL
+        records: " "
+      - with: lg-page
+        value: "12"
+        verified_in: [configure.ac:2028-2030, configure.ac:2092-2102]
+        reason: {row: M24.18}
+        define: LG_PAGE
+        records: "12"
+      - with: lg-hugepage
+        value: "21"
+        verified_in: [configure.ac:2104-2108, configure.ac:2132-2136]
+        reason: {row: M24.18}
+        define: LG_HUGEPAGE
+        records: "21"
+      - with: lg-vaddr
+        value: "48"
+        verified_in: [configure.ac:541-544, configure.ac:621]
+        reason: {row: M24.18}
+        define: LG_VADDR
+        records: "48"
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libjemalloc.so.2
+      mode: "0644"
+  development:
+    - directory: /usr/include/jemalloc
+    - link: /usr/lib/libjemalloc.so
+      target: libjemalloc.so.2
+    - file: /usr/lib/pkgconfig/jemalloc.pc
+      mode: "0644"

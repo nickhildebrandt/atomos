@@ -8,8 +8,9 @@
 //! as it was written.
 
 use atomos_recipe::checks::{Log, ran};
-use atomos_recipe::effective::{Format, Refused, held};
-use atomos_recipe::line;
+use atomos_recipe::effective::{Effective, Format, Refused, Requested, held};
+use atomos_recipe::line::{self, BASE};
+use atomos_recipe::options::{Untaken, option, taken};
 use atomos_recipe::system::Build;
 
 /// The crate's directory.
@@ -44,8 +45,13 @@ fn build(text: &str) -> Build {
     atomos_yaml::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// The record `text` of `build`, held as a recipe of the line asks it.
+fn line_held(build: &Build, text: &str) -> Result<Effective, Refused> {
+    held(build, &Requested::all(build, &BASE.layout), text)
+}
+
 /// Each switch of `refused`, as its difference says it.
-fn differences(refused: Result<atomos_recipe::effective::Effective, Refused>) -> Vec<String> {
+fn differences(refused: Result<Effective, Refused>) -> Vec<String> {
     match refused {
         Err(Refused::Differs(differ)) => differ.iter().map(ToString::to_string).collect(),
         other => panic!("refused for its switches: {other:?}"),
@@ -63,7 +69,7 @@ fn differences(refused: Result<atomos_recipe::effective::Effective, Refused>) ->
 #[test]
 fn openssl_s_record_holds_every_switch_its_recipe_asks() {
     let build = line_build("openssl");
-    let effective = held(&build, &record("openssl-options")).expect("taken as asked");
+    let effective = line_held(&build, &record("openssl-options")).expect("taken as asked");
     for (feature, state) in [
         ("tls1", "enabled"),
         ("tls1_1", "enabled"),
@@ -87,7 +93,7 @@ fn openssl_s_record_holds_every_switch_its_recipe_asks() {
     // A record of a build that dropped a feature asked for refuses it.
     let dropped = record("openssl-options").replace("    rc4\n", "");
     assert_eq!(
-        differences(held(&build, &dropped)),
+        differences(line_held(&build, &dropped)),
         ["enable-rc4: requested enabled, effective absent from OpenSSL's configdata.pm --options"]
     );
 }
@@ -104,7 +110,7 @@ fn openssl_s_record_holds_every_switch_its_recipe_asks() {
 #[test]
 fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
     let build = line_build("util-linux-libraries");
-    let effective = held(&build, &record("config.log")).expect("taken as asked");
+    let effective = line_held(&build, &record("config.log")).expect("taken as asked");
     for (entry, value) in [
         ("conditional BUILD_LIBMOUNT", "true"),
         ("conditional HAVE_BTRFS", "false"),
@@ -132,7 +138,7 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
     let decided_by_the_host =
         record("config.log").replace("HAVE_BTRFS_TRUE='#'", "HAVE_BTRFS_TRUE=''");
     assert_eq!(
-        differences(held(&build, &decided_by_the_host)),
+        differences(line_held(&build, &decided_by_the_host)),
         ["--without-btrfs: requested false, effective true"]
     );
     // libcryptsetup found and taken into libmount's verity hook is refused
@@ -140,7 +146,7 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
     let with_cryptsetup =
         record("config.log").replace("HAVE_CRYPTSETUP_TRUE='#'", "HAVE_CRYPTSETUP_TRUE=''");
     assert_eq!(
-        differences(held(&build, &with_cryptsetup)),
+        differences(line_held(&build, &with_cryptsetup)),
         ["--without-cryptsetup: requested false, effective true"]
     );
     // A host without the mount API's headers would build libmount without
@@ -148,7 +154,7 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
     let without_the_api =
         record("config.log").replace("#define USE_LIBMOUNT_MOUNTFD_SUPPORT 1\n", "");
     assert_eq!(
-        differences(held(&build, &without_the_api)),
+        differences(line_held(&build, &without_the_api)),
         ["--enable-libmount-mountfd-support: requested 1, effective not defined"]
     );
     // --without-python ignored: configure run without it on the same VM
@@ -159,7 +165,7 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
         "        Python:                    /usr/bin/python3\n",
     );
     assert_eq!(
-        differences(held(&build, &python)),
+        differences(line_held(&build, &python)),
         ["--without-python: requested no, effective yes"]
     );
     // Its run-checks -- whether it cross-compiles, thread-local storage
@@ -191,7 +197,7 @@ fn glibc_s_config_log_holds_every_switch_its_recipe_asks() {
         .into_iter()
         .find(|recipe| recipe.name.as_str() == "glibc")
         .expect("glibc");
-    let effective = held(&glibc.build, &record("glibc-config.log")).expect("taken as asked");
+    let effective = line_held(&glibc.build, &record("glibc-config.log")).expect("taken as asked");
     for (entry, value) in [
         (
             "define __LINUX_KERNEL_VERSION",
@@ -204,11 +210,42 @@ fn glibc_s_config_log_holds_every_switch_its_recipe_asks() {
         ("output rtld_early_cflags", "-march=x86-64"),
         ("output use_nscd", "no"),
         ("output libc_cv_rtlddir", "/usr/lib"),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    // The toolchain pass's own switches are its placement's (pass 7 of
+    // data/toolchain.yaml), asked after the recipe's by that pass's hold
+    // step: the record holds them, and keeps what they are held to.
+    let toolchain = line::toolchain().expect("the line's toolchain");
+    let recipes = line::toolchain_recipes().expect("the toolchain's recipes");
+    let passes = toolchain.passes(&recipes).expect("the passes");
+    let pass = passes
+        .iter()
+        .find(|pass| {
+            pass.recipe.name.as_str() == "glibc"
+                && pass
+                    .switches
+                    .iter()
+                    .any(|switch| switch.spelled() == "BUILD_CC=clang")
+        })
+        .expect("the pass that builds the C library for the line");
+    let mut asked = Requested::all(&glibc.build, &BASE.layout);
+    asked.extend(
+        pass.switches
+            .iter()
+            .filter_map(|switch| switch.held().ok().cloned()),
+    );
+    let kept = held(&glibc.build, &asked, &record("glibc-config.log")).expect("taken as asked");
+    for (entry, value) in [
         ("output sysheaders", "/sysroot/usr/include"),
         ("output BUILD_CC", "clang"),
     ] {
         assert_eq!(
-            effective.entries.get(entry).map(String::as_str),
+            kept.entries.get(entry).map(String::as_str),
             Some(value),
             "{entry}"
         );
@@ -220,13 +257,200 @@ fn glibc_s_config_log_holds_every_switch_its_recipe_asks() {
         "#define STACK_PROTECTOR_LEVEL 2\n",
     );
     assert_eq!(
-        differences(held(&glibc.build, &weaker)),
+        differences(line_held(&glibc.build, &weaker)),
         ["--enable-stack-protector=strong: requested 3, effective 2"]
     );
     let with_nscd = record("glibc-config.log").replace("use_nscd='no'", "use_nscd='yes'");
     assert_eq!(
-        differences(held(&glibc.build, &with_nscd)),
+        differences(line_held(&glibc.build, &with_nscd)),
         ["--disable-nscd: requested no, effective yes"]
+    );
+}
+
+/// A Makefile build took every variable its recipe gives on make's command
+/// line, read back from make's own data base, and one the Makefile overrides,
+/// or never received, is refused (brief recipekinds, item 1: "a Makefile driven
+/// by variables"; decision 0300). Its inputs: integration over the data base
+/// `make --print-data-base` printed with the plan's variables, zstd 1.6.0's
+/// `lib`, in the plan's places on a build VM (atomos-build12, 2026-12-24); what
+/// decides: the upstream record itself, and GNU make's origins (6.10 "Variables
+/// from the Environment", 6.7 "The override Directive").
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle: reference.
+#[test]
+fn zstd_s_make_database_holds_every_variable_its_recipe_gives() {
+    let build = line_build("zstd");
+    let database = record("zstd/make-database");
+    let effective = line_held(&build, &database).expect("taken as asked");
+    for (variable, value) in [
+        ("PREFIX", "/usr"),
+        ("LIBDIR", "/usr/lib"),
+        ("ZSTD_LEGACY_SUPPORT", "0"),
+        ("ZSTD_LIB_DEPRECATED", "0"),
+        ("ZSTD_LIB_COMPRESSION", "1"),
+    ] {
+        assert_eq!(
+            effective.entries.get(variable).map(String::as_str),
+            Some(value),
+            "{variable}"
+        );
+    }
+    // The environment's variables are not the recipe's: CC and the flags
+    // come from the plan's environment, not its command line.
+    assert_eq!(effective.entries.get("CC"), None);
+    // A variable never given is absent from the command line's.
+    let never_given = database.replace("# command line\nZSTD_LEGACY_SUPPORT = 0\n", "");
+    assert_ne!(never_given, database, "the fixture's lines");
+    assert_eq!(
+        differences(line_held(&build, &never_given)),
+        ["ZSTD_LEGACY_SUPPORT=0: requested 0, effective absent from GNU make's data base"]
+    );
+    // A Makefile's override of a variable given is the build's, not the
+    // recipe's, and refused.
+    let overridden = database.replace(
+        "# command line\nZSTD_LEGACY_SUPPORT = 0\n",
+        "# 'override' directive (from 'Makefile', line 1)\nZSTD_LEGACY_SUPPORT := 5\n",
+    );
+    assert_ne!(overridden, database, "the fixture's line");
+    assert_eq!(
+        differences(line_held(&build, &overridden)),
+        [
+            "ZSTD_LEGACY_SUPPORT=0: requested 0, effective 5, set by an override directive of \
+             the Makefile"
+        ]
+    );
+}
+
+/// Configure's settings that no conditional or definition records are held
+/// where they are recorded -- libxcrypt's valued switch
+/// `--enable-hashes=yescrypt` by its output variable, libtool's
+/// `--disable-static` by its check's logged result -- and curl's features
+/// turned off by the definitions their switches make, each refused where the
+/// build took another value (brief recipekinds, items 1 and 4: "valued
+/// switches", "a setting recorded only as an output variable or by libtool",
+/// "an inverted define"). Its inputs: integration over the whole `config.log`
+/// of each, configured with the plan's arguments in its places on a build VM;
+/// what decides: the upstream records themselves.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle: reference.
+#[test]
+fn configure_s_variables_checks_and_inverse_definitions_hold_their_switches() {
+    let build = line_build("libxcrypt");
+    let log = record("libxcrypt/config.log");
+    let effective = line_held(&build, &log).expect("taken as asked");
+    for (entry, value) in [
+        ("output hashes_enabled", ",yescrypt,"),
+        ("checked whether to build static libraries", "no"),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    // Its confdefs.h defines a function-like macro, read as such.
+    assert!(effective.entries.len() > 50, "{}", effective.entries.len());
+    let every_hash = log.replace(
+        "hashes_enabled=',yescrypt,'",
+        "hashes_enabled=',yescrypt,sha512crypt,'",
+    );
+    assert_ne!(every_hash, log, "the fixture's line");
+    assert_eq!(
+        differences(line_held(&build, &every_hash)),
+        ["--enable-hashes=yescrypt: requested ,yescrypt,, effective ,yescrypt,sha512crypt,"]
+    );
+    let static_too = log.replace(
+        "checking whether to build static libraries\nconfigure:14894: result: no\n",
+        "checking whether to build static libraries\nconfigure:14894: result: yes\n",
+    );
+    assert_ne!(static_too, log, "the fixture's line");
+    assert_eq!(
+        differences(line_held(&build, &static_too)),
+        ["--disable-static: requested no, effective yes"]
+    );
+    let curl = line_build("curl");
+    let log = record("curl/config.log");
+    let effective = line_held(&curl, &log).expect("taken as asked");
+    assert_eq!(
+        effective
+            .entries
+            .get("define CURL_DISABLE_LDAP")
+            .map(String::as_str),
+        Some("1")
+    );
+    // confdefs.h's own line, not the copies the logged tests print.
+    let with_ldap = log.replace("\n#define CURL_DISABLE_LDAP 1\n", "\n");
+    assert_ne!(with_ldap, log, "the fixture's line");
+    assert_eq!(
+        differences(line_held(&curl, &with_ldap)),
+        ["--disable-ldap: requested 1, effective not defined"]
+    );
+}
+
+/// A `configure` made by Thomas Dickey's autoconf -- which logs no output
+/// variables and refuses no unknown option -- took every switch its recipe
+/// asks, read back from its `confdefs.h` and the answers it logged, a switch it
+/// ignored refused; its run-checks each ran their program; and the script, read
+/// before it runs, takes every switch asked and is refused one it does not
+/// (brief recipekinds, item 1: "ncurses Dickey autoconf ... read from the
+/// script, never by trying"). Its inputs: integration over the whole
+/// `config.log` of ncurses 6.6 configured with its plan's arguments on a build
+/// VM (atomos-build12, 2026-12-24), and over its script's option parser and its
+/// option comments (`configure:195-497` and every `# Check whether` line); what
+/// decides: the upstream record and script themselves.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle: reference.
+#[test]
+fn ncurses_s_dickey_log_holds_its_switches_and_its_script_takes_them() {
+    let recipe = line_recipe("ncurses");
+    let log = record("ncurses/config.log");
+    let effective = line_held(&recipe.build, &log).expect("taken as asked");
+    for (entry, value) in [
+        ("checked if you want to build shared libraries", "yes"),
+        ("checked if you want to build static libraries", "no"),
+        ("checked if you want to build with Ada", "no"),
+        (
+            "checked for /usr/bin/pkg-config library directory",
+            "/usr/lib/pkgconfig",
+        ),
+        ("define USE_WIDEC_SUPPORT", "1"),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    let narrow = log.replace("\n#define USE_WIDEC_SUPPORT 1\n", "\n");
+    assert_ne!(narrow, log, "the fixture's line");
+    assert_eq!(
+        differences(line_held(&recipe.build, &narrow)),
+        ["--enable-widec: requested 1, effective not defined"]
+    );
+    let with_ada = log.replace(
+        "checking if you want to build with Ada\nconfigure:3973: result: no\n",
+        "checking if you want to build with Ada\nconfigure:3973: result: yes\n",
+    );
+    assert_ne!(with_ada, log, "the fixture's line");
+    assert_eq!(
+        differences(line_held(&recipe.build, &with_ada)),
+        ["--without-ada: requested no, effective yes"]
+    );
+    let runs = ran(Log::Autoconf, &log).expect("every program ran");
+    assert_eq!(runs.len(), 16);
+    // The script takes every switch the plan asks, and no other.
+    let script = record("ncurses/configure-options");
+    let options: Vec<String> = recipe
+        .build
+        .switches()
+        .iter()
+        .filter_map(|switch| option(switch.toggle()))
+        .collect();
+    assert_eq!(options.len(), recipe.build.switches().len());
+    assert_eq!(taken(&script, &options), Ok(()));
+    assert_eq!(
+        taken(&script, &["--enable-no-such-thing".to_owned()]),
+        Err(Untaken(vec!["--enable-no-such-thing".to_owned()]))
     );
 }
 
@@ -287,7 +511,7 @@ fn a_run_check_against_a_library_laid_noexec_is_refused() {
 fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     let build = line_build("systemd");
     let text = record("systemd/intro-buildoptions.json");
-    let effective = held(&build, &text).expect("taken as asked");
+    let effective = line_held(&build, &text).expect("taken as asked");
     for (option, value) in [
         ("auto_features", "disabled"),
         ("polkit", "enabled"),
@@ -335,7 +559,7 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     );
     assert_ne!(dropped, text, "the record names polkit as meson writes it");
     assert_eq!(
-        differences(held(&build, &dropped)),
+        differences(line_held(&build, &dropped)),
         ["-Dpolkit=enabled: requested enabled, effective disabled"]
     );
     // Every run-check of its configuration ran its program.
@@ -371,7 +595,7 @@ fn a_meson_record_holds_the_switches_and_no_auto_feature_is_the_host_s() {
          \"true\"\n{reason}    - set: level\n      value: high\n{reason}    - set: count\n      \
          value: \"7\"\n{reason}    - set: names\n      value: x,y\n{reason}"
     ));
-    let effective = held(&asked, &record("intro-buildoptions.json")).expect("taken as asked");
+    let effective = line_held(&asked, &record("intro-buildoptions.json")).expect("taken as asked");
     assert_eq!(
         effective.entries.get("auto_features").map(String::as_str),
         Some("disabled")
@@ -384,7 +608,7 @@ fn a_meson_record_holds_the_switches_and_no_auto_feature_is_the_host_s() {
         "meson:\n  switches:\n    - enable: absent\n{reason}"
     ));
     assert_eq!(
-        differences(held(&enabled, &record("intro-buildoptions.json"))),
+        differences(line_held(&enabled, &record("intro-buildoptions.json"))),
         ["-Dabsent=enabled: requested enabled, effective auto"]
     );
 }
@@ -409,19 +633,19 @@ fn a_cmake_cache_holds_the_switches_the_project_declares() {
         "cmake:\n  switches:\n    - enable: EFFECTIVE_SHARED\n{reason}    - set: \
          EFFECTIVE_LEVEL\n      value: high\n{reason}"
     ));
-    held(&asked, &record("CMakeCache.txt")).expect("taken as asked");
+    line_held(&asked, &record("CMakeCache.txt")).expect("taken as asked");
     let undeclared = build(&format!(
         "cmake:\n  switches:\n    - enable: EFFECTIVE_UNDECLARED\n{reason}"
     ));
     assert_eq!(
-        differences(held(&undeclared, &record("CMakeCache.txt"))),
+        differences(line_held(&undeclared, &record("CMakeCache.txt"))),
         ["-DEFFECTIVE_UNDECLARED=ON: requested ON, effective absent from CMake's CMakeCache.txt"]
     );
     let dependent = build(&format!(
         "cmake:\n  switches:\n    - enable: EFFECTIVE_DEPENDENT\n{reason}"
     ));
     assert_eq!(
-        differences(held(&dependent, &record("CMakeCache.txt"))),
+        differences(line_held(&dependent, &record("CMakeCache.txt"))),
         [
             "-DEFFECTIVE_DEPENDENT=ON: requested ON, effective ON, an entry of type INTERNAL, \
              hidden from the user"
@@ -438,7 +662,7 @@ fn a_cmake_cache_holds_the_switches_the_project_declares() {
 #[test]
 fn a_cargo_root_takes_the_features_its_recipe_asks() {
     let build = line_build("zlib-rs");
-    let effective = held(&build, &record("cargo-tree")).expect("taken as asked");
+    let effective = line_held(&build, &record("cargo-tree")).expect("taken as asked");
     assert_eq!(
         effective.entries.get("gz").map(String::as_str),
         Some("enabled")
@@ -450,7 +674,7 @@ fn a_cargo_root_takes_the_features_its_recipe_asks() {
     );
     let without_defaults = atomos_recipe::read("zlib-rs", &text).expect("a recipe");
     assert_eq!(
-        differences(held(&without_defaults.build, &record("cargo-tree"))),
+        differences(line_held(&without_defaults.build, &record("cargo-tree"))),
         ["--no-default-features: requested not enabled, effective enabled"]
     );
 }
@@ -473,7 +697,7 @@ fn a_kernel_symbol_olddefconfig_dropped_is_refused_as_merge_config_refuses_it() 
         "kernel:\n  switches:\n    - enable: DEBUG_INFO_BTF\n{reason}    - disable: MODULES\n{reason}"
     ));
     assert_eq!(
-        differences(held(&kernel, &record("effective.config"))),
+        differences(line_held(&kernel, &record("effective.config"))),
         [
             "CONFIG_DEBUG_INFO_BTF=y: requested CONFIG_DEBUG_INFO_BTF=y, effective # \
           CONFIG_DEBUG_INFO_BTF is not set"
@@ -482,7 +706,7 @@ fn a_kernel_symbol_olddefconfig_dropped_is_refused_as_merge_config_refuses_it() 
     let taken = build(&format!(
         "kernel:\n  switches:\n    - disable: MODULES\n{reason}"
     ));
-    let effective = held(&taken, &record("effective.config")).expect("taken as asked");
+    let effective = line_held(&taken, &record("effective.config")).expect("taken as asked");
     assert!(effective.entries.len() > 500, "{}", effective.entries.len());
 }
 
@@ -601,12 +825,21 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
         ("read_openssl_options", "openssl-options", Format::Openssl),
         ("read_cmake_cache", "CMakeCache.txt", Format::Cmake),
         ("read_cargo_tree", "cargo-tree", Format::Cargo),
+        (
+            "read_make_database",
+            "zstd/make-database",
+            Format::MakeDatabase,
+        ),
+        ("read_dickey_log", "ncurses/config.log", Format::Dickey),
     ] {
         let text = record(file);
         format
             .read(&text)
             .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
-        let seed = corpus.join(target).join(file);
+        // Kept by its own name: zstd's data base as `make-database`.
+        let seed = corpus
+            .join(target)
+            .join(std::path::Path::new(file).file_name().expect("a file"));
         if atomos_testkit::golden::Mode::asked().blesses() {
             std::fs::create_dir_all(corpus.join(target)).expect("the corpus");
             std::fs::write(&seed, &text).expect("written");
@@ -623,6 +856,27 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
     let seed = corpus.join("read_meson_log/meson-log.txt");
     if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::create_dir_all(corpus.join("read_meson_log")).expect("the corpus");
+        std::fs::write(&seed, &text).expect("written");
+    }
+    let kept = std::fs::read_to_string(&seed)
+        .unwrap_or_else(|_| panic!("{}: ATOMOS_BLESS=1 writes it", seed.display()));
+    assert!(kept == text, "{} is not its fixture", seed.display());
+    // The options a script takes: the options ncurses's recipe asks, on
+    // the first line, then its script's parser and option comments.
+    let options: Vec<String> = line_recipe("ncurses")
+        .build
+        .switches()
+        .iter()
+        .filter_map(|switch| option(switch.toggle()))
+        .collect();
+    let text = format!(
+        "{}\n{}",
+        options.join(" "),
+        record("ncurses/configure-options")
+    );
+    let seed = corpus.join("judge_configure_options/configure");
+    if atomos_testkit::golden::Mode::asked().blesses() {
+        std::fs::create_dir_all(corpus.join("judge_configure_options")).expect("the corpus");
         std::fs::write(&seed, &text).expect("written");
     }
     let kept = std::fs::read_to_string(&seed)

@@ -26,12 +26,10 @@
 # They are kept by D-20261220-2110 (every package's translations stay);
 # whether catalogs of a program no image carries are wanted is the owner's
 # question, raised in the evidence.
-# FORMAT GAP: --disable-static (libtool's LT_INIT, configure.ac:710) is
-# recorded by no automake conditional, config.h definition or summary line
-# of config.log (a configure with and without it differs in nothing but
-# "checking whether to build static libraries"), so an autotools switch
-# cannot name it. Until the format can hold it, the static archive and
-# libtool's .la are built and declared development outputs (never shipped).
+# --disable-static (libtool's LT_INIT, configure.ac:710) is held to the
+# result configure logs for libtool's "checking whether to build static
+# libraries", the one place config.log records it; libtool's .la is
+# declared a development output (never shipped).
 name: xz
 version: 5.8.5
 tag: v5.8.5
@@ -113,6 +111,14 @@ build:
         verified_in: ["configure.ac:874-876", "m4/nls.m4:28-32"]
         reason: {decision: D-20261220-2110}
         define: ENABLE_NLS
+      # libtool keeps whether it builds a static archive in its own script
+      # and in the result configure logs for its check, which the switch is
+      # held to: no archive is built, none installed.
+      - disable: static
+        verified_in: ["configure.ac:710", "m4/ltoptions.m4:215-246"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
 check:
   command: [make, check]
 outputs:
@@ -181,9 +187,6 @@ outputs:
     - link: /usr/lib/liblzma.so
       target: liblzma.so.5.8.5
     - file: /usr/lib/pkgconfig/liblzma.pc
-      mode: "0644"
-    # The FORMAT GAP above: built because --disable-static cannot be held.
-    - file: /usr/lib/liblzma.a
       mode: "0644"
     # libtool's archive description; no switch of the release leaves it out.
     - file: /usr/lib/liblzma.la
