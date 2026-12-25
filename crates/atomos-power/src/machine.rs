@@ -42,6 +42,19 @@ pub const NO_TURBO: &str = "devices/system/cpu/intel_pstate/no_turbo";
 /// (`acpi-cpufreq`).
 pub const BOOST: &str = "devices/system/cpu/cpufreq/boost";
 
+/// What of `/sys` the service may write, as its unit's `ReadWritePaths=`
+/// names them: the file the unit module reads as it lays the unit, a path
+/// a line below its comments, each place a row writes below one of them.
+pub const WRITABLE: &str = include_str!("../data/writable");
+
+/// The paths of [`WRITABLE`], as its unit names them: systemd's `-` before
+/// one the machine may not have.
+pub fn writable() -> impl Iterator<Item = &'static str> {
+    WRITABLE
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+}
+
 /// A frequency driver, of those the rows tell apart.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Driver {

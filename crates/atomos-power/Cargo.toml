@@ -12,7 +12,6 @@ description = "The power service of atomos (decision 0202): the power profiles w
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-carried = false
 domain = "machine"
 role = "service"
 

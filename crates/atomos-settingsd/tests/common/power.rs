@@ -4,9 +4,11 @@
 //! `de.ts13.atomos.Power.Subscribe` answered with the states the test hands
 //! it, each a reply that continues, as the service answers a subscriber --
 //! and what no service sends, a message cut short or a connection ended,
-//! where the test has it. Every state and every reply is written by the
-//! power service's own code (`atomos_power::interface`, decision 0202): no
-//! copy of its schema is kept here.
+//! where the test has it. It is started on a socket it binds, or on one
+//! the test bound before it, as systemd hands the service the socket it
+//! held. Every state and every reply is written by the power service's own
+//! code (`atomos_power::interface`, decision 0202): no copy of its schema
+//! is kept here.
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -20,6 +22,7 @@ use atomos_power::interface::{State, refusal};
 use atomos_power::policy::{Policy, Refused};
 use atomos_power::profile::Profile;
 use atomos_power::supply::{Battery, Supply};
+use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::Reply;
 use serde_json::Value;
 
@@ -31,6 +34,9 @@ pub(crate) enum Order {
     Raw(Vec<u8>),
     /// End the subscriber's connection.
     End,
+    /// Say how many subscribers it has had, every connection waiting on
+    /// its socket taken first.
+    Count(mpsc::Sender<usize>),
 }
 
 /// The power service played.
@@ -105,7 +111,13 @@ pub(crate) fn answered_an_error() -> Vec<u8> {
 impl Power {
     /// The service, listening at `path` once this returns.
     pub(crate) fn start(path: &Path) -> Self {
-        let listener = UnixListener::bind(path).expect("the power service's socket");
+        Self::over(UnixListener::bind(path).expect("the power service's socket"))
+    }
+
+    /// The service started on `listener`, a socket bound and listening
+    /// before it, as systemd hands one: a connection made meanwhile waits
+    /// in its queue and is taken first.
+    pub(crate) fn over(listener: UnixListener) -> Self {
         listener.set_nonblocking(true).expect("not waiting");
         let (orders, received) = mpsc::channel();
         let subscribed = Arc::new(AtomicUsize::new(0));
@@ -130,6 +142,42 @@ impl Power {
     pub(crate) fn order(&self, order: Order) {
         self.orders.send(order).expect("the service runs");
     }
+
+    /// How many subscribers it has had, every connection waiting on its
+    /// socket taken first: one the daemon made before this is asked is
+    /// counted, whether the service's loop had come round to it or not.
+    pub(crate) fn connections(&self) -> usize {
+        let (sender, count) = mpsc::channel();
+        self.order(Order::Count(sender));
+        count
+            .recv_timeout(Timeout::Answer.duration())
+            .unwrap_or_else(|error| panic!("the service's count: {}", atomos_error::said(&error)))
+    }
+}
+
+/// Every connection waiting on `listener` taken, its call read: the
+/// newest subscriber, in `newest`, takes the place of the last, which the
+/// daemon has then let go.
+fn accepted(
+    listener: &UnixListener,
+    subscribed: &AtomicUsize,
+    calls: &Mutex<Vec<String>>,
+    newest: &mut Option<UnixStream>,
+) {
+    while let Ok((mut stream, _)) = listener.accept() {
+        stream.set_nonblocking(false).expect("waiting");
+        let mut call = Vec::new();
+        let mut byte = [0_u8];
+        while stream.read_exact(&mut byte).is_ok() && byte[0] != 0 {
+            call.push(byte[0]);
+        }
+        calls
+            .lock()
+            .expect("the calls")
+            .push(String::from_utf8_lossy(&call).into_owned());
+        subscribed.fetch_add(1, Ordering::Relaxed);
+        *newest = Some(stream);
+    }
 }
 
 /// The service's loop: its newest subscriber answered with the states
@@ -143,22 +191,7 @@ fn serve(
 ) {
     let mut newest: Option<UnixStream> = None;
     while !stopped.load(Ordering::Relaxed) {
-        // A subscriber that comes takes the place of the last, which the
-        // daemon has then let go.
-        if let Ok((mut stream, _)) = listener.accept() {
-            stream.set_nonblocking(false).expect("waiting");
-            let mut call = Vec::new();
-            let mut byte = [0_u8];
-            while stream.read_exact(&mut byte).is_ok() && byte[0] != 0 {
-                call.push(byte[0]);
-            }
-            calls
-                .lock()
-                .expect("the calls")
-                .push(String::from_utf8_lossy(&call).into_owned());
-            subscribed.fetch_add(1, Ordering::Relaxed);
-            newest = Some(stream);
-        }
+        accepted(listener, subscribed, calls, &mut newest);
         match orders.try_recv() {
             Ok(Order::State(state)) => {
                 let bytes = replied(state, true);
@@ -172,6 +205,10 @@ fn serve(
                 }
             }
             Ok(Order::End) => newest = None,
+            Ok(Order::Count(sender)) => {
+                accepted(listener, subscribed, calls, &mut newest);
+                let _ = sender.send(subscribed.load(Ordering::Relaxed));
+            }
             Err(_) => super::pause(),
         }
     }

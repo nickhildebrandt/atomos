@@ -427,6 +427,21 @@ pub const DRAWING_UNIT: &str = "atomos-drawing.service";
 /// moving a weight needs, as the other ceilings do.
 pub const DRAWING_EXPOSURE: u32 = 16;
 
+/// The power service's unit (decision 0202), which the desktop module lays
+/// wherever the Desktop root takes a program that needs it -- the Settings,
+/// the settings daemon -- and which starts at boot.
+pub const POWER_UNIT: &str = "atomos-power.service";
+
+/// The ceiling for [`POWER_UNIT`], in tenths: a unit of atomos's own,
+/// written through the unit module and so under its baseline, scoring
+/// 1.0 -- root without a capability in a PID namespace of its own, no
+/// device, local sockets and netlink alone, of `/sys` the processors' knobs
+/// and the platform profile writable (systemd 257,
+/// `systemd-analyze security --offline`, 2026-12-24, atomos-build13). 1.3
+/// leaves the room a systemd update moving a weight needs, as the other
+/// ceilings do.
+pub const POWER_EXPOSURE: u32 = 13;
+
 /// The ceiling for Bluetooth's daemon, `bluetoothd`, in tenths: Debian's
 /// unit scores 6.0 -- root, its capabilities bound to the two it keeps
 /// here, every address family, device and system call open; the drop-in
@@ -1597,6 +1612,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(SCAND_UNIT),
     unprofiled(DRAWING_UNIT),
     unprofiled(SESSION_MANAGER_UNIT),
+    unprofiled(POWER_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled(crate::project::K3S_UNIT),
     unprofiled(crate::project::AUTHORITIES_UNIT),
@@ -2131,6 +2147,11 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             crate::project::AUTHORITIES_UNIT.to_owned(),
             K3S_AUTHORITIES_EXPOSURE,
         ));
+    }
+    // And the power service, wherever the Desktop root takes a program
+    // that needs it, as the desktop module lays it there.
+    if config.desktop.is_some() && atomos_programs::desktop().contains(&&atomos_programs::POWER) {
+        daemons.push((POWER_UNIT.to_owned(), POWER_EXPOSURE));
     }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));

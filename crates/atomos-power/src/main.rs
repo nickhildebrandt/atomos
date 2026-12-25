@@ -4,11 +4,13 @@
 //! hardware at its start and kept as people choose, programs hold and the
 //! battery runs low ([`atomos_power::program`]).
 //!
-//! It takes no argument but `--version`; systemd starts it, and what it
-//! says goes to the journal.
+//! It takes no argument but `--version`; systemd starts it, handing it its
+//! socket as its standard input (`atomos-power.socket`), and what it says
+//! goes to the journal.
 
 #![forbid(unsafe_code)]
 
+use std::os::fd::AsFd as _;
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
@@ -32,10 +34,13 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     }
+    // systemd's word to stop blocked first, before any thread is started.
+    let kernel = Kernel::open();
     ExitCode::from(serve(
         &Places::machine(),
+        std::io::stdin().as_fd().try_clone_to_owned(),
         &mut Systemd::of_the_process(),
-        Kernel::open(),
+        kernel,
         journal,
         Pace::MACHINE,
     ))

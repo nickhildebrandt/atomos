@@ -56,7 +56,7 @@ impl Framing {
 }
 
 impl Service {
-    /// Its `.socket` unit, where systemd listens for it: of records
+    /// Its `.socket` unit, where systemd listens for it: on a path
     /// ([`Service::listening`]), accepting connections
     /// ([`Service::accepting`]) or on the network ([`Service::serving`]).
     pub(super) fn socket_unit(&self) -> Option<String> {

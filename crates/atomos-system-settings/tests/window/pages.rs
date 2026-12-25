@@ -4,7 +4,8 @@
 //! the power modes chosen and asked of the power service, a change it
 //! refuses said, the wired networks, the date and its time zone and clock
 //! format, the machine's layouts, System and About, the pages that wait
-//! for their service, and a service that does not answer and then comes.
+//! for their service, and a service that is not there, or that its socket
+//! starts for the page's call.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -377,8 +378,9 @@ fn network_resynchronised() {
 }
 
 /// A Network Manager that does not let the account follow its networks:
-/// the page says so, not that the service is away, and keeps saying it as
-/// the service is asked again and refuses again.
+/// the page says so, not that the service is away; the refusal ends the
+/// stream before it took a reply, which ends the follow on the one call
+/// made (decision 0217 as amended 2026-12-24).
 fn denied() {
     let service = Service::start(|_| {
         vec![Reply::failed(
@@ -393,9 +395,8 @@ fn denied() {
         text == "The service that owns this setting does not let this account read it."
     }));
     drawn_and_named(&window, "denied");
-    // Asked again after the wait, and refused again: the page stays as it
-    // is.
-    until("the service is asked again", || service.asked().len() >= 2);
+    drained();
+    assert_eq!(service.asked().len(), 1);
     assert!(texts(&page).iter().any(|text| {
         text == "The service that owns this setting does not let this account read it."
     }));
@@ -430,11 +431,10 @@ fn first_refused() {
     assert_eq!(last_panel(), "");
     act(&window, "win.show-panel", Some(&"network".to_variant()));
     assert_eq!(window.shown(), Some(Panel::Network));
-    // Refused again after the wait: the window stays where the person is.
-    until("the Network Manager is asked again", || {
-        network.asked().len() >= 2
-    });
+    // The refusal ended the follow on the one call made: the window stays
+    // where the person is.
     drained();
+    assert_eq!(network.asked().len(), 1);
     assert_eq!(window.shown(), Some(Panel::Network));
     assert_eq!(last_panel(), "network");
     fresh_settings();
@@ -791,14 +791,14 @@ fn waiting() {
     window.destroy();
 }
 
-/// A power service that is not running yet: the page says the service
-/// does not answer, and shows the service's state once it starts.
+/// A power service whose socket is not there: the page says the service
+/// does not answer. One systemd has not started yet, its socket listening
+/// (decision 0217 as amended 2026-12-24): the page's call waits in the
+/// socket's queue, and the page shows the service's state once the service
+/// starts and accepts it, the one call it is asked.
 fn unreachable() {
-    let place = Place::new();
     let directory = scratch("sources-");
-    let mut sources = nowhere(directory.path());
-    sources.power = place.address();
-    let window = window_on(sources);
+    let window = window_on(nowhere(directory.path()));
     let page = fed(&window, Panel::Power);
     assert!(
         texts(&page)
@@ -806,13 +806,32 @@ fn unreachable() {
             .any(|text| text == "The service that owns this setting does not answer.")
     );
     drawn_and_named(&window, "unreachable");
-    let _service = Service::start_at(place, |call| match call.method.as_str() {
+    window.destroy();
+    let place = Place::bound();
+    let mut sources = nowhere(directory.path());
+    sources.power = place.address();
+    let window = window_on(sources);
+    window.show_panel(Panel::Power);
+    until("the page's call waits in the socket's queue", || {
+        place.called()
+    });
+    let service = Service::start_at(place, |call| match call.method.as_str() {
         "de.ts13.atomos.Power.Subscribe" => vec![power_state("power-saver")],
         _ => vec![reply("{}", false)],
     });
+    let page = window
+        .page(Panel::Power)
+        .unwrap_or_else(|| panic!("no page of {:?}", Panel::Power));
     until("the service that started is followed", || {
         texts(&page).iter().any(|text| text == "Power Saver")
     });
+    assert_eq!(
+        service.asked(),
+        [(
+            String::from("de.ts13.atomos.Power.Subscribe"),
+            serde_json::json!({})
+        )]
+    );
     window.destroy();
 }
 
