@@ -19,6 +19,7 @@
 pub mod accounts;
 pub mod consent;
 pub(crate) mod laid;
+pub mod sound;
 pub mod udisks;
 
 mod reach;
@@ -297,6 +298,9 @@ pub enum Error {
     /// install (decision 0203).
     #[error(transparent)]
     Udisks(#[from] udisks::Refusal),
+    /// The image is to hold a sound server other than PipeWire (Q-593).
+    #[error(transparent)]
+    SoundServer(#[from] sound::Refusal),
 
     /// The package tooling could not be taken out (Q-402).
     #[error(transparent)]
@@ -1199,8 +1203,8 @@ const WALLS_HOLD_FROM: u32 = 263;
 
 /// What else is needed of the tree before it is packed: what the UKI is
 /// made of -- the early microcode where the machine takes it -- the Debian
-/// release, every package installed, held to the project's consent, and
-/// what atomos laid itself ([`laid`]).
+/// release, every package installed, held to the project's consent and to
+/// the one sound stack, and what atomos laid itself ([`laid`]).
 fn inventory(
     config: &Config,
     assembled: &Assembled,
@@ -1218,6 +1222,7 @@ fn inventory(
     let packages = manifest::installed(rootfs, catalogue, &assembled.report.built)?;
     consent::held(config, catalogue, &packages)?;
     udisks::held(config, catalogue, &packages)?;
+    sound::held(catalogue, &packages)?;
     let laid = laid::laid(
         rootfs,
         delivery.init,
@@ -1728,12 +1733,13 @@ fn root_names(universe: &crate::resolve::Universe<'_>) -> Vec<String> {
 
 /// What the steps of `plan` would install, as the resolver chooses it --
 /// asked once, step after step -- held before the first of them runs: to
-/// the project's consent for everything proprietary, and udisks to its
-/// declaration (decision 0203).
+/// the project's consent for everything proprietary, udisks to its
+/// declaration (decision 0203), and to the one sound stack (Q-593).
 ///
 /// # Errors
 ///
-/// [`Error::Proprietary`] and [`Error::Udisks`], as each refuses.
+/// [`Error::Proprietary`], [`Error::Udisks`] and [`Error::SoundServer`], as
+/// each refuses.
 fn held_ahead(
     config: &Config,
     plan: &plan::Plan,
@@ -1742,6 +1748,7 @@ fn held_ahead(
     let planned = crate::supply::planned(plan, (catalogue, universe));
     consent::ahead(config, plan, (catalogue, &planned))?;
     udisks::ahead(config, plan, (catalogue, &planned))?;
+    sound::ahead(plan, (catalogue, &planned))?;
     Ok(())
 }
 
