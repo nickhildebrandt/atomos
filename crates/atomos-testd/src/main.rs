@@ -42,6 +42,7 @@
 
 #![forbid(unsafe_code)]
 
+mod admission;
 mod answer;
 mod asked;
 mod breaking;
@@ -256,6 +257,16 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // Whether the kernel lays a helper's layers for a process without
         // privileges (decision 0139).
         Some("confinement") => exited("confinement", confinement::asked(rest)),
+        // What the USB admission service's unit and its Landlock domain
+        // refuse, tried from inside a copy of the unit (decision 0310).
+        Some("admission") => exited(
+            "admission",
+            admission::asked(
+                rest,
+                std::path::Path::new("/sys"),
+                std::path::Path::new("/run"),
+            ),
+        ),
         // The world's time servers' requests, handed on to them once the
         // world's clock was set (decision 0132).
         Some("serve-time") => probe::clock::serve_time(rest),

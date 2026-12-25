@@ -540,6 +540,18 @@ impl Machine {
         monitor::cable(&self.qmp, &format!("card{index}"), plugged)
     }
 
+    /// Plug `device` into a free port of its xHCI controller as `id`, as a
+    /// person plugs one into a port: the controller of a machine with a USB
+    /// stick (`machine::Bus::Usb`).
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked, or refuses: a machine without the
+    /// controller, none of its ports free, an `id` it has already.
+    pub fn plug(&self, id: &str, device: monitor::UsbDevice<'_>) -> Result<(), monitor::Error> {
+        monitor::plug(&self.qmp, id, device)
+    }
+
     /// A connection of the test's own to the machine's QMP, for the events
     /// it waits for (`monitor::Qmp::awaited`): made before what the event
     /// follows, as an event QEMU sends while nobody listens is gone.
@@ -1480,6 +1492,7 @@ mod tests {
     use atomos_qemu::machine::{
         BLOCK, Bus, Disk, Display, Format, Forward, Identity, Network, Serial, Written,
     };
+    use atomos_qemu::monitor;
     use atomos_qemu::tpm::Tpm;
 
     use super::{
@@ -1717,6 +1730,21 @@ mod tests {
                 crate::timeout::Timeout::Boot.duration()
             ),
             "could not set up host forwarding rule\n"
+        );
+    }
+
+    #[test]
+    fn a_usb_device_plugged_into_a_machine_whose_qemu_ended_is_said_to_fail() {
+        // Verifies: decision 0310's QEMU world. Technique: error guessing
+        // -- the machine's monitor gone. Oracle: QMP's socket refuses.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = ended_before_its_line(temporary.path(), "");
+        let medium = temporary.path().join("stick.img");
+        assert!(machine.plug("kbd", monitor::UsbDevice::Keyboard).is_err());
+        assert!(
+            machine
+                .plug("stick", monitor::UsbDevice::Storage { medium: &medium })
+                .is_err()
         );
     }
 
