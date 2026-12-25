@@ -7,7 +7,8 @@
 # runs it where the machine lacks any of them, naming the rows it lacks --
 # of the stages `--for` names, or of every stage -- and installs the list's
 # cargo programs itself, as the person; run by hand, once, as root, it sets up
-# every row:
+# every row, those of measurements done by hand (`by-hand`) among them,
+# which no stage asks for:
 #
 #     sudo bash ci/host-setup.sh [--slots <count>] [<name> ...]
 #
@@ -65,29 +66,60 @@ fi
 # Whom the device access below is for: the user who ran sudo.
 who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 
-# Whether PipeWire's session daemon was there before: where this setup
-# brings it to the machine, its user units are masked below, as on the gate
-# machines, so that no test leans on a session daemon -- the Camera's window
-# test starts its own (decision 0223), and the Settings' Sound tests theirs,
-# with its PulseAudio module (decision 0241); a machine that had it before, a
-# desktop's sound, keeps its session. WirePlumber, which the setup never
-# brings, is bound to pipewire.service and so starts with it alone.
-session_daemon=/usr/lib/systemd/user/pipewire.socket
+# PipeWire's session daemon: its user units are masked, so that no test
+# leans on a session daemon -- the Camera's window test starts its own
+# (decision 0223), and the Settings' Sound tests theirs, with its PulseAudio
+# module (decision 0241). Masked on every gate host -- one made now
+# (--slots), or before, its group lanes there -- whatever was there before,
+# and stopped in every user manager that runs it, so that every gate host
+# is in the one state and a gate's verdict never depends on which host drew
+# it (the list's setting pipewire-session, which the preflight checks;
+# archreview-r27, R27-10); on another machine where this setup brings
+# PipeWire; a machine of a person's own that had it before, a desktop's
+# sound, keeps its session. WirePlumber, which the setup never brings, is
+# bound to pipewire.service and so starts with it alone.
+# Whether a package is installed, as dpkg says it: the units of PipeWire's
+# session daemon are the package pipewire's, the SSH server's openssh-server's.
+# shellcheck disable=SC2016 # dpkg-query's own format, not the shell's
+installed() { [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null)" = installed ]; }
+gate_host=no
+if [ "$slots" -gt 0 ] || getent group lanes >/dev/null; then gate_host=yes; fi
 daemon_before=no
-if [ -e "$session_daemon" ]; then daemon_before=yes; fi
+if installed pipewire; then daemon_before=yes; fi
+# The SSH server, whose sshd the oracles start themselves: where this setup
+# brings it, the machine is never made to listen for logins by it -- its
+# service and socket are masked until it is installed, for this boot alone,
+# so that its package starts neither, then disabled. A machine that served
+# SSH before, a build host reached by it, keeps it.
+ssh_held=no
+if named openssh-server && ! installed openssh-server; then ssh_held=yes; fi
 
 # The packages among them, each with why it is there. The answers Debian's
-# packages would ask for take their defaults: tshark's dumpcap stays
-# root's, iperf3 runs no daemon.
+# packages would ask for take their defaults.
 packages=()
 while IFS= read -r package; do
     if named "$package"; then packages+=("$package"); fi
 done < <(awk -F '\t' '$1 == "package" { print $2 }' "$here/tools.tsv")
+if [ "$ssh_held" = yes ]; then
+    systemctl mask --runtime ssh.service ssh.socket
+fi
 if [ "${#packages[@]}" -gt 0 ]; then
     env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
 fi
-if [ "$daemon_before" = no ] && [ -e "$session_daemon" ]; then
+if [ "$ssh_held" = yes ]; then
+    systemctl unmask --runtime ssh.service ssh.socket
+    if installed openssh-server; then systemctl disable ssh.service ssh.socket; fi
+fi
+if installed pipewire && { [ "$gate_host" = yes ] || [ "$daemon_before" = no ]; }; then
     systemctl --global mask pipewire.socket pipewire.service
+    if [ "$gate_host" = yes ]; then
+        # The managers that run already keep what they started: each is
+        # told to stop it.
+        while read -r _ user _; do
+            systemctl --user --machine="$user@" stop pipewire.socket pipewire.service \
+                || echo "host-setup: $user's PipeWire could not be stopped; the mask holds from its next start" >&2
+        done < <(loginctl list-users --no-legend)
+    fi
 fi
 
 # The local snapshots stages 1 and 2 judge against -- the advisories, with
@@ -164,7 +196,7 @@ if named /dev/udmabuf; then
 fi
 
 # perf may profile one's own processes, the kernel's own default; Debian's
-# 3 forbids even that.
+# 3 forbids even that (measurement 0123, by hand).
 if named perf-events; then
     echo 'kernel.perf_event_paranoid = 2' > /etc/sysctl.d/60-atomos-perf.conf
     sysctl -p /etc/sysctl.d/60-atomos-perf.conf

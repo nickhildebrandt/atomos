@@ -57,14 +57,20 @@ cargo xtask setup --for package   # only what building and packaging needs
 ```
 
 It looks first and changes nothing where nothing is missing. What needs
-root -- the Debian packages, Vale, the subordinate IDs, vhost-net and perf
--- it asks for once, through `sudo`, by running
+root -- the Debian packages, Vale, the subordinate IDs and vhost-net --
+it asks for once, through `sudo`, by running
 [`ci/host-setup.sh`](../ci/host-setup.sh); the tools cargo installs it
 installs as the person, at the version the list pins. A device only the
 machine can offer -- KVM, vhost-net -- it says where it is missing, and the
 stages that need it refuse to start there. Every run of the CI asks the
 same list before its first job, and stops at once, naming what is missing
-and this command (decision 0200). Compiling the command itself takes Git,
+and this command (decision 0200). Before the stages that run the oracle
+groups, the mechanism and flakes stages, it also traces every program a
+group asks to the Debian package that installed it, by dpkg's records,
+and stops where no row of the list brings that package -- neither the row
+itself nor a package a row needs -- and it is neither essential nor of
+priority required: the list then lacks a row, which no setup can mend, and
+the command says so too. Compiling the command itself takes Git,
 a C toolchain, rustup and OpenSSL's headers, which section 1 installs:
 `pkg-config` and `libssl-dev` beside `build-essential`. What it installs:
 
@@ -94,7 +100,20 @@ a C toolchain, rustup and OpenSSL's headers, which section 1 installs:
   ([CONTRIBUTING §10](../CONTRIBUTING.md#nothing-disables-itself-silently));
   and busybox, the root the sandbox's and the policy's tests run in;
 - the kernel's vhost-net for the user at the seat, given with acl's
-  `setfacl`, and `perf` for one's own processes.
+  `setfacl`.
+
+Where it brings PipeWire's session daemon, its user units are masked, and
+on a gate host (`--slots`) whatever was there before, and stopped in every
+user manager that runs them: the tests start their own, and every gate
+host is in one state, which the run checks before its first job -- the
+socket and the service masked, and no PipeWire served by the run's own
+manager. Where it brings the SSH server, whose `sshd` the oracles start
+themselves, the machine is not made to listen for logins: its service and
+socket are disabled. Run as root by hand, `sudo bash ci/host-setup.sh`
+sets up every row, the tools of measurements done by hand among them
+(`by-hand`: iperf3, conntrack, perf with the kernel's leave to profile
+one's own processes, hyperfine), which no stage asks for and `cargo xtask
+setup` therefore leaves out.
 
 The command is run in the checkout, where section 1 cloned it.
 

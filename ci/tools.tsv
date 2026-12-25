@@ -12,8 +12,10 @@
 # compile every crate, the Desktop's apps among them (clippy, docbuild,
 # replay, affected, mechanism, coverage, flakes, fuzz, mutation), `tests` for
 # those that run the crates' tests (affected, mechanism, coverage, flakes
-# and mutation, whose baseline and mutants run them) -- comma-separated,
-# and why. Tab-separated.
+# and mutation, whose baseline and mutants run them), `by-hand` for none:
+# a tool of a measurement done by hand, which ci/host-setup.sh run for
+# every row installs and no preflight asks for -- comma-separated, and
+# why. Tab-separated.
 #
 # The base: what reads the tree and runs the script's stages. Before the list,
 # a machine has Git, a C compiler and linker and rustup, which `cargo xtask`
@@ -64,15 +66,29 @@ package	libclang-common-19-dev	-	tests	clang's own headers, stddef.h and stdint.
 package	valgrind	-	tests	memcheck, which the graphics crate's foreign calls run under (decision 0113)
 package	xkb-data	-	tests	XKB's data, which the compositor's keymaps are compiled from (block D-3)
 package	weston	-	tests	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
+package	systemd	-	tests	the service manager's own programs -- systemd in test mode, systemd-analyze, systemd-tmpfiles, systemd-sysusers, systemd-escape, systemd-creds, systemd-measure, journald, journalctl, busctl and varlinkctl -- which the units, journals, credentials and interfaces atomos writes are held to; of priority important, which a minimal Debian 13 does not hold
+package	iproute2	-	tests	ip, the addresses and links of the network oracles' namespaces; of priority important
+package	nftables	-	tests	nft --check, the oracle of the rulesets atomos writes; of priority important
+package	iputils-ping	-	tests	ping, the echo a packet sends through a ruleset between two namespaces of a test's own; of priority important
+package	kmod	-	tests	modinfo and modprobe, which the kernel step's module reader and load order are held to; of priority important
+package	gpgv	-	tests	gpgv, one of the two verifiers that check the archive's signature elsewhere, which atomos-engine's own check is held to beside sqv (Q-083); of priority important
+package	procps	-	tests	kill, which ends the host key agent under sshd's oracle, and sysctl, the prober world's; of priority important
 package	dbus-daemon	-	tests	Debian's reference broker, the oracle atomos-bus's differential tests hold the broker to (decision 0228); every other test meets atomos's own broker; and the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165)
 package	dbus-bin	-	tests	dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (roadmap M3.165)
-package	strace	-	tests	what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165)
+package	strace	-	tests	what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165); the test kit's waits measured with it -- strace's fault injection holding back listen(2) for atomos-testkit's accepting.rs, `strace -f` widening the race of executable.rs's builds (measurement 0170) -- and 06-eventloopsound's count of system calls (archreview-r27)
 package	fonts-dejavu-core	-	tests	the one font family the UI tests' reference pictures are drawn in (decision 0104)
 package	adwaita-icon-theme	-	tests	the icons the UI tests' reference pictures show (decision 0104)
 package	gettext	-	tests	msgfmt, the oracle of atomos-gettext (decision 0105)
 package	libglib2.0-bin	-	tests,bench	glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104)
 package	dconf-gsettings-backend	-	tests	gsettings over GLib's dconf back end, the oracle of every setting the portal reads from a person's dconf database (decision 0227)
 package	libxml2-utils	-	tests	xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156)
+package	libgweather-4-common	-	tests	libgweather's Locations.xml, the table the places the Clocks and the Weather read are held to (decisions 0108 and 0206)
+package	locales	-	tests	glibc's locale sources and locale-gen, which the Weather's units (decision 0206) and the locales the locale module names are held to
+package	console-setup	-	tests	ckbcomp, which compiles the console keymap the keyboard module writes
+package	kbd	-	tests	loadkeys, which loads the console keymap the keyboard module writes
+package	python3-jinja2	-	tests	Jinja2, the oracle of atomos-jinja's templates (decision 0030)
+package	bubblewrap	-	tests	bwrap, the container the print service is reached from at libcups's default path, as a person's development environment reaches it (decision 0249)
+package	ca-certificates	-	tests	update-ca-certificates, Debian's own, which the trust module's bundle and links are held to
 package	cups-ipp-utils	-	tests	ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76); a test tool of the build machines alone, nothing of it in an image
 package	cups-client	-	tests	lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image
 package	linux-libc-dev	-	tests	the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157)
@@ -84,24 +100,29 @@ package	gstreamer1.0-gtk4	-	tests	GTK's paintable sink, which every viewfinder o
 package	gstreamer1.0-pipewire	-	tests	PipeWire's GStreamer elements, the device provider and the source the Camera reaches its cameras by (decision 0223)
 package	gstreamer1.0-plugins-bad	-	tests	SVT-AV1's encoder, the AV1 and H.264 parsers and libaom's AV1 decoder, which the Camera's tests record and play a video of every encoder the machine has with (decision 0330)
 package	gstreamer1.0-libav	-	tests	FFmpeg's AAC encoder, the sound of H.264's MP4, which the Camera's tests record (decision 0330)
-package	pipewire	-	tests	PipeWire's daemon, pw-link and pw-cli, which the Camera's window test of the PipeWire path, the Settings' Sound tests and the Sound Recorder's window test of the socket-started server start on a runtime directory of their own, the latter two with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; where the setup brings it, its user units are masked (decision 0223)
+package	pipewire	-	tests	PipeWire's daemon, pw-link and pw-cli, which the Camera's window test of the PipeWire path, the Settings' Sound tests and the Sound Recorder's window test of the socket-started server start on a runtime directory of their own, the latter two with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; its user units are masked where the setup brings it and on every gate host (decision 0223, setting pipewire-session)
 package	dosfstools	-	tests	mkfs.fat and fsck.fat, the oracles of atomos's own FAT32 (atomos-init)
 package	fdisk	-	tests	sfdisk, the oracle of the partition tables atomos writes (atomos-image)
 package	mtools	-	tests	mdir and mtype, which read back the ESP atomos writes (atomos-image)
+package	squashfs-tools	-	tests	mksquashfs and unsquashfs, the oracles of the squashfs images atomos writes (atomos-image)
+package	cryptsetup-bin	-	tests	veritysetup, which a slot's hash tree and parity are held to: written, opened over a flipped bit, and repaired (decision 0061)
+package	btrfs-progs	-	tests	mkfs.btrfs and btrfs, the file system a test stands in for one mounted by its label is held to (Q-118, roadmap M3.24)
+package	qemu-utils	-	tests,readme	qemu-img, which reads back the disk images atomos writes, and makes the disks of the README's and the slots' install on a new Debian 13 (ci/readme-install.sh, ci/slots-install.sh)
+package	xorriso	-	readme	the NoCloud seed of the Debian 13 cloud machine the README's and the slots' install run on (ci/cloud-machine.sh)
 package	efibootmgr	-	tests	efibootdump, which reads back the firmware's boot entry atomos writes beside another system (decision 0061)
-package	iperf3	-	tests	the network's throughput, measured by the network oracles
-package	netsniff-ng	-	tests	trafgen, the floods the firewall's oracles send
-package	conntrack	-	tests	the kernel's connection tracker, read by the threat feeds' oracles (decision 0092)
-package	tcpdump	-	tests	the packets the network oracles capture
-package	tshark	-	tests	the packets the network oracles dissect
-package	nghttp2-client	-	tests	nghttp, the HTTP/2 client of the ingress oracles
-package	hyperfine	-	tests	the start-up times the desktop's measurements compare
-package	linux-perf	-	tests	perf, which the measurements profile with
-package	openssh-client	-	mechanism,effect	ssh and ssh-keygen: the admin key's oracle (ssh-keygen), the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263)
-package	ssh-audit	-	tests	the SSH server's algorithms, held to the policy by an oracle
-package	bind9-utils	-	tests	dig and delv, the resolver's oracles
+# The tools of measurements done by hand, which no stage runs: installed
+# with every row, asked for by no preflight.
+package	iperf3	-	by-hand	the network's throughput, which measurements 0043, 0045 and 0097 take through the firewall and the flowtable
+package	conntrack	-	by-hand	the kernel's connection table, which measurements 0043, 0051 and 0097 read under floods
+package	linux-perf	-	by-hand	perf, whose record measurement 0123 reads where a test spends its processor (with the setting perf-events)
+package	hyperfine	-	by-hand	the wall times of the Settings' sound client measurement 0172 takes
+package	sbsigntool	-	tests	sbverify, which checks a UKI atomos signs for Secure Boot as firmware checks it (Q-137)
+package	openssh-client	-	tests,effect,readme	ssh, ssh-keygen, ssh-keyscan, ssh-agent and ssh-add: the admin key's oracle and the oracles of the SSH server's files and its agent's signatures, the acceptance tests' connection to a machine under test, the README's and the slots' install on a new Debian 13 (ci/readme-install.sh, ci/slots-install.sh), and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263)
+package	bind9-utils	-	tests	dnssec-verify, BIND's own check of the zone the prober serves, signed for the run (Q-151)
+package	bind9-dnsutils	-	tests	dig, delv and nsupdate, the resolver's oracles and BIND's update client, which atomos-dyndns's signed updates and the prober's zone server are held to (decision 0038, Q-135)
 package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
-package	python3-virt-firmware	-	tests	the reader of OVMF's variable stores atomos's writer is held to (roadmap M0.47)
+package	openssh-server	-	tests	sshd, which reads the SSH configuration, keys and host certificates atomos writes, and signs through the host key agent as its unit starts it
+package	nmap	-	tests	the prober's own nmap, whose arguments atomos-testd's oracle holds to what answers on a machine
 package	protobuf-compiler	-	tests	protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122)
 package	ovmf	-	tests,effect,measurements,readme,bench	the firmware built for Secure Boot every machine a test starts boots on (decision 0063)
 package	chromium	-	tests,docbuild	the kiosk's browser, the kiosk module's oracle (Q-109), and the browser the manual's width, colours and diagrams are checked in (Q-503)
@@ -119,7 +140,7 @@ package	acl	-	tests,effect,measurements,bench	setfacl, which gives the person vh
 package	qemu-system-x86	-	effect,measurements,readme,bench	the hypervisor every acceptance test starts its machines on (section 15.9)
 package	dbus-user-session	-	effect,measurements	the person's own bus, over which a run of acceptance tests asks the person's service manager for the scope its control groups are laid in (atomos_ci::control_groups)
 # What a stage of its own needs.
-package	clang-19	-	deps	clang -E, which says which header defines each macro of atomos-openssl's binding when it is generated again (decision 0261)
+package	clang-19	-	deps,tests	clang -E, which says which header defines each macro of atomos-openssl's binding when it is generated again (decision 0261), and the compiler atomos-ingress's oracle compiles its XDP program with, as Debian's clang-19 compiles it
 package	clang-tools-19	-	deps	c-index-test, which says which header declares each item of atomos-openssl's binding when it is generated again (decision 0261)
 package	graphviz	-	docbuild,package,bench	dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087)
 package	util-linux	-	replay,tests	prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180)
@@ -141,4 +162,5 @@ device	/dev/kvm	-	effect,measurements,readme,bench	every acceptance test's machi
 device	/dev/vhost-net	-	effect,measurements,bench	the virtual 10 GbE links between test machines are fast only with vhost-net
 device	/dev/udmabuf	-	tests	the DMA-BUFs the compositor's, the importer's and the protocol's tests make of memory, as a client without a GPU does (decision 0113)
 setting	subordinate-ids	-	tests,effect,measurements,bench	a range of 65536 subordinate IDs the build sandbox maps (decision 0055)
-setting	perf-events	-	tests	perf may profile the person's own processes, the kernel's own default; Debian's 3 forbids it
+setting	perf-events	-	by-hand	perf may profile the person's own processes, the kernel's own default, which Debian's 3 forbids: measurement 0123's perf record
+setting	pipewire-session	-	tests	on a gate host (ci/host-setup.sh --slots, its group lanes), PipeWire's session units masked wherever they are installed, so that no test leans on a session daemon -- the Camera's, the Settings' and the Sound Recorder's tests start their own (decisions 0223 and 0241) -- and a gate's verdict never depends on which host drew it (archreview-r27, R27-10)

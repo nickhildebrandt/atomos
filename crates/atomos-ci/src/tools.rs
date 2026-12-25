@@ -22,8 +22,10 @@
 //! A row is five fields, tab-separated: its kind, its name, its version or
 //! `-`, the stages that need it -- stage names, `all`, `compile` for every
 //! stage that compiles, `workspace` for those that compile every crate,
-//! the atomos Desktop's among them, and `tests` for the stages that run the
-//! tests of crates -- comma-separated, and why.
+//! the atomos Desktop's among them, `tests` for the stages that run the
+//! tests of crates, and `by-hand` for none: a tool of a measurement done by
+//! hand, which `ci/host-setup.sh` installs with every row and no preflight
+//! asks for -- comma-separated, and why.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -86,7 +88,31 @@ impl Kind {
 }
 
 /// The settings `ci/host-setup.sh` makes, by the names the list gives them.
-pub const SETTINGS: [&str; 2] = ["subordinate-ids", "perf-events"];
+pub const SETTINGS: [&str; 3] = ["subordinate-ids", "pipewire-session", "perf-events"];
+
+/// PipeWire's session socket, as Debian installs it.
+const SESSION_DAEMON: &str = "/usr/lib/systemd/user/pipewire.socket";
+
+/// Where `systemctl --global mask` masks PipeWire's session units, the
+/// socket and the service: each a link to `/dev/null`.
+const SESSION_DAEMON_MASKS: [&str; 2] = [
+    "/etc/systemd/user/pipewire.socket",
+    "/etc/systemd/user/pipewire.service",
+];
+
+/// The socket PipeWire's session daemon serves, in the user's runtime
+/// directory (`XDG_RUNTIME_DIR`).
+const SESSION_DAEMON_SOCKET: &str = "pipewire-0";
+
+/// The kernel's table of the Unix sockets of this network namespace.
+const UNIX_SOCKETS: &str = "/proc/net/unix";
+
+/// The flag of a listening socket in [`UNIX_SOCKETS`] (`__SO_ACCEPTCON`).
+const LISTENING: &str = "00010000";
+
+/// The group of a gate host's slots, which `ci/host-setup.sh --slots`
+/// makes: the machine's declared role.
+const GATE_HOST_GROUP: &str = "lanes";
 
 /// The packages whose program a test starts inside a root of its own,
 /// which holds no library, each with that program: installed, the program
@@ -236,6 +262,9 @@ fn group(word: &str) -> Option<Vec<Stage>> {
             Stage::Fuzz,
             Stage::Mutation,
         ]),
+        // A tool of a measurement done by hand: no stage asks for it, and
+        // `ci/host-setup.sh` installs it with every row.
+        "by-hand" => Some(Vec::new()),
         // The stages that run the crates' tests, the oracles among them:
         // the flakes stage runs them in rounds, and the mutation stage once
         // on the unchanged workspace -- cargo-mutants' baseline, which
@@ -253,7 +282,7 @@ fn group(word: &str) -> Option<Vec<Stage>> {
 }
 
 /// The stages `words` name, comma-separated, each a stage or a group of
-/// the list (`all`, `compile`, `workspace`, `tests`): what `setup --for`
+/// the list (`all`, `compile`, `workspace`, `tests`, `by-hand`): what `setup --for`
 /// sets up for, in the pipeline's order, each once.
 ///
 /// # Errors
@@ -404,26 +433,35 @@ pub struct Host {
     pub user: String,
     /// `/etc/subuid` and `/etc/subgid`.
     pub subordinate: (String, String),
-    /// `/proc/sys/kernel/perf_event_paranoid`.
-    pub perf: Option<i32>,
     /// How each program of [`STATICALLY_LINKED`] is linked.
     pub linked: BTreeMap<PathBuf, Linked>,
+    /// Whether the machine is a gate host: its group of slots there.
+    pub gate_host: bool,
+    /// PipeWire's session units: none where they are not installed, else
+    /// whether they are masked, the socket and the service.
+    pub session_daemon_masked: Option<bool>,
+    /// The session daemon's socket in this user's runtime directory, where
+    /// a listening socket is there: this user's manager serves PipeWire.
+    pub session_daemon_served: Option<PathBuf>,
 }
 
 impl Host {
     /// This machine, as its files say it.
     #[must_use]
     pub fn this() -> Self {
-        Self::read(&|path| std::fs::read(path).unwrap_or_default(), &|name| {
-            std::env::var_os(name)
-        })
+        Self::read(
+            &|path| std::fs::read(path).unwrap_or_default(),
+            &|path| std::fs::read_link(path).ok(),
+            &|name| std::env::var_os(name),
+        )
     }
 
-    /// The machine whose files `read` gives and whose environment
-    /// `variable` does.
+    /// The machine whose files `read` gives, whose symbolic links `link`
+    /// reads and whose environment `variable` gives.
     #[must_use]
     pub fn read(
         read: &dyn Fn(&str) -> Vec<u8>,
+        link: &dyn Fn(&str) -> Option<PathBuf>,
         variable: &dyn Fn(&str) -> Option<OsString>,
     ) -> Self {
         let text = |path: &str| String::from_utf8_lossy(&read(path)).into_owned();
@@ -440,14 +478,21 @@ impl Host {
                 .or_else(|| variable("LOGNAME"))
                 .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
             subordinate: (text("/etc/subuid"), text("/etc/subgid")),
-            perf: text("/proc/sys/kernel/perf_event_paranoid")
-                .trim()
-                .parse()
-                .ok(),
             linked: STATICALLY_LINKED
                 .iter()
                 .map(|(_, program)| (PathBuf::from(program), linking(&read(program))))
                 .collect(),
+            gate_host: text("/etc/group")
+                .lines()
+                .any(|line| line.split(':').next() == Some(GATE_HOST_GROUP)),
+            session_daemon_masked: (!read(SESSION_DAEMON).is_empty()).then(|| {
+                SESSION_DAEMON_MASKS
+                    .iter()
+                    .all(|mask| link(mask).is_some_and(|to| to == Path::new("/dev/null")))
+            }),
+            session_daemon_served: variable("XDG_RUNTIME_DIR")
+                .map(|runtime| PathBuf::from(runtime).join(SESSION_DAEMON_SOCKET))
+                .filter(|socket| listening(&text(UNIX_SOCKETS), socket)),
         }
     }
 
@@ -459,6 +504,16 @@ impl Host {
             .map(|directory| directory.join(program))
             .find(|candidate| candidate.is_file())
     }
+}
+
+/// Whether the kernel's table of Unix sockets, `table`, holds a listening
+/// socket bound to `path`: a line of `Num RefCount Protocol Flags Type St
+/// Inode Path` whose flags are [`LISTENING`].
+fn listening(table: &str, path: &Path) -> bool {
+    table.lines().any(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        fields.get(3) == Some(&LISTENING) && fields.get(7).map(Path::new) == Some(path)
+    })
 }
 
 /// The packages dpkg's status file says are installed and settled
@@ -581,28 +636,45 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
                 )
             })
         }
-        Kind::Setting => match tool.name.as_str() {
-            "subordinate-ids" => {
-                let mine = |table: &str| {
-                    table
-                        .lines()
-                        .any(|line| line.split(':').next() == Some(host.user.as_str()))
-                };
-                (!(mine(&host.subordinate.0) && mine(&host.subordinate.1))).then(|| {
-                    format!(
-                        "no range of subordinate IDs for {:?} in /etc/subuid and /etc/subgid",
-                        host.user
-                    )
-                })
+        Kind::Setting if tool.name == "subordinate-ids" => {
+            let mine = |table: &str| {
+                table
+                    .lines()
+                    .any(|line| line.split(':').next() == Some(host.user.as_str()))
+            };
+            (!(mine(&host.subordinate.0) && mine(&host.subordinate.1))).then(|| {
+                format!(
+                    "no range of subordinate IDs for {:?} in /etc/subuid and /etc/subgid",
+                    host.user
+                )
+            })
+        }
+        // On a gate host, PipeWire's session units masked where they are
+        // installed, and served by no manager the run sees: the run's own.
+        Kind::Setting if tool.name == "pipewire-session" => {
+            if !host.gate_host {
+                return None;
             }
-            _ => match host.perf {
-                Some(level) if level <= 2 => None,
-                level => Some(format!(
-                    "perf_event_paranoid is {}, where a person's own processes are profiled at 2",
-                    level.map_or_else(|| "unknown".to_owned(), |level| level.to_string())
-                )),
-            },
-        },
+            let mut unlike = Vec::new();
+            if host.session_daemon_masked == Some(false) {
+                unlike.push("PipeWire's session units are not masked".to_owned());
+            }
+            if let Some(socket) = &host.session_daemon_served {
+                unlike.push(format!(
+                    "this user's manager serves PipeWire at {}",
+                    socket.display()
+                ));
+            }
+            (!unlike.is_empty()).then(|| {
+                format!(
+                    "this machine is a gate host (its group {GATE_HOST_GROUP}), and {}",
+                    unlike.join(", and ")
+                )
+            })
+        }
+        // perf-events: a setting of measurements done by hand, which no
+        // stage asks for (`by-hand`).
+        Kind::Setting => None,
     }
 }
 
@@ -788,7 +860,9 @@ pub fn page(tools: &[Tool]) -> String {
         "The stages are named as `cargo xtask ci --list` names them, or by a group: \
          `all`, every stage; `compile`, every stage that compiles; `workspace`, those \
          that compile every crate, the atomos Desktop's among them -- {}; `tests`, \
-         those that run the crates' tests -- {}.",
+         those that run the crates' tests -- {}; `by-hand`, none: a tool of a measurement \
+         done by hand, which `sudo bash ci/host-setup.sh` installs with every row and no \
+         run asks for.",
         named("workspace"),
         named("tests"),
     );
@@ -845,7 +919,7 @@ mod tests {
                         program\tvale\t3.31.0\tdocs,docbuild\tthe manual's style\n\
                         device\t/dev/null\t-\teffect\tanything\n\
                         setting\tsubordinate-ids\t-\ttests\tthe build sandbox\n\
-                        setting\tperf-events\t-\tcompile\tprofiles\n";
+                        device\t/dev/zero\t-\tcompile\tanything compiled\n";
 
     #[test]
     fn the_list_reads_into_rows_with_their_stages() {
@@ -932,7 +1006,6 @@ mod tests {
             path: vec![root.join("bin")],
             user: "nick".to_owned(),
             subordinate: ("nick:1:2\n".to_owned(), "nick:1:2\n".to_owned()),
-            perf: Some(2),
             ..Host::default()
         };
         (directory, look)
@@ -1206,34 +1279,83 @@ mod tests {
         let files = |path: &str| match path {
             "/var/lib/dpkg/status" => b"Package: git\nStatus: install ok installed\n".to_vec(),
             "/etc/subuid" => b"ada:1:2\n".to_vec(),
-            "/proc/sys/kernel/perf_event_paranoid" => b"2\n".to_vec(),
             "/usr/bin/busybox" => elf(&[1]),
+            "/etc/group" => b"root:x:0:\nlanes:x:999:lane01\n".to_vec(),
+            "/usr/lib/systemd/user/pipewire.socket" => b"[Socket]\n".to_vec(),
+            // Listening at another's runtime directory, and connected at
+            // the user's own: none of it serves the user.
+            "/proc/net/unix" => b"Num       RefCount Protocol Flags    Type St Inode Path\n\
+                0000000000000000: 00000002 00000000 00010000 0001 01 1 /run/user/2/pipewire-0\n\
+                0000000000000000: 00000003 00000000 00000000 0001 03 2 /run/user/1/pipewire-0\n\
+                0000000000000000: 00000002 00000000 00010000 0001 01 3\n"
+                .to_vec(),
             _ => Vec::new(),
         };
         let variables = |name: &str| match name {
             "PATH" => Some("/a:/b".into()),
             "LOGNAME" => Some("ada".into()),
+            "XDG_RUNTIME_DIR" => Some("/run/user/1".into()),
             _ => None,
         };
-        let host = Host::read(&files, &variables);
+        let links = |path: &str| {
+            path.starts_with("/etc/systemd/user/pipewire.")
+                .then(|| PathBuf::from("/dev/null"))
+        };
+        let host = Host::read(&files, &links, &variables);
         assert_eq!(host.packages, BTreeSet::from(["git".to_owned()]));
         assert_eq!(host.unread, None);
         assert_eq!(host.path, [PathBuf::from("/a"), PathBuf::from("/b")]);
         assert_eq!(host.user, "ada", "the login's name where USER is not set");
         assert_eq!(host.subordinate, ("ada:1:2\n".to_owned(), String::new()));
-        assert_eq!(host.perf, Some(2));
         assert_eq!(
             host.linked.get(std::path::Path::new("/usr/bin/busybox")),
             Some(&Linked::Statically)
         );
-        let bare = Host::read(&|_| Vec::new(), &|_| None);
-        assert!(bare.path.is_empty() && bare.user.is_empty() && bare.perf.is_none());
+        assert_eq!(
+            (
+                host.gate_host,
+                host.session_daemon_masked,
+                host.session_daemon_served.clone()
+            ),
+            (true, Some(true), None)
+        );
+        // The user's own manager listening: served.
+        let served = Host::read(&files, &links, &|name| {
+            (name == "XDG_RUNTIME_DIR").then(|| "/run/user/2".into())
+        });
+        assert_eq!(
+            served.session_daemon_served,
+            Some(PathBuf::from("/run/user/2/pipewire-0"))
+        );
+        // The socket masked, the service not: not masked.
+        let half = Host::read(
+            &files,
+            &|path| {
+                (path == "/etc/systemd/user/pipewire.socket").then(|| PathBuf::from("/dev/null"))
+            },
+            &variables,
+        );
+        assert_eq!(half.session_daemon_masked, Some(false));
+        let bare = Host::read(&|_| Vec::new(), &|_| None, &|_| None);
+        assert!(bare.path.is_empty() && bare.user.is_empty());
+        assert_eq!(
+            (
+                bare.gate_host,
+                bare.session_daemon_masked,
+                bare.session_daemon_served
+            ),
+            (false, None, None)
+        );
         assert_eq!(
             bare.linked.get(std::path::Path::new("/usr/bin/busybox")),
             Some(&Linked::Unknown)
         );
-        let named = Host::read(&files, &|name| (name == "USER").then(|| "bob".into()));
+        let named = Host::read(&files, &|_| None, &|name| {
+            (name == "USER").then(|| "bob".into())
+        });
         assert_eq!(named.user, "bob");
+        // Installed and linked elsewhere, or not at all: not masked.
+        assert_eq!(named.session_daemon_masked, Some(false));
         // A status file that does not read: no package, and why kept.
         let broken = Host::read(
             &|path| match path {
@@ -1241,11 +1363,91 @@ mod tests {
                 _ => Vec::new(),
             },
             &|_| None,
+            &|_| None,
         );
         assert!(broken.packages.is_empty());
         assert_eq!(broken.unread, installed("Package: git\n").err());
         // This machine's own look at an empty list lacks nothing.
         assert_eq!(missing(&[], &Stage::ALL), []);
+    }
+
+    /// Verifies: REQ-CI-379. Technique: decision-table (a gate host or
+    /// not; PipeWire's session units installed or not, masked or not;
+    /// served by the run's own manager or not). Oracle: specification (a
+    /// gate host holds its declared state; another machine keeps its
+    /// sound).
+    #[test]
+    fn a_gate_host_lacks_its_state_while_pipewire_s_session_units_are_not_masked() {
+        let tools = read("setting\tpipewire-session\t-\ttests\tone state\n").expect("read");
+        let socket = PathBuf::from("/run/user/1/pipewire-0");
+        let found = |gate_host: bool, session_daemon_masked: Option<bool>, served: bool| {
+            let host = Host {
+                gate_host,
+                session_daemon_masked,
+                session_daemon_served: served.then(|| socket.clone()),
+                ..Host::default()
+            };
+            lacking(&tools, &[Stage::Affected], &host)
+                .into_iter()
+                .map(|missing| missing.found)
+                .collect::<Vec<_>>()
+        };
+        let gate_host = "this machine is a gate host (its group lanes), and ";
+        assert_eq!(
+            found(true, Some(false), false),
+            [format!(
+                "{gate_host}PipeWire's session units are not masked"
+            )]
+        );
+        assert_eq!(
+            found(true, Some(true), true),
+            [format!(
+                "{gate_host}this user's manager serves PipeWire at /run/user/1/pipewire-0"
+            )]
+        );
+        assert_eq!(
+            found(true, Some(false), true),
+            [format!(
+                "{gate_host}PipeWire's session units are not masked, and this user's manager serves PipeWire at /run/user/1/pipewire-0"
+            )]
+        );
+        for (gate_host, masked, served) in [
+            (true, Some(true), false),
+            (true, None, false),
+            (false, Some(false), true),
+            (false, None, false),
+        ] {
+            assert_eq!(found(gate_host, masked, served), Vec::<String>::new());
+        }
+    }
+
+    /// Verifies: REQ-CI-379. Technique: partition (a row of `by-hand`
+    /// alone, and with a stage; a setting of it). Oracle: specification
+    /// (no stage asks for a tool of a measurement done by hand; the setup
+    /// of every row still names it).
+    #[test]
+    fn a_tool_of_a_measurement_by_hand_is_asked_for_by_no_stage() {
+        let tools = read(
+            "package\thyperfine\t-\tby-hand\tmeasurement 0172\n\
+             setting\tperf-events\t-\tby-hand\tmeasurement 0123\n\
+             package\tiperf3\t-\tby-hand,affected\tmeasurement 0045\n",
+        )
+        .expect("read");
+        assert_eq!(
+            tools
+                .iter()
+                .map(|tool| tool.stages.clone())
+                .collect::<Vec<_>>(),
+            [vec![], vec![], vec![Stage::Affected]]
+        );
+        assert_eq!(tools[0].written, "by-hand");
+        let lacked: Vec<String> = lacking(&tools, &Stage::ALL, &Host::default())
+            .into_iter()
+            .map(|missing| missing.tool.name)
+            .collect();
+        assert_eq!(lacked, ["iperf3"]);
+        assert_eq!(super::lacks(&tools[1], &Host::default()), None);
+        assert_eq!(super::scope("by-hand"), Ok(Vec::new()));
     }
 
     #[test]
@@ -1368,7 +1570,6 @@ mod tests {
             path: vec![PathBuf::from("/nonexistent"), directory.path().to_owned()],
             user: "nick".to_owned(),
             subordinate: ("nick:100000:65536\n".to_owned(), "other:1:2\n".to_owned()),
-            perf: Some(3),
             ..Host::default()
         };
         assert_eq!(lacking(&tools, &[Stage::Deps, Stage::Format], &host), []);
@@ -1389,7 +1590,7 @@ mod tests {
             .iter()
             .map(|missing| (missing.tool.name.as_str(), missing.found.as_str()))
             .collect();
-        assert_eq!(names.len(), 3, "{names:?}");
+        assert_eq!(names.len(), 2, "{names:?}");
         assert!(
             names[0].0 == "vale"
                 && names[0]
@@ -1398,15 +1599,8 @@ mod tests {
             "{names:?}"
         );
         assert_eq!(names[1].0, "subordinate-ids");
-        assert_eq!(
-            names[2],
-            (
-                "perf-events",
-                "perf_event_paranoid is 3, where a person's own processes are profiled at 2"
-            )
-        );
         let said = said_missing(&lacked);
-        assert!(said.starts_with("this machine lacks 3 thing(s) the run needs, so it starts no job:\n  program vale 3.31.0: "), "{said}");
+        assert!(said.starts_with("this machine lacks 2 thing(s) the run needs, so it starts no job:\n  program vale 3.31.0: "), "{said}");
         assert!(
             said.contains("-- sudo bash ci/host-setup.sh; needed by docs,docbuild"),
             "{said}"
@@ -1417,14 +1611,7 @@ mod tests {
             .iter()
             .map(|missing| missing.found.as_str())
             .collect();
-        assert_eq!(
-            found,
-            [
-                "not installed",
-                "not found along PATH",
-                "perf_event_paranoid is unknown, where a person's own processes are profiled at 2"
-            ]
-        );
+        assert_eq!(found, ["not installed", "not found along PATH"]);
         let device = Tool {
             kind: Kind::Device,
             name: "/nonexistent/kvm".to_owned(),
@@ -1458,7 +1645,11 @@ mod tests {
         #[test]
         fn any_list_is_read_or_refused_by_its_line(text in "[a-z\\-\\t,#\\n0-9./]{0,200}") {
             match read(&text) {
-                Ok(tools) => for tool in tools { prop_assert!(!tool.stages.is_empty()); },
+                Ok(tools) => for tool in tools {
+                    prop_assert!(
+                        !tool.stages.is_empty() || tool.written.split(',').all(|word| word == "by-hand")
+                    );
+                },
                 Err(error) => prop_assert!(error.line >= 1),
             }
         }

@@ -377,6 +377,30 @@ stops the run before anything starts, naming each item, what was found, and
 `cargo xtask setup`. Adding a tool to a stage is adding its row, with the
 stages and why, in the same change.
 
+The oracle groups of [`ci/oracles.tsv`](../ci/oracles.tsv) name the
+programs their tests ask, and a group whose program a machine lacks is
+skipped by name, which fails the run: so where a run plans the mechanism
+or the flakes stage, the preflight also holds every program, file and
+Python module a group needs to the list (`atomos_ci::oracle_tools`). Each
+is found on the machine -- along `PATH`, or at the path the group writes
+-- and traced to the package that installed it by dpkg's own records, its
+symbolic links and the alternatives system followed; it is declared where
+every Debian system holds that package (essential, or of priority
+required: a minimal system or a container holds none of priority
+important) or a package row of both stages brings it: the row's package
+itself, or one it needs, as apt would install it on a fresh machine -- of
+each relationship the first alternative that is a package installed here,
+or a virtual name only one installed package provides. Of two installed
+providers neither counts, since which one apt takes is not this machine's
+to say: a `gawk` installed by hand beside the required `mawk` is not
+brought by a row that needs `awk`. A group of pinned programs (`pinned`,
+decision 0077) is held so only for what the machine has, which
+`ci/oracles/packages` may pin as well; what it lacks is the pinned
+environment's. What is not found, or comes from a package no row brings,
+stops the run, naming the group, the path and the package whose row the
+list lacks; `cargo xtask setup` says the same. So a machine set up from
+the list alone runs every group.
+
 ## Times, kept and judged
 
 Each job's processor time is what the kernel accounted to it as the driver

@@ -107,6 +107,13 @@ driver, which every atomos image blocks and does not ship (Q-064,
   and `pipewire` for the window tests, without recommends, masking the
   user units `pipewire.socket` and `pipewire.service` where it brings
   PipeWire to the machine, so that no test leans on a session daemon.
+  *Amended 2026-12-25 (block vmtools; archreview-r27, R27-10):* on a gate
+  host (`ci/host-setup.sh --slots`, its group `lanes`) they are masked
+  whatever was there before and stopped where they run, so that every
+  gate host is in one state, and the preflight checks it (the setting
+  `pipewire-session` of `ci/tools.tsv`: the socket and the service
+  masked, and no PipeWire served by the run's own manager); a person's
+  own machine that had PipeWire before keeps its session.
 - Without a portal the Camera shows its failure page; there is no path
   around the portal (R22.22).
 - **A named, temporary departure from the rulebook's [A] rules R22.17

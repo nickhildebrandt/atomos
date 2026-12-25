@@ -721,3 +721,199 @@ tests_to_run() {
 ";
     assert_eq!(bodies(script)["tests_to_run"].len(), 1);
 }
+
+/// The text of the function `name` of `script`, from its first line to the
+/// `}` that closes it at the start of a line.
+fn function<'a>(script: &'a str, name: &str) -> &'a str {
+    let head = format!("\n{name}() {{\n");
+    let start = script
+        .find(&head)
+        .unwrap_or_else(|| panic!("ci/legacy.sh defines no {name}"))
+        + 1;
+    let length = script[start..]
+        .find("\n}\n")
+        .unwrap_or_else(|| panic!("{name} of ci/legacy.sh is not closed"));
+    &script[start..start + length + 2]
+}
+
+/// The slice `/proc/self/cgroup`'s group sits in, as systemd names it: the
+/// group's parent where that is a slice.
+fn own_slice() -> Option<String> {
+    let groups = std::fs::read_to_string("/proc/self/cgroup").expect("this process's group");
+    let group = groups.lines().find_map(|line| line.strip_prefix("0::"))?;
+    let parent = group.rsplit_once('/')?.0.rsplit('/').next()?;
+    parent.strip_suffix(".slice").map(|_| parent.to_owned())
+}
+
+/// The scopes a run starts sit in the run's own slice, so that the run's
+/// memory bound holds for them too (archreview-r55): the slice found for a
+/// service in a slice of its own, in the user manager's app.slice, for a
+/// group whose parent is no slice and for no file at all, as systemd names
+/// a unit's slice (its group's parent); and the scope the acceptance tests
+/// run in asks for it (`Slice`).
+#[test]
+fn the_scopes_a_run_starts_are_put_in_the_run_s_own_slice() {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let place = tempfile::tempdir().expect("a directory of the test's own");
+    let group = |name: &str, line: &str| {
+        let path = place.path().join(name);
+        std::fs::write(&path, line).expect("written");
+        path
+    };
+    let cases = [
+        (
+            group(
+                "own",
+                "0::/user.slice/user-1001.slice/user@1001.service/atomos-run-x.slice/atomos-a-gate-1.service\n",
+            ),
+            "atomos-run-x.slice\n",
+        ),
+        (
+            group(
+                "app",
+                "0::/user.slice/user-1001.slice/user@1001.service/app.slice/atomos-a-gate-1.service\n",
+            ),
+            "app.slice\n",
+        ),
+        (group("none", "0::/init.scope\n"), ""),
+        (place.path().join("missing"), ""),
+    ];
+    let stand_ins = place.path().join("bin");
+    std::fs::create_dir(&stand_ins).expect("its directory of stand-ins");
+    let asked = place.path().join("asked");
+    atomos_testkit::executable::write(
+        stand_ins.join("busctl"),
+        format!(
+            "#!/bin/bash\nprintf '%s\\n' \"$@\" > {}\nexit 1\n",
+            asked.display()
+        ),
+        0o755,
+    );
+    let mut shell = format!(
+        "{}\n{}\n",
+        function(&script, "run_slice"),
+        function(&script, "delegated_scope")
+    );
+    for (file, _) in &cases {
+        let _ = writeln!(shell, "run_slice {}; echo '--'", file.display());
+    }
+    shell.push_str("delegated_scope atomos-acceptance-7-1 3 2>/dev/null; echo \"asked $?\"\n");
+    let path = std::env::var("PATH").unwrap_or_default();
+    let ran = atomos_testkit::run::Run::new("/bin/bash")
+        .args(["-c", shell.as_str()])
+        .env("PATH", format!("{}:{path}", stand_ins.display()))
+        .env("XDG_RUNTIME_DIR", place.path())
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&ran.stdout);
+    let expected: String = cases
+        .iter()
+        .map(|(_, slice)| format!("{slice}--\n"))
+        .chain(std::iter::once("asked 1\n".to_owned()))
+        .collect();
+    assert_eq!(said, expected);
+    // The scope asked of the user's manager: the properties counted, the
+    // run's slice among them where the asking shell runs in one.
+    let asked = std::fs::read_to_string(&asked).expect("busctl asked");
+    let words: Vec<&str> = asked.lines().collect();
+    let at = words
+        .iter()
+        .position(|word| *word == "fail")
+        .expect("the unit and its mode");
+    let tail = &words[at + 1..];
+    if let Some(slice) = own_slice() {
+        assert_eq!(tail.first(), Some(&"5"), "{asked}");
+        assert_eq!(&tail[tail.len() - 4..], ["Slice", "s", slice.as_str(), "0"]);
+    } else {
+        assert_eq!(tail.first(), Some(&"4"), "{asked}");
+        assert!(!tail.contains(&"Slice"), "{asked}");
+    }
+}
+
+/// The acceptance tests' room is no more than the run's own slice leaves
+/// (vmtools, 2026-12-25): the least of the machine's available memory and,
+/// for each bounded group from the process's own up, the bound less what the
+/// group holds, inactive file pages not counted. Boundary values: a slice's
+/// room one MiB under, equal to and one MiB over the machine's; a group above
+/// tighter than the run's own; a group holding more than its bound (none
+/// left); no bound at all; no `MemAvailable`.
+#[test]
+fn the_acceptance_tests_room_is_no_more_than_the_run_s_slice_leaves() {
+    const MIB: u64 = 1 << 20;
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let place = tempfile::tempdir().expect("a directory of the test's own");
+    let groups = place.path().join("cgroup");
+    let run = "/user.slice/user-1001.slice/atomos-run.slice";
+    let meminfo = place.path().join("meminfo");
+    let own = place.path().join("own");
+    std::fs::write(&own, format!("0::{run}/atomos-a-gate-1.service\n")).expect("written");
+    // A group: its bound ("max" or bytes), what it holds, its inactive file pages.
+    let group = |path: &str, max: &str, current: u64, inactive: u64| {
+        let directory = groups.join(path.trim_start_matches('/'));
+        std::fs::create_dir_all(&directory).expect("the group");
+        std::fs::write(directory.join("memory.max"), format!("{max}\n")).expect("written");
+        std::fs::write(directory.join("memory.current"), format!("{current}\n")).expect("written");
+        std::fs::write(
+            directory.join("memory.stat"),
+            format!("anon 1\ninactive_file {inactive}\nactive_file 7\n"),
+        )
+        .expect("written");
+    };
+    let room = |available_mib: Option<u64>| {
+        std::fs::write(
+            &meminfo,
+            available_mib.map_or_else(
+                || "MemTotal: 1 kB\n".to_owned(),
+                |mib| format!("MemTotal: 1 kB\nMemAvailable: {} kB\n", mib * 1024),
+            ),
+        )
+        .expect("written");
+        let shell = format!(
+            "{}\nmemory_room {} {} {}\n",
+            function(&script, "memory_room"),
+            meminfo.display(),
+            groups.display(),
+            own.display()
+        );
+        let ran = atomos_testkit::run::Run::new("/bin/bash")
+            .args(["-c", shell.as_str()])
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        String::from_utf8_lossy(&ran.stdout).trim().to_owned()
+    };
+    group("/user.slice", "max", 0, 0);
+    group("/user.slice/user-1001.slice", "max", 0, 0);
+    group(run, "max", 0, 0);
+    group(&format!("{run}/atomos-a-gate-1.service"), "max", 0, 0);
+    // No bound: the machine's.
+    assert_eq!(room(Some(5000)), "5000");
+    assert_eq!(room(None), "");
+    // The run's slice: 8 GiB, 6 GiB held, 1 GiB of it inactive file pages:
+    // 3072 MiB left.
+    group(run, &(8192 * MIB).to_string(), 6144 * MIB, 1024 * MIB);
+    assert_eq!(room(Some(3073)), "3072", "one under the machine's");
+    assert_eq!(room(Some(3072)), "3072", "equal");
+    assert_eq!(room(Some(3071)), "3071", "one over the machine's");
+    assert_eq!(
+        room(None),
+        "3072",
+        "the slice's where the machine says none"
+    );
+    // A group above tighter: its room.
+    group(
+        "/user.slice/user-1001.slice",
+        &(4096 * MIB).to_string(),
+        3072 * MIB,
+        0,
+    );
+    assert_eq!(room(Some(9000)), "1024");
+    // A group holding more than its bound, its inactive pages counted out:
+    // none left.
+    group(
+        "/user.slice/user-1001.slice",
+        &(1024 * MIB).to_string(),
+        4096 * MIB,
+        MIB,
+    );
+    assert_eq!(room(Some(9000)), "0");
+}
