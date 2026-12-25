@@ -38,7 +38,7 @@ use atomos_clocks_model::record;
 use atomos_clocks_model::stopwatch::{LIMIT, Named};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::clock::Clock;
@@ -170,7 +170,7 @@ impl StopwatchFace {
             move |dialog| {
                 if let Some(item) = face.add() {
                     item.set_name(dialog.name());
-                    item.set_colour(dialog.colour().map_or("", Colour::word));
+                    item.set_colour(dialog.colour().map_or("", Accent::word));
                     // The new row takes the focus once the dialog gave back
                     // the one it took.
                     dialog.connect_closed(glib::clone!(
