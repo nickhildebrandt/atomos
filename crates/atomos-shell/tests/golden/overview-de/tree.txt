@@ -35,7 +35,3 @@ Window AtomosShellOverview [named]
               Generic GtkOverlay
                 Generic GtkBox
                   Img GtkImage
-    Generic GtkFixed
-      Generic GtkBox
-        Img GtkImage
-        Label GtkLabel "Pers\u{f6}nlicher Ordner" [named]
