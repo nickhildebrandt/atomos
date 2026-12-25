@@ -1,0 +1,5 @@
+protocol rfc2136
+server ns1.example.net:5353
+key_name office-update.example.net
+domain office.example.com
+interface uplink
