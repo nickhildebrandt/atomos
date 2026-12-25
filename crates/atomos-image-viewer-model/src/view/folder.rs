@@ -13,9 +13,10 @@
 //!   (its name starting with a dot) is left out, as Loupe leaves it out.
 //!   The file opened is always in the folder, whatever its name, as Loupe
 //!   keeps the file it was given.
-//! - **Their order:** names as a person reads them, by the desktop's one
-//!   order of names (`atomos_name_order`), the order Files lists them in --
-//!   Loupe sorts by GLib's filename collation key, which that order is; two
+//! - **Their order:** names as a person reads them, by the order Files
+//!   lists them in, `atomos_matching::compare_file_names` -- the desktop's
+//!   one order of names (decision 0205, 5.), as GLib documents the
+//!   filename collation Loupe sorts by --, each name's key made once; two
 //!   names that read alike are ordered by their bytes, so the order is
 //!   total and the same whatever order the folder lists in (CONTRIBUTING
 //!   §5d rule 41).
@@ -34,6 +35,8 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
+
+use atomos_matching::file_collation_key;
 
 /// The most entries a folder is walked for: past them the picture opened is
 /// shown alone (R4.6).
@@ -129,12 +132,14 @@ impl Folder {
         names: impl IntoIterator<Item = OsString>,
         current: &OsStr,
     ) -> Self {
-        let mut names: Vec<OsString> = names
+        let mut keyed: Vec<Keyed> = names
             .into_iter()
             .filter(|name| name.as_os_str() == current || is_picture_name(name))
             .chain(std::iter::once(current.to_os_string()))
+            .map(Keyed::of)
             .collect();
-        names.sort_by(|a, b| ordered(a, b));
+        keyed.sort_by(Keyed::ordered);
+        let mut names: Vec<OsString> = keyed.into_iter().map(|keyed| keyed.name).collect();
         names.dedup();
         let current = names
             .iter()
@@ -220,8 +225,27 @@ impl Folder {
     }
 }
 
-/// The order of two names: as a person reads them, then by their bytes.
-fn ordered(a: &OsStr, b: &OsStr) -> Ordering {
-    atomos_name_order::compare_names(&a.to_string_lossy(), &b.to_string_lossy())
-        .then_with(|| a.as_bytes().cmp(b.as_bytes()))
+/// A name as the folder's sort reads it: the name and its key in the
+/// order Files lists names in, made once of its text -- a byte that is no
+/// UTF-8 read as U+FFFD.
+struct Keyed {
+    /// The name.
+    name: OsString,
+    /// Its text's key, whose bytes order as Files orders the names.
+    key: String,
+}
+
+impl Keyed {
+    /// `name` with its key.
+    fn of(name: OsString) -> Self {
+        let key = file_collation_key(&name.to_string_lossy());
+        Self { name, key }
+    }
+
+    /// The order of two names: as Files lists them, then by their bytes.
+    fn ordered(one: &Self, other: &Self) -> Ordering {
+        one.key
+            .cmp(&other.key)
+            .then_with(|| one.name.as_bytes().cmp(other.name.as_bytes()))
+    }
 }
