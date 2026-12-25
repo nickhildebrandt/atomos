@@ -27,13 +27,13 @@ use atomos_settings::Settings;
 
 use super::{Entry, Instances, Project};
 use crate::error::{Anchor, Contradiction, Error};
-use crate::schema::{Config, Target, at};
+use crate::schema::{Config, at};
 
 /// The settings `config`, the machine `entry` of `project`, is derived:
 /// none but for a single virtual machine with a network its file binds to
 /// no socket.
 pub(super) fn derived(project: &Project, entry: &Entry, config: &Config) -> Option<Settings> {
-    if config.target.value != Target::Vm || entry.instances.value == Instances::Many {
+    if !config.target.value.virtual_machine() || entry.instances.value == Instances::Many {
         return None;
     }
     let unbound: Vec<&str> = config
