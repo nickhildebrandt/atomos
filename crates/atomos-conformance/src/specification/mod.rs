@@ -9,7 +9,12 @@
 //! integrity level of every module by path (rule 10); its inventory of
 //! sources, `sources.md`, maps every decision, settled question, entry of
 //! `decided.md`, roadmap row and paragraph of CONTRIBUTING to the
-//! requirements it yields, or says why it yields none (rule 2).
+//! requirements it yields -- exactly those whose Source names it -- or says
+//! why it yields none (rule 2). The desktop's requirements are the rules of
+//! its rulebook, `docs/desktop/rules.md`, whose R-ids are the registry's
+//! ids for them: each rule records beside it, in a table of rule 1's
+//! columns after the id and the requirement, its source, status, quality
+//! key, level and verification (`rulebook`).
 //!
 //! This module is the book's one reader: the three rules of this crate that
 //! hold the book (`pages`, `levels`, `sources`) and the
@@ -20,6 +25,7 @@
 
 pub(crate) mod levels;
 pub(crate) mod pages;
+pub(crate) mod rulebook;
 pub(crate) mod sources;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -289,7 +295,8 @@ pub(crate) enum Reference {
     },
     /// An entry of the escape ledger: `ESC-2`.
     Escape(String),
-    /// A requirement of the book: `REQ-CI-8`.
+    /// A requirement of the book, `REQ-CI-8`, or a rule of the desktop
+    /// rulebook, whose R-ids are the desktop's requirements: `R22.9`.
     Requirement(String),
     /// A path of the repository named in backticks: `crates/atomos-ci/`.
     Path(String),
@@ -359,16 +366,28 @@ fn numbered(word: &str, prefix: &str) -> bool {
     })
 }
 
+/// Whether `word` is a count from 1 written as such: ASCII digits, the
+/// first no `0`, as an id of the one registry numbers its requirements.
+pub(crate) fn counted(word: &str) -> bool {
+    numbered(word, "") && !word.starts_with('0')
+}
+
 /// Whether `word` is a requirement's id: `REQ-`, an area's code in capitals,
-/// `-` and a number.
+/// `-` and a number counted from 1, written without a leading zero.
 pub(crate) fn is_requirement(word: &str) -> bool {
     word.strip_prefix("REQ-")
         .and_then(|rest| rest.rsplit_once('-'))
         .is_some_and(|(code, number)| {
             !code.is_empty()
                 && code.bytes().all(|byte| byte.is_ascii_uppercase())
-                && numbered(number, "")
+                && counted(number)
         })
+}
+
+/// Whether `word` is the id of a requirement of the one registry: a page's
+/// (`REQ-CI-8`) or the desktop rulebook's (`R22.9`).
+pub(crate) fn is_id(word: &str) -> bool {
+    is_requirement(word) || rulebook::is_rule(word)
 }
 
 /// Whether `word` is a roadmap row's id: `M<n>.<m>`.
@@ -422,7 +441,7 @@ pub(crate) fn references(cell: &str) -> Vec<Reference> {
         .filter(|word| !word.is_empty())
         .collect();
     for word in &words {
-        if is_requirement(word) {
+        if is_id(word) {
             found.push(Reference::Requirement((*word).to_owned()));
         } else if numbered(word, "Q-") {
             found.push(Reference::Question((*word).to_owned()));
@@ -732,27 +751,29 @@ pub(crate) fn areas(tree: &Tree, rule: &'static str) -> (BTreeMap<String, Area>,
 /// A requirement of the book, as the traceability check reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Requirement {
-    /// Its id: `REQ-CI-8`.
+    /// Its id: a page's `REQ-CI-8`, or the desktop rulebook's `R22.9`.
     pub id: String,
-    /// The page it is written on, from the root.
+    /// The page or the rulebook it is written in, from the root.
     pub path: String,
-    /// Its line on the page.
+    /// Its line there: its row's, or the line its rule begins on.
     pub line: usize,
     /// Its integrity level: `critical`, `major` or `minor`.
     pub level: String,
-    /// Whether it is in force rather than superseded, met or not.
+    /// Whether it is in force rather than superseded, met or not: a
+    /// requirement in force until a roadmap row supersedes it is.
     pub in_force: bool,
     /// The roadmap row that carries it, where it is in force and the code
     /// does not meet it yet (`in force; not met until M8.30`): what the
     /// traceability check tells from a requirement left untested.
     pub carrier: Option<String>,
-    /// Its Source cell, as written.
+    /// Its Source cell, as written: its row's, or its rule's record's.
     pub source: String,
 }
 
-/// Every requirement the book's pages define, in the order of their pages
-/// and lines -- whatever else is wrong with a row, which the rules of this
-/// crate say.
+/// Every requirement the book defines, in the order of its pages and lines
+/// and then the desktop rulebook's rules in theirs -- whatever else is wrong
+/// with a row or a record, which the rules of this crate say. A rule's
+/// level, status and source are its record's, and empty where it has none.
 #[must_use]
 pub fn requirements(tree: &Tree) -> Vec<Requirement> {
     let mut found = Vec::new();
@@ -768,20 +789,51 @@ pub fn requirements(tree: &Tree) -> Vec<Requirement> {
             for row in &table.rows {
                 let cell = |index: usize| row.cells.get(index).map_or("", |cell| cell.text);
                 if is_requirement(cell(0)) {
-                    found.push(Requirement {
-                        id: cell(0).to_owned(),
-                        path: path.to_owned(),
-                        line: row.line,
-                        level: cell(5).to_owned(),
-                        in_force: cell(3) == "in force" || cell(3).starts_with(pages::NOT_MET),
-                        carrier: cell(3).strip_prefix(pages::NOT_MET).map(ToOwned::to_owned),
-                        source: cell(2).to_owned(),
-                    });
+                    found.push(Requirement::new(
+                        cell(0),
+                        path,
+                        row.line,
+                        [cell(2), cell(3), cell(5)],
+                    ));
                 }
             }
         }
     }
+    if let Some(text) = text(tree, rulebook::BOOK) {
+        for rule in rulebook::read(&text).rules {
+            let record = rule.records.first().and_then(|table| table.rows.first());
+            let cell = |index: usize| {
+                record
+                    .and_then(|row| row.cells.get(index))
+                    .map_or("", |cell| cell.text)
+            };
+            found.push(Requirement::new(
+                rule.id,
+                rulebook::BOOK,
+                rule.line,
+                [cell(0), cell(1), cell(3)],
+            ));
+        }
+    }
     found
+}
+
+impl Requirement {
+    /// The requirement `id` defined at `path`'s `line`, of the cells
+    /// `[source, status, level]`.
+    fn new(id: &str, path: &str, line: usize, [source, status, level]: [&str; 3]) -> Self {
+        Self {
+            id: id.to_owned(),
+            path: path.to_owned(),
+            line,
+            level: level.to_owned(),
+            in_force: status == "in force"
+                || status.starts_with(pages::NOT_MET)
+                || status.starts_with(pages::UNTIL),
+            carrier: status.strip_prefix(pages::NOT_MET).map(ToOwned::to_owned),
+            source: source.to_owned(),
+        }
+    }
 }
 
 #[cfg(test)]

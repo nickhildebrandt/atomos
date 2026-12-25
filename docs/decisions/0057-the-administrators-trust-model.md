@@ -172,8 +172,19 @@ proportion, for a large infrastructure, never by a fixed rule
 ([Q-645](../QUESTIONS.md#settled)). So "one personal key per
 administrator" now reads: every key an administrator holds is their own
 and personal, bound to them and listed with them; a person may hold more
-than one, and the project holds at least two. Every listed key is, as the
-first, a recipient of every vault entry (Q-350, [0060](0060-the-administrators-keys.md)'s
-wrap per key) and a signer of the administrator's acts, so that losing one
+than one, and the project holds at least two. Every listed key of an
+administrator holding `full` is, as the first, a recipient of every vault
+entry (Q-350, [0060](0060-the-administrators-keys.md)'s wrap per key), and
+every listed key a signer of the administrator's acts, so that losing one
 key loses neither the vault nor the right to sign. `validate` refuses fewer
 (roadmap M18.49); the key and its passphrase are otherwise as above.
+
+> **Amended 2026-12-25** (M0.129 fix round 1, the review's pair 9): this
+> amendment first read "Every listed key is, as the first, a recipient of
+> every vault entry" (the block tonightrecords, 2026-12-23, citing Q-350 of
+> 2026-12-12). That reach is superseded by decision
+> [0096](0096-the-administrators-rights.md) (the owner's voice, 2026-12-16
+> 01:31 and 01:45): the vault's recipients are the administrators holding
+> `full` and the recovery key. The owner's word of 2026-12-22 20:47 was
+> "at least two keys on record", not who is a recipient, so 0096 stands --
+> an owner's decision over a lane's.

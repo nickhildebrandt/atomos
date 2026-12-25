@@ -2,10 +2,11 @@
 
 //! The specification of requirements as the repository's rules read it
 //! (`atomos-conformance`, CONTRIBUTING §7a rules 1, 2 and 10): the input
-//! split at its NUL bytes into the README, a page of requirements and the
-//! inventory of sources, each read as Markdown tables -- the areas, the
-//! levels by path, the rows and their cells, the references they make --
-//! and judged by the book's three rules. Whoever changes the checkout
+//! split at its NUL bytes into the README, a page of requirements, the
+//! inventory of sources and the desktop's rulebook, each read as Markdown
+//! -- the areas, the levels by path, the rows and their cells, the rules
+//! and the records beside them, the references they make -- and judged by
+//! the book's three rules. Whoever changes the checkout
 //! writes it. Whatever it is, the rules answer with findings, each in the
 //! book or in CONTRIBUTING, whose tables the cells are read against, and
 //! never stop.
@@ -13,10 +14,11 @@
 use atomos_conformance::{RULES, Rule, Tree, check, specification};
 
 /// The book's files the input's parts become, in order.
-const PATHS: [&str; 3] = [
+const PATHS: [&str; 4] = [
     "docs/specification/README.md",
     "docs/specification/page.md",
     "docs/specification/sources.md",
+    "docs/desktop/rules.md",
 ];
 
 /// One run: the input's parts as the book's files, the book's rules -- the
@@ -37,12 +39,17 @@ fn exercise(data: &[u8]) {
         .collect();
     for finding in check(&book, &tree) {
         assert!(
-            finding.path.starts_with("docs/specification/") || finding.path == "CONTRIBUTING.md",
+            finding.path.starts_with("docs/specification/")
+                || finding.path == PATHS[3]
+                || finding.path == "CONTRIBUTING.md",
             "{finding}"
         );
     }
     for requirement in specification::requirements(&tree) {
-        assert_eq!(requirement.path, PATHS[1], "{requirement:?}");
+        assert!(
+            requirement.path == PATHS[1] || requirement.path == PATHS[3],
+            "{requirement:?}"
+        );
     }
 }
 
