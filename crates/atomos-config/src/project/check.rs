@@ -414,15 +414,17 @@ impl Project {
                 ));
             }
             if let (Some(dhcp), Some(range)) = (&network.dhcp, &network.range)
-                && let (Some((octets, prefix)), Some((first, last))) = (
+                && let (Some(network), Some((first, last))) = (
                     crate::schema::networks::parse_cidr(&range.value),
                     crate::schema::networks::parse_range(&dhcp.value),
                 )
             {
-                let mask = crate::schema::networks::mask(prefix);
-                let base = u32::from_be_bytes(octets);
-                let inside = |address: u32| address & mask == base;
-                if !inside(first) || !inside(last) || first == base || last == base | !mask {
+                let inside = |address: u32| network.holds(address.into());
+                if !inside(first)
+                    || !inside(last)
+                    || first == u32::from(network.first())
+                    || last == u32::from(network.last())
+                {
                     return Err(refused(
                         path,
                         at(dhcp),
