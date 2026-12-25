@@ -1,0 +1,3 @@
+TESTD endured lasts memory machine	figures
+TESTD endured summary 18446744073709551615 last, 1 exhausts, 0 unjudged
+TESTD endured summary 1 last, 0 exhausts, 0 unjudged
