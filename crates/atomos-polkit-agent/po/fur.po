@@ -33,11 +33,13 @@ msgstr "Password"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Mi displâs, no je lade drete. Prove di gnûf."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "La autenticazion no je disponibile: impussibil contatâ il servizi di autenticazion."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Nol è pussibil dâ cheste rispueste: e je masse lungje o e conten un salt di rie."
 
 msgid "Identity"
 msgstr "Identitât"

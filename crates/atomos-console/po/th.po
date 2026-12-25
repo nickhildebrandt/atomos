@@ -63,8 +63,9 @@ msgstr "_คัดลอก"
 msgid "_Paste"
 msgstr "_วาง"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Select All"
-msgstr "เ_ลือกทั้งหมด"
+msgstr "_เลือกทั้งหมด"
 
 msgid "Show in _Files"
 msgstr "แสดงใน “ไ_ฟล์”"
@@ -78,8 +79,9 @@ msgstr "แ_สดงแท็บทั้งหมด"
 msgid "_Fullscreen"
 msgstr "เ_ต็มจอ"
 
-msgid "Leave _Fullscreen"
-msgstr "ออกจากเ_ต็มจอ"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Leave Fullscreen"
+msgstr "_ออกจากเต็มจอ"
 
 msgid "Shrink Text"
 msgstr "ย่อข้อความ"
@@ -99,14 +101,16 @@ msgstr "เมนูหลัก"
 msgid "New Tab"
 msgstr "แท็บใหม่"
 
+# Taken from GNOME's gnome-text-editor catalogue (main, 385b97f31f8c).
 msgid "_Move to New Window"
-msgstr ""
+msgstr "_ย้ายไปหน้าต่างใหม่"
 
 msgid "_Close"
 msgstr "_ปิด"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "ปุ่มลัดแป้นพิมพ์"
 
 msgid "translator-credits"
 msgstr "Aefgh Threenine"
@@ -117,98 +121,126 @@ msgstr "_ปรับแต่ง"
 msgid "_Keyboard Shortcuts"
 msgstr "ปุ่_มลัดแป้นพิมพ์"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "_Help"
-msgstr ""
+msgstr "_วิธีใช้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "ส่วนหนึ่งของเดสก์ท็อป atomos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "โปรแกรมนี้ไม่มีการรับประกันใด ๆ ทั้งสิ้น คุณสามารถแบ่งปันและแก้ไขโปรแกรมนี้ได้ภายใต้เงื่อนไขของ <a href=\"%1$s\">%2$s</a>"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "อนุญาตใช้งานภายใต้ <a href=\"%1$s\">%2$s</a> เดสก์ท็อป atomos ได้แก้ไขโปรแกรมนี้ในปี %3$s และรุ่นที่แก้ไขแล้วอนุญาตใช้งานภายใต้ <a href=\"%4$s\">%5$s</a>"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "สัญญาอนุญาตและผู้เขียนของไลบรารีนี้มีระบุไว้ใน<a href=\"%s\">ไฟล์ลิขสิทธิ์ของไลบรารี</a>"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "ผู้เขียน %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU General Public License รุ่นที่ 2 หรือรุ่นถัดมา"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU General Public License รุ่นที่ 3 หรือรุ่นถัดมา"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Library General Public License รุ่นที่ 2 หรือรุ่นถัดมา"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License รุ่นที่ 2.1 หรือรุ่นถัดมา"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Lesser General Public License รุ่นที่ 3 หรือรุ่นถัดมา"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "สัญญาอนุญาต Apache รุ่นที่ 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "ไม่ได้ติดตั้งคู่มือไว้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "ไม่สามารถเปิดคู่มือได้"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "การดำเนินการ"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "ยกเลิก"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "เสร็จแล้ว"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "ยกเลิกแล้ว"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "การดำเนินการ %d รายการสิ้นสุดแล้ว"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "มีการดำเนินการที่กำลังทำงานอยู่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "การดำเนินการยังทำงานอยู่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "การดำเนินการสามารถทำงานต่อไปได้หลังจากปิดหน้าต่าง และจะมีการแจ้งเตือนเมื่อสิ้นสุดแล้ว"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_ทำงานต่อไป"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "_ยกเลิกการดำเนินการ"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_ย้อนกลับ"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "ค้นหา"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "ตำแหน่ง"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "ตัวเลือกมุมมอง"
 
 msgid "Console"
 msgstr "คอนโซล"
@@ -292,12 +324,14 @@ msgstr "_ปิด"
 msgid "No Font Set"
 msgstr "ไม่ได้กำหนดแบบอักษร"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the text's size as a percentage, as in "120%".
 msgid "%s%%"
-msgstr ""
+msgstr "%s%%"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "แสดงเลขรุ่นแล้วออก"
 
 msgid "Set the working directory"
 msgstr "ตั้งค่าไดเรกทอรีทำงาน"
@@ -311,8 +345,9 @@ msgstr "ตั้งค่าชื่อเริ่มแรกของหน
 msgid "TITLE"
 msgstr "TITLE"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Open a tab in the window last used"
-msgstr ""
+msgstr "เปิดแท็บในหน้าต่างที่ใช้ล่าสุด"
 
 msgid "Execute the argument to this option inside the terminal"
 msgstr "ปฏิบัติอาร์กิวเมนต์ของตัวเลือกนี้ภายในเทอร์มินัล"
@@ -334,17 +369,20 @@ msgctxt "shortcut window"
 msgid "New Window"
 msgstr "หน้าต่างใหม่"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgctxt "shortcut window"
 msgid "Quit"
-msgstr ""
+msgstr "ออก"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcut window"
 msgid "Preferences"
-msgstr ""
+msgstr "ปรับแต่ง"
 
+# Taken from GNOME's gnome-clocks catalogue (main, cb6f572cbfe7).
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "ปุ่มลัดแป้นพิมพ์"
 
 msgctxt "shortcut window"
 msgid "Terminal"
@@ -436,68 +474,90 @@ msgstr "เปิดในคอนโซล"
 msgid "A simple user-friendly terminal emulator for the GNOME desktop."
 msgstr "เครื่องมือจำลองเทอร์มินัลซึ่งใช้งานได้ง่ายสำหรับเดสก์ท็อป GNOME"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Text size"
-msgstr ""
+msgstr "ขนาดข้อความ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The size of the terminal's text, as a factor of the font's, in steps of a tenth; every window and tab shares it."
-msgstr ""
+msgstr "ขนาดข้อความของเทอร์มินัล เป็นตัวคูณของขนาดแบบอักษร ปรับทีละหนึ่งในสิบ ใช้ร่วมกันทุกหน้าต่างและทุกแท็บ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Custom font"
-msgstr ""
+msgstr "แบบอักษรกำหนดเอง"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A Pango font description, family and size, used where use-system-font is off."
-msgstr ""
+msgstr "คำบรรยายแบบอักษรของ Pango (ตระกูลและขนาด) ที่ใช้เมื่อปิด use-system-font"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Use the system's monospace font"
-msgstr ""
+msgstr "ใช้แบบอักษรกว้างคงที่ของระบบ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal uses the desktop's monospace font rather than custom-font."
-msgstr ""
+msgstr "กำหนดว่าเทอร์มินัลจะใช้แบบอักษรกว้างคงที่ของเดสก์ท็อปแทน custom-font หรือไม่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Unlimited scrollback"
-msgstr ""
+msgstr "เลื่อนย้อนหลังได้ไม่จำกัด"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal keeps every line written, rather than scrollback-lines."
-msgstr ""
+msgstr "กำหนดว่าเทอร์มินัลจะเก็บทุกบรรทัดที่เขียนไว้ แทนที่จะเก็บตาม scrollback-lines หรือไม่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scrollback lines"
-msgstr ""
+msgstr "จำนวนบรรทัดย้อนหลัง"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many lines the terminal keeps above its screen."
-msgstr ""
+msgstr "จำนวนบรรทัดที่เทอร์มินัลเก็บไว้เหนือหน้าจอ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Audible bell"
-msgstr ""
+msgstr "เสียงเตือนแบบเล่นเสียง"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell plays the desktop's alert sound."
-msgstr ""
+msgstr "กำหนดว่าเสียงเตือนของเทอร์มินัลจะเล่นเสียงแจ้งเตือนของเดสก์ท็อปหรือไม่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Visual bell"
-msgstr ""
+msgstr "เสียงเตือนแบบเอฟเฟกต์ภาพ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the terminal's bell flashes the header bar."
-msgstr ""
+msgstr "กำหนดว่าเสียงเตือนของเทอร์มินัลจะทำให้แถบหัวหน้าต่างกะพริบหรือไม่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Software flow control"
-msgstr ""
+msgstr "การควบคุมการไหลของข้อมูลด้วยซอฟต์แวร์"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
-msgstr ""
+msgstr "กำหนดว่า Ctrl+S และ Ctrl+Q จะหยุดและกลับมาแสดงเอาต์พุตของเทอร์มินัลต่อ (XON/XOFF) แทนที่จะส่งไปถึงโปรแกรมที่ทำงานอยู่ในเทอร์มินัลหรือไม่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "ความกว้างหน้าต่าง"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "ความกว้างของหน้าต่างสุดท้ายเมื่อถูกปิดในขณะที่ไม่ได้ขยายแผ่ ค่า -1 หากยังไม่เคยปิดหน้าต่างใด"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "ความสูงหน้าต่าง"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr ""
+msgstr "ความสูงของหน้าต่างสุดท้ายเมื่อถูกปิดในขณะที่ไม่ได้ขยายแผ่ ค่า -1 หากยังไม่เคยปิดหน้าต่างใด"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "หน้าต่างขยายแผ่"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the last window was maximised when it was closed."
-msgstr ""
+msgstr "กำหนดว่าหน้าต่างสุดท้ายขยายแผ่อยู่หรือไม่เมื่อถูกปิด"

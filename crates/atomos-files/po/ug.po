@@ -19,11 +19,13 @@ msgstr "يېنىۋال(_U)"
 msgid "_Redo"
 msgstr "قايتىلا(_R)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_List View"
-msgstr ""
+msgstr "تىزىم كۆرۈنۈش(_L)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Grid View"
-msgstr ""
+msgstr "شادا كۆرۈنۈش(_G)"
 
 #. Translators: a menu item in a group of sorting options in a toolbar menu, with criterions such as "A-Z" or "Last Modified".
 msgctxt "menu item"
@@ -76,11 +78,14 @@ msgstr "ئەخلەتخانىدىن ئەسلىگە كەلتۈر(_R)"
 msgid "_Delete Permanently…"
 msgstr "مەڭگۈلۈك ئۆچۈر(_D)…"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
-msgstr ""
+msgstr "يۇلتۇزلا(_S)"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "يۇلتۇزنى چىقىرىۋەت(_U)"
 
 msgid "New _Folder…"
 msgstr "يېڭى قىسقۇچ(_F)…"
@@ -115,8 +120,9 @@ msgstr "يېڭى قىسقۇچ"
 msgid "List View"
 msgstr "تىزىم كۆرۈنۈش"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr ""
+msgstr "پەقەت ئالدىنقى نەتىجىلەرلا كۆرسىتىلدى. ھەممە ماس كەلگىنىنى كۆرۈش ئۈچۈن كىچىكرەك قىسقۇچتىن ئىزدەڭ."
 
 msgid "_Empty Trash…"
 msgstr "ئەخلەتخانا بوشات(_E)"
@@ -130,14 +136,16 @@ msgstr "ئاتى"
 msgid "Size"
 msgstr "چوڭلۇقى"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "ئورنى"
 
 msgid "Modified"
 msgstr "ئۆزگەرتىلگەن ۋاقتى"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "ھەرپتاختا تېزلەتمىسى"
 
 msgid "translator-credits"
 msgstr ""
@@ -153,86 +161,108 @@ msgstr "ھەرپتاختا تېزلەتمىسى(_K)"
 msgid "_Help"
 msgstr "ياردەم(_H)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos ئۈستەلئۈستىنىڭ بىر قىسمى."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "بۇ پىروگراممىنىڭ ھېچقانداق كاپالىتى يوق. ئۇنى <a href=\"%1$s\">%2$s</a> نىڭ شەرتلىرى بويىچە ھەمبەھىرلىسىڭىز ۋە ئۆزگەرتسىڭىز بولىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> بويىچە ئىجازەت بېرىلگەن. atomos ئۈستەلئۈستى ئۇنى %3$s-يىلى ئۆزگەرتكەن، ئۆزگەرتىلگەن نەشرىگە <a href=\"%4$s\">%5$s</a> بويىچە ئىجازەت بېرىلگەن."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "ئۇنىڭ ئىجازەتنامىلىرى ۋە ئاپتورلىرى <a href=\"%s\">نەشر ھوقۇقى ھۆججىتى</a> دە كۆرسىتىلگەن."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s نىڭ ئاپتورلىرى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 2-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 3-نەشرى ياكى يېڭىسى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU كۇتۇپخانا ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 2-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU يېنىكرەك ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 1.‏2‎‏-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU يېنىكرەك ئادەتتىكى ئاممىۋى ئىجازەت كېلىشىمى 3‎‏-نەشرى ياكى يېڭىسى"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache ئىجازەتنامىسى، ‪2.0 ‬نەشرى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "قوللانما ئورنىتىلمىغان"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "قوللانمىنى ئاچالمىدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "مەشغۇلاتلار"
 
 msgid "Cancel"
 msgstr "ۋاز كەچ"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "تاماملاندى"
 
 msgid "Cancelled"
 msgstr "ئەمەلدىن قالدۇرۇلدى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d مەشغۇلات ئاخىرلاشتى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "مەشغۇلاتلار ئىجرا بولۇۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "مەشغۇلات تېخى ئىجرا بولۇۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "مەشغۇلات كۆزنەك يېپىلغاندىن كېيىنمۇ داۋاملىق ئىجرا بولالايدۇ، ئاخىرلاشقاندا ئۇقتۇرۇش ئارقىلىق خەۋەر قىلىنىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "داۋاملىق ئىجرا قىل(_K)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "مەشغۇلاتنى ئەمەلدىن قالدۇر(_C)"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "قايت(_B)"
 
 msgid "Search"
 msgstr "ئىزدە"
@@ -387,17 +417,20 @@ msgstr "ھۆججەتنى يېقىنقىغا چاپلىيالمايدۇ"
 msgid "Cannot paste files into Trash"
 msgstr "ھۆججەتنى ئەخلەتخانىغا چاپلىيالمايدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"
-msgstr ""
+msgstr "«%s» نى ئەسلىگە كەلتۈرۈۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is a number of files.
 msgid "Restoring %'d file"
 msgid_plural "Restoring %'d files"
-msgstr[0] ""
+msgstr[0] "%'d ھۆججەتنى ئەسلىگە كەلتۈرۈۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The operation could not be finished."
-msgstr ""
+msgstr "مەشغۇلاتنى تاماملىيالمىدى."
 
 #. Translators: %s is the name of a file or folder.
 msgid "Permanently Delete “%s”?"
@@ -438,12 +471,14 @@ msgid "Deleting %'d file"
 msgid_plural "Deleting %'d files"
 msgstr[0] "%'d ھۆججەتنى ئۆچۈرۈۋاتىدۇ"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "More Actio_ns"
-msgstr ""
+msgstr "تېخىمۇ كۆپ مەشغۇلات(_N)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is what an app offers to do with files, such as Open in Console.
 msgid "Could not run “%s”"
-msgstr ""
+msgstr "«%s» نى ئىجرا قىلالمىدى"
 
 msgctxt "shortcuts dialog"
 msgid "App"
@@ -589,9 +624,10 @@ msgctxt "shortcuts dialog"
 msgid "Quit"
 msgstr "چېكىن"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgctxt "shortcuts dialog"
 msgid "Main Menu"
-msgstr ""
+msgstr "ئاساسىي تىزىملىك"
 
 msgid "File names cannot contain “/”"
 msgstr "ھۆججەت ئاتىدا «/» بولسا بولمايدۇ"
@@ -679,8 +715,9 @@ msgstr "ھۆججەتنى %s غا يۆتكەۋاتقاندا خاتالىق كۆ�
 msgid "Error while deleting."
 msgstr "ئۆچۈرۈۋاتقاندا خاتالىق كۆرۈلدى."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "%s"
-msgstr ""
+msgstr "%s"
 
 msgid "The item could not be renamed."
 msgstr "بۇ تۈرنىڭ ئاتىنى ئۆزگەرتەلمەيدۇ."
@@ -781,15 +818,17 @@ msgstr "قىسقۇچ قۇرۇشتىن يېنىۋال(_U)"
 msgid "_Redo Create Folder"
 msgstr "قىسقۇچ قۇرۇشنى قايتىلا(_R)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "folder;manager;explore;disk;filesystem;"
-msgstr ""
+msgstr "folder;manager;explore;disk;filesystem;قىسقۇچ;باشقۇرغۇچ;كۆز يۈگۈرت;دىسكا;ھۆججەت سىستېمىسى;"
 
 msgid "New Window"
 msgstr "يېڭى كۆزنەك"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Files is the file manager of the atomos Desktop. It provides a simple and integrated way of managing your files and browsing your file system."
-msgstr ""
+msgstr "ھۆججەت atomos ئۈستەلئۈستىنىڭ ھۆججەت باشقۇرغۇچىسى. ئۇ ھۆججەتلىرىڭىزنى باشقۇرۇش ۋە ھۆججەت سىستېمىڭىزدا كۆز يۈگۈرتۈشنىڭ ئاددىي ۋە بىرلەشتۈرۈلگەن ئۇسۇلىنى تەمىنلەيدۇ."
 
 msgid "Default folder viewer"
 msgstr "كۆڭۈلدىكى قىسقۇچ كۆرگۈچ"
@@ -800,8 +839,9 @@ msgstr "قىسقۇچنى زىيارەت قىلغاندا بۇ كۆرۈنۈشنى
 msgid "Default sort order"
 msgstr "كۆڭۈلدىكى تەرتىپلەش تەرتىپى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The default sort-order for viewed items."
-msgstr ""
+msgstr "كۆرسىتىلگەن تۈرلەرنىڭ كۆڭۈلدىكى تەرتىپلەش تەرتىپى."
 
 msgid "Reverse sort order in new windows"
 msgstr "يېڭى كۆزنەكتە ئەكسى تەرتىپتە تەرتىپلە"
@@ -809,17 +849,21 @@ msgstr "يېڭى كۆزنەكتە ئەكسى تەرتىپتە تەرتىپلە"
 msgid "If true, files in new windows will be sorted in reverse order. I.e., if sorted by name, then instead of sorting the files from “a” to “z”, they will be sorted from “z” to “a”; if sorted by size, instead of being incrementally they will be sorted decrementally."
 msgstr "ئەگەر true گە تەڭشەلسە، يېڭى كۆزنەكتىكى ھۆججەت ئەكسى تەرتىپتە تىزىلىدۇ. يەنى، ئەگەر ھۆججەت ئاتى بويىچە تىزىلسا «a» دىن «z» غا تىزىلغان بولسا، بۇ «z» دىن «a» غا تىزىلىدۇ؛ ئەگەر چوڭلۇقى بويىچە تىزىلسا ئەڭ چوڭ ھۆججەتنى ئەڭ ئالدىغا كىچىك ھۆججەتنى ئەڭ كەينىگە تىزىدۇ."
 
+# Taken from GNOME's glib catalogue (main, 3bf410cbd857).
 msgid "Show hidden files"
-msgstr ""
+msgstr "يوشۇرۇن ھۆججەتلەرنى كۆرسەت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether files and folders whose names start with a dot, or that a folder's “.hidden” file names, are shown."
-msgstr ""
+msgstr "ئاتى چېكىت بىلەن باشلانغان، ياكى قىسقۇچنىڭ «.hidden» ھۆججىتىدە ئاتى بار ھۆججەت ۋە قىسقۇچلار كۆرسىتىلەمدۇ يوق."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show thumbnails"
-msgstr ""
+msgstr "كىچىك سۈرەتنى كۆرسەت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether an image is shown by a thumbnail of itself rather than by its type's icon. Images are decoded by a confined helper."
-msgstr ""
+msgstr "سۈرەت ئۇنىڭ تۈرىنىڭ سىنبەلگىسى بىلەن ئەمەس، بەلكى ئۆزىنىڭ كىچىك سۈرىتى بىلەن كۆرسىتىلەمدۇ يوق. سۈرەتلەرنىڭ كودىنى چەكلەنگەن ياردەمچى پىروگرامما يېشىدۇ."
 
 msgid "Maximum image size for thumbnailing"
 msgstr "كىچىك سۈرەتنىڭ ئەڭ چوڭى"
@@ -827,23 +871,29 @@ msgstr "كىچىك سۈرەتنىڭ ئەڭ چوڭى"
 msgid "Images over this size (in megabytes) won’t be thumbnailed. The purpose of this setting is to avoid thumbnailing large images that may take a long time to load or use lots of memory."
 msgstr "بۇ چوڭلۇق (مېگابايت) تىن چوڭ بولغان سۈرەتكە كىچىك سۈرەت ھاسىل قىلمايدۇ. بۇ تەڭشەكنىڭ مەقسىتى چوڭ سۈرەتنىڭ كىچىك سۈرىتىنى بىر تەرەپ قىلىشنىڭ ئالدىنى ئېلىش چۈنكى ئۇنىڭغا كېتىدىغان ۋاقىت بەك كۆپ بولۇپ، ئىگىلەيدىغان ئەسلەكمۇ بەك كۆپ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show the sidebar"
-msgstr ""
+msgstr "يان بالداقنى كۆرسەت"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
-msgstr ""
+msgstr "ئەگەر true بولسا، يان بالداق يېڭى كۆزنەكلەردە كۆرسىتىلىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "كۆزنەك كەڭلىكى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window, kept when it closes."
-msgstr ""
+msgstr "ئاساسىي كۆزنەكنىڭ كەڭلىكى، يېپىلغاندا ساقلىنىدۇ."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "كۆزنەك ئېگىزلىكى"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window, kept when it closes."
-msgstr ""
+msgstr "ئاساسىي كۆزنەكنىڭ ئېگىزلىكى، يېپىلغاندا ساقلىنىدۇ."
 
 msgid "Whether the navigation window should be maximized"
 msgstr "يولباشچى كۆزنەك چوڭايتىلامدۇ يوق"

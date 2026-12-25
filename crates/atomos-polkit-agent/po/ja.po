@@ -31,11 +31,13 @@ msgstr "パスワード"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "申し訳ありません、認証に失敗しました。もう一度お試しください。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "認証を利用できません: 認証サービスに接続できません。"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "この応答は送信できません: 長すぎるか、改行が含まれています。"
 
 msgid "Identity"
 msgstr "ID"

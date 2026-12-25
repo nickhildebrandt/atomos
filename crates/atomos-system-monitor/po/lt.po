@@ -8,7 +8,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100=20) ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
 msgid "Device"
 msgstr "Įrenginys"
@@ -140,11 +140,12 @@ msgstr "_Savybės"
 msgid "_Memory Maps"
 msgstr "_Atminties sritys"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 #. Translators: this means 'Files that are open' (open is not a verb here)
 msgid "_Open Files"
-msgstr "_Atverti failai"
+msgstr "Atverti _failai"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr "_Pristabdyti…"
 
 msgid "_Resume"
@@ -153,8 +154,9 @@ msgstr "_Tęsti"
 msgid "_End…"
 msgstr "_Baigti…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Force Stop…"
-msgstr "_Priverstinai sustabdyti…"
+msgstr "P_riverstinai sustabdyti…"
 
 msgid "Search processes and users"
 msgstr "Ieškoti procesų ir naudotojų"
@@ -220,8 +222,9 @@ msgstr "Rodyti atmintį logaritmine skale"
 msgid "Show _All File Systems"
 msgstr "Rodyti _visas failų sistemas"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Refresh"
-msgstr "_Atnaujinti"
+msgstr "A_tnaujinti"
 
 msgid "System Monitor"
 msgstr "Sistemos monitorius"
@@ -389,8 +392,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klaviatūros trumpiniai"
 
 msgid "translator-credits"
 msgstr ""
@@ -409,100 +413,126 @@ msgstr "_Klaviatūros trumpiniai"
 msgid "_Help"
 msgstr "_Žinynas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Priklauso atomos darbalaukiui."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Ši programa pateikiama be jokių garantijų. Galite ją platinti ir keisti laikydamiesi licencijos <a href=\"%1$s\">%2$s</a> sąlygų."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Platinama pagal licenciją <a href=\"%1$s\">%2$s</a>. atomos darbalaukis programą pakeitė %3$s m., o pakeista versija platinama pagal licenciją <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Jos licencijos ir autoriai nurodyti <a href=\"%s\">autorių teisių faile</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s autoriai"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija, versija 2 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija, versija 3 arba vėlesnė"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Bibliotekų Bendroji Vieša Licencija, versija 2 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija su išimtimis, versija 2.1 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Bendroji Vieša Licencija su išimtimis, versija 3 arba vėlesnė"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache licencija, versija 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Žinynas neįdiegtas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Nepavyko atverti žinyno"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operacijos"
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Cancel"
-msgstr ""
+msgstr "Atsisakyti"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Baigta"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Atsisakyta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Baigta %d operacija"
+msgstr[1] "Baigtos %d operacijos"
+msgstr[2] "Baigta %d operacijų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Vykdomos operacijos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Operacija vis dar vykdoma"
+msgstr[1] "Operacijos vis dar vykdomos"
+msgstr[2] "Operacijos vis dar vykdomos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "Ji gali būti vykdoma ir užvėrus langą; kai ji baigsis, būsite informuoti pranešimu."
+msgstr[1] "Jos gali būti vykdomos ir užvėrus langą; kai jos baigsis, būsite informuoti pranešimu."
+msgstr[2] "Jos gali būti vykdomos ir užvėrus langą; kai jos baigsis, būsite informuoti pranešimu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Tęsti vykdymą"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
+msgstr[0] "_Nutraukti operaciją"
+msgstr[1] "_Nutraukti operacijas"
+msgstr[2] "_Nutraukti operacijas"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "_Back"
-msgstr ""
+msgstr "_Grįžti"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Vieta"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Rodymo parinktys"
 
 msgid "View current processes and monitor system state"
 msgstr "Rodo šiuo metu paleistus procesus ir sistemos būseną"
@@ -510,8 +540,9 @@ msgstr "Rodo šiuo metu paleistus procesus ir sistemos būseną"
 msgid "_About System Monitor"
 msgstr "_Apie sistemos monitorių"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Atspausdinti versijos informaciją ir išeiti"
 
 msgid "Show the Processes tab"
 msgstr "Rodyti procesų kortelę"
@@ -529,12 +560,14 @@ msgstr "Informacijos laukeliai"
 msgid "%s (PID %u)"
 msgstr "%s (PID %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "Procesas baigėsi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "Nepavyko nuskaityti proceso: %s"
 
 msgid "Memory Maps"
 msgstr "Atminties sritys"
@@ -605,9 +638,10 @@ msgstr "Podėlis %s"
 msgid "not available"
 msgstr "neprieinama"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%1$s (%2$s%%) iš %3$s"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -619,23 +653,29 @@ msgstr "_Užverti"
 msgid "_Cancel"
 msgstr "_Atsisakyti"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "Nepavyko nuskaityti sistemos būsenos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "Rodomi ne visi procesai: jų veikia daugiau, nei telpa sąraše"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "CPU istorija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "Atminties ir mainų srities istorija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "Tinklo istorija"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "Disko istorija"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -750,8 +790,9 @@ msgstr "Matyti ir tvarkyti sistemos išteklius"
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "Sistemos monitorius yra procesų stebyklė bei sistemos monitorius su patrauklia ir paprasta naudoti sąsaja."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "Sistemos monitorius gali padėti išsiaiškinti, kokios programos naudoja jūsų kompiuterio procesorių ar atmintį, gali tvarkyti veikiančias programas, priverstinai stabdyti nereaguojančius procesus ir keisti esamų procesų būseną."
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "Išteklių grafikai parodo greitą apžvalgą, kas vysta jūsų kompiuteryje, pateikdami paskutinį tinklo, atminties ir procesoriaus naudojimą."
@@ -759,20 +800,23 @@ msgstr "Išteklių grafikai parodo greitą apžvalgą, kas vysta jūsų kompiute
 msgid "Saves the currently viewed tab"
 msgstr "Išsaugo dabar žiūrimą kortelę"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "Puslapis, kurį langas rodo atsivėręs: resources, processes arba disks (failų sistemos). Komandų eilutėje nurodytas puslapis parodomas jo čia neįrašant."
 
 msgid "Determines which processes to show."
 msgstr "Nurodo, kuriuos procesus rodyti."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "Visi procesai (all), paties naudotojo procesai (user) arba tie, kurie veikė nuo paskutinio atnaujinimo (active)."
 
 msgid "Show process dependencies in tree form"
 msgstr "Rodyti proceso priklausomybes medžio forma"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "Ar procesai rodomi medžiu, kiekvienas po jį paleidusiu procesu, o ne plokščiu sąrašu."
 
 msgid "Solaris mode for CPU percentage"
 msgstr "CPU procentų „Solaris“ veiksena"
@@ -783,44 +827,51 @@ msgstr "Jeigu TEIGIAMA, system-monitor veikia „Solaris veiksenoje“, kur užd
 msgid "Show memory in IEC"
 msgstr "Rodyti atmintį su priešdėliais"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Ar procesų atmintis rašoma dvejetainiais vienetais (KiB, MiB, GiB), o ne dešimtainiais (kB, MB, GB)."
 
 msgid "Enable/Disable smooth refresh"
 msgstr "Įjungti/išjungti tolygų atnaujinimą"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "Ar procesų atnaujinimo intervalas ilgėja (iki dvigubai nustatyto), kol jų atnaujinimas Sistemos monitoriui užima daugiau nei penktadalį procesoriaus, ir vėl trumpėja, kai nebeužima."
 
 msgid "Show warning dialog when killing processes"
 msgstr "Nutraukiant procesus rodyti perspėjimo dialogą"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "Ar prieš baigiant arba priverstinai stabdant procesus klausiama patvirtinimo."
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "Laikas milisekundėmis tarp procesų rodinio atnaujinimų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "Kaip dažnai procesų sąrašas nuskaitomas iš naujo, milisekundėmis."
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "Laikas milisekundėmis tarp grafikų atnaujinimų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "Kaip dažnai į grafikus įtraukiamas naujas taškas, milisekundėmis."
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "Laikas milisekundėmis tarp įrenginių sąrašo atnaujinimų"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "Kaip dažnai failų sistemų sąrašas nuskaitomas iš naujo, milisekundėmis."
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "Laiko tarpas duomenų taškams išteklių grafikuose"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "Kiek taškų turi kiekvienas grafikas: jo plotis atnaujinimais."
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "Ar turėtų būti rodoma informacija apie visas failų sistemas"
@@ -843,125 +894,150 @@ msgstr "Jei TEIGIAMA, system-monitor rodys CPU grafiką kaip juostinę diagramą
 msgid "Show memory and swap in IEC"
 msgstr "Rodyti atmintį ir mainų sritį su priešdėliais"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Ar išteklių puslapis rašo atmintį ir mainų sritį dvejetainiais vienetais (KiB, MiB, GiB), o ne dešimtainiais (kB, MB, GB)."
 
 msgid "Show memory in logarithmic scale"
 msgstr "Rodyti atmintį logaritmine skale"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "Ar atminties ir mainų srities grafikas piešiamas logaritmine skale, kad mažas naudojimas būtų matomas šalia didelės visumos."
 
 msgid "Show network traffic in bits"
 msgstr "Rodyti tinklo srautą bitais"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "Ar tinklo sparta rašoma bitais per sekundę, o ne baitais."
 
 msgid "Show network totals in bits"
 msgstr "Rodyti tinklo srautą bitais"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "Ar tinklu gauto ir išsiųsto srauto sumos rašomos bitais, o ne baitais."
 
 msgid "CPU colors"
 msgstr "CPU spalvos"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "Kiekvieno procesoriaus linijos spalva procesorių tvarka, užrašyta kaip CSS spalva; už sąrašo esantis procesorius piešiamas jam skirta paletės spalva."
 
 msgid "Default graph memory color"
 msgstr "Numatytoji atminties grafiko spalva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "Atminties linijos spalva, užrašyta kaip CSS spalva."
 
 msgid "Default graph swap color"
 msgstr "Numatytoji mainų srities grafiko spalva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "Mainų srities linijos spalva, užrašyta kaip CSS spalva."
 
 msgid "Default graph incoming network traffic color"
 msgstr "Numatytoji gaunamo tinklo srauto grafiko spalva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "Tinklu gauto srauto linijos spalva, užrašyta kaip CSS spalva."
 
 msgid "Default graph outgoing network traffic color"
 msgstr "Numatytoji perduodamo tinklo srauto grafiko spalva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "Tinklu išsiųsto srauto linijos spalva, užrašyta kaip CSS spalva."
 
 msgid "Default graph disk read color"
 msgstr "Numatytoji disko skaitymo grafiko spalva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "Iš diskų nuskaitytų duomenų linijos spalva, užrašyta kaip CSS spalva."
 
 msgid "Default graph disk write color"
 msgstr "Numatytoji disko rašymo grafiko spalva"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "Į diskus įrašytų duomenų linijos spalva, užrašyta kaip CSS spalva."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Lango plotis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Pagrindinio lango plotis, kai jis paskutinį kartą buvo užvertas neišdidintas; -1, jei jis niekada nebuvo užvertas."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Lango aukštis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Pagrindinio lango aukštis, kai jis paskutinį kartą buvo užvertas neišdidintas; -1, jei jis niekada nebuvo užvertas."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Langas išdidintas"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Ar pagrindinis langas buvo išdidintas, kai paskutinį kartą buvo užvertas."
 
 msgid "Process view columns order"
 msgstr "Procesų rodinio stulpelių tvarka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "Stulpeliai, kuriuos rodo procesų sąrašas, rodymo tvarka, kiekvienas nurodytas savo žodžiu: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "Stulpelių pločiai"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "Kiekvieno naudotojo pakeisto dydžio stulpelio plotis pikseliais, nurodytas stulpelio žodžiu ir įrašomas užveriant langą; neįvardytas stulpelis gauna tokį plotį, kokio reikia jo turiniui."
 
 msgid "Process view sort column"
 msgstr "Procesų rodinio rikiavimo stulpelis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "Stulpelis, pagal kurį rikiuojamas procesų sąrašas, nurodytas jo žodžiu."
 
 msgid "Process view sort order"
 msgstr "Procesų rodinio rikiavimo tvarka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "Ar procesų sąrašas rikiuojamas nuo didžiausios reikšmės mažėjimo tvarka."
 
 msgid "Disk view columns order"
 msgstr "Diskų rodinio stulpelių tvarka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "Stulpeliai, kuriuos rodo failų sistemų sąrašas, rodymo tvarka, kiekvienas nurodytas savo žodžiu: device, directory, type, total, free, available, used."
 
 msgid "Disk view sort column"
 msgstr "Diskų rodinio rikiavimo stulpelis"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "Stulpelis, pagal kurį rikiuojamas failų sistemų sąrašas, nurodytas jo žodžiu."
 
 msgid "Disk view sort order"
 msgstr "Diskų rodinio stulpelių tvarka"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "Ar failų sistemų sąrašas rikiuojamas nuo didžiausios reikšmės mažėjimo tvarka."

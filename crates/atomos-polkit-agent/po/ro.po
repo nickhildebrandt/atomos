@@ -41,11 +41,13 @@ msgstr "Parola"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Nu a funcționat. Încearcă din nou."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Autentificarea nu este disponibilă: serviciul de autentificare nu poate fi contactat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Acest răspuns nu poate fi dat: este prea lung sau conține un salt de rând."
 
 msgid "Identity"
 msgstr "Identitate"

@@ -71,9 +71,11 @@ msgstr "Sammutusvalikko"
 msgid "%b %-e_%R"
 msgstr "%-e.%-m._%H.%M"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. The time left, as minutes and seconds: 4:05.
 msgid "Too many failed attempts. Try again in %s."
-msgstr ""
+msgstr "Liian monta epäonnistunutta yritystä. Yritä uudelleen %s kuluttua."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
-msgstr ""
+msgstr "Istuntoa ei voitu käynnistää."

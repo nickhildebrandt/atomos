@@ -18,13 +18,15 @@ msgstr "Escaneig"
 msgid "Scan _Sides"
 msgstr "_Cares a escanejar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: the front side of a page alone
 msgid "Front"
-msgstr ""
+msgstr "Anvers"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Preferences Dialog: both sides of a page, where the feeder turns it
 msgid "Both"
-msgstr ""
+msgstr "Ambdues cares"
 
 #. Label beside page size combo box
 msgid "_Page Size"
@@ -74,9 +76,10 @@ msgstr "A_5"
 msgid "A_6"
 msgstr "A_6"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 #. Radio button for cropping page to US letter size
 msgid "_Letter"
-msgstr "_Carta EUA"
+msgstr "Carta _EUA"
 
 #. Radio button for cropping to page to US legal size
 msgid "Le_gal"
@@ -94,9 +97,10 @@ msgstr "A_3"
 msgid "_Custom"
 msgstr "_Personalitzat"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 #. Menu item to rotate the crop area
 msgid "_Rotate Crop"
-msgstr "_Gira l'escapçament"
+msgstr "Gira _l'escapçament"
 
 msgid "_Single Page"
 msgstr "Pàgina _individual"
@@ -110,11 +114,13 @@ msgstr "_Múltiples pàgines des d'un escàner pla"
 msgid "_Text"
 msgstr "_Text"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Image"
-msgstr "_Imatge"
+msgstr "Im_atge"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_New Document"
-msgstr ""
+msgstr "Document _nou"
 
 msgctxt "menu"
 msgid "_Reorder Pages…"
@@ -143,14 +149,16 @@ msgstr "Menú principal"
 msgid "Export"
 msgstr "Exporta"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "Scanner"
-msgstr ""
+msgstr "Escàner"
 
 msgid "Refresh Device List"
 msgstr "Actualitza la llista de dispositius"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Pages"
-msgstr ""
+msgstr "Pàgines"
 
 msgid "Rotate Left (counter-clockwise)"
 msgstr "Gira cap a l'esquerra (en sentit antihorari)"
@@ -186,102 +194,134 @@ msgstr "No s'ha pogut guardar el fitxer"
 msgid "Unable to encode page %i"
 msgstr "No s'ha pogut codificar la pàgina %i"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service is not running. Restart the computer; if scanning still fails, ask your administrator to check the scan service."
-msgstr ""
+msgstr "El servei d'escaneig no s'està executant. Reinicieu l'ordinador; si l'escaneig continua fallant, demaneu a l'administrador que comprove el servei d'escaneig."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service answered in a way Document Scanner does not understand. Close Document Scanner and try again; if it fails again, ask your administrator to update the computer."
-msgstr ""
+msgstr "El servei d'escaneig ha respost d'una manera que l'Escàner de documents no entén. Tanqueu l'Escàner de documents i torneu-ho a provar; si torna a fallar, demaneu a l'administrador que actualitze l'ordinador."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner was not found again. Check that it is switched on and connected to this network, then refresh the list of scanners."
-msgstr ""
+msgstr "No s'ha tornat a trobar l'escàner. Comproveu que estiga engegat i connectat a esta xarxa i, a continuació, actualitzeu la llista d'escàners."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Another person on this computer is scanning with this scanner. Try again when their scan has finished."
-msgstr ""
+msgstr "Una altra persona d'este ordinador està escanejant amb este escàner. Torneu-ho a provar quan haja acabat el seu escaneig."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner has not been confirmed yet. Compare the fingerprint shown with the one on the scanner's panel or its own web page, and confirm it only if they are the same."
-msgstr ""
+msgstr "Este escàner encara no s'ha confirmat. Compareu l'empremta digital que es mostra amb la del tauler de l'escàner o de la seua pàgina web, i confirmeu-lo només si són iguals."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner shows a different key than the one confirmed before. If it was reset or replaced, compare and confirm its new fingerprint; otherwise do not scan with it, as another device may be answering in its place."
-msgstr ""
+msgstr "Este escàner mostra una clau diferent de la que es va confirmar abans. Si s'ha restablit o substituït, compareu i confirmeu la seua empremta digital nova; en cas contrari, no escanegeu amb ell, ja que un altre dispositiu podria estar responent en el seu lloc."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers no encrypted connection. Turn on HTTPS in the scanner's own settings, or ask your administrator to allow it as an exception."
-msgstr ""
+msgstr "Este escàner no oferix cap connexió xifrada. Activeu l'HTTPS en la configuració del mateix escàner, o demaneu a l'administrador que el permeta com a excepció."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner could not be reached. Check that it is switched on and connected to the network, then try again. A scanner that offers only an older encryption needs an exception from your administrator."
-msgstr ""
+msgstr "No s'ha pogut accedir a l'escàner. Comproveu que estiga engegat i connectat a la xarxa i torneu-ho a provar. Un escàner que només oferix un xifratge antic necessita una excepció de l'administrador."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner answered in a way no scanner should. Switch it off and on again, then try again."
-msgstr ""
+msgstr "L'escàner ha respost d'una manera que cap escàner no hauria de respondre. Apagueu-lo i torneu-lo a engegar, i després torneu-ho a provar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan from there. Choose Single Page to scan from the glass, or All Pages From Feeder to scan from the document feeder."
-msgstr ""
+msgstr "Este escàner no pot escanejar des d'allí. Trieu Pàgina individual per a escanejar des del vidre, o Totes les pàgines de l'alimentador per a escanejar des de l'alimentador de documents."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan both sides of a page. Choose the front side only in Preferences."
-msgstr ""
+msgstr "Este escàner no pot escanejar les dues cares d'una pàgina. Trieu només l'anvers en les Preferències."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner does not offer the colour or resolution asked for. Choose another resolution in Preferences, or scan as Text or as Image."
-msgstr ""
+msgstr "Este escàner no oferix el color o la resolució demanats. Trieu una altra resolució en les Preferències, o escanegeu com a Text o com a Imatge."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner cannot scan the chosen paper size. Choose Automatic or a smaller size in Preferences."
-msgstr ""
+msgstr "Este escàner no pot escanejar la mida de paper triada. Trieu Automàtic o una mida més xicoteta en les Preferències."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner offers its pages only in a format that cannot be used. Use another scanner."
-msgstr ""
+msgstr "Este escàner només oferix les pàgines en un format que no es pot utilitzar. Utilitzeu un altre escàner."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is busy with other work. Wait until it has finished, then scan again."
-msgstr ""
+msgstr "L'escàner està ocupat amb una altra faena. Espereu que acabe i torneu a escanejar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Put the pages in the document feeder, then scan again; or choose Single Page to scan from the glass."
-msgstr ""
+msgstr "Poseu les pàgines en l'alimentador de documents i torneu a escanejar; o trieu Pàgina individual per a escanejar des del vidre."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Paper is jammed in the document feeder. Open the feeder, remove the paper, and scan again."
-msgstr ""
+msgstr "Hi ha paper encallat en l'alimentador de documents. Obriu l'alimentador, lleveu el paper i torneu a escanejar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder's cover is open. Close it, then scan again."
-msgstr ""
+msgstr "La tapa de l'alimentador de documents està oberta. Tanqueu-la i torneu a escanejar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The document feeder did not take the pages one at a time. Straighten the stack, put it back in the feeder, and scan again."
-msgstr ""
+msgstr "L'alimentador de documents no ha agafat les pàgines d'una en una. Endreceu la pila, torneu-la a posar en l'alimentador i torneu a escanejar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner is calibrating itself. Wait a moment, then scan again."
-msgstr ""
+msgstr "L'escàner s'està calibrant. Espereu un moment i torneu a escanejar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner has stopped. Check its panel for a message, then scan again."
-msgstr ""
+msgstr "L'escàner s'ha parat. Comproveu si hi ha algun missatge en el seu tauler i torneu a escanejar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner reports a fault. Check its panel for a message, or switch it off and on again, then scan again."
-msgstr ""
+msgstr "L'escàner informa d'una avaria. Comproveu si hi ha algun missatge en el seu tauler, o apagueu-lo i torneu-lo a engegar, i després torneu a escanejar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan stopped because this computer did not keep up. Close other programs and scan again."
-msgstr ""
+msgstr "L'escaneig s'ha parat perquè este ordinador no ha pogut seguir el ritme. Tanqueu altres programes i torneu a escanejar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The confirmed scanners cannot be read on this computer, so no scanner is used. Ask your administrator to check the scan service."
-msgstr ""
+msgstr "Els escàners confirmats no es poden llegir en este ordinador, de manera que no s'utilitza cap escàner. Demaneu a l'administrador que comprove el servei d'escaneig."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be received completely. Scan it again, at a lower resolution if it is very large."
-msgstr ""
+msgstr "No s'ha pogut rebre la pàgina completa. Torneu-la a escanejar, a una resolució més baixa si és molt gran."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is a media type the scanner names, such as image/tiff.
 msgid "The scanner sent the page as %s, which Document Scanner cannot show yet. Use another scanner."
-msgstr ""
+msgstr "L'escàner ha enviat la pàgina com a %s, que l'Escàner de documents encara no pot mostrar. Utilitzeu un altre escàner."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on."
-msgstr ""
+msgstr "L'escàner ha enviat una pàgina malmesa. Torneu-la a escanejar; si torna a estar malmesa, apagueu l'escàner i torneu-lo a engegar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences."
-msgstr ""
+msgstr "La pàgina és massa gran per a conservar-la. Torneu-la a escanejar a una resolució més baixa, que podeu triar en les Preferències."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
-msgstr ""
+msgstr "No s'ha pogut escriure el fitxer. Trieu una altra carpeta, o allibereu espai, i torneu a guardar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page could not be encoded in the format chosen. Choose another format, such as PNG, and save again."
-msgstr ""
+msgstr "No s'ha pogut codificar la pàgina en el format triat. Trieu un altre format, com ara PNG, i torneu a guardar."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
-msgstr ""
+msgstr "Escanegeu una pàgina abans de guardar el document."
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Dreceres de teclat"
 
 msgid "translator-credits"
 msgstr ""
@@ -301,99 +341,125 @@ msgstr "_Dreceres del teclat"
 msgid "_Help"
 msgstr "_Ajuda"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "Part de l'escriptori atomos."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Este programa no té cap garantia. El podeu compartir i modificar d'acord amb els termes de la <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Publicat sota la <a href=\"%1$s\">%2$s</a>. L'escriptori atomos el va modificar l'any %3$s, i la versió modificada es publica sota la <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Les seues llicències i els seus autors s'indiquen en el <a href=\"%s\">seu fitxer de drets d'autor</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "Autors de %s"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "Llicència Pública General GNU, versió 2 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "Llicència Pública General GNU, versió 3 o posterior"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "Llicència Pública General de Biblioteques GNU, versió 2 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Llicència Pública General Reduïda GNU, versió 2.1 o posterior"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Llicència Pública General Reduïda GNU, versió 3 o posterior"
 
+# Taken from GNOME's libadwaita catalogue (main, 50e4639160e8).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Llicència Apache, versió 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "El manual no està instal·lat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "No s'ha pogut obrir el manual"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Operacions"
 
 msgid "Cancel"
 msgstr "Cancel·la"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Acabat"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Cancel·lat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Ha acabat %d operació"
+msgstr[1] "Han acabat %d operacions"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Hi ha operacions en curs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Encara hi ha una operació en curs"
+msgstr[1] "Encara hi ha operacions en curs"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Pot continuar executant-se després de tancar la finestra, i una notificació vos avisarà quan haja acabat."
+msgstr[1] "Poden continuar executant-se després de tancar la finestra, i una notificació vos avisarà quan hagen acabat."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Continua executant-se"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Cancel·la l'operació"
+msgstr[1] "_Cancel·la les operacions"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "A_rrere"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Search"
-msgstr ""
+msgstr "Cerca"
 
+# Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Location"
-msgstr ""
+msgstr "Ubicació"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Opcions de la vista"
 
 msgid "Make a digital copy of your photos and documents"
 msgstr "Feu una còpia digital de les vostres fotografies i documents"
@@ -471,8 +537,9 @@ msgstr "_Cancel·la"
 msgid "_Close"
 msgstr "_Tanca"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scanned document has not been saved"
-msgstr ""
+msgstr "El document escanejat no s'ha guardat"
 
 #. Preferences dialog: Label for default resolution in resolution list
 msgid "%d dpi (default)"
@@ -515,12 +582,15 @@ msgstr "Capgira les pàgines parelles cap per avall"
 msgid "Reverse"
 msgstr "Inverteix"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This scanner sends compressed pages only: fine detail may be lost"
-msgstr ""
+msgstr "Este escàner només envia pàgines comprimides: es poden perdre els detalls fins"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Confirm the Scanner"
-msgstr ""
+msgstr "Confirmeu l'escàner"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the scanner's name, %2$s the SHA-256 fingerprint of its certificate, %3$s that of its public key, each in colon-separated hexadecimal.
 msgid ""
 "Compare these fingerprints with the ones “%1$s” shows on its panel or its own web page. Confirm only if one of them is the same.\n"
@@ -529,9 +599,15 @@ msgid ""
 "\n"
 "Public key (SHA-256): %3$s"
 msgstr ""
+"Compareu estes empremtes digitals amb les que «%1$s» mostra en el seu tauler o en la seua pàgina web. Confirmeu-lo només si alguna d'elles és igual.\n"
+"\n"
+"Certificat (SHA-256): %2$s\n"
+"\n"
+"Clau pública (SHA-256): %3$s"
 
+# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
 msgid "C_onfirm"
-msgstr ""
+msgstr "C_onfirma"
 
 msgctxt "shortcut window"
 msgid "General"
@@ -613,31 +689,37 @@ msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Guarda el document escanejat"
 
+# Taken from GNOME's loupe catalogue (main, caf071331380).
 msgctxt "shortcut window"
 msgid "Close Window"
-msgstr ""
+msgstr "Tanca la finestra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"
-msgstr ""
+msgstr "escaneja;escàner;escàner pla;alimentador;adf;"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "A really easy way to scan both text and images. You can crop out the bad parts of an image and rotate it if it is the wrong way round. You can save your scans as a PDF document or as JPEG or PNG images."
-msgstr ""
+msgstr "Una manera realment fàcil d'escanejar tant text com imatges. Podeu escapçar les parts dolentes d'una imatge i girar-la si està del revés. Podeu guardar els escaneigs com a document PDF o com a imatges JPEG o PNG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This app scans through the atomos scan service, from network scanners that speak eSCL (AirScan)."
-msgstr ""
+msgstr "Esta aplicació escaneja mitjançant el servei d'escaneig d'atomos, des d'escàners de xarxa que parlen eSCL (AirScan)."
 
 msgid "Device to scan from"
 msgstr "Dispositiu d'escaneig"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The scan service's id of the scanner last scanned from."
-msgstr ""
+msgstr "L'identificador que dona el servei d'escaneig a l'últim escàner amb què s'ha escanejat."
 
 msgid "Type of document being scanned"
 msgstr "Tipus de document a escanejar"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Type of document being scanned. This setting decides on the scan resolution and colors."
-msgstr ""
+msgstr "Tipus de document a escanejar. Este paràmetre determina la resolució i els colors de l'escaneig."
 
 msgid "Width of paper in tenths of a mm"
 msgstr "Amplària del paper en dècimes de mm"
@@ -672,8 +754,9 @@ msgstr "La cara de la pàgina a escanejar."
 msgid "Delay in millisecond between pages"
 msgstr "Retard en mil·lisegons entre pàgines"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "When scanning multiple pages, the delay in milliseconds between pages."
-msgstr ""
+msgstr "En escanejar diverses pàgines, el retard en mil·lisegons entre pàgines."
 
 msgid "Directory to save files to"
 msgstr "Directori on guardar els fitxers"
@@ -684,8 +767,9 @@ msgstr "El directori on guardar els fitxers. Per defecte serà el directori de d
 msgid "File format that is used for saving image files"
 msgstr "Format de fitxer que s'utilitza per a guardar fitxers d'imatge"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "MIME type of the format which should be used by default, when saving image files."
-msgstr ""
+msgstr "Tipus MIME del format que s'ha d'utilitzar per defecte en guardar fitxers d'imatge."
 
 msgid "Quality value to use for JPEG compression"
 msgstr "Valor de la qualitat a utilitzar per a la compressió JPEG"
@@ -693,20 +777,26 @@ msgstr "Valor de la qualitat a utilitzar per a la compressió JPEG"
 msgid "Quality value to use for JPEG compression."
 msgstr "Valor de la qualitat a utilitzar per a la compressió JPEG."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Amplària de la finestra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "L'amplària de la finestra principal quan es va tancar per última vegada, sense maximitzar; -1 si no s'ha tancat mai."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Alçària de la finestra"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "L'alçària de la finestra principal quan es va tancar per última vegada, sense maximitzar; -1 si no s'ha tancat mai."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Finestra maximitzada"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Si la finestra principal estava maximitzada quan es va tancar per última vegada."

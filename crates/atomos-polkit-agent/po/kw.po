@@ -38,11 +38,13 @@ msgstr "Ger-tremena"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Soweth, ny oberys henna. Assayewgh arta mar pleg."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Nyns yw omgelmyans kavadow: ny yllir hedhes an gonis omgelmyans."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Ny yllir ri an gorthyp-ma: re hir yw po yma terrys linen ynno."
 
 msgid "Identity"
 msgstr "Honanieth"

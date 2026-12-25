@@ -71,9 +71,11 @@ msgstr "Сөндіру мәзірі"
 msgid "%b %-e_%R"
 msgstr "%b %-e_%R"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. The time left, as minutes and seconds: 4:05.
 msgid "Too many failed attempts. Try again in %s."
-msgstr ""
+msgstr "Тым көп сәтсіз талап. %s өткен соң қайталап көріңіз."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
-msgstr ""
+msgstr "Сессияны бастау мүмкін болмады."

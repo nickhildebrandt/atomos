@@ -32,11 +32,13 @@ msgstr "Jelszó"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Elnézést, ez nem sikerült. Próbálja újra."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "A hitelesítés nem érhető el: a hitelesítési szolgáltatás nem elérhető."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Ez a válasz nem adható meg: túl hosszú, vagy sortörést tartalmaz."
 
 msgid "Identity"
 msgstr "Személyazonosság"
