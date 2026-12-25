@@ -251,3 +251,73 @@ above 2 % -- the notice is replaced by the level's (critical, or low with
 its charge), so that the screen never announces a power-off that is not
 coming. The departure from GNOME's words in point 1 ("Connect power.
 The battery is almost empty.") ends with it.
+
+## Amended 2026-12-24: the sound (roadmap M22.19's sound, M22.12's volume; block quicksettings2)
+
+The daemon is the session's one client of the person's sound server for
+the desktop's parts that are no app: the quick settings' volume now, the
+volume keys once they are ported (02-mediakeys, which calls the same
+functions inside the daemon). The shell links no sound library and holds
+no socket of the sound server's; it reads and writes the volume over the
+session bus, as it does the brightness. This is point 6's reasoning for the
+battery applied to sound: the alternative, the shell speaking to the sound
+server itself, would give the session two clients of it beside the
+Settings' -- the shell's and the daemon's for the keys, which must keep
+working while a crashed top bar is started again -- and the top bar, the
+most privileged component of the shell, a second protocol and a parser of
+what the sound server sends.
+
+1. **The protocol is decision 0241's**, `atomos-pulseaudio`, spoken to
+   PipeWire's `PulseAudio` server at `pulse/native` in the person's runtime
+   directory, where libpulse and the Settings find it; no libpipewire is
+   linked (archreview-r17 R17-15). The connection is the daemon's own, a
+   socket that never waits in the daemon's one `poll(2)`, the protocol
+   itself without a socket (`sound::session`), so that what a server can
+   make the daemon do is tested and fuzzed without one.
+2. **The state is read whole and followed.** The daemon subscribes to the
+   sinks, the sources, the server's defaults and the source outputs, and
+   reads the state whole -- the defaults, the sinks, the sources, the
+   recordings -- after each event, one reading at a time and one more after
+   it however many events came meanwhile; a reading is published only once
+   whole. The server acknowledges a change before it has taken it --
+   PipeWire's sets the node's properties after its answer --, so each
+   change the person made is held over the readings until one shows it, or
+   for ten seconds at most, after which the server's word is shown: the
+   slider is never pulled back by a reading older than the change. A
+   change replaces the one held of its kind and direction, so that a
+   slider dragged holds one change, not every step of the drag.
+3. **Its interface** is the object `/de/ts13/atomos/SettingsDaemon/Sound`,
+   interface `de.ts13.atomos.SettingsDaemon.Sound`: `OutputVolume`,
+   `InputVolume` (`i`, read and write, the default device's level in
+   percent of `PA_VOLUME_NORM`, 0 to 100, -1 where there is none or no
+   server), `OutputMuted`, `InputMuted` (`b`, read and write), `Output`,
+   `Input` (`s`, read and write, the default device's name), `Outputs`,
+   `Inputs` (`a(ss)`, read, each device's name and description, a sink's
+   monitor no input), `OutputHeadphones` (`b`, read) and `Recording`
+   (`b`, read). A write is gnome-shell's (`js/ui/status/volume.js`): a
+   level of nought mutes the device, any other unmutes it after its
+   channels are set, their balance kept; unmuting a silent device raises it
+   to a quarter first; a device chosen becomes the server's default, which
+   WirePlumber keeps. The change is published before its answer, so that
+   the caller hears the new value before its write ends. Refusals are
+   `de.ts13.atomos.SettingsDaemon.Error.NoSoundServer`, `.NoDevice` and
+   `.UnknownDevice`. None of it is privileged (R22.35): it does what any
+   client of the person's own sound server may do.
+4. **Idle means silent still.** With the server reached, every request
+   answered and no change held, nothing of the sound wakes the daemon; its
+   wait is bounded only while a request waits for its answer or a change is
+   held -- ten seconds, decision 0217's -- and while the server is not
+   reached, tried again as the power service is (a minute, doubling up to a
+   quarter of an hour, set back once a session lasted a minute). A server
+   that ends a session that had read its state -- restarted, as a
+   socket-activated one is at once -- is spoken to again at once, at most
+   once a minute, so that a server that ends every session is tried at the
+   doubling waits; one round reads at most 256 KiB of what the server sent,
+   so that a server that never stops sending holds back none of the
+   daemon's other work, and a request's deadline is judged after what came
+   is read.
+
+The input's slider shows while an application records, as upstream's does,
+read from the sound server's source outputs; the top bar's microphone icon
+is the privacy indicator's (07-privacyindicator, decision 0274 §7: one
+source of "in use"), not this interface's.

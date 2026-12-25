@@ -83,6 +83,21 @@ msgstr "Izklopi …"
 msgid "Log Out…"
 msgstr "Odjava …"
 
+msgid "Volume"
+msgstr "Glasnost"
+
+msgid "Open menu"
+msgstr "Odpri meni"
+
+msgid "Sound Output"
+msgstr "Odvod zvoka"
+
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "Sound Input"
+msgstr "Dovod zvoka"
+
 msgid "Brightness"
 msgstr "Svetlost"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "Program »%s« se ne odziva"
+
+msgid "Mute"
+msgstr "Utišaj"
+
+msgid "Unmute"
+msgstr "Povrni glasnost"

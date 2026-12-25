@@ -83,6 +83,21 @@ msgstr "Sexsi…"
 msgid "Log Out…"
 msgstr "Ffeɣ…"
 
+msgid "Volume"
+msgstr "Ableɣ"
+
+msgid "Open menu"
+msgstr "Ldi umuɣ"
+
+msgid "Sound Output"
+msgstr "Imesli n tuffɣa"
+
+msgid "Microphone"
+msgstr "Asawaḍ"
+
+msgid "Sound Input"
+msgstr "Imesli n unekcum"
+
 msgid "Brightness"
 msgstr "Tifawit"
 
@@ -271,3 +286,9 @@ msgstr ""
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” ur d-yettara ara"
+
+msgid "Mute"
+msgstr "Sgugem"
+
+msgid "Unmute"
+msgstr "Kkes asgugem"
