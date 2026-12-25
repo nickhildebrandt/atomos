@@ -1108,6 +1108,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         /// Property: whatever the stream and wherever its first message
         /// ends, the message and what is left are the stream, in order.
         #[test]

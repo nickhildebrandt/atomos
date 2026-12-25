@@ -26,6 +26,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # A problem's words, as the shipper says them.
 atomos-error = { workspace = true }
+# The property tests' one configuration, which keeps their failing cases
+# beside them (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Its reader held to any input, and every family written read back (§7);
 # the afl target is fuzz/targets/read_metrics_record.rs.
 proptest = { workspace = true }
