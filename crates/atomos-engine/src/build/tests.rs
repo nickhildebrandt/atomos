@@ -975,6 +975,110 @@ mod programs {
             atomos_error::said(&refused)
         );
     }
+
+    /// A component of the Management Plane of the test's own: a service
+    /// its crate declares the plane's.
+    const PLANE_PART: atomos_programs::Program = atomos_programs::Program {
+        name: "atomos-plane-part",
+        package: "atomos-plane-part",
+        role: atomos_programs::Role::Service,
+        path: "/usr/lib/atomos/atomos-plane-part",
+        identifier: None,
+        data: &[],
+        desktop: false,
+        set: None,
+        needs: &[],
+        packages: &[],
+        opens: &[],
+        reach: atomos_programs::Reach::Carried,
+        preview: None,
+        plane: true,
+        profile: "release",
+        undumpable: false,
+        opens_beneath: false,
+    };
+
+    /// A module that runs [`PLANE_PART`] on every machine: the breaker
+    /// of a plane's module, which runs it on the plane's machine alone.
+    struct Planing;
+
+    impl Module for Planing {
+        fn id(&self) -> atomos_modulekit::module::ModuleId {
+            atomos_modulekit::module::ModuleId::new("planing")
+        }
+
+        fn programs(&self) -> &'static [Runs] {
+            &[Runs {
+                program: &PLANE_PART,
+                mode: 0o755,
+            }]
+        }
+
+        fn runs(&self, _: &Config, _: &atomos_programs::Program) -> bool {
+            true
+        }
+    }
+
+    /// Verifies: REQ-PLANE-29.
+    ///
+    /// Requirement: a component of the Management Plane is laid on the
+    /// plane's machine alone -- a consumer of a managed project, and a
+    /// machine of an image project, which has no plane, are refused it,
+    /// the build stopped before anything is packed (Q-511, roadmap
+    /// M9.61, `plane:consumers-lean`). Technique: equivalence
+    /// partitioning over what the machine is to the plane, each of
+    /// `atomos_config::project::plane::Management`'s three values; the
+    /// breaker the row names, a plane program added to a consumer.
+    /// Oracle: Q-511 and project-core §4.4 -- a consumer carries no
+    /// plane binary.
+    #[test]
+    fn a_plane_program_is_laid_on_the_plane_s_machine_alone() {
+        use atomos_config::project::plane::{Management, Unmanaged};
+        let registry = Registry::new(vec![Box::new(Planing)], |_| {
+            atomos_modulekit::registry::Derived::new([1; 32], false)
+        })
+        .expect("one module");
+        let handed: deliver::Programs = [(PLANE_PART.name.to_owned(), program())]
+            .into_iter()
+            .collect();
+        let mut config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        for (management, machine) in [
+            (
+                Management::Consumer {
+                    plane: "router".to_owned(),
+                },
+                "a consumer of the plane another machine runs",
+            ),
+            (
+                Management::Image(Unmanaged::Alone),
+                "a machine of an image project, which has no plane",
+            ),
+        ] {
+            config.management = management;
+            let mut rootfs = Rootfs::new();
+            let refused = programs_laid(&config, &registry, &mut rootfs, &handed)
+                .expect_err("not the plane's machine");
+            let named = matches!(
+                refused,
+                Error::PlaneProgram("atomos-plane-part", said) if said == machine
+            );
+            assert!(named, "{refused:?}");
+            assert_eq!(
+                refused.to_string(),
+                format!(
+                    "plane:consumers-lean: atomos-plane-part is a component of the atomos \
+                     Management Plane, which the plane's machine alone carries, and this \
+                     machine is {machine}"
+                )
+            );
+            assert_eq!(rootfs.entries().len(), 0, "nothing laid");
+        }
+        config.management = Management::Plane { perimeter: None };
+        let mut rootfs = Rootfs::new();
+        programs_laid(&config, &registry, &mut rootfs, &handed).expect("the plane's machine");
+        assert_eq!(rootfs.read(PLANE_PART.path), Some(&program()[..]));
+    }
 }
 
 mod vault {
