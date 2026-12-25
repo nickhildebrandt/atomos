@@ -1369,7 +1369,7 @@ fn marks_a_document(line: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{position, reference_in};
-    use crate::edit::Placement;
+    use crate::Placement;
 
     #[test]
     fn a_reference_is_a_dollar_brace_that_no_escape_takes() {
