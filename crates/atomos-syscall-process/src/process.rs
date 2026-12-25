@@ -208,19 +208,21 @@ pub fn waitid(child: WaitId, options: WaitIdOptions) -> Result<Option<Pid>, Errn
         .map(|ended| ended.and_then(Pid::from_raw))
 }
 
-/// What a process spent of the processor, as the kernel accounts it to its
-/// parent when the parent reaps it: its own and that of every descendant
-/// it waited for, in user mode and in the kernel on its behalf -- the
-/// scheduler's count of the time its threads ran, split between the two
-/// by the kernel's sampling, never the clock's, which counts every wait
-/// for a processor too (CONTRIBUTING §5d rule 45). What a descendant left
-/// behind spends after its parent ended is not in it: that process is
-/// another's to reap.
+/// What processes spent of the processor, in user mode and in the kernel
+/// on their behalf -- the scheduler's count of the time their threads ran,
+/// split between the two by the kernel's sampling, never the clock's,
+/// which counts every wait for a processor too (CONTRIBUTING §5d rule 45).
+/// Read two ways: as the kernel accounts it to a parent when the parent
+/// reaps a child ([`wait4`]) -- the child's own and that of every
+/// descendant it waited for, but not what one left behind spends after its
+/// parent ended, which is another's to reap -- and as it accounts it to a
+/// control group ([`crate::control_group::cpu_stat`]) -- every process's
+/// in the group and beneath it, for as long as each was there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ProcessorTime {
-    /// In user mode (`ru_utime`).
+    /// In user mode (`ru_utime`; a group's `user_usec`).
     pub user: std::time::Duration,
-    /// In the kernel, on its behalf (`ru_stime`).
+    /// In the kernel, on its behalf (`ru_stime`; a group's `system_usec`).
     pub system: std::time::Duration,
 }
 

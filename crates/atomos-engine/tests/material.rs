@@ -315,6 +315,9 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
         signer: &signer,
         policy: &policy,
         ends: None,
+        accounting: &atomos_engine::accounting::Accounting::of_the_clock_alone(
+            "a test of the material, whose steps' cost it does not read",
+        ),
     };
     let printed = format!("{delivery:?}");
     assert!(printed.contains("init: 4096 bytes"), "{printed}");

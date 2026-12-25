@@ -183,6 +183,11 @@ pub struct Step {
     /// being what the build says when it ends (Q-312).
     #[serde(rename = "from_cache", serialize_with = "from_the_cache")]
     pub outcome: Outcome,
+    /// What it cost ([`crate::accounting`]): its time on the clock, and
+    /// what its programs spent of the processor and held of the memory --
+    /// how the build ran, as `built` says when, and nothing of what went
+    /// into it.
+    pub cost: crate::accounting::Cost,
 }
 
 /// A step's [`Outcome`] as the record writes it: whether its result came
@@ -860,6 +865,7 @@ pub(crate) mod tests {
             summary: "Write files".to_owned(),
             key: "1".to_owned(),
             outcome,
+            cost: crate::accounting::Cost::default(),
         };
         let record = super::Manifest {
             steps: vec![
@@ -873,9 +879,12 @@ pub(crate) mod tests {
         assert_eq!(
             written["steps"],
             serde_json::json!([
-                {"module": "files", "summary": "Write files", "key": "1", "from_cache": true},
-                {"module": "files", "summary": "Write files", "key": "1", "from_cache": false},
-                {"module": "files", "summary": "Write files", "key": "1", "from_cache": false},
+                {"module": "files", "summary": "Write files", "key": "1", "from_cache": true,
+                 "cost": {"elapsed_microseconds": 0}},
+                {"module": "files", "summary": "Write files", "key": "1", "from_cache": false,
+                 "cost": {"elapsed_microseconds": 0}},
+                {"module": "files", "summary": "Write files", "key": "1", "from_cache": false,
+                 "cost": {"elapsed_microseconds": 0}},
             ])
         );
     }

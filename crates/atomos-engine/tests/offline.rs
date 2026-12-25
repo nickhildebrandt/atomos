@@ -261,6 +261,8 @@ fn site() -> Filled {
 /// What a build said as it went, and what it came to.
 struct Outcome {
     built: Result<Built, build::Error>,
+    /// The plan's keys, each step's, in its order.
+    keys: Vec<String>,
     stages: Vec<String>,
     watched: Vec<(usize, Option<Ended>)>,
 }
@@ -327,13 +329,16 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     modules.push(Box::new(Keyring));
     let registry = common::registry(modules, &["installs"]);
     let sources = Sources::new(work);
-    let sandbox = Sandbox::with_helper(
+    // Each step's programs measured as `atomos build` measures them
+    // (roadmap M15.107).
+    let (sandbox, accounting) = Sandbox::with_helper(
         work.join("sandbox"),
         work.join("packages"),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
-    .expect("a sandbox of its own");
+    .expect("a sandbox of its own")
+    .measured();
     let material = material::Material::produced(
         &material::Material::wanted(&config),
         &material::Given::new(),
@@ -347,6 +352,12 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             mode: asked.mode,
         }));
     let stages = prepared.stages(&config).names().to_vec();
+    let keys = prepared
+        .plan()
+        .steps
+        .iter()
+        .map(|planned| planned.key.to_string())
+        .collect();
     let watching = Watching::default();
     let written = work.join(format!("written-{}", asked.named));
     std::fs::create_dir_all(&written).expect("a directory for the files");
@@ -379,11 +390,13 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             signer: common::db_signer(),
             policy: common::policy_key(),
             ends: None,
+            accounting: &accounting,
         },
         &mut Files(written),
     );
     Outcome {
         built,
+        keys,
         stages,
         watched: watching.0.into_inner().expect("held by nobody else"),
     }
@@ -512,6 +525,60 @@ fn installed_the_root_and_the_greeting(built: &Built) {
     assert_eq!(initramfs, [(RESCUE.name, RESCUE.version)]);
 }
 
+/// Verifies: REQ-BUILD-17, REQ-BUILD-18. Technique: state-transition.
+/// Oracle: specification, observation -- the plan's keys, and the kernel's
+/// account of each reaped program.
+///
+/// Every step of the plan is in the record by its key with what it cost:
+/// its time on the clock, and what its programs spent of the processor as
+/// the sandbox reaped them -- in whatever group the test runs, an SSH
+/// session's scope among them. The two steps that run dpkg spent; the one
+/// that writes marks runs no program.
+fn each_step_ran_and_its_programs_spent(outcome: &Outcome) {
+    let built = finished(outcome);
+    let recorded: Vec<&str> = built
+        .manifest
+        .steps
+        .iter()
+        .map(|step| step.key.as_str())
+        .collect();
+    assert_eq!(
+        recorded, outcome.keys,
+        "the record keeps every step of the plan by its key, in its order"
+    );
+    assert_eq!(
+        built
+            .report
+            .unmeasured
+            .as_ref()
+            .and_then(|unmeasured| unmeasured.processor.as_ref()),
+        None,
+        "every step that ran was measured, and the report says no reason it was not"
+    );
+    let spent: Vec<(&str, Option<u64>)> = built
+        .manifest
+        .steps
+        .iter()
+        .map(|step| (step.summary.as_str(), step.cost.processor_microseconds))
+        .collect();
+    assert!(
+        spent[..2]
+            .iter()
+            .all(|(_, spent)| spent.is_some_and(|spent| spent > 0)),
+        "the steps that ran dpkg spent: {spent:?}"
+    );
+    assert_eq!(spent[2], ("write marks", Some(0)), "no program of its own");
+    assert!(
+        built
+            .manifest
+            .steps
+            .iter()
+            .all(|step| step.cost.elapsed_microseconds > 0),
+        "every step took its time: {:?}",
+        built.manifest.steps
+    );
+}
+
 // --- the tests ---------------------------------------------------------
 
 fn installs_and_says(work: &Path) {
@@ -533,6 +600,7 @@ fn installs_and_says(work: &Path) {
         .map(atomos_engine::miss::Outcome::from_the_cache)
         .collect();
     assert_eq!(from_the_cache, [false, false, false]);
+    each_step_ran_and_its_programs_spent(&outcome);
     assert!(
         built.report.unstored.is_empty(),
         "a cache that keeps everything: {:?}",
@@ -669,6 +737,17 @@ fn from_the_cache(work: &Path) {
             .steps
             .iter()
             .all(|step| step.outcome.from_the_cache()),
+        "{:?}",
+        built.manifest.steps
+    );
+    // Each step's cost its restoring on the clock, and no program's.
+    assert!(
+        built
+            .manifest
+            .steps
+            .iter()
+            .all(|step| step.cost.processor_microseconds.is_none()
+                && step.cost.memory_peak_bytes.is_none()),
         "{:?}",
         built.manifest.steps
     );
