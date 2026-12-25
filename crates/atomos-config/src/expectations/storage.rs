@@ -38,9 +38,8 @@ use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::{
-    CHECKER, COMPATIBILITY, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION,
-    JOURNAL_RESERVATION_MOST, Key, Made, Mounted, Pool, RECORD, ZED, ZED_RUNTIME, dataset,
-    key_unit, reserve_unit,
+    CHECKER, COMPATIBILITY, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted,
+    Pool, RECORD, ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
@@ -106,30 +105,26 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// The room the journal's, the runtime vault's and the kept state's
 /// datasets keep on the state pool (Q-287, decision 0094), the rule stated whole: each a `reservation` of at
 /// least what it is sized to -- where the machine sizes the journal's from
-/// the pool, a tenth of what `zpool get size` says, at most
-/// [`JOURNAL_RESERVATION_MOST`] and at least the least room a place keeps
-/// ([`crate::state::LEAST_ROOM`]) -- so that the rest of the pool filled
+/// what `zpool get size` says, [`crate::schema::storage::journal_reservation`]
+/// -- so that the rest of the pool filled
 /// leaves them theirs. Broken by taking the reservations away; mended by
 /// the unit that sets them, run again.
 fn reserved(config: &Config, first: &Pool) -> Expectation {
     let name = &first.name.value;
     let reserved = config.reserved();
     // The journal's is among them, always sized by the pool (decision
-    // 0100): its tenth is worked out first.
+    // 0100): it is worked out first.
     let mut check = format!(
-        "size=$(zpool get -Hp -o value size {}) && tenth=$((size / 10)) && \
-         {{ [ \"$tenth\" -le {JOURNAL_RESERVATION_MOST} ] || \
-         tenth={JOURNAL_RESERVATION_MOST}; }} && {{ [ \"$tenth\" -ge {least} ] || \
-         tenth={least}; }} && ",
+        "size=$(zpool get -Hp -o value size {}) && {} && ",
         quoted(name),
-        least = crate::state::LEAST_ROOM
+        crate::schema::storage::journal_reservation_said()
     );
     for (one, size) in &reserved {
         let _ = write!(
             check,
             "[ \"$(zfs get -Hp -o value reservation {})\" -ge {} ] && ",
             quoted(one),
-            size.map_or_else(|| "\"$tenth\"".to_owned(), |size| size.to_string())
+            size.map_or_else(|| "\"$journal\"".to_owned(), |size| size.to_string())
         );
     }
     check.push_str("true");

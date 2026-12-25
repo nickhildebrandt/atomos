@@ -214,7 +214,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
-ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size system) || exit 1; tenth=$$((size / 10)); [ \"$$tenth\" -le 4294967296 ] || tenth=4294967296; [ \"$$tenth\" -ge 67108864 ] || tenth=67108864; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool system has not $$2 bytes left for it\"; failed=1; }; }; reserve system/atomos-journal $$tenth; reserve system/atomos-keyring 67108864; reserve system/atomos-kea 67108864; reserve system/atomos-feeds 134217728; reserve system/atomos-timesync 67108864; reserve system/atomos-timers 67108864; exit $$failed"
+ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size system) || exit 1; { room=$$((size / 100)); [ \"$$room\" -ge 134217728 ] || room=134217728; [ \"$$room\" -le 536870912 ] || room=536870912; journal=$$((size / 10)); [ \"$$journal\" -le 4294967296 ] || journal=4294967296; journal=$$((journal + room)); }; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool system has not $$2 bytes left for it\"; failed=1; }; }; reserve system/atomos-journal $$journal; reserve system/atomos-keyring 67108864; reserve system/atomos-kea 67108864; reserve system/atomos-feeds 134217728; reserve system/atomos-timesync 67108864; reserve system/atomos-timers 67108864; exit $$failed"
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it sets the room datasets keep, and makes nothing

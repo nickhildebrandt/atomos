@@ -263,10 +263,46 @@ pub fn reserve_unit(pool: &str) -> String {
 /// ([`crate::state::room`]), as every place's.
 pub const KEYRING_RESERVATION: u64 = crate::state::room(1);
 
-/// The most room the journal's dataset keeps where `journal.size` is not
-/// written, in bytes: journald's own most for a journal it sizes itself,
-/// which is otherwise a tenth of the filesystem (Q-136).
+/// The most journald fills of the journal's dataset, in bytes: journald's
+/// own most for a journal it sizes itself, which is otherwise a tenth of the
+/// filesystem ([`JOURNAL_SHARE`], Q-136; journald.conf(5), `SystemMaxUse=`).
 pub const JOURNAL_RESERVATION_MOST: u64 = 4 << 30;
+
+/// The share of its filesystem journald fills at most, as its own rule
+/// sizes a journal it is told nothing about: one part in ten (journald.conf(5),
+/// `SystemMaxUse=`).
+pub const JOURNAL_SHARE: u64 = 10;
+
+/// The room the journal's dataset keeps on a pool of `size` bytes: what
+/// journald fills at most -- [`JOURNAL_SHARE`] of a filesystem the pool's
+/// size bounds, at most [`JOURNAL_RESERVATION_MOST`] -- and the room of its
+/// writes above it ([`super::journal::room`]), so that a journal at its
+/// limit still rotates on a pool filled from above (decisions 0094, 0100).
+#[must_use]
+pub const fn journal_reservation(size: u64) -> u64 {
+    let filled = size / JOURNAL_SHARE;
+    let filled = if filled < JOURNAL_RESERVATION_MOST {
+        filled
+    } else {
+        JOURNAL_RESERVATION_MOST
+    };
+    filled + super::journal::room(size)
+}
+
+/// [`journal_reservation`] as `sh` works it out of the pool's size in
+/// `$size`: the room of journald's writes into `$room`
+/// ([`super::journal::room`]), and the whole into `$journal`. One group of
+/// commands, which succeeds.
+#[must_use]
+pub fn journal_reservation_said() -> String {
+    use super::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE};
+    format!(
+        "{{ room=$((size / {ROOM_SHARE})); [ \"$room\" -ge {ROOM_LEAST} ] || room={ROOM_LEAST}; \
+         [ \"$room\" -le {ROOM_MOST} ] || room={ROOM_MOST}; journal=$((size / {JOURNAL_SHARE})); \
+         [ \"$journal\" -le {JOURNAL_RESERVATION_MOST} ] || journal={JOURNAL_RESERVATION_MOST}; \
+         journal=$((journal + room)); }}"
+    )
+}
 
 /// What a pool's metadata takes before anything is written to it, in bytes,
 /// beyond what [`reservable`] models exactly: the meta-object set with its
@@ -742,8 +778,8 @@ impl super::Config {
 
     /// The datasets of the state pool that keep room of their own (Q-287),
     /// as ZFS names them, and how much: the journal's, none of its own here,
-    /// which the machine sizes as a tenth of the pool, at most
-    /// [`JOURNAL_RESERVATION_MOST`] (decision 0100: no field) -- the
+    /// which the machine sizes by the pool, [`journal_reservation`]
+    /// (decision 0100: no field) -- the
     /// runtime vault's where the machine keeps one, [`KEYRING_RESERVATION`],
     /// and each place the services keep state in,
     /// its own ([`crate::state::Place::reservation`], decision 0094). None
@@ -793,19 +829,18 @@ impl super::Config {
 
     /// The bytes [`Self::reserved`] keeps on a state pool created on
     /// partitions of `partition` bytes: what each dataset is sized to, and
-    /// the journal's tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`]
-    /// and at least [`crate::state::LEAST_ROOM`], where the machine sizes it so -- as the unit that sets them works it
-    /// out from `zpool get size`, [`pool_size`]. Nought without a pool.
+    /// the journal's [`journal_reservation`] of the pool, where the machine
+    /// sizes it so -- as the unit that sets them works it out from `zpool
+    /// get size`, [`pool_size`]. Nought without a pool.
     #[must_use]
     pub fn reserved_on(&self, partition: u64) -> u64 {
         let Some(first) = self.journal_pool() else {
             return 0;
         };
-        let size = pool_size(partition, first.top_level_devices());
-        let tenth = (size / 10).clamp(crate::state::LEAST_ROOM, JOURNAL_RESERVATION_MOST);
+        let journal = journal_reservation(pool_size(partition, first.top_level_devices()));
         self.reserved()
             .iter()
-            .map(|(_, size)| size.unwrap_or(tenth))
+            .map(|(_, size)| size.unwrap_or(journal))
             .fold(0, u64::saturating_add)
     }
 
@@ -1042,8 +1077,8 @@ mod tests {
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{
-        JOURNAL_RESERVATION_MOST, KEYRING_RESERVATION, MODELLED_OPENZFS, hides_the_system,
-        least_holding, pool_size, reservable,
+        JOURNAL_RESERVATION_MOST, JOURNAL_SHARE, KEYRING_RESERVATION, MODELLED_OPENZFS,
+        hides_the_system, journal_reservation, least_holding, pool_size, reservable,
     };
     use crate::state::LEAST_ROOM;
 
@@ -1172,13 +1207,56 @@ mod tests {
             assert_eq!(kept.least_member("data"), least, "{layout:?}");
             assert!(reservable(least, devices) >= kept.reserved_on(least));
         }
-        // The size `zpool` says is every device's: the tenth with it, and
-        // the least room each of the clock's saved time and the timers'
+        // The size `zpool` says is every device's: the journal's with it,
+        // and the least room each of the clock's saved time and the timers'
         // records keeps.
         assert_eq!(
             pooled((2, false), false).reserved_on(512 * MIB),
-            992 * MIB / 10 + 2 * LEAST_ROOM
+            journal_reservation(992 * MIB) + 2 * LEAST_ROOM
         );
+    }
+
+    #[test]
+    fn the_journal_keeps_what_journald_fills_at_most_and_the_room_of_its_writes_above_it() {
+        use super::super::journal::{ROOM_LEAST, ROOM_MOST, room};
+        // journald fills a tenth of the filesystem it keeps its journal on,
+        // 4 GiB at most, where it is told no `SystemMaxUse=` -- atomos
+        // tells it none: journald.conf(5) of the systemd atomos ships
+        // (257.13), "The first pair defaults to 10% and the second to 15% of
+        // the size of the respective file system, but each of the
+        // calculated default values is capped to 4G". That filesystem's
+        // size, as `statvfs` gives it, is the dataset's referenced bytes and
+        // what is available to it (OpenZFS 2.4.5, zfs_vfsops.c,
+        // `zfs_statvfs`: f_blocks =
+        // (refdbytes + availbytes) >> bshift), which the pool's size bounds,
+        // whatever the dataset's records and their compression. So the
+        // dataset keeps a tenth of the pool, at most 4 GiB, and the room of
+        // journald's writes above it, on every pool -- the 4 GiB cap from a
+        // pool of 40 GiB on.
+        assert_eq!(JOURNAL_SHARE, 10);
+        assert_eq!(JOURNAL_RESERVATION_MOST, 4 << 30);
+        for size in [
+            0,
+            479,
+            496 * MIB,
+            2 * GIB,
+            40 * GIB - 1,
+            40 * GIB,
+            1 << 50,
+            u64::MAX,
+        ] {
+            assert_eq!(
+                journal_reservation(size),
+                (size / JOURNAL_SHARE).min(JOURNAL_RESERVATION_MOST) + room(size),
+                "{size}"
+            );
+        }
+        // The room of journald's writes: a hundredth of the pool, 128 MiB on
+        // a pool under 12.5 GiB, 512 MiB from 50 GiB on.
+        assert_eq!(room(2 * GIB), ROOM_LEAST);
+        assert_eq!(room(25 * GIB), 256 * MIB);
+        assert_eq!(room(50 * GIB), ROOM_MOST);
+        assert_eq!(journal_reservation(40 * GIB), 4 * GIB + 40 * GIB / 100);
     }
 
     #[test]
@@ -1188,22 +1266,25 @@ mod tests {
             config(true).least_member("tank"),
             crate::schema::vm::MINIMUM_POOL
         );
-        // A journal sized by the pool -- a tenth, at most 4 GiB and at least
-        // the least room a place keeps -- fits in
-        // the least partition a pool is, and with it the runtime vault's,
-        // and the least room each of the clock's saved time and the timers'
+        // A journal sized by the pool -- what journald fills, a tenth, at
+        // most 4 GiB, and the room of its writes above it -- fits in the
+        // least partition a pool is, and with it the runtime vault's, and
+        // the least room each of the clock's saved time and the timers'
         // records keeps, which every machine keeps.
         let tenth = config(true);
         assert_eq!(tenth.least_member("data"), crate::schema::vm::MINIMUM_POOL);
         assert_eq!(
             tenth.reserved_on(512 * MIB),
-            LEAST_ROOM + KEYRING_RESERVATION + 2 * LEAST_ROOM
+            journal_reservation(496 * MIB) + KEYRING_RESERVATION + 2 * LEAST_ROOM
         );
         assert_eq!(
             tenth.reserved_on(1 << 50),
-            4 * GIB + KEYRING_RESERVATION + 2 * LEAST_ROOM
+            4 * GIB + 512 * MIB + KEYRING_RESERVATION + 2 * LEAST_ROOM
         );
-        assert_eq!(config(false).reserved_on(512 * MIB), 3 * LEAST_ROOM);
+        assert_eq!(
+            config(false).reserved_on(512 * MIB),
+            journal_reservation(496 * MIB) + 2 * LEAST_ROOM
+        );
         // Without a pool, nothing is reserved and any pool is the least.
         let none = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("reads");
         assert_eq!(none.reserved_on(GIB), 0);
