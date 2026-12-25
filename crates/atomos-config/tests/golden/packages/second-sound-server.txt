@@ -1,0 +1,4 @@
+gw.atomos.yaml:2:5: packages: a second sound server: PulseAudio's daemon
+  expected: no sound server but PipeWire, the one sound stack an image carries (Q-593, rulebook R18.7)
+  found:    "pulseaudio"
+  take it out: pipewire-pulse, PipeWire's PulseAudio server, serves the programs written for PulseAudio, and every image with sound carries it
