@@ -13,6 +13,7 @@ description = "The systemd generator that, on a boot systemd-boot counts, lays t
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 domain = "machine"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -30,7 +31,8 @@ atomos-journal = { workspace = true }
 atomos-version = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039).
+# The program run by the one way a test runs one, its wait bounded (§5d rule
+# 35).
 atomos-testkit = { workspace = true }
 # A test's directory, removed when the test ends (CONTRIBUTING 5d rule 31, decision
 # 0052).

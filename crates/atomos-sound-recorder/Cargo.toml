@@ -15,6 +15,19 @@ description = "The Sound Recorder of the atomos Desktop: GNOME Sound Recorder po
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/sound-recorder"
 identifier = "de.ts13.atomos.SoundRecorder"
+libraries = [
+    "libadwaita-1.so.0",
+    "libc.so.6",
+    "libgcc_s.so.1",
+    "libgio-2.0.so.0",
+    "libglib-2.0.so.0",
+    "libgobject-2.0.so.0",
+    "libgraphene-1.0.so.0",
+    "libgstpbutils-1.0.so.0",
+    "libgstreamer-1.0.so.0",
+    "libgtk-4.so.1",
+    "libm.so.6",
+]
 role = "app"
 
 [package.metadata.atomos.origin]

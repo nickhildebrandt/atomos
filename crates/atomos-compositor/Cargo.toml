@@ -14,6 +14,18 @@ domain = "desktop/session/compositor"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
+libraries = [
+    "libEGL.so.1",
+    "libGLESv2.so.2",
+    "libc.so.6",
+    "libcrypto.so.3",
+    "libgbm.so.1",
+    "libgcc_s.so.1",
+    "libinput.so.10",
+    "libssl.so.3",
+    "libudev.so.1",
+    "libxkbcommon.so.0",
+]
 needs = ["atomos-realtime"]
 profile = "release-compositor"
 role = "service"
@@ -50,6 +62,11 @@ atomos-event-loop = { workspace = true }
 # The pixels: EGL, GLES and GBM behind a safe interface, the graphics
 # exception of CONTRIBUTING section 3 (decision 0113).
 atomos-graphics = { workspace = true }
+# A monitor's EDID -- who made it, which one it is, its name, size and
+# preferred timing -- read by the one reader of EDIDs, an Apache leaf the
+# hardware test harness reads a captured panel's with too (CONTRIBUTING
+# section 11: a GPL crate may depend on an Apache one).
+atomos-hardware = { workspace = true }
 # A failure said whole, with every cause under it (section 5d rule 39).
 atomos-journal = { workspace = true }
 # A kiosk's administrator's chord and the longest its screen stays lit, in

@@ -15,6 +15,18 @@ description = "Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/files"
 identifier = "de.ts13.atomos.Files"
+libraries = [
+    "libadwaita-1.so.0",
+    "libc.so.6",
+    "libgcc_s.so.1",
+    "libgio-2.0.so.0",
+    "libglib-2.0.so.0",
+    "libgobject-2.0.so.0",
+    "libgraphene-1.0.so.0",
+    "libgtk-4.so.1",
+    "libm.so.6",
+    "libpango-1.0.so.0",
+]
 needs = ["atomos-files-thumbnailer"]
 role = "app"
 
