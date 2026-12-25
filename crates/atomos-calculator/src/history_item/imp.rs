@@ -2,8 +2,9 @@
 
 //! The history item's subclass.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
+use atomos_calculator_model::history::Calculation;
 use atomos_calculator_model::number::Number;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -18,6 +19,15 @@ pub struct HistoryItem {
     /// The answer, as shown.
     #[property(get, set)]
     pub(super) answer: RefCell<String>,
+    /// Whether the answer's text is not its value, marked "\u{2248}".
+    #[property(get, set)]
+    pub(super) approximate: Cell<bool>,
+    /// The calculation as kept: beside the text and the marker the
+    /// properties show, its answer's form and its exact value.
+    pub(super) calculation: RefCell<Calculation>,
+    /// The solve that made the answer, which the display names while it
+    /// shows that answer; none for one restored from the saved history.
+    pub(super) solve: Cell<Option<u64>>,
     /// The answer and its base, which a change of format writes anew; a
     /// solve restored from the saved history has only its text, as
     /// upstream.
