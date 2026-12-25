@@ -6,26 +6,27 @@
 //!
 //! A run is planned before it starts ([`plan`]): the tier and the stages
 //! named become jobs, each with what it needs of the machine. The machine
-//! is measured, never assumed ([`machine`]): its cores, as tokens of one
-//! GNU make jobserver every cargo of the run draws from, and its memory,
-//! the limits of its control group included ([`allotment`]). Before any
-//! job, every tool the jobs need is looked at, from the one list of the
-//! host's tools ([`tools`]). The jobs then run side by side, the cheapest
-//! first as they fit, each in a process group of its own ([`process`], the
-//! one place a program is started) and held to a deadline drawn from its
-//! stage's own runs ([`deadline`], the CI's one rule), what each said
-//! relayed in the order of the plan and written to the run's directory with
-//! its events ([`run`]), the failing cases its property tests kept named
-//! among them ([`kept_cases`]); the process `cargo xtask ci` is reaps what
-//! the driver leaves, so that no job outlives the run however the driver
-//! ends ([`reaper`]). Every job's processor time is the kernel's account of
-//! it as it is reaped, and every stage's time -- the clock's and the
-//! processor's -- is kept outside the build directory, its processor time
-//! judged against the machine's own history and stage 1's held to its bound
-//! ([`history`], [`judge`], [`times`]). A stage runs a test program's tests
-//! by their names, its ignored ones left out ([`listing`]). A run of
-//! acceptance tests lays its control groups through the driver, its guests
-//! weighed above its builds ([`control_groups`]). A whole run starts by
+//! is measured, never assumed ([`machine`]): its cores, as tokens of one GNU
+//! make jobserver every cargo of the run draws from, and its memory, the limits
+//! of its control group included ([`allotment`]). Before any job, every tool
+//! the jobs need is looked at, from the one list of the host's tools
+//! ([`tools`]). The jobs then run side by side, the cheapest first as they fit,
+//! each in a process group of its own ([`process`], the one place a program is
+//! started) and held to a deadline drawn from its stage's own runs
+//! ([`deadline`], the CI's one rule), what each said relayed in the order of
+//! the plan and written to the run's directory with its events ([`run`]), the
+//! failing cases its property tests kept named among them ([`kept_cases`]); the
+//! process `cargo xtask ci` is reaps what the driver leaves, so that no job
+//! outlives the run however the driver ends ([`reaper`]). Every job's processor
+//! time is the kernel's account of it as it is reaped, and every stage's time
+//! -- the clock's and the processor's -- is kept outside the build directory,
+//! its processor time judged against the machine's own history and stage 1's
+//! held to its bound ([`history`], [`judge`], [`times`]). A stage runs a test
+//! program's tests by their names, its ignored ones left out ([`listing`]). A
+//! run of acceptance tests lays its control groups through the driver, its
+//! guests weighed above its builds ([`control_groups`]). Its tests are run by
+//! the driver, admitted by the memory their machines are given, each machine
+//! started once its memory is reserved ([`admission`]). A whole run starts by
 //! sweeping the build directories of what no build reads any more, and
 //! every run holds them against a sweep from its start to its end
 //! ([`sweep`]).
@@ -94,6 +95,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod admission;
 pub mod adopted;
 pub mod allotment;
 pub mod bench;
