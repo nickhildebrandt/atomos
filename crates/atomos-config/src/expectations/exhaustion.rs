@@ -62,6 +62,22 @@ const WITHIN: u32 = 50;
 /// that does meets in one or two.
 const AT_ITS_WORST: u32 = 10;
 
+/// How long a fork bomb is given to meet its bound, in seconds: a bound on
+/// the wait, not a model of the machine -- the bound is waited for as it
+/// comes, as the workload's own cgroups count it, and met sooner ends the
+/// wait. Both bounds a bomb of shells meets grow with the machine's memory
+/// -- the workload's throttle, and its units' tasks, a share of the
+/// machine's -- while its one processor forks no faster: a router of 16 GiB
+/// and one processor held 2.5 GB of its workload's throttle of 11.7 GB ten
+/// seconds in (the router's QEMU run of 2026-12-25), where a machine of 2
+/// GiB met its bound in two.
+const FORKS_AT_ITS_WORST: u32 = 120;
+
+/// How often the base is asked to start a process while an attacker has
+/// not met its bound yet, in seconds: the base is judged serving all the
+/// time the attack takes, not only once it was bounded.
+const SPAWNED_EVERY: u32 = 5;
+
 /// How long an attacker of the memory is given: what it writes does not
 /// compress, and `atomos-testd fill-memory` writes it as fast as the
 /// memory takes it -- gibibytes a second, where the kernel's randomness
@@ -160,9 +176,14 @@ fn attack(attack: Attack<'_>) -> Expectation {
         "{MET}{MEASURED}{SIZED}bounds=$(met); tasks=$(counted $work/pids.events max); \
          since=$(date +%s); PROPERTIES={properties}; \
          attack {count} {runtime} {script}; \
-         within {worst} {waited} || fail \"{unmet}, within {worst} seconds ($(sized))\"; \
-         noted \"the bound was met $(( $(date +%s) - since )) seconds after the attack began; \
-         $(sized)\"; \
+         end=$((SECONDS + {worst})); next=$((SECONDS + {SPAWNED_EVERY})); \
+         until {waited}; do [ \"$SECONDS\" -lt \"$end\" ] || fail \"{unmet}, within {worst} \
+         seconds ($(sized))\"; if [ \"$SECONDS\" -ge \"$next\" ]; then spawns || fail \"the base \
+         could not start a process $(( $(date +%s) - since )) seconds into the attack while \
+         {what}\"; next=$((SECONDS + {SPAWNED_EVERY})); fi; sleep 0.2; done; \
+         noted \"the bound was met $(( $(date +%s) - since )) seconds after the attack began, at \
+         $(counted $work/pids.events max) tasks refused to the workload's slice and $(met) \
+         bounds met in all against $bounds before; $(sized)\"; \
          spawns || fail \"the base could not start a process while {what}\"; \
          {judged}{noted}cleanup",
         runtime = worst + WITHIN,
@@ -208,7 +229,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             script: "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done",
             what: "a fork bomb ran above it",
             bound: WORKLOAD_MET,
-            worst: AT_ITS_WORST,
+            worst: FORKS_AT_ITS_WORST,
             noted: "",
             breaker: placed_in_the_base_held(),
         }),
