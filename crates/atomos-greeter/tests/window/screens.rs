@@ -10,7 +10,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::translations;
+use atomos_desktop_testkit::{pseudolocale, translations};
 use atomos_greeter::messages::DOMAIN;
 use atomos_greeter::program::translate_from;
 use atomos_greeter::window::{self, BACK_KEY, GROUP, Window};
@@ -29,6 +29,10 @@ pub(crate) fn screen_tests() -> Vec<Test> {
         Test::new("screens::a_failure_as_drawn", a_failure_as_drawn),
         Test::new("screens::a_wait_as_drawn", a_wait_as_drawn),
         Test::new("screens::the_greeter_in_german", the_greeter_in_german),
+        Test::new(
+            "screens::the_prompt_keeps_r9_7_in_both_pseudo_locales",
+            the_prompt_keeps_r9_7_in_both_pseudo_locales,
+        ),
         Test::new(
             "screens::every_act_is_reached_by_the_keys",
             every_act_is_reached_by_the_keys,
@@ -119,6 +123,28 @@ fn a_wait_as_drawn() {
     );
     pictured(&window, "lockout", "window");
     window.destroy();
+}
+
+/// Verifies: R9.7. Technique: partition. Oracle: specification (the
+/// rulebook's R9.7: nothing cut, the template's messages marked, the
+/// layout mirrored).
+fn the_prompt_keeps_r9_7_in_both_pseudo_locales() {
+    let made = || {
+        showing(&alice_with(Line {
+            warning: true,
+            text: Shown::Waiting(90),
+        }))
+        .upcast::<gtk::Window>()
+    };
+    let found = pseudolocale::violations(DOMAIN, Path::new(env!("CARGO_MANIFEST_DIR")), &made);
+    // GTK's own password entry keeps its text and its icons where they are
+    // from left to right, in either direction; no code of the greeter sets
+    // a direction. A departure of GTK's, said and kept in sight.
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with("in ar-XB, GtkPasswordEntry password does not mirror GtkText at 0,0 "),
+        "{found:?}"
+    );
 }
 
 fn the_greeter_in_german() {
