@@ -538,13 +538,13 @@ pub(crate) fn screens_compared(base: &[ScreenBoot], other: &[ScreenBoot], quiet:
                 ) {
                     (Some(was), Some(is), Some(shift)) => format!(
                         "{} ({}) -> {} ({}): {} s, 95 % {} to {} s",
-                        seconds(was, ""),
+                        signed_seconds(was, ""),
                         from.len(),
-                        seconds(is, ""),
+                        signed_seconds(is, ""),
                         to.len(),
-                        seconds(shift.difference, "+"),
-                        seconds(shift.low, "+"),
-                        seconds(shift.high, "+")
+                        signed_seconds(shift.difference, "+"),
+                        signed_seconds(shift.low, "+"),
+                        signed_seconds(shift.high, "+")
                     ),
                     _ => format!("too few boots ({}, {})", from.len(), to.len()),
                 };
@@ -557,7 +557,7 @@ pub(crate) fn screens_compared(base: &[ScreenBoot], other: &[ScreenBoot], quiet:
 
 /// `micros` in seconds to the hundredth, `positive` before it where it is
 /// not below nought, `-` where it is.
-fn seconds(micros: i64, positive: &str) -> String {
+fn signed_seconds(micros: i64, positive: &str) -> String {
     let sign = if micros < 0 { "-" } else { positive };
     format!(
         "{sign}{:.2}",
@@ -620,7 +620,7 @@ fn the_units() -> BTreeMap<String, Unit> {
 
 /// A unit ordered after `after`, started at `starting` and active at
 /// `active` milliseconds, where given.
-fn unit(after: &[&str], starting: Option<u64>, active: Option<u64>) -> Unit {
+fn shown_unit(after: &[&str], starting: Option<u64>, active: Option<u64>) -> Unit {
     Unit {
         after: after.iter().map(|&name| name.to_owned()).collect(),
         starting: starting.map(Duration::from_millis),
@@ -639,12 +639,15 @@ fn units_are_read_block_by_block_and_a_nought_is_no_stamp() {
     // hand.
     let units = the_units();
     assert_eq!(units.len(), 9);
-    assert_eq!(units.get("never.service"), Some(&unit(&[], None, None)));
+    assert_eq!(
+        units.get("never.service"),
+        Some(&shown_unit(&[], None, None))
+    );
     assert_eq!(
         units.get("seal.service"),
         Some(&Unit {
             inactive: Some(Duration::from_secs(4)),
-            ..unit(&[], Some(2000), None)
+            ..shown_unit(&[], Some(2000), None)
         })
     );
     assert_eq!(
@@ -653,7 +656,7 @@ fn units_are_read_block_by_block_and_a_nought_is_no_stamp() {
             "a.service".to_owned(),
             Unit {
                 active: Some(Duration::from_micros(5)),
-                ..unit(&[], None, None)
+                ..shown_unit(&[], None, None)
             }
         )])
     );
@@ -710,13 +713,13 @@ fn a_chain_ends_where_its_units_do_and_takes_no_unit_twice() {
     let cycle = BTreeMap::from([
         (
             "a.service".to_owned(),
-            unit(&["b.service"], None, Some(300)),
+            shown_unit(&["b.service"], None, Some(300)),
         ),
         (
             "b.service".to_owned(),
-            unit(&["a.service", "c.service"], Some(300), Some(300)),
+            shown_unit(&["a.service", "c.service"], Some(300), Some(300)),
         ),
-        ("c.service".to_owned(), unit(&[], Some(10), Some(400))),
+        ("c.service".to_owned(), shown_unit(&[], Some(10), Some(400))),
     ]);
     assert_eq!(
         chain_from(&cycle, "a.service"),
@@ -758,7 +761,7 @@ fn the_slowest_units_come_first() {
     );
     let restarted = Unit {
         inactive: Some(millis(50)),
-        ..unit(&[], Some(100), Some(90))
+        ..shown_unit(&[], Some(100), Some(90))
     };
     assert_eq!(restarted.took(), None, "nothing ended after its start");
 }

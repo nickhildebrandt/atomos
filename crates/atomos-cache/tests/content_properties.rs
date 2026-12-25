@@ -164,6 +164,7 @@ fn written(
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-BUILD-10. Technique: property, metamorphic. Oracle: invariant.
     #[test]
     fn a_rerun_that_makes_the_same_bytes_reruns_nothing_after_it_in_any_plan(
