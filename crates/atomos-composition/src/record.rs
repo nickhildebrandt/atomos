@@ -61,11 +61,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use atomos_graph::{Graph, Relation};
+use atomos_objects::{NormalPath, Object, decimal};
 
 use crate::node::{Component, File, Intent, Interface, NoNode, Node, Tree};
-use crate::number::decimal;
-use crate::object::Object;
-use crate::path::NormalPath;
 use crate::reason::{Derivation, Kind, Reason};
 
 /// The record's first line: what it is, by its name alone -- no number of
@@ -735,7 +733,7 @@ impl Composition {
 
     /// A file's one owner, an object's one claimant -- beside the resources
     /// that contribute it to their kind's aggregate where the aggregate
-    /// holds it ([`crate::ResourceKind::aggregate`], [`crate::Aggregate::holds`]),
+    /// holds it ([`crate::ResourceKind::aggregate`], [`atomos_objects::Aggregate::holds`]),
     /// as many as there are; an account's home is no contribution -- and a
     /// claimed path's file shipped or written by its claimant.
     fn check_holder(&self, at: atomos_graph::Node) -> Result<(), Error> {

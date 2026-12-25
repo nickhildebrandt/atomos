@@ -477,7 +477,7 @@ mod tests {
         // one about what is not built, and one nobody answered. Oracle: the
         // specification's answer line (docs/boot/testd.md, "What it says"):
         // the values after the reason, the kind the claims file's.
-        let claims = "tests:forwarding\t3\ttests.sysctl:14:7\tfile-equals\t/proc/sys/net/ipv4/ip_forward\t0\n\
+        let claims = "tests:forwarding\t3\ttests.sysctl:14:7\tkernel-setting\tnet.ipv4.ip_forward\t0\n\
             tests:page\t4\ttests.http:20:5\thttp\tlan\tlan\thttp://gw/\t200\t10\n\
             vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
             tests:quiet\t3\ttests.command:30:5\tcommand-succeeds\ttrue\n";
@@ -497,7 +497,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("{id}"))
         };
         let forwarding = of("tests:forwarding");
-        assert_eq!(forwarding.kind.as_deref(), Some("file-equals"));
+        assert_eq!(forwarding.kind.as_deref(), Some("kernel-setting"));
         let said = forwarding.said.as_deref().expect("its line");
         assert_eq!(
             (

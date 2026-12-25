@@ -317,6 +317,46 @@ fn drop_in_directories(name: &str) -> Vec<String> {
     out
 }
 
+/// The keys of the `[Service]` section of the unit `name` that a drop-in
+/// over it -- from either directory, of the unit's name, its type's or a
+/// prefix's -- assigns empty, among `entries`: what the unit's own file
+/// assigned them systemd takes back, a command list emptied
+/// (systemd.service(5), "Command lines") -- a package's `ExecReload=` a
+/// module's drop-in clears, say. A drop-in's own lines after its empty one
+/// are its own, asked of it as every drop-in is.
+pub(crate) fn emptied_by_drop_ins(
+    entries: &BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    name: &str,
+) -> BTreeSet<String> {
+    let mut emptied = BTreeSet::new();
+    for directory in [SHIPPED, WRITTEN] {
+        for within in drop_in_directories(name) {
+            let prefix = format!("{directory}{within}/");
+            for (file, entry) in entries.range(prefix.clone()..) {
+                let Some(own) = file.strip_prefix(&prefix) else {
+                    break;
+                };
+                if own.contains('/')
+                    || std::path::Path::new(own)
+                        .extension()
+                        .is_none_or(|extension| extension != "conf")
+                {
+                    continue;
+                }
+                if let Content::File(contents) = &entry.content {
+                    emptied.extend(
+                        assignments(&String::from_utf8_lossy(contents), "Service")
+                            .into_iter()
+                            .filter(|(_, value)| value.is_empty())
+                            .map(|(key, _)| key),
+                    );
+                }
+            }
+        }
+    }
+    emptied
+}
+
 /// Every service unit of the image as systemd loads it ([`Loaded`]): the
 /// one in `/etc/systemd/system` before a package's of the same name, a
 /// link -- an alias, or a unit masked -- not read; its drop-ins from both

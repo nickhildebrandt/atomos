@@ -50,7 +50,6 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("sh", "dash"),
     // A binary held to the release it was built from (decision 0148).
     ("sha256sum", "coreutils"),
-    ("sysctl", "procps"),
     ("systemctl", "systemd"),
     ("systemd-analyze", "systemd"),
     // A helper laid under the walls a manifest compiles to, in a unit of its
@@ -62,6 +61,8 @@ const PROGRAMS: &[(&str, &str)] = &[
     // Unbound's configuration, as the resolver itself reads it.
     ("unbound-checkconf", "unbound"),
     ("unshare", "util-linux"),
+    // systemd's Varlink client: the user database's multiplexer asked.
+    ("varlinkctl", "systemd"),
     ("wg", "wireguard-tools"),
 ];
 

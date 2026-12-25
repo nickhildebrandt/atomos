@@ -3,7 +3,8 @@
 The requirements of the resource vocabulary -- the closed set of what a
 module declares, the objects each declaration claims, and the canonical
 text a machine's declarations are kept in (decision 0275 points 1, 2, 4, 5,
-7, 8 and 10; roadmap M3.136; crate `atomos-composition`) -- each once, with
+7, 8 and 10; roadmap M3.136; crates `atomos-composition` and, for the
+objects and the words they are spelled in, `atomos-objects`) -- each once, with
 a stable identifier that is never reused (decision 0259, proposed: a page
 per area). A test names the requirement it verifies in the first line of
 its doc comment, as `Verifies: REQ-RESOURCE-<n>`. Two spellings of one
@@ -30,4 +31,5 @@ the critical part and is not specified here.
 | REQ-RESOURCE-21 | Two socket keys shall overlap exactly where the kernel refuses the later of the two sockets with `EADDRINUSE`, whichever is bound first: internet sockets of one network namespace, transport and port, on one device or either on none, whose addresses take some traffic of one family both (`::` without `IPV6_V6ONLY` all of IPv4's, an IPv4-mapped address IPv4's), unless `SO_REUSEADDR` on two UDP sockets or `SO_REUSEPORT` on two sockets of one user shares the port; Unix sockets of one path; abstract sockets of one name and type in one network namespace; never sockets of two classes; a verdict of two sockets alone, its premises a device that is neither a VRF nor a member of one, an address the machine binds, and a Unix path as the machine's own mount namespace resolves it. | the draft decision on conflict detection, point 2 (M3.163): "`listen:` overlaps by the kernel's own rule, held to the kernel by a property test that binds both sockets in a private network namespace" | in force | functional.correctness | major | test: decision-table, property, exhaustive, metamorphic, differential |
 | REQ-RESOURCE-22 | The rules that keep a port the machine's for one thing -- a service's port against another service's and atomos's own openings, and a WireGuard access's against another's -- shall decide by the overlap model (REQ-RESOURCE-21), a port declared alone taken as bound on every address of both families in the machine's own namespace, on no device and sharing nothing, so that their verdicts are those of protocol and number. | M3.163 ("with unchanged verdicts"); the rules' premise (`coherence/services.rs`, `a_port_is_one_thing_s`) | in force | functional.correctness | major | test: exhaustive, scenario |
 
-Tests without a file are unit tests of `atomos-composition`.
+Tests without a file are unit tests of `atomos-composition` or of
+`atomos-objects`.

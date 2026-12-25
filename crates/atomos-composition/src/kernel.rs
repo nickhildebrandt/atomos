@@ -30,10 +30,9 @@ use std::collections::BTreeMap;
 use atomos_graph::{Relation, Strength};
 use atomos_kernel_modules::Name;
 use atomos_kernel_modules::tree::Tree as ModuleTree;
+use atomos_objects::{Invalid, ModuleName, TreePath, Unspelled};
 
-use crate::name::{Invalid, ModuleName};
 use crate::node::{File, Interface, Node, Tree};
-use crate::path::{TreePath, Unspelled};
 use crate::reason::{Derivation, Reason};
 use crate::record::Builder;
 

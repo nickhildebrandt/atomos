@@ -786,23 +786,13 @@ fn running(name: &str, not: bool) -> Check {
     succeeds(&["sh", "-c", &script, name])
 }
 
-/// A kernel setting holding `value`, or not.
+/// A kernel setting holding `value`, or not: the setting as the operator
+/// names it, as `sysctl.d(5)` spells a name, read by the test daemon itself.
 fn set_to(key: &str, value: Option<&str>, not: bool) -> Check {
-    let path = format!("/proc/sys/{}", key.replace('.', "/"));
-    let value = value.unwrap_or_default().to_owned();
-    if not {
-        succeeds(&[
-            "sh",
-            "-c",
-            "test \"$(cat \"$0\")\" != \"$1\"",
-            &path,
-            &value,
-        ])
-    } else {
-        Check::FileEquals {
-            path,
-            content: value,
-        }
+    Check::KernelSetting {
+        name: key.to_owned(),
+        value: value.unwrap_or_default().to_owned(),
+        held: !not,
     }
 }
 
