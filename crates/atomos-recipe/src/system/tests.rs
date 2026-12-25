@@ -1,0 +1,1413 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of the build systems' forms: each kind's spelling, its
+//! fields and what it refuses at its line.
+
+use super::{Build, Check, Toggle, Written};
+use crate::effective::Format;
+
+fn build(text: &str) -> Result<Build, atomos_yaml::Error> {
+    atomos_yaml::read(text)
+}
+
+fn word(text: &str) -> super::Word {
+    super::Word::try_from(text.to_owned()).expect("a word")
+}
+
+/// Requirement: each kind spells a switch as its build system takes it
+/// (the module's table). Technique: decision table over kind and
+/// toggle. Oracle: autoconf's, meson's, `CMake`'s, OpenSSL's `Configure`,
+/// cargo's and Kconfig's documented spellings.
+#[test]
+fn each_kind_spells_each_switch_as_its_build_system_takes_it() {
+    let kinds = [
+        (
+            "autotools: {}\n",
+            [
+                "--enable-a",
+                "--disable-a",
+                "--with-a",
+                "--without-a",
+                "--a=v",
+                "",
+            ],
+        ),
+        (
+            "meson: {}\n",
+            ["-Da=enabled", "-Da=disabled", "", "", "-Da=v", "-Da="],
+        ),
+        (
+            "cmake: {}\n",
+            ["-Da=ON", "-Da=OFF", "", "", "-Da=v", "-Da="],
+        ),
+        (
+            "kernel: {}\n",
+            [
+                "CONFIG_a=y",
+                "# CONFIG_a is not set",
+                "",
+                "",
+                "CONFIG_a=v",
+                "",
+            ],
+        ),
+        ("cargo:\n  directory: x\n", ["a", "", "", "", "", ""]),
+    ];
+    let toggles = [
+        Toggle::Enable(word("a"), None),
+        Toggle::Disable(word("a")),
+        Toggle::With(word("a"), None),
+        Toggle::Without(word("a")),
+        Toggle::Set(word("a"), word("v")),
+        Toggle::Clear(word("a")),
+    ];
+    for (text, spellings) in kinds {
+        let build = build(text).expect("a build");
+        for (toggle, spelled) in toggles.iter().zip(spellings) {
+            let said = build.spelled(toggle);
+            if spelled.is_empty() {
+                assert!(said.is_err(), "{text} {toggle:?}");
+            } else {
+                assert_eq!(said.as_deref(), Ok(spelled), "{text} {toggle:?}");
+            }
+        }
+    }
+    let autotools = build("autotools: {}\n").expect("autotools");
+    assert_eq!(
+        autotools.spelled(&Toggle::With(word("a"), Some(word("v")))),
+        Ok("--with-a=v".to_owned())
+    );
+    // configure's feature and package options are switches of their
+    // own kinds, never `set`: one spelling each.
+    for kind in ["enable", "disable", "with", "without"] {
+        let said = autotools.spelled(&Toggle::Set(word(&format!("{kind}-a")), word("v")));
+        assert_eq!(
+            said.map_err(|refused| refused.to_string()),
+            Err(format!(
+                "set: {kind}-a is no switch a autotools build spells: configure's --enable-, \
+                 --disable-, --with- and --without- options are switches of those kinds, \
+                 each with its value"
+            ))
+        );
+    }
+    let cargo = build("cargo:\n  directory: x\n").expect("cargo");
+    // Every kind but the headers and an unread autotools build is read.
+    assert!(cargo.read());
+    assert_eq!(
+        cargo.spelled(&Toggle::Disable(word("default"))),
+        Ok("--no-default-features".to_owned())
+    );
+    let make = "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    \
+                verified_in: [a:1]\n  install:\n    targets: [install_sw]\n    \
+                verified_in: [a:2]\n";
+    let make = build(make).expect("make");
+    assert_eq!(make.spelled(&toggles[0]), Ok("enable-a".to_owned()));
+    assert_eq!(make.spelled(&toggles[1]), Ok("no-a".to_owned()));
+    assert_eq!(make.spelled(&toggles[4]), Ok("--a=v".to_owned()));
+    assert!(make.spelled(&toggles[2]).is_err());
+    assert!(make.spelled(&toggles[5]).is_err());
+}
+
+/// Requirement: a string option is set to nothing by a switch of its
+/// own, `clear`, which takes no value -- a [`Word`] is never empty -- and
+/// is held to the empty value in its build's record (systemd's
+/// `dns-servers` and `sbat-distro`: no fallback DNS server, no SBAT
+/// entry read from the build host's `/etc/os-release`). Technique:
+/// equivalence partitioning -- cleared, cleared with a value, cleared
+/// beside another kind. Oracle: meson's `-DN=` (an empty string option)
+/// and the switch grammar's rule of exactly one kind.
+#[test]
+fn a_cleared_option_is_set_to_nothing_and_held_to_the_empty_value() {
+    let reason = "      verified_in: [meson_options.txt:1]\n      reason: {row: M24.2}\n";
+    let cleared =
+        build(&format!("meson:\n  switches:\n    - clear: a\n{reason}")).expect("a cleared option");
+    let [switch] = cleared.switches() else {
+        panic!("one switch")
+    };
+    assert_eq!(switch.toggle(), &Toggle::Clear(word("a")));
+    assert_eq!(switch.toggle().kind(), "clear");
+    assert!(!switch.turns_on());
+    assert_eq!(switch.spelled(), "-Da=");
+    let held = switch.held().expect("held");
+    assert_eq!((held.key.as_str(), held.value.as_deref()), ("a", Some("")));
+    assert_eq!(held.said(Format::Meson), "a ''");
+    for (text, says) in [
+        (
+            format!("meson:\n  switches:\n    - clear: a\n      value: v\n{reason}"),
+            "clear: a takes no value",
+        ),
+        (
+            format!("meson:\n  switches:\n    - clear: a\n      set: a\n      value: v\n{reason}"),
+            "exactly one",
+        ),
+        (
+            format!("autotools:\n  switches:\n    - clear: a\n      conditional: A\n{reason}"),
+            "clear: a is no switch a autotools build spells",
+        ),
+    ] {
+        let refused = build(&text).expect_err(&text);
+        assert!(
+            refused.to_string().contains(says),
+            "{text}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+/// Requirement: a build is exactly one kind, and its switches are each
+/// one toggle its kind spells, cited (decision 0282, S3; decision
+/// 0300). Technique: equivalence partitioning of malformed input.
+/// Oracle: the shapes' rules.
+#[test]
+fn a_build_is_one_kind_whose_switches_are_each_one_cited_toggle_it_spells() {
+    for (text, says) in [
+        ("{}\n", "exactly one"),
+        ("autotools: {}\nmeson: {}\n", "exactly one"),
+        (
+            "cargo:\n  directory: x\n  switches:\n    - disable: gz\n      verified_in: [a:1]\n      \
+             reason: {row: M24.2}\n",
+            "disables only",
+        ),
+        (
+            "meson:\n  switches:\n    - with: a\n      verified_in: [a:1]\n      reason: {row: \
+             M24.2}\n",
+            "no switch a meson build",
+        ),
+    ] {
+        let refused = build(text).expect_err(text);
+        assert!(
+            refused.to_string().contains(says),
+            "{text}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+    let switch = |text: &str| atomos_yaml::read::<Written>(text);
+    for (text, says) in [
+        ("enable: a\ndisable: b\nverified_in: [a:1]\n", "exactly one"),
+        ("verified_in: [a:1]\n", "exactly one"),
+        ("enable: a\nverified_in: []\n", "says nowhere"),
+        (
+            "disable: a\nvalue: b\nverified_in: [a:1]\n",
+            "takes no value",
+        ),
+        ("set: a\nverified_in: [a:1]\n", "names no value"),
+        (
+            "enable: a\nvalue: \"no\"\nverified_in: [a:1]\n",
+            "enable: a with value no is enable: a alone or its opposite",
+        ),
+        (
+            "with: a\nvalue: \"yes\"\nverified_in: [a:1]\n",
+            "with: a with value yes is with: a alone or its opposite",
+        ),
+    ] {
+        let text = format!("{text}reason: {{row: M24.2}}\n");
+        let refused = switch(&text).expect_err(&text);
+        assert!(
+            refused.to_string().contains(says),
+            "{text}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+    let read =
+        switch("with: a\nvalue: b\nverified_in: [configure.ac:1]\nreason: {decision: \"0261\"}\n")
+            .expect("with");
+    assert_eq!(read.toggle, Toggle::With(word("a"), Some(word("b"))));
+}
+
+/// Requirement: every switch states its reason, so that a builder's
+/// choice is told from a decision; a switch without one does not parse
+/// (brief recipeeffective, item 1). Technique: construction -- the
+/// switch's one constructor -- shown by the missing field and by each
+/// kind of reason. Oracle: item 1's rule.
+#[test]
+fn a_switch_without_its_reason_is_refused() {
+    let switch = |text: &str| atomos_yaml::read::<Written>(text);
+    let refused = switch("enable: a\nverified_in: [a:1]\n").expect_err("no reason");
+    assert!(
+        atomos_error::said(&refused).contains("line 1, column 1: missing field `reason`"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let read =
+        switch("enable: a\nverified_in: [a:1]\nreason: {upstream: [b:2]}\n").expect("a reason");
+    assert_eq!(read.reason.at("v1"), "upstream b:2@v1");
+    assert!(read.toggle.turns_on() && read.symbol.is_none());
+    let off = switch("without: a\nverified_in: [a:1]\nreason: {row: M24.2}\n").expect("off");
+    assert!(!off.toggle.turns_on());
+    // Read with its build, a switch is what it was written as, spelled
+    // by its kind.
+    let built = build(
+        "cmake:\n  switches:\n    - disable: a\n      verified_in: [a:1]\n      reason: {row: \
+         M24.2}\n",
+    )
+    .expect("a build");
+    let switch = &built.switches()[0];
+    assert_eq!(switch.toggle(), &Toggle::Disable(word("a")));
+    assert_eq!(switch.spelled(), "-Da=OFF");
+    assert_eq!(switch.reason().at("v1"), "row M24.2");
+    assert_eq!(switch.verified_in().iter().count(), 1);
+    assert!(!switch.turns_on());
+}
+
+/// Requirement: an autotools switch names what of `config.log` it
+/// decides -- an automake conditional or a `config.h` definition -- or
+/// why its package records none, and no other kind's switch names one
+/// (brief recipeeffective, item 2: "the define each switch decides
+/// named and read back"). Technique: decision table over the build's
+/// kind and the symbol's presence and form. Oracle: item 2's rule.
+#[test]
+fn an_autotools_switch_names_what_of_config_log_it_decides() {
+    let reason = "      reason: {row: M24.2}\n";
+    let autotools = |symbol: &str| {
+        build(&format!(
+            "autotools:\n  switches:\n    - enable: a\n      verified_in: [a:1]\n{reason}{symbol}"
+        ))
+    };
+    let held = |symbol: &str| {
+        autotools(symbol).expect("a build").switches()[0]
+            .held()
+            .map(|requested| requested.said(Format::Autoconf))
+            .map_err(Clone::clone)
+    };
+    assert_eq!(
+        held("      conditional: BUILD_A\n"),
+        Ok("conditional BUILD_A true".to_owned())
+    );
+    assert_eq!(
+        held("      define: HAVE_A\n"),
+        Ok("define HAVE_A 1".to_owned())
+    );
+    assert_eq!(
+        held("      summary: Systemd support\n"),
+        Ok("summary Systemd support yes".to_owned())
+    );
+    for (symbol, says) in [
+        ("", "an autotools switch names what of config.log"),
+        ("      summary: \" a\"\n", "no label"),
+        ("      summary: \"a: b\"\n", "no label"),
+        ("      summary: \"\"\n", "no label"),
+        ("      summary: a\n      define: HAVE_A\n", "at most one"),
+        (
+            "      conditional: BUILD_A\n      define: HAVE_A\n",
+            "at most one",
+        ),
+    ] {
+        let refused = autotools(symbol).expect_err(symbol);
+        assert!(
+            atomos_error::said(&refused).contains(says),
+            "{symbol}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+    let refused = build(&format!(
+        "meson:\n  switches:\n    - enable: a\n      verified_in: [a:1]\n{reason}      \
+         conditional: BUILD_A\n"
+    ))
+    .expect_err("a meson switch with a symbol");
+    assert!(
+        atomos_error::said(&refused).contains("only an autotools switch"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    let refused = build(&format!(
+        "autotools:\n  switches:\n    - set: a\n      value: b\n      verified_in: [a:1]\n\
+         {reason}      conditional: HAVE_A\n"
+    ))
+    .expect_err("a valued switch with a conditional");
+    assert!(
+        atomos_error::said(&refused).contains("not a value"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    // A summary line says on or off, never the value a switch gives.
+    let refused = build(&format!(
+        "autotools:\n  switches:\n    - with: a\n      value: /b\n      verified_in: [a:1]\n\
+         {reason}      summary: A\n"
+    ))
+    .expect_err("a valued switch held to a summary line");
+    assert!(
+        atomos_error::said(&refused).contains("a switch that sets one names an output variable"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+/// Requirement: a switch is held by the output variable it sets or by
+/// the definition it decides, with the text config.log records of it
+/// where that is not the switch's own -- and a recorded text only where
+/// a symbol holds one (the review of gnupart, finding 5: glibc's one
+/// configure). Technique: decision table over the toggle's kind, the
+/// symbol and `records`. Oracle: autoconf's manual ("Setting Output
+/// Variables", "Defining C Preprocessor Symbols") and glibc's
+/// `configure.ac` at 21db70be, as its recipe cites it.
+#[test]
+fn a_switch_is_held_by_its_output_or_the_definition_it_records() {
+    let held = |toggle: &str, symbol: &str| {
+        let text = format!(
+            "autotools:\n  switches:\n    - {toggle}\n      verified_in: [a:1]\n      \
+             reason: {{row: M24.5}}\n{symbol}"
+        );
+        build(&text).expect(&text).switches()[0]
+            .held()
+            .map(|requested| requested.said(Format::Autoconf))
+            .map_err(Clone::clone)
+    };
+    for (toggle, symbol, said) in [
+        (
+            "set: a\n      value: b",
+            "      output: a_b\n",
+            "output a_b b",
+        ),
+        (
+            "with: a\n      value: -march=x86-64",
+            "      output: a\n",
+            "output a -march=x86-64",
+        ),
+        (
+            "variable: a\n      value: /usr/lib",
+            "      output: a\n",
+            "output a /usr/lib",
+        ),
+        ("enable: a", "      output: use_a\n", "output use_a yes"),
+        ("disable: a", "      output: use_a\n", "output use_a no"),
+        ("without: a", "      output: have_a\n", "output have_a no"),
+        (
+            "enable: a",
+            "      output: a\n      records: \"=2\"\n",
+            "output a =2",
+        ),
+        (
+            "set: a\n      value: strong",
+            "      define: LEVEL\n      records: \"3\"\n",
+            "define LEVEL 3",
+        ),
+        (
+            "enable: a",
+            "      define: CONTROL\n      records: cet_elf_property\n",
+            "define CONTROL cet_elf_property",
+        ),
+        // A value as the record keeps it, a definition made empty or a
+        // space among them (jemalloc's).
+        (
+            "enable: a",
+            "      define: A\n      records: \"\"\n",
+            "define A defined as nothing",
+        ),
+        (
+            "enable: a",
+            "      define: A\n      records: \" 1\"\n",
+            "define A  1",
+        ),
+        (
+            "enable: hashes\n      value: yescrypt",
+            "      output: hashes_enabled\n",
+            "output hashes_enabled yescrypt",
+        ),
+    ] {
+        assert_eq!(
+            held(toggle, symbol),
+            Ok(said.to_owned()),
+            "{toggle} {symbol}"
+        );
+    }
+    assert_eq!(
+        Toggle::With(word("a"), None).value(),
+        None,
+        "a with without a value sets none"
+    );
+    // A clear sets its option to the empty string, the value meson's
+    // and CMake's `-D<name>=` give it.
+    assert_eq!(
+        Toggle::Clear(word("a")).value(),
+        Some(""),
+        "a clear sets the empty value"
+    );
+}
+
+/// Requirement: a recorded text is said only where a definition or an
+/// output variable holds one, printable ASCII and spaces, at most 256
+/// characters, empty among them, and
+/// a switch that sets a value names a symbol that holds it (the review
+/// of gnupart, finding 5). Technique: one breaker per refusal. Oracle:
+/// the refusal each names.
+#[test]
+fn a_recorded_text_is_one_a_symbol_holds() {
+    let refused = |toggle: &str, symbol: &str| {
+        let text = format!(
+            "autotools:\n  switches:\n    - {toggle}\n      verified_in: [a:1]\n      \
+             reason: {{row: M24.5}}\n{symbol}"
+        );
+        atomos_error::said(&build(&text).expect_err(&text))
+    };
+    for (toggle, symbol, says) in [
+        (
+            "enable: a",
+            "      conditional: A\n      records: \"1\"\n",
+            "a: records names the value a define, an inverse_define, an output variable",
+        ),
+        (
+            "enable: a",
+            "      summary: A\n      records: \"1\"\n",
+            "records names the value",
+        ),
+        (
+            "enable: a",
+            "      define: A\n      records: \"\\t\"\n",
+            "printable ASCII",
+        ),
+        (
+            "enable: a",
+            "      records: \"1\"\n",
+            "records names the value",
+        ),
+        (
+            "set: a\n      value: b",
+            "      conditional: A\n",
+            "a switch that sets one names an output variable",
+        ),
+        (
+            "enable: a",
+            "      define: A\n      output: a\n",
+            "one of conditional, define, inverse_define, summary, output or checked",
+        ),
+    ] {
+        let said = refused(toggle, symbol);
+        assert!(said.contains(says), "{toggle} {symbol}: {said}");
+    }
+}
+
+/// Requirement: a meson recipe sets no `auto_features` of its own:
+/// every meson plan sets `-Dauto_features=disabled` itself and holds
+/// it, so that no feature is the build host's and one a recipe wants
+/// is a switch of its own (brief recipeeffective, item 2; review of
+/// fix round 1, finding 7). Technique: construction -- a meson switch
+/// on it refused where it is read, whichever value it asks. Oracle:
+/// meson's built-in option, "override value of all 'auto' features".
+#[test]
+fn a_meson_recipe_sets_no_auto_features_of_its_own() {
+    let reason = "      verified_in: [meson_options.txt:1]\n      reason: {row: M24.2}\n";
+    for toggle in [
+        "enable: auto_features",
+        "disable: auto_features",
+        "set: auto_features\n      value: enabled",
+    ] {
+        let refused =
+            build(&format!("meson:\n  switches:\n    - {toggle}\n{reason}")).expect_err(toggle);
+        assert!(
+            atomos_error::said(&refused).contains(
+                "auto_features: every meson build is configured with -Dauto_features=disabled"
+            ),
+            "{toggle}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+    // Another kind's option of that name is its own.
+    build(&format!(
+        "cmake:\n  switches:\n    - enable: auto_features\n{reason}"
+    ))
+    .expect("a cmake option of that name");
+}
+
+/// Requirement: an autotools build of the toolchain says how its
+/// project builds it -- a cache variable on configure's command line,
+/// a directory apart, the option of the line's level, releases beside
+/// it, the autoconf of an older configure, and why its record is unread
+/// -- and the kernel's headers take no switch (brief gnupart, item 1).
+/// Technique: equivalence partitioning of each field, valid and not.
+/// Oracle: autoconf's manual ("Setting Output Variables"), GCC's
+/// installation manual, glibc's `INSTALL`.
+#[test]
+fn a_toolchain_build_says_how_its_project_builds_it() {
+    let reason = "      verified_in: [a:1]\n      reason: {row: M24.5}\n";
+    let built = build(&format!(
+        "autotools:\n  unread: \"one record per directory\"\n  apart:\n    verified_in: \
+         [INSTALL:1]\n  baseline:\n    with: arch\n    verified_in: [install.texi:2]\n  \
+         autoconf:\n    version: \"2.69\"\n    verified_in: [configure:3]\n  switches:\n    \
+         - variable: libc_cv_slibdir\n      value: /usr/lib\n{reason}"
+    ))
+    .expect("a toolchain build");
+    let Build::Autotools(autotools) = &built else {
+        panic!("an autotools build: {built:?}");
+    };
+    assert_eq!(autotools.unread(), Some("one record per directory"));
+    assert_eq!(autotools.apart().map(|cited| cited.iter().count()), Some(1));
+    assert_eq!(
+        autotools.baseline().map(|option| option.with.as_str()),
+        Some("arch")
+    );
+    assert!(!autotools.takes_runstatedir());
+    assert!(!built.read() && built.beside().is_empty() && !built.kernel_s_own());
+    let switch = &built.switches()[0];
+    assert_eq!(switch.spelled(), "libc_cv_slibdir=/usr/lib");
+    assert_eq!(switch.toggle().name().as_str(), "libc_cv_slibdir");
+    assert_eq!(switch.toggle().kind(), "variable");
+    assert_eq!(
+        switch.held().map_err(|unheld| atomos_error::said(unheld)),
+        Err("the build's record is unread, as its recipe says why".to_owned())
+    );
+    // A read autotools build takes runstatedir and is read.
+    let read = build("autotools: {}\n").expect("a read build");
+    assert!(read.read());
+    let Build::Autotools(plain) = &read else {
+        panic!("an autotools build: {read:?}");
+    };
+    assert!(plain.takes_runstatedir() && plain.apart().is_none());
+    assert!(plain.baseline().is_none() && plain.unread().is_none());
+    // The kernel's headers: its own make, no switch, no record.
+    let headers = build("headers: {}\n").expect("headers");
+    assert_eq!(headers.kind(), "headers");
+    assert!(headers.kernel_s_own() && !headers.read() && headers.switches().is_empty());
+    assert!(headers.spelled(&Toggle::Enable(word("a"), None)).is_err());
+    for (text, says) in [
+        (
+            format!("autotools:\n  switches:\n    - variable: a\n{reason}"),
+            "variable: a names no value",
+        ),
+        (
+            format!("autotools:\n  switches:\n    - variable: 1a\n      value: b\n{reason}"),
+            "1a: a variable's name is a letter or _",
+        ),
+        (
+            format!(
+                "autotools:\n  unread: x\n  switches:\n    - enable: a\n{reason}      \
+                 define: HAVE_A\n"
+            ),
+            "the build's record is unread",
+        ),
+        (
+            "autotools:\n  autoconf:\n    version: \"2.72\"\n    verified_in: [a:1]\n".to_owned(),
+            "autoconf 2.72 is named",
+        ),
+        (
+            format!("meson:\n  switches:\n    - variable: a\n      value: b\n{reason}"),
+            "no switch a meson build",
+        ),
+        ("headers:\n  switches: []\n".to_owned(), "unknown field"),
+        (
+            "autotools:\n  unread: \" \"\n".to_owned(),
+            "whose record is unread says why",
+        ),
+    ] {
+        let refused = build(&text).expect_err(&text);
+        assert!(
+            atomos_error::said(&refused).contains(says),
+            "{text}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+/// Requirement: a recipe declares its check, or none with a reason;
+/// neither does not parse (debianexit's addendum, item 2). Technique:
+/// construction. Oracle: the addendum's rule.
+#[test]
+fn a_check_is_a_command_or_none_with_its_reason() {
+    let check = |text: &str| atomos_yaml::read::<Check>(text);
+    assert_eq!(
+        check("command: [make, test]\n")
+            .expect("a command")
+            .to_string(),
+        "make test"
+    );
+    assert_eq!(
+        check("none: \"its suite needs the network\"\n")
+            .expect("none")
+            .to_string(),
+        "none: its suite needs the network"
+    );
+    for refused in [
+        "{}\n",
+        "command: []\n",
+        "none: \" \"\n",
+        "command: [make]\nnone: x\n",
+    ] {
+        assert!(check(refused).is_err(), "{refused}");
+    }
+}
+
+/// Requirement: a test the sandbox cannot run as it asks is set apart
+/// by name, each with its reason, by the project's own means -- never
+/// left to fail, never waived -- and only beside a command (the review
+/// of gnupart, finding 3; the coordinator, 2026-12-24 21:41).
+/// Technique: equivalence partitioning of the tests set apart, valid
+/// and not. Oracle: glibc's `INSTALL` (configparms, test-wrapper) and
+/// `Rules` (tests-unsupported) at 21db70be.
+#[test]
+fn a_test_set_apart_is_named_with_its_reason_beside_a_command() {
+    let check = |text: &str| atomos_yaml::read::<Check>(text);
+    let apart = |tests: &str| {
+        format!(
+            "apart:\n  file: configparms\n  variable: tests-unsupported\n  wrapper: \
+             test-wrapper\n  run: [make, test]\n  named: t\n  verified_in: [Rules:438]\n  \
+             tests:\n{tests}"
+        )
+    };
+    let one = "    - test: nptl/tst-setuid3\n      reason: \"its ids\"\n";
+    let two = format!("{one}    - test: posix/tst-nice\n      reason: \"niceness 0\"\n");
+    let read = check(&format!("command: [make, check]\n{}", apart(&two))).expect("apart");
+    assert_eq!(
+        read.to_string(),
+        "make check, apart and in a guest: nptl/tst-setuid3 posix/tst-nice"
+    );
+    let super::Check::Command(_, Some(set)) = &read else {
+        panic!("a command with tests apart: {read:?}");
+    };
+    assert_eq!(set.tests[1].reason, "niceness 0");
+    for (text, says) in [
+        (apart(one), "a check is a command"),
+        (format!("none: x\n{}", apart(one)), "a check is a command"),
+        (
+            format!("command: [make]\n{}", apart("    []\n")),
+            "the tests a check sets apart are named",
+        ),
+        (
+            format!(
+                "command: [make]\n{}",
+                apart("    - test: tst-nice\n      reason: \"niceness 0\"\n")
+            ),
+            "each as its suite names it (directory/name)",
+        ),
+        (
+            format!(
+                "command: [make]\n{}",
+                apart("    - test: posix/tst-nice\n      reason: \" \"\n")
+            ),
+            "each with the reason",
+        ),
+    ] {
+        let refused = check(&text).expect_err(&text);
+        assert!(
+            atomos_error::said(&refused).contains(says),
+            "{text}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+/// A feature is enabled with a value only where its build system takes one
+/// -- configure's `--enable-N=V`, libxcrypt's `--enable-hashes=yescrypt`
+/// (D-20261213-0000-9) -- and is refused where it is written for every
+/// other kind (decision 0300; brief recipekinds, item 1: "valued
+/// switches"). Its inputs: decision table over the kind; what decides:
+/// autoconf's `AC_ARG_ENABLE` (`--enable-feature[=arg]`); meson, `CMake`,
+/// OpenSSL's `Configure`, cargo and Kconfig enable without a value.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_feature_is_enabled_with_a_value_by_configure_alone() {
+    let switch = "    - enable: hashes\n      value: yescrypt\n      verified_in: \
+                  [configure.ac:413-439]\n      reason: {decision: D-20261213-0000-9}\n";
+    let autotools = build(&format!(
+        "autotools:\n  switches:\n{switch}      output: hashes_enabled\n      records: \
+         \",yescrypt,\"\n"
+    ))
+    .expect("autotools");
+    assert_eq!(
+        autotools.switches()[0].spelled(),
+        "--enable-hashes=yescrypt"
+    );
+    assert!(autotools.switches()[0].turns_on());
+    for kind in [
+        "meson:\n",
+        "cmake:\n",
+        "kernel:\n",
+        "cargo:\n  directory: x\n",
+        "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    verified_in: \
+         [a:1]\n  install:\n    targets: [install_sw]\n    verified_in: [a:2]\n",
+    ] {
+        let refused = build(&format!("{kind}  switches:\n{switch}")).expect_err(kind);
+        assert!(
+            atomos_error::said(&refused).contains("is no switch a"),
+            "{kind}: {}",
+            atomos_error::said(&refused)
+        );
+        // As the build is read, at its first line.
+        assert_eq!(refused.location().line(), 1, "{kind}");
+    }
+    let refused = build(&format!("meson:\n  switches:\n{switch}")).expect_err("meson");
+    assert!(
+        atomos_error::said(&refused).contains("only configure enables a feature with a value"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+/// An autotools switch is held to the value its record keeps -- a
+/// definition by the value the recipe says (glibc's kernel version, an
+/// expression; jemalloc's space) or `1`; a definition the package makes
+/// where the switch turns something off (curl's `CURL_DISABLE_X`); an
+/// output variable by its value (NSPR's, jemalloc's, libxcrypt's) -- and a
+/// switch that sets a value is held to a definition or a variable, never
+/// to what says only on or off
+/// (brief recipekinds, item 1: "a setting recorded only as an output
+/// variable", "a define that records a disabled feature", "valued
+/// switches"). Its inputs: equivalence partitioning over the symbol, its
+/// recorded value and the switch's value; what decides: autoconf's
+/// `AC_DEFINE` (`1` where no value is given) and `AC_SUBST`, as
+/// `config.log` keeps them.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn an_autotools_switch_is_held_to_the_value_its_record_keeps() {
+    let held = |toggle: &str, symbol: &str| {
+        let text = format!(
+            "autotools:\n  switches:\n    - {toggle}\n      verified_in: [a:1]\n      \
+             reason: {{row: M24.2}}\n{symbol}"
+        );
+        build(&text).map(|built| {
+            built.switches()[0]
+                .held()
+                .map(|requested| requested.said(Format::Autoconf))
+                .map_err(Clone::clone)
+        })
+    };
+    for (toggle, symbol, said) in [
+        (
+            "without: ca-path",
+            "      define: CURL_CA_PATH\n",
+            "define CURL_CA_PATH not defined",
+        ),
+        (
+            "enable: kernel\n      value: \"6.12\"",
+            "      define: __LINUX_KERNEL_VERSION\n      records: (6 * 65536 + 12 * 256 + 0)\n",
+            "define __LINUX_KERNEL_VERSION (6 * 65536 + 12 * 256 + 0)",
+        ),
+        (
+            "enable: stats",
+            "      define: JEMALLOC_STATS\n      records: \" \"\n",
+            "define JEMALLOC_STATS  ",
+        ),
+        (
+            "set: build\n      value: haswell-pc-linux-gnu",
+            "      define: HAVE_HOST_CPU_haswell\n      records: \"1\"\n",
+            "define HAVE_HOST_CPU_haswell 1",
+        ),
+        (
+            "disable: ftp",
+            "      inverse_define: CURL_DISABLE_FTP\n",
+            "define CURL_DISABLE_FTP 1",
+        ),
+        (
+            "enable: ftp",
+            "      inverse_define: CURL_DISABLE_FTP\n",
+            "define CURL_DISABLE_FTP not defined",
+        ),
+        (
+            "without: thing",
+            "      inverse_define: NO_THING\n      records: \"yes\"\n",
+            "define NO_THING yes",
+        ),
+        (
+            "enable: 64bit",
+            "      output: USE_64\n      records: \"1\"\n",
+            "output USE_64 1",
+        ),
+        (
+            "disable: static",
+            "      output: enable_static\n      records: \"no\"\n",
+            "output enable_static no",
+        ),
+        (
+            "disable: static",
+            "      checked: whether to build static libraries\n      records: \"no\"\n",
+            "checked whether to build static libraries no",
+        ),
+        (
+            "with: lg-page\n      value: \"12\"",
+            "      output: LG_PAGE\n",
+            "output LG_PAGE 12",
+        ),
+    ] {
+        assert_eq!(
+            held(toggle, symbol).expect(toggle),
+            Ok(said.to_owned()),
+            "{toggle} {symbol}"
+        );
+    }
+}
+
+/// An autotools switch's value it records is refused where its symbol keeps
+/// none, required where it is the symbol's whole meaning, and a switch that
+/// sets a value is refused where its symbol says only on or off (brief
+/// recipekinds, item 1). Its inputs: equivalence partitioning of malformed
+/// switches; what decides: the symbols' rules, as above.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn an_autotools_switch_s_recorded_value_is_refused_where_its_symbol_keeps_none() {
+    let held = |toggle: &str, symbol: &str| {
+        build(&format!(
+            "autotools:\n  switches:\n    - {toggle}\n      verified_in: [a:1]\n      \
+             reason: {{row: M24.2}}\n{symbol}"
+        ))
+    };
+    for (toggle, symbol, says) in [
+        (
+            "enable: a",
+            "      checked: whether a works\n",
+            "a check's result is held to the value the recipe says it records",
+        ),
+        (
+            "enable: a",
+            "      conditional: A\n      records: \"1\"\n",
+            "records names the value a define",
+        ),
+        (
+            "enable: a",
+            "      summary: A\n      records: \"1\"\n",
+            "records names the value a define",
+        ),
+        (
+            "enable: a\n      value: b",
+            "      inverse_define: A\n",
+            "a switch that sets one names an output variable",
+        ),
+        (
+            "enable: a\n      value: b",
+            "      conditional: A\n",
+            "a switch that sets one names an output variable",
+        ),
+        (
+            "enable: a",
+            "      output: A\n      define: B\n      records: \"1\"\n",
+            "at most one",
+        ),
+        (
+            "enable: a",
+            "      define: A\n      records: \"tab\\there\"\n",
+            "no value a record keeps",
+        ),
+    ] {
+        let refused = held(toggle, symbol).expect_err(symbol);
+        assert!(
+            atomos_error::said(&refused).contains(says),
+            "{toggle} {symbol}: {}",
+            atomos_error::said(&refused)
+        );
+        // At the switch's line; a value that is none, at its own.
+        let line = if says == "no value a record keeps" {
+            7
+        } else {
+            3
+        };
+        assert_eq!(refused.location().line(), line, "{toggle} {symbol}");
+    }
+    // A value recorded where no symbol keeps one: another kind's switch.
+    let refused = build(
+        "cmake:\n  switches:\n    - enable: a\n      verified_in: [a:1]\n      reason: {row: \
+         M24.2}\n      records: \"1\"\n",
+    )
+    .expect_err("a value recorded without its symbol");
+    assert!(
+        atomos_error::said(&refused).contains("records names the value a define"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+/// A Makefile of lz4's shape -- built in `lib`, its prefix and libraries
+/// read from `PREFIX` and `LIBDIR`, a target that builds and one that
+/// installs -- with `switch` as its one switch, written at line 17.
+fn makefile(switch: &str) -> Result<Build, atomos_yaml::Error> {
+    build(&format!(
+        "makefile:\n  directory: lib\n  directories:\n    - variable: PREFIX\n      \
+         directory: prefix\n      verified_in: [lib/Makefile:264]\n    - variable: LIBDIR\n      \
+         directory: libdir\n      verified_in: [lib/Makefile:274]\n  targets:\n    targets: \
+         [lib-release]\n    verified_in: [lib/Makefile:149-151]\n  install:\n    targets: \
+         [install]\n    verified_in: [lib/Makefile:296-330]\n  switches:\n    - {switch}\n      \
+         verified_in: [lib/Makefile:47]\n      reason: {{row: M24.18}}\n"
+    ))
+}
+
+/// A Makefile's directory variables, `PREFIX` and `LIBDIR`: seven lines.
+const DIRECTORIES: &str = "  directories:\n    - variable: PREFIX\n      directory: prefix\n      \
+                           verified_in: [a:1]\n    - variable: LIBDIR\n      directory: \
+                           libdir\n      verified_in: [a:2]\n";
+
+/// A cargo build, without its switches.
+const CARGO: &str = "cargo:\n  directory: x\n";
+
+/// OpenSSL's kind of build, without its switches.
+const MAKE: &str = "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    \
+                    verified_in: [a:1]\n  install:\n    targets: [install_sw]\n    \
+                    verified_in: [a:2]\n";
+
+/// The line `refused` is reported at, after it says `says`.
+fn at(refused: &atomos_yaml::Error, says: &str) -> u64 {
+    assert!(
+        atomos_error::said(refused).contains(says),
+        "{says}: {}",
+        atomos_error::said(refused)
+    );
+    refused.location().line()
+}
+
+/// A Makefile configured by its variables is a kind of its own whose
+/// switches are each one variable set to its value, `N=V`, held to that
+/// variable of make's data base, and whose other toggles are refused where
+/// they are written (brief recipekinds, item 1: "a Makefile driven by
+/// variables ... with named variables, never a variable list passed as one
+/// string"). Its inputs: decision table over the toggle; what decides: gNU
+/// make's manual, 9.5 "Overriding Variables" (`make CFLAGS='-g -O'`): a
+/// variable on the command line is `N=V`.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_makefile_s_switch_is_one_variable_and_its_value() {
+    let built = makefile("variable: BUILD_STATIC\n      value: \"no\"").expect("a variable");
+    let Build::Makefile(ref inner) = built else {
+        panic!("a makefile build");
+    };
+    assert_eq!(
+        inner.directory().map(ToString::to_string).as_deref(),
+        Some("lib")
+    );
+    assert_eq!(
+        inner.targets().map(|targets| targets.targets.len()),
+        Some(1)
+    );
+    assert_eq!(inner.install().targets.len(), 1);
+    assert_eq!(built.kind(), "makefile");
+    let switch = &built.switches()[0];
+    assert_eq!(switch.spelled(), "BUILD_STATIC=no");
+    assert_eq!(
+        switch
+            .held()
+            .map(|requested| requested.said(Format::MakeDatabase)),
+        Ok("BUILD_STATIC no".to_owned())
+    );
+    // What the kind does not spell, refused as the build is read: at
+    // its first line.
+    for toggle in [
+        "enable: a",
+        "disable: a",
+        "with: a",
+        "without: a",
+        "set: a\n      value: b",
+        "clear: a",
+    ] {
+        let refused = makefile(toggle).expect_err(toggle);
+        assert_eq!(
+            at(
+                &refused,
+                "a Makefile takes variables, each a variable with its value"
+            ),
+            1,
+            "{toggle}"
+        );
+    }
+    // The compiler and its flags are the plan's, never a switch's.
+    for owned in ["CC", "CXX", "CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS"] {
+        let refused = makefile(&format!("variable: {owned}\n      value: x")).expect_err(owned);
+        assert_eq!(at(&refused, "so no switch sets them"), 1, "{owned}");
+    }
+    // An empty list of targets, which would make the default goal: at
+    // its line.
+    let refused = build(&format!(
+        "makefile:\n{DIRECTORIES}  install:\n    targets: []\n    verified_in: [Makefile:1]\n"
+    ))
+    .expect_err("no install target");
+    assert_eq!(at(&refused, "names at least one"), 10);
+    // A directory leaving the release, at its line.
+    for outside in ["../lib", "/lib", "lib/", "./lib", "a//b"] {
+        let refused = build(&format!(
+            "makefile:\n  directory: {outside}\n{DIRECTORIES}  install:\n    targets: \
+             [install]\n    verified_in: [Makefile:1]\n"
+        ))
+        .expect_err(outside);
+        assert_eq!(at(&refused, "one within the release"), 2, "{outside}");
+    }
+    let refused =
+        build("makefile:\n  install:\n    targets: [install]\n    verified_in: [Makefile:1]\n")
+            .expect_err("no directories");
+    assert!(
+        atomos_error::said(&refused).contains("missing field `directories`"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+/// Requirement: the layout gives each directory a Makefile reads
+/// relative to the prefix as a path from it in any layout -- below it,
+/// beside it, the prefix itself -- and each in its place.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition, boundary.
+/// Oracle: specification.
+#[test]
+fn the_layout_gives_each_directory_relative_to_the_prefix() {
+    use super::Directory;
+    use crate::Layout;
+    use crate::line::BASE;
+    assert_eq!(BASE.layout.relative(Directory::Libdir), "lib");
+    assert_eq!(BASE.layout.relative(Directory::Sysconfdir), "../etc");
+    assert_eq!(BASE.layout.relative(Directory::Prefix), ".");
+    let elsewhere = Layout {
+        prefix: "/opt/atomos",
+        libraries: "/usr/lib",
+        ..BASE.layout
+    };
+    assert_eq!(elsewhere.relative(Directory::Libdir), "../../usr/lib");
+    let root = Layout {
+        prefix: "/",
+        ..BASE.layout
+    };
+    assert_eq!(root.relative(Directory::Libdir), "usr/lib");
+    assert_eq!(
+        [
+            Directory::Prefix,
+            Directory::Libdir,
+            Directory::Sysconfdir,
+            Directory::Localstatedir,
+            Directory::Runstatedir
+        ]
+        .map(|directory| BASE.layout.place(directory)),
+        ["/usr", "/usr/lib", "/etc", "/var", "/run"]
+    );
+}
+
+/// A Makefile reads the line's directories from variables the recipe
+/// names -- absolute, or relative to the prefix as libcap's `lib` -- whose
+/// values the plan gives from the line's layout, the one source of where
+/// every build installs; a switch that sets one is refused as one of the
+/// compiler is, and so is a list without the prefix's or the libraries'
+/// variable, a variable named twice, and the prefix relative to itself,
+/// each at its line (the review of recipekinds, finding 2: "one source, as
+/// for configure"). Its inputs: equivalence partitioning of the list and
+/// of the layouts a relative directory is given in, its boundary the
+/// prefix itself; what decides: the layout, and a Makefile that joins the
+/// prefix and the relative directory (`$(lib_prefix)/$(lib)`, libcap's
+/// `Make.Rules:50`).
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition, boundary.
+/// Oracle: specification.
+#[test]
+fn a_makefile_reads_the_line_s_directories_from_the_variables_it_names() {
+    use crate::line::BASE;
+    let built = makefile("variable: BUILD_STATIC\n      value: \"no\"").expect("a makefile");
+    let Build::Makefile(ref inner) = built else {
+        panic!("a makefile build");
+    };
+    let spelled: Vec<String> = inner
+        .directories()
+        .iter()
+        .map(|directory| directory.spelled(&BASE.layout))
+        .collect();
+    assert_eq!(spelled, ["PREFIX=/usr", "LIBDIR=/usr/lib"]);
+    let libcap = build(
+        "makefile:\n  directories:\n    - variable: prefix\n      directory: prefix\n      \
+         verified_in: [Make.Rules:32]\n    - variable: lib\n      directory: libdir\n      \
+         relative: true\n      verified_in: [Make.Rules:50]\n  install:\n    targets: \
+         [install-shared-cap]\n    verified_in: [libcap/Makefile:196]\n",
+    )
+    .expect("libcap's");
+    let Build::Makefile(libcap) = libcap else {
+        panic!("a makefile build");
+    };
+    let given: Vec<String> = libcap
+        .directories()
+        .iter()
+        .map(|directory| directory.spelled(&BASE.layout))
+        .collect();
+    assert_eq!(given, ["prefix=/usr", "lib=lib"]);
+    // A switch on a directory variable, as the build is read.
+    let refused = makefile("variable: LIBDIR\n      value: /usr/lib64").expect_err("layout's");
+    assert_eq!(at(&refused, "so no switch sets it"), 1);
+    // Each variable at its own line; the list at its first.
+    let directories = |list: &str| {
+        build(&format!(
+            "makefile:\n  directories:\n{list}  install:\n    targets: [install]\n    \
+             verified_in: [Makefile:1]\n"
+        ))
+    };
+    let entry = |variable: &str, directory: &str, relative: bool| {
+        format!(
+            "    - variable: {variable}\n      directory: {directory}\n      relative: \
+             {relative}\n      verified_in: [Makefile:2]\n"
+        )
+    };
+    let prefix = entry("PREFIX", "prefix", false);
+    let libdir = entry("LIBDIR", "libdir", false);
+    for (list, says, line) in [
+        (
+            format!("{prefix}{}", entry("CC", "libdir", false)),
+            "so no switch sets them",
+            7,
+        ),
+        (
+            format!("{prefix}{}", entry("LIB-DIR", "libdir", false)),
+            "a Makefile's directory variable is a letter or _",
+            7,
+        ),
+        (
+            format!("{}{libdir}", entry("PREFIX", "prefix", true)),
+            "none relative to the prefix that is the prefix",
+            3,
+        ),
+        (
+            prefix.clone(),
+            "the line's prefix and libdir from, at least",
+            3,
+        ),
+        (
+            format!("{prefix}{libdir}{}", entry("PREFIX", "sysconfdir", false)),
+            "each variable once",
+            3,
+        ),
+    ] {
+        let refused = directories(&list).expect_err(&list);
+        assert_eq!(at(&refused, says), line, "{list}");
+    }
+    directories(&format!("{prefix}{libdir}")).expect("the two");
+}
+
+/// A switch's name reaches its command line as the one name it is: held
+/// at its line to what any build system takes -- no option's `-`, no
+/// value's `=`, no `CMake` type's `:`, no linker option's `,` -- and then
+/// to its own kind's grammar, refused at its line, and what each tool
+/// takes passes
+/// (the review of recipekinds, finding 5: "a recipe's word must never
+/// become an option of make", and the same shape in every kind). Its
+/// inputs: equivalence partitioning by kind and by the character that
+/// would turn the name into another argument; what decides: GNU make's
+/// command line (an argument beginning with `-` an option),
+/// autoconf's option parser (`[^-+._$as_cr_alnum]`), meson's option
+/// names, `CMake`'s `-D<var>:<type>=<value>`, cargo's `--features` list
+/// and Kconfig's symbols.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
+    let switch = |kind: &str, written: &str| {
+        build(&format!(
+            "{kind}  switches:\n    - {written}\n      verified_in: [a:1]\n      reason: {{row: \
+             M24.18}}\n"
+        ))
+    };
+    // At the switch's own line: what no kind takes.
+    let variables = format!(
+        "makefile:\n{DIRECTORIES}  install:\n    targets: [install]\n    verified_in: [a:1]\n"
+    );
+    for (kind, written, line) in [
+        ("autotools:\n", "enable: x=y", 3),
+        ("autotools:\n", "enable: -x", 3),
+        ("meson:\n", "enable: sub:opt", 3),
+        ("cmake:\n", "set: X:BOOL\n      value: ON", 3),
+        (CARGO, "enable: a,b", 4),
+        ("kernel:\n", "enable: A/B", 3),
+    ] {
+        let refused = switch(kind, written).expect_err(written);
+        assert_eq!(
+            at(&refused, "a switch's name is a letter, digit or _"),
+            line,
+            "{written}"
+        );
+    }
+    // As the build is read: what its own kind does not take.
+    for (kind, written, says) in [
+        (
+            "autotools:\n",
+            "enable: _x",
+            "an autotools switch's name is a letter or digit",
+        ),
+        (
+            "meson:\n",
+            "enable: a.b",
+            "a meson switch's option is a letter, digit or _",
+        ),
+        (
+            "cmake:\n",
+            "set: A+B\n      value: ON",
+            "a cmake switch's variable is a letter, digit or _",
+        ),
+        (
+            MAKE,
+            "enable: a.b",
+            "a make switch's feature is a letter, digit or _",
+        ),
+        (
+            "kernel:\n",
+            "enable: A-B",
+            "a kernel switch's symbol is letters, digits and _",
+        ),
+    ] {
+        let refused = switch(kind, written).expect_err(written);
+        assert_eq!(at(&refused, says), 1, "{written}");
+    }
+    // A variable's name, of a Makefile or of configure's cache, at the
+    // switch's own line.
+    for (kind, written, line) in [
+        (
+            variables.as_str(),
+            "variable: --file\n      value: x.mk",
+            13,
+        ),
+        (variables.as_str(), "variable: A-B\n      value: x", 13),
+        ("autotools:\n", "variable: 1a\n      value: x", 3),
+    ] {
+        let refused = switch(kind, written).expect_err(written);
+        assert_eq!(
+            at(&refused, "a variable's name is a letter or _"),
+            line,
+            "{written}"
+        );
+    }
+    // What each takes passes.
+    for (kind, written) in [
+        ("autotools:\n", "enable: c++\n      conditional: CXX"),
+        (
+            "autotools:\n",
+            "with: lg-page\n      value: \"12\"\n      output: LG_PAGE",
+        ),
+        ("meson:\n", "enable: b_lto"),
+        ("cmake:\n", "set: BUILD_SHARED_LIBS\n      value: ON"),
+        (MAKE, "enable: ssl3-method"),
+        (CARGO, "enable: c-allocator"),
+        ("kernel:\n", "enable: DEBUG_INFO_BTF"),
+    ] {
+        switch(kind, written).expect(written);
+    }
+    makefile("variable: _ZSTD1\n      value: x").expect("a make variable");
+    switch(
+        "autotools:\n",
+        "variable: _cv\n      value: x\n      output: _cv",
+    )
+    .expect("a cache variable");
+}
+
+/// The names of a build that reach a command line besides its switches'
+/// -- OpenSSL's script and platform, a library's archive, soname and
+/// version script, each a file's name; a Makefile's targets, in every
+/// list, beginning with no `-` and holding no `=` -- are refused at their
+/// line where they are not, and what each tool takes passes (the review
+/// of recipekinds, finding 5). Its inputs: equivalence partitioning by
+/// field and by the character that would turn the name into another
+/// argument; what decides: GNU make's command line (an argument beginning
+/// with `-` an option, one holding `=` a variable) and the compiler's
+/// `-Wl,`.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_build_s_other_names_reach_their_command_line_as_the_one_name_each_is() {
+    // OpenSSL's script and platform, as the build is read.
+    for (from, to, says) in [
+        (
+            "configure: Configure",
+            "configure: ../Configure",
+            "OpenSSL's configuring script is a letter or digit",
+        ),
+        (
+            "name: linux-x86_64",
+            "name: -linux",
+            "OpenSSL's platform is a letter or digit",
+        ),
+    ] {
+        let refused = build(&MAKE.replace(from, to)).expect_err(to);
+        assert_eq!(at(&refused, says), 1, "{to}");
+    }
+    // A library's names, at the library's line.
+    let library = |archive: &str, soname: &str, script: &str| {
+        build(&format!(
+            "{CARGO}  library:\n    archive: {archive}\n    soname: {soname}\n    \
+             version_script: {script}\n    verified_in: [a:1]\n"
+        ))
+    };
+    library("libz_rs.a", "libz.so.1", "include/zlib.map").expect("zlib-rs's");
+    for (archive, soname, script, says) in [
+        ("libz_rs.a", "libz.so.1,--x", "z.map", "a library's soname"),
+        (
+            "libz_rs.a",
+            "libz.so.1",
+            "a,b/z.map",
+            "a library's version script",
+        ),
+        (
+            "libz_rs.a",
+            "libz.so.1",
+            "../z.map",
+            "a library's version script",
+        ),
+        ("-libz_rs.a", "libz.so.1", "z.map", "a library's archive"),
+    ] {
+        let refused = library(archive, soname, script).expect_err(soname);
+        assert_eq!(at(&refused, says), 4, "{archive} {soname} {script}");
+    }
+    // A Makefile's targets, at their line, of every list: to build, to
+    // install, configure's install, the check's.
+    for target in ["-fx.mk", "--file=x.mk", "CC=gcc", "a=b"] {
+        let refused = build(&format!(
+            "makefile:\n{DIRECTORIES}  targets:\n    targets: [all, {target}]\n    \
+             verified_in: [a:1]\n  install:\n    targets: [install]\n    verified_in: [a:2]\n"
+        ))
+        .expect_err(target);
+        assert_eq!(at(&refused, "a Makefile's target begins with no -"), 10);
+        let refused = build(&format!(
+            "autotools:\n  install:\n    targets: [{target}]\n    verified_in: [a:1]\n"
+        ))
+        .expect_err(target);
+        assert_eq!(at(&refused, "a Makefile's target begins with no -"), 3);
+        let refused =
+            atomos_yaml::read::<Check>(&format!("targets: [{target}]\nverified_in: [a:1]\n"))
+                .expect_err(target);
+        assert_eq!(at(&refused, "a Makefile's target begins with no -"), 1);
+    }
+}
+
+/// A value recorded for a definition is the value the definition keeps
+/// where its switch makes it: refused, at the switch's line, for a define
+/// whose switch turns something off and for an inverse define whose
+/// switch turns something on, where no definition is made (the review of
+/// recipekinds, finding 6: `disable: stats`, `define: JEMALLOC_STATS`,
+/// `records: " "`). Its inputs: decision table over the symbol and the
+/// way the switch turns; what decides: autoconf's `AC_DEFINE` (made
+/// where the switch's branch runs) and curl's `CURL_DISABLE_X`.
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition. Oracle:
+/// specification.
+#[test]
+fn a_recorded_value_of_a_definition_its_switch_does_not_make_is_refused() {
+    let held = |toggle: &str, symbol: &str| {
+        build(&format!(
+            "autotools:\n  switches:\n    - {toggle}\n      verified_in: [a:1]\n      \
+             reason: {{row: M24.2}}\n{symbol}      records: \" \"\n"
+        ))
+    };
+    for (toggle, symbol, says) in [
+        (
+            "disable: stats",
+            "      define: JEMALLOC_STATS\n",
+            "a define is not made where its switch turns something off",
+        ),
+        (
+            "without: stats",
+            "      define: JEMALLOC_STATS\n",
+            "a define is not made where its switch turns something off",
+        ),
+        (
+            "enable: ftp",
+            "      inverse_define: CURL_DISABLE_FTP\n",
+            "an inverse_define is not made where its switch turns something on",
+        ),
+        (
+            "with: ftp",
+            "      inverse_define: CURL_DISABLE_FTP\n",
+            "an inverse_define is not made where its switch turns something on",
+        ),
+    ] {
+        let refused = held(toggle, symbol).expect_err(toggle);
+        assert_eq!(at(&refused, says), 3, "{toggle} {symbol}");
+    }
+    for (toggle, symbol) in [
+        ("enable: stats", "      define: JEMALLOC_STATS\n"),
+        ("set: page\n      value: \"12\"", "      define: LG_PAGE\n"),
+        ("disable: ftp", "      inverse_define: CURL_DISABLE_FTP\n"),
+        ("without: ftp", "      inverse_define: CURL_DISABLE_FTP\n"),
+    ] {
+        held(toggle, symbol).expect(toggle);
+    }
+}

@@ -1,0 +1,456 @@
+ac_prev=
+for ac_option
+do
+  # If the previous option needs an argument, assign it.
+  if test -n "$ac_prev"; then
+    eval "$ac_prev=\$ac_option"
+    ac_prev=
+    continue
+  fi
+
+  ac_optarg=`expr "x$ac_option" : 'x[^=]*=\(.*\)'`
+
+  # Accept the important Cygnus configure options, so we can diagnose typos.
+
+  case "$ac_option" in
+
+  -bindir | --bindir | --bindi | --bind | --bin | --bi)
+    ac_prev=bindir ;;
+  -bindir=* | --bindir=* | --bindi=* | --bind=* | --bin=* | --bi=*)
+    bindir=$ac_optarg ;;
+
+  -build | --build | --buil | --bui | --bu)
+    ac_prev=build_alias ;;
+  -build=* | --build=* | --buil=* | --bui=* | --bu=*)
+    build_alias=$ac_optarg ;;
+
+  -cache-file | --cache-file | --cache-fil | --cache-fi \
+  | --cache-f | --cache- | --cache | --cach | --cac | --ca | --c)
+    ac_prev=cache_file ;;
+  -cache-file=* | --cache-file=* | --cache-fil=* | --cache-fi=* \
+  | --cache-f=* | --cache-=* | --cache=* | --cach=* | --cac=* | --ca=* | --c=*)
+    cache_file=$ac_optarg ;;
+
+  --config-cache | -C)
+    cache_file=config.cache ;;
+
+  -datadir | --datadir | --datadi | --datad | --data | --dat | --da)
+    ac_prev=datadir ;;
+  -datadir=* | --datadir=* | --datadi=* | --datad=* | --data=* | --dat=* \
+  | --da=*)
+    datadir=$ac_optarg ;;
+
+  -datarootdir | --datarootdir | --datarootdi | --datarootd | --dataroot \
+  | --dataroo | --dataro | --datar)
+    ac_prev=datarootdir ;;
+  -datarootdir=* | --datarootdir=* | --datarootdi=* | --datarootd=* \
+  | --dataroot=* | --dataroo=* | --dataro=* | --datar=*)
+    datarootdir=$ac_optarg ;;
+
+  -disable-* | --disable-*)
+    ac_feature=`expr "x$ac_option" : 'x-*disable-\(.*\)'`
+    # Reject names that are not valid shell variable names.
+    expr "x$ac_feature" : ".*[^-_$as_cr_alnum]" >/dev/null &&
+      { echo "$as_me: error: invalid feature name: $ac_feature" >&2
+   { (exit 1); exit 1; }; }
+    ac_feature=`echo "$ac_feature" | sed 's/-/_/g'`
+    eval "enable_$ac_feature=no" ;;
+
+  -enable-* | --enable-*)
+    ac_feature=`expr "x$ac_option" : 'x-*enable-\([^=]*\)'`
+    # Reject names that are not valid shell variable names.
+    expr "x$ac_feature" : ".*[^-_$as_cr_alnum]" >/dev/null &&
+      { echo "$as_me: error: invalid feature name: $ac_feature" >&2
+   { (exit 1); exit 1; }; }
+    ac_feature=`echo "$ac_feature" | sed 's/-/_/g'`
+    case "$ac_option" in
+      *=*) ac_optarg=`echo "$ac_optarg" | sed "s/'/'\\\\\\\\''/g"`;;
+      *) ac_optarg=yes ;;
+    esac
+    eval "enable_$ac_feature='$ac_optarg'" ;;
+
+  -exec-prefix | --exec_prefix | --exec-prefix | --exec-prefi \
+  | --exec-pref | --exec-pre | --exec-pr | --exec-p | --exec- \
+  | --exec | --exe | --ex)
+    ac_prev=exec_prefix ;;
+  -exec-prefix=* | --exec_prefix=* | --exec-prefix=* | --exec-prefi=* \
+  | --exec-pref=* | --exec-pre=* | --exec-pr=* | --exec-p=* | --exec-=* \
+  | --exec=* | --exe=* | --ex=*)
+    exec_prefix=$ac_optarg ;;
+
+  -gas | --gas | --ga | --g)
+    # Obsolete; use --with-gas.
+    with_gas=yes ;;
+
+  -help | --help | --hel | --he | -h)
+    ac_init_help=long ;;
+  -help=r* | --help=r* | --hel=r* | --he=r* | -hr*)
+    ac_init_help=recursive ;;
+  -help=s* | --help=s* | --hel=s* | --he=s* | -hs*)
+    ac_init_help=short ;;
+
+  -host | --host | --hos | --ho)
+    ac_prev=host_alias ;;
+  -host=* | --host=* | --hos=* | --ho=*)
+    host_alias=$ac_optarg ;;
+
+  -includedir | --includedir | --includedi | --included | --include \
+  | --includ | --inclu | --incl | --inc)
+    ac_prev=includedir ;;
+  -includedir=* | --includedir=* | --includedi=* | --included=* | --include=* \
+  | --includ=* | --inclu=* | --incl=* | --inc=*)
+    includedir=$ac_optarg ;;
+
+  -infodir | --infodir | --infodi | --infod | --info | --inf)
+    ac_prev=infodir ;;
+  -infodir=* | --infodir=* | --infodi=* | --infod=* | --info=* | --inf=*)
+    infodir=$ac_optarg ;;
+
+  -libdir | --libdir | --libdi | --libd)
+    ac_prev=libdir ;;
+  -libdir=* | --libdir=* | --libdi=* | --libd=*)
+    libdir=$ac_optarg ;;
+
+  -libexecdir | --libexecdir | --libexecdi | --libexecd | --libexec \
+  | --libexe | --libex | --libe)
+    ac_prev=libexecdir ;;
+  -libexecdir=* | --libexecdir=* | --libexecdi=* | --libexecd=* | --libexec=* \
+  | --libexe=* | --libex=* | --libe=*)
+    libexecdir=$ac_optarg ;;
+
+  -localstatedir | --localstatedir | --localstatedi | --localstated \
+  | --localstate | --localstat | --localsta | --localst \
+  | --locals | --local | --loca | --loc | --lo)
+    ac_prev=localstatedir ;;
+  -localstatedir=* | --localstatedir=* | --localstatedi=* | --localstated=* \
+  | --localstate=* | --localstat=* | --localsta=* | --localst=* \
+  | --locals=* | --local=* | --loca=* | --loc=* | --lo=*)
+    localstatedir=$ac_optarg ;;
+
+  -runstatedir | --runstatedir | --runstatedi | --runstated \
+  | --runstate | --runstat | --runsta | --runst \
+  | --runs | --run | --ru)
+    ac_prev=runstatedir ;;
+  -runstatedir=* | --runstatedir=* | --runstatedi=* | --runstated=* \
+  | --runstate=* | --runstat=* | --runsta=* | --runst=* \
+  | --runs=* | --run=* | --ru=*)
+    runstatedir=$ac_optarg ;;
+
+  -mandir | --mandir | --mandi | --mand | --man | --ma | --m)
+    ac_prev=mandir ;;
+  -mandir=* | --mandir=* | --mandi=* | --mand=* | --man=* | --ma=* | --m=*)
+    mandir=$ac_optarg ;;
+
+  -nfp | --nfp | --nf)
+    # Obsolete; use --without-fp.
+    with_fp=no ;;
+
+  -no-create | --no-create | --no-creat | --no-crea | --no-cre \
+  | --no-cr | --no-c)
+    no_create=yes ;;
+
+  -no-recursion | --no-recursion | --no-recursio | --no-recursi \
+  | --no-recurs | --no-recur | --no-recu | --no-rec | --no-re | --no-r)
+    no_recursion=yes ;;
+
+  -oldincludedir | --oldincludedir | --oldincludedi | --oldincluded \
+  | --oldinclude | --oldinclud | --oldinclu | --oldincl | --oldinc \
+  | --oldin | --oldi | --old | --ol | --o)
+    ac_prev=oldincludedir ;;
+  -oldincludedir=* | --oldincludedir=* | --oldincludedi=* | --oldincluded=* \
+  | --oldinclude=* | --oldinclud=* | --oldinclu=* | --oldincl=* | --oldinc=* \
+  | --oldin=* | --oldi=* | --old=* | --ol=* | --o=*)
+    oldincludedir=$ac_optarg ;;
+
+  -prefix | --prefix | --prefi | --pref | --pre | --pr | --p)
+    ac_prev=prefix ;;
+  -prefix=* | --prefix=* | --prefi=* | --pref=* | --pre=* | --pr=* | --p=*)
+    prefix=$ac_optarg ;;
+
+  -program-prefix | --program-prefix | --program-prefi | --program-pref \
+  | --program-pre | --program-pr | --program-p)
+    ac_prev=program_prefix ;;
+  -program-prefix=* | --program-prefix=* | --program-prefi=* \
+  | --program-pref=* | --program-pre=* | --program-pr=* | --program-p=*)
+    program_prefix=$ac_optarg ;;
+
+  -program-suffix | --program-suffix | --program-suffi | --program-suff \
+  | --program-suf | --program-su | --program-s)
+    ac_prev=program_suffix ;;
+  -program-suffix=* | --program-suffix=* | --program-suffi=* \
+  | --program-suff=* | --program-suf=* | --program-su=* | --program-s=*)
+    program_suffix=$ac_optarg ;;
+
+  -program-transform-name | --program-transform-name \
+  | --program-transform-nam | --program-transform-na \
+  | --program-transform-n | --program-transform- \
+  | --program-transform | --program-transfor \
+  | --program-transfo | --program-transf \
+  | --program-trans | --program-tran \
+  | --progr-tra | --program-tr | --program-t)
+    ac_prev=program_transform_name ;;
+  -program-transform-name=* | --program-transform-name=* \
+  | --program-transform-nam=* | --program-transform-na=* \
+  | --program-transform-n=* | --program-transform-=* \
+  | --program-transform=* | --program-transfor=* \
+  | --program-transfo=* | --program-transf=* \
+  | --program-trans=* | --program-tran=* \
+  | --progr-tra=* | --program-tr=* | --program-t=*)
+    program_transform_name=$ac_optarg ;;
+
+  -q | -quiet | --quiet | --quie | --qui | --qu | --q \
+  | -silent | --silent | --silen | --sile | --sil)
+    silent=yes ;;
+
+  -sbindir | --sbindir | --sbindi | --sbind | --sbin | --sbi | --sb)
+    ac_prev=sbindir ;;
+  -sbindir=* | --sbindir=* | --sbindi=* | --sbind=* | --sbin=* \
+  | --sbi=* | --sb=*)
+    sbindir=$ac_optarg ;;
+
+  -sharedstatedir | --sharedstatedir | --sharedstatedi \
+  | --sharedstated | --sharedstate | --sharedstat | --sharedsta \
+  | --sharedst | --shareds | --shared | --share | --shar \
+  | --sha | --sh)
+    ac_prev=sharedstatedir ;;
+  -sharedstatedir=* | --sharedstatedir=* | --sharedstatedi=* \
+  | --sharedstated=* | --sharedstate=* | --sharedstat=* | --sharedsta=* \
+  | --sharedst=* | --shareds=* | --shared=* | --share=* | --shar=* \
+  | --sha=* | --sh=*)
+    sharedstatedir=$ac_optarg ;;
+
+  -site | --site | --sit)
+    ac_prev=site ;;
+  -site=* | --site=* | --sit=*)
+    site=$ac_optarg ;;
+
+  -srcdir | --srcdir | --srcdi | --srcd | --src | --sr)
+    ac_prev=srcdir ;;
+  -srcdir=* | --srcdir=* | --srcdi=* | --srcd=* | --src=* | --sr=*)
+    srcdir=$ac_optarg ;;
+
+  -sysconfdir | --sysconfdir | --sysconfdi | --sysconfd | --sysconf \
+  | --syscon | --sysco | --sysc | --sys | --sy)
+    ac_prev=sysconfdir ;;
+  -sysconfdir=* | --sysconfdir=* | --sysconfdi=* | --sysconfd=* | --sysconf=* \
+  | --syscon=* | --sysco=* | --sysc=* | --sys=* | --sy=*)
+    sysconfdir=$ac_optarg ;;
+
+  -target | --target | --targe | --targ | --tar | --ta | --t)
+    ac_prev=target_alias ;;
+  -target=* | --target=* | --targe=* | --targ=* | --tar=* | --ta=* | --t=*)
+    target_alias=$ac_optarg ;;
+
+  -v | -verbose | --verbose | --verbos | --verbo | --verb)
+    verbose=yes ;;
+
+  -version | --version | --versio | --versi | --vers | -V)
+    ac_init_version=: ;;
+
+  -with-* | --with-*)
+    ac_package=`expr "x$ac_option" : 'x-*with-\([^=]*\)'`
+    # Reject names that are not valid shell variable names.
+    expr "x$ac_package" : ".*[^-_$as_cr_alnum]" >/dev/null &&
+      { echo "$as_me: error: invalid package name: $ac_package" >&2
+   { (exit 1); exit 1; }; }
+    ac_package=`echo "$ac_package" | sed 's/-/_/g'`
+    case "$ac_option" in
+      *=*) ac_optarg=`echo "$ac_optarg" | sed "s/'/'\\\\\\\\''/g"`;;
+      *) ac_optarg=yes ;;
+    esac
+    eval "with_$ac_package='$ac_optarg'" ;;
+
+  -without-* | --without-*)
+    ac_package=`expr "x$ac_option" : 'x-*without-\(.*\)'`
+    # Reject names that are not valid shell variable names.
+    expr "x$ac_package" : ".*[^-_$as_cr_alnum]" >/dev/null &&
+      { echo "$as_me: error: invalid package name: $ac_package" >&2
+   { (exit 1); exit 1; }; }
+    ac_package=`echo "$ac_package" | sed 's/-/_/g'`
+    eval "with_$ac_package=no" ;;
+
+  --x)
+    # Obsolete; use --with-x.
+    with_x=yes ;;
+
+  -x-includes | --x-includes | --x-include | --x-includ | --x-inclu \
+  | --x-incl | --x-inc | --x-in | --x-i)
+    ac_prev=x_includes ;;
+  -x-includes=* | --x-includes=* | --x-include=* | --x-includ=* | --x-inclu=* \
+  | --x-incl=* | --x-inc=* | --x-in=* | --x-i=*)
+    x_includes=$ac_optarg ;;
+
+  -x-libraries | --x-libraries | --x-librarie | --x-librari \
+  | --x-librar | --x-libra | --x-libr | --x-lib | --x-li | --x-l)
+    ac_prev=x_libraries ;;
+  -x-libraries=* | --x-libraries=* | --x-librarie=* | --x-librari=* \
+  | --x-librar=* | --x-libra=* | --x-libr=* | --x-lib=* | --x-li=* | --x-l=*)
+    x_libraries=$ac_optarg ;;
+
+  -*dir | -dvi* | -doc* | -html* | -local* | -pdf* | -ps* )
+    echo "$as_me: WARNING: unsupported option: $ac_option" >&2
+    ;;
+
+  -*) { echo "$as_me: error: unrecognized option: $ac_option
+Try \`$0 --help' for more information." >&2
+   { (exit 1); exit 1; }; }
+    ;;
+
+  *=*)
+    ac_envvar=`expr "x$ac_option" : 'x\([^=]*\)='`
+    # Reject names that are not valid shell variable names.
+    expr "x$ac_envvar" : ".*[^_$as_cr_alnum]" >/dev/null &&
+      { echo "$as_me: error: invalid variable name: $ac_envvar" >&2
+# Check whether --with-rel-version or --without-rel-version was given.
+# Check whether --with-abi-version or --without-abi-version was given.
+# Check whether --with-system-type or --without-system-type was given.
+# Check whether --with-abi-altered or --without-abi-altered was given.
+# Check whether --with-ada or --without-ada was given.
+# Check whether --with-cxx or --without-cxx was given.
+# Check whether --with-cxx-binding or --without-cxx-binding was given.
+# Check whether --enable-db-install or --disable-db-install was given.
+# Check whether --with-manpages or --without-manpages was given.
+# Check whether --with-progs or --without-progs was given.
+# Check whether --with-tests or --without-tests was given.
+# Check whether --with-curses-h or --without-curses-h was given.
+# Check whether --with-config-suffix or --without-config-suffix was given.
+# Check whether --with-pkg-config or --without-pkg-config was given.
+# Check whether --with-pkg-config-libdir or --without-pkg-config-libdir was given.
+# Check whether --enable-pc-files or --disable-pc-files was given.
+# Check whether --with-pc-suffix or --without-pc-suffix was given.
+# Check whether --enable-mixed-case or --disable-mixed-case was given.
+# Check whether --with-install-prefix or --without-install-prefix was given.
+# Check whether --enable-install-prefix or --disable-install-prefix was given.
+# Check whether --with-build-cc or --without-build-cc was given.
+# Check whether --with-build-cpp or --without-build-cpp was given.
+# Check whether --with-build-cflags or --without-build-cflags was given.
+# Check whether --with-build-cppflags or --without-build-cppflags was given.
+# Check whether --with-build-ldflags or --without-build-ldflags was given.
+# Check whether --with-build-libs or --without-build-libs was given.
+# Check whether --enable-libtool-version or --disable-libtool-version was given.
+# Check whether --with-libtool or --without-libtool was given.
+# Check whether --with-shared or --without-shared was given.
+# Check whether --with-normal or --without-normal was given.
+# Check whether --with-debug or --without-debug was given.
+# Check whether --with-profile or --without-profile was given.
+# Check whether --with-cxx-shared or --without-cxx-shared was given.
+# Check whether --with-lib-prefix or --without-lib-prefix was given.
+# Check whether --with-termlib or --without-termlib was given.
+# Check whether --with-ticlib or --without-ticlib was given.
+# Check whether --enable-rpath or --disable-rpath was given.
+# Check whether --enable-relink or --disable-relink was given.
+# Check whether --with-shlib-version or --without-shlib-version was given.
+# Check whether --with-libtool-opts or --without-libtool-opts was given.
+# Check whether --with-export-syms or --without-export-syms was given.
+# Check whether --with-versioned-syms or --without-versioned-syms was given.
+# Check whether --with-gpm or --without-gpm was given.
+# Check whether --with-dlsym or --without-dlsym was given.
+# Check whether --with-pcre2 or --without-pcre2 was given.
+# Check whether --with-sysmouse or --without-sysmouse was given.
+# Check whether --enable-lib-suffixes or --disable-lib-suffixes was given.
+# Check whether --enable-rpath-hack or --disable-rpath-hack was given.
+# Check whether --enable-pkg-ldflags or --disable-pkg-ldflags was given.
+# Check whether --with-extra-suffix or --without-extra-suffix was given.
+# Check whether --enable-overwrite or --disable-overwrite was given.
+# Check whether --enable-database or --disable-database was given.
+# Check whether --with-database or --without-database was given.
+# Check whether --with-hashed-db or --without-hashed-db was given.
+# Check whether --with-fallbacks or --without-fallbacks was given.
+# Check whether --with-tic-path or --without-tic-path was given.
+# Check whether --with-infocmp-path or --without-infocmp-path was given.
+# Check whether --with-xterm-new or --without-xterm-new was given.
+# Check whether --with-xterm-kbs or --without-xterm-kbs was given.
+# Check whether --with-terminfo-dirs or --without-terminfo-dirs was given.
+# Check whether --with-default-terminfo-dir or --without-default-terminfo-dir was given.
+# Check whether --enable-big-core or --disable-big-core was given.
+# Check whether --enable-big-strings or --disable-big-strings was given.
+# Check whether --enable-termcap or --disable-termcap was given.
+# Check whether --with-termpath or --without-termpath was given.
+# Check whether --enable-getcap or --disable-getcap was given.
+# Check whether --enable-getcap-cache or --disable-getcap-cache was given.
+# Check whether --enable-home-terminfo or --disable-home-terminfo was given.
+# Check whether --enable-root-environ or --disable-root-environ was given.
+# Check whether --enable-root-access or --disable-root-access was given.
+# Check whether --enable-setuid-environ or --disable-setuid-environ was given.
+# Check whether --enable-symlinks or --disable-symlinks was given.
+# Check whether --enable-broken_linker or --disable-broken_linker was given.
+# Check whether --enable-bsdpad or --disable-bsdpad was given.
+# Check whether --enable-widec or --disable-widec was given.
+# Check whether --enable-lp64 or --disable-lp64 was given.
+# Check whether --enable-largefile or --disable-largefile was given.
+# Check whether --enable-tparm-varargs or --disable-tparm-varargs was given.
+# Check whether --enable-tic-depends or --disable-tic-depends was given.
+# Check whether --enable-wattr-macros or --disable-wattr-macros was given.
+# Check whether --with-x11-rgb or --without-x11-rgb was given.
+# Check whether --with-bool or --without-bool was given.
+# Check whether --with-caps or --without-caps was given.
+# Check whether --with-chtype or --without-chtype was given.
+# Check whether --with-ospeed or --without-ospeed was given.
+# Check whether --with-mmask-t or --without-mmask-t was given.
+# Check whether --with-ccharw-max or --without-ccharw-max was given.
+# Check whether --enable-signed-char or --disable-signed-char was given.
+# Check whether --with-tparm-arg or --without-tparm-arg was given.
+# Check whether --with-rcs-ids or --without-rcs-ids was given.
+# Check whether --enable-ext-funcs or --disable-ext-funcs was given.
+# Check whether --enable-sp-funcs or --disable-sp-funcs was given.
+# Check whether --enable-term-driver or --disable-term-driver was given.
+# Check whether --enable-const or --disable-const was given.
+# Check whether --enable-ext-colors or --disable-ext-colors was given.
+# Check whether --enable-rgb-color or --disable-rgb-color was given.
+# Check whether --enable-ext-mouse or --disable-ext-mouse was given.
+# Check whether --enable-ext-putwin or --disable-ext-putwin was given.
+# Check whether --enable-no-padding or --disable-no-padding was given.
+# Check whether --enable-sigwinch or --disable-sigwinch was given.
+# Check whether --enable-tcap-names or --disable-tcap-names was given.
+# Check whether --enable-named-pipes or --disable-named-pipes was given.
+# Check whether --with-pthread or --without-pthread was given.
+# Check whether --enable-pthreads-eintr or --disable-pthreads-eintr was given.
+# Check whether --enable-weak-symbols or --disable-weak-symbols was given.
+# Check whether --enable-reentrant or --disable-reentrant was given.
+# Check whether --enable-opaque-curses or --disable-opaque-curses was given.
+# Check whether --enable-opaque-form or --disable-opaque-form was given.
+# Check whether --enable-opaque-menu or --disable-opaque-menu was given.
+# Check whether --enable-opaque-panel or --disable-opaque-panel was given.
+# Check whether --with-wrap-prefix or --without-wrap-prefix was given.
+# Check whether --with-develop or --without-develop was given.
+# Check whether --enable-check-size or --disable-check-size was given.
+# Check whether --enable-hard-tabs or --disable-hard-tabs was given.
+# Check whether --enable-xmc-glitch or --disable-xmc-glitch was given.
+# Check whether --enable-assumed-color or --disable-assumed-color was given.
+# Check whether --enable-hashmap or --disable-hashmap was given.
+# Check whether --enable-colorfgbg or --disable-colorfgbg was given.
+# Check whether --enable-fvisibility or --disable-fvisibility was given.
+# Check whether --enable-interop or --disable-interop was given.
+# Check whether --enable-safe-sprintf or --disable-safe-sprintf was given.
+# Check whether --enable-scroll-hints or --disable-scroll-hints was given.
+# Check whether --enable-wgetch-events or --disable-wgetch-events was given.
+# Check whether --enable-exp-win32 or --disable-exp-win32 was given.
+# Check whether --enable-echo or --disable-echo was given.
+# Check whether --enable-stripping or --disable-stripping was given.
+# Check whether --with-strip-program or --without-strip-program was given.
+# Check whether --enable-stdnoreturn or --disable-stdnoreturn was given.
+# Check whether --enable-warnings or --disable-warnings was given.
+# Check whether --enable-string-hacks or --disable-string-hacks was given.
+# Check whether --enable-assertions or --disable-assertions was given.
+# Check whether --with-dmalloc or --without-dmalloc was given.
+# Check whether --with-dbmalloc or --without-dbmalloc was given.
+# Check whether --with-valgrind or --without-valgrind was given.
+# Check whether --enable-leaks or --disable-leaks was given.
+# Check whether --enable-expanded or --disable-expanded was given.
+# Check whether --enable-macros or --disable-macros was given.
+# Check whether --with-trace or --without-trace was given.
+# Check whether --enable-gnat-projects or --disable-gnat-projects was given.
+# Check whether --with-ada-compiler or --without-ada-compiler was given.
+# Check whether --with-ada-include or --without-ada-include was given.
+# Check whether --with-ada-objects or --without-ada-objects was given.
+# Check whether --with-ada-sharedlib or --without-ada-sharedlib was given.
+# Check whether --with-ada-libname or --without-ada-libname was given.
+# Check whether --with-form-libname or --without-form-libname was given.
+# Check whether --with-menu-libname or --without-menu-libname was given.
+# Check whether --with-panel-libname or --without-panel-libname was given.
+# Check whether --with-cxx-libname or --without-cxx-libname was given.
+# Check whether --with-manpage-format or --without-manpage-format was given.
+# Check whether --with-manpage-renames or --without-manpage-renames was given.
+# Check whether --with-manpage-aliases or --without-manpage-aliases was given.
+# Check whether --with-manpage-symlinks or --without-manpage-symlinks was given.
+# Check whether --with-manpage-tbl or --without-manpage-tbl was given.

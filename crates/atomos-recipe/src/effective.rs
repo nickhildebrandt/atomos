@@ -26,8 +26,10 @@
 //! |---|---|---|
 //! | `kernel` | `.config` after `make olddefconfig` | its line, `CONFIG_X=y` or `# CONFIG_X is not set` (an absent symbol is not set) |
 //! | `meson` | `meson-info/intro-buildoptions.json`, configured with `-Dauto_features=disabled` | its option's value, an `auto` feature as `auto_features` makes it |
-//! | `autotools` | `config.log`, configured with `--enable-option-checking=fatal` | the conditional, definition, output variable or line of `configure`'s summary the switch names ([`Symbol`]), a definition or an output variable by its value |
+//! | `autotools` | `config.log`, configured with `--enable-option-checking=fatal` | the conditional, definition, output variable, check's result or line of `configure`'s summary the switch names ([`Symbol`]), a definition, an output variable or a result by its value |
+//! | `autotools` of Dickey's autoconf | its `config.log`, the script held to taking every switch before it runs | the definition or check's result the switch names |
 //! | `make` (OpenSSL) | what `perl configdata.pm --options` prints | its feature, enabled or disabled |
+//! | `makefile` | GNU make's data base, as `make --print-data-base` prints it with the switches given | its variable, given on the command line with its value -- not overridden by the Makefile |
 //! | `cmake` | `CMakeCache.txt` | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one |
 //! | `cargo` | what `cargo tree --prefix none --format '{p}\t{f}'` prints | the root's features |
 //!
@@ -48,6 +50,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use super::Layout;
 use super::system::{Build, Symbol, Toggle};
 
 /// The record a build system writes of what it took, one per kind of
@@ -64,9 +67,17 @@ pub enum Format {
     /// definitions `config.h` is made of, and the summary `configure` logs
     /// last.
     Autoconf,
+    /// Thomas Dickey's autoconf's `config.log` (ncurses's): `confdefs.h` and
+    /// the results it logged for its checks; it logs no output variables
+    /// and no summary.
+    Dickey,
     /// What OpenSSL's `perl configdata.pm --options` prints: every feature,
     /// enabled or disabled with its reason.
     Openssl,
+    /// GNU make's data base, as `make --print-data-base` prints it: every
+    /// variable make read, each with its origin -- the command line, the
+    /// Makefile, an `override` directive, the environment.
+    MakeDatabase,
     /// `CMake`'s `CMakeCache.txt`: every cache entry, its type and value.
     Cmake,
     /// What `cargo tree --prefix none --format '{p}\t{f}'` prints: every
@@ -81,11 +92,15 @@ impl Format {
     #[must_use]
     pub fn of(build: &Build) -> Option<Self> {
         match build {
+            Build::Autotools(autotools) if build.read() && autotools.dickey().is_some() => {
+                Some(Self::Dickey)
+            }
             Build::Autotools(_) if build.read() => Some(Self::Autoconf),
             Build::Autotools(_) | Build::Headers(_) => None,
             Build::Kernel(_) => Some(Self::Kconfig),
             Build::Meson(_) => Some(Self::Meson),
             Build::Make(_) => Some(Self::Openssl),
+            Build::Makefile(_) => Some(Self::MakeDatabase),
             Build::Cmake(_) => Some(Self::Cmake),
             Build::Cargo(_) => Some(Self::Cargo),
         }
@@ -98,7 +113,9 @@ impl fmt::Display for Format {
             Self::Kconfig => "the kernel's .config",
             Self::Meson => "meson's intro-buildoptions.json",
             Self::Autoconf => "autoconf's config.log",
+            Self::Dickey => "Dickey autoconf's config.log",
             Self::Openssl => "OpenSSL's configdata.pm --options",
+            Self::MakeDatabase => "GNU make's data base",
             Self::Cmake => "CMake's CMakeCache.txt",
             Self::Cargo => "cargo tree's features",
         })
@@ -156,7 +173,9 @@ impl Format {
             Self::Kconfig => kconfig(text, refused)?,
             Self::Meson => meson(text, refused)?,
             Self::Autoconf => autoconf(text, refused)?,
+            Self::Dickey => dickey(text, refused)?,
             Self::Openssl => openssl(text, refused)?,
+            Self::MakeDatabase => make_database(text, refused)?,
             Self::Cmake => cmake(text, refused)?,
             Self::Cargo => cargo(text, refused)?,
         };
@@ -186,6 +205,25 @@ fn identifier(name: &str) -> bool {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// Whether `name` is what a C preprocessor's `#define` names: an
+/// identifier, or a function-like macro's identifier and its parameters --
+/// identifiers or `...`, apart by commas, none or more -- in parentheses
+/// (ISO C, 6.10.1; libxcrypt's `alignas(n)`, `AC_DEFINE_UNQUOTED` of its
+/// `zw_alignment.m4`).
+fn macro_name(name: &str) -> bool {
+    let Some((function, parameters)) = name.split_once('(') else {
+        return identifier(name);
+    };
+    let Some(parameters) = parameters.strip_suffix(')') else {
+        return false;
+    };
+    identifier(function)
+        && (parameters.is_empty()
+            || parameters
+                .split(',')
+                .all(|parameter| parameter == "..." || identifier(parameter)))
 }
 
 /// Whether `name` is a Kconfig symbol's name: ASCII letters, digits and
@@ -376,6 +414,18 @@ fn autoconf(
             "no section of output variables: configure did not end",
         ));
     };
+    // One run of configure: a script that runs itself again in a directory
+    // of its own (AX_ENABLE_BUILDDIR's) leaves the log of both, the outer
+    // run's last and empty of what the inner one decided.
+    let first =
+        (0..lines.len()).find(|&at| lines[at] == "## Output variables. ##" && titled(&lines, at));
+    if first != Some(variables) {
+        return Err(refused(
+            variables + 1,
+            "the log of a second run of configure: a release that configures itself again in a \
+             directory of its own is configured in place (builddir)",
+        ));
+    }
     let mut entries = BTreeMap::new();
     for (at, line) in lines.iter().enumerate().skip(variables + 2) {
         if titled(&lines, at + 1) {
@@ -406,32 +456,95 @@ fn autoconf(
             entries.insert(format!("conditional {conditional}"), state.to_owned());
         }
     }
-    if let Some(definitions) = heading(&lines, "confdefs.h.") {
-        for (offset, line) in lines.iter().enumerate().skip(definitions + 2) {
-            let line_number = offset + 1;
-            if line.starts_with("configure: exit ") {
-                break;
-            }
-            if line.is_empty() || line.starts_with("/*") {
-                continue;
-            }
-            let Some((name, value)) = line
-                .strip_prefix("#define ")
-                .map(|rest| rest.split_once(' ').unwrap_or((rest, "")))
-                .filter(|(name, _)| identifier(name))
-            else {
-                return Err(refused(
-                    line_number,
-                    "a line of confdefs.h is #define NAME value",
-                ));
-            };
-            // A definition made twice is the C preprocessor's to judge; the
-            // record holds the last, which the compiler sees.
-            entries.insert(format!("define {name}"), value.to_owned());
-        }
+    if let Some(at) = heading(&lines, "confdefs.h.") {
+        definitions(&lines, at, &mut entries, &refused)?;
     }
     summary(&lines, &mut entries, &refused)?;
+    checked(&lines, &mut entries);
     Ok(entries)
+}
+
+/// Thomas Dickey's autoconf's `config.log`: no output variables and no
+/// summary, its `confdefs.h` under a title of its own spacing
+/// (`## confdefs.h.  ##`), and the results it logged for its checks as
+/// GNU's are.
+fn dickey(
+    text: &str,
+    refused: impl Fn(usize, &str) -> Unread,
+) -> Result<BTreeMap<String, String>, Unread> {
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(at) = heading(&lines, "confdefs.h. ") else {
+        return Err(refused(
+            lines.len().max(1),
+            "no section of confdefs.h: configure did not end",
+        ));
+    };
+    let mut entries = BTreeMap::new();
+    definitions(&lines, at, &mut entries, &refused)?;
+    checked(&lines, &mut entries);
+    Ok(entries)
+}
+
+/// The definitions of the `confdefs.h` section whose title is at `at`,
+/// each `define <name>` with its value, up to `configure: exit`.
+fn definitions(
+    lines: &[&str],
+    at: usize,
+    entries: &mut BTreeMap<String, String>,
+    refused: &impl Fn(usize, &str) -> Unread,
+) -> Result<(), Unread> {
+    for (offset, line) in lines.iter().enumerate().skip(at + 2) {
+        let line_number = offset + 1;
+        if line.starts_with("configure: exit ") {
+            break;
+        }
+        if line.is_empty() || line.starts_with("/*") {
+            continue;
+        }
+        let Some((name, value)) = line
+            .strip_prefix("#define ")
+            .map(|rest| rest.split_once(' ').unwrap_or((rest, "")))
+            .filter(|(name, _)| macro_name(name))
+        else {
+            return Err(refused(
+                line_number,
+                "a line of confdefs.h is #define NAME value, or NAME(parameters) for a \
+                 function-like macro",
+            ));
+        };
+        // A definition made twice is the C preprocessor's to judge; the
+        // record holds the last, which the compiler sees.
+        entries.insert(format!("define {name}"), value.to_owned());
+    }
+    Ok(())
+}
+
+/// The results `configure` logged for its checks, each `checked <what>`
+/// with its value: a line `configure:<n>: checking <what>` (autoconf's
+/// `AC_MSG_CHECKING`), then the next `configure:<n>: result: <value>`
+/// (`AC_MSG_RESULT`) -- what lies between, the tests it ran, is no entry.
+/// A check made twice keeps the result logged last, which is what the
+/// configuration went on with; a result without its check (the summary's
+/// start) is none.
+fn checked(lines: &[&str], entries: &mut BTreeMap<String, String>) {
+    let logged = |line: &str, what: &str| -> Option<String> {
+        let (number, rest) = line.strip_prefix("configure:")?.split_once(": ")?;
+        if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        rest.strip_prefix(what).map(str::to_owned)
+    };
+    let mut pending: Option<String> = None;
+    for line in lines {
+        if let Some(what) = logged(line, "checking ") {
+            pending = Some(what);
+        } else if let Some(value) = logged(line, "result:")
+            && let Some(what) = pending.take()
+        {
+            let value = value.strip_prefix(' ').unwrap_or(&value).to_owned();
+            entries.insert(format!("checked {what}"), value);
+        }
+    }
 }
 
 /// The summary `configure` logs last as its result -- a line
@@ -539,6 +652,118 @@ fn openssl(
         ));
     }
     Ok(entries)
+}
+
+/// Where a variable of make's data base came from, as the comment before
+/// it says: of what a switch can be held to, the command line, or an
+/// `override` directive of the Makefile, which takes the place of a value
+/// the command line gave (GNU make's manual, 6.7 "The override Directive").
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    /// `# command line`.
+    CommandLine,
+    /// `# 'override' directive (from '<file>', line <n>)`.
+    Override,
+    /// Any other: the Makefile, the environment, make's defaults, an
+    /// automatic variable -- what no switch gave.
+    Other,
+}
+
+/// GNU make's data base, as `make --print-data-base` prints it (its
+/// `print_variable_data_base`), in the C locale the plan runs it in: of the
+/// section `# Variables`, which ends with the line that begins `# variable
+/// set hash-table stats`, each variable a comment saying its origin, then
+/// its definition -- `NAME = value` (recursive), `NAME := value` (simple),
+/// `NAME ::= value` or `NAME :::= value`, or `define NAME` to `endef` for a
+/// value of several lines. A variable given on the command line is an
+/// entry, `NAME` with its value; one an `override` directive set is an
+/// entry whose value says so, so that no switch is held to it; the others
+/// -- the Makefile's own, the environment's, make's defaults -- are what no
+/// switch gave, and none. What make prints around the data base (its
+/// version, the date, `Entering directory`) is not read.
+fn make_database(
+    text: &str,
+    refused: impl Fn(usize, &str) -> Unread,
+) -> Result<BTreeMap<String, String>, Unread> {
+    let lines: Vec<&str> = text.lines().collect();
+    let Some(start) = lines.iter().position(|line| *line == "# Variables") else {
+        return Err(refused(
+            lines.len().max(1),
+            "no section of variables: make printed no data base",
+        ));
+    };
+    let mut entries = BTreeMap::new();
+    let mut origin = None;
+    let mut at = start + 1;
+    loop {
+        let Some(line) = lines.get(at) else {
+            return Err(refused(
+                lines.len(),
+                "the section of variables does not end: the data base is not whole",
+            ));
+        };
+        let line_number = at + 1;
+        at += 1;
+        if line.starts_with("# variable set hash-table stats") {
+            break;
+        }
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(comment) = line.strip_prefix("# ") {
+            origin = Some(match comment {
+                "command line" => Origin::CommandLine,
+                _ if comment.starts_with("'override' directive") => Origin::Override,
+                _ => Origin::Other,
+            });
+            continue;
+        }
+        let Some(from) = origin.take() else {
+            return Err(refused(
+                line_number,
+                "a variable without the comment that says its origin",
+            ));
+        };
+        if line.starts_with("define ") {
+            // A value of several lines, which no command line gives: to its
+            // `endef`, and no entry.
+            match lines[at..].iter().position(|line| *line == "endef") {
+                Some(end) => at += end + 1,
+                None => return Err(refused(line_number, "a define without its endef")),
+            }
+            continue;
+        }
+        let Some((name, value)) = definition(line) else {
+            return Err(refused(
+                line_number,
+                "a variable is its name, an operator (=, :=, ::= or :::=) and its value",
+            ));
+        };
+        let value = match from {
+            Origin::CommandLine => value.to_owned(),
+            Origin::Override => format!("{value}, set by an override directive of the Makefile"),
+            Origin::Other => continue,
+        };
+        insert(&mut entries, name.to_owned(), value, || {
+            refused(line_number, "a variable said twice")
+        })?;
+    }
+    Ok(entries)
+}
+
+/// One definition of make's data base, `NAME = value`: its name and its
+/// value -- none for a line that is not one.
+fn definition(line: &str) -> Option<(&str, &str)> {
+    let (name, rest) = line.split_once(' ')?;
+    ["=", ":=", "::=", ":::="].into_iter().find_map(|operator| {
+        let after = rest.strip_prefix(operator)?;
+        let value = match after.strip_prefix(' ') {
+            Some(value) => value,
+            None if after.is_empty() => "",
+            None => return None,
+        };
+        (!name.is_empty()).then_some((name, value))
+    })
 }
 
 /// `CMake`'s `CMakeCache.txt`: `KEY:TYPE=VALUE` entries (a key with a colon
@@ -661,6 +886,8 @@ pub(crate) enum Named {
     Cmake,
     /// OpenSSL's features.
     Make,
+    /// GNU make's variables.
+    Makefile,
     /// Cargo's features.
     Cargo,
 }
@@ -678,6 +905,9 @@ pub(crate) fn named(kind: Named, spelled: &str, toggle: &Toggle) -> Result<Reque
         (Named::Kernel, _) => Some(spelled.to_owned()),
         (Named::Meson | Named::Cmake, Toggle::Set(_, value)) => Some(value.to_string()),
         (Named::Meson | Named::Cmake, Toggle::Clear(_)) => Some(String::new()),
+        // A Makefile's switch is a variable (`Build`'s spelling refuses
+        // every other kind), held to its value.
+        (Named::Makefile, _) => toggle.value().map(str::to_owned),
         (Named::Make, Toggle::Set(..)) => return Err(Unheld::Valued),
         (Named::Meson | Named::Make, _) => Some(chosen(toggle, "enabled", "disabled")),
         (Named::Cmake, _) => Some(chosen(toggle, "ON", "OFF")),
@@ -691,35 +921,49 @@ pub(crate) fn named(kind: Named, spelled: &str, toggle: &Toggle) -> Result<Reque
 }
 
 /// What an autotools switch spelled `spelled` asks of `config.log`: the
-/// conditional, definition, summary line or output variable `symbol` it
-/// decides, and its value there -- every autotools switch has one; what
-/// `records` says where the package records it otherwise.
-pub(crate) fn autotools(
-    spelled: &str,
-    toggle: &Toggle,
-    symbol: Symbol,
-    records: Option<String>,
-) -> Requested {
+/// conditional, definition, summary line, output variable or check's
+/// result `symbol` it decides, and its value there -- every autotools
+/// switch has one; what the symbol `records` where the package records it
+/// otherwise than the switch says.
+pub(crate) fn autotools(spelled: &str, toggle: &Toggle, symbol: Symbol) -> Requested {
     let (key, value) = match symbol {
         Symbol::Conditional(conditional) => (
             format!("conditional {conditional}"),
             Some(chosen(toggle, "true", "false")),
         ),
-        Symbol::Define(define) => (
+        // A value the recipe says the definition keeps is what it keeps:
+        // the switch makes it (one that turns something off and records a
+        // value is refused as it is read).
+        Symbol::Define(define, Some(value)) => {
+            (format!("define {define}"), Some(value.as_str().to_owned()))
+        }
+        Symbol::Define(define, None) => (
             format!("define {define}"),
-            records.or_else(|| toggle.turns_on().then(|| "1".to_owned())),
+            toggle.turns_on().then(|| "1".to_owned()),
+        ),
+        Symbol::InverseDefine(define, value) => (
+            format!("define {define}"),
+            (!toggle.turns_on())
+                .then(|| value.map_or_else(|| "1".to_owned(), |value| value.as_str().to_owned())),
+        ),
+        Symbol::Checked(checked, value) => (
+            format!("checked {checked}"),
+            Some(value.as_str().to_owned()),
         ),
         Symbol::Summary(label) => (
             format!("summary {label}"),
             Some(chosen(toggle, "yes", "no")),
         ),
-        Symbol::Output(variable) => (
+        Symbol::Output(variable, value) => (
             format!("output {variable}"),
-            Some(records.unwrap_or_else(|| {
-                toggle
-                    .value()
-                    .map_or_else(|| chosen(toggle, "yes", "no"), str::to_owned)
-            })),
+            Some(value.map_or_else(
+                || {
+                    toggle
+                        .value()
+                        .map_or_else(|| chosen(toggle, "yes", "no"), str::to_owned)
+                },
+                |value| value.as_str().to_owned(),
+            )),
         ),
     };
     Requested {
@@ -743,17 +987,26 @@ impl Requested {
 
     /// Every switch of `build` its record holds
     /// ([`crate::system::Switch::held`]), and what the plan itself asks of
-    /// it: meson's `auto_features=disabled`. A switch the record holds no
+    /// it: meson's `auto_features=disabled`, a Makefile's directory
+    /// variables with `layout`'s directories. A switch the record holds no
     /// form of, as its recipe says, is passed over.
     #[must_use]
-    pub fn all(build: &Build) -> Vec<Self> {
+    pub fn all(build: &Build, layout: &Layout) -> Vec<Self> {
         let mut requested: Vec<Self> = Vec::new();
-        if matches!(build, Build::Meson(_)) {
-            requested.push(Self {
+        match build {
+            Build::Meson(_) => requested.push(Self {
                 switch: "-Dauto_features=disabled".to_owned(),
                 key: "auto_features".to_owned(),
                 value: Some("disabled".to_owned()),
-            });
+            }),
+            Build::Makefile(makefile) => {
+                requested.extend(makefile.directories().iter().map(|directory| Self {
+                    switch: directory.spelled(layout),
+                    key: directory.variable.to_string(),
+                    value: Some(directory.value(layout)),
+                }));
+            }
+            _ => {}
         }
         requested.extend(
             build
@@ -790,7 +1043,7 @@ impl fmt::Display for Difference {
 /// absence.
 fn word(format: Format, key: &str, value: Option<&str>) -> String {
     match (format, value) {
-        (Format::Autoconf, Some("")) if key.starts_with("define ") => {
+        (Format::Autoconf | Format::Dickey, Some("")) if key.starts_with("define ") => {
             "defined as nothing".to_owned()
         }
         // A string option set to nothing (`clear`), said so that it reads
@@ -798,7 +1051,9 @@ fn word(format: Format, key: &str, value: Option<&str>) -> String {
         (Format::Meson | Format::Cmake, Some("")) => "''".to_owned(),
         (_, Some(value)) => value.to_owned(),
         (Format::Kconfig, None) => format!("# CONFIG_{key} is not set"),
-        (Format::Autoconf, None) if key.starts_with("define ") => "not defined".to_owned(),
+        (Format::Autoconf | Format::Dickey, None) if key.starts_with("define ") => {
+            "not defined".to_owned()
+        }
         (Format::Cargo, None) => "not enabled".to_owned(),
         (_, None) => format!("absent from {format}"),
     }
@@ -842,19 +1097,27 @@ pub enum Refused {
     Differs(Vec<Difference>),
 }
 
-/// The record `text` of a build of `build`, read and held to every switch
-/// it asks: the effective switches, where the build took each as asked.
+/// The record `text` of a build of `build`, read and held to every entry
+/// `asked` -- the recipe's own switches' ([`Requested::all`]) where they
+/// are passed, and a toolchain pass's after them, as the plan's hold step
+/// asks them: the effective switches, where the build took each as asked.
+/// Of configure's output variables and the answers it logged, only those a
+/// switch is held to are kept: the rest -- every path found, every limit
+/// measured -- says the host as much as the build.
 ///
 /// # Errors
 ///
 /// [`Refused`]: a record that is not one, or each switch the build took
 /// otherwise, with its requested and its effective value.
-pub fn held(build: &Build, text: &str) -> Result<Effective, Refused> {
+pub fn held(build: &Build, asked: &[Requested], text: &str) -> Result<Effective, Refused> {
     let format = Format::of(build).ok_or(Refused::Unrecorded(build.kind()))?;
-    let requested = Requested::all(build);
-    let effective = format.read(text)?;
-    let differ = differences(format, &requested, &effective);
+    let mut effective = format.read(text)?;
+    let differ = differences(format, asked, &effective);
     if differ.is_empty() {
+        effective.entries.retain(|key, _| {
+            !(key.starts_with("output ") || key.starts_with("checked "))
+                || asked.iter().any(|entry| entry.key == *key)
+        });
         Ok(effective)
     } else {
         Err(Refused::Differs(differ))
@@ -869,6 +1132,7 @@ mod tests {
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
     use super::{Difference, Effective, Format, Refused, Requested, Unheld, differences, held};
+    use crate::line::BASE;
     use crate::system::Build;
 
     fn build(text: &str) -> Build {
@@ -921,7 +1185,9 @@ mod tests {
         );
         let effective = "#\n# Automatically generated file; DO NOT EDIT.\n#\nCONFIG_TLS=y\n\
                          # CONFIG_MODULES is not set\n# CONFIG_DEBUG_INFO is not set\n";
-        let Err(Refused::Differs(differ)) = held(&kernel, effective) else {
+        let Err(Refused::Differs(differ)) =
+            held(&kernel, &Requested::all(&kernel, &BASE.layout), effective)
+        else {
             panic!("the BTF symbol olddefconfig left unset is refused");
         };
         assert_eq!(
@@ -940,7 +1206,9 @@ mod tests {
         // A module where built in was asked, and a symbol set where it was
         // to be off.
         let other = "CONFIG_DEBUG_INFO_BTF=y\nCONFIG_TLS=m\nCONFIG_MODULES=y\n";
-        let Err(Refused::Differs(differ)) = held(&kernel, other) else {
+        let Err(Refused::Differs(differ)) =
+            held(&kernel, &Requested::all(&kernel, &BASE.layout), other)
+        else {
             panic!("refused");
         };
         let said: Vec<String> = differ.iter().map(ToString::to_string).collect();
@@ -953,7 +1221,8 @@ mod tests {
             ]
         );
         let taken = "CONFIG_DEBUG_INFO_BTF=y\nCONFIG_TLS=y\n# CONFIG_MODULES is not set\n";
-        let kept = held(&kernel, taken).expect("taken as asked");
+        let kept =
+            held(&kernel, &Requested::all(&kernel, &BASE.layout), taken).expect("taken as asked");
         assert_eq!(kept.entries.len(), 2);
     }
 
@@ -1011,7 +1280,7 @@ mod tests {
     #[test]
     fn each_kind_holds_a_switch_to_its_record_s_entry() {
         let said = |build: &Build| -> Vec<String> {
-            Requested::all(build)
+            Requested::all(build, &BASE.layout)
                 .iter()
                 .map(|requested| requested.said(Format::of(build).expect("a read record")))
                 .collect()
@@ -1074,9 +1343,10 @@ mod tests {
     /// it (brief recipeeffective, item 2: "each record format atomos reads
     /// is a parser"). Technique: equivalence partitioning -- one
     /// well-formed record of each format, with each form of entry it holds.
-    /// Oracle: each format's own definition: Kconfig's `.config` lines, meson's introspection array, autoconf's
-    /// exit trap in `configure`, `configdata.pm`'s printer, `CMake`'s cache
-    /// syntax, cargo tree's `{p}\t{f}`.
+    /// Oracle: each format's own definition: Kconfig's `.config` lines,
+    /// meson's introspection array, autoconf's exit trap in `configure`,
+    /// `configdata.pm`'s printer, `CMake`'s cache syntax, cargo tree's
+    /// `{p}\t{f}`.
     #[test]
     fn each_record_of_its_format_is_read_whole() {
         let read = |format: Format, text: &str| -> BTreeMap<String, String> {
@@ -1115,29 +1385,6 @@ mod tests {
                 ("f", "auto"),
             ])
         );
-        let log = "configure: a test said ## Output variables. ## in passing\n\
-                   ## ----------------- ##\n## Output variables. ##\n## ----------------- ##\n\n\
-                   \n\n# the parts of a value of several lines, sorted apart\n'\n\
-                   A_TRUE=''\nA_FALSE='#'\nB_TRUE='#'\nCFLAGS='-O2'\nBARE=x\nQUOTED='it'\\''s'\n\
-                   LINES='one\nODD='x'y\ntwo'\n\n## ------------------- ##\n## File substitutions. ##\n\
-                   ## ------------------- ##\n\nF=''\n\n## ----------- ##\n## confdefs.h. ##\n\
-                   ## ----------- ##\n\n/* confdefs.h */\n#define PACKAGE \"x\"\n#define HAVE_X 1\n\
-                   #define EMPTY\n\nconfigure: exit 0\n";
-        assert_eq!(
-            read(Format::Autoconf, log),
-            pairs(&[
-                ("conditional A", "true"),
-                ("conditional B", "false"),
-                ("define EMPTY", ""),
-                ("define HAVE_X", "1"),
-                ("define PACKAGE", "\"x\""),
-                ("output A_FALSE", "#"),
-                ("output A_TRUE", ""),
-                ("output B_TRUE", "#"),
-                ("output CFLAGS", "-O2"),
-                ("output QUOTED", "it's"),
-            ])
-        );
         let options = "\nEnabled features:\n\n    asm\n    ktls\n\nDisabled features:\n\n    \
                        aria                [option]   OPENSSL_NO_ARIA\n    md2                 \
                        [default]  OPENSSL_NO_MD2 (skip crypto/md2)\n";
@@ -1172,6 +1419,95 @@ mod tests {
             pairs(&[("c-allocator", "enabled"), ("gz", "enabled")])
         );
         assert_eq!(read(Format::Cargo, "a v1.0.0\t\n"), BTreeMap::new());
+    }
+
+    /// GNU make's data base is read for the variables the command line gave, an
+    /// `override` directive's said so that no switch is held to it, and nothing
+    /// else of it -- the Makefile's own, the environment's, make's defaults,
+    /// what lies outside its section of variables -- and a data base that is
+    /// not one is refused at its line (brief recipekinds, item 1: a Makefile
+    /// driven by variables). Its inputs: equivalence partitioning over each
+    /// origin and each operator, and one malformed line of each kind; what
+    /// decides: gNU make 4.4.1's `print_variable_data_base` and its manual (6.7
+    /// "The override Directive", 9.5 "Overriding Variables").
+    ///
+    /// Verifies: 0300, D-20261224-0025. Technique: syntax. Oracle:
+    /// specification.
+    #[test]
+    fn make_s_data_base_is_read_for_the_command_line_s_variables() {
+        let read = |text: &str| -> BTreeMap<String, String> {
+            Format::MakeDatabase.read(text).expect("a record").entries
+        };
+        let pairs = |list: &[(&str, &str)]| -> BTreeMap<String, String> {
+            list.iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect()
+        };
+        // GNU make's data base, as make 4.4.1 prints it: the command line's
+        // variables, an override's said so, everything else not an entry.
+        let database = "# GNU Make 4.4.1\nmake: Entering directory '/source/lib'\n\n# Variables\n\n\
+                        # environment\nPATH = /usr/bin\n# default\nMAKE_VERSION := 4.4.1\n\
+                        # 'override' directive (from 'Makefile', line 4)\nLIB := lib64\n\
+                        # makefile (from 'Makefile', line 6)\ndefine MULTI\nline1\n# command \
+                        line\nendef\n# command line\nPREFIX = /usr\n# command line\nEMPTY = \n\
+                        # command line\nBARE =\n# command line\nSIMPLE := a = b\n# automatic\n\
+                        @D = $(patsubst %/,%,$(dir $@))\n# variable set hash-table stats:\n# Load=1\n\
+                        \n# Pattern-specific Variable Values\n# command line\nAFTER = x\n";
+        assert_eq!(
+            read(database),
+            pairs(&[
+                ("BARE", ""),
+                ("EMPTY", ""),
+                ("LIB", "lib64, set by an override directive of the Makefile"),
+                ("PREFIX", "/usr"),
+                ("SIMPLE", "a = b"),
+            ])
+        );
+        for (text, line, says) in [
+            ("make: *** No targets.  Stop.\n", 1, "printed no data base"),
+            ("# Variables\n\n# command line\nA = 1\n", 4, "does not end"),
+            (
+                "# Variables\nA = 1\n# variable set hash-table stats:\n",
+                2,
+                "without the comment",
+            ),
+            (
+                "# Variables\n# command line\nA\n# variable set hash-table stats:\n",
+                3,
+                "an operator",
+            ),
+            (
+                "# Variables\n# command line\nA ?= 1\n# variable set hash-table stats:\n",
+                3,
+                "an operator",
+            ),
+            (
+                "# Variables\n# command line\nA =1\n# variable set hash-table stats:\n",
+                3,
+                "an operator",
+            ),
+            (
+                "# Variables\n# makefile\ndefine A\nx\n# variable set hash-table stats:\n",
+                3,
+                "without its endef",
+            ),
+            (
+                "# Variables\n# command line\nA = 1\n# command line\nA = 2\n# variable set \
+                 hash-table stats:\n",
+                5,
+                "twice",
+            ),
+        ] {
+            let refused = Format::MakeDatabase.read(text).expect_err(text);
+            assert_eq!(
+                refused.line,
+                line,
+                "{text:?}: {}",
+                atomos_error::said(&refused)
+            );
+            let said = atomos_error::said(&refused);
+            assert!(said.contains(says), "{text:?}: {said}");
+        }
     }
 
     /// Requirement: a record that is not one of its format is refused at
@@ -1242,6 +1578,134 @@ mod tests {
                 "{text:?}: {}",
                 atomos_error::said(&refused)
             );
+            let said = atomos_error::said(&refused);
+            assert!(said.contains(says), "{text:?}: {said}");
+        }
+    }
+
+    /// GNU autoconf's `config.log` is read for its output variables -- an
+    /// automake conditional among them -- the answers it logged for its
+    /// checks, the last of a check made twice, and its definitions, a
+    /// function-like macro among them (brief recipekinds, item 1: "a setting
+    /// recorded only as an output variable or by libtool").
+    ///
+    /// Verifies: 0300, D-20261224-0025. Technique: syntax. Oracle:
+    /// specification.
+    #[test]
+    fn an_autoconf_log_is_read_for_its_variables_answers_and_definitions() {
+        let read = |format: Format, text: &str| -> BTreeMap<String, String> {
+            format.read(text).expect("a record").entries
+        };
+        let pairs = |list: &[(&str, &str)]| -> BTreeMap<String, String> {
+            list.iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect()
+        };
+        let log = "configure:10: checking whether to build static libraries\nconfigure:11: result: \
+                   yes\nconfigure:12: checking for a\ngcc -c conftest.c\nconfigure:13: $? = 0\n\
+                   configure:14: result: none needed\nconfigure:20: checking whether to build static \
+                   libraries\nconfigure:21: result: no\nconfigure:22: result: an answer of nothing \
+                   asked\nconfigurex: checking z\nconfigure:: checking y\n\
+                   configure: a test said ## Output variables. ## in passing\n\
+                   ## ----------------- ##\n## Output variables. ##\n## ----------------- ##\n\n\
+                   \n\n# the parts of a value of several lines, sorted apart\n'\n\
+                   A_TRUE=''\nA_FALSE='#'\nB_TRUE='#'\nCFLAGS='-O2'\nBARE=x\nQUOTED='it'\\''s'\n\
+                   LINES='one\nODD='x'y\ntwo'\n\n## ------------------- ##\n## File substitutions. ##\n\
+                   ## ------------------- ##\n\nF=''\n\n## ----------- ##\n## confdefs.h. ##\n\
+                   ## ----------- ##\n\n/* confdefs.h */\n#define PACKAGE \"x\"\n#define HAVE_X 1\n\
+                   #define EMPTY\n#define alignas(n) _Alignas(n)\n#define F(a,...) x\n\
+                   #define G() y\n\nconfigure: exit 0\n";
+        assert_eq!(
+            read(Format::Autoconf, log),
+            pairs(&[
+                ("checked for a", "none needed"),
+                ("checked whether to build static libraries", "no"),
+                ("conditional A", "true"),
+                ("conditional B", "false"),
+                ("define EMPTY", ""),
+                ("define F(a,...)", "x"),
+                ("define G()", "y"),
+                ("define HAVE_X", "1"),
+                ("define alignas(n)", "_Alignas(n)"),
+                ("define PACKAGE", "\"x\""),
+                ("output A_FALSE", "#"),
+                ("output A_TRUE", ""),
+                ("output B_TRUE", "#"),
+                ("output CFLAGS", "-O2"),
+                ("output QUOTED", "it's"),
+            ])
+        );
+    }
+
+    /// Thomas Dickey's autoconf's `config.log` is read for its definitions -- a
+    /// function-like macro, a value that is no number, one made twice -- and
+    /// the answers it logged, under its own titles; and an autoconf log of two
+    /// runs of configure (`AX_ENABLE_BUILDDIR`'s), or a Dickey log without its
+    /// `confdefs.h`, is refused at its line (brief recipekinds, item 1:
+    /// "ncurses Dickey autoconf", "libffi's builddir reconfigure").
+    ///
+    /// Verifies: 0300, D-20261224-0025. Technique: syntax. Oracle:
+    /// specification.
+    #[test]
+    fn a_dickey_log_is_read_and_a_log_of_two_runs_refused() {
+        let log = "configure:229: checking if you want to build with Ada\nconfigure:230: \
+                   result: no\n## ---------------- ##\n## Cache variables.  ##\n\
+                   ## ---------------- ##\n\nac_cv_c_compiler_gnu=yes\n\n## ------------ ##\n\
+                   ## confdefs.h.  ##\n## ------------ ##\n\n#define NEED_WCHAR_H 1\n\
+                   #define NEED_WCHAR_H 1\n#define GCC_PRINTFLIKE(fmt,var) x\n\
+                   #define USE_OPENPTY_HEADER <pty.h>\n\nconfigure: exit 0\n";
+        let read: BTreeMap<String, String> = Format::Dickey.read(log).expect("a record").entries;
+        let expected: BTreeMap<String, String> = [
+            ("checked if you want to build with Ada", "no"),
+            ("define GCC_PRINTFLIKE(fmt,var)", "x"),
+            ("define NEED_WCHAR_H", "1"),
+            ("define USE_OPENPTY_HEADER", "<pty.h>"),
+        ]
+        .iter()
+        .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+        .collect();
+        assert_eq!(read, expected);
+        for (format, text, line, says) in [
+            // Dickey's log without its confdefs.h, or GNU's title for it.
+            (Format::Dickey, "configure: exit 1\n", 1, "did not end"),
+            (
+                Format::Dickey,
+                "## - ##\n## confdefs.h. ##\n## - ##\n#define A 1\n",
+                4,
+                "did not end",
+            ),
+            (
+                Format::Dickey,
+                "## - ##\n## confdefs.h.  ##\n## - ##\n#if A\n",
+                4,
+                "#define NAME",
+            ),
+            (
+                Format::Autoconf,
+                "## - ##\n## Output variables. ##\n## - ##\n\n## - ##\n## confdefs.h. ##\n\
+                 ## - ##\n#define F(a b) x\n",
+                8,
+                "function-like macro",
+            ),
+            (
+                Format::Autoconf,
+                "## - ##\n## Output variables. ##\n## - ##\n\n## - ##\n## confdefs.h. ##\n\
+                 ## - ##\n#define F(1) x\n",
+                8,
+                "function-like macro",
+            ),
+            // Two runs of configure in one log: the second's section, at its
+            // title, refused.
+            (
+                Format::Autoconf,
+                "## - ##\n## Output variables. ##\n## - ##\nA_TRUE='#'\n## - ##\n\
+                 ## Output variables. ##\n## - ##\nA_TRUE=''\n",
+                6,
+                "configured in place (builddir)",
+            ),
+        ] {
+            let refused = format.read(text).expect_err(text);
+            assert_eq!((refused.line, refused.format), (line, format), "{text:?}");
             let said = atomos_error::said(&refused);
             assert!(said.contains(says), "{text:?}: {said}");
         }
@@ -1372,15 +1836,28 @@ mod tests {
                 .map(String::as_str),
             Some("true")
         );
-        held(&autotools, &log("#define HAVE_X 1")).expect("taken as asked");
-        let Err(Refused::Differs(differ)) = held(&autotools, &log("#define HAVE_X 0")) else {
+        held(
+            &autotools,
+            &Requested::all(&autotools, &BASE.layout),
+            &log("#define HAVE_X 1"),
+        )
+        .expect("taken as asked");
+        let Err(Refused::Differs(differ)) = held(
+            &autotools,
+            &Requested::all(&autotools, &BASE.layout),
+            &log("#define HAVE_X 0"),
+        ) else {
             panic!("a definition made 0 is refused");
         };
         assert_eq!(
             differ[0].to_string(),
             "--enable-x: requested 1, effective 0"
         );
-        let Err(Refused::Differs(differ)) = held(&autotools, &log("#define HAVE_X")) else {
+        let Err(Refused::Differs(differ)) = held(
+            &autotools,
+            &Requested::all(&autotools, &BASE.layout),
+            &log("#define HAVE_X"),
+        ) else {
             panic!("a definition made empty is refused");
         };
         assert_eq!(
@@ -1388,8 +1865,17 @@ mod tests {
             "--enable-x: requested 1, effective defined as nothing"
         );
         let cmake = switched("cmake", &[("enable", "DEPENDENT")], "");
-        held(&cmake, "DEPENDENT:BOOL=ON\n").expect("taken as asked");
-        let Err(Refused::Differs(differ)) = held(&cmake, "DEPENDENT:INTERNAL=ON\n") else {
+        held(
+            &cmake,
+            &Requested::all(&cmake, &BASE.layout),
+            "DEPENDENT:BOOL=ON\n",
+        )
+        .expect("taken as asked");
+        let Err(Refused::Differs(differ)) = held(
+            &cmake,
+            &Requested::all(&cmake, &BASE.layout),
+            "DEPENDENT:INTERNAL=ON\n",
+        ) else {
             panic!("a hidden option is refused");
         };
         assert_eq!(
@@ -1446,8 +1932,10 @@ mod tests {
             "autotools:\n  switches:\n    - without: python\n      verified_in: [a:1]\n      \
              reason: {row: M24.2}\n      summary: Python\n",
         );
-        held(&python, &log("")).expect("taken as asked");
-        let Err(Refused::Differs(differ)) = held(&python, trap) else {
+        held(&python, &Requested::all(&python, &BASE.layout), &log("")).expect("taken as asked");
+        let Err(Refused::Differs(differ)) =
+            held(&python, &Requested::all(&python, &BASE.layout), trap)
+        else {
             panic!("a summary line absent is refused");
         };
         assert_eq!(
@@ -1458,9 +1946,9 @@ mod tests {
 
     /// Requirement: the effective switches are kept as what the record
     /// holds of the values the build took, the same for the same values
-    /// whatever else the record held -- a `config.log`'s host and date --
-    /// so that one build's output is another's (review of recipeeffective,
-    /// S4). Technique: two records differing only in what is not read.
+    /// whatever else the record held -- a `config.log`'s host and date, the
+    /// output variables and answers no switch is held to -- so that one
+    /// build's output is another's (review of recipeeffective, S4). Technique: two records differing only in what is not read.
     /// Oracle: the entries, a line each, in the keys' order.
     #[test]
     fn the_effective_switches_are_kept_without_the_record_s_host() {
@@ -1479,12 +1967,36 @@ mod tests {
                 .to_string()
         };
         assert_eq!(kept("one"), kept("other"));
-        // The output variables are kept too, an output variable being what
+        // The output variables are read too, an output variable being what
         // a switch of glibc's is held to.
         assert_eq!(
             kept("one"),
             "conditional A\ttrue\nconditional B\tfalse\ndefine HAVE_X\t1\noutput A_TRUE\t\noutput \
              B_TRUE\t#\n"
+        );
+        // Held, a build keeps of the output variables and the answers only
+        // those a switch is held to: a limit measured is the host's.
+        let static_off = switched(
+            "autotools",
+            &[("disable", "static")],
+            "      checked: whether to build static libraries\n      records: \"no\"\n",
+        );
+        let answered = log("one").replace(
+            "## --------- ##\n## Platform.",
+            "configure:1: checking whether to build static libraries\nconfigure:2: result: no\n\
+             configure:3: checking the maximum length of command line arguments\n\
+             configure:4: result: 1572864\n## --------- ##\n## Platform.",
+        );
+        assert_eq!(
+            held(
+                &static_off,
+                &Requested::all(&static_off, &BASE.layout),
+                &answered
+            )
+            .expect("taken")
+            .to_string(),
+            "checked whether to build static libraries\tno\nconditional A\ttrue\n\
+             conditional B\tfalse\ndefine HAVE_X\t1\n"
         );
     }
 
@@ -1495,7 +2007,10 @@ mod tests {
     #[test]
     fn a_record_that_is_not_one_is_refused_and_each_kind_has_its_format() {
         let meson = switched("meson", &[("enable", "a")], "");
-        assert!(matches!(held(&meson, "{}"), Err(Refused::Unread(_))));
+        assert!(matches!(
+            held(&meson, &Requested::all(&meson, &BASE.layout), "{}"),
+            Err(Refused::Unread(_))
+        ));
         assert_eq!(
             Refused::Unread(Format::Meson.read("{}").expect_err("no array")).to_string(),
             "the build's record of its switches cannot be read"

@@ -8,16 +8,10 @@
 # turn GSS-API on silently (evidence: GSS_TRUE='' and "GSS-API support:
 # yes" in the control configure).
 #
-# FORMAT GAP: --disable-static (libtool's LT_INIT, configure.ac:197;
-# m4/ltoptions.m4:214-247) is wanted -- the brief: leave static archives
-# out by the project's own switch -- but cannot be written: libtool records
-# it in no automake conditional, no config.h definition and no summary
-# line (config.log has only "checking whether to build static
-# libraries... no"), and the format refuses an autotools switch without
-# one. The evidence build passed it; without it the install adds
-# /usr/lib/libtirpc.a, which the outputs below therefore declare. The
-# kind needs a way to hold a libtool option (e.g. libtool's own
-# `./libtool --config` build_old_libs=no, a record of its own).
+# --disable-static (libtool's LT_INIT, configure.ac:197;
+# m4/ltoptions.m4:214-245) leaves the static archive out by the project's
+# own switch, held to the result configure logs for libtool's check
+# ("checking whether to build static libraries... no").
 # FORMAT GAP: the manual pages are installed with no switch to leave them
 # out (man/Makefile.am:1-25), and the documentation is on the web only
 # (D-20261223-0309). The format has no part for "installed by the release,
@@ -72,6 +66,14 @@ build:
         verified_in: [configure.ac:93-111, src/Makefile.am:48-50]
         reason: {upstream: ["configure.ac:29-30"]}
         conditional: SYMVERS
+      # libtool keeps whether it builds a static archive in its own script
+      # and in the result configure logs for its check, which the switch is
+      # held to: no archive is built, none installed.
+      - disable: static
+        verified_in: ["configure.ac:197", "m4/ltoptions.m4:214-245"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
 check:
   none: "the release has no test suite: no Makefile.am of 1.3.8 names TESTS or check_PROGRAMS, and make check runs nothing (the evidence build, 2026-12-24)"
 outputs:
@@ -91,9 +93,6 @@ outputs:
     - link: /usr/lib/libtirpc.so
       target: libtirpc.so.3.0.0
     - file: /usr/lib/pkgconfig/libtirpc.pc
-      mode: "0644"
-    # The FORMAT GAP above: built because --disable-static cannot be held.
-    - file: /usr/lib/libtirpc.a
       mode: "0644"
     # libtool's archive: installed, no switch leaves it out.
     - file: /usr/lib/libtirpc.la
