@@ -681,7 +681,7 @@ fn finished(
 ) -> Result<Vec<Failure>, Error> {
     let elapsed = entry.began.elapsed();
     let exit = put_away(&mut entry, setting.starving)?;
-    let overran = entry.started.overran();
+    let overran = entry.started.overran(entry.bound);
     if exit.success() && !overran {
         took.entry((entry.unit, row))
             .or_insert_with(|| Duration::from_secs(elapsed.as_secs() + 1));

@@ -33,6 +33,19 @@
 //!   it is for -- and on a signal the driver noted, which ends a wait at
 //!   once ([`Waited::Interrupted`]), and where the job that started it is
 //!   asked to end ([`Program::until`], [`Waited::Stopped`]);
+//! - **a program judged by the time of its end**, never by the time of the
+//!   look that learnt it: one that ended later than its deadline ran past
+//!   it however late the driver looked, and one that ended in time did not
+//!   ([`Started::overran`]). The kernel tells no parent when its child
+//!   ended -- neither `waitid(2)` nor `wait4(2)` nor `/proc/<pid>/stat`
+//!   says it, and taskstats' elapsed time and the process connector's
+//!   stamp are for `CAP_NET_ADMIN` alone -- so a thread of its own waits,
+//!   blocked in the kernel, for each program's end, and takes the clock as
+//!   soon as it runs once the kernel woke it: the end's time, never sooner
+//!   than the end and late by no more than that thread's wait for a
+//!   processor. A program that ended within that wait before its deadline
+//!   is judged past it: a close case goes against the program, never for
+//!   it;
 //! - **an end learnt without reaping** (`waitid(2)` with `WNOWAIT`): until
 //!   the driver reaps a program, its ID -- its group's -- is no other
 //!   process's, so that what signals its group after it ended reaches its
@@ -56,8 +69,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{
     Pid, Signal, WaitId, WaitIdOptions, kill_process_group, noted_signal, wait4, waitid,
 };
@@ -427,7 +442,8 @@ impl Program {
     ///
     /// # Errors
     ///
-    /// [`Error::Start`] where it could not be started.
+    /// [`Error::Start`] where it could not be started, or no thread could be
+    /// made to watch its end -- then it is ended and reaped at once.
     pub fn start(
         &self,
         log: &File,
@@ -450,6 +466,8 @@ impl Program {
         if let Some(jobserver) = jobserver {
             jobserver.configure_make(&mut command);
         }
+        // Before it starts, so that the time it ran is no less than its own.
+        let began = Instant::now();
         let mut child = command.spawn().map_err(started)?;
         // Written on a thread of its own, which ends once the program has
         // read it or has ended: a program that reads late never holds the
@@ -461,7 +479,7 @@ impl Program {
                 let _ = stdin.write_all(&bytes);
             });
         }
-        Ok(Started::new(self.said(), child))
+        Started::new(self.said(), child, began)
     }
 
     /// Run to its end, in a group of its own, its standard input closed
@@ -470,7 +488,9 @@ impl Program {
     ///
     /// # Errors
     ///
-    /// Where it could not be started or waited for, or overran.
+    /// Where it could not be started -- or no thread could be made to watch
+    /// its end, and it was ended and reaped at once -- or waited for, or
+    /// overran.
     pub fn output(&self, within: Duration) -> Result<Said, Error> {
         let mut command = self.command();
         command
@@ -482,6 +502,8 @@ impl Program {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .process_group(0);
+        // Before it starts, so that the time it ran is no less than its own.
+        let began = Instant::now();
         let mut child = self.spawned(&mut command)?;
         // Written on a thread of its own, while what it says is read: a
         // program that answers as it reads never waits for either.
@@ -500,7 +522,7 @@ impl Program {
         // on one never waits for the other to be read.
         let mut output = child.stdout.take().map(drained);
         let mut errors = child.stderr.take().map(drained);
-        let mut started = Started::new(self.said(), child);
+        let mut started = Started::new(self.said(), child, began)?;
         let finished = started.finished(within, self.stop.as_deref());
         if let Some(writer) = writer {
             let _ = writer.join();
@@ -584,6 +606,28 @@ fn drained(
     })
 }
 
+/// The thread that waits for a started program's end ([`watcher`]): the
+/// time it woke at, or what the kernel answered its wait with.
+type Watcher = JoinHandle<Result<Instant, Errno>>;
+
+/// A thread that waits, blocked in the kernel, for the end of the program
+/// `pid` (`waitid(2)` with `WNOWAIT`, which leaves it unreaped), and takes
+/// the clock as soon as it runs once the kernel woke it.
+///
+/// # Errors
+///
+/// Why the thread could not be made: the processes and threads the
+/// machine allows are all taken, or the memory for its stack is not there.
+fn watcher(pid: Pid) -> Result<Watcher, std::io::Error> {
+    std::thread::Builder::new().spawn(move || {
+        waitid(
+            WaitId::Pid(pid),
+            WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+        )
+        .map(|_| Instant::now())
+    })
+}
+
 /// A program started in a group of its own. Dropped before it was reaped
 /// -- the driver gave up on it, on an error of its own --, its group is
 /// ended and it is reaped: nothing the driver started outlives the value
@@ -594,9 +638,19 @@ pub struct Started {
     child: Child,
     /// Its group: its own ID, as it leads it.
     group: Option<Pid>,
+    /// When it was asked to start: before it was.
     began: Instant,
-    /// Whether it has ended, as a wait that did not reap it learnt.
-    exited: bool,
+    /// The thread that waits for its end, blocked in the kernel
+    /// (`waitid(2)` with `WNOWAIT`, which leaves it unreaped), and takes
+    /// the clock as soon as it runs once the kernel woke it -- a handler of
+    /// the driver's restarts the wait (`SA_RESTART`), as it restarts
+    /// `wait4(2)`'s: the end's time, or what the
+    /// kernel answered the wait with, until [`Started::ended`] learns its
+    /// end; none for a program without an ID.
+    watcher: Option<Watcher>,
+    /// When it ended, once that is learnt: the watcher's time, or for a
+    /// program without an ID the time of the look that learnt it.
+    time_of_end: Option<Instant>,
     /// Whether it was reaped: its ID, and its group's, then no longer its
     /// own to signal.
     reaped: bool,
@@ -621,20 +675,61 @@ impl Drop for Started {
 }
 
 impl Started {
-    /// `child`, started as `said` says, in a group of its own.
-    fn new(said: String, child: Child) -> Self {
-        Self {
+    /// `child`, started as `said` says, in a group of its own, asked to
+    /// start at `began`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Start`] where no thread could be made to watch it
+    /// ([`watcher`]); `child` and its group are ended and reaped then.
+    fn new(said: String, child: Child, began: Instant) -> Result<Self, Error> {
+        let group = Pid::from_child(child.id());
+        Self::watched(said, child, began, group, watcher)
+    }
+
+    /// `child`, started as `said` says at `began`, leading `group`: its end
+    /// waited for by a thread of its own where it has an ID, made by
+    /// `watch`. Where none can be made, `child` and its group are ended at
+    /// once and `child` reaped, so that nothing the driver started outlives
+    /// the start that failed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Start`], with why `watch` made no thread.
+    fn watched(
+        said: String,
+        mut child: Child,
+        began: Instant,
+        group: Option<Pid>,
+        watch: fn(Pid) -> Result<Watcher, std::io::Error>,
+    ) -> Result<Self, Error> {
+        let watcher = match group.map(|pid| (pid, watch(pid))) {
+            None => None,
+            Some((_, Ok(watcher))) => Some(watcher),
+            Some((pid, Err(source))) => {
+                // A group that is gone already has nothing left to end.
+                let _ = kill_process_group(pid, Signal::KILL);
+                // Its own failure, if any, says less than why it was ended.
+                let _ = child.wait();
+                return Err(Error::Start {
+                    program: said,
+                    source,
+                });
+            }
+        };
+        Ok(Self {
             said,
-            group: Pid::from_child(child.id()),
+            group,
             child,
-            began: Instant::now(),
-            exited: false,
+            began,
+            watcher,
+            time_of_end: None,
             reaped: false,
             asked: false,
             overran: None,
             account: None,
             processor: None,
-        }
+        })
     }
 
     /// Whether it has ended, learnt without reaping it (`waitid(2)` with
@@ -645,8 +740,19 @@ impl Started {
     ///
     /// What the kernel answered the wait with.
     pub fn ended(&mut self) -> Result<bool, std::io::Error> {
-        if !self.exited {
-            self.exited = match self.group {
+        self.ended_at().map(|end| end.is_some())
+    }
+
+    /// When it ended, where it has, learnt as [`Started::ended`] learns it:
+    /// the time of its end, however late this look, never the look's own
+    /// ([`Started::overran`]).
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered the wait with.
+    pub fn ended_at(&mut self) -> Result<Option<Instant>, std::io::Error> {
+        if self.time_of_end.is_none() {
+            let ended = match self.group {
                 Some(pid) => waitid(
                     WaitId::Pid(pid),
                     WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG,
@@ -655,8 +761,25 @@ impl Started {
                 // No ID a process has: the standard library's own wait.
                 None => self.child.try_wait()?.is_some(),
             };
+            if ended {
+                self.time_of_end = Some(self.watched_end()?);
+            }
         }
-        Ok(self.exited)
+        Ok(self.time_of_end)
+    }
+
+    /// When it ended: the time its watcher took once the kernel woke it --
+    /// waited for where it has not ended yet, and for no longer than the
+    /// watcher's wait for a processor where it has -- or, for a program
+    /// without an ID, now. A watcher that panicked passes its panic on.
+    fn watched_end(&mut self) -> Result<Instant, std::io::Error> {
+        match self.watcher.take() {
+            Some(watcher) => watcher
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+                .map_err(std::io::Error::from),
+            None => Ok(Instant::now()),
+        }
     }
 
     /// How it ended, waited for and reaped (`wait4(2)`): at once where
@@ -667,23 +790,27 @@ impl Started {
     ///
     /// What the kernel answered the wait with.
     pub fn waited(&mut self) -> Result<Exit, std::io::Error> {
-        // Its account, while it is still there to read: an ended process
-        // not yet reaped keeps its `/proc/<pid>/stat`, with the processor
-        // time of its own and of every child it waited for (proc(5)).
-        self.account = self.group.and_then(|pid| {
-            std::fs::read_to_string(format!("/proc/{}/stat", pid.as_raw_nonzero())).ok()
-        });
-        let exit = match self.group {
-            Some(pid) => {
-                let reaped = wait4(pid)?;
-                self.processor = Some(reaped.processor.total());
-                Exit::of(std::process::ExitStatus::from_raw(reaped.status))
+        let exit = if let Some(pid) = self.group {
+            // Its end's time, before it is reaped: the watcher's wait for it
+            // ends with the end, never with a reaping.
+            if self.time_of_end.is_none() {
+                self.time_of_end = Some(self.watched_end()?);
             }
+            // Its account, while it is still there to read: an ended process
+            // not yet reaped keeps its `/proc/<pid>/stat`, with the processor
+            // time of its own and of every child it waited for (proc(5)).
+            self.account =
+                std::fs::read_to_string(format!("/proc/{}/stat", pid.as_raw_nonzero())).ok();
+            let reaped = wait4(pid)?;
+            self.processor = Some(reaped.processor.total());
+            Exit::of(std::process::ExitStatus::from_raw(reaped.status))
+        } else {
             // No ID a process has: the standard library's own wait, which
             // says nothing of the processor.
-            None => self.child.wait().map(Exit::of)?,
+            let exit = self.child.wait().map(Exit::of)?;
+            self.time_of_end.get_or_insert_with(Instant::now);
+            exit
         };
-        self.exited = true;
         self.reaped = true;
         Ok(exit)
     }
@@ -713,15 +840,24 @@ impl Started {
         self.asked
     }
 
-    /// Whether it ran past its deadline, and its group was asked to end
-    /// for it ([`Started::hold_to`]).
+    /// Whether it ran past its deadline, `within` of its start: its group
+    /// asked to end for it ([`Started::hold_to`]), or its end come later
+    /// than that, by the time of the end, however late the look that
+    /// learnt it ([`Started::ended`]) -- a close case, an end within its
+    /// watcher's wait for a processor before the deadline, judged past it.
+    /// One the driver asked to end before its deadline -- on a signal, or
+    /// on another job's failure -- is left to that.
     #[must_use]
-    pub fn overran(&self) -> bool {
+    pub fn overran(&self, within: Duration) -> bool {
         self.overran.is_some()
+            || (!self.asked
+                && self
+                    .time_of_end
+                    .is_some_and(|end| end.duration_since(self.began) > within))
     }
 
-    /// Held to its deadline, `within` of its start, without waiting: once
-    /// past it, its group is asked to end (`SIGTERM`), and ended
+    /// Held to its deadline, `within` of its start, without waiting for its
+    /// end: once past it, its group is asked to end (`SIGTERM`), and ended
     /// (`SIGKILL`) a [`GRACE`] later where it has not ended by then. One
     /// that ended, or that the driver asked to end before its deadline --
     /// on a signal, or on another job's failure -- is left to that. Its
@@ -763,7 +899,7 @@ impl Started {
             // Its ID may be another process's by now.
             return;
         }
-        self.asked |= !self.exited;
+        self.asked |= self.time_of_end.is_none();
         if let Some(group) = self.group {
             // A group that is gone already has nothing left to end.
             let _ = kill_process_group(group, signal);
@@ -786,7 +922,7 @@ impl Started {
         let mut pause = FIRST_LOOK;
         loop {
             if self.ended()? {
-                if self.overran() {
+                if self.overran(within) {
                     // What it started may outlive it in its group: ended
                     // too, before it is reaped and its group's ID is free.
                     self.kill();
@@ -876,10 +1012,22 @@ impl Started {
         &self.said
     }
 
-    /// How long it has run.
+    /// When it was asked to start: before it was, the moment its deadline
+    /// and the time it ran are counted from.
+    #[must_use]
+    pub fn began(&self) -> Instant {
+        self.began
+    }
+
+    /// How long it ran: to its end, once that is learnt
+    /// ([`Started::ended`]), however late the look that learnt it; to now
+    /// while it runs.
     #[must_use]
     pub fn elapsed(&self) -> Duration {
-        self.began.elapsed()
+        self.time_of_end.map_or_else(
+            || self.began.elapsed(),
+            |end| end.duration_since(self.began),
+        )
     }
 }
 
@@ -896,6 +1044,22 @@ pub fn grown(path: &Path, offset: u64) -> Result<(Vec<u8>, u64), std::io::Error>
     let mut bytes = Vec::new();
     let read = file.read_to_end(&mut bytes)?;
     Ok((bytes, offset + read as u64))
+}
+
+#[cfg(test)]
+impl Started {
+    /// Waited for, blocked in the kernel, until it has ended, and left
+    /// unreaped (`waitid(2)` with `WNOWAIT`): whatever looks at it next --
+    /// a test's wait, or the run's supervisor -- looks only after its end,
+    /// as on a machine where the look was off the processor.
+    pub(crate) fn after_its_end(&self) {
+        let pid = Pid::from_child(self.child.id()).expect("an ID");
+        waitid(
+            WaitId::Pid(pid),
+            WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+        )
+        .expect("waited");
+    }
 }
 
 #[cfg(test)]
@@ -1176,10 +1340,11 @@ mod tests {
         // Long past what the start took, however loaded the machine.
         started.hold_to(Timeout::Build.duration()).expect("held");
         assert!(!started.asked());
-        assert!(!started.overran());
+        assert!(!started.overran(Timeout::Build.duration()));
+        assert!(started.elapsed() < Timeout::Build.duration(), "it runs");
         started.hold_to(Duration::ZERO).expect("held");
         assert!(started.asked());
-        assert!(started.overran());
+        assert!(started.overran(Duration::ZERO));
         held_to_its_end(&mut started, Timeout::Answer);
         assert_eq!(started.waited().expect("reaped"), Exit::Signal(15));
     }
@@ -1213,10 +1378,12 @@ mod tests {
         assert!(spent < Duration::from_millis(100), "{spent:?}");
     }
 
-    // Requirement: a program that ended before its deadline is not
-    // signalled, nor said to have overrun. Technique: state transition
-    // (ended and unreaped, then reaped, as the deadline goes by). Oracle:
-    // its own status.
+    // Verifies: REQ-CI-785. A program that ended by its deadline is not
+    // signalled, nor said to have overrun, however late the look that
+    // learnt its end: it is judged by the time of its end. Technique: state transition (ended and unreaped, then
+    // reaped, each look at or past the deadline) and boundary value (a
+    // deadline at its end, and one half as long). Oracle: its own status,
+    // and the time of its end as its watcher took it.
     #[test]
     fn a_program_that_ended_in_time_is_not_held_past_its_deadline() {
         let (mut started, _directory) = ready("echo ready; exit 5");
@@ -1229,12 +1396,130 @@ mod tests {
             )]
             std::thread::sleep(Duration::from_millis(10));
         }
-        started.hold_to(Duration::ZERO).expect("held");
+        // The deadline it met to the nanosecond, gone by before this look;
+        // and one before its end, which it ran past.
+        let ended_at = started.time_of_end.expect("its end's time");
+        assert!(ended_at <= Instant::now(), "never later than the look");
+        let within = ended_at.duration_since(started.began);
+        started.hold_to(within).expect("held");
         assert!(!started.asked());
-        assert!(!started.overran());
-        assert_eq!(started.waited().expect("reaped"), Exit::Code(5));
-        started.hold_to(Duration::ZERO).expect("held");
-        assert!(!started.overran());
+        assert!(!started.overran(within));
+        assert!(started.overran(within / 2));
+        assert_eq!(
+            started.wait(within, None).expect("waited"),
+            Waited::Exited(Exit::Code(5))
+        );
+        started.hold_to(within).expect("held");
+        assert!(!started.overran(within));
+        assert_eq!(
+            started.ended_at().expect("looked"),
+            Some(ended_at),
+            "learnt once"
+        );
+        assert_eq!(started.elapsed(), within, "it ran to its end");
+    }
+
+    /// Verifies: REQ-CI-785 (decision 0200, a program held to a deadline):
+    /// a program that ended later than its deadline ran past it, however
+    /// late the wait looks.
+    /// Technique: state transition, the order forced -- the program ends
+    /// past its deadline, and the wait's first look comes only after its
+    /// end, as on a machine where the wait was off the processor. Oracle:
+    /// the program's own sleep, twice as long as the deadline it is to run
+    /// past, which ends it no sooner; and a deadline of zero, which no
+    /// program meets.
+    #[test]
+    fn a_program_that_ended_past_its_deadline_overran_however_late_the_look() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        let past = Duration::from_millis(300);
+        for (program, within, sleep) in [
+            (
+                Program::new("/bin/sleep").arg((past * 2).as_secs_f64().to_string()),
+                past,
+                past * 2,
+            ),
+            (Program::new("/bin/true"), Duration::ZERO, Duration::ZERO),
+        ] {
+            let mut started = program.start(&log, None).expect("started");
+            started.after_its_end();
+            assert_eq!(
+                started.wait(within, None).expect("waited"),
+                Waited::Overran,
+                "{}",
+                started.said()
+            );
+            // Its end's time is its own: past the deadline, and never
+            // sooner than its sleep ended.
+            let ran = started
+                .time_of_end
+                .expect("its end's time")
+                .duration_since(started.began);
+            assert!(ran > within && ran >= sleep, "{}: {ran:?}", started.said());
+        }
+    }
+
+    /// Requirement: decision 0200, the CI says why a wait failed and never
+    /// makes up an answer: a watcher that panicked passes its panic on to
+    /// whatever learns the program's end, never a time of its own; the
+    /// program is still reaped. Technique: error guessing, the watcher
+    /// replaced by one that panics. Oracle: the panic's own message, caught
+    /// where the end is learnt, and the program's own status.
+    #[test]
+    fn a_watcher_s_panic_reaches_whatever_learns_the_end() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        let mut started = Program::new("/bin/true")
+            .start(&log, None)
+            .expect("started");
+        started.after_its_end();
+        started.watcher = Some(std::thread::spawn(|| -> Result<Instant, Errno> {
+            panic!("the watcher's own")
+        }));
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| started.ended()))
+            .expect_err("passed on");
+        assert_eq!(caught.downcast_ref::<&str>(), Some(&"the watcher's own"));
+        assert_eq!(started.waited().expect("reaped"), Exit::Code(0));
+    }
+
+    /// Verifies: REQ-CI-12 (decision 0200): no program outlives the value
+    /// that holds it: where no thread can be made to watch a started
+    /// program's end -- the machine's processes and threads all taken --
+    /// the program and its group are ended and the program reaped, and the
+    /// start fails saying why. Technique: fault injection, a watcher that
+    /// cannot be made. Oracle: the group, which only its own processes
+    /// answer, holds nothing, and its leader's `/proc` entry is gone.
+    #[test]
+    fn a_program_whose_end_no_thread_can_watch_is_ended_and_reaped() {
+        use std::os::unix::process::CommandExt as _;
+
+        let child = Program::new("/bin/sleep")
+            .arg("600")
+            .command()
+            .process_group(0)
+            .spawn()
+            .expect("started");
+        let pid = child.id();
+        let group = Pid::from_child(pid).expect("an ID");
+        let error = Started::watched(
+            "sleep 600".to_owned(),
+            child,
+            Instant::now(),
+            Some(group),
+            |_| Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
+        )
+        .expect_err("no thread to watch it");
+        assert!(
+            matches!(
+                &error,
+                Error::Start { program, source }
+                    if program == "sleep 600" && source.kind() == std::io::ErrorKind::WouldBlock
+            ),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert!(!left_in(group), "its group was ended");
+        assert_eq!(state(pid), '-', "reaped");
     }
 
     // Requirement: decision 0200, "who ended a job decides its outcome":
@@ -1246,8 +1531,11 @@ mod tests {
         let (mut started, _directory) = ready("echo ready; exec sleep 600");
         started.end();
         started.hold_to(Duration::ZERO).expect("held");
-        assert!(!started.overran());
+        assert!(!started.overran(Duration::ZERO));
         assert_eq!(started.stop().expect("stopped"), Exit::Signal(15));
+        // Its end past the deadline is the driver's doing, not an overrun.
+        assert!(started.time_of_end.is_some());
+        assert!(!started.overran(Duration::ZERO));
     }
 
     // Requirement: decision 0200, "and, ten seconds later, KILL".
@@ -1260,11 +1548,11 @@ mod tests {
             ready("trap '' TERM; echo ready; while :; do sleep 0.05; done");
         let asked = Instant::now();
         started.hold_to(Duration::ZERO).expect("held");
-        assert!(started.overran());
+        assert!(started.overran(Duration::ZERO));
         held_to_its_end(&mut started, Timeout::Answer);
         assert!(asked.elapsed() >= GRACE, "killed before the grace was out");
         assert_eq!(started.waited().expect("reaped"), Exit::Signal(9));
-        assert!(started.overran());
+        assert!(started.overran(Duration::ZERO));
     }
 
     // Requirement: decision 0200, a job "and everything it starts is ended
@@ -1277,7 +1565,7 @@ mod tests {
         let (mut started, _directory) = ready("(trap '' TERM; echo ready; exec sleep 600) & wait");
         let group = started.group.expect("a group of its own");
         started.hold_to(Duration::ZERO).expect("held");
-        assert!(started.overran());
+        assert!(started.overran(Duration::ZERO));
         let bound = Instant::now() + Timeout::Answer.duration();
         while !started.ended().expect("looked") {
             assert!(Instant::now() < bound, "the leader never ended");
@@ -1421,8 +1709,14 @@ mod tests {
             .args(["-c", "sleep 1"])
             .spawn()
             .expect("started");
-        let mut alone = Started::new("sleep".to_owned(), child);
-        alone.group = None;
+        let mut alone = Started::watched(
+            "sleep".to_owned(),
+            child,
+            Instant::now(),
+            None,
+            super::watcher,
+        )
+        .expect("nothing to watch");
         alone.end();
         alone.kill();
         // Without an ID, its end is the standard library's own wait's: once
