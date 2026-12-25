@@ -207,3 +207,27 @@ that `atomos-epoch` and the driver both link; a fold reads each side of a
 lock with `atomos_cargo::lock`. The rule of the amendment above stands as
 it is: no program a release ships links `atomos-epoch`
 (`check_epoch_unshipped`), and now nothing but the build scripts does.
+
+## Amended 2026-12-25: atomos-epoch a build dependency alone again (M0.369, block cargoleaf)
+
+The purpose of the first amendment of 2026-12-22 stands: the build
+scripts' shared code is never part of anything a release ships. Its
+means changes back to a positive rule, as the coordinator's later ruling
+on R9-4 and the owner's rule of positive checks (2026-12-22) have it.
+Since the reader of a lock moved into the leaf `atomos-cargo` (the
+amendment above), nothing but a build script needs `atomos-epoch`, so it
+is again what CONTRIBUTING §5d rule 8 made it: a build dependency alone.
+The deps stage's rule of §5's direction (`atomos-conformance`'s
+`direction`) holds `atomos-epoch` and `atomos-revision` to
+`[build-dependencies]` in every manifest of the workspace, and what a
+build script links is linked into the build script, never into the
+program it builds. The CI's driver, which reads a fold's locks with
+`atomos-cargo`, links the leaf alone; that it reaches nothing of the
+product through any crate between is held by the deps stage's rule of
+the driver's closure (`closure`, decision 0200's amendment of
+2026-12-25), which computes the crates a build of `atomos-xtask` links
+and holds them equal to decision 0200's table. `check_epoch_unshipped`,
+the contract stage's check over the programs a release ships by
+`cargo metadata` and a script of Python, and its breaker are gone: the
+rule and the closure hold the same property by construction and by an
+equality of two enumerations, and neither runs a program.
