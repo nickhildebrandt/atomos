@@ -78,8 +78,8 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::migration::names::Name;
-use atomos_modulekit::migration::{Component, Migrations};
+use atomos_modulekit::migration::names::{Generation, Name};
+use atomos_modulekit::migration::{Component, Migrations, Pin};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::step::Step;
@@ -290,10 +290,17 @@ impl Module for Zfs {
 
     /// OpenZFS, whose pools outlive every image: skipped freely, its new
     /// features raised only after finalisation ([`crate::generations`]).
+    /// The release it ships is [`VERSION`] itself, so that raising it to
+    /// another series is refused until the migration to that series is
+    /// declared here with its stage-3 claim (CONTRIBUTING §13a).
     fn migrations(&self) -> Migrations {
-        Migrations::new().component(Component::new(
+        Migrations::new().component(Component::upstream(
             Name::new("openzfs"),
-            crate::generations::OPENZFS,
+            &crate::generations::OPENZFS,
+            Pin {
+                version: VERSION,
+                first: Generation::of(&[2, 4]),
+            },
         ))
     }
 
@@ -770,6 +777,9 @@ mod tests {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
     use atomos_modulekit::material::Generated;
+    use atomos_modulekit::migration::names::Generation;
+    use atomos_modulekit::migration::rules::Numbering;
+    use atomos_modulekit::migration::{Pin, Shipped};
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Built, Chosen, Packages};
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
@@ -2002,5 +2012,37 @@ mod tests {
             prop_assert_ne!(once, key(epoch, &kernel, &other));
             prop_assert_ne!(once, key(epoch, &kernel, &packages[1..]));
         }
+    }
+
+    /// Verifies: REQ-MIGRATIONS-54. Technique: scenario. Oracle: specification.
+    #[test]
+    fn openzfs_is_declared_at_the_release_this_module_builds() {
+        // The pin the component is declared with is VERSION itself, never a
+        // copy: a copy would hold here only until VERSION is raised. So the
+        // generation a build ships is the series the build fetches, and
+        // raising VERSION to another series refuses the registry until the
+        // migration to it is declared here.
+        let declared = Zfs.migrations();
+        let [component] = declared.components() else {
+            panic!("one component: {:?}", declared.components());
+        };
+        assert_eq!(
+            component.shipped(),
+            Shipped::Upstream {
+                numbering: Numbering::Minor,
+                pin: Pin {
+                    version: VERSION,
+                    first: Generation::of(&[2, 4]),
+                },
+            }
+        );
+        assert_eq!(
+            component
+                .shipped_generation()
+                .map(|generation| generation.to_string()),
+            VERSION
+                .rsplit_once('.')
+                .map(|(series, _)| series.to_owned())
+        );
     }
 }

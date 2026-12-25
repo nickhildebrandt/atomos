@@ -595,7 +595,7 @@ impl Module for Keeper {
         self.id
     }
     fn migrations(&self) -> Migrations {
-        Migrations::new().component(Component::new(Name::new("store"), Compatibility::OWN))
+        Migrations::new().component(Component::own(Name::new("store"), Compatibility::OWN))
     }
     fn steps(
         &self,
