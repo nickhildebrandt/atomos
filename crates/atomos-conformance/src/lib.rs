@@ -36,6 +36,7 @@
 
 pub mod accepted;
 mod accuracy;
+mod api;
 mod attributes;
 mod binaries;
 mod catalogue;
@@ -450,6 +451,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
     rule_ids::RULE,
+    api::RULE,
 ];
 
 impl Rule {
@@ -656,6 +658,7 @@ mod tests {
         "C-CODE-44",
         "C-GENERATED-1",
         "C-RULES-1",
+        "C-API-2",
     ];
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.

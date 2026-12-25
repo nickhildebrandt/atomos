@@ -18,7 +18,7 @@ mod catalogue;
 mod cut;
 mod links;
 mod modules;
-mod standards;
+pub(crate) mod standards;
 
 use std::collections::BTreeSet;
 

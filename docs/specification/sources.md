@@ -136,7 +136,7 @@ entered by the block that adds it.
 | [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | - | in force | REQ-SIGN-127, REQ-SIGN-128, REQ-SIGN-129, REQ-SIGN-130; owed: RELEASE |
 | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md) | amended 2026-12-21 | in force | REQ-PERM-100, REQ-PERM-101; owed: DESKTOP |
 | [0118](../decisions/0118-one-consent-for-everything-proprietary.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22; owed: IMAGE, CONFIG, DEP |
-| [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | - | in force | owed: FORMAT, DEP |
+| [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | - | in force | REQ-API-8; owed: FORMAT, DEP |
 | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | - | in force | owed: FORMAT, DESKTOP |
 | [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | - | in force | REQ-NETLINK-2, REQ-NETLINK-4, REQ-NETLINK-6; owed: NET |
 | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md) | - | in force | owed: OBSERVE, IDENTITY |
@@ -592,7 +592,7 @@ entered by the block that adds it.
 | Q-352 | amended by Q-480 | in force | REQ-PERM-139, REQ-SIGN-88, REQ-SIGN-116, REQ-UPDATE-96 |
 | Q-353 | amended by Q-384 | in force in part; superseded in part by Q-384 | REQ-LOGIN-121, REQ-LOGIN-122, REQ-LOGIN-123, REQ-LOGIN-124, REQ-LOGIN-138, REQ-PERM-143, REQ-PERM-162, REQ-UPDATE-191, REQ-UPDATE-192 |
 | Q-354 | - | in force | owed: FLEET, CLI |
-| Q-355 | - | in force | owed: FLEET |
+| Q-355 | - | in force | REQ-API-2, REQ-API-3, REQ-API-4, REQ-API-5; owed: FLEET |
 | Q-356 | amended by Q-491 | in force | REQ-PERM-15, REQ-PERM-164; owed: CONFIG, FLEET |
 | Q-357 | amended by Q-487 | in force | owed: CONFIG, FLEET |
 | Q-358 | amended by Q-480 | in force | owed: FLEET |
@@ -654,10 +654,10 @@ entered by the block that adds it.
 | Q-414 | - | in force | REQ-SIGN-126, REQ-SIGN-133; owed: RELEASE |
 | Q-415 | - | in force | REQ-CI-522 |
 | Q-416 | - | in force | owed: RELEASE, DEP |
-| Q-417 | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-6; owed: CONFIG, BUS, FLEET |
-| Q-418 | - | in force | owed: FLEET |
+| Q-417 | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-6, REQ-API-6; owed: CONFIG, BUS, FLEET |
+| Q-418 | - | in force | REQ-API-2, REQ-API-3, REQ-API-8; owed: FLEET |
 | Q-419 | - | in force | owed: IDENTITY |
-| Q-420 | - | in force | owed: RELEASE, DOCS |
+| Q-420 | - | in force | REQ-API-7, REQ-NAMESPACE-13; owed: RELEASE, DOCS |
 | Q-421 | - | in force | owed: DOCS |
 | Q-422 | - | in force | owed: CLI, CONFIG |
 | Q-423 | amended 2026-12-20 | in force in part; superseded in part by Q-423, as amended 2026-12-20 | none: carried by 0068 |
@@ -930,7 +930,7 @@ entered by the block that adds it.
 | M0.32 | - | in force | REQ-UPDATE-181, REQ-VAULT-57; owed: TEST, INSTALL, BACKUP |
 | M0.33 | 2026-12-20 | in force | REQ-UPDATE-182; owed: TEST |
 | M0.34 | 2026-12-22 | in force | owed: SCAN, BUILD |
-| M0.35 | 2026-12-13 | in force | owed: DOCS |
+| M0.35 | 2026-12-13 | in force | REQ-API-4, REQ-API-5; owed: DOCS |
 | M0.36 | - | in force | owed: CLI, TEST |
 | M0.37 | 2026-12-20 | in force | owed: TEST, FLEET |
 | M0.38 | 2026-12-20 | superseded by [0200](../decisions/0200-the-ci-in-rust.md) | none: every area it names records why it yields none there |
@@ -944,7 +944,7 @@ entered by the block that adds it.
 | M0.46 | 2026-12-13 | in force | owed: TEST |
 | M0.47 | 2026-12-13 | in force | REQ-SIGN-73; owed: TEST |
 | M0.48 | - | in force | owed: CLI, BUILD |
-| M0.49 | - | in force | REQ-SIGN-142; owed: BUS, CONFIG |
+| M0.49 | - | in force | REQ-SIGN-142, REQ-API-6, REQ-API-7; owed: BUS, CONFIG |
 | M0.50 | 2026-12-22 | in force | owed: TEST |
 | M0.51 | 2026-12-18 | in force | owed: TEST |
 | M0.52 | - | in force | REQ-CI-423 |

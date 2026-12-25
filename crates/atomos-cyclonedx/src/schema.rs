@@ -12,10 +12,10 @@ use std::cell::Cell;
 use std::cmp::Ordering;
 use std::fmt;
 
+use atomos_ecmascript_pattern::{Pattern, Places, Steps};
 use serde_json::{Map, Number, Value};
 
 use crate::format::Format;
-use crate::pattern::{Pattern, Places};
 
 /// A JSON type, as `type` names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,7 +144,7 @@ pub(crate) enum Assertion {
     /// `maxLength`, in characters.
     MaximumLength(u64),
     /// `pattern`, found anywhere in the string.
-    Pattern(Box<Pattern>, String),
+    Pattern(Box<Pattern>),
     /// `minimum`, inclusive.
     Minimum(Number),
     /// `maximum`, inclusive.
@@ -270,6 +270,13 @@ pub(crate) struct Budget {
     left: u64,
     /// Whether a step was wanted when none was left.
     spent: bool,
+}
+
+/// A pattern's match draws on the check's one budget.
+impl Steps for Budget {
+    fn take(&mut self, count: u64) -> bool {
+        Self::take(self, count)
+    }
 }
 
 impl Budget {
@@ -596,11 +603,14 @@ fn asserted(
                 );
             }
         }
-        Assertion::Pattern(pattern, source) => {
+        Assertion::Pattern(pattern) => {
             if let Some(text) = string(budget)
                 && pattern.finds(text, budget, places) == Some(false)
             {
-                violated("pattern", format_args!("{value} does not match {source}"));
+                violated(
+                    "pattern",
+                    format_args!("{value} does not match {}", pattern.source()),
+                );
             }
         }
         Assertion::Minimum(least) => {

@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	913a127753e1cc48
+inputs	a9607af8a6ac78a1
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -69,6 +69,7 @@ workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
 workspace	atomos-document-store 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
+workspace	atomos-ecmascript-pattern 0.1.0	-
 workspace	atomos-engine 0.1.0	-
 workspace	atomos-epoch 0.1.0	-
 workspace	atomos-error 0.1.0	-
@@ -128,6 +129,7 @@ workspace	atomos-notifications 0.1.0	-
 workspace	atomos-ntp 0.1.0	-
 workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
+workspace	atomos-openapi 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
 workspace	atomos-operations 0.1.0	-
@@ -575,6 +577,7 @@ workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
 workspace-tests	atomos-document-store 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
+workspace-tests	atomos-ecmascript-pattern 0.1.0	-
 workspace-tests	atomos-engine 0.1.0	-
 workspace-tests	atomos-epoch 0.1.0	-
 workspace-tests	atomos-error 0.1.0	-
@@ -634,6 +637,7 @@ workspace-tests	atomos-notifications 0.1.0	-
 workspace-tests	atomos-ntp 0.1.0	-
 workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
+workspace-tests	atomos-openapi 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
 workspace-tests	atomos-operations 0.1.0	-

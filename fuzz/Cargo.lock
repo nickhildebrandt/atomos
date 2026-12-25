@@ -380,7 +380,10 @@ name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo-configuration",
+ "atomos-ecmascript-pattern",
  "atomos-error",
+ "atomos-namespace",
+ "atomos-openapi",
  "atomos-xml",
  "jiff",
  "proc-macro2",
@@ -438,6 +441,7 @@ dependencies = [
 name = "atomos-cyclonedx"
 version = "0.1.0"
 dependencies = [
+ "atomos-ecmascript-pattern",
  "serde_json",
  "thiserror",
 ]
@@ -536,6 +540,13 @@ dependencies = [
  "netlink-packet-route",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-ecmascript-pattern"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
@@ -741,6 +752,7 @@ dependencies = [
  "atomos-document-scanner-model",
  "atomos-document-store",
  "atomos-dyndns",
+ "atomos-ecmascript-pattern",
  "atomos-engine",
  "atomos-epoch",
  "atomos-error",
@@ -787,6 +799,7 @@ dependencies = [
  "atomos-ntp",
  "atomos-objects",
  "atomos-oci",
+ "atomos-openapi",
  "atomos-openraster",
  "atomos-operations",
  "atomos-password-policy",
@@ -1330,6 +1343,17 @@ dependencies = [
  "thiserror",
  "tracing",
  "ureq",
+]
+
+[[package]]
+name = "atomos-openapi"
+version = "0.1.0"
+dependencies = [
+ "atomos-ecmascript-pattern",
+ "atomos-error",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
