@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The project store's objects (manual/src/concepts/the-project-store.md,
+// decision 0375): what the build reads taken as a version's tree, kept as
+// objects named by their SHA-512, and written back by a checkout that
+// overwrites nothing a person changed.
+
+digraph "How a version of a project is taken and written back" {
+    subgraph cluster_project {
+        label="The project's directory";
+        labelloc=t;
+        inputs [label="What the build reads\nthe project's and machines' files, the lock list,\nvariables' files, copies' sources, tests' files"];
+        unread [label="A file nothing reads\nsaid by validate, left out", class="external"];
+        withheld [label="The replica, the vault, the keys\nnever a version's", class="refused"];
+    }
+
+    subgraph cluster_replica {
+        label="The replica, atomos.project.store";
+        class="atomos";
+        survey [label="Read by the build's own reader\na name at a time, links held", class="check"];
+        blobs [label="Blobs\na file's bytes, a link's target\nsha512 under atomos-store blob", class="store"];
+        trees [label="Trees\n<mode> <digest> <name> lines\nsha512 under atomos-store tree", class="store"];
+        root [label="The version's tree\nits name, which a version entry carries", class="accent"];
+    }
+
+    subgraph cluster_working {
+        label="A working directory";
+        labelloc=t;
+        compare [label="Each path compared\nwith the version and the one it was taken from", class="check"];
+        written [label="Written or taken away\nwhat nobody changed", class="good"];
+        differs [label="A person's change\nnamed, and nothing written", class="refused"];
+    }
+
+    ledger [label="The project ledger\na version entry, decision 0349", class="planned"];
+
+    inputs -> survey;
+    withheld -> survey [label="refused"];
+    survey -> blobs;
+    blobs -> trees [label="named in"];
+    trees -> root [label="named in"];
+    root -> ledger [class="planned"];
+    root -> compare [label="checkout"];
+    compare -> written;
+    compare -> differs;
+    unread -> inputs [style=invis];
+}

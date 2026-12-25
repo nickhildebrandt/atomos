@@ -901,6 +901,7 @@ dependencies = [
  "atomos-pppoe",
  "atomos-printd",
  "atomos-project-ledger",
+ "atomos-project-store",
  "atomos-publicsuffix",
  "atomos-pulseaudio",
  "atomos-qemu",
@@ -1773,13 +1774,6 @@ name = "atomos-programs"
 version = "0.1.0"
 
 [[package]]
-name = "atomos-publicsuffix"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
 name = "atomos-project-ledger"
 version = "0.1.0"
 dependencies = [
@@ -1789,6 +1783,25 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-vault",
  "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-project-store"
+version = "0.1.0"
+dependencies = [
+ "atomos-config",
+ "atomos-ledger",
+ "atomos-modulekit",
+ "atomos-statement",
+ "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-publicsuffix"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -2139,10 +2152,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-synthetic"
-version = "0.1.0"
-
-[[package]]
 name = "atomos-statement"
 version = "0.1.0"
 dependencies = [
@@ -2151,6 +2160,10 @@ dependencies = [
  "hex",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-synthetic"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-syscall"

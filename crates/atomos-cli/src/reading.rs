@@ -206,6 +206,14 @@ pub(crate) struct ProjectRead {
     variables: atomos_engine::variables::Resolved,
 }
 
+impl ProjectRead {
+    /// The project's file: what nothing of the project reads is said beside
+    /// (decision 0375).
+    pub(crate) fn file(&self) -> &Path {
+        &self.file
+    }
+}
+
 /// The project's acknowledgements, and the file they are written in.
 #[derive(Default)]
 pub(crate) struct Acknowledged {
@@ -641,6 +649,12 @@ impl Resolution {
             variables,
             machines,
         })
+    }
+
+    /// The project's entries of its machines, in its order: the order
+    /// [`assembled`](Self::assembled) answers them in.
+    pub(crate) fn entries(&self) -> &[atomos_config::project::Entry] {
+        &self.project.machines
     }
 
     /// Every machine, assembled: each machine's file read with its own
