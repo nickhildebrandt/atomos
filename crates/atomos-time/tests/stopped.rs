@@ -33,6 +33,7 @@ fn main() {
     libtest_mimic::run(&Arguments::from_args(), tests).exit();
 }
 
+/// Verifies: REQ-TIME-197, REQ-TIME-42. Technique: scenario. Oracle: observation.
 fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))?;
     let place = |name: &str| directory.path().join(name);
