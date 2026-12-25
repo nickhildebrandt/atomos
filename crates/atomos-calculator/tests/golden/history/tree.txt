@@ -6,15 +6,18 @@ Generic AtomosCalculatorHistoryView
           List GtkListView [named]
             ListItem GtkListItemWidget [named]
               Generic AtomosCalculatorHistoryEntry
-                Label GtkLabel "1024" [named]
+                Generic GtkBox
+                  Label GtkLabel "1024" [named]
                 Label GtkLabel "2^10" [named]
             ListItem GtkListItemWidget [named]
               Generic AtomosCalculatorHistoryEntry
-                Label GtkLabel "42" [named]
+                Generic GtkBox
+                  Label GtkLabel "42" [named]
                 Label GtkLabel "6\u{d7}7" [named]
             ListItem GtkListItemWidget [named]
               Generic AtomosCalculatorHistoryEntry
-                Label GtkLabel "2" [named]
+                Generic GtkBox
+                  Label GtkLabel "2" [named]
                 Label GtkLabel "1+1" [named]
       TabPanel AdwViewStackPage
       TabPanel AdwViewStackPage
