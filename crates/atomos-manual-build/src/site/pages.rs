@@ -16,6 +16,8 @@ use html5ever::tokenizer::states::RawKind;
 use html5ever::tokenizer::{
     BufferQueue, Tag, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
+use jiff::Span;
+use jiff::civil::Date;
 
 use super::Error;
 
@@ -462,74 +464,46 @@ pub(super) fn robots(url: &str, served: &str) -> String {
     )
 }
 
-/// The days from 1970-01-01 to the day `year`-`month`-`day` of the
-/// proleptic Gregorian calendar (Howard Hinnant's `days_from_civil`).
-const fn days(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let of_era = year - era * 400;
-    let of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
-    let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-    era * 146_097 + of_era_days - 719_468
-}
-
-/// The day `days` after 1970-01-01, as `(year, month, day)`
-/// (`civil_from_days`).
-const fn civil(days: i64) -> (i64, i64, i64) {
-    let days = days + 719_468;
-    let era = days.div_euclid(146_097);
-    let of_era = days - era * 146_097;
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * shifted + 2) / 5 + 1;
-    let month = if shifted < 10 {
-        shifted + 3
-    } else {
-        shifted - 9
-    };
-    let year = year_of_era + era * 400 + if month <= 2 { 1 } else { 0 };
-    (year, month, day)
-}
-
-/// `date`, a day written `YYYY-MM-DD`, read as its days since 1970-01-01;
-/// nothing where it is no such day.
-pub(super) fn day(date: &str) -> Option<i64> {
+/// `date`, a day written `YYYY-MM-DD`, read as a day of the proleptic
+/// Gregorian calendar, as jiff counts it (decision 0107); nothing where it
+/// is no such day.
+pub(super) fn day(date: &str) -> Option<Date> {
     let bytes = date.as_bytes();
     let digits = |range: std::ops::Range<usize>| {
         bytes
             .get(range.clone())
             .filter(|part| part.iter().all(u8::is_ascii_digit))
             .and_then(|_| date.get(range))
-            .and_then(|part| part.parse::<i64>().ok())
+            .and_then(|part| part.parse::<i16>().ok())
     };
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return None;
     }
     let (year, month, day) = (digits(0..4)?, digits(5..7)?, digits(8..10)?);
-    let counted = days(year, month, day);
-    // A day that is not one -- the 31st of April -- comes back as another.
-    (civil(counted) == (year, month, day)).then_some(counted)
+    // Two digits are a month and a day of an `i8` each; the calendar
+    // refuses a day that is not one -- the 31st of April.
+    Date::new(year, i8::try_from(month).ok()?, i8::try_from(day).ok()?).ok()
 }
 
-/// How long a `security.txt` holds after the day the site is dated by:
-/// less than a year, as RFC 9116 (2.5.5) recommends, so that a copy left
-/// unpublished goes stale rather than vouching for a contact no longer
+/// How long a `security.txt` holds after the day the site is dated by, in
+/// days: less than a year, as RFC 9116 (2.5.5) recommends, so that a copy
+/// left unpublished goes stale rather than vouching for a contact no longer
 /// read.
 const HELD: i64 = 364;
 
 /// `.well-known/security.txt` (RFC 9116) of the site at `url`, dated by the
-/// day `dated` days after 1970-01-01: where a weakness of atomos is
-/// reported -- the repository's private advisory form, no address of a
-/// person -- in which language, where the file itself is, and when it
-/// expires.
-pub(super) fn security(url: &str, repository: &str, dated: i64) -> String {
-    let (year, month, day) = civil(dated + HELD);
+/// day `dated`: where a weakness of atomos is reported -- the repository's
+/// private advisory form, no address of a person -- in which language,
+/// where the file itself is, and when it expires: [`HELD`] days later, held
+/// at 9999-12-31, the last day the calendar has and RFC 3339's four digits
+/// of a year write.
+pub(super) fn security(url: &str, repository: &str, dated: Date) -> String {
+    let expires = dated.saturating_add(Span::new().days(HELD));
     format!(
         "# Where to report a weakness of atomos: privately, through the repository's\n\
          # security advisories. Written by `cargo xtask site build` (CONTRIBUTING §8b).\n\
          Contact: {repository}/security/advisories/new\n\
-         Expires: {year:04}-{month:02}-{day:02}T00:00:00Z\n\
+         Expires: {expires}T00:00:00Z\n\
          Preferred-Languages: en\n\
          Canonical: {url}.well-known/security.txt\n"
     )
@@ -587,10 +561,11 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_jinja::Value;
+    use jiff::civil::date;
 
     use super::{
-        Inline, civil, day, inline, listed, manifest, manual_policy, misplaced, object, rendered,
-        robots, security, sitemap, verity,
+        Inline, day, inline, listed, manifest, manual_policy, misplaced, object, rendered, robots,
+        security, sitemap, verity,
     };
     use crate::site::Error;
 
@@ -872,14 +847,25 @@ mod tests {
         );
     }
 
+    /// Partition and boundary: the epoch and the day before it, the leap
+    /// days the Gregorian rule keeps (2000, 2024) and drops (1900, 2100),
+    /// the first and last days four digits write, and each way the text is
+    /// no day; the oracle is the Gregorian calendar.
     #[test]
     fn a_day_is_read_only_where_the_calendar_has_it() {
-        assert_eq!(day("1970-01-01"), Some(0));
-        assert_eq!(day("2000-03-01"), Some(11_017));
-        assert_eq!(day("2024-02-29"), Some(19_782));
-        assert_eq!(civil(19_782 + 365), (2025, 2, 28));
-        assert_eq!(civil(-1), (1969, 12, 31));
+        for (written, (year, month, of_month)) in [
+            ("1970-01-01", (1970, 1, 1)),
+            ("1969-12-31", (1969, 12, 31)),
+            ("2000-02-29", (2000, 2, 29)),
+            ("2024-02-29", (2024, 2, 29)),
+            ("0000-01-01", (0, 1, 1)),
+            ("9999-12-31", (9999, 12, 31)),
+        ] {
+            assert_eq!(day(written), Some(date(year, month, of_month)), "{written}");
+        }
         for wrong in [
+            "1900-02-29",
+            "2100-02-29",
             "2023-02-29",
             "2026-04-31",
             "2026-13-01",
@@ -891,6 +877,33 @@ mod tests {
             "2026-01-01T",
         ] {
             assert_eq!(day(wrong), None, "{wrong}");
+        }
+    }
+
+    /// Partition and boundary: a security.txt expires 364 days after its
+    /// day -- across the epoch, a leap day, a month's and a year's end --
+    /// and at the calendar's last day where that is later; the oracle is
+    /// Python's `datetime.date` plus `timedelta(364)`.
+    #[test]
+    fn a_security_txt_expires_364_days_after_its_day() {
+        for (dated, expires) in [
+            ((1969, 12, 31), "1970-12-30"),
+            ((1999, 3, 2), "2000-02-29"),
+            ((2024, 2, 29), "2025-02-27"),
+            ((2026, 12, 21), "2027-12-20"),
+            ((9999, 1, 1), "9999-12-31"),
+            ((9999, 1, 2), "9999-12-31"),
+            ((9999, 12, 31), "9999-12-31"),
+        ] {
+            let told = security(
+                "https://example.org/",
+                "https://example.org/r",
+                date(dated.0, dated.1, dated.2),
+            );
+            assert!(
+                told.contains(&format!("\nExpires: {expires}T00:00:00Z\n")),
+                "{dated:?}: {told}"
+            );
         }
     }
 

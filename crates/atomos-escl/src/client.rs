@@ -63,6 +63,12 @@ const PAGE: Duration = Duration::from_mins(10);
 /// The longest document read.
 const LONGEST_DOCUMENT: u64 = 1024 * 1024;
 
+/// The longest page read: twice the largest a scanner of eSCL sends --
+/// a page of the longest platen, US Legal, at 1,200 dots an inch in colour
+/// of 16 bits a channel, unpacked, is 10,200 by 16,800 dots of six bytes,
+/// 1.03 GB -- so that only an answer that never ends is cut off.
+const LONGEST_PAGE: u64 = 2 << 30;
+
 /// The buffer a page is copied through.
 const COPIED: usize = 64 * 1024;
 
@@ -155,8 +161,8 @@ pub enum Error {
     /// A document that could not be read, or a job's address.
     #[error("the scanner's answer could not be read")]
     Malformed(#[from] Malformed),
-    /// A document longer than a document may be.
-    #[error("the scanner's document is longer than 1 MiB")]
+    /// A document longer than 1 MiB, or a page longer than 2 GiB.
+    #[error("the scanner's answer is longer than it may be")]
     Oversized,
     /// A condition of the scanner's that stops the job.
     #[error("{0}")]
@@ -331,14 +337,16 @@ impl Scanner {
             if self.quirks.status_before_load {
                 self.status(patience)?;
             }
-            let mut response = named(
-                self.bounded(self.agent.get(&url), self.page),
-                self.host.as_deref(),
+            let response = atomos_https::call(
+                named(
+                    self.bounded(self.agent.get(&url), self.page),
+                    self.host.as_deref(),
+                ),
+                atomos_https::Bound::new(LONGEST_PAGE, self.page),
             )
-            .call()
             .map_err(Error::Unreachable)?;
-            match response.status().as_u16() {
-                200 => Ok(Attempt::Done(Some(copied(&mut response, sink)?))),
+            match response.status() {
+                200 => Ok(Attempt::Done(Some(copied(response, sink)?))),
                 503 => Ok(Attempt::Again),
                 404 | 410 if first && self.quirks.retry_on_missing_first_page => Ok(Attempt::Again),
                 404 | 410 => Ok(Attempt::Done(None)),
@@ -387,17 +395,13 @@ impl Scanner {
     ) -> Result<Vec<u8>, Error> {
         let url = format!("{}/{name}", self.base);
         let read = retried(RETRIES, patience, || {
-            let mut response = named(self.bounded(self.agent.get(&url), self.document), host)
-                .call()
-                .map_err(Error::Unreachable)?;
-            match response.status().as_u16() {
-                200 => response
-                    .body_mut()
-                    .with_config()
-                    .limit(LONGEST_DOCUMENT)
-                    .read_to_vec()
-                    .map(Attempt::Done)
-                    .map_err(received),
+            let response = atomos_https::call(
+                named(self.bounded(self.agent.get(&url), self.document), host),
+                atomos_https::Bound::new(LONGEST_DOCUMENT, self.document),
+            )
+            .map_err(Error::Unreachable)?;
+            match response.status() {
+                200 => response.read().map(Attempt::Done).map_err(received),
                 503 => Ok(Attempt::Again),
                 status => Err(Error::Answered { status }),
             }
@@ -494,19 +498,14 @@ fn retried<T>(
 
 /// The page `response` holds, copied into `sink` through a buffer of
 /// [`COPIED`] bytes.
-fn copied(
-    response: &mut ureq::http::Response<ureq::Body>,
-    sink: &mut dyn Write,
-) -> Result<Page, Error> {
+fn copied(response: atomos_https::Answer, sink: &mut dyn Write) -> Result<Page, Error> {
     let format = response
-        .headers()
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
+        .header("content-type")
         .and_then(|value| value.split(';').next())
         .map(|media| media.trim().to_ascii_lowercase())
         .filter(|media| !media.is_empty())
         .unwrap_or_else(|| "application/octet-stream".to_owned());
-    let mut reader = response.body_mut().as_reader();
+    let mut reader = response.reader();
     let mut buffer = vec![0; COPIED];
     let mut bytes = 0;
     loop {
@@ -521,15 +520,21 @@ fn copied(
     }
 }
 
-/// What a failure to read an answer's body is: one longer than its limit,
+/// What a failure to read an answer's body is: one longer than its bound,
 /// one cut short -- before the end its framing says, or, over TLS, by a
-/// connection that ended without TLS's closure before it was whole
-/// ([`atomos_https::cut_short`]) -- or a connection that failed.
-fn received(error: ureq::Error) -> Error {
-    match error {
-        ureq::Error::BodyExceedsLimit(_) => Error::Oversized,
-        error if atomos_https::cut_short(&error) => Error::Truncated,
-        error => Error::Unreachable(error),
+/// connection that ended without TLS's closure before it was whole -- one
+/// still arriving when its time was over, or late by the agent's own
+/// deadlines -- said as `ureq`'s timeout of its step -- a connection that
+/// failed, said as `ureq`'s, or a body whose framing broke, which ends it
+/// early too.
+fn received(unread: atomos_https::Unread) -> Error {
+    use atomos_https::{Failure, Unread};
+    match unread {
+        Unread::Oversized { .. } => Error::Oversized,
+        Unread::Late { .. } => Error::Unreachable(ureq::Error::Timeout(ureq::Timeout::RecvBody)),
+        Unread::Broken(Failure::Late(step)) => Error::Unreachable(ureq::Error::Timeout(step)),
+        Unread::Broken(Failure::Connection(error)) => Error::Unreachable(ureq::Error::Io(error)),
+        Unread::CutShort | Unread::Broken(_) => Error::Truncated,
     }
 }
 
@@ -559,25 +564,41 @@ mod tests {
         assert_eq!(taken.arrived.into_inner().ok().flatten(), Some(arrived));
     }
 
+    /// Partition: each way a body is not read, as the one bounded read
+    /// says it, is said as the scanner's error of its kind; the oracle is
+    /// the error's documented meaning.
     #[test]
     fn a_body_that_could_not_be_read_is_said_by_why() {
         assert!(matches!(
-            received(ureq::Error::BodyExceedsLimit(1)),
+            received(atomos_https::Unread::Oversized { most: 1 }),
             Error::Oversized
         ));
-        let cut = std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "Peer disconnected");
-        assert!(matches!(received(ureq::Error::Io(cut)), Error::Truncated));
-        let incomplete = std::io::Error::other(atomos_https::Incomplete(
-            std::io::ErrorKind::UnexpectedEof.into(),
-        ));
         assert!(matches!(
-            received(ureq::Error::Io(incomplete)),
+            received(atomos_https::Unread::CutShort),
             Error::Truncated
         ));
-        let reset = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "reset");
         assert!(matches!(
-            received(ureq::Error::Io(reset)),
-            Error::Unreachable(_)
+            received(atomos_https::Unread::Late {
+                within: std::time::Duration::ZERO
+            }),
+            Error::Unreachable(ureq::Error::Timeout(ureq::Timeout::RecvBody))
+        ));
+        assert!(matches!(
+            received(atomos_https::Unread::Broken(atomos_https::Failure::Late(
+                ureq::Timeout::Global
+            ))),
+            Error::Unreachable(ureq::Error::Timeout(ureq::Timeout::Global))
+        ));
+        let gone = std::io::Error::new(std::io::ErrorKind::NotConnected, "gone");
+        assert!(matches!(
+            received(atomos_https::Unread::Broken(atomos_https::Failure::Connection(gone))),
+            Error::Unreachable(ureq::Error::Io(error)) if error.kind() == std::io::ErrorKind::NotConnected
+        ));
+        assert!(matches!(
+            received(atomos_https::Unread::Broken(atomos_https::Failure::Other(
+                "the server's answer is no HTTP"
+            ))),
+            Error::Truncated
         ));
     }
 

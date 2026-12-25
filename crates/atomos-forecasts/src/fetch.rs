@@ -42,6 +42,10 @@ pub const DEADLINE: Duration = Duration::from_secs(10);
 /// complete answer is some 90 KB, 15 KB packed.
 pub const LARGEST_TRANSFER: u64 = 1 << 20;
 
+/// The bound a forecast's body is read within: [`LARGEST_TRANSFER`] bytes,
+/// in the time of the whole fetch.
+const TRANSFER: atomos_https::Bound = atomos_https::Bound::new(LARGEST_TRANSFER, DEADLINE);
+
 /// The longest `Last-Modified` kept to be sent back: an HTTP date is 29
 /// bytes.
 const LONGEST_DATE: usize = 64;
@@ -98,7 +102,7 @@ pub enum Error {
     Unasked(#[source] ureq::Error),
     /// Its answer was cut short, or did not come whole in time.
     #[error("MET's answer could not be read whole")]
-    Unread(#[source] ureq::Error),
+    Unread(#[source] atomos_https::Unread),
     /// It answered with another status than a forecast's.
     #[error("MET answered {0}")]
     Status(u16),
@@ -210,37 +214,23 @@ impl Fetcher {
         if let Some(modified) = modified {
             request = request.header("If-Modified-Since", modified);
         }
-        let mut response = match request.call() {
+        let response = match atomos_https::call(request, TRANSFER) {
             Ok(response) => response,
             Err(why) => return Fetch::failed(Error::Unasked(why)),
         };
-        let said = |name: &str| {
-            response
-                .headers()
-                .get(name)
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_owned)
-        };
+        let said = |name: &str| response.header(name).map(str::to_owned);
         let head = Head {
-            status: response.status().as_u16(),
+            status: response.status(),
             modified: said("last-modified"),
             expires: said("expires"),
             date: said("date"),
             encoding: said("content-encoding"),
         };
         let body = if matches!(head.status, 200 | 203) {
-            response
-                .body_mut()
-                .with_config()
-                // One more than the largest: ureq refuses the read that
-                // would find the end once the limit is read, so that an
-                // answer of the largest length itself is read whole.
-                .limit(LARGEST_TRANSFER + 1)
-                .read_to_vec()
-                .map_err(|why| match why {
-                    ureq::Error::BodyExceedsLimit(_) => Error::TooLarge,
-                    why => Error::Unread(why),
-                })
+            response.read().map_err(|why| match why {
+                atomos_https::Unread::Oversized { .. } => Error::TooLarge,
+                why => Error::Unread(why),
+            })
         } else {
             Ok(Vec::new())
         };

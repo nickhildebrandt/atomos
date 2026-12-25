@@ -59,6 +59,9 @@ atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
+# The calendar days between the day a recent document was used and today,
+# as the one time home of atomos reckons them (decision 0107).
+jiff = { workspace = true }
 # The documents: GtkSourceView's buffer, view, map, search, loading,
 # saving, printing and style schemes.
 sourceview5 = { workspace = true }

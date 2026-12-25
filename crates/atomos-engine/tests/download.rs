@@ -936,7 +936,7 @@ fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
     let (_, plan) = planned(wanted, wanted.name);
     let directory = common::directory("unkept");
     let cache = common::cache(directory.path());
-    let blobs = directory.path().join(atomos_engine::store::BLOBS);
+    let blobs = directory.path().join(atomos_cache::places::BLOBS);
     std::fs::create_dir_all(&blobs).expect("its place");
     std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500)).expect("read-only");
     let fetch = from(&published);

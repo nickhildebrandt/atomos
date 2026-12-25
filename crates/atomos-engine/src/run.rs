@@ -696,8 +696,8 @@ impl Sandbox for Supplied<'_> {
             .map_err(|error| refused(atomos_error::said(&error)))?;
         for package in &packages {
             supplies.usage.note(
-                crate::store::POOL,
-                &format!("{}{}", package.sha256, crate::pool::ENDING),
+                atomos_cache::places::POOL,
+                &format!("{}{}", package.sha256, atomos_cache::places::POOL_ENDING),
             );
         }
         let (fetched, bytes, pooled, took) =
@@ -1675,7 +1675,7 @@ mod tests {
         assert_eq!(
             usage.used(),
             [atomos_cache::usage::Reference::new(
-                crate::store::POOL,
+                atomos_cache::places::POOL,
                 &format!("{}.deb", digest(DEB))
             )]
             .into_iter()

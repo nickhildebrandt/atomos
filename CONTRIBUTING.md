@@ -1470,7 +1470,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-error`, which says an error whole, on `atomos-journal` and on
   `atomos-version`, whose line it says to
   `--version`; of the libraries, on `flate2` over Debian's zlib, which unpacks
-  MET's answer (decision 0206). It runs on a desktop machine, the one
+  MET's answer (decision 0206), and on `jiff`, the one calendar (decision
+  0107), whose days a forecast's moments are counted in. It runs on a desktop machine, the one
   process with the network for the weather; nothing depends on it, and the
   Weather reads its answers through its interface alone.
 - `atomos-graphics` depends on `atomos-syscall` alone, which asks each
@@ -1508,7 +1509,9 @@ inherited from the workspace, each by the crate it is:
   zone's answer (decision 0271), and on `atomos-unbound-control`, over
   which its loader tells the resolver to read a zone again (decision
   0313); of the libraries, on `flate2`
-  over Debian's zlib, which unpacks DB-IP's database, and on `atomos-syscall`'s
+  over Debian's zlib, which unpacks DB-IP's database, on `jiff`, the one
+  calendar (decision 0107), whose months name DB-IP's versions and whose
+  days a STIX object's time is counted in, and on `atomos-syscall`'s
   netlink, which the kernel's connection tracker is asked over (decision
   0092), each request framed and its answer read by `atomos-netlink`, the
   tracker's attributes walked by `netlink-packet-core`'s iterator (decision
@@ -1842,9 +1845,12 @@ inherited from the workspace, each by the crate it is:
   `ureq`'s own reader of a response's head, by which its transport over a
   link that never closes -- IPP over USB's interface -- knows where each
   response ends (decision 0305), on `thiserror`
-  for a proxy's address that does not read, and on `atomos-syscall`, whose
+  for a proxy's address that does not read, on `atomos-secret`, which holds
+  a proxy's credentials (decision 0156), on `atomos-syscall`, whose
   socket options watch a device's connection for its network gone
-  (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on nothing else. Both sides ask over it --
+  (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on `jiff`, the one calendar
+  (decision 0107), whose days an HTTP date is counted in, and on nothing
+  else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
   `atomos-node` on the machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project but
@@ -3416,7 +3422,17 @@ again to write it (`atomos_syscall_process::file::openat2`,
     why it is safe, as `Uninterrupted` itself and atomos-https's agents
     do. The breaker is atomos-https's `tests/interrupted.rs`, a
     binary of its own, which stops its process while a thread of it waits
-    to read: a server's and a client's side.
+    to read: a server's and a client's side. An answer's body is read by
+    atomos-https's one bounded read alone: a request is made by
+    `atomos_https::call` or `send` with the `Bound` its caller states --
+    the most bytes it takes, a body that long read whole and one byte more
+    refused, and the time the whole body is given -- and its body read
+    from the `Answer` within it, whole or as it arrives, a failure said as
+    an `Unread` that names which bound it passed. `clippy.toml` refuses
+    `ureq`'s own reads of a body (`Body::read_to_vec`, `read_to_string`,
+    `as_reader`, `into_reader`, `with_config`, `into_with_config`)
+    everywhere but there -- its reader, under the bound -- and
+    atomos-https's own tests of its transport.
 39. **An error reported to a person or a test, or made text, is said
     whole**, by `atomos_error::said` -- `said(error.as_ref())` for
     anyhow's: its message, then each cause under it, each once. An error
@@ -8833,7 +8849,7 @@ after its last use, and a cap takes the longest unused of what it bounds
 after that: the build machine's operator's the whole cache, a project's what
 that project's roots alone reach. A build that keeps
 or serves an entry without noting it -- a `Store` opened without its usage,
-a place missing from `atomos_engine::store::PLACES` -- leaves it to be
+a place missing from `atomos_cache::places::PLACES` -- leaves it to be
 collected under the build that needs it.
 
 **Enforcement:** by construction: a module that writes an epoch of its own

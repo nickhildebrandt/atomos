@@ -11,9 +11,10 @@
 //!
 //! Both sides use it -- `atomos-oci` asking registries and the archive on the
 //! build machine, `atomos-dyndns` asking its provider on the machine built --
-//! so it depends on `atomos-cryptography`, `atomos-secret`, `ureq` and
-//! `atomos-syscall` alone (section 5) -- the last for the socket options
-//! that watch a device's connection for its network gone.
+//! so it depends on `atomos-cryptography`, `atomos-secret`, `ureq`,
+//! `atomos-syscall` and `jiff` alone (section 5) -- `atomos-syscall` for the
+//! socket options that watch a device's connection for its network gone,
+//! `jiff` for the calendar an HTTP date is counted in (decision 0107).
 //!
 //! Every agent names itself as the system does, `atomos/<version>`
 //! ([`USER_AGENT`]), whoever made its configuration: the one identity
@@ -50,11 +51,18 @@
 //! a configuration this crate finishes ([`agent`]); no other crate builds
 //! one (CONTRIBUTING.md §5d rule 38).
 //!
+//! An answer's body is read by one bounded read alone ([`call`], [`send`],
+//! [`Answer`]): its caller states the most bytes it takes and the time the
+//! body is given ([`Bound`]), and a body past either is refused as an
+//! [`Unread`] that says which.
+//!
 //! A server that answers 429 or 503 may ask, in its `Retry-After`, to be
 //! left alone for a while; [`retry_after`] reads it for the clients that
 //! honour one -- the threat feeds' fetcher and the build's fetch scheduler.
 //! An HTTP date read anywhere else -- an `Expires`, a `Date`, a
-//! `Last-Modified` -- is read by the same reader, [`http_date`].
+//! `Last-Modified` -- is read by the same reader, [`http_date`], or by
+//! [`imf_fixdate`] where the one form a sender must write is the only one
+//! taken.
 //! The agents themselves wait for nothing: a request is made when it is
 //! asked for.
 //!
@@ -72,6 +80,7 @@
 
 #![forbid(unsafe_code)]
 
+mod body;
 mod closure;
 mod failure;
 pub mod framing;
@@ -94,11 +103,12 @@ use ureq::unversioned::transport::{
 use closure::Closure;
 use tcp::{TcpConnector, Through, deadline};
 
-pub use closure::{Incomplete, cut_short};
+pub use body::{Answer, Bound, Reading, Unread, call, send};
+pub use closure::Incomplete;
 pub use failure::Failure;
 pub use link::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN, agent_over, device_gone};
 pub use proxy::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
-pub use retry::{days_since_1970, http_date, retry_after};
+pub use retry::{http_date, imf_fixdate, retry_after};
 
 /// What an agent is configured with: `ureq`'s builder, which this crate
 /// finishes -- [`ureq::Agent::config_builder`] begins one.
@@ -1132,6 +1142,10 @@ mod tests {
     }
 
     /// [`exchanged`], asked by `asking`'s agent.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn exchanged_with(
         asking: Asking,
         methods: &[&str],
@@ -1428,6 +1442,10 @@ mod tests {
     // for more. Oracle: the device's own count of the connections it took:
     // one for each request, where an agent that pools reuses the first.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_device_s_agent_keeps_no_connection_idle_between_its_requests() {
         let server = tls::Server::self_certified("scanner").expect("a device");
         let confirmed = server.fingerprint();
@@ -1867,6 +1885,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_plain_address_is_asked_of_a_forward_proxy_in_absolute_form_with_its_credentials() {
         let target = answering();
         let (port, proxy) = forwarding(2);
@@ -2023,6 +2045,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn with_a_proxy_no_name_it_takes_is_looked_up_on_the_machine() {
         // A plain-HTTP address, asked of the forward proxy: answered,
         // though the machine's resolver knows no `archive.test`.
@@ -2157,6 +2183,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn a_host_no_proxy_names_is_asked_directly_and_never_through_it() {
         let target = answering();
         let (port, proxy) = tunnelling("HTTP/1.1 403 Forbidden\r\n\r\n");
@@ -2285,6 +2315,10 @@ mod tests {
     /// fails; and the head each of `servers`, ports of the test's own
     /// that take one connection, was sent -- each given a connection of
     /// the test's own where the agent made none, so that it ends.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn asked_through(
         proxies: super::Proxies,
         url: &str,
@@ -2679,6 +2713,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+    )]
     fn an_agent_presenting_a_certificate_posts_to_a_server_that_asks_for_one() {
         let temporary = directory("presenting");
         let at = temporary.path();

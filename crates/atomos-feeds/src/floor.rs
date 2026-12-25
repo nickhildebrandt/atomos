@@ -183,7 +183,14 @@ fn month(url: &str) -> Option<u64> {
             .then(|| text.parse::<u64>().ok())
             .flatten()
     };
-    let days = atomos_https::days_since_1970(digits(year, 4)?, digits(month, 2)?, 1)?;
+    let first = jiff::civil::Date::new(
+        i16::try_from(digits(year, 4)?).ok()?,
+        i8::try_from(digits(month, 2)?).ok()?,
+        1,
+    )
+    .ok()?;
+    // Days counted by jiff's calendar (decision 0107); none before 1970.
+    let days = u64::try_from((first - jiff::civil::date(1970, 1, 1)).get_days()).ok()?;
     Some(days * crate::feed::DAY)
 }
 
@@ -266,6 +273,12 @@ mod tests {
             month("https://x/dbip-country-lite-2024-02.csv.gz").map(|seconds| seconds / DAY),
             Some(19_754)
         );
+        assert_eq!(month("https://x/dbip-country-lite-1970-01.csv.gz"), Some(0));
+        assert_eq!(
+            month("https://x/dbip-country-lite-2000-03.csv.gz").map(|seconds| seconds / DAY),
+            Some(11_017)
+        );
+        assert_eq!(month("https://x/dbip-country-lite-1969-12.csv.gz"), None);
     }
 
     #[test]

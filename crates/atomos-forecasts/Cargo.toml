@@ -44,6 +44,9 @@ atomos-version = { workspace = true }
 # MET's answer accepted packed with gzip, unpacked by Debian's zlib, linked
 # dynamically (decision 0039), as atomos-feeds unpacks DB-IP's.
 flate2 = { workspace = true }
+# The calendar MET Norway's times are counted in: atomos's one time
+# home (decision 0107, amended 2026-12-25).
+jiff = { workspace = true }
 # MET's answer read through serde's visitor of the fields it reads, so that
 # what the reader passes over is never held.
 serde = { workspace = true }

@@ -2607,34 +2607,38 @@ mod tests {
         scan_service,
     };
 
-    /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 (the proleptic
-    /// Gregorian calendar, as `date` counts it); none for what is no date.
+    /// The day `date`, `YYYY-MM-DD`, counted from 1970-01-01 as jiff's
+    /// calendar counts it (decision 0107); none for what is no date.
     fn day(date: &str) -> Option<i64> {
         let mut parts = date.splitn(3, '-');
-        let (year, month, day): (i64, i64, i64) = (
+        let (year, month, day) = (
             parts.next()?.parse().ok()?,
             parts.next()?.parse().ok()?,
             parts.next()?.parse().ok()?,
         );
-        if date.len() != 10 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        if date.len() != 10 {
             return None;
         }
-        // Howard Hinnant's days_from_civil.
-        let year = if month <= 2 { year - 1 } else { year };
-        let era = year.div_euclid(400);
-        let of_era = year - era * 400;
-        let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-        let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-        Some(era * 146_097 + of_era_days - 719_468)
+        let date = jiff::civil::Date::new(year, month, day).ok()?;
+        // A span of days alone, which jiff counts without rounding.
+        Some(i64::from((date - jiff::civil::date(1970, 1, 1)).get_days()))
     }
 
+    /// Verifies: REQ-SEC-1. Technique: boundary, partition. Oracle: the
+    /// days GNU `date -u` counts to each date. The epoch and the day before
+    /// it, the leap days the rules of 4, 100 and 400 make or refuse, the
+    /// turn of a year, a day its month lacks, and what is no date.
     #[test]
     fn a_day_is_counted_as_the_calendar_counts_it() {
-        // Boundaries: the epoch, a leap day, the turn of a year.
         assert_eq!(day("1970-01-01"), Some(0));
+        assert_eq!(day("1969-12-31"), Some(-1));
+        assert_eq!(day("2000-02-29"), Some(11_016));
         assert_eq!(day("2000-03-01"), Some(11_017));
         assert_eq!(day("2024-02-29"), Some(19_782));
         assert_eq!(day("2026-12-31").map(|last| last + 1), day("2027-01-01"));
+        assert_eq!(day("1900-02-29"), None);
+        assert_eq!(day("2100-02-29"), None);
+        assert_eq!(day("2026-02-31"), None);
         assert_eq!(day("2026-13-01"), None);
         assert_eq!(day("2026-1-1"), None);
         assert_eq!(day("soon"), None);

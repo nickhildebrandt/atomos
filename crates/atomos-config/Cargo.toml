@@ -96,6 +96,10 @@ atomos-yaml = { workspace = true }
 # The journal of a write of several files names each file and its digests
 # in hexadecimal, a path holding any byte (decision 0101, "Written whole").
 hex = { workspace = true }
+# The one calendar (decision 0107): a backup moment's day held to the
+# days it has, and, in the tests, Debian's dates and a debt row's last day
+# counted as days and seconds since 1970.
+jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 # The record of what a run of `atomos test` saw of the surface, read and
 # written as JSON (`coverage::record`, decision 0277 §9) -- and, in the

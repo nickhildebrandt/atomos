@@ -23,6 +23,10 @@ atomos-secret = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
+# The calendar an administrator's key is made and expires on: a civil
+# date, the days since 1970 and a year later, as the one time home of
+# atomos reckons them (decision 0107).
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

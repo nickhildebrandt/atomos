@@ -77,6 +77,10 @@ fn standing_on(
 
 const CAPABILITIES: &str = "http://localhost/eSCL/ScannerCapabilities";
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+)]
 fn capabilities(agent: &ureq::Agent) -> Vec<u8> {
     let mut response = agent.get(CAPABILITIES).call().expect("answered");
     assert_eq!(response.status().as_u16(), 200);
@@ -126,6 +130,10 @@ fn the_device_s_capabilities_are_asked_over_its_links_without_a_connection_field
 // writes its value in every request. Technique: specification; the
 // simulator heard the field, which it does not without the quirk (above).
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+)]
 fn a_device_s_connection_field_is_written_in_every_request() {
     let (scanner, _bus, agent) = standing(
         Device::lide_400(),
@@ -168,6 +176,10 @@ fn stray_bytes_and_empty_packets_between_answers_are_passed_over() {
 // with no reset where the device finishes the page. Technique: state
 // transition; oracle: the next documents whole, no soft reset made.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+)]
 fn a_page_abandoned_half_read_is_drained_and_its_link_carries_the_next_request() {
     let page = vec![0xa5_u8; 300_000];
     let (scanner, bus, agent) = standing(
@@ -205,6 +217,10 @@ fn a_page_abandoned_half_read_is_drained_and_its_link_carries_the_next_request()
 // observation, the simulator's capabilities read whole over the same
 // interface by new links, no soft reset made.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+)]
 fn a_page_abandoned_when_its_links_go_is_drained_before_they_are_gone() {
     let page = vec![0xa5_u8; 300_000];
     let (bus, interfaces) = Bus::attached(1, UsbFaults::default());
@@ -250,6 +266,10 @@ fn a_page_abandoned_when_its_links_go_is_drained_before_they_are_gone() {
 // a request does not wait on another's drain. Technique: state transition;
 // oracle: no time spent draining while a ready link was free.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+)]
 fn a_ready_link_is_taken_before_one_still_to_be_drained() {
     let (_scanner, bus, agent) = standing(
         Device::lide_400().with_pages(1, &vec![1_u8; 100_000], "image/jpeg"),
@@ -285,6 +305,10 @@ fn a_ready_link_is_taken_before_one_still_to_be_drained() {
 // device of one interface, so that the next request needs the link
 // abandoned; oracle: one soft reset, the documents whole, the bound held.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+)]
 fn a_page_the_device_holds_is_given_up_after_the_drain_s_bound_and_its_link_reset() {
     let (_scanner, bus, agent) = standing_on(
         1,
@@ -322,6 +346,10 @@ fn a_page_the_device_holds_is_given_up_after_the_drain_s_bound_and_its_link_rese
 // is refused at once. Technique: fault injection (unplug); oracle:
 // `device_gone`, and the time it took.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of the transport under ureq's own read of a body, beneath the one bounded read (CONTRIBUTING.md §5d rule 38)"
+)]
 fn a_device_unplugged_in_the_middle_of_a_page_is_said_gone_at_once() {
     let (_scanner, bus, agent) = standing(
         Device::lide_400().with_pages(1, &vec![1_u8; 100_000], "image/jpeg"),

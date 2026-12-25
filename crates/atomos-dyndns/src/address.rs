@@ -39,12 +39,19 @@ pub enum Error {
         why: ureq::Error,
     },
     /// The answer could not be read.
-    #[error("reading what {url} answered: {why}")]
+    #[error("reading what {url} answered")]
     Unread {
         /// Where.
         url: String,
-        /// What the client said.
-        why: ureq::Error,
+        /// Why it was not read.
+        #[source]
+        why: atomos_https::Unread,
+    },
+    /// The answer is no text: an address is written in ASCII.
+    #[error("{url} answered something that is no UTF-8 text")]
+    NotText {
+        /// Where.
+        url: String,
     },
     /// The answer is no address.
     #[error("{url} answered {body:?}, which is no IPv4 address")]
@@ -55,6 +62,11 @@ pub enum Error {
         body: String,
     },
 }
+
+/// The most of an answer read where the address is asked, and the time it
+/// is given: an address in text and a line's end are far less, and the
+/// service's whole conversation is given as long (`main`'s patience).
+pub const ANSWER: atomos_https::Bound = atomos_https::Bound::new(1024, Duration::from_secs(30));
 
 /// `RTMGRP_IPV4_IFADDR`: the announcements of IPv4 addresses.
 const IPV4_ADDRESSES: u32 = 0x10;
@@ -260,23 +272,21 @@ pub fn private(address: Ipv4Addr) -> bool {
 ///
 /// [`Error`]: what went wrong asking, or a body that is no address.
 pub fn asked(agent: &ureq::Agent, url: &str) -> Result<Ipv4Addr, Error> {
-    let mut answer = agent
-        .get(url)
-        .header("User-Agent", crate::USER_AGENT)
-        .call()
-        .map_err(|why| Error::Unasked {
-            url: url.to_owned(),
-            why,
-        })?;
-    let body = answer
-        .body_mut()
-        .with_config()
-        .limit(1024)
-        .read_to_string()
-        .map_err(|why| Error::Unread {
-            url: url.to_owned(),
-            why,
-        })?;
+    let answer = atomos_https::call(
+        agent.get(url).header("User-Agent", crate::USER_AGENT),
+        ANSWER,
+    )
+    .map_err(|why| Error::Unasked {
+        url: url.to_owned(),
+        why,
+    })?;
+    let body = answer.read().map_err(|why| Error::Unread {
+        url: url.to_owned(),
+        why,
+    })?;
+    let body = String::from_utf8(body).map_err(|_| Error::NotText {
+        url: url.to_owned(),
+    })?;
     body.trim().parse().map_err(|_| Error::NotAddress {
         url: url.to_owned(),
         body: body.trim().to_owned(),

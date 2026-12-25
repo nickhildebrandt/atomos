@@ -1442,7 +1442,7 @@ fn find_deb(
     std::fs::metadata(packages.join(atomos_engine::pool::DIRECTORY).join(format!(
         "{}{}",
         entry.sha256,
-        atomos_engine::pool::ENDING
+        atomos_cache::places::POOL_ENDING
     )))
     .ok()
     .and_then(|metadata| Some((metadata.ino(), metadata.modified().ok()?)))

@@ -10,6 +10,26 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
+## Q-700 -- Is jiff atomos's one time home, and decision 0107 accepted?
+
+The owner's, open (block httpsread, 2026-12-25; roadmap M3.239). [Decision
+0107](decisions/0107-the-clocks-count-time-with-jiff.md) chose jiff for the
+Clocks and stood as proposed. Its amendment of 2026-12-25 makes jiff the
+one time home of every crate: every civil date and count of days is
+jiff's, and the calendar copies written by hand were deleted (§5a),
+but for the two its owners move. Its cost is measured there: at most +228 KiB, in
+`atomos-node`, which reads one HTTP date; nothing in the programs that
+read none. The amendment is built and stands; what is asked is the
+status.
+
+- **(a) Accept 0107 with its amendment.** jiff is the one calendar, and
+  the status reads accepted.
+- **(b) Accept the Clocks' choice alone.** The amendment's calendar
+  then needs another home, and the copies come back or move there.
+
+Recommended: (a). A leaf of atomos's own would be the same arithmetic
+again, and jiff was already linked by seventeen crates.
+
 ## Q-650 -- How do the patent-pool codecs follow the consent when every program is built once?
 
 The owner's, open (2026-12-23). [Decision
@@ -688,3 +708,4 @@ No recipe builds either variant until this is answered (03-chromiumbuild,
 | Q-656 | **Open -- R22.9's 150 MiB per app where apps draw in software** (for the owner; roadmap M22.165 and M0.142, [measurement 0186](measurements/0186-the-desktop-apps-memory.md), [ESC-2](escapes.md), the desktop rulebook's R22.9, 2026-12-24). On llvmpipe no GTK app meets R22.9's 150 MiB -- GNOME's Calculator held 132 to 182 MiB -- so the desktop's memory budgets hold each app at its measured state plus noise, 155 to 180 MiB, as regression budgets past R22.9, not goals. R22.9's "with a typical document" is not measured either: the Text Editor with 3,000 lines holds 26 MiB more on llvmpipe, 5 MiB more on Cairo. Options: (a) R22.9's number is the GPU path's, verified on the test laptop (M0.142), and the software path keeps regression budgets; (b) every machine meets 150 MiB, which needs Q-655 answered (b); (c) R22.9 raised. Recommendation: (a) with Q-655's (b): on Cairo the apps hold 43 to 48 MiB, and the budgets then come down under 150 MiB. |
 | Q-662 | **Eighteen lines of the TPM's binding are excepted from line coverage in `ci/coverage-exceptions.tsv`.** The owner, 2026-12-24, 14:13 (voice, passed on into the chat; D-20261224-1413): the lines of `atomos-cryptography`'s `tpm` module that run only where the security chip or its library fails in a way no test can bring about (`context.rs` 100, 162-164, 171; `object.rs` 215, 220; `policy.rs` 70, 147, 158, 206, 209, 222, 246, 265-268) are excepted, each with its reason; nothing else of the module is. Further cases of this kind the coordinator decides after an independent confirmation, each by a question of its own. The way back: a test that reaches a line ends its exception. Owner, 2026-12-24 |
 | Q-663 | **Four lines that only a real graphics card runs are excepted from line coverage in `ci/coverage-exceptions.tsv`.** The owner, 2026-12-24, 14:13 (voice, passed on into the chat; D-20261224-1413): the four lines named by the block that enters them, each with its reason, since no virtual card of the tests reaches them; where the tests gain a virtual graphics card that does (D-20261224-1349), the exception ends. Further cases of this kind the coordinator decides after an independent confirmation, each by a question of its own. Owner, 2026-12-24 |
+| Q-700 | **Open -- is jiff atomos's one time home, and decision 0107 accepted?** (for the owner; block httpsread, 2026-12-25, roadmap M3.239, [decision 0107](decisions/0107-the-clocks-count-time-with-jiff.md)). The amendment of 2026-12-25 makes jiff every crate's calendar and deletes the hand copies; its size is measured there. **(a)** accept 0107 with its amendment, **(b)** the Clocks' choice alone. Recommendation: (a). |

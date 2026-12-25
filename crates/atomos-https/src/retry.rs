@@ -6,8 +6,17 @@
 //! for every client that honours one: a feed's fetcher and the build's
 //! fetch scheduler alike. The HTTP date itself is read by [`http_date`],
 //! for a client that reads one elsewhere -- `Expires`, `Date`,
-//! `Last-Modified` -- and the days since 1970 it is counted in by
-//! [`days_since_1970`], for a client that reads another kind of date.
+//! `Last-Modified` -- and by [`imf_fixdate`] for one that takes the form
+//! every sender must write and no obsolete one (decision 0147). Its
+//! calendar is jiff's, atomos's one time home (decision 0107, amended
+//! 2026-12-25): this reader reads the fields, and counts no day itself.
+
+use jiff::Timestamp;
+use jiff::civil::{Date, date};
+use jiff::tz::Offset;
+
+/// The first day the count of days starts from.
+const EPOCH: Date = date(1970, 1, 1);
 
 /// The months as an HTTP date names them.
 const MONTHS: [&str; 12] = [
@@ -56,13 +65,26 @@ pub fn retry_after(text: &str, now: u64) -> Option<u64> {
 #[must_use]
 pub fn http_date(text: &str, now: u64) -> Option<u64> {
     let text = text.trim();
-    imf_fixdate(text)
+    fixdate(text, false)
         .or_else(|| rfc_850(text, now))
         .or_else(|| asctime(text))
 }
 
-/// The moment an IMF-fixdate names, `Sun, 06 Nov 1994 08:49:37 GMT`.
-fn imf_fixdate(text: &str) -> Option<u64> {
+/// The moment, in seconds since 1970, an IMF-fixdate names, `Sun, 06 Nov
+/// 1994 08:49:37 GMT`, the space around it aside: the form RFC 9110
+/// section 5.6.7 has every sender write, its day of the week the date's
+/// own, as a sender writes it. None for anything else -- the obsolete RFC
+/// 850 and asctime forms, a day of the week another than the date's, and a
+/// year before 1970 or after 9999 among it: for a caller that takes a date
+/// in no other form (decision 0147).
+#[must_use]
+pub fn imf_fixdate(text: &str) -> Option<u64> {
+    fixdate(text.trim(), true)
+}
+
+/// The moment an IMF-fixdate names, `Sun, 06 Nov 1994 08:49:37 GMT`: its
+/// day of the week one of the seven, and the date's own where `weekday`.
+fn fixdate(text: &str, weekday: bool) -> Option<u64> {
     let (name, date) = text.split_once(", ")?;
     let fields: Vec<&str> = date.split(' ').collect();
     let [day, month, year, clock, "GMT"] = fields.as_slice() else {
@@ -71,7 +93,13 @@ fn imf_fixdate(text: &str) -> Option<u64> {
     if !DAYS.contains(&name) {
         return None;
     }
-    moment(digits(year, 4)?, month, digits(day, 2)?, clock)
+    let date = calendar(digits(year, 4)?, month, digits(day, 2)?)?;
+    let moment = moment(date, clock)?;
+    // The date's own day of the week, by jiff's calendar, from Monday.
+    let own = DAYS.get(usize::from(
+        date.weekday().to_monday_zero_offset().unsigned_abs(),
+    ));
+    (!weekday || own == Some(&name)).then_some(moment)
 }
 
 /// The moment an RFC 850 date names, `Sunday, 06-Nov-94 08:49:37 GMT`: its
@@ -90,12 +118,8 @@ fn rfc_850(text: &str, now: u64) -> Option<u64> {
     if !LONG_DAYS.contains(&name) {
         return None;
     }
-    moment(
-        century(digits(year, 2)?, now),
-        month,
-        digits(day, 2)?,
-        clock,
-    )
+    let date = calendar(century(digits(year, 2)?, now), month, digits(day, 2)?)?;
+    moment(date, clock)
 }
 
 /// The moment an asctime date names, `Sun Nov  6 08:49:37 1994`: a day of
@@ -110,7 +134,7 @@ fn asctime(text: &str) -> Option<u64> {
     if !DAYS.contains(name) {
         return None;
     }
-    moment(digits(year, 4)?, month, day, clock)
+    moment(calendar(digits(year, 4)?, month, day)?, clock)
 }
 
 /// The number `field` writes in exactly `width` decimal digits.
@@ -120,20 +144,36 @@ fn digits(field: &str, width: usize) -> Option<u64> {
         .flatten()
 }
 
-/// The seconds from 1970 to `year`, `month` -- its name -- and `day`, at
-/// `clock`, `hh:mm:ss`, a leap second's `:60` included: none for a date or
-/// a time that is not one, or a year outside 1970 to 9999.
-fn moment(year: u64, month: &str, day: u64, clock: &str) -> Option<u64> {
-    let month = MONTHS.iter().position(|name| *name == month)? as u64 + 1;
+/// The date of `year`, `month` -- its name -- and `day`: none for one the
+/// calendar lacks, or a year outside 1970 to 9999.
+fn calendar(year: u64, month: &str, day: u64) -> Option<Date> {
+    let month = MONTHS.iter().position(|name| *name == month)? + 1;
+    if !(1970..=9999).contains(&year) {
+        return None;
+    }
+    let (year, month, day) = (
+        i16::try_from(year).ok()?,
+        i8::try_from(month).ok()?,
+        i8::try_from(day).ok()?,
+    );
+    Date::new(year, month, day).ok()
+}
+
+/// The seconds from 1970 to `date` at `clock`, `hh:mm:ss`, a leap second's
+/// `:60` included: none for a time that is not one.
+fn moment(date: Date, clock: &str) -> Option<u64> {
     let clock: Vec<&str> = clock.split(':').collect();
     let [hour, minute, second] = clock.as_slice() else {
         return None;
     };
     let (hour, minute, second) = (digits(hour, 2)?, digits(minute, 2)?, digits(second, 2)?);
-    if hour > 23 || minute > 59 || second > 60 || !(1970..=9999).contains(&year) {
+    if hour > 23 || minute > 59 || second > 60 {
         return None;
     }
-    let days = days_since_1970(year, month, day)?;
+    // Days between two dates of the calendar: a moment's own range ends a
+    // day earlier than the calendar's (jiff's last instant is 9999-12-30
+    // 22:00 UTC, so that every offset holds it), and 9999-12-31 is a date.
+    let days = u64::try_from((date - EPOCH).get_days()).ok()?;
     Some(days * 86_400 + hour * 3600 + minute * 60 + second)
 }
 
@@ -141,7 +181,7 @@ fn moment(year: u64, month: &str, day: u64, clock: &str) -> Option<u64> {
 /// that end in its digits, the one no more than fifty years after `now`'s
 /// and less than fifty before it.
 fn century(year: u64, now: u64) -> u64 {
-    let current = year_of(now / 86_400);
+    let current = year_of(now);
     let named = current - current % 100 + year;
     if named > current + 50 {
         named - 100
@@ -152,54 +192,22 @@ fn century(year: u64, now: u64) -> u64 {
     }
 }
 
-/// The year of the day `days` after 1970-01-01, by Howard Hinnant's
-/// algorithm.
-fn year_of(days: u64) -> u64 {
-    let shifted = days + 719_468;
-    let era = shifted / 146_097;
-    let day_of_era = shifted - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    // A year begins in March here: January and February are the next's.
-    year_of_era + era * 400 + u64::from(shifted_month >= 10)
-}
-
-/// The days from 1970-01-01 to the date of `year`, `month` (1 to 12) and
-/// `day`, by Howard Hinnant's algorithm: none for a day its month does not
-/// have, or a date before 1970.
-#[must_use]
-pub fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
-    let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let length =
-        lengths.get(usize::try_from(month).ok()?.checked_sub(1)?)? + u64::from(leap && month == 2);
-    if day == 0 || day > length {
-        return None;
-    }
-    // January and February count in the year before, which year 0 has
-    // none of.
-    let shifted = if month <= 2 {
-        year.checked_sub(1)?
-    } else {
-        year
-    };
-    let era = shifted / 400;
-    let year_of_era = shifted - era * 400;
-    let shifted_month = if month > 2 { month - 3 } else { month + 9 };
-    let day_of_year = (153 * shifted_month + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    (era * 146_097 + day_of_era).checked_sub(719_468)
+/// The year, UTC, of the moment `now` seconds after 1970: 9999 for any
+/// moment past the last the calendar holds.
+fn year_of(now: u64) -> u64 {
+    let moment = i64::try_from(now)
+        .ok()
+        .and_then(|now| Timestamp::from_second(now).ok())
+        .unwrap_or(Timestamp::MAX);
+    // The year of a moment after 1970, and positive.
+    u64::from(Offset::UTC.to_datetime(moment).year().unsigned_abs())
 }
 
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
-    use super::{
-        DAYS, LONG_DAYS, MONTHS, century, days_since_1970, http_date, retry_after, year_of,
-    };
+    use super::{DAYS, LONG_DAYS, MONTHS, century, http_date, imf_fixdate, retry_after, year_of};
 
     /// 2026-12-15 00:00:00 UTC.
     const DECEMBER: u64 = 1_797_292_800;
@@ -280,15 +288,19 @@ mod tests {
         assert_eq!(century(0, in_2026), 2000);
         // In 2080, `10` is thirty years ahead, not seventy behind.
         let in_2080 = 3_471_292_800;
-        assert_eq!(year_of(in_2080 / 86_400), 2080);
+        assert_eq!(year_of(in_2080), 2080);
         assert_eq!(century(10, in_2080), 2110);
         assert_eq!(century(31, in_2080), 2031);
         assert_eq!(century(30, in_2080), 2130);
         // The first of January and the last of February belong to their
         // own year.
         assert_eq!(year_of(0), 1970);
-        assert_eq!(year_of(DECEMBER / 86_400 + 17), 2027);
-        assert_eq!(year_of(59 + 365 * 2), 1972);
+        assert_eq!(year_of(DECEMBER + 17 * 86_400), 2027);
+        assert_eq!(year_of(DECEMBER + 17 * 86_400 - 1), 2026);
+        assert_eq!(year_of((59 + 365 * 2) * 86_400), 1972);
+        // A moment past the calendar's last is of its last year.
+        assert_eq!(year_of(253_402_300_800), 9999);
+        assert_eq!(year_of(u64::MAX), 9999);
         // A date of 1969 is before what a moment here can be.
         assert_eq!(retry_after("Wednesday, 31-Dec-69 23:59:59 GMT", 0), None);
         assert_eq!(
@@ -327,18 +339,65 @@ mod tests {
         );
     }
 
+    /// Boundary: the epoch, the leap days the rules of 4, 100 and 400 make
+    /// or refuse, the turn of a year and the calendar's last day; the oracle
+    /// is the proleptic Gregorian calendar (RFC 9110 section 5.6.7 counts
+    /// in it), each moment counted by hand from 1970-01-01.
     #[test]
-    fn a_date_is_its_days_since_1970_and_one_its_month_lacks_none() {
-        assert_eq!(days_since_1970(1970, 1, 1), Some(0));
-        assert_eq!(days_since_1970(2026, 12, 15), Some(DECEMBER / 86_400));
-        assert_eq!(days_since_1970(2000, 2, 29), Some(11_016));
-        assert_eq!(days_since_1970(2100, 2, 29), None);
-        assert_eq!(days_since_1970(2026, 0, 1), None);
-        assert_eq!(days_since_1970(2026, 13, 1), None);
-        assert_eq!(days_since_1970(2026, 12, 0), None);
-        assert_eq!(days_since_1970(1969, 12, 31), None);
-        assert_eq!(days_since_1970(0, 1, 1), None);
-        assert_eq!(days_since_1970(0, 3, 1), None);
+    fn a_date_is_its_moment_where_its_month_has_its_day() {
+        for (text, moment) in [
+            ("Thu, 01 Jan 1970 00:00:00 GMT", Some(0)),
+            ("Thu, 01 Jan 1970 00:00:60 GMT", Some(60)),
+            ("Wed, 31 Dec 1969 23:59:59 GMT", None),
+            ("Sat, 28 Feb 1970 23:59:59 GMT", Some(58 * 86_400 + 86_399)),
+            ("Sun, 01 Mar 1970 00:00:00 GMT", Some(59 * 86_400)),
+            ("Tue, 29 Feb 2000 00:00:00 GMT", Some(11_016 * 86_400)),
+            ("Wed, 01 Mar 2000 00:00:00 GMT", Some(11_017 * 86_400)),
+            ("Thu, 29 Feb 2024 00:00:00 GMT", Some(19_782 * 86_400)),
+            ("Thu, 29 Feb 1900 00:00:00 GMT", None),
+            ("Mon, 29 Feb 2100 00:00:00 GMT", None),
+            ("Sun, 29 Feb 2026 00:00:00 GMT", None),
+            ("Thu, 31 Dec 2026 23:59:59 GMT", Some(1_798_761_599)),
+            ("Fri, 01 Jan 2027 00:00:00 GMT", Some(1_798_761_600)),
+            ("Thu, 30 Apr 2026 00:00:00 GMT", Some(1_777_507_200)),
+            ("Fri, 31 Apr 2026 00:00:00 GMT", None),
+            ("Fri, 31 Dec 9999 23:59:59 GMT", Some(253_402_300_799)),
+            ("Sat, 01 Jan 0000 00:00:00 GMT", None),
+        ] {
+            assert_eq!(imf_fixdate(text), moment, "{text}");
+            assert_eq!(http_date(text, DECEMBER), moment, "{text}");
+        }
+    }
+
+    /// Partition: the one form a sender must write is read, the space
+    /// around it aside, and the two obsolete forms a recipient of
+    /// [`http_date`] reads are not (decision 0147); the oracle is RFC 9110's
+    /// own example, in each of its three forms.
+    #[test]
+    fn an_imf_fixdate_is_read_and_no_obsolete_form() {
+        assert_eq!(
+            imf_fixdate(" Sun, 06 Nov 1994 08:49:37 GMT\r"),
+            Some(784_111_777)
+        );
+        for obsolete in [
+            "Sunday, 06-Nov-94 08:49:37 GMT",
+            "Sun Nov  6 08:49:37 1994",
+            "Sun, 06 Nov 1994 08:49:37 +0000",
+            "",
+        ] {
+            assert_eq!(imf_fixdate(obsolete), None, "{obsolete:?}");
+        }
+        // A day of the week that is not the date's is no date a sender
+        // writes, while the recipient of any form reads past it.
+        assert_eq!(imf_fixdate("Mon, 06 Nov 1994 08:49:37 GMT"), None);
+        assert_eq!(
+            http_date("Mon, 06 Nov 1994 08:49:37 GMT", 0),
+            Some(784_111_777)
+        );
+        assert_eq!(
+            imf_fixdate("Fri, 31 Dec 9999 23:59:59 GMT"),
+            Some(253_402_300_799)
+        );
     }
 
     /// The year, month and day of the day `days` after 1970-01-01, and its
@@ -399,7 +458,7 @@ mod tests {
             let now = moment.saturating_sub(before);
             prop_assert_eq!(retry_after(&imf, now), Some(moment - now), "{}", imf);
             prop_assert_eq!(retry_after(&asctime, now), Some(moment - now), "{}", asctime);
-            prop_assert_eq!(year_of(moment / 86_400), year);
+            prop_assert_eq!(year_of(moment), year);
             // Two digits of the year: read for the century of `now`, a
             // little before the moment.
             let rfc_850 = format!(
