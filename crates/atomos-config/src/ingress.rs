@@ -35,12 +35,11 @@
 //! that is not there by them.
 
 use std::collections::BTreeSet;
-use std::net::Ipv4Addr;
 
 use atomos_ingress::xdp::{Attachment, Protection};
 
 use crate::schema::Config;
-use crate::schema::networks::{Fixed, Network, Role, mask};
+use crate::schema::networks::{Fixed, Network, Role};
 
 /// Each interface the program is attached to, in the networks' order, each
 /// numbered by its network's place among them all.
@@ -73,9 +72,8 @@ pub fn attached(config: &Config) -> Vec<(&Network, Attachment)> {
                 .address
                 .value
                 .fixed()
-                .map(Fixed::cidr)
                 .filter(|_| provides && network.dhcp.is_some())
-                .map(|(octets, prefix)| Ipv4Addr::from(u32::from_be_bytes(octets) & mask(prefix)));
+                .map(Fixed::first);
             if subnet.is_some() {
                 protections.insert(Protection::Dhcp);
             }

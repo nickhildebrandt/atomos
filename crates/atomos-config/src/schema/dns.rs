@@ -47,6 +47,7 @@
 //! `dns.allowances` lets one through on every machine of it. Which feeds, and a
 //! keyed feed's key, the project's `threats` says ([`super::threats`]).
 
+use atomos_ip_address::Scope;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -150,16 +151,17 @@ pub struct ProjectZone {
 }
 
 /// The reverse zones (RFC 1035, 3.5) that hold the names of the addresses of
-/// the network `octets`/`prefix`, and no other address's: at the octet
+/// the network `network`, and no other address's: at the octet
 /// boundary at or below its prefix length -- one zone on a boundary, every
 /// zone of the next one between two, and past a `/24` each address's own
 /// name, since the `/24`'s zone would hold names of a neighbour's addresses
 /// too, which another machine's resolver may answer.
 #[must_use]
-pub fn reverse_zones((octets, prefix): ([u8; 4], u8)) -> Vec<String> {
+pub fn reverse_zones(network: super::networks::Fixed) -> Vec<String> {
+    let prefix = network.prefix();
     let octets_named = prefix.div_ceil(8).clamp(1, 4);
     let bits = octets_named * 8;
-    let first = u32::from_be_bytes(octets) & super::networks::mask(prefix.min(bits));
+    let first = u32::from(network.within(bits).first());
     (0..1u32 << (bits - prefix.min(bits)))
         .map(|index| {
             let address = (first + (index << (32 - bits))).to_be_bytes();
@@ -315,15 +317,25 @@ impl Dns {
     }
 
     /// Whether every resolver is on the internet rather than on a network of
-    /// somebody's own. Then no answer that comes back may name an address of
-    /// a private network -- which is how a page in a browser on a served
-    /// network is pointed at something behind the firewall, DNS rebinding --
-    /// and the resolver refuses one that does. An office's own resolver answers
-    /// with its private addresses as a matter of course, and is not doubted.
+    /// somebody's own: at no address of the local network's scopes
+    /// ([`atomos_ip_address::LOCAL_NETWORK`], private, shared and
+    /// link-local). Then no answer that comes back may name the machine
+    /// itself or an address of somebody's own network -- which is how a page
+    /// in a browser on a served network is pointed at something behind the
+    /// firewall, DNS rebinding -- and the resolver refuses one that does:
+    /// the blocks of the same scope table not globally reachable whose scope
+    /// is one of those, the unspecified, the loopback or the documentation's,
+    /// with IPv4's broadcast and IANA's own blocks and IPv6's IPv4-mapped and
+    /// former site-local ones (`atomos_modules::unbound`, decision 0364);
+    /// not the benchmarks', multicast or reserved space. An office's own
+    /// resolver answers with its private addresses as a matter of course,
+    /// and is not doubted.
     #[must_use]
     pub fn asks_only_the_internet(&self) -> bool {
         self.upstream.iter().all(|resolver| {
-            super::networks::parse_octets(&resolver.value).is_some_and(|octets| !private(octets))
+            super::networks::parse_octets(&resolver.value).is_some_and(|octets| {
+                !atomos_ip_address::LOCAL_NETWORK.contains(&atomos_ip_address::scope(octets.into()))
+            })
         })
     }
 }
@@ -334,29 +346,20 @@ impl Dns {
 /// -- or on a network of its own whose addresses hold the resolver's.
 #[must_use]
 pub fn reached(config: &super::Config, address: &str) -> bool {
-    use super::networks::{Fixed, mask, parse_octets};
+    use super::networks::{Fixed, parse_octets};
     let on = |network: &super::networks::Network| {
-        let (Some((own, prefix)), Some(asked)) = (
-            network.address.value.fixed().map(Fixed::cidr),
+        let (Some(own), Some(asked)) = (
+            network.address.value.fixed().map(Fixed::network),
             parse_octets(address),
         ) else {
             return false;
         };
-        let mask = mask(prefix);
-        u32::from_be_bytes(own) & mask == u32::from_be_bytes(asked) & mask
+        own.contains(asked.into())
     };
     config
         .networks
         .iter()
         .any(|network| network.reaches_internet().is_some() || on(network))
-}
-
-/// An address of a network of somebody's own: RFC 1918's three, the shared
-/// space carriers number their customers in (RFC 6598), and link-local.
-fn private(octets: [u8; 4]) -> bool {
-    matches!(octets, [10, ..] | [192, 168, ..] | [169, 254, ..])
-        || (octets[0] == 172 && (16..32).contains(&octets[1]))
-        || (octets[0] == 100 && (64..128).contains(&octets[1]))
 }
 
 /// Check the block on its own terms.
@@ -623,22 +626,22 @@ fn validate_one(path: &str, resolver: &Spanned<String>) -> Result<(), Error> {
         );
     };
 
-    match octets {
+    match atomos_ip_address::scope(octets.into()) {
         // Asking ourselves is a loop, and the symptom is a machine where every
         // query times out rather than fails.
-        [127, ..] => refuse(
+        Scope::Loopback => refuse(
             "the loopback address, which is this machine",
             "a machine that forwards to itself answers nothing; name the resolver the queries \
              should actually reach",
         ),
-        [0, ..] => refuse(
+        Scope::Unspecified => refuse(
             "not an address a query can be sent to",
             "0.0.0.0 means \"this host\" or \"any\", depending on who is asked, and neither is a \
              resolver",
         ),
         // 224/4 upwards: multicast and the reserved range above it, plus the
         // broadcast address itself.
-        [first, ..] if first >= 224 => refuse(
+        Scope::Multicast | Scope::Reserved | Scope::Broadcast => refuse(
             "a multicast or reserved address",
             "a resolver is one machine; an address that means \"many\" or \"none\" is not one",
         ),

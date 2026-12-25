@@ -173,6 +173,9 @@ atomos-search = { path = "../crates/atomos-search" }
 # grant's reply or its refusal, and the frames of events after it
 # (`read_feed_answers`).
 atomos-search-feed = { path = "../crates/atomos-search-feed" }
+# An address with its prefix length, read and checked (`check_prefix`),
+# and the scope table asked of it (decision 0364).
+atomos-ip-address = { path = "../crates/atomos-ip-address" }
 # A machine's network plan, read (`read_plan`), and the intended
 # state and comparison the Network Manager makes of it; the kernel's route
 # netlink answers, read (`read_route_netlink`); the calls on its socket
@@ -956,6 +959,10 @@ path = "targets/read_networks.rs"
 [[bin]]
 name = "read_plan"
 path = "targets/read_plan.rs"
+
+[[bin]]
+name = "check_prefix"
+path = "targets/check_prefix.rs"
 
 [[bin]]
 name = "read_route_netlink"

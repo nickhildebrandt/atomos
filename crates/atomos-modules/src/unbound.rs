@@ -43,6 +43,9 @@ use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
+use atomos_ip_address::{
+    Family, IPV4_MAPPED, IPV6_SITE_LOCAL, LOCAL_NETWORK, Prefix, Reach, Scope,
+};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
@@ -241,49 +244,38 @@ pub struct Zone {
     pub resolvers: Vec<String>,
 }
 
-/// The networks of somebody's own (RFC 1918, RFC 6598, link-local): what the
-/// internet never answers with honestly. The same list
-/// `atomos_config::schema::dns` decides `asks_only_the_internet` by.
-const PRIVATE: [&str; 5] = [
-    "10.0.0.0/8",
-    "172.16.0.0/12",
-    "192.168.0.0/16",
-    "100.64.0.0/10",
-    "169.254.0.0/16",
-];
-
-/// And what no answer from the internet names honestly either: "this
-/// network" and the loopback (RFC 6890) -- a browser reaches the machine
-/// itself at either -- IANA's block of special purposes (RFC 6890), the
-/// documentation's three networks (RFC 5737) and the broadcast address --
-/// dnsmasq's guard refused them with the rest, and what a machine refuses
-/// is kept as it was.
-const UNROUTED: [&str; 7] = [
-    "0.0.0.0/8",
-    "127.0.0.0/8",
-    "192.0.0.0/24",
-    "192.0.2.0/24",
-    "198.51.100.0/24",
-    "203.0.113.0/24",
-    "255.255.255.255/32",
-];
-
-/// IPv6's of the same kinds, in an AAAA answer: the unspecified address and
-/// the loopback (RFC 4291), every IPv4-mapped address -- which a client's
-/// dual-stack socket reaches over IPv4, so that `::ffff:192.168.1.1` is
-/// 192.168.1.1 (RFC 4038) -- link-local, the deprecated site-local (RFC
-/// 3879), unique local (RFC 4193) and the documentation's (RFC 3849).
-/// dnsmasq's guard refused each, a mapped one by its IPv4 part; an answer
-/// from the internet names none of them honestly.
-const UNROUTED6: [&str; 7] = [
-    "::/128",
-    "::1/128",
-    "::ffff:0:0/96",
-    "fe80::/10",
-    "fec0::/10",
-    "fc00::/7",
-    "2001:db8::/32",
-];
+/// What no answer from the internet names honestly: an address at which a
+/// browser reaches the machine itself, or something behind the firewall --
+/// of the blocks of IANA's special-purpose and address space registries
+/// the one scope table marks not globally reachable (decision 0364), those
+/// of somebody's own network ([`LOCAL_NETWORK`], the same scopes
+/// `atomos_config::schema::dns::Dns::asks_only_the_internet` judges a
+/// resolver by), "this network", the loopback and the documentation's;
+/// IPv4's broadcast address and IANA's own blocks of special purposes but
+/// the anycast it routes; and IPv6's IPv4-mapped addresses, which a
+/// dual-stack socket reaches over IPv4, and its former site-local block --
+/// dnsmasq's guard refused each. Not the benchmarks' networks, multicast
+/// or the space the IETF keeps: none is anybody's network, and the test
+/// world stands its servers in the benchmarks' (`atomos_engine::world`).
+/// IPv6's other special purposes are left as they were (Q-570).
+fn unrouted() -> Vec<Prefix> {
+    let refused = |scope: Scope| {
+        LOCAL_NETWORK.contains(&scope)
+            || matches!(
+                scope,
+                Scope::Unspecified | Scope::Loopback | Scope::Documentation
+            )
+    };
+    let mut networks = atomos_ip_address::blocks(Family::Ipv4, |scope, reach| {
+        reach == Reach::Limited
+            && (refused(scope) || matches!(scope, Scope::Special | Scope::Broadcast))
+    });
+    networks.extend(atomos_ip_address::blocks(Family::Ipv6, |scope, reach| {
+        reach == Reach::Limited && refused(scope)
+    }));
+    networks.extend([IPV4_MAPPED, IPV6_SITE_LOCAL]);
+    networks
+}
 
 /// TLS 1.3's suites of 256 bits, the only ones the crypto policy allows.
 const SUITES: &str = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256";
@@ -408,7 +400,7 @@ pub fn configuration(upstream: &Upstream) -> String {
              \x20   # of a network of somebody's own: such an answer is how a page in a\n\
              \x20   # browser here is pointed at something behind the firewall, and refused.\n",
         );
-        for network in PRIVATE.iter().chain(&UNROUTED).chain(&UNROUTED6) {
+        for network in unrouted() {
             let _ = writeln!(out, "    private-address: {network}");
         }
     } else {

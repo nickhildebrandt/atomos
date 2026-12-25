@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! One vocabulary for an IP address's prefix and scope (decision 0364).
+//!
+//! - **A prefix** ([`Prefix`]) is an address with its prefix length, of
+//!   either [`Family`], and every computation on its bits is its own: its
+//!   network, its last address, its mask, whether it holds an address or
+//!   another prefix, and the fewest prefixes that hold a range
+//!   ([`cover`]).
+//! - **A scope** ([`Scope`]) is what a block of addresses is for, from
+//!   IANA's special-purpose address registries (RFC 6890) and address
+//!   space registries, held as data ([`BLOCKS`]) and tested against dated
+//!   copies of them. An address is what its most specific block says
+//!   ([`block`], [`scope`], [`globally_reachable`]); a set of addresses a
+//!   program keeps is the blocks of the scopes or the reach it names
+//!   ([`blocks`]); and two rules every reader shares are said once: which
+//!   address may number a host ([`assignable`]) and which needs its zone
+//!   to be reached ([`zoned`]).
+//!
+//! A leaf with no input or output, so that the configuration, the
+//! firewall, the resolver, the DHCP and PPPoE clients, the Network
+//! Manager, the threat feeds, multicast DNS, the scan and print services
+//! and the test harness say "local", "private" and "routed" one way and
+//! inherit nothing through it.
+
+#![forbid(unsafe_code)]
+
+mod prefix;
+mod scope;
+mod table;
+
+pub use prefix::{Error, Family, Prefix, cover, ipv4_mask, mask, number};
+pub use scope::{
+    Block, IPV4_MAPPED, IPV6_LINK_LOCAL, IPV6_SITE_LOCAL, LOCAL_NETWORK, Reach, Registry, Scope,
+    assignable, block, blocks, globally_reachable, scope, zoned,
+};
+pub use table::BLOCKS;

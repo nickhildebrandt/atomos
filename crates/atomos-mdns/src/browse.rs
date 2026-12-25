@@ -68,6 +68,7 @@ use atomos_dns::message::{
     CLASS_IN, Data, Flag, Message, Question, TYPE_A, TYPE_AAAA, TYPE_PTR, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_ip_address::Scope;
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::netdevice::{self, InterfaceFlags};
@@ -671,22 +672,13 @@ fn pace() -> MutexGuard<'static, Pace> {
 }
 
 /// Whether `address` is of the local network, where an answer may come
-/// from (RFC 6762 section 11): IPv4's private networks (RFC 1918), its
-/// shared address space (100.64.0.0/10, RFC 6598), link-local and loopback;
-/// IPv6's loopback, unique local (`fc00::/7`, RFC 4193) and link-local
-/// (`fe80::/10`) addresses.
+/// from (RFC 6762 section 11): of a scope of
+/// [`atomos_ip_address::LOCAL_NETWORK`] -- private, shared or link-local,
+/// of either family -- or the loopback, as an answer from this machine's
+/// own responder comes.
 fn on_link(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(address) => {
-            let [first, second, ..] = address.octets();
-            let shared = first == 100 && second & 0xC0 == 64;
-            address.is_private() || shared || address.is_link_local() || address.is_loopback()
-        }
-        IpAddr::V6(address) => {
-            let first = address.segments()[0];
-            address.is_loopback() || first & 0xFE00 == 0xFC00 || first & 0xFFC0 == 0xFE80
-        }
-    }
+    let scope = atomos_ip_address::scope(address);
+    scope == Scope::Loopback || atomos_ip_address::LOCAL_NETWORK.contains(&scope)
 }
 
 /// A query's identifier, from `draw`: drawn again while it is zero, which a

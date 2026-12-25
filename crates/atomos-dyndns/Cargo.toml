@@ -26,6 +26,9 @@ atomos-error = { workspace = true }
 # dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries, with
 # the machine's own trust store (Q-237).
 atomos-https = { workspace = true }
+# Whether an address is one nobody outside reaches, by the one vocabulary
+# of an address's scope (decision 0364).
+atomos-ip-address = { workspace = true }
 atomos-journal = { workspace = true }
 # The kernel's addresses over route netlink: the dump framed and read by
 # the one netlink layer over the route family's messages (decision 0312).

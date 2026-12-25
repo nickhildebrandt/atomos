@@ -7,6 +7,7 @@
 //! own verifier finding both valid, with the program built as the one they
 //! start (§7).
 
+use atomos_ip_address::{Family, LOCAL_NETWORK, blocks};
 use atomos_printd::serving::{CONNECTIONS, SERVICE_UNIT, SOCKET, SOCKET_UNIT};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -36,7 +37,8 @@ fn the_socket_listens_where_the_program_serves_for_every_person_s_programs() {
 /// own, hardened by the baseline, reaching the local network's addresses
 /// alone -- those `atomos_mdns::admission` admits, M12.75 -- and multicast
 /// DNS). Technique: specification based. Oracle: the baseline's lines,
-/// and the address ranges of RFC 1918, RFC 6598 and RFC 3927.
+/// and the local network of the one scope table (decision 0364), whose
+/// rows a test of its own holds to IANA's registries.
 #[test]
 fn the_service_runs_as_a_user_of_the_moment_under_the_baseline_on_the_local_network() {
     for (directive, wanted) in [
@@ -55,11 +57,6 @@ fn the_service_runs_as_a_user_of_the_moment_under_the_baseline_on_the_local_netw
             "AF_UNIX AF_INET AF_INET6 AF_NETLINK",
         ),
         ("IPAddressDeny", "any"),
-        (
-            "IPAddressAllow",
-            "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10 \
-             224.0.0.251 ff02::fb",
-        ),
         ("CapabilityBoundingSet", ""),
         ("PrivateDevices", "yes"),
         ("NoNewPrivileges", "yes"),
@@ -88,6 +85,17 @@ fn the_service_runs_as_a_user_of_the_moment_under_the_baseline_on_the_local_netw
     ] {
         assert_eq!(value(SERVICE_UNIT, directive), wanted, "{directive}");
     }
+    // The local network's blocks, as the one scope table draws them
+    // (decision 0364), and multicast DNS's groups.
+    let local: Vec<String> = [Family::Ipv4, Family::Ipv6]
+        .into_iter()
+        .flat_map(|family| blocks(family, |scope, _| LOCAL_NETWORK.contains(&scope)))
+        .map(|network| network.to_string())
+        .collect();
+    assert_eq!(
+        value(SERVICE_UNIT, "IPAddressAllow"),
+        format!("{} 224.0.0.251 ff02::fb", local.join(" "))
+    );
     // An address of each range the unit lets the service reach a printer
     // at is one the service's admission takes.
     for address in [
@@ -96,6 +104,8 @@ fn the_service_runs_as_a_user_of_the_moment_under_the_baseline_on_the_local_netw
         "192.168.1.20",
         "100.64.0.1",
         "169.254.7.7",
+        "fd00::7",
+        "fe80::7",
     ] {
         let address = address.parse().expect("an address");
         assert!(atomos_mdns::admission::is_local(address), "{address}");

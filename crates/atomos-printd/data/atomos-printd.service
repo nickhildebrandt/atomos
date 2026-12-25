@@ -32,15 +32,17 @@ TasksMax=577
 # Decided by atomos, not by the service (§12): the baseline every atomos
 # unit has, no device, and the network of the local network alone: the
 # addresses a printer may have, as atomos_mdns::admission admits them
-# (roadmap M12.75) -- RFC 1918's, RFC 6598's shared space, IPv4's
-# link-local block and IPv6's unique local one -- IPv6's link-local block,
-# which a multicast DNS answer may come from, and multicast DNS's groups:
+# (roadmap M12.75): the blocks of the local network of the one scope table
+# (decision 0364) -- RFC 1918's, RFC 6598's shared space and both
+# families' link-local and IPv6's unique local blocks, of which a
+# multicast DNS answer may come from IPv6's link-local but a printer is
+# never reached at it, its zone unnamed -- and multicast DNS's groups:
 # held by the kernel too, as the scan service's unit holds them. Netlink
 # besides: a browse lists the machine's network cards through it
 # (`if_nameindex(3)`, which glibc asks the kernel by rtnetlink).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 IPAddressDeny=any
-IPAddressAllow=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10 224.0.0.251 ff02::fb
+IPAddressAllow=10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 fc00::/7 fe80::/10 224.0.0.251 ff02::fb
 CapabilityBoundingSet=
 PrivateDevices=yes
 NoNewPrivileges=yes

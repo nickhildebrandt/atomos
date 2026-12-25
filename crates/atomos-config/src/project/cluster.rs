@@ -46,12 +46,15 @@
 //!
 //! [decision 0148]: ../../../../docs/decisions/0148-k3s-the-cluster-of-a-site.md
 
+use std::net::{IpAddr, Ipv4Addr};
+
+use atomos_ip_address::Prefix;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::{Entry, Instances, Project, refused};
 use crate::error::{Error, Location};
-use crate::schema::networks::{mask, parse_cidr};
+use crate::schema::networks::parse_cidr;
 use crate::schema::{Config, at};
 
 /// The addresses k3s gives its pods: its own default, said once, and
@@ -70,11 +73,11 @@ pub const POD_INTERFACE_PREFIX: &str = "veth";
 /// The addresses k3s gives its services: its own default.
 pub const SERVICE_RANGE: &str = "10.43.0.0/16";
 
-/// [`POD_RANGE`], as its address and prefix length.
-const PODS: ([u8; 4], u8) = ([10, 42, 0, 0], 16);
+/// [`POD_RANGE`], as a prefix.
+const PODS: Prefix = Prefix::block(IpAddr::V4(Ipv4Addr::new(10, 42, 0, 0)), 16);
 
-/// [`SERVICE_RANGE`], as its address and prefix length.
-const SERVICES: ([u8; 4], u8) = ([10, 43, 0, 0], 16);
+/// [`SERVICE_RANGE`], as a prefix.
+const SERVICES: Prefix = Prefix::block(IpAddr::V4(Ipv4Addr::new(10, 43, 0, 0)), 16);
 
 /// The address of the cluster's resolver among the services': k3s's own.
 pub const CLUSTER_RESOLVER: &str = "10.43.0.10";
@@ -620,13 +623,6 @@ fn network<'c>(
     }
 }
 
-/// Whether two ranges, each an address and a prefix length, overlap.
-fn overlap((first, first_length): ([u8; 4], u8), (second, second_length): ([u8; 4], u8)) -> bool {
-    let shorter = first_length.min(second_length);
-    let mask = mask(shorter);
-    u32::from_be_bytes(first) & mask == u32::from_be_bytes(second) & mask
-}
-
 /// No network of the project within the pods' or the services' addresses,
 /// which every member routes to itself or its peers.
 fn outside_the_pods(project: &Project, path: &str, block: &Spanned<Block>) -> Result<(), Error> {
@@ -642,7 +638,7 @@ fn outside_the_pods(project: &Project, path: &str, block: &Spanned<Block>) -> Re
             (POD_RANGE, PODS, "pods'"),
             (SERVICE_RANGE, SERVICES, "services'"),
         ] {
-            if overlap(range.1, kept) {
+            if range.1.network().overlaps(kept) {
                 return Err(refused(
                     path,
                     at(block),
@@ -667,20 +663,15 @@ fn outside_the_pods(project: &Project, path: &str, block: &Spanned<Block>) -> Re
 
 #[cfg(test)]
 mod tests {
-    use super::{POD_RANGE, PODS, SERVICE_RANGE, SERVICES, overlap};
-    use crate::schema::networks::parse_cidr;
+    use super::{POD_RANGE, PODS, SERVICE_RANGE, SERVICES};
+    use crate::schema::networks::{Fixed, parse_cidr};
 
     #[test]
     fn the_ranges_said_are_the_ranges_compared() {
-        assert_eq!(parse_cidr(POD_RANGE), Some(PODS));
-        assert_eq!(parse_cidr(SERVICE_RANGE), Some(SERVICES));
-    }
-
-    #[test]
-    fn ranges_overlap_where_the_shorter_prefix_covers_both() {
-        assert!(overlap(([10, 42, 0, 0], 16), ([10, 42, 7, 0], 24)));
-        assert!(overlap(([10, 0, 0, 0], 8), ([10, 43, 0, 0], 16)));
-        assert!(!overlap(([10, 44, 0, 0], 16), ([10, 42, 0, 0], 16)));
-        assert!(!overlap(([192, 168, 1, 0], 24), ([10, 42, 0, 0], 16)));
+        assert_eq!(parse_cidr(POD_RANGE).map(Fixed::network), Some(PODS));
+        assert_eq!(
+            parse_cidr(SERVICE_RANGE).map(Fixed::network),
+            Some(SERVICES)
+        );
     }
 }

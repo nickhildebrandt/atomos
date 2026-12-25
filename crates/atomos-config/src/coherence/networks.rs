@@ -4,13 +4,14 @@
 
 use std::collections::BTreeMap;
 
+use atomos_ip_address::Prefix;
 use atomos_yaml::Spanned;
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{Error, Location};
 use crate::schema::hardware::Hardware;
 use crate::schema::networks::{
-    Fixed, Internet, Network, Role, mask, parse_range, pppoe_port, pppoe_vlan,
+    Fixed, Internet, Network, Role, parse_range, pppoe_port, pppoe_vlan,
 };
 use crate::schema::{Config, NameInUse};
 
@@ -407,21 +408,17 @@ fn providers_have_room_for_clients(path: &str, config: &Config) -> Result<(), Er
 }
 
 fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), Error> {
-    let ranges: Vec<(&Network, u32, u32)> = config
+    let ranges: Vec<(&Network, Prefix)> = config
         .networks
         .iter()
-        .filter_map(|n| {
-            let (octets, prefix) = n.address.value.fixed().map(Fixed::cidr)?;
-            Some((n, u32::from_be_bytes(octets), mask(prefix)))
-        })
+        .filter_map(|n| Some((n, n.address.value.fixed()?.network())))
         .collect();
 
-    for (index, (network, address, mask)) in ranges.iter().enumerate() {
-        for (other, other_address, other_mask) in ranges.iter().take(index) {
-            // Compared under the *less* specific of the two masks: using the
-            // more specific one would miss a subnet sitting inside a larger.
-            let wider = mask.min(other_mask);
-            if address & wider != other_address & wider {
+    for (index, (network, prefix)) in ranges.iter().enumerate() {
+        for (other, other_prefix) in ranges.iter().take(index) {
+            // Whether either holds the other: a subnet sitting inside a
+            // larger one overlaps it as much as an equal one.
+            if !prefix.overlaps(*other_prefix) {
                 continue;
             }
             return Err(two_of_a_kind(
