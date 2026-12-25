@@ -104,7 +104,7 @@ pub(crate) fn registered() -> adw::Application {
 
 /// The settings, reset to their defaults, the tables' child schemas too.
 pub(crate) fn fresh_settings() -> gio::Settings {
-    let settings = gio::Settings::new(settings::SCHEMA);
+    let settings = gio::Settings::new(settings::SCHEMA.word());
     reset(&settings);
     for child in [settings::PROCESSES, settings::FILE_SYSTEMS] {
         reset(&settings.child(child));

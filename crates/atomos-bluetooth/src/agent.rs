@@ -45,13 +45,16 @@ use std::collections::BTreeSet;
 
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
+use atomos_dbus::specified::{ACCESS_DENIED, UNKNOWN_METHOD};
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, Standard};
 
 /// Where the agent's object is: the path it is registered at.
-pub const PATH: &str = "/de/ts13/atomos/Bluetooth/Agent";
+pub const PATH: &str = atomos_namespace::reverse_domain_path!("Bluetooth", "Agent");
 
 /// The agent's interface, which BlueZ calls.
-pub const INTERFACE: &str = "org.bluez.Agent1";
+pub const INTERFACE: ReverseDomainName =
+    ReverseDomainName::standard(Standard::BlueZ, "org.bluez.Agent1");
 
 /// What the agent can do, as BlueZ's `RegisterAgent` takes it: show
 /// digits and take them typed, which every pairing method of Secure
@@ -59,13 +62,8 @@ pub const INTERFACE: &str = "org.bluez.Agent1";
 pub const CAPABILITY: &str = "KeyboardDisplay";
 
 /// The error a refusal is, BlueZ's.
-pub const REJECTED: &str = "org.bluez.Error.Rejected";
-
-/// The bus's error of a caller that may not ask.
-const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
-
-/// The bus's error of a method the object does not have.
-const UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
+pub const REJECTED: ReverseDomainName =
+    ReverseDomainName::standard(Standard::BlueZ, "org.bluez.Error.Rejected");
 
 /// The highest passkey: six decimal digits.
 pub const HIGHEST_PASSKEY: u32 = 999_999;
@@ -478,7 +476,7 @@ const fn entered(value: &Value) -> Option<u16> {
 }
 
 /// `call` refused as `name`, saying `text`.
-fn refused(call: &Message, name: &str, text: &str) -> Result<Decision, Error> {
+fn refused(call: &Message, name: ReverseDomainName, text: &str) -> Result<Decision, Error> {
     Ok(Decision::Answered(Message::error(call, name, text)?))
 }
 
@@ -489,7 +487,9 @@ mod tests {
 
     use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::names::ObjectPath;
+    use atomos_dbus::specified::PEER;
     use atomos_dbus::value::Value;
+    use atomos_namespace::ReverseDomainName;
 
     use super::{
         Agent, Answer, Decision, Error, HIGHEST_PASSKEY, INTERFACE, Notice, PATH, Question,
@@ -510,7 +510,7 @@ mod tests {
     fn call_from(
         sender: &str,
         at: &str,
-        interface: &str,
+        interface: ReverseDomainName,
         member: &str,
         body: Vec<Value>,
     ) -> Message {
@@ -572,7 +572,11 @@ mod tests {
             for mut agent in [Agent::of(BLUEZ), pairing()] {
                 let body = vec![device(STRANGER), Value::from(123_456_u32), Value::Uint16(0)];
                 let decision = decided(&mut agent, call(member, body));
-                assert_eq!(refusal(&decision).as_deref(), Some(REJECTED), "{member}");
+                assert_eq!(
+                    refusal(&decision).as_deref(),
+                    Some(REJECTED.word()),
+                    "{member}"
+                );
                 assert_eq!(agent.asked(), None);
             }
         }
@@ -585,7 +589,11 @@ mod tests {
             ("DisplayPinCode", vec![device(HEADSET), Value::from("0000")]),
         ] {
             let decision = decided(&mut pairing(), call(member, body));
-            assert_eq!(refusal(&decision).as_deref(), Some(REJECTED), "{member}");
+            assert_eq!(
+                refusal(&decision).as_deref(),
+                Some(REJECTED.word()),
+                "{member}"
+            );
         }
     }
 
@@ -612,7 +620,7 @@ mod tests {
                 "RequestConfirmation",
                 body(),
             ),
-            call_from(BLUEZ, PATH, "org.freedesktop.DBus.Peer", "Ping", Vec::new()),
+            call_from(BLUEZ, PATH, PEER, "Ping", Vec::new()),
             call("Introspect", vec![device(HEADSET)]),
         ] {
             assert_eq!(
@@ -645,7 +653,7 @@ mod tests {
             &mut agent,
             call("RequestAuthorization", vec![device(HEADSET)]),
         );
-        assert_eq!(refusal(&second).as_deref(), Some(REJECTED));
+        assert_eq!(refusal(&second).as_deref(), Some(REJECTED.word()));
         // A comparison is confirmed by the digits it shows, and by no
         // others; an answer of another kind leaves the question asked.
         for unanswerable in [Answer::Passkey(1), Answer::Yes] {
@@ -757,7 +765,7 @@ mod tests {
         let reply = agent.answer(2, Answer::No).expect("answered");
         assert_eq!(
             reply.error_name().map(ToString::to_string).as_deref(),
-            Some(REJECTED)
+            Some(REJECTED.word())
         );
     }
 
@@ -796,7 +804,11 @@ mod tests {
             ),
         ] {
             let decision = decided(&mut agent, call(member, body));
-            assert_eq!(refusal(&decision).as_deref(), Some(REJECTED), "{member}");
+            assert_eq!(
+                refusal(&decision).as_deref(),
+                Some(REJECTED.word()),
+                "{member}"
+            );
         }
     }
 
@@ -831,13 +843,13 @@ mod tests {
         assert!(matches!(decision, Decision::Asked(_)));
         assert_eq!(
             refusal(&decided(&mut agent, connecting())).as_deref(),
-            Some(REJECTED)
+            Some(REJECTED.word())
         );
         // Wrong digits accept nothing either.
         assert!(agent.answer(1, Answer::Passkey(123_457)).is_err());
         assert_eq!(
             refusal(&decided(&mut agent, connecting())).as_deref(),
-            Some(REJECTED)
+            Some(REJECTED.word())
         );
         agent.answer(1, Answer::Passkey(123_456)).expect("answered");
         assert_eq!(refusal(&decided(&mut agent, connecting())), None);
@@ -847,7 +859,7 @@ mod tests {
         decided(&mut agent, call("RequestPasskey", vec![device(STRANGER)]));
         assert_eq!(
             refusal(&decided(&mut agent, connecting())).as_deref(),
-            Some(REJECTED)
+            Some(REJECTED.word())
         );
     }
 
@@ -890,7 +902,11 @@ mod tests {
             assert!(!agent.inviting(), "{member}");
             // One device at a time: another that asks now is refused.
             let other = decided(&mut agent, call("RequestPasskey", vec![device(HEADSET)]));
-            assert_eq!(refusal(&other).as_deref(), Some(REJECTED), "{member}");
+            assert_eq!(
+                refusal(&other).as_deref(),
+                Some(REJECTED.word()),
+                "{member}"
+            );
         }
     }
 
@@ -907,14 +923,18 @@ mod tests {
         ] {
             let mut agent = invited();
             let decision = decided(&mut agent, call(member, body));
-            assert_eq!(refusal(&decision).as_deref(), Some(REJECTED), "{member}");
+            assert_eq!(
+                refusal(&decision).as_deref(),
+                Some(REJECTED.word()),
+                "{member}"
+            );
             assert_eq!(agent.expected(), None, "{member}");
             assert!(agent.inviting(), "{member}");
         }
         // And without an invitation, the first that asks by digits is too.
         let mut agent = Agent::of(BLUEZ);
         let decision = decided(&mut agent, call("RequestPasskey", vec![device(STRANGER)]));
-        assert_eq!(refusal(&decision).as_deref(), Some(REJECTED));
+        assert_eq!(refusal(&decision).as_deref(), Some(REJECTED.word()));
         assert_eq!(agent.incoming(), None);
     }
 
@@ -923,7 +943,7 @@ mod tests {
         let mut agent = invited();
         agent.paired(BTreeSet::from([path(STRANGER)]));
         let decision = decided(&mut agent, call("RequestPasskey", vec![device(STRANGER)]));
-        assert_eq!(refusal(&decision).as_deref(), Some(REJECTED));
+        assert_eq!(refusal(&decision).as_deref(), Some(REJECTED.word()));
         assert_eq!(agent.incoming(), None);
         assert!(agent.inviting());
     }

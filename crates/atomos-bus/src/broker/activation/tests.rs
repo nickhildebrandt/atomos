@@ -515,14 +515,28 @@ mod driven {
     use std::num::NonZeroU32;
     use std::time::{Duration, Instant};
 
-    use atomos_dbus::message::{Flags, Kind};
+    use atomos_dbus::message::{Flags, Kind, Message};
+    use atomos_dbus::names::ErrorName;
+    use atomos_dbus::specified::{self, BUS, MONITORING};
     use atomos_dbus::value::Value;
+    use atomos_namespace::{ReverseDomainName, Standard};
 
     use crate::broker::tests::{
         Bus, bus_call, bus_call_of, call_to, call_with_fds, error, first_text, member, number,
         signal, texts,
     };
-    use crate::broker::{BUS_NAME, FRAME_COST, Limits, Monitoring, PeerId};
+    use crate::broker::{FRAME_COST, Failed, Limits, Monitoring, PeerId};
+
+    /// `name` as systemd's answer to a start carries it: read off the
+    /// wire, as the launcher reads it, to be relayed.
+    fn from_systemd(name: ReverseDomainName) -> ErrorName {
+        let answer = Message::error_to(":1.1", NonZeroU32::MIN, name, "refused").expect("an error");
+        Message::read(&answer.encode(NonZeroU32::MIN).expect("written"))
+            .expect("read")
+            .error_name()
+            .cloned()
+            .expect("its name")
+    }
 
     /// A bus that may start `org.example.Started`, `org.example.Other`
     /// and `org.example.Slow`.
@@ -556,7 +570,7 @@ mod driven {
         assert_eq!(
             texts(&bus.ask(asker, "ListActivatableNames", Vec::new())),
             [
-                BUS_NAME,
+                BUS.word(),
                 "org.example.Other",
                 "org.example.Slow",
                 "org.example.Started"
@@ -659,7 +673,7 @@ mod driven {
         bus.send(
             monitor,
             bus_call_of(
-                "org.freedesktop.DBus.Monitoring",
+                MONITORING,
                 "BecomeMonitor",
                 vec![
                     Value::Array(
@@ -702,7 +716,10 @@ mod driven {
         bus.take(monitor);
         bus.broker.activation_failed(
             "org.example.Other",
-            "org.freedesktop.systemd1.NoSuchUnit",
+            &Failed::Relayed(from_systemd(ReverseDomainName::standard(
+                Standard::FreeDesktop,
+                "org.freedesktop.systemd1.NoSuchUnit",
+            ))),
             "Unit other@1000.service not found.",
         );
         // A monitor sees what waited -- the call, with the error it is
@@ -735,7 +752,7 @@ mod driven {
         // A failure of a name nothing waits for is passed over.
         bus.broker.activation_failed(
             "org.example.Other",
-            "org.freedesktop.DBus.Error.Failed",
+            &Failed::Coined(specified::SPAWN_FAILED),
             "x",
         );
         assert!(bus.take(asker).is_empty());
@@ -962,7 +979,7 @@ mod driven {
         assert_eq!(bus.broker.activations_asked(), ["org.example.Other"]);
         bus.broker.activation_failed(
             "org.example.Other",
-            "org.freedesktop.DBus.Error.AccessDenied",
+            &Failed::Relayed(from_systemd(specified::ACCESS_DENIED)),
             "Interactive authentication required.",
         );
         let refused = bus.take(asker);

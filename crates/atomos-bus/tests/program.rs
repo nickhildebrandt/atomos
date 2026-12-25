@@ -45,6 +45,7 @@ use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::{Connection, Error as ConnectionError};
 use atomos_dbus::message::Message;
 use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, name};
 use atomos_peer::unit::Placement;
@@ -125,7 +126,16 @@ const UNSTARTABLE: ReverseDomainName = name!("Unstartable");
 /// them: the test's own, held against the client's.
 const SYSTEMD: &str = "org.freedesktop.systemd1";
 const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
-const SYSTEMD_MANAGER: &str = "org.freedesktop.systemd1.Manager";
+const SYSTEMD_MANAGER: ReverseDomainName = ReverseDomainName::standard(
+    atomos_namespace::Standard::FreeDesktop,
+    "org.freedesktop.systemd1.Manager",
+);
+
+/// The error systemd refuses a start of a unit it does not have with.
+const NO_SUCH_UNIT: ReverseDomainName = ReverseDomainName::standard(
+    atomos_namespace::Standard::FreeDesktop,
+    "org.freedesktop.systemd1.NoSuchUnit",
+);
 
 /// The list's file, which a blessed run writes.
 const LIST_FILE: &str = "data/system-calls";
@@ -603,9 +613,9 @@ impl Drop for Launched {
 
 /// A call of the bus's `member` with `body`.
 fn bus_call(member: &str, body: Vec<Value>) -> Message {
-    Message::method_call("/org/freedesktop/DBus", member)
-        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
-        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+    Message::method_call(BUS_PATH, member)
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }
@@ -1118,7 +1128,7 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
             PATIENCE,
         )
         .map_err(|error| atomos_error::said(&error))?;
-    let signal = Message::signal("/a", TRACED.word(), "Said").expect("a signal");
+    let signal = Message::signal("/a", TRACED, "Said").expect("a signal");
     client
         .send(&signal, PATIENCE)
         .map_err(|error| atomos_error::said(&error))?;
@@ -1152,7 +1162,7 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
     }
     // A message of 2 MiB, past the C library's threshold of a mapping of
     // its own, to the client's own rule, and read back.
-    let large = Message::signal("/a", TRACED.word(), "Large")
+    let large = Message::signal("/a", TRACED, "Large")
         .and_then(|signal| signal.with_body(vec!["x".repeat(2 << 20).into()]))
         .expect("a large signal");
     client
@@ -2169,7 +2179,7 @@ fn manager(
                             let refusal = Message::error_to(
                                 call.sender().expect("its sender").as_ref(),
                                 call.serial().expect("a serial"),
-                                "org.freedesktop.systemd1.NoSuchUnit",
+                                NO_SUCH_UNIT,
                                 &format!("Unit {unit} not found."),
                             )
                             .expect("an error");

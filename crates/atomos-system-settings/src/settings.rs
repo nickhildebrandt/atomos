@@ -14,11 +14,15 @@ use atomos_desktop_kit::{journal, window_state};
 use atomos_journal::Priority;
 
 /// The schema's identifier: the application's.
-pub const SCHEMA: &str = "de.ts13.atomos.SystemSettings";
+pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("SystemSettings");
 
 /// The desktop's interface settings (gsettings-desktop-schemas), whose
 /// `clock-format` every clock of the desktop shows the time in.
-pub const DESKTOP_INTERFACE: &str = "org.gnome.desktop.interface";
+pub const DESKTOP_INTERFACE: atomos_namespace::ReverseDomainName =
+    atomos_namespace::ReverseDomainName::standard(
+        atomos_namespace::Standard::Gnome,
+        "org.gnome.desktop.interface",
+    );
 
 /// The keys.
 pub mod keys {
@@ -59,7 +63,7 @@ mod tests {
     #[test]
     fn a_window_s_size_not_remembered_is_said() {
         remembered(Err(window_state::Error {
-            schema: SCHEMA.to_owned(),
+            schema: SCHEMA.word().to_owned(),
             key: window_state::WIDTH,
         }));
         remembered(Ok(()));

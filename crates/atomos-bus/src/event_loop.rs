@@ -672,6 +672,8 @@ mod tests {
 
     use atomos_dbus::authentication::Guid;
     use atomos_dbus::message::Message;
+    use atomos_dbus::specified::BUS;
+    use atomos_namespace::ReverseDomainName;
     use atomos_syscall::net::{MAX_DESCRIPTORS, SendFlags, sendmsg};
     use atomos_syscall_process::Errno;
 
@@ -681,8 +683,11 @@ mod tests {
     };
     use crate::identity::Identity;
 
-    /// The bus's own path and name.
-    const BUS: &str = "org.freedesktop.DBus";
+    /// The interface the listener hears the signals of: of no service's.
+    const TEST: ReverseDomainName = atomos_namespace::name!("Test");
+
+    /// The interface of a signal to the sender alone: of no service's.
+    const OTHER: ReverseDomainName = atomos_namespace::name!("Test", "Other");
 
     /// A loop of a session bus, driven by the test's hand rather than by
     /// `poll(2)`: its listening socket in `directory`.
@@ -752,9 +757,9 @@ mod tests {
 
     /// A call of the bus's `member` with `body`.
     fn bus_call(member: &str, body: Vec<atomos_dbus::value::Value>) -> Message {
-        Message::method_call("/org/freedesktop/DBus", member)
+        Message::method_call(atomos_dbus::specified::BUS_PATH, member)
             .and_then(|call| call.with_interface(BUS))
-            .and_then(|call| call.with_destination(BUS))
+            .and_then(|call| call.with_destination(BUS.word()))
             .and_then(|call| call.with_body(body))
             .expect("a call")
     }
@@ -1124,7 +1129,7 @@ mod tests {
 
     #[test]
     fn what_a_client_sent_before_a_write_to_it_failed_is_handled() {
-        // A listener of the signals of `org.example.Test`, and a sender to
+        // A listener of the signals of `de.ts13.atomos.Test`, and a sender to
         // whom the listener writes, so that the bus has something to write
         // it: the sender's signal, sent as it closes its socket, is still
         // unread when that write fails (EPIPE) -- as `dbus-send` closes
@@ -1136,19 +1141,19 @@ mod tests {
             &mut listener,
             &bus_call(
                 "AddMatch",
-                vec!["type='signal',interface='org.example.Test'".into()],
+                vec!["type='signal',interface='de.ts13.atomos.Test'".into()],
             ),
             2,
         );
         read(&mut driven, listening);
         driven.write();
         let (mut sender, sending) = joined(&mut driven);
-        let to_sender = Message::signal("/a", "org.example.Other", "Told")
+        let to_sender = Message::signal("/a", OTHER, "Told")
             .and_then(|signal| signal.with_destination(&sending.unique_name()))
             .expect("a signal");
         sent(&mut listener, &to_sender, 3);
         read(&mut driven, listening);
-        let said = Message::signal("/a", "org.example.Test", "Said").expect("a signal");
+        let said = Message::signal("/a", TEST, "Said").expect("a signal");
         sent(&mut sender, &said, 2);
         drop(sender);
         driven.write();
@@ -1187,19 +1192,19 @@ mod tests {
             &mut listener,
             &bus_call(
                 "AddMatch",
-                vec!["type='signal',interface='org.example.Test'".into()],
+                vec!["type='signal',interface='de.ts13.atomos.Test'".into()],
             ),
             2,
         );
         read(&mut driven, listening);
         driven.write();
         let (mut sender, sending) = joined(&mut driven);
-        let to_sender = Message::signal("/a", "org.example.Other", "Told")
+        let to_sender = Message::signal("/a", OTHER, "Told")
             .and_then(|signal| signal.with_destination(&sending.unique_name()))
             .expect("a signal");
         sent(&mut listener, &to_sender, 3);
         read(&mut driven, listening);
-        let said = Message::signal("/a", "org.example.Test", "Said").expect("a signal");
+        let said = Message::signal("/a", TEST, "Said").expect("a signal");
         sent(&mut sender, &said, 2);
         sender.shutdown(Shutdown::Read).expect("its reading shut");
         assert!(!driven.flush(sending), "the write to it fails");

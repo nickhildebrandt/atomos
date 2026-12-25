@@ -13,7 +13,7 @@
 //! post-processing script, which the port has none of (rulebook R22.23).
 
 /// The schema's identifier: the application's.
-pub const SCHEMA: &str = "de.ts13.atomos.DocumentScanner";
+pub const SCHEMA: atomos_namespace::ReverseDomainName = atomos_namespace::name!("DocumentScanner");
 
 /// The keys of the schema.
 pub mod keys {

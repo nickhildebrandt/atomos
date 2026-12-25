@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use atomos_dbus::connection::QUEUED_BYTES;
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::ACCESS_DENIED;
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::bus::{Service, answer, refusal};
@@ -28,9 +29,6 @@ const SYSTEMD: ReverseDomainName =
 
 /// The person's graphical session, as logind names it.
 pub(crate) const SESSION: &str = "/org/freedesktop/login1/session/c1";
-
-/// The error a refusal is.
-pub(crate) const DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 
 /// What logind and systemd say at the start.
 #[derive(Clone)]
@@ -103,7 +101,7 @@ pub(crate) fn systemd(bus: &Bus, said: &Said) -> Service {
     let virtualisation = said.virtualisation;
     Service::start(bus, &[SYSTEMD], move |call| {
         vec![virtualisation.map_or_else(
-            || refusal(call, DENIED, "refused by the test"),
+            || refusal(call, ACCESS_DENIED, "refused by the test"),
             |word| answer(call, vec![Value::Variant(Box::new(word.into()))]),
         )]
     })
@@ -136,7 +134,7 @@ fn departed(
     {
         return Some(Departure::Instead(vec![refusal(
             call,
-            DENIED,
+            ACCESS_DENIED,
             "refused by the test",
         )]));
     }
@@ -144,7 +142,7 @@ fn departed(
         if unreadable.load(Ordering::Relaxed) {
             return Some(Departure::Instead(vec![refusal(
                 call,
-                DENIED,
+                ACCESS_DENIED,
                 "refused by the test",
             )]));
         }
@@ -174,7 +172,7 @@ fn departed(
     let caller = call.sender().map(ToString::to_string).expect("a caller");
     // The first message queued is kept whatever its size; whatever comes
     // behind it, while the call waits, is let go.
-    let flood = Message::signal(PATH, "org.example.Flood", "Flood")
+    let flood = Message::signal(PATH, atomos_namespace::name!("Test", "Flood"), "Flood")
         .and_then(|signal| signal.with_destination(&caller))
         .and_then(|signal| signal.with_body(vec!["x".repeat(QUEUED_BYTES).into()]))
         .expect("a signal");

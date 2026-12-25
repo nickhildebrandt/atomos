@@ -64,7 +64,7 @@ fn portal_unreachable() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let document = Document::new(drafts.path());
     document.set_text("printed nowhere\n");
-    let page = Page::new(&document, &gio::Settings::new(settings::SCHEMA));
+    let page = Page::new(&document, &gio::Settings::new(settings::SCHEMA.word()));
     let window = adw::Window::new();
     window.set_default_size(640, 480);
     window.set_content(Some(&page));

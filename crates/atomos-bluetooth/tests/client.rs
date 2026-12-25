@@ -15,6 +15,7 @@ use atomos_bluetooth::client::{Bluetooth, Error, Event, Failure, LONGEST_VISIBLE
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
+use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::Value;
 
 use common::bluez::{FAR_AWAY, HCI0, HEADSET, Mock, PATIENCE, Pairing, TRYING, add};
@@ -119,8 +120,8 @@ fn sets(mock: &Mock) -> Vec<String> {
 /// question's at the earliest --, so what it routed in an earlier round
 /// than the question's is in its receivers' sockets.
 fn round_trip(connection: &mut Connection) {
-    let call = Message::method_call("/org/freedesktop/DBus", "GetId")
-        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+    let call = Message::method_call(atomos_dbus::specified::BUS_PATH, "GetId")
+        .and_then(|call| call.with_interface(BUS))
         .and_then(|call| call.with_destination("org.freedesktop.DBus"))
         .expect("a call");
     connection
@@ -515,20 +516,16 @@ fn only_bluez_is_believed_and_only_bluez_may_ask_the_agent() {
         .expect("the client");
     let mut stranger = connected(&bus);
     // A signal that says the headset paired, sent the client by name.
-    let spoofed = Message::signal(
-        HEADSET,
-        "org.freedesktop.DBus.Properties",
-        "PropertiesChanged",
-    )
-    .and_then(|signal| signal.with_destination(&client))
-    .and_then(|signal| {
-        signal.with_body(vec![
-            Value::from("org.bluez.Device1"),
-            properties(vec![("Paired".to_owned(), Value::from(true))]),
-            strings(&[]),
-        ])
-    })
-    .expect("a signal");
+    let spoofed = Message::signal(HEADSET, PROPERTIES, "PropertiesChanged")
+        .and_then(|signal| signal.with_destination(&client))
+        .and_then(|signal| {
+            signal.with_body(vec![
+                Value::from("org.bluez.Device1"),
+                properties(vec![("Paired".to_owned(), Value::from(true))]),
+                strings(&[]),
+            ])
+        })
+        .expect("a signal");
     stranger.send(&spoofed, PATIENCE).expect("sent");
     // An answer to nothing the client waits for.
     let asked = Message::method_call("/", "Nothing")
@@ -686,7 +683,7 @@ fn a_stranger_s_flood_while_a_call_waits_costs_nothing_bluez_says() {
     let mut stranger = connected(&bus);
     let filler = "x".repeat(64 * 1024);
     for _ in 0..300 {
-        let signal = Message::signal(HCI0, "org.freedesktop.DBus.Properties", "PropertiesChanged")
+        let signal = Message::signal(HCI0, PROPERTIES, "PropertiesChanged")
             .and_then(|signal| signal.with_destination(&client))
             .and_then(|signal| {
                 signal.with_body(vec![
@@ -1207,20 +1204,16 @@ fn a_stream_of_others_signals_never_holds_the_wait_past_its_time() {
         .clone()
         .expect("the client");
     let mut stranger = connected(&bus);
-    let spoofed = Message::signal(
-        HEADSET,
-        "org.freedesktop.DBus.Properties",
-        "PropertiesChanged",
-    )
-    .and_then(|signal| signal.with_destination(&client))
-    .and_then(|signal| {
-        signal.with_body(vec![
-            Value::from("org.bluez.Device1"),
-            properties(vec![("Paired".to_owned(), Value::from(true))]),
-            strings(&[]),
-        ])
-    })
-    .expect("a signal");
+    let spoofed = Message::signal(HEADSET, PROPERTIES, "PropertiesChanged")
+        .and_then(|signal| signal.with_destination(&client))
+        .and_then(|signal| {
+            signal.with_body(vec![
+                Value::from("org.bluez.Device1"),
+                properties(vec![("Paired".to_owned(), Value::from(true))]),
+                strings(&[]),
+            ])
+        })
+        .expect("a signal");
     // A signal each millisecond for three times the wait: each wait ends
     // in its time, with a margin for a slow machine, and says nothing.
     let longest = std::thread::scope(|scope| {
@@ -1260,20 +1253,16 @@ fn a_wait_of_no_time_takes_one_message_at_a_time() {
         .clone()
         .expect("the client");
     let mut stranger = connected(&bus);
-    let spoofed = Message::signal(
-        HEADSET,
-        "org.freedesktop.DBus.Properties",
-        "PropertiesChanged",
-    )
-    .and_then(|signal| signal.with_destination(&client))
-    .and_then(|signal| {
-        signal.with_body(vec![
-            Value::from("org.bluez.Device1"),
-            properties(vec![("Paired".to_owned(), Value::from(true))]),
-            strings(&[]),
-        ])
-    })
-    .expect("a signal");
+    let spoofed = Message::signal(HEADSET, PROPERTIES, "PropertiesChanged")
+        .and_then(|signal| signal.with_destination(&client))
+        .and_then(|signal| {
+            signal.with_body(vec![
+                Value::from("org.bluez.Device1"),
+                properties(vec![("Paired".to_owned(), Value::from(true))]),
+                strings(&[]),
+            ])
+        })
+        .expect("a signal");
     // The bus's own greeting, `NameAcquired`, passed over first.
     assert_eq!(bluetooth.next(QUIET).expect("next"), None);
     for _ in 0..10 {
