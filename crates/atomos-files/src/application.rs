@@ -352,7 +352,7 @@ mod tests {
         // GApplication's object, its identifier's dots made slashes.
         assert_eq!(
             atomos_search::interface::FILES_PATH,
-            format!("/{}", SCHEMA.replace('.', "/"))
+            format!("/{}", SCHEMA.word().replace('.', "/"))
         );
         assert_eq!(atomos_search::interface::OPEN_FILE, OPEN_FILE);
         assert_eq!(atomos_search::interface::SEARCH, SEARCH);

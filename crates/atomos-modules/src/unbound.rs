@@ -956,12 +956,12 @@ pub struct Tagged {
 }
 
 /// The zone of the names never refused.
-const PASSED: &str = "passthru.atomos.ts13.de";
+const PASSED: &str = atomos_namespace::domain!("passthru");
 
 /// The zone that answers every name beneath a zone of a policy's that none
 /// of them holds -- this one's among them -- as absent, here: the
 /// machine's own names, asked of nobody ([`protect`]).
-pub const ABSENT: &str = "absent.atomos.ts13.de";
+pub const ABSENT: &str = atomos_namespace::domain!("absent");
 
 /// The word the resolver's log names the answers of [`ABSENT`] by.
 const ABSENT_WORD: &str = "absent";

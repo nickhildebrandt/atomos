@@ -81,6 +81,46 @@ const FACTS: [&str; 10] = [
     "licence",
 ];
 
+/// Whether `package`'s identifier `identifier` is a name within atomos's
+/// namespace, which the table builds it from (decision 0319); if not, why.
+fn within_the_namespace(package: &str, identifier: &str) -> Result<(), String> {
+    if atomos_namespace::is_within(identifier, atomos_namespace::REVERSE_DOMAIN) {
+        return Ok(());
+    }
+    Err(format!(
+        "{package} declares the identifier {identifier}, not a name within {} (decision 0319)",
+        atomos_namespace::REVERSE_DOMAIN
+    ))
+}
+
+/// The kinds of data `package` declares by their words, `named`, in the
+/// order [`Datum::ALL`] gives them; or why they are refused.
+fn data_of(package: &str, named: &[String]) -> Result<Vec<Datum>, String> {
+    if let Some(word) = named
+        .iter()
+        .find(|word| !Datum::ALL.iter().any(|kind| kind.word() == word.as_str()))
+    {
+        return Err(format!(
+            "{package} declares the data `{word}`, of no kind known"
+        ));
+    }
+    let data: Vec<Datum> = Datum::ALL
+        .into_iter()
+        .filter(|kind| named.iter().any(|word| word == kind.word()))
+        .collect();
+    if named
+        .iter()
+        .map(String::as_str)
+        .ne(data.iter().map(|kind| kind.word()))
+    {
+        return Err(format!(
+            "{package} declares `data` out of its order or twice: {}",
+            Datum::ALL.map(Datum::word).join(", ")
+        ));
+    }
+    Ok(data)
+}
+
 /// The program `package` declares, of its one binary `name`, or none for a
 /// program of the build host; or why its declaration is refused.
 fn declared(
@@ -153,35 +193,17 @@ fn declared(
         Some(_) => Err(format!("{package} declares `{key}`, which is strings")),
     };
     let needs = texts("needs")?;
-    let named = texts("data")?;
-    if let Some(word) = named
-        .iter()
-        .find(|word| !Datum::ALL.iter().any(|kind| kind.word() == word.as_str()))
-    {
-        return Err(format!(
-            "{package} declares the data `{word}`, of no kind known"
-        ));
-    }
-    let data: Vec<Datum> = Datum::ALL
-        .into_iter()
-        .filter(|kind| named.iter().any(|word| word == kind.word()))
-        .collect();
-    if named
-        .iter()
-        .map(String::as_str)
-        .ne(data.iter().map(|kind| kind.word()))
-    {
-        return Err(format!(
-            "{package} declares `data` out of its order or twice: {}",
-            Datum::ALL.map(Datum::word).join(", ")
-        ));
+    let data = data_of(package, &texts("data")?)?;
+    let identifier = text("identifier")?;
+    if let Some(identifier) = &identifier {
+        within_the_namespace(package, identifier)?;
     }
     held_together(Declared {
         name: name.to_owned(),
         package: package.to_owned(),
         directory: directory.to_owned(),
         role,
-        identifier: text("identifier")?,
+        identifier,
         data,
         desktop: truth("desktop", false)?,
         needs,
@@ -277,9 +299,18 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
             Role::Helper => "Helper",
             Role::App => "App",
         };
+        // Built from the namespace, as every name of atomos's own is
+        // (decision 0319): its parts after the reverse domain.
         let identifier = declared.identifier.as_ref().map_or_else(
             || "None".to_owned(),
-            |identifier| format!("Some({identifier:?})"),
+            |identifier| {
+                let parts: Vec<String> = identifier
+                    .split('.')
+                    .skip(atomos_namespace::REVERSE_DOMAIN.split('.').count())
+                    .map(|part| format!("{part:?}"))
+                    .collect();
+                format!("Some(atomos_namespace::name!({}))", parts.join(", "))
+            },
         );
         let needs: Vec<String> = declared
             .needs
@@ -443,7 +474,12 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
         let declared = &programs[program.name];
         assert_eq!(program.package, declared.package);
         assert_eq!(program.role, declared.role);
-        assert_eq!(program.identifier, declared.identifier.as_deref());
+        assert_eq!(
+            program
+                .identifier
+                .map(atomos_namespace::ReverseDomainName::word),
+            declared.identifier.as_deref()
+        );
         assert_eq!(
             program
                 .needs
@@ -514,7 +550,7 @@ fn the_facts_of_every_program_hold_together() {
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 16] = [
+const REFUSALS: [(&str, bool, &str); 17] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -575,6 +611,12 @@ const REFUSALS: [(&str, bool, &str); 16] = [
         "role = \"app\"\ntested_on_machines = true\n",
         true,
         "declares `tested_on_machines` and is carried",
+    ),
+    (
+        "role = \"app\"\nidentifier = \"org.gnome.Calculator\"\n",
+        true,
+        "declares the identifier org.gnome.Calculator, not a name within de.ts13.atomos \
+         (decision 0319)",
     ),
     (
         "role = \"app\"\nlicence = [\"GPL-3.0-or-later\"]\n",
@@ -749,7 +791,9 @@ fn every_kind_of_data_a_program_declares_is_in_its_crate() {
                 .directory,
         );
         let data = crate_directory.join("data");
-        let identifier = program.identifier.unwrap_or_default();
+        let identifier = program
+            .identifier
+            .map_or("", |identifier| identifier.word());
         for kind in program.data {
             let source = match kind {
                 Datum::Entry => data.join(format!("{identifier}.desktop.in")),

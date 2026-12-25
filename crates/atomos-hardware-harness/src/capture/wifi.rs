@@ -32,11 +32,15 @@ use std::fmt::Write as _;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::{UNKNOWN_METHOD, UNKNOWN_OBJECT};
 use atomos_dbus::value::Value as BusValue;
+use atomos_namespace::ReverseDomainName;
 
 use super::Captured;
 use super::archive::Archive;
-use super::identifiers::{ANSWER, BUS, NOBODY, SUPPLICANT, SUPPLICANT_PATH, paths};
+use super::identifiers::{
+    ANSWER, BUS, NOBODY, SUPPLICANT, SUPPLICANT_BSS, SUPPLICANT_INTERFACE, SUPPLICANT_PATH, paths,
+};
 use super::privacy::Check;
 use crate::machine::Machine;
 
@@ -90,15 +94,19 @@ pub struct Supplicant {
 pub fn asked(bus: &mut Connection, interfaces: &[String]) -> Result<Supplicant, connection::Error> {
     let mut supplicant = Supplicant::default();
     for property in ["Capabilities", "EapMethods"] {
-        let value = bus.property(SUPPLICANT, SUPPLICANT_PATH, SUPPLICANT, property, ANSWER)?;
+        let value = bus.property(
+            SUPPLICANT.word(),
+            SUPPLICANT_PATH,
+            SUPPLICANT,
+            property,
+            ANSWER,
+        )?;
         let _ = writeln!(supplicant.capabilities, "{property}\t{}", rendered(&value));
     }
-    let interface_name = format!("{SUPPLICANT}.Interface");
-    let bss_name = format!("{SUPPLICANT}.BSS");
     for interface in interfaces {
         let get = Message::method_call(SUPPLICANT_PATH, "GetInterface")
             .and_then(|get| get.with_interface(SUPPLICANT))
-            .and_then(|get| get.with_destination(SUPPLICANT))
+            .and_then(|get| get.with_destination(SUPPLICANT.word()))
             .and_then(|get| get.with_body(vec![interface.as_str().into()]))?;
         let path = match bus.call(&get, ANSWER) {
             Ok(answer) => answer
@@ -116,15 +124,28 @@ pub fn asked(bus: &mut Connection, interfaces: &[String]) -> Result<Supplicant, 
             }
             Err(error) => return Err(error),
         };
-        let capabilities =
-            bus.property(SUPPLICANT, &path, &interface_name, "Capabilities", ANSWER)?;
+        let capabilities = bus.property(
+            SUPPLICANT.word(),
+            &path,
+            SUPPLICANT_INTERFACE,
+            "Capabilities",
+            ANSWER,
+        )?;
         supplicant
             .interfaces
             .push((interface.clone(), lines(&capabilities)));
-        for bss in paths(&bus.property(SUPPLICANT, &path, &interface_name, "BSSs", ANSWER)?) {
-            match point(bus, &bss, &bss_name) {
+        for bss in paths(&bus.property(
+            SUPPLICANT.word(),
+            &path,
+            SUPPLICANT_INTERFACE,
+            "BSSs",
+            ANSWER,
+        )?) {
+            match point(bus, &bss) {
                 Ok(point) => supplicant.points.push(point),
-                Err(connection::Error::Refused { name, .. }) if GONE.contains(&name.as_str()) => {
+                Err(connection::Error::Refused { name, .. })
+                    if GONE.iter().any(|gone| gone.word() == name) =>
+                {
                     supplicant.gone += 1;
                 }
                 Err(error) => return Err(error),
@@ -137,16 +158,13 @@ pub fn asked(bus: &mut Connection, interfaces: &[String]) -> Result<Supplicant, 
 /// What the bus answers for an object that is no longer there: an access
 /// point the supplicant aged out after it listed it. libdbus says the
 /// first; older versions of it said the second.
-pub const GONE: [&str; 2] = [
-    "org.freedesktop.DBus.Error.UnknownObject",
-    "org.freedesktop.DBus.Error.UnknownMethod",
-];
+pub const GONE: [ReverseDomainName; 2] = [UNKNOWN_OBJECT, UNKNOWN_METHOD];
 
 /// The access point `bss`'s [`BSS`] properties, a line each.
-fn point(bus: &mut Connection, bss: &str, bss_name: &str) -> Result<String, connection::Error> {
+fn point(bus: &mut Connection, bss: &str) -> Result<String, connection::Error> {
     let mut point = String::new();
     for property in BSS {
-        let value = bus.property(SUPPLICANT, bss, bss_name, property, ANSWER)?;
+        let value = bus.property(SUPPLICANT.word(), bss, SUPPLICANT_BSS, property, ANSWER)?;
         let _ = writeln!(point, "{property}\t{}", rendered(&value));
     }
     Ok(point)
@@ -267,7 +285,9 @@ fn supplicant_kept(
     let supplicant =
         match Connection::open(&address, ANSWER).and_then(|mut bus| asked(&mut bus, wireless)) {
             Ok(supplicant) => supplicant,
-            Err(connection::Error::Refused { name, .. }) if NOBODY.contains(&name.as_str()) => {
+            Err(connection::Error::Refused { name, .. })
+                if NOBODY.iter().any(|nobody| nobody.word() == name) =>
+            {
                 return "no supplicant holds its name on the system bus".to_owned();
             }
             Err(error) => {
@@ -316,6 +336,7 @@ mod tests {
     use atomos_dbus::message::{Kind as MessageKind, Message};
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::signature::Type;
+    use atomos_dbus::specified::{FAILED, UNKNOWN_OBJECT};
     use atomos_dbus::value::{Array, Value as BusValue};
     use atomos_namespace::{ReverseDomainName, Standard};
     use atomos_testkit::bus::Bus;
@@ -435,20 +456,17 @@ mod tests {
         match (member.as_str(), answer, property.as_str()) {
             ("GetInterface", Answer::Unknown, _) => Message::error(
                 call,
-                "fi.w1.wpa_supplicant1.InterfaceUnknown",
+                ReverseDomainName::standard(
+                    Standard::WpaSupplicant,
+                    "fi.w1.wpa_supplicant1.InterfaceUnknown",
+                ),
                 "wpa_supplicant knows nothing about this interface.",
             ),
-            ("GetInterface", Answer::Broken, _) => {
-                Message::error(call, "org.freedesktop.DBus.Error.Failed", "broken")
+            ("GetInterface", Answer::Broken, _) => Message::error(call, FAILED, "broken"),
+            (_, Answer::Vanishing, "Frequency") if !first => {
+                Message::error(call, UNKNOWN_OBJECT, "no such access point")
             }
-            (_, Answer::Vanishing, "Frequency") if !first => Message::error(
-                call,
-                "org.freedesktop.DBus.Error.UnknownObject",
-                "no such access point",
-            ),
-            (_, Answer::Failing, "Frequency") if !first => {
-                Message::error(call, "org.freedesktop.DBus.Error.Failed", "broken")
-            }
+            (_, Answer::Failing, "Frequency") if !first => Message::error(call, FAILED, "broken"),
             ("GetInterface", _, _) => Message::method_return(call).and_then(|reply| {
                 reply.with_body(vec![BusValue::ObjectPath(
                     ObjectPath::read("/fi/w1/wpa_supplicant1/Interfaces/0").expect("a path"),

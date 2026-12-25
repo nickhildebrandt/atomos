@@ -24,7 +24,7 @@ use waiting::awaited;
 
 /// The program the tests make an app of: one that opens files.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Activation",
+    identifier: atomos_namespace::name!("KitTest", "Activation"),
     name: "Activation Test",
     summary: "Tests the activation",
     about: "_About Activation Test",
@@ -49,19 +49,19 @@ static PROGRAM: Program = Program {
 
 /// A program of an app that opens no files.
 static CLOSED: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Activation.Closed",
+    identifier: atomos_namespace::name!("KitTest", "Activation", "Closed"),
     ..PROGRAM
 };
 
 /// A program run apart.
 static APART: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Activation.Apart",
+    identifier: atomos_namespace::name!("KitTest", "Activation", "Apart"),
     ..PROGRAM
 };
 
 /// A program registered before it would be made apart.
 static REGISTERED: Program = Program {
-    identifier: "de.ts13.atomos.KitTest.Activation.Registered",
+    identifier: atomos_namespace::name!("KitTest", "Activation", "Registered"),
     ..PROGRAM
 };
 
@@ -139,11 +139,11 @@ fn asked() {
     // GIO exports it at the path its identifier makes.
     assert_eq!(
         application.dbus_object_path().as_deref(),
-        Some(activation::object_path(PROGRAM.identifier).as_str())
+        Some(activation::object_path(PROGRAM.identifier.word()).as_str())
     );
     let identifier = PROGRAM.identifier;
     let ask = |request, token| {
-        glib::MainContext::default().block_on(activation::ask(identifier, request, token))
+        glib::MainContext::default().block_on(activation::ask(identifier.word(), request, token))
     };
     ask(Request::Activate, Some("token-1"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -178,7 +178,7 @@ fn open_refused() {
     let uris = ["file:///home/ada/notes.txt".to_owned()];
     let refusal = glib::MainContext::default()
         .block_on(activation::ask(
-            CLOSED.identifier,
+            CLOSED.identifier.word(),
             Request::Open(&uris),
             None,
         ))
@@ -215,9 +215,12 @@ fn unreached() {
         Vec::<String>::new(),
         "separate asked a registered application to change"
     );
-    for name in [APART.identifier, "de.ts13.atomos.KitTest.Nowhere"] {
+    for name in [
+        APART.identifier,
+        atomos_namespace::name!("KitTest", "Nowhere"),
+    ] {
         let unknown = glib::MainContext::default()
-            .block_on(activation::ask(name, Request::Activate, None))
+            .block_on(activation::ask(name.word(), Request::Activate, None))
             .expect_err("a name nobody owns, which the bus cannot start");
         assert!(
             unknown.matches(gio::DBusError::ServiceUnknown),

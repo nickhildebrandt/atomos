@@ -21,7 +21,7 @@ use common::fixture;
 
 /// The program whose page is opened.
 static PROGRAM: Program = Program {
-    identifier: "de.ts13.atomos.KitTest",
+    identifier: atomos_namespace::name!("KitTest"),
     name: "Kit Test",
     summary: "Tests the kit",
     about: "_About Kit Test",

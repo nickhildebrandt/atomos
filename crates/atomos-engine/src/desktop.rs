@@ -875,7 +875,7 @@ pub(crate) mod tests {
         package: "atomos-example",
         role: Role::Service,
         path: "/usr/lib/atomos/atomos-example",
-        identifier: Some("de.ts13.atomos.Example"),
+        identifier: Some(atomos_namespace::name!("Example")),
         data: &[Datum::Schema, Datum::Catalogue, Datum::Activation],
         desktop: true,
         needs: &[],

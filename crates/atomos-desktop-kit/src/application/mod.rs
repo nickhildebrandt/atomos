@@ -28,7 +28,7 @@ impl Application {
     /// The application of `program`, with `flags`.
     pub(crate) fn new(program: &'static Program, flags: gio::ApplicationFlags) -> Self {
         let application: Self = glib::Object::builder()
-            .property("application-id", program.identifier)
+            .property("application-id", program.identifier.word())
             .property("flags", flags)
             .build();
         let imp = application.imp();

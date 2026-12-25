@@ -103,7 +103,7 @@ fn a_held_end_with_no_shell_to_ask_is_refused_and_the_session_kept() {
     ] {
         assert_eq!(
             refused(session.call(member, body)),
-            GENERAL_ERROR,
+            GENERAL_ERROR.word(),
             "{member}"
         );
     }
@@ -126,7 +126,7 @@ fn a_normal_logout_is_asked_of_the_person_through_the_shell_even_with_nothing_he
     for (member, body) in [("Logout", vec![Value::Uint32(1)]), ("Shutdown", Vec::new())] {
         assert_eq!(
             refused(session.call(member, body)),
-            GENERAL_ERROR,
+            GENERAL_ERROR.word(),
             "{member} while the person is asked"
         );
     }
@@ -195,7 +195,10 @@ fn a_held_logout_opens_the_shell_s_dialog_with_the_busy_apps_and_a_cancel_keeps_
     session.call("Logout", vec![0_u32.into()]).expect("asked");
     assert_eq!(opened(&dialog), [open_of(0, &[files, editor])]);
     // Another end while the person is asked is refused.
-    assert_eq!(refused(session.call("Shutdown", Vec::new())), GENERAL_ERROR);
+    assert_eq!(
+        refused(session.call("Shutdown", Vec::new())),
+        GENERAL_ERROR.word()
+    );
     dialog.emit(dialog_signal("Canceled"));
     session
         .journal
@@ -263,7 +266,7 @@ fn only_the_shell_that_was_asked_answers_for_the_person() {
         .expect("sent");
     assert_eq!(
         refused(Session::call_by(&mut stranger, "Shutdown", Vec::new())),
-        GENERAL_ERROR
+        GENERAL_ERROR.word()
     );
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
     // A signal of the dialog's interface that answers nothing is not heard
@@ -296,7 +299,10 @@ fn a_shell_that_refuses_to_ask_refuses_the_end() {
     let mut session = Session::serving(&Said::desktop());
     let dialog = shell(&session, true);
     session.inhibit("de.ts13.atomos.Files", "Copying 3 files", LOGOUT);
-    assert_eq!(refused(session.call("Reboot", Vec::new())), GENERAL_ERROR);
+    assert_eq!(
+        refused(session.call("Reboot", Vec::new())),
+        GENERAL_ERROR.word()
+    );
     session.journal.awaited("the shell did not ask the person");
     assert_eq!(session.logind.calls("Reboot"), Vec::<Vec<Value>>::new());
     // A dialog that opened after all is told to close.
@@ -315,9 +321,12 @@ fn logind_s_refusal_of_an_end_is_the_call_s_answer() {
     });
     assert_eq!(
         refused(session.call("Logout", vec![2_u32.into()])),
-        GENERAL_ERROR
+        GENERAL_ERROR.word()
     );
-    assert_eq!(refused(session.call("Shutdown", Vec::new())), GENERAL_ERROR);
+    assert_eq!(
+        refused(session.call("Shutdown", Vec::new())),
+        GENERAL_ERROR.word()
+    );
     session.journal.awaited("logind refused the power-off");
 }
 
@@ -330,7 +339,7 @@ fn a_person_without_a_graphical_session_has_none_to_log_out_of() {
     });
     assert_eq!(
         refused(session.call("Logout", vec![0_u32.into()])),
-        GENERAL_ERROR
+        GENERAL_ERROR.word()
     );
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
 }
@@ -380,7 +389,7 @@ fn a_logout_logind_cannot_name_the_person_for_is_refused() {
     });
     assert_eq!(
         refused(session.call("Logout", vec![2_u32.into()])),
-        GENERAL_ERROR
+        GENERAL_ERROR.word()
     );
     session.journal.awaited("logind refused the logout");
 }

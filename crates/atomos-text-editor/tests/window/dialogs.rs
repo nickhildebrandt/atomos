@@ -852,7 +852,7 @@ fn locked(directory: &Path, locked: &[&str]) -> gio::Settings {
         .build()
         .downcast::<gio::SettingsBackend>()
         .unwrap_or_else(|_| panic!("the keyfile backend is no settings backend"));
-    gio::Settings::with_backend(settings::SCHEMA, &backend)
+    gio::Settings::with_backend(settings::SCHEMA.word(), &backend)
 }
 
 /// A setting an administrator locked is not written: the indent width

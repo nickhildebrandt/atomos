@@ -10,10 +10,11 @@ use std::fmt;
 use std::os::fd::OwnedFd;
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, Connection, PROPERTIES};
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching;
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::{self, Value};
 
 use crate::interface::{ACCESS_DENIED, INTERACTIVE_AUTHORIZATION_REQUIRED, NAME, NO_SUCH_UNIT};
