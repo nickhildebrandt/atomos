@@ -536,6 +536,7 @@ atomos-cargo-configuration = { path = "crates/atomos-cargo-configuration", versi
 atomos-realtime = { path = "crates/atomos-realtime", version = "0.1.0" }
 atomos-toolchain-file = { path = "crates/atomos-toolchain-file", version = "0.1.0" }
 atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
+atomos-replication = { path = "crates/atomos-replication", version = "0.1.0" }
 atomos-report-oracles = { path = "crates/atomos-report-oracles", version = "0.1.0" }
 atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }
 atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }

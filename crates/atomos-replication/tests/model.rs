@@ -484,10 +484,7 @@ impl Run<'_> {
     /// and `c` hold copies of its first snapshot; the clocks run at `rates`.
     fn start(&self, rates: [Rate; 3]) -> World {
         let first = Snapshot {
-            generation: Generation {
-                site: 0,
-                in_site: 1,
-            },
+            generation: Generation::of_lease(0, 1).expect("a Lease counts so far"),
             sequence: 1,
             guid: 1,
         };
@@ -704,14 +701,9 @@ impl Run<'_> {
             if !self.connected(copy, source, tick) || state.newest == Some(newest) {
                 continue;
             }
-            let listed = Generation {
-                site: 0,
-                in_site: from.promoted,
-            };
-            let lease = Generation {
-                site: 0,
-                in_site: world.lease.transitions,
-            };
+            let listed = Generation::of_lease(0, from.promoted).expect("a Lease counts so far");
+            let lease =
+                Generation::of_lease(0, world.lease.transitions).expect("a Lease counts so far");
             let own: Vec<Snapshot> = state.newest.into_iter().collect();
             let planned = copies::plan(
                 &Source {
@@ -727,7 +719,7 @@ impl Run<'_> {
                 },
                 &own,
                 if believed {
-                    Generation::default()
+                    Generation::FIRST
                 } else {
                     state.highest
                 },
@@ -835,10 +827,8 @@ impl Run<'_> {
                 && view.record.holder.as_deref() == Some(NAMES[node])
             {
                 actions.push(Action::Promote {
-                    generation: Generation {
-                        site: 0,
-                        in_site: view.record.transitions,
-                    },
+                    generation: Generation::of_lease(0, view.record.transitions)
+                        .expect("a Lease counts so far"),
                 });
             }
             actions.extend(observed);
@@ -874,7 +864,7 @@ impl Run<'_> {
                 }),
                 Action::Promote { generation } => {
                     state.workload = Workload::Running;
-                    state.promoted = generation.in_site;
+                    state.promoted = generation.in_site();
                     state.zombie = false;
                 }
                 Action::Fence { .. } => {
@@ -1108,7 +1098,7 @@ fn killed(state: &mut Node) {
 fn taken(node: usize, newest: Option<Snapshot>, in_site: u32) -> Snapshot {
     let sequence = newest.map_or(1, |newest| newest.sequence + 1);
     Snapshot {
-        generation: Generation { site: 0, in_site },
+        generation: Generation::of_lease(0, in_site).expect("a Lease counts so far"),
         sequence,
         guid: (u64::try_from(node).expect("small") << 40) | (u64::from(in_site) << 20) | sequence,
     }
