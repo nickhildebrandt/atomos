@@ -120,7 +120,7 @@ pub fn serve(
 /// `text` as a number written in decimal digits alone -- none of the sign or
 /// the spaces Rust's own reading of a number takes -- where it is one in
 /// range.
-fn decimal<T: FromStr>(text: &str) -> Option<T> {
+pub(crate) fn decimal<T: FromStr>(text: &str) -> Option<T> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
