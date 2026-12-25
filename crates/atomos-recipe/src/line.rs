@@ -15,6 +15,7 @@
 //!
 //! [decision 0026]: ../../../docs/decisions/0026-the-accounts-debian-makes.md
 
+use atomos_graph::{Builder, Relation, Strength};
 use atomos_hardware::level::BASELINE;
 
 use super::profile::PROFILE;
@@ -169,9 +170,9 @@ pub fn toolchain_recipes() -> Result<Vec<Recipe>, Refused> {
 }
 
 /// The recipes `files` -- each its file's name and text -- each held to
-/// the name of its file.
+/// the name of its file, and their inputs to the line ([`built_in_order`]).
 fn named(files: &[(&str, &str)]) -> Result<Vec<Recipe>, Refused> {
-    files
+    let recipes = files
         .iter()
         .map(|(name, text)| {
             let recipe = read(name, text)?;
@@ -184,7 +185,45 @@ fn named(files: &[(&str, &str)]) -> Result<Vec<Recipe>, Refused> {
                 })
             }
         })
-        .collect()
+        .collect::<Result<Vec<Recipe>, Refused>>()?;
+    built_in_order(&recipes)?;
+    Ok(recipes)
+}
+
+/// Whether every input of `recipes` is a recipe of theirs, and they can be
+/// built each after its inputs -- no recipe built, through its inputs, from
+/// itself -- as the one dependency model's engine orders them (decision
+/// 0159).
+///
+/// # Errors
+///
+/// [`Refused::Unlined`] for an input that names no recipe of the line,
+/// [`Refused::Cyclic`] for inputs that make a cycle, each cycle named.
+fn built_in_order(recipes: &[Recipe]) -> Result<(), Refused> {
+    let mut graph = Builder::<String, &'static str>::new();
+    for recipe in recipes {
+        graph.node(recipe.name.to_string());
+    }
+    for recipe in recipes {
+        for input in &recipe.inputs {
+            graph.edge(
+                recipe.name.to_string(),
+                Relation::Requires(Strength::Hard),
+                input.recipe.to_string(),
+                input.used.word(),
+            );
+        }
+    }
+    // The engine refuses an edge to a node it was not given: an input
+    // that is no recipe of the line.
+    let graph = graph.build().map_err(Refused::Unlined)?;
+    graph.order(|_| true).map(|_| ()).map_err(|cyclic| {
+        let ways = cyclic.cycles.iter().map(|cycle| {
+            let steps: Vec<String> = cycle.path.iter().map(ToString::to_string).collect();
+            steps.join(", ")
+        });
+        Refused::Cyclic(ways.collect())
+    })
 }
 
 /// The key carried as `file`, if the line carries it.
@@ -238,6 +277,69 @@ mod tests {
             matches!(&refused, Refused::Misnamed { name, said } if name == "zlib" && said == "openssl"),
             "{}",
             atomos_error::said(&refused)
+        );
+    }
+
+    /// Requirement: the line is read whole through the one reader, and a
+    /// recipe it refuses stops it, named by its file and the field (QA's
+    /// ask; the recipes' test of the line reads the repository's recipes
+    /// so in every run of the crate's tests). Technique: error guessing -- the
+    /// line's files with a field no recipe has written into two of them.
+    /// Oracle: the refusal names the first file in the line's order and the
+    /// field.
+    #[test]
+    fn the_first_recipe_the_line_refuses_stops_it_named_by_its_file_and_field() {
+        let expat = with("expat", "colour: blue\n");
+        let xz = with("xz", "flavour: sweet\n");
+        let refused = named(&[("expat", &expat), ("xz", &xz)]).expect_err("refused");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(&refused, Refused::Read { name, .. } if name == "expat"),
+            "{said}"
+        );
+        assert!(said.contains("expat") && said.contains("colour"), "{said}");
+        assert!(!said.contains("flavour"), "{said}");
+    }
+
+    /// The line's recipe `name`, as its file is written, with `more` after.
+    fn with(name: &str, more: &str) -> String {
+        let (_, text) = RECIPES
+            .iter()
+            .find(|(each, _)| *each == name)
+            .expect("the line's recipe");
+        format!("{text}{more}")
+    }
+
+    /// Verifies: REQ-BUILD-704. Technique: partition -- inputs that the
+    /// line holds in an order, one it does not hold, and two that make a
+    /// cycle. Oracle: the one dependency model's engine (decision 0159):
+    /// an edge to no node of the graph is refused, a cycle named.
+    #[test]
+    fn a_line_s_inputs_are_its_own_recipes_each_built_after_what_it_is_built_from() {
+        let link = |name: &str| format!("inputs:\n  - link: {name}\n    verified_in: [a:1]\n");
+        let xz = with("xz", &link("expat"));
+        let expat = with("expat", "");
+        let read = named(&[("xz", &xz), ("expat", &expat)]).expect("a line");
+        assert_eq!(read.len(), 2);
+        let refused = named(&[("xz", &with("xz", &link("zstd")))]).expect_err("unlined");
+        assert!(
+            matches!(&refused, Refused::Unlined(_))
+                && atomos_error::said(&refused).contains("zstd"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let circular = with("expat", &link("xz"));
+        let refused = named(&[("xz", &xz), ("expat", &circular)]).expect_err("a cycle");
+        assert!(
+            matches!(&refused, Refused::Cyclic(ways) if ways.len() == 1
+                && ways.iter().all(|way| way.contains("expat") && way.contains("xz"))),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(
+            refused
+                .to_string()
+                .starts_with("the line's inputs cannot be built")
         );
     }
 }

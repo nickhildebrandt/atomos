@@ -29,8 +29,10 @@
 //! - [`comments`]: what the compilers and linkers that made it say of
 //!   themselves in its `.comment` section, by which a build in an
 //!   environment of its own is told from one that took the environment's
-//!   compiler (roadmap M24.5). Besides [`measured`] nothing here reads a
-//!   section header: the loader uses none, and a library out of a package
+//!   compiler (roadmap M24.5). Besides [`measured`], and [`interface()`],
+//!   which takes each section's alignment and holds the section headers'
+//!   view of the dynamic tables to the program headers', nothing here reads
+//!   a section header: the loader uses none, and a library out of a package
 //!   is read as the loader reads it;
 //! - [`hardening`]: how it was linked to be hard to exploit -- RELRO,
 //!   `BIND_NOW`, position independence, a stack that is not executable,
@@ -48,17 +50,20 @@
 
 pub mod dlopen;
 mod dynamic;
+mod interface;
 mod note;
 mod search;
 mod symbols;
 
 use dlopen::{Dlopen, Malformed};
 use dynamic::{
-    DT_BIND_NOW, DT_FLAGS, DT_FLAGS_1, DT_NEEDED, DT_RPATH, DT_RUNPATH, DT_SONAME, Dynamic, Header,
+    DT_BIND_NOW, DT_FLAGS, DT_FLAGS_1, DT_NEEDED, DT_RPATH, DT_RUNPATH, DT_SONAME, DT_STRSZ,
+    DT_STRTAB, DT_SYMTAB, DT_VERDEF, DT_VERNEED, DT_VERSYM, Dynamic, Header, PT_DYNAMIC,
     PT_GNU_PROPERTY, PT_GNU_RELRO, PT_GNU_STACK, PT_INTERP, PT_NOTE, program_headers, slice,
     u16_at, u32_at, u64_at,
 };
 
+pub use interface::{Copied, Exported, Imported, Interface, interface};
 pub use search::{Closure, Loaded, Loader, Unmet, closure};
 pub use symbols::{Binding, Definition, Kind, Requirement, Symbol, Symbols, Version, Visibility};
 
@@ -153,6 +158,15 @@ pub enum Error {
     /// [`comments`]).
     #[error("its section headers are not 64 bytes each")]
     SectionHeaderSize,
+    /// Section headers that place a dynamic table elsewhere than its
+    /// program headers do ([`interface()`]): a linker, which reads the
+    /// first, and this reader, which reads the second, would read two
+    /// interfaces of it.
+    #[error(
+        "its section headers place its dynamic section, symbols, names or versions elsewhere than \
+         its program headers do"
+    )]
+    ViewsApart,
     /// The property note points past the file ([`hardening`]).
     #[error("its property note is outside the file")]
     PropertiesOutside,
@@ -249,6 +263,9 @@ const PF_X: u32 = 1;
 /// `DT_FLAGS`' and `DT_FLAGS_1`'s bits of binding every symbol at once.
 const DF_BIND_NOW: u64 = 0x8;
 const DF_1_NOW: u64 = 0x1;
+
+/// `DT_FLAGS_1`'s mark of a position-independent program.
+const DF_1_PIE: u64 = 0x0800_0000;
 
 /// The note type of GNU's program properties, the property of x86's
 /// control-flow features, and its two bits (the x86-64 psABI, "Program
@@ -478,6 +495,69 @@ pub fn comments(binary: &[u8]) -> Result<Vec<String>, Error> {
     Ok(out)
 }
 
+/// Whether `binary`, a program or a library [`read`] reads, is a shared
+/// library -- what a linker links a program against, reading its dynamic
+/// symbols and nothing of its code -- rather than a program: of the second
+/// kind (`ET_DYN`), with a dynamic section its program headers find
+/// (`PT_DYNAMIC`), and neither marked a position-independent program
+/// (`DF_1_PIE` in `DT_FLAGS_1`, which lld and BFD set for every `-pie` and
+/// `-static-pie` link and glibc's loader refuses to open as a library) nor
+/// naming a loader without a name of its own, as a program linked before
+/// that mark does. glibc's `libc.so.6`, which names a loader and runs, is
+/// a library by its own name. An object of the second kind with no dynamic
+/// section -- an interface stub `llvm-ifs` writes -- is none: a linker
+/// reads its symbols through its section headers, which this reader does
+/// not, so what it read of it would be less than the linker reads.
+///
+/// # Errors
+///
+/// As [`read`] for what is no program for this machine.
+pub fn library(binary: &[u8]) -> Result<bool, Error> {
+    Ok(as_library(binary, |_, _| Ok(()))?.is_some())
+}
+
+/// What `then` says of `binary`'s program headers and dynamic section
+/// where it is a shared library ([`library`]), and none where it is not:
+/// a library's tables handed on as [`library`] found them, so that what is
+/// asked of them is never asked of an object without them.
+///
+/// # Errors
+///
+/// As [`library`], and `then`'s own.
+fn as_library<T>(
+    binary: &[u8],
+    then: impl FnOnce(&[Header], &Dynamic<'_>) -> Result<T, Error>,
+) -> Result<Option<T>, Error> {
+    let object = read(binary)?;
+    if u16_at(binary, 0x10) != Some(3) {
+        return Ok(None);
+    }
+    let headers = program_headers(binary)?;
+    let Some(dynamic) = Dynamic::of(binary, &headers)? else {
+        return Ok(None);
+    };
+    let flags_1 = dynamic.all(DT_FLAGS_1).fold(0, |all, each| all | each);
+    let unnamed_program = object.interpreter.is_some() && object.soname.is_none();
+    if flags_1 & DF_1_PIE != 0 || unnamed_program {
+        return Ok(None);
+    }
+    then(&headers, &dynamic).map(Some)
+}
+
+/// Whether `binary` is a shared library ([`library`]) that a linker and
+/// this reader read the same ([`views_agree`]): none where it is no
+/// library.
+///
+/// # Errors
+///
+/// As [`library`], and [`views_agree`]'s for section headers that cannot
+/// be read.
+fn library_read_alike(binary: &[u8]) -> Result<Option<bool>, Error> {
+    as_library(binary, |headers, dynamic| {
+        views_agree(binary, headers, dynamic)
+    })
+}
+
 /// How `binary`, a program or a library [`read`] reads, was linked to be
 /// hard to exploit: what its program headers, its dynamic section and its
 /// property note (`PT_GNU_PROPERTY`, which the loader reads) say.
@@ -575,34 +655,16 @@ fn x86_features(binary: &[u8], segment: &Header) -> Result<u32, Error> {
 /// and [`Error::SectionNamesOutside`] for a table of names, or a name, past
 /// its section.
 fn sections(binary: &[u8]) -> Result<Vec<(Vec<u8>, SectionHeader)>, Error> {
-    let offset = u64_at(binary, 0x28).ok_or(Error::HeaderCut)?;
-    let size = u64::from(u16_at(binary, 0x3a).ok_or(Error::HeaderCut)?);
-    let mut count = u64::from(u16_at(binary, 0x3c).ok_or(Error::HeaderCut)?);
-    let mut names_index = u32::from(u16_at(binary, 0x3e).ok_or(Error::HeaderCut)?);
-    if offset == 0 {
+    let Some(table) = SectionTable::of(binary)? else {
         return Ok(Vec::new());
-    }
-    // Every header ELF64's size: of none, a count from the first one's
-    // would be read again and again at one place.
-    if size != 64 {
-        return Err(Error::SectionHeaderSize);
-    }
-    let first = section_header(binary, offset, size, 0)?;
-    if count == 0 {
-        count = first.size;
-    }
-    if names_index == SHN_XINDEX {
-        names_index = first.link;
-    }
+    };
     // Sections without a table of their names (SHN_UNDEF): none is named
     // anything, LLVM's counters' section neither.
-    if names_index == 0 {
+    if table.names == 0 {
         return Ok(Vec::new());
     }
-    let headers = (0..count)
-        .map(|index| section_header(binary, offset, size, index))
-        .collect::<Result<Vec<SectionHeader>, Error>>()?;
-    let names = usize::try_from(names_index)
+    let headers = table.headers(binary)?;
+    let names = usize::try_from(table.names)
         .ok()
         .and_then(|index| headers.get(index))
         .and_then(|header| slice(binary, header.offset, header.size))
@@ -624,19 +686,175 @@ fn sections(binary: &[u8]) -> Result<Vec<(Vec<u8>, SectionHeader)>, Error> {
         .collect()
 }
 
+/// The alignment of every section of `binary`, a program or a library
+/// [`read`] reads, by its index (`sh_addralign`, 0 and 1 both none): what
+/// bounds the alignment of a data object a program copies out of it, as
+/// lld and BFD take it beside the lowest set bit of the object's address
+/// (lld's `getAlignment`, `SharedFile::parse`). None for a binary without
+/// section headers, as a stripped-down one may be, where the address alone
+/// says it.
+///
+/// # Errors
+///
+/// As [`read`] for what is no program for this machine; and
+/// [`Error::SectionsOutside`] or [`Error::SectionHeaderSize`] for section
+/// headers that cannot be read.
+fn alignments(binary: &[u8]) -> Result<Vec<u64>, Error> {
+    read(binary)?;
+    let Some(table) = SectionTable::of(binary)? else {
+        return Ok(Vec::new());
+    };
+    Ok(table
+        .headers(binary)?
+        .iter()
+        .map(|header| header.alignment)
+        .collect())
+}
+
+/// Where a binary's section headers are, as its file header -- or, where
+/// that cannot hold their count or the table of names' index (0xff00
+/// sections and more), the first section's header -- says, as the System
+/// V ABI has it.
+struct SectionTable {
+    /// Where the headers begin in the file.
+    offset: u64,
+    /// The size of each.
+    size: u64,
+    /// How many there are.
+    count: u64,
+    /// The index of the section that holds their names; 0 for none.
+    names: u32,
+}
+
+impl SectionTable {
+    /// The table of `binary`; none where it has no section headers.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::HeaderCut`] for a file header cut short,
+    /// [`Error::SectionHeaderSize`] for headers of another size than
+    /// ELF64's, and [`Error::SectionsOutside`] for a first header past the
+    /// file.
+    fn of(binary: &[u8]) -> Result<Option<Self>, Error> {
+        let offset = u64_at(binary, 0x28).ok_or(Error::HeaderCut)?;
+        let size = u64::from(u16_at(binary, 0x3a).ok_or(Error::HeaderCut)?);
+        let mut count = u64::from(u16_at(binary, 0x3c).ok_or(Error::HeaderCut)?);
+        let mut names = u32::from(u16_at(binary, 0x3e).ok_or(Error::HeaderCut)?);
+        if offset == 0 {
+            return Ok(None);
+        }
+        // Every header ELF64's size: of none, a count from the first one's
+        // would be read again and again at one place.
+        if size != 64 {
+            return Err(Error::SectionHeaderSize);
+        }
+        let first = section_header(binary, offset, size, 0)?;
+        if count == 0 {
+            count = first.size;
+        }
+        if names == SHN_XINDEX {
+            names = first.link;
+        }
+        Ok(Some(Self {
+            offset,
+            size,
+            count,
+            names,
+        }))
+    }
+
+    /// Every header of the table.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::SectionsOutside`] for a header past the file.
+    fn headers(&self, binary: &[u8]) -> Result<Vec<SectionHeader>, Error> {
+        (0..self.count)
+            .map(|index| section_header(binary, self.offset, self.size, index))
+            .collect()
+    }
+}
+
 /// The file header's index of the table of section names that says the
 /// first section's header holds it instead.
 const SHN_XINDEX: u32 = 0xffff;
 
-/// A section header: its name, as an offset into the table of names, where
-/// in the file the section lies and how long it is, and the field another
-/// section is named by.
+/// The section types of the dynamic tables a linker reads of a shared
+/// library (the System V gABI; GNU's versions): its dynamic section, its
+/// symbols, and the versions of each symbol, defined and required.
+const SHT_DYNAMIC: u32 = 6;
+const SHT_DYNSYM: u32 = 11;
+const SHT_GNU_VERDEF: u32 = 0x6fff_fffd;
+const SHT_GNU_VERNEED: u32 = 0x6fff_fffe;
+const SHT_GNU_VERSYM: u32 = 0x6fff_ffff;
+
+/// Whether `binary`'s section headers, by which lld (`SharedFile::parse`)
+/// and BFD read a shared library's dynamic tables, place each where its
+/// program headers and dynamic section do, by which this reader reads
+/// them: the dynamic section at the dynamic segment's bytes, the symbol
+/// table at `DT_SYMTAB` with as many entries as its hash table counts, its
+/// names at `DT_STRTAB` of `DT_STRSZ` bytes, and the versions at
+/// `DT_VERSYM`, `DT_VERDEF` and `DT_VERNEED`. A binary with no section
+/// headers has one view alone, and a table either view lacks is the
+/// other's alone: what a linker cannot read of it, it reads nothing of.
+///
+/// # Errors
+///
+/// [`Error::SectionsOutside`] or [`Error::SectionHeaderSize`] for section
+/// headers that cannot be read.
+fn views_agree(binary: &[u8], headers: &[Header], dynamic: &Dynamic<'_>) -> Result<bool, Error> {
+    let Some(table) = SectionTable::of(binary)? else {
+        return Ok(true);
+    };
+    let sections = table.headers(binary)?;
+    let segment = headers.iter().find(|header| header.kind == PT_DYNAMIC);
+    let at =
+        |tag, section: &SectionHeader| dynamic.value(tag).is_none_or(|at| at == section.address);
+    for section in &sections {
+        let agrees = match section.kind {
+            SHT_DYNAMIC => segment.is_none_or(|segment| {
+                (segment.offset, segment.size) == (section.offset, section.size)
+            }),
+            SHT_DYNSYM => {
+                let names = usize::try_from(section.link)
+                    .ok()
+                    .and_then(|index| sections.get(index));
+                let entries = symbols::count(dynamic)
+                    .ok()
+                    .and_then(|count| count.checked_mul(symbols::SYMBOL_SIZE));
+                at(DT_SYMTAB, section)
+                    && entries.is_none_or(|length| length == section.size)
+                    && names.is_some_and(|names| {
+                        at(DT_STRTAB, names)
+                            && dynamic
+                                .value(DT_STRSZ)
+                                .is_none_or(|length| length == names.size)
+                    })
+            }
+            SHT_GNU_VERSYM => at(DT_VERSYM, section),
+            SHT_GNU_VERDEF => at(DT_VERDEF, section),
+            SHT_GNU_VERNEED => at(DT_VERNEED, section),
+            _ => true,
+        };
+        if !agrees {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// A section header: its name, as an offset into the table of names, its
+/// type, its address, where in the file the section lies and how long it
+/// is, the field another section is named by, and its alignment.
 #[derive(Clone, Copy)]
 struct SectionHeader {
     name: u32,
+    kind: u32,
+    address: u64,
     offset: u64,
     size: u64,
     link: u32,
+    alignment: u64,
 }
 
 /// The section header at `index` of the table at `offset`, each `size`
@@ -662,9 +880,12 @@ fn section_header(
         .ok_or(outside)?;
     Ok(SectionHeader {
         name: u32_at(header, 0).ok_or(outside)?,
+        kind: u32_at(header, 4).ok_or(outside)?,
+        address: u64_at(header, 16).ok_or(outside)?,
         offset: u64_at(header, 24).ok_or(outside)?,
         size: u64_at(header, 32).ok_or(outside)?,
         link: u32_at(header, 40).ok_or(outside)?,
+        alignment: u64_at(header, 48).ok_or(outside)?,
     })
 }
 
@@ -674,8 +895,8 @@ mod tests {
 
     use super::dlopen::{Dlopen, Malformed, Priority};
     use super::{
-        COUNTERS, ET_REL, Error, Hardening, Object, Symbols, comments, dlopen, hardening, measured,
-        read, symbols,
+        COUNTERS, ET_REL, Error, Hardening, Object, Symbols, alignments, comments, dlopen,
+        hardening, measured, read, symbols,
     };
 
     /// A minimal ELF program: the header, the program headers given, and
@@ -1431,5 +1652,93 @@ mod tests {
         library[align..align + 8].copy_from_slice(&4u64.to_le_bytes());
         let read = hardening(&library).expect("read");
         assert!(!read.indirect_branch_tracking && !read.shadow_stack);
+    }
+
+    /// Verifies: REQ-IMAGE-324. Technique: partition, one object of each
+    /// kind. Oracle: specification -- the gABI's `e_type`, `DF_1_PIE` as
+    /// lld and BFD set it and glibc's loader reads it. A shared library is
+    /// what a linker reads only the interface of (02-recipekeys' interface
+    /// digest); a program, whatever its kind, is not one.
+    #[test]
+    fn a_library_is_told_apart_from_a_program_of_either_kind() {
+        let asked = |edit: &dyn Fn(&mut Builder)| {
+            let mut object = Builder::new();
+            edit(&mut object);
+            super::library(&object.bytes())
+        };
+        // A library by its own name, and glibc's, which names a loader too.
+        assert_eq!(
+            asked(&|object| {
+                object.named(14, "libz.so.1");
+            }),
+            Ok(true)
+        );
+        assert_eq!(
+            asked(&|object| {
+                object
+                    .interpreter("/lib64/ld-linux-x86-64.so.2")
+                    .named(14, "libc.so.6");
+            }),
+            Ok(true)
+        );
+        // A module a program opens, which names neither.
+        assert_eq!(asked(&|_| {}), Ok(true));
+        // An object of the second kind without a dynamic section, as an
+        // interface stub of `llvm-ifs` is: what a linker reads of it is in
+        // its section headers, so it is held whole, never as a library.
+        assert_eq!(super::library(&elf(&[(1, 0, 0, 0x200)], &[])), Ok(false));
+        // A position-independent program, marked, static or not.
+        assert_eq!(
+            asked(&|object| {
+                object.tag(0x6fff_fffb, 0x0800_0001);
+            }),
+            Ok(false)
+        );
+        // One linked before the mark: a loader and no name of its own.
+        assert_eq!(
+            asked(&|object| {
+                object.interpreter("/lib64/ld-linux-x86-64.so.2");
+            }),
+            Ok(false)
+        );
+        // A program of the first kind (`ET_EXEC`).
+        assert_eq!(
+            asked(&|object| {
+                object.file_type(2);
+            }),
+            Ok(false)
+        );
+        // And what is no program is said as read says it.
+        assert_eq!(super::library(b"MZ"), read(b"MZ").map(|_| false));
+    }
+
+    /// Verifies: REQ-IMAGE-324. Technique: partition. Oracle: specification
+    /// -- the gABI's `sh_addralign`, by the section's index, as lld's
+    /// `getAlignment` reads it for a copy relocation.
+    #[test]
+    fn each_section_s_alignment_is_read_by_its_index() {
+        let mut binary = sectioned(
+            elf(&[(1, 0, 0, 0x200)], &[]),
+            &["", ".shstrtab", ".data"],
+            (3, 1, 1),
+            (0, 0),
+        );
+        let headers = usize::try_from(u64::from_le_bytes(
+            binary[0x28..0x30].try_into().expect("eight bytes"),
+        ))
+        .expect("an offset");
+        for (index, alignment) in [(1usize, 1u64), (2, 32)] {
+            let at = headers + index * 64 + 48;
+            binary[at..at + 8].copy_from_slice(&alignment.to_le_bytes());
+        }
+        assert_eq!(alignments(&binary), Ok(vec![0, 1, 32]));
+        // Without section headers, the address alone says it.
+        assert_eq!(alignments(&elf(&[(1, 0, 0, 0x200)], &[])), Ok(Vec::new()));
+        // Headers past the file are refused, and what is no program is said
+        // as read says it.
+        let mut past = binary.clone();
+        past[0x28..0x30].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert_eq!(alignments(&past), Err(Error::SectionsOutside));
+        assert_eq!(alignments(b"MZ"), read(b"MZ").map(|_| Vec::new()));
     }
 }
