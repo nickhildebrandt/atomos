@@ -32,7 +32,9 @@ bitflags! {
         /// `IFF_POINTOPOINT`: it is one end of a link to one peer, a
         /// tunnel's.
         const POINTOPOINT = libc::IFF_POINTOPOINT.cast_unsigned();
-        /// `IFF_RUNNING`: it is operational -- up, and its link with it.
+        /// `IFF_RUNNING`: it is up, and its RFC 2863 operational state is
+        /// up or unknown -- unknown where nothing has written it, as for a
+        /// loopback or a card just made (operstates.rst).
         const RUNNING = libc::IFF_RUNNING.cast_unsigned();
         /// `IFF_NOARP`: it resolves no addresses of its neighbours.
         const NOARP = libc::IFF_NOARP.cast_unsigned();
