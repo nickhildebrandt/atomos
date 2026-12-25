@@ -408,6 +408,13 @@ mod tests {
         // compositor's frame records' profile (decision 0256's
         // amendment of 2026-12-25, roadmap M22.401).
         "sched_getcpu",
+        // a range of a file made to share another's blocks, by which a
+        // system is laid into a disk's file without a byte copied
+        // (roadmap M15.121, measurement 0370).
+        "ioctl_ficlonerange",
+        // a file's extents, by which a disk's file is seen to share its
+        // system's blocks (roadmap M15.121).
+        "ioctl_fiemap",
     ];
 
     #[test]

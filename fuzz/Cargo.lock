@@ -1250,6 +1250,7 @@ dependencies = [
  "atomos-http",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-syscall-process",
  "jiff",
  "thiserror",
  "ureq",
