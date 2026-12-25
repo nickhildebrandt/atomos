@@ -332,6 +332,7 @@ fn a_codec_s_word_chooses_it_and_any_other_word_leaves_the_choice_to_the_machine
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// A format's consent is the strictest of its streams': under a pool
     /// exactly where one of its codecs is.
     #[test]

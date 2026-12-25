@@ -630,6 +630,7 @@ fn machines() -> impl Strategy<Value = (BTreeSet<&'static str>, BTreeSet<VideoCo
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Over generated machines and wishes: only rows whose every element is
     /// present are named, each once; the card's before the processor's of
     /// the same codec; the played before the unplayed, the wanted codec

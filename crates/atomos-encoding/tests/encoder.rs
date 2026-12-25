@@ -419,6 +419,7 @@ fn a_machine_offers_an_encoder_exactly_when_it_has_all_it_needs() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Over generated machines (elements x consent x codec x purpose):
     /// only encoders whose element, parser and -- on the card --
     /// post-processor are present are named, in the table's order, so the

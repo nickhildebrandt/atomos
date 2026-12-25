@@ -1050,6 +1050,7 @@ name = "atomos-encoding"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-testkit",
  "proptest",
 ]
 

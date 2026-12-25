@@ -176,6 +176,7 @@ fn a_picture_s_expected_size_is_its_bits_per_pixel_for_every_pixel() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// A higher step never expects a smaller picture, and PNG never
     /// expects a smaller one than JPEG's best (metamorphic).
     #[test]
