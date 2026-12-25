@@ -54,7 +54,7 @@ use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_journal::Priority;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
-use atomos_syscall::net::{AddressFamily, SocketType, socketpair};
+use atomos_syscall::net::{AddressFamily, SocketType, Waiting, socketpair_waiting};
 use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
@@ -357,8 +357,13 @@ fn blocked() -> Result<OwnedFd, Errno> {
 fn started(broker: &Path, guid: Guid) -> Result<(Helper, PeerConnection), Error> {
     // Not blocking from its creation: the broker's filter refuses the
     // `fcntl` that would make its end so after (decision 0139).
-    let (ours, theirs) = socketpair(AddressFamily::UNIX, SocketType::STREAM.not_blocking(), None)
-        .map_err(Error::Pair)?;
+    let (ours, theirs) = socketpair_waiting(
+        AddressFamily::UNIX,
+        SocketType::STREAM,
+        None,
+        Waiting::Returns,
+    )
+    .map_err(Error::Pair)?;
     let standard_error = std::io::stderr();
     let environment = atomos_confinement::launch::environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();

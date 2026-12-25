@@ -110,6 +110,8 @@ pub type EVP_CIPHER_CTX = evp_cipher_ctx_st;
 pub type EVP_MD = evp_md_st;
 /// OpenSSL's `EVP_MD_CTX`, declared in `<openssl/types.h>`.
 pub type EVP_MD_CTX = evp_md_ctx_st;
+/// OpenSSL's `EVP_MAC_CTX`, declared in `<openssl/types.h>`.
+pub type EVP_MAC_CTX = evp_mac_ctx_st;
 /// OpenSSL's `EVP_PKEY`, declared in `<openssl/types.h>`.
 pub type EVP_PKEY = evp_pkey_st;
 /// OpenSSL's `EVP_PKEY_CTX`, declared in `<openssl/types.h>`.
@@ -400,6 +402,12 @@ pub struct evp_md_st {
 #[repr(C)]
 #[derive(Debug)]
 pub struct evp_md_ctx_st {
+    _unused: [u8; 0],
+}
+/// OpenSSL's `struct evp_mac_ctx_st`, declared (opaque) in `<openssl/types.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct evp_mac_ctx_st {
     _unused: [u8; 0],
 }
 /// OpenSSL's `struct evp_pkey_st`, declared (opaque) in `<openssl/types.h>`.
@@ -868,6 +876,8 @@ pub const SSL_MODE_AUTO_RETRY: i32 = 4;
 pub const SSL_MODE_RELEASE_BUFFERS: i32 = 16;
 /// OpenSSL's `SSL_SESS_CACHE_OFF`, defined in `<openssl/ssl.h>`.
 pub const SSL_SESS_CACHE_OFF: i32 = 0;
+/// OpenSSL's `OPENSSL_NPN_NEGOTIATED`, defined in `<openssl/ssl.h>`.
+pub const OPENSSL_NPN_NEGOTIATED: i32 = 1;
 /// OpenSSL's `TLSEXT_NAMETYPE_host_name`, defined in `<openssl/tls1.h>`.
 pub const TLSEXT_NAMETYPE_host_name: i32 = 0;
 /// OpenSSL's `SSL_TLSEXT_ERR_OK`, defined in `<openssl/tls1.h>`.
@@ -1857,6 +1867,11 @@ unsafe extern "C" {
     pub fn EVP_aes_256_cbc() -> *const EVP_CIPHER;
     /// OpenSSL's `EVP_chacha20_poly1305`, declared in `<openssl/evp.h>`.
     pub fn EVP_chacha20_poly1305() -> *const EVP_CIPHER;
+    /// OpenSSL's `EVP_MAC_CTX_set_params`, declared in `<openssl/evp.h>`.
+    pub fn EVP_MAC_CTX_set_params(
+        ctx: *mut EVP_MAC_CTX,
+        params: *const OSSL_PARAM,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_PKEY_get_id`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_get_id(pkey: *const EVP_PKEY) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_PKEY_get_bits`, declared in `<openssl/evp.h>`.
@@ -2452,9 +2467,24 @@ unsafe extern "C" {
     pub fn SSL_CTX_clear_options(ctx: *mut SSL_CTX, op: u64) -> u64;
     /// OpenSSL's `SSL_CTX_set_options`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_options(ctx: *mut SSL_CTX, op: u64) -> u64;
+    /// OpenSSL's `SSL_select_next_proto`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_select_next_proto(
+        out: *mut *mut ::std::os::raw::c_uchar,
+        outlen: *mut ::std::os::raw::c_uchar,
+        in_: *const ::std::os::raw::c_uchar,
+        inlen: ::std::os::raw::c_uint,
+        client: *const ::std::os::raw::c_uchar,
+        client_len: ::std::os::raw::c_uint,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_CTX_set_alpn_protos`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_set_alpn_protos(
         ctx: *mut SSL_CTX,
+        protos: *const ::std::os::raw::c_uchar,
+        protos_len: ::std::os::raw::c_uint,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_set_alpn_protos`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_set_alpn_protos(
+        ssl: *mut SSL,
         protos: *const ::std::os::raw::c_uchar,
         protos_len: ::std::os::raw::c_uint,
     ) -> ::std::os::raw::c_int;
@@ -2488,6 +2518,21 @@ unsafe extern "C" {
         contextlen: usize,
         use_context: ::std::os::raw::c_int,
     ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `SSL_CTX_set_tlsext_ticket_key_evp_cb`, declared in `<openssl/tls1.h>`.
+    pub fn SSL_CTX_set_tlsext_ticket_key_evp_cb(
+        ctx: *mut SSL_CTX,
+        fp: ::std::option::Option<
+            // SAFETY: OS-1: a function OpenSSL calls back, typed as its header declares it.
+            unsafe extern "C" fn(
+                arg1: *mut SSL,
+                arg2: *mut ::std::os::raw::c_uchar,
+                arg3: *mut ::std::os::raw::c_uchar,
+                arg4: *mut EVP_CIPHER_CTX,
+                arg5: *mut EVP_MAC_CTX,
+                arg6: ::std::os::raw::c_int,
+            ) -> ::std::os::raw::c_int,
+        >,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_get0_group_name`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get0_group_name(s: *mut SSL) -> *const ::std::os::raw::c_char;
     /// OpenSSL's `SSL_CTX_set_cipher_list`, declared in `<openssl/ssl.h>`.
@@ -2499,6 +2544,11 @@ unsafe extern "C" {
     pub fn SSL_CTX_new(meth: *const SSL_METHOD) -> *mut SSL_CTX;
     /// OpenSSL's `SSL_CTX_free`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_free(arg1: *mut SSL_CTX);
+    /// OpenSSL's `SSL_CTX_set_timeout`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_CTX_set_timeout(
+        ctx: *mut SSL_CTX,
+        t: ::std::os::raw::c_long,
+    ) -> ::std::os::raw::c_long;
     /// OpenSSL's `SSL_CTX_get_cert_store`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_get_cert_store(arg1: *const SSL_CTX) -> *mut X509_STORE;
     /// OpenSSL's `SSL_CTX_set_cert_store`, declared in `<openssl/ssl.h>`.
@@ -2507,6 +2557,8 @@ unsafe extern "C" {
     pub fn SSL_get_current_cipher(s: *const SSL) -> *const SSL_CIPHER;
     /// OpenSSL's `SSL_CIPHER_get_name`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CIPHER_get_name(c: *const SSL_CIPHER) -> *const ::std::os::raw::c_char;
+    /// OpenSSL's `SSL_has_pending`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_has_pending(s: *const SSL) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_set_bio`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_bio(s: *mut SSL, rbio: *mut BIO, wbio: *mut BIO);
     /// OpenSSL's `SSL_get_rbio`, declared in `<openssl/ssl.h>`.
@@ -2534,6 +2586,8 @@ unsafe extern "C" {
     pub fn SSL_SESSION_new() -> *mut SSL_SESSION;
     /// OpenSSL's `SSL_SESSION_free`, declared in `<openssl/ssl.h>`.
     pub fn SSL_SESSION_free(ses: *mut SSL_SESSION);
+    /// OpenSSL's `SSL_set_session`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_set_session(to: *mut SSL, session: *mut SSL_SESSION) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_get1_peer_certificate`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get1_peer_certificate(s: *const SSL) -> *mut X509;
     /// OpenSSL's `SSL_get_peer_cert_chain`, declared in `<openssl/ssl.h>`.
@@ -2616,6 +2670,10 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_get_session`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get_session(ssl: *const SSL) -> *mut SSL_SESSION;
+    /// OpenSSL's `SSL_get1_session`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_get1_session(ssl: *mut SSL) -> *mut SSL_SESSION;
+    /// OpenSSL's `SSL_get_SSL_CTX`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_get_SSL_CTX(ssl: *const SSL) -> *mut SSL_CTX;
     /// OpenSSL's `SSL_get_verify_result`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get_verify_result(ssl: *const SSL) -> ::std::os::raw::c_long;
     /// OpenSSL's `SSL_SESSION_set1_master_key`, declared in `<openssl/ssl.h>`.
