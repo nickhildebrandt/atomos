@@ -25,7 +25,6 @@
 
 mod media;
 
-
 use super::{
     AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted,
     reassigned,
@@ -875,7 +874,11 @@ fn from_outside() -> Vec<Expectation> {
     // `systemd.ssh_listen=` word -- no socket of `sshd`'s exists but the
     // `ssh` block's, which is no socket unit of the generator's names.
     let effect = Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: Breaker::Unbreakable(
+            Why::Elsewhere,
+            "no socket of sshd's but the ssh block's is shown able to fail by the QEMU \
+             acceptance, which starts the machine handed an ssh.listen credential",
+        ),
         id: "hardening:ssh_declared_only".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
