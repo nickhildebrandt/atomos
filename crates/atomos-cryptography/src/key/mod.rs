@@ -40,6 +40,11 @@ use crate::digest::{Revoking, Sha2};
 
 pub use passphrase::Unopened;
 
+/// How long an Ed25519 key's private half, its seed, is, in bytes (RFC
+/// 8032, section 5.1.5): what [`PrivateKey::ed25519_from_seed`] takes and
+/// [`PrivateKey::ed25519_seed`] gives.
+pub const SEED: usize = 32;
+
 /// A private key, OpenSSL's from the moment it is made or read, never
 /// copied out and never printed: OpenSSL wipes it when it goes.
 #[derive(Clone)]
@@ -160,7 +165,7 @@ impl PrivateKey {
     /// # Errors
     ///
     /// [`Refused`] where OpenSSL would not take it.
-    pub fn ed25519_from_seed(seed: &[u8; 32]) -> Result<Self, Refused> {
+    pub fn ed25519_from_seed(seed: &[u8; SEED]) -> Result<Self, Refused> {
         let key = PKey::private_key_from_raw_bytes(seed, Id::ED25519)?;
         Ok(Self { key })
     }
@@ -171,12 +176,12 @@ impl PrivateKey {
     /// # Errors
     ///
     /// [`Refused`] for a key of another kind, which has no seed.
-    pub fn ed25519_seed(&self) -> Result<SecretBox<[u8; 32]>, Refused> {
+    pub fn ed25519_seed(&self) -> Result<SecretBox<[u8; SEED]>, Refused> {
         if self.kind() != Some(Kind::Ed25519) {
             return Err(Refused::policy("only an Ed25519 key has a seed"));
         }
         let mut raw = self.key.raw_private_key()?;
-        let seed = SecretBox::init_with_mut(|seed: &mut [u8; 32]| {
+        let seed = SecretBox::init_with_mut(|seed: &mut [u8; SEED]| {
             for (to, from) in seed.iter_mut().zip(&raw) {
                 *to = *from;
             }
@@ -368,6 +373,16 @@ impl PublicKey {
     pub fn rsa_components(&self) -> Option<(Vec<u8>, Vec<u8>)> {
         let rsa = self.key.rsa().ok()?;
         Some((rsa.modulus().to_vec(), rsa.public_exponent().to_vec()))
+    }
+
+    /// An RSA key as PKCS #1 writes it (RFC 8017, A.1.1): the DER of a
+    /// `SEQUENCE` of the modulus and the exponent, each an unsigned
+    /// `INTEGER` -- what systemd names a PCR policy key by the SHA-256 of.
+    /// `None` for a key of another kind.
+    #[must_use]
+    pub fn rsa_pkcs1(&self) -> Option<Vec<u8>> {
+        let (modulus, exponent) = self.rsa_components()?;
+        Some(crate::public_key::rsa_pkcs1(&modulus, &exponent))
     }
 
     /// What the key is, where the policy names its kind.
@@ -596,6 +611,50 @@ pub(crate) mod tests {
         assert_eq!(rebuilt.kind(), Some(Kind::Rsa(RsaBits::B2048)));
         let ed25519 = PrivateKey::generate(Kind::Ed25519).expect("made");
         assert_eq!(ed25519.public().expect("public").rsa_components(), None);
+    }
+
+    /// Verifies: REQ-SIGN-83. Technique: partition. Oracle: specification.
+    /// RFC 8017's `RSAPublicKey` (A.1.1) in X.690's DER, written out by hand.
+    #[test]
+    fn an_rsa_key_s_pkcs1_form_is_its_modulus_and_exponent_as_unsigned_integers() {
+        // A modulus whose first bit is set is led by a zero byte.
+        let public = PublicKey::rsa(&[0x80, 0x01], &[1, 0, 1]).expect("a key");
+        assert_eq!(
+            hex::encode(public.rsa_pkcs1().expect("RSA")),
+            "300a02030080010203010001"
+        );
+        let ed25519 = PrivateKey::generate(Kind::Ed25519).expect("made");
+        assert_eq!(ed25519.public().expect("public").rsa_pkcs1(), None);
+    }
+
+    /// Verifies: REQ-SIGN-83. Technique: differential. Oracle: reference.
+    /// `openssl rsa -RSAPublicKey_out`, which writes PKCS #1's form.
+    #[test]
+    #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+    fn openssl_writes_an_rsa_key_s_pkcs1_form_as_this_crate_does() {
+        let directory = crate::tls::tests::directory("key-pkcs1");
+        let at = directory.path();
+        let key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048)).expect("made");
+        let public = key.public().expect("public");
+        std::fs::write(at.join("public.pem"), public.pem().expect("PEM")).expect("written");
+        openssl(
+            at,
+            &[
+                "rsa",
+                "-pubin",
+                "-in",
+                "public.pem",
+                "-RSAPublicKey_out",
+                "-outform",
+                "DER",
+                "-out",
+                "pkcs1.der",
+            ],
+        );
+        assert_eq!(
+            public.rsa_pkcs1().expect("RSA"),
+            std::fs::read(at.join("pkcs1.der")).expect("written")
+        );
     }
 
     #[test]

@@ -148,14 +148,12 @@ mod tests {
         let share = at.path().join("zfs-arc-share");
         let parameter = at.path().join("zfs_arc_max");
         std::fs::write(&share, "44\n").expect("written");
-        let memory = std::fs::read_to_string("/proc/meminfo")
-            .expect("/proc/meminfo")
-            .lines()
-            .find_map(|line| line.strip_prefix("MemTotal:"))
-            .and_then(|rest| rest.trim().strip_suffix(" kB"))
-            .and_then(|number| number.trim().parse::<u64>().ok())
-            .expect("MemTotal in kB")
-            * 1024;
+        let memory = atomos_syscall_process::meminfo::read(
+            &std::fs::read("/proc/meminfo").expect("/proc/meminfo"),
+        )
+        .expect("the kernel's own lines")
+        .total()
+        .expect("MemTotal in kB");
         let most = memory / 100 * 44 + memory % 100 * 44 / 100;
         let arc = here(&share, &parameter).expect("written");
         assert_eq!((arc.memory, arc.most), (memory, most));

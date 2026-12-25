@@ -162,6 +162,9 @@ atomos-toolchain-file = { workspace = true }
 # reader of tab-separated values, its columns declared once (roadmap
 # M0.296).
 atomos-tsv = { workspace = true }
+# An address apt prints percent-decoded, and a package URL's components
+# percent-encoded, by the one codec (decision 0366).
+atomos-uri = { workspace = true }
 # Where a value of the configuration was written, which a refusal names
 # (decision 0126).
 atomos-yaml = { workspace = true }

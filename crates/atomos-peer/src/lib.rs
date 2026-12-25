@@ -58,6 +58,10 @@
 //! in itself, and so what that unit held at most ([`peak`]): what a unit
 //! instantiated for one connection, or one whose machine reboots after it,
 //! says as it ends (measurement 0240, amended 2026-12-26).
+//!
+//! The users a process runs as -- its real, effective, saved and file
+//! system user IDs -- are read from its `/proc/<pid>/status` by
+//! [`status::read`], the one reader of that file's `Uid:` line.
 
 #![forbid(unsafe_code)]
 
@@ -67,6 +71,7 @@ pub mod logind;
 pub mod members;
 pub mod peak;
 pub mod session;
+pub mod status;
 pub mod unit;
 
 use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};

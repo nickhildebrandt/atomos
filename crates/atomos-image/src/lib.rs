@@ -3,8 +3,10 @@
 //! The encoders an image is made of: squashfs, the initramfs and the UKI, and
 //! for a disk the FAT filesystem, the GPT, the sparse raw file every
 //! hypervisor imports ([`raw`]) and the descriptor VMware reads it through
-//! ([`vmdk`]), what the UKI will measure into PCR 11 ([`pcr`]) and the
-//! counter the TPM keeps a machine's minimum version in ([`floor`]) -- and
+//! ([`vmdk`]), the one reader of a PE image's headers the UKI and its
+//! signature are read through ([`pe`]), what the UKI will measure into PCR
+//! 11 ([`pcr`]) and the counter the TPM keeps a machine's minimum version in
+//! ([`floor`]) -- and
 //! the one reader, [`read`], that finds the UKI again in whatever a build or
 //! the installer wrote. A disk that holds another system is the one written
 //! in place: its table read and added to ([`gpt::read`]) and its ESP shared,
@@ -36,6 +38,7 @@ pub mod load_option;
 pub mod medium;
 pub mod overlay;
 pub mod pcr;
+pub mod pe;
 pub mod qcow2;
 pub mod raw;
 pub mod read;

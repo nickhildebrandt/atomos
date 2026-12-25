@@ -1069,7 +1069,7 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
     workspace
         .rootfs()
         .directory(
-            atomos_config::schema::update::RECEIVER_TABLE,
+            &atomos_config::schema::update::receiver_table(),
             0o755,
             atomos_modulekit::rootfs::Owner::ROOT,
         )
@@ -1127,6 +1127,6 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
     assert!(
         !workspace
             .rootfs()
-            .exists(atomos_config::schema::update::RECEIVER_TABLE)
+            .exists(&atomos_config::schema::update::receiver_table())
     );
 }

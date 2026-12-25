@@ -277,19 +277,15 @@ impl Free {
         )
     }
 
-    /// What `meminfo`, the text of `/proc/meminfo`, says is free, under the
+    /// What `meminfo`, the text of `/proc/meminfo`, says is free, read by
+    /// its one parser ([`atomos_syscall_process::meminfo`]), under the
     /// control groups below `groups` that `cgroup`, the text of
     /// `/proc/self/cgroup`, names: this process's group, and each it is in.
+    /// A text the parser refuses says nothing.
     #[must_use]
     pub fn of(meminfo: &str, groups: &Path, cgroup: &str) -> Self {
-        let field = |name: &str| {
-            meminfo
-                .lines()
-                .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
-                .and_then(|value| value.trim().strip_suffix(" kB"))
-                .and_then(|kibibytes| kibibytes.trim().parse::<u64>().ok())
-                .map_or(0, |kibibytes| kibibytes.saturating_mul(1024))
-        };
+        let said = atomos_syscall_process::meminfo::read(meminfo.as_bytes()).ok();
+        let field = |name: &str| said.as_ref().and_then(|said| said.bytes(name)).unwrap_or(0);
         Self {
             memory: field("MemAvailable"),
             swap: field("SwapFree"),

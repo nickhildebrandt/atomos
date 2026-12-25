@@ -542,7 +542,8 @@ fn settings_without_a_lookup_answer_every_application_at_once_that_no_source_mea
     // nothing can measure where the machine is. Every session is answered
     // NoSource at once, whatever it was granted -- the portal's position
     // not available -- and none becomes a use.
-    let written = Settings::read(&format!("caller {CALLER} watch uses\n")).expect("the settings");
+    let written =
+        Settings::read(format!("caller {CALLER} watch uses\n").as_bytes()).expect("the settings");
     assert_eq!(written, settings(false));
     let mut service = Service::new(written, offset());
     service.seen(around());

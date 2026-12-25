@@ -67,7 +67,7 @@ use atomos_config::schema::journal::GROUP;
 use atomos_config::schema::telemetry::{
     AUTHORITY, Account as Owner, METRICS_UNIT, Provider, UNIT, entry, provider, providers,
 };
-use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
+use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
 use atomos_config::state::{BUFFER, CURSOR};
 use atomos_modulekit::build::Build;
@@ -80,6 +80,7 @@ use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
 use atomos_program_manifest::{
     Directories, Kind, Limits, Network, ProgramManifest, Recovery, Restart, Root, Shown, User,
 };
+use atomos_vault::CREDENTIAL_TABLES;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
@@ -420,20 +421,22 @@ impl Legacy for Telemetry {
                 })
             })
             .collect::<Result<Vec<Provider>, Error>>()?;
+        let settings = Settings {
+            to: to.clone(),
+            root: root.to_owned(),
+            journal: journal.clone(),
+            sources: providers
+                .iter()
+                .map(|provider| provider.interface.to_owned())
+                .collect(),
+        }
+        .written()
+        .map_err(systemfile::unwritable(ID))?;
         systemfile::install(
             build.image,
             &SystemFile {
                 path: FILE.to_owned(),
-                contents: Settings {
-                    to: to.clone(),
-                    root: root.to_owned(),
-                    journal: journal.clone(),
-                    sources: providers
-                        .iter()
-                        .map(|provider| provider.interface.to_owned())
-                        .collect(),
-                }
-                .written(),
+                contents: settings,
                 because:
                     "where atomos-node ships the journal to, and where it reads it (telemetry)"
                         .to_owned(),

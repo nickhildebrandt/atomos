@@ -11,14 +11,15 @@
 //! reads. What signs SSH's certificates is therefore an Ed25519 key, and it
 //! is made, kept and used here -- the project's SSH host authority
 //! ([decision 0268](../../../../docs/decisions/0268-ssh-host-certificates-from-the-project-s-vault.md))
-//! is one. What the signature is over -- the certificate's fields, in
-//! OpenSSH's wire form -- is the caller's; checking one is the caller's too,
-//! by the public half's own code.
+//! is one. What the signature is over -- the certificate's fields -- is the
+//! caller's; checking one is the caller's too, by the public half's own code.
 //!
-//! That wire form is [`wire`]: SSH's encoding of its data types (RFC 4251,
-//! section 5), the one reader and writer of it, which the vault's
-//! administrators, certificates and revocation lists are written in and the
-//! test daemon's SSH auditor reads a server's offer by.
+//! The wire form those fields are written in is [`wire`]'s, the one place
+//! every structure of SSH's atomos writes or reads is written and read: the
+//! encoding's types (RFC 4251, section 5) and a public key's blob (RFC 4253,
+//! section 6.6; RFC 8709) -- the vault's administrators, certificates and
+//! revocation lists, and the offer of a server the test daemon's SSH
+//! auditor reads.
 
 pub mod wire;
 
