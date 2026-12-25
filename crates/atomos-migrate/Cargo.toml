@@ -1,0 +1,24 @@
+[package]
+name = "atomos-migrate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The executor of migrations (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike"
+
+[dependencies]
+# A plan's steps are the module kit's declared migrations, its generations
+# and its limits those of decision 0051 (roadmap M16.1).
+atomos-modulekit = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A moment's arithmetic held to its laws over any moment and limit (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

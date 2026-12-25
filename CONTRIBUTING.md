@@ -1159,7 +1159,14 @@ software a project brings one model with the readers and writers of its
 formats, `atomos-code-coverage`: LCOV's tracefile read and written, V8's
 coverage read and laid over its source, Cobertura's XML written, and the
 join of two coverages -- one kind of data, read by one crate wherever the
-coverage run reads it.
+coverage run reads it;
+and roadmap M16.12 (research atomos-migrations §2.11 level 1, §5.1), which
+made the executor of migrations a crate, `atomos-migrate`, before its
+reconciler exists, so that its contract with the world -- observations in,
+fenced effects and waits with their limits out, time and chance handed in
+-- is what the deterministic simulation drives the planner and the executor
+through, and the simulation a crate of test code of its own,
+`atomos-migrate-simulator`, which no program links.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1335,6 +1342,8 @@ can test.
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
+| `atomos-migrate` | The executor of migrations (roadmap M16.7) and its contract with the fleet and the world (M16.12): a planner handed the fleet and answering with the plan, and a reconciler handed the signed plan, an observation and a context of time, life and chance, and deciding effects fenced by the plan's digest and the lease's generation and holder, each written under an optimistic precondition, and waits each with its limit and its declared consequence -- no input or output of its own, so that the device, the cluster controller and the driver host it alike |
+| `atomos-migrate-simulator` | The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and a reference planner and reconciler with a breaker for each invariant -- test code, never shipped |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output |
 | `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
@@ -2138,6 +2147,19 @@ inherited from the workspace, each by the crate it is:
   read their graphs by it alike, so that one graph gives one answer
   wherever it is read ([decision
   0159](docs/decisions/0159-the-dependency-model-s-engine.md)).
+- `atomos-migrate` depends on `atomos-modulekit` alone, whose declared
+  migrations, generations and limits a plan is made of (roadmap M16.1). It
+  does no input or output and reads no clock: what it knows of time and
+  chance it is handed, so that a simulation can run it whole (roadmap
+  M16.12) and every host of it decides alike.
+- `atomos-migrate-simulator` depends on `atomos-migrate`, whose contract it
+  drives, on `atomos-modulekit`, whose declarations its plans carry, and on
+  `atomos-graph`, whose structure function derives each group's budget, so
+  that the simulation judges budgets by the one answer to "may these go
+  down together" (dependency-model §3.2), and on `hex`, the one way atomos
+  writes hexadecimal (decision 0053), for the tape in a run's first line.
+  It is test code: its scheduler, fleet and adversary are its own, without
+  a dependency (roadmap M16.12), and no program depends on it.
 - `atomos-composition` depends on `atomos-graph`, whose graph it keeps,
   on `atomos-cryptography`, for the record's and the catalogue's digests,
   and on `atomos-kernel-modules`, whose module tree it draws a module's
@@ -3076,7 +3098,7 @@ and a test of it to compare every row with the source (class T).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: accounts, archive, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
-    kernel-modules, keyring, location, mdns, modulekit, modules, netlink,
+    kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a

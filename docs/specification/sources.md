@@ -69,7 +69,7 @@ entered by the block that adds it.
 | [0048](../decisions/0048-kanidm.md) | amended 2026-12-20 | superseded by Q-346, Q-347 | owed: IDENTITY |
 | [0049](../decisions/0049-modules-as-webassembly-components.md) | - | in force | owed: MODULE |
 | [0050](../decisions/0050-owners-as-data.md) | - | superseded by [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | REQ-PERM-42; owed: BUILD |
-| [0051](../decisions/0051-every-step-has-a-time-limit.md) | - | in force | REQ-CI-66, REQ-CI-397, REQ-CI-399; owed: BUILD, MODULE |
+| [0051](../decisions/0051-every-step-has-a-time-limit.md) | - | in force | REQ-CI-66, REQ-CI-397, REQ-CI-399, REQ-MIGRATIONS-31; owed: BUILD, MODULE |
 | [0052](../decisions/0052-tempfile.md) | amended 2026-12-24 | in force | REQ-CI-552, REQ-CI-553, REQ-CI-567, REQ-DEP-11, REQ-FILE-5; owed: TEST |
 | [0053](../decisions/0053-hex.md) | - | in force | owed: DEP |
 | [0054](../decisions/0054-zfs-the-one-filesystem.md) | amended 2026-12-20 | in force in part; superseded in part by Q-362, Q-585 | REQ-BOOT-79, REQ-BOOT-155, REQ-SIGN-33, REQ-SIGN-37, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-75, REQ-VAULT-103, REQ-VAULT-104, REQ-VAULT-105, REQ-VAULT-111; owed: STORAGE, BUILD |
@@ -164,7 +164,7 @@ entered by the block that adds it.
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
 | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | - | in force | REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-CI-587; owed: SYSCALL, DESKTOP |
 | [0158](../decisions/0158-the-postgresql-pooler.md) | - | in force | owed: DATABASE |
-| [0159](../decisions/0159-the-dependency-model-s-engine.md) | - | in force | owed: BUILD, MODULE |
+| [0159](../decisions/0159-the-dependency-model-s-engine.md) | - | in force | REQ-MIGRATIONS-34; owed: BUILD, MODULE |
 | [0160](../decisions/0160-three-retention-classes.md) | - | in force | owed: OBSERVE, CONFIG |
 | [0161](../decisions/0161-graded-containment.md) | - | in force | REQ-FIREWALL-78, REQ-FIREWALL-79, REQ-FIREWALL-80, REQ-FIREWALL-81, REQ-FIREWALL-185, REQ-FIREWALL-186, REQ-FIREWALL-187 |
 | [0162](../decisions/0162-one-software-advisory-step.md) | - | in force | owed: SCAN, BUILD |
@@ -1973,7 +1973,7 @@ entered by the block that adds it.
 | M16.9 | amended 2026-12-21 | in force | owed: CLUSTER |
 | M16.10 | amended 2026-12-20 | in force | REQ-UPDATE-176 |
 | M16.11 | - | in force | owed: STORAGE |
-| M16.12 | - | in force | REQ-UPDATE-175; owed: TEST |
+| M16.12 | amended 2026-12-24 | in force | REQ-MIGRATIONS-29, REQ-MIGRATIONS-30, REQ-MIGRATIONS-31, REQ-MIGRATIONS-32, REQ-MIGRATIONS-33, REQ-MIGRATIONS-34, REQ-MIGRATIONS-35, REQ-MIGRATIONS-36, REQ-MIGRATIONS-37, REQ-UPDATE-175; owed: TEST |
 | M16.13 | amended 2026-12-20 | in force | REQ-MIGRATIONS-18; owed: CLUSTER |
 | M16.14 | amended 2026-12-20 | superseded by Q-605 | owed: CLUSTER |
 | M16.15 | - | in force | owed: CLUSTER |

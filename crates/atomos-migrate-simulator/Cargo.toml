@@ -1,0 +1,33 @@
+[package]
+name = "atomos-migrate-simulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The deterministic simulation of the planner and the executor (roadmap M16.12): an in-memory fleet of units, groups, budgets and a clock, a seeded adversary that crashes units, delays, reorders and repeats observations, fails steps, cuts the driver off, takes the reconciler down between any two effects and takes it for dead while it decides on, a scheduler of its own, the invariants judged over every trace against the fleet, and a reference planner and reconciler with a breaker for each invariant -- test code, never shipped"
+
+[dependencies]
+# Each group's budget derived by the one structure function (decision 0159,
+# dependency-model §3.2), never a copy of "may these go down together".
+atomos-graph = { workspace = true }
+# The contract the simulated reconciler keeps with the world.
+atomos-migrate = { workspace = true }
+# A plan's migrations, declared and held to the module kit's rules
+# (roadmap M16.1), and the limits of decision 0051.
+atomos-modulekit = { workspace = true }
+# A run's tape written in its first line, the one way atomos writes
+# hexadecimal (decision 0053).
+hex = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Every invariant held over generated seeds, and the scheduler's
+# determinism (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

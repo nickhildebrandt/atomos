@@ -7,7 +7,8 @@ moves that state forward with one mechanism for atomos and every module:
 **migrations**, declared as data by the module that owns the state, composed
 into a plan by the planner, and carried out by the executor. This page is the
 artefact a module declares (roadmap M16.1); the planner (M16.2), the
-simulation (M16.12) and the executor (M16.7) are built on it. The design and
+[simulation](migration-simulation.md) (M16.12) and the executor (M16.7) are
+built on it. The design and
 its prior art are the research `atomos-migrations.md`, sections 2.2, 2.3 and
 2.10; the code is `atomos_modulekit::migration`.
 
@@ -313,5 +314,7 @@ state into a new form is a declared migration too (CONTRIBUTING §13a).
   declares its migrations
 - [The database standards](../database/access.md) -- `sql.apply`, expand and
   contract
+- [The simulation of a rollout](migration-simulation.md) -- the planner and
+  the executor run against a simulated fleet and an adversary
 - [Decision 0051](../decisions/0051-every-step-has-a-time-limit.md) -- every
   step has a limit
