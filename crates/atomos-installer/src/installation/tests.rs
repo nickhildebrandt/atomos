@@ -5,13 +5,15 @@
 
 #![cfg(test)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_hardware::asked::{Above, Asked};
 use atomos_hardware::capability::Capability;
-use atomos_hardware::judged::Dimension;
+use atomos_hardware::cpuid::Processor;
+use atomos_hardware::fitness::Running;
+use atomos_hardware::judged::Acknowledged;
 use atomos_hardware::requirements::Level;
 use atomos_settings::Naming;
 
@@ -93,9 +95,12 @@ fn a_machine(root: &Path, blocks: u32, cores: u32) {
     atomos_testkit::disks::plain_queue(root, "sys/block/vda");
 }
 
-/// What every machine's processor has here.
-fn processor() -> BTreeSet<Capability> {
-    [Capability::MicroarchitectureLevel, Capability::Aes].into()
+/// What every machine's processor answers here.
+fn processor() -> Processor {
+    Processor {
+        capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
+        hypervisor: false,
+    }
 }
 
 /// What a bare image asks, as a build records it: a processor, the
@@ -168,7 +173,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
         hardware_held(
             &Image {
                 declared,
-                needs: &Needs::declared(declared, &Level::default(), &built),
+                needs: &Needs::declared(declared, &Level::default(), &built, Running::TheImage),
                 uki: (Path::new("/srv/gw.efi"), &built),
                 system: system(&held, &image),
             },
@@ -190,7 +195,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
         hardware_held(
             &Image {
                 declared: &declared,
-                needs: &Needs::declared(&declared, &Level::default(), &built),
+                needs: &Needs::declared(&declared, &Level::default(), &built, Running::TheImage),
                 uki: (Path::new("/srv/gw.efi"), &built),
                 system: system(&held, &image),
             },
@@ -226,10 +231,87 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
             && why.contains("warning: below-recommended-processors"),
         "{why}"
     );
-    declared.acknowledged = [Dimension::Processors].into();
+    declared.acknowledged = Acknowledged::of(["below-recommended-processors"]);
     assert_eq!(held_by(&declared), Ok(()));
+    // Four processors, and the acknowledgement still written: this machine
+    // is known not to raise it, and it answers nothing -- refused, in atomos
+    // Setup as on the command line, by the one hold (decision 0099 as
+    // amended 2026-12-24).
     a_machine(&root, 32, 4);
-    declared.acknowledged = BTreeSet::new();
+    let why = held_by(&declared).expect_err("stale");
+    assert!(
+        why.contains("the configuration acknowledges what this machine is known not to raise")
+            && why.contains(
+                "\"below-recommended-processors\" is acknowledged, and nothing raises it"
+            ),
+        "{why}"
+    );
+    declared.acknowledged = Acknowledged::default();
+    assert_eq!(held_by(&declared), Ok(()));
+}
+
+#[test]
+fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_of() {
+    // Requirement: decision 0154, a finding of a rule's held until the
+    // configuration acknowledges it, and then said; decision 0308, what
+    // could not be read warned of, and what was not reported said once,
+    // neutrally -- neither refuses the machine. Technique: partition of the
+    // processor's flaws as the kernel says them -- one unmitigated, a list
+    // that does not read, none reported. Oracle: the rule
+    // `processor-vulnerable` (the kernel's ABI, sysfs-devices-system-cpu)
+    // and what the hold refuses.
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("machine");
+    let output = atomos_output::Output::new(false);
+    let built = uki("roothash=00");
+    let held = atomos_image::verity::write(&[1; 4096], [0; 32]).expect("a block");
+    let image = [1; 4096];
+    let held_by = |declared: &Declared| {
+        hardware_held(
+            &Image {
+                declared,
+                needs: &Needs::declared(declared, &Level::default(), &built, Running::TheImage),
+                uki: (Path::new("/srv/gw.efi"), &built),
+                system: system(&held, &image),
+            },
+            &Destination::This,
+            &Here {
+                root: &root,
+                processor: processor(),
+                efivars: Path::new("/nowhere"),
+                mounts: Path::new("/nowhere"),
+            },
+            &output,
+        )
+        .map_err(|error| atomos_error::said(&error))
+    };
+    let mut declared = crate::declared::tests::declared("gw", Vec::new());
+    declared.hardware = asked(4);
+    a_machine(&root, 32, 4);
+    put(&root.join("proc/cmdline"), b"BOOT_IMAGE=/vmlinuz quiet\n");
+    // One flaw unmitigated: held until acknowledged, then said.
+    put(
+        &root.join("sys/devices/system/cpu/vulnerabilities/spectre_v2"),
+        b"Vulnerable\n",
+    );
+    let why = held_by(&declared).expect_err("unacknowledged");
+    assert!(why.contains("processor-vulnerable"), "{why}");
+    declared.acknowledged = Acknowledged::of(["processor-vulnerable"]);
+    assert_eq!(held_by(&declared), Ok(()));
+    // A line the kernel never writes: unread, warned of, and the machine
+    // not refused for it -- nor for the acknowledgement, which a fact not
+    // known never contradicts (decision 0099 as amended 2026-12-24).
+    put(
+        &root.join("sys/devices/system/cpu/vulnerabilities/spectre_v2"),
+        b"\n",
+    );
+    assert_eq!(held_by(&declared), Ok(()));
+    // No flaw reported, the kernel started with `mitigations=off`: said
+    // once, neutrally.
+    put(
+        &root.join("proc/cmdline"),
+        b"BOOT_IMAGE=/vmlinuz mitigations=off quiet\n",
+    );
     assert_eq!(held_by(&declared), Ok(()));
 }
 
@@ -282,7 +364,7 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
         nvme: 256_000_000_000,
         ..Level::default()
     };
-    let needs = Needs::declared(&declared, &floor, &built);
+    let needs = Needs::declared(&declared, &floor, &built, Running::TheImage);
     assert_eq!(needs.requirements.minimum.memory, 16 << 30);
     let held_here = || {
         hardware_held(
@@ -478,7 +560,12 @@ impl Desk {
         installed(
             &Image {
                 declared,
-                needs: &Needs::declared(declared, &Level::default(), &self.built),
+                needs: &Needs::declared(
+                    declared,
+                    &Level::default(),
+                    &self.built,
+                    Running::TheImage,
+                ),
                 uki: (Path::new("/srv/desk.efi"), &self.built),
                 system: system(&self.held, &self.image),
             },

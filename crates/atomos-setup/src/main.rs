@@ -106,7 +106,10 @@ fn main() {
     }
     let installed = installed(
         Path::new("/"),
-        (&BTreeMap::new(), atomos_hardware::cpuid::capabilities()),
+        (
+            &BTreeMap::new(),
+            atomos_hardware::cpuid::Processor::detected(),
+        ),
         &output,
     )
     .map_err(|error| output.error(&atomos_error::said(&error)));
@@ -177,7 +180,7 @@ fn installed(
     root: &Path,
     (named, processor): (
         &BTreeMap<String, PathBuf>,
-        std::collections::BTreeSet<atomos_hardware::capability::Capability>,
+        atomos_hardware::cpuid::Processor,
     ),
     output: &Output,
 ) -> Result<(), Error> {
@@ -201,7 +204,14 @@ fn installed(
     let floor = atomos_update::machine::Machine::under(root)
         .hardware_floor()
         .map_err(Error::Floor)?;
-    let needs = installation::Needs::declared(&declared, &floor.minimum, started.uki().1);
+    // What Setup installs is the image the machine started: the one that
+    // runs here, whose microcode the processor took at this start.
+    let needs = installation::Needs::declared(
+        &declared,
+        &floor.minimum,
+        started.uki().1,
+        atomos_hardware::fitness::Running::TheImage,
+    );
     let mounts = root.join(atomos_mounts::MOUNTINFO.trim_start_matches('/'));
     let here = Here {
         root,
@@ -273,7 +283,7 @@ fn read(path: &Path, what: &str) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     use std::path::Path;
 
     use super::{ESP, Error, STAGED, installed};
@@ -295,7 +305,7 @@ mod tests {
     fn run(root: &Path, named: &BTreeMap<String, std::path::PathBuf>) -> Result<(), Error> {
         installed(
             root,
-            (named, BTreeSet::new()),
+            (named, atomos_hardware::cpuid::Processor::default()),
             &atomos_output::Output::new(false),
         )
     }
