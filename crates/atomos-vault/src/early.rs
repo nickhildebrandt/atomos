@@ -156,7 +156,8 @@ impl SealedEarlyKey {
         let (Some(header), Some(body), None) = (parts.next(), parts.next(), parts.next()) else {
             return Err(damaged("is not its three parts, apart by spaces"));
         };
-        let body = format::base64::decode(body).ok_or_else(|| damaged("is not base64"))?;
+        let body = atomos_cryptography::base64::decode_unpadded(body)
+            .map_err(|_| damaged("is not base64"))?;
         let (cost, salt) = format::parameters(header)?;
         if format::header(cost, &salt) != header {
             return Err(damaged("has a header atomos does not write so"));
@@ -185,7 +186,7 @@ impl std::fmt::Display for SealedEarlyKey {
             formatter,
             "{MAGIC} {} {}",
             format::header(self.cost, &self.salt),
-            format::base64::encode(&self.body)
+            atomos_cryptography::base64::encode_unpadded(&self.body)
         )
     }
 }
@@ -322,7 +323,7 @@ mod tests {
                 .expect("sealed");
         let line = format!(
             "atomos-early-key {header} {}",
-            crate::format::base64::encode(&sealed)
+            atomos_cryptography::base64::encode_unpadded(&sealed)
         );
         let Err(Error::Damaged { what }) = EarlyKey::open(&line, &phrase("p")) else {
             panic!("a key of sixteen bytes was read");

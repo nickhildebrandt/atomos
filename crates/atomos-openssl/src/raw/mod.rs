@@ -501,8 +501,9 @@ mod tests {
         ),
         (
             "TLS1_2_VERSION",
-            Offered::Standard,
-            "TLS 1.2, narrowed to ECDHE and AEAD",
+            Offered::Exception,
+            "the TLS checker's handshake, the test daemon's alone (decision 0074): no client \
+             or server of atomos's speaks TLS 1.2 (D-20261222-2056-2)",
         ),
         ("TLS1_3_VERSION", Offered::Standard, "TLS 1.3"),
         (
@@ -580,6 +581,7 @@ mod tests {
                 "SHA1",
                 "SHA224",
                 "TLS1_1_VERSION",
+                "TLS1_2_VERSION",
                 "TLS1_VERSION",
             ]
         );

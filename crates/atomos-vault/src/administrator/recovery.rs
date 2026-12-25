@@ -356,8 +356,11 @@ pub fn covered(uses: &[(RecoveryUse, Signature)]) -> String {
         all.extend(used.statement());
         all.extend(signature.to_string().into_bytes());
     }
-    let digest = atomos_cryptography::base64::encode(&atomos_cryptography::digest::sha256(&all));
-    format!("SHA256:{}", digest.trim_end_matches('='))
+    let digest = atomos_cryptography::digest::sha256(&all);
+    format!(
+        "SHA256:{}",
+        atomos_cryptography::base64::encode_unpadded(&digest)
+    )
 }
 
 /// A replacement of the recovery key, as an administrator signs it: the key
@@ -555,6 +558,7 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-VAULT-210. Technique: partition. Oracle: relation.
     #[test]
     fn the_words_of_a_new_key_read_back_as_the_same_key() {
         let (code, written) = committed();
@@ -584,6 +588,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-210. Technique: partition. Oracle: specification.
     #[test]
     fn a_word_miscopied_is_corrected_and_said_and_two_are_refused() {
         let (key, written) = made();
@@ -610,6 +615,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-210. Technique: partition. Oracle: specification.
     #[test]
     fn the_words_of_another_project_or_key_are_not_this_project_s() {
         let (key, written) = made();
@@ -635,6 +641,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-212. Technique: partition. Oracle: specification.
     #[test]
     fn the_recovery_key_is_vouched_for_by_an_administrator_and_no_one_else() {
         let ada = PrivateKey::generate().expect("a key");
@@ -692,6 +699,7 @@ mod tests {
         assert_ne!(super::RECOVERY_KEY, super::RECOVERY_USE);
     }
 
+    /// Verifies: REQ-VAULT-197, REQ-PERM-131. Technique: partition. Oracle: specification.
     #[test]
     fn an_administrator_admitted_by_the_recovery_key_is_said_to_be_and_a_forgery_is_not() {
         let key = made().0;
@@ -748,6 +756,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-213. Technique: partition. Oracle: specification.
     #[test]
     fn a_use_is_recorded_by_the_key_that_was_used_and_on_a_day_it_was_there() {
         let key = made().0;
@@ -803,6 +812,7 @@ mod tests {
         (used, signature)
     }
 
+    /// Verifies: REQ-VAULT-213. Technique: partition. Oracle: relation.
     #[test]
     fn a_signature_s_digest_names_it_and_no_other() {
         let key = made().0;
@@ -816,6 +826,7 @@ mod tests {
         assert_ne!(one.digest(), two.digest());
     }
 
+    /// Verifies: REQ-VAULT-216. Technique: partition. Oracle: specification.
     #[test]
     fn a_replacement_covers_the_uses_it_names_and_is_its_administrator_s() {
         let (old, new) = (made().0, made().0);
@@ -881,6 +892,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-214. Technique: partition. Oracle: specification.
     #[test]
     fn an_acknowledgement_is_an_administrator_s_over_the_use_and_its_reason() {
         let key = made().0;
