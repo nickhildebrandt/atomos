@@ -114,13 +114,13 @@ the lines that changed:
 
 ```text
 archive <the archive's state, as the record names it>
-release http://deb.debian.org/debian/dists/trixie/InRelease <its Date>
+release debian/dists/trixie/InRelease <its Date>
 index main/binary-amd64/Packages <sha256> <size>
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease <its Date>
+release debian-security/dists/trixie-security/InRelease <its Date>
 index ...
 download <name> <address> <sha256> <size> <image>...
-package <name> <version> <architecture> <sha256> <size> <address> <image>...
+package <name> <version> <architecture> <sha256> <size> <path> <image>...
 ```
 
 - **The archive's state** is the one the record names (Q-328): each index
@@ -131,9 +131,15 @@ package <name> <version> <architecture> <sha256> <size> <address> <image>...
   of its state records the release files as it names them, whatever date
   the archive's carries when it is asked.
 - **Each package** the union of the machines installs, with the images
-  that install it: its address in the archive, not only its pool path, says
-  whether it came from the security archive. The root's packages are
-  packages like any other.
+  that install it: its path below the root of Debian's archives --
+  `debian/pool/...` or `debian-security/pool/...` -- says whether it came
+  from the security archive. The root's packages are packages like any
+  other.
+- **No host.** A release file and a package are named by their path below
+  the archives' root, never by an address: which mirror serves them is a
+  fact of the build machine, not of the project, and the same lock list is
+  the same state whichever mirror a machine reached it through
+  ([the archive's mirror](#the-archives-mirror), decision 0357).
 - **Each download** a module's step takes from a publisher that signs
   nothing, by the name the module gives it, with the images whose steps
   download it ([below](#a-download-pinned-in-the-lock-list)).
@@ -312,9 +318,12 @@ through; the manual explains it for a reader
    overflow); any other answer to a range marks the host as one without
    ranges, whose files are fetched whole from then on. At most five
    redirects, never from HTTPS to plain HTTP; a `Retry-After` is followed
-   for up to a minute. A file that comes out wrong from a place is a
-   failure of the build, not a reason to try the next place: only `404`
-   and `410` hand a file on (whether a mismatch should too is M15.36).
+   for up to a minute. A file that comes out other than its hash says is
+   asked of the next place, from its first byte, as a `404` or `410` hands
+   it on: a package of Debian's comes from Debian's own network after the
+   mirror served something else (decision 0357, which answers M15.36's
+   question). Where no place gives it as it should be, the build fails,
+   naming each.
 
 The order of the old path -- each package of eight mebibytes or more alone
 over a fresh connection, then the rest four at once, step by step -- is
@@ -323,6 +332,38 @@ only a share of it ([measurement 0085](../measurements/0085-packages-fetched-at-
 does not hold for ranges over fresh connections, and the step-by-step
 rounds left the line idle while steps ran
 ([measurement 0101](../measurements/0101-one-fetch-scheduler.md)).
+
+### The archive's mirror
+
+Which mirror a build fetches Debian's archives from is the build machine's
+(roadmap M15.58, Q-571, Q-635; decision 0357), and the manual explains it
+for a reader ([from the nearest
+mirror](../../manual/src/concepts/how-a-build-fetches.md#from-the-nearest-mirror)).
+In short:
+
+- **Named or raced.** `ATOMOS_MIRROR` names a machine's own mirror of
+  `debian`, standing alone (`mirror::race::read`, fuzzed by
+  `read_mirror_setting`); `debian-security` named is refused
+  (D-20261221-0750), and a named mirror whose newest release file is more
+  than a week old is warned of at every build (`mirror-behind`). Where it names none for `debian`, the
+  build races Debian's network against `ftp.<country>.debian.org` of the
+  time zone's country (`mirror::race::race`): the first answer that
+  verifies and is as new as the network's wins and is taken by the build
+  as verified, the others are stopped (`Fetcher::stop`), and the winner is
+  kept in the build cache for a week, or an hour where the network could
+  not hold it (`Cache::remember_mirror`). `debian-security` is never
+  raced.
+- **Held to Debian, not to the mirror.** A release file is taken only of
+  the suite its path names (`upstream::Error::OtherSuite`) and only as new
+  as the newest this machine took of it and the lock list's
+  (`upstream::Error::Older`); every index is fetched by its hash, every
+  package held to its hash; a mirror's answer that does not hold is passed
+  over for Debian's network (`mirror::Mirrors::fetched`) and said, warning
+  `mirror-passed-over`.
+- **Paths, not addresses.** The state, the lock list, the record and the
+  pool name files below the archives' root (`mirror::is_path`); a bill of
+  materials names a package's distribution at Debian's network
+  (`mirror::address`), the same whichever mirror served it.
 
 ## 4. Kept by what they are, for every project
 

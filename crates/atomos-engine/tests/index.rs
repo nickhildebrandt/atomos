@@ -22,8 +22,8 @@ fn named() -> Index {
         common::fixture("index", "Packages.xz"),
     );
     Index {
-        archive: "http://deb.debian.org/debian".to_owned(),
-        dists: "http://deb.debian.org/debian/dists/trixie".to_owned(),
+        archive: "debian".to_owned(),
+        dists: "debian/dists/trixie".to_owned(),
         path: "main/binary-amd64/Packages".to_owned(),
         sha256: sha256(&plain),
         size: plain.len() as u64,
@@ -35,7 +35,7 @@ fn named() -> Index {
 /// The archive, serving the compressed index by its hash and nothing else.
 fn served(url: &str) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
     let wanted = format!(
-        "http://deb.debian.org/debian/dists/trixie/main/binary-amd64/by-hash/SHA256/{}",
+        "debian/dists/trixie/main/binary-amd64/by-hash/SHA256/{}",
         named().xz_sha256
     );
     if url == wanted {
@@ -62,8 +62,8 @@ fn an_index_fetched_by_its_hash_names_each_packages_checksum_and_file() {
         "015be740d6236ad114582dea500c1d907f29e16d6db00566378b3e0bb4b6ac3a"
     );
     assert_eq!(
-        zlib.url,
-        "http://deb.debian.org/debian/pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+b1_amd64.deb"
+        zlib.path,
+        "debian/pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+b1_amd64.deb"
     );
     assert!(catalogue.names("base-files"));
 }
@@ -99,7 +99,7 @@ fn two_suites_indexes_of_the_same_bytes_are_fetched_once_and_each_read() {
         served(url)
     };
     let twin = Index {
-        archive: "http://deb.debian.org/twin".to_owned(),
+        archive: "debian-security".to_owned(),
         ..named()
     };
     let catalogue = index::read(&[named(), twin], &Cache::none(), &counted)
@@ -288,7 +288,7 @@ fn tooling(name: &str) -> atomos_engine::manifest::Package {
         version: "1.0".to_owned(),
         architecture: "amd64".to_owned(),
         sha256: Some("0f".repeat(32)),
-        url: None,
+        path: None,
         built_from: None,
         source: Some(atomos_engine::manifest::Source {
             name: name.to_owned(),
@@ -390,7 +390,7 @@ fn the_record_names_a_packages_checksum_where_the_index_does() {
         .iter()
         .find(|package| package.name == "libstdc++6")
         .expect("listed");
-    assert_eq!((other.sha256.as_ref(), other.url.as_ref()), (None, None));
+    assert_eq!((other.sha256.as_ref(), other.path.as_ref()), (None, None));
 }
 
 #[test]
@@ -890,7 +890,7 @@ fn the_sbom_is_valid_cyclonedx() {
     record.outputs.clear();
     for package in &mut record.packages {
         package.sha256 = None;
-        package.url = None;
+        package.path = None;
     }
     let bare: serde_json::Value =
         serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");

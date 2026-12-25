@@ -3,18 +3,18 @@
 # packaged configuration, measured by program-behaviour.py. Facts, one a
 # row, each with the run that measured it; no judgement. Not edited by hand.
 # The archive's state the table is of, in the lock list's own lines:
-archive 1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54
-release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
+archive 3bba79a1162373bc0580ade5093fde5165d352588461cc6ab74eeac71c1430c7
+release debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798100153
+release debian/dists/trixie-updates/InRelease 1798229387
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798102179
+release debian-security/dists/trixie-security/InRelease 1798126972
 index main/binary-amd64/Packages d168f7dcf89faa9f4fda48f9ae34d40229b14521ba409444e7d7a83e3c41d8a9 2265152
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
@@ -23,6 +23,7 @@ index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7
 # (on an idle machine; the load lengthens it), the generator's measurement,
 # and the generator that measured them (its SHA-256, the first 16 digits).
 run	20261224T111857Z	2026-12-24T11:18:57Z	1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54	6.0	1	265fe13127fcf3e9
+run	20261226T011158Z	2026-12-26T01:11:58Z	3bba79a1162373bc0580ade5093fde5165d352588461cc6ab74eeac71c1430c7	6.0	1	fd88fcb67b2651e4
 # package	version	program	fact	value	run
 alsa-utils	1.2.14-1	-	selected	root-unbounded alsa-restore.service	20261224T111857Z
 alsa-utils	1.2.14-1	-	selected	root-unbounded alsa-state.service	20261224T111857Z
@@ -32,26 +33,6 @@ apt	3.0.4	-	selected	root-unbounded apt-daily-upgrade.service	20261224T111857Z
 apt	3.0.4	-	selected	root-unbounded apt-daily.service	20261224T111857Z
 apt	3.0.4	apt-daily-upgrade.service	outcome	completed	20261224T111857Z
 apt	3.0.4	apt-daily.service	outcome	completed	20261224T111857Z
-chrony	4.6.1-3+deb13u2	-	role	conflicts time-daemon	20261224T111857Z
-chrony	4.6.1-3+deb13u2	-	role	provides time-daemon	20261224T111857Z
-chrony	4.6.1-3+deb13u2	-	role	replaces time-daemon	20261224T111857Z
-chrony	4.6.1-3+deb13u2	-	selected	capabilities chronyd-restricted.service SYS_TIME	20261224T111857Z
-chrony	4.6.1-3+deb13u2	-	selected	role-virtual time-daemon	20261224T111857Z
-chrony	4.6.1-3+deb13u2	-	selected	root-unbounded chrony-dnssrv@.service	20261224T111857Z
-chrony	4.6.1-3+deb13u2	-	selected	system-service chrony-wait.service	20261224T111857Z
-chrony	4.6.1-3+deb13u2	-	selected	system-service chrony.service	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chrony-dnssrv@.service	outcome	not-started a template no unit or link names an instance of	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chrony-wait.service	outcome	running	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chrony.service	attempt	clock clock_adjtime EPERM	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chrony.service	outcome	does-not-start ended 1: chronyd[<pid>]: Fatal error : adjtimex(0x8001) failed : Operation not permitted	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chrony.service	unit-conflicts	ntp.service	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chrony.service	unit-conflicts	ntpsec.service	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chrony.service	unit-conflicts	openntpd.service	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chronyd-restricted.service	attempt	clock clock_adjtime EPERM	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chronyd-restricted.service	outcome	does-not-start ended 1: adjtimex(0x8001) failed : Operation not permitted	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chronyd-restricted.service	unit-conflicts	chronyd.service	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chronyd-restricted.service	unit-conflicts	ntpd.service	20261224T111857Z
-chrony	4.6.1-3+deb13u2	chronyd-restricted.service	unit-conflicts	systemd-timesyncd.service	20261224T111857Z
 console-setup-linux	1.242~deb13u1	-	selected	root-unbounded console-setup.service	20261224T111857Z
 console-setup-linux	1.242~deb13u1	-	selected	root-unbounded keyboard-setup.service	20261224T111857Z
 console-setup-linux	1.242~deb13u1	console-setup.service	outcome	not-started its condition ConditionPathExists=/bin/setupcon does not hold in the root	20261224T111857Z

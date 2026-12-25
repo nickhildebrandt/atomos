@@ -115,7 +115,9 @@ fn made(
         atomos_engine::build::prepare(config, registry, &sources, material)
             .with_context(|| format!("{display}: working out what to build"))
     })?;
-    let prepared = prepared.fetching(crate::fetching::shared()?);
+    let prepared = prepared
+        .fetching(crate::fetching::shared()?)
+        .reaching(crate::fetching::reaching()?);
     let signer = route.step("Make a Secure Boot db key for the run", || {
         let (key, certificate) =
             atomos_engine::secure_boot::made_for_a_project(&config.name.value)?;

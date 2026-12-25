@@ -36,7 +36,7 @@ use crate::manifest::{self, Manifest};
 use crate::material::{self, Material};
 use crate::progress::{self, At, Progress, Shifted, Stages};
 use crate::store::Cache;
-use crate::upstream::Asked;
+use crate::upstream::{self, Asked};
 use crate::{audit, bootstrap, deliver, plan, run, tooling};
 
 /// What the steps produced, before anything is made of it.
@@ -70,6 +70,9 @@ pub struct Assembled {
     pub material: Material,
     /// What this build fetched, for its summary.
     pub fetched: atomos_oci::fetch::Totals,
+    /// Where it reached Debian's archives, and how that was chosen, for its
+    /// summary: none where it asked nothing of them.
+    pub mirror: Option<String>,
     /// Every recipe a step that ran asked for, in order
     /// ([`crate::facility::Recipes::asked`]).
     pub recipes: Vec<crate::facility::Asked>,
@@ -140,6 +143,10 @@ pub struct Built {
     /// transfer was in flight -- and, of the invocation's scheduler it
     /// shares, the most connections at once.
     pub fetched: atomos_oci::fetch::Totals,
+    /// Where this build reached Debian's archives, and how that was chosen
+    /// ([`crate::mirror::race::Chosen`]): none where it asked nothing of
+    /// them.
+    pub mirror: Option<String>,
     /// The members of the closed list of makeshifts the image still holds
     /// ([`atomos_config::makeshift`]): what is left to remove, said by
     /// every build.
@@ -493,6 +500,10 @@ pub struct Prepared {
     /// its builds share: one of a scheduler of the build's own where none is
     /// given.
     pub(crate) fetcher: Option<atomos_oci::fetch::Fetcher>,
+    /// What the build machine says of where it reaches Debian's archives
+    /// (decision 0357): none, for a build that races nothing and takes them
+    /// from Debian's network -- a test's.
+    pub(crate) reaching: Option<crate::mirror::race::Setting>,
     /// The programs of atomos's own the configuration's modules run
     /// ([`Registry::runs`]), by name: what the stage that lays them names.
     pub(crate) programs: Vec<&'static str>,
@@ -510,6 +521,17 @@ impl Prepared {
     #[must_use]
     pub fn locked(self, locking: Option<crate::lock::Locking>) -> Self {
         Self { locking, ..self }
+    }
+
+    /// The same build, reaching Debian's archives as the build machine's
+    /// `setting` says: from the mirrors it names, and the raced archive from
+    /// the mirror a race chose ([`crate::mirror::race`]).
+    #[must_use]
+    pub fn reaching(self, setting: crate::mirror::race::Setting) -> Self {
+        Self {
+            reaching: Some(setting),
+            ..self
+        }
     }
 
     /// The same build, fetching by `fetcher`: its own, of the one fetch
@@ -569,6 +591,7 @@ pub fn prepare(
         recorded: None,
         locking: None,
         fetcher: None,
+        reaching: None,
         programs: registry
             .runs(config)
             .iter()
@@ -809,6 +832,7 @@ fn held(
         outputs: files,
         lock: assembled.lock,
         fetched: assembled.fetched,
+        mirror: assembled.mirror,
         makeshifts,
     })
 }
@@ -1550,6 +1574,199 @@ fn root_names(universe: &crate::resolve::Universe<'_>) -> Vec<String> {
     )
 }
 
+/// Where a build reaches Debian's archives ([`crate::mirror::race`]) -- and
+/// how long the raced mirror took to answer the release file it was raced
+/// on this time, which tells whether its line still holds what it won with.
+struct Reach {
+    /// How the archives' mirrors were chosen; none for a build that was
+    /// given no setting, a test's, or one from a record.
+    chosen: Option<crate::mirror::race::Chosen>,
+    /// Where each archive is taken from.
+    mirrors: crate::mirror::Mirrors,
+    /// The raced mirror's address of the release file it was raced on.
+    release: Option<String>,
+    /// That file as the race verified it, where a race ran now: taken in
+    /// place of asking for it again.
+    answer: std::sync::Mutex<Option<Vec<u8>>>,
+    /// How long its answer took, where it was asked.
+    took: std::sync::Mutex<Option<std::time::Duration>>,
+}
+
+impl Reach {
+    /// The build machine's `setting` reached for a build that `installs`
+    /// or not: a race run where it calls for one, by `fetcher`'s scheduler.
+    fn of(
+        setting: Option<crate::mirror::race::Setting>,
+        (registry, cache): (&Registry, &Cache),
+        fetcher: &atomos_oci::fetch::Fetcher,
+        installs: bool,
+    ) -> Self {
+        Self::chosen(
+            setting.map(|setting| {
+                crate::supply::reached(&setting, (registry, cache), fetcher, installs)
+            }),
+        )
+    }
+
+    /// A build that reaches Debian's archives as `chosen` says.
+    fn chosen(mut chosen: Option<crate::mirror::race::Chosen>) -> Self {
+        let answer = chosen.as_mut().and_then(|chosen| chosen.answer.take());
+        let mirrors = chosen
+            .as_ref()
+            .map_or_else(crate::mirror::Mirrors::network, |chosen| {
+                chosen.mirrors.clone()
+            });
+        let release = chosen
+            .as_ref()
+            .and_then(|chosen| Some(format!("{}/{}", chosen.raced()?, chosen.on.as_deref()?)));
+        Self {
+            chosen,
+            mirrors,
+            release,
+            answer: std::sync::Mutex::new(answer),
+            took: std::sync::Mutex::new(None),
+        }
+    }
+
+    /// `files`, timed where it fetches the raced mirror's release file --
+    /// and that file as the race verified it, where a race ran now.
+    fn timed<'a>(
+        &'a self,
+        files: &'a (dyn Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync),
+    ) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync + 'a {
+        move |url: &str| {
+            let raced = (self.release.as_deref() == Some(url))
+                .then(|| {
+                    self.answer
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .take()
+                })
+                .flatten();
+            if let Some(bytes) = raced {
+                return Ok(bytes);
+            }
+            let started = std::time::Instant::now();
+            let answer = files(url);
+            if self.release.as_deref() == Some(url) && answer.is_ok() {
+                *self
+                    .took
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(started.elapsed());
+            }
+            answer
+        }
+    }
+
+    /// What `plan` installs is installed from ([`crate::supply::supplied`]),
+    /// its release files fetched by `files` from these mirrors, timed.
+    fn supplied(
+        &self,
+        taken: (
+            Option<&crate::recorded::Recorded>,
+            Option<&crate::lock::Locking>,
+        ),
+        around: (&Registry, &Cache),
+        plan: &plan::Plan,
+        files: &(dyn Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync),
+        (progress, at): (&dyn Progress, &At),
+    ) -> Result<crate::supply::Supply, Error> {
+        let stages = crate::supply::Stages {
+            release: at.release,
+            indexes: at.indexes,
+        };
+        let fetch = self.timed(files);
+        crate::supply::supplied(
+            taken,
+            around,
+            plan,
+            (&fetch, &self.mirrors),
+            (progress, stages),
+        )
+    }
+
+    /// The places of this build's mirrors among `passed`, each a package's
+    /// place the fetch scheduler did not take it from
+    /// ([`atomos_oci::fetch::Fetcher::passed_over`]).
+    fn mirrors_among(
+        &self,
+        passed: Vec<atomos_oci::fetch::PassedOver>,
+    ) -> Vec<crate::mirror::PassedOver> {
+        passed
+            .into_iter()
+            .filter(|passed| {
+                self.mirrors
+                    .mirrored()
+                    .any(|(_, base, _)| passed.place.starts_with(base))
+            })
+            .map(|passed| crate::mirror::PassedOver {
+                place: passed.place,
+                why: passed.why,
+            })
+            .collect()
+    }
+
+    /// What a build says of a mirror the build machine names that follows
+    /// Debian no more, as `upstream` says ([`crate::mirror::behind_warning`]).
+    fn behind(&self, upstream: &upstream::Asked) -> Option<Warning> {
+        let chosen = self.chosen.as_ref()?;
+        crate::mirror::behind_warning(chosen, upstream, std::time::SystemTime::now())
+    }
+
+    /// What the build's summary says of its mirror, where it installs: how
+    /// it was chosen, and -- where the raced mirror was passed over, by any
+    /// place of `passed_over`, or slowed -- that the next build races again
+    /// ([`crate::mirror::race::Chosen::judged`]).
+    fn said(
+        &self,
+        cache: &Cache,
+        installs: bool,
+        passed_over: &[crate::mirror::PassedOver],
+    ) -> Option<String> {
+        let chosen = self.chosen.as_ref().filter(|_| installs)?;
+        let given_up = chosen.raced().is_some_and(|base| {
+            passed_over
+                .iter()
+                .any(|passed| passed.place.starts_with(base.as_str()))
+        });
+        let took = *self
+            .took
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Some(match chosen.judged(cache, given_up, took) {
+            Some(why) => format!("{chosen}; {why}"),
+            None => chosen.to_string(),
+        })
+    }
+}
+
+/// Every warning a build says, in the order its summary shows them: the
+/// configuration's; the archive's answer, the places passed over for it and
+/// a named mirror behind; the lock list behind the archive and the indexes
+/// unread; the record's; the steps kept under an unchecked state; what the
+/// packages' scripts enabled; and each process a program left running in
+/// the sandbox (`left`).
+fn warned(
+    (config, registry): (&Config, &Registry),
+    (supply, reach): (&crate::supply::Supply, &Reach),
+    (behind, unread, left): (Option<Warning>, Option<Warning>, Vec<Warning>),
+    recorded: Option<&crate::recorded::Recorded>,
+    (plan, report, rootfs): (&plan::Plan, &run::Report, &Rootfs),
+) -> Result<Vec<Warning>, Error> {
+    Ok(atomos_config::warnings::of_the_configuration(config)
+        .into_iter()
+        .chain(supply.upstream.warning())
+        .chain(crate::mirror::passed_over_warning(&supply.passed_over))
+        .chain(reach.behind(&supply.upstream))
+        .chain(behind)
+        .chain(unread)
+        .chain(crate::recorded::warning(recorded))
+        .chain(unchecked(plan, report, &supply.upstream))
+        .chain(crate::disabled::notices(config, plan, registry, rootfs)?)
+        .chain(left)
+        .collect())
+}
+
 /// [`assemble`], with the plan already derived and every stage's place known.
 fn assembled(
     (config, registry, sources): (&Config, &Registry, &Sources),
@@ -1561,6 +1778,7 @@ fn assembled(
 ) -> Result<Assembled, Error> {
     let (recorded, locking) = (prepared.recorded.take(), prepared.locking.take());
     let fetcher = prepared.fetcher.take().unwrap_or_default();
+    let reaching = prepared.reaching.take();
     let (material, plan, aux) = (prepared.material, prepared.plan, prepared.aux);
     let from_source = builds_from_source(&plan, registry);
     // Before the archive is asked: a build whose first package step cannot
@@ -1574,20 +1792,15 @@ fn assembled(
     // kept under the state of the archive too -- asked only when some step
     // does install (Q-079).
     let mut rootfs = Rootfs::new();
-    let fetch = crate::supply::files_from(&fetcher);
-    let supply = crate::supply::supplied(
-        (recorded.as_ref(), locking.as_ref()),
-        (registry, cache),
-        &plan,
-        &fetch,
-        (
-            progress,
-            crate::supply::Stages {
-                release: at.release,
-                indexes: at.indexes,
-            },
-        ),
-    )?;
+    let files = crate::supply::files_from(&fetcher);
+    // Where the build machine reaches Debian's archives: raced, where it
+    // names no mirror of the release's, among the candidates of its own
+    // place (decision 0357). Nothing is raced by a build that installs
+    // nothing, nor by one from a record, which takes snapshot.debian.org's.
+    let setting = reaching.filter(|_| recorded.is_none());
+    let reach = Reach::of(setting, (registry, cache), &fetcher, plan.installs());
+    let taken = (recorded.as_ref(), locking.as_ref());
+    let mut supply = reach.supplied(taken, (registry, cache), &plan, &files, (progress, at))?;
     // What the resolver reads of the indexes: each package's one candidate.
     let universe = crate::resolve::Universe::of(&supply.catalogue);
     let root = root_names(&universe);
@@ -1596,6 +1809,7 @@ fn assembled(
     // the first of them runs -- what they did install is held again once
     // they have.
     consent::ahead(config, &plan, (&supply.catalogue, &universe))?;
+    let unkeyed = cache;
     let cache = supply.upstream.keying(cache);
     let downloaded = crate::supply::downloads_from(&fetcher);
     let fetching = crate::download::Fetching::new(&cache, (&downloaded, &fetcher));
@@ -1631,6 +1845,12 @@ fn assembled(
         },
     )
     .map_err(Box::new)?;
+    // A package a mirror tampered with or lost, taken from the next place:
+    // that mirror said and raced again, as one whose release file was.
+    supply
+        .passed_over
+        .extend(reach.mirrors_among(fetcher.passed_over()));
+    let mirror = reach.said(unkeyed, plan.installs(), &supply.passed_over);
     // What the resolver read of the indexes is done with: the indexes go on.
     drop(universe);
     let tree = (&rootfs, report.built.as_slice());
@@ -1644,18 +1864,17 @@ fn assembled(
     tracing::info!("{}", steps_said(&report, started.elapsed()));
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
-    report.unstored.splice(0..0, supply.unkept);
+    let unkept = std::mem::take(&mut supply.unkept);
+    report.unstored.splice(0..0, unkept);
 
-    let warnings = atomos_config::warnings::of_the_configuration(config)
-        .into_iter()
-        .chain(supply.upstream.warning())
-        .chain(supply.behind)
-        .chain(supply.unread)
-        .chain(crate::recorded::warning(recorded.as_ref()))
-        .chain(unchecked(&plan, &report, &supply.upstream))
-        .chain(crate::disabled::notices(config, &plan, registry, &rootfs)?)
-        .chain(left_running(sandbox))
-        .collect();
+    let said = (
+        supply.behind.take(),
+        supply.unread.take(),
+        left_running(sandbox),
+    );
+    let built = (&plan, &report, &rootfs);
+    let reached = (&supply, &reach);
+    let warnings = warned((config, registry), reached, said, recorded.as_ref(), built)?;
 
     Ok(Assembled {
         report,
@@ -1667,6 +1886,7 @@ fn assembled(
         rootfs,
         material,
         fetched: fetcher.totals(),
+        mirror,
         recipes: recipes.asked(),
     })
 }
@@ -1843,6 +2063,80 @@ mod tests {
             ["write-finished"]
         );
         assert_eq!(recorded, super::recorded_warnings(&other));
+    }
+
+    // Requirement Q-635 Q2: a raced mirror is timed by the release file it
+    // was raced on, the same each build; the race's verified answer is
+    // taken, not asked again; a package it tampered with or lost names it;
+    // a build that passed it over says so and races again at the next.
+    // Technique: state transitions of one build's reach (chosen, timed,
+    // passed over, said); oracle: decision 0357 section 3.
+    #[test]
+    fn a_raced_mirror_is_timed_by_its_race_s_file_and_said_raced_again_where_passed_over() {
+        use crate::mirror::race::{Chosen, How};
+        let raced = "http://ftp.fr.debian.org/debian";
+        let reach = super::Reach::chosen(Some(Chosen {
+            mirrors: crate::mirror::Mirrors::network().raced("debian", raced),
+            how: How::Raced {
+                candidates: 2,
+                took: std::time::Duration::ZERO,
+                compared: true,
+            },
+            on: Some("dists/trixie-updates/InRelease".to_owned()),
+            answer: Some(b"verified by the race".to_vec()),
+        }));
+        let release = format!("{raced}/dists/trixie-updates/InRelease");
+        assert_eq!(reach.release.as_deref(), Some(release.as_str()));
+        let files = |_: &str| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(Vec::new()) };
+        let timed = reach.timed(&files);
+        assert_eq!(
+            timed(&release).expect("taken"),
+            b"verified by the race",
+            "the race's answer, not asked again"
+        );
+        assert!(
+            reach.took.lock().expect("its time").is_none(),
+            "nothing fetched"
+        );
+        assert!(timed(&format!("{raced}/dists/trixie/InRelease")).is_ok());
+        assert!(
+            reach.took.lock().expect("its time").is_none(),
+            "another file: untimed"
+        );
+        assert_eq!(timed(&release).expect("fetched"), b"", "asked once taken");
+        assert!(
+            reach.took.lock().expect("its time").is_some(),
+            "its race's file: timed"
+        );
+        let passed = reach.mirrors_among(vec![
+            atomos_oci::fetch::PassedOver {
+                place: format!("{raced}/pool/main/b/busybox/busybox_1_amd64.deb"),
+                why: "its SHA-256 is 00, not 11".to_owned(),
+            },
+            atomos_oci::fetch::PassedOver {
+                place: "https://downloads.example/tool.tar.gz".to_owned(),
+                why: "answered 404".to_owned(),
+            },
+        ]);
+        assert_eq!(passed.len(), 1, "the mirror's place alone: {passed:?}");
+        let cache = crate::store::Cache::none();
+        assert_eq!(
+            reach.said(&cache, true, &passed),
+            Some(format!(
+                "{raced}, the first of 2 candidates whose answer held, in 0.00 s; {raced} gave \
+                 this build no answer it took: the next build races again"
+            ))
+        );
+        assert_eq!(
+            reach.said(&cache, false, &passed),
+            None,
+            "nothing installed"
+        );
+        assert_eq!(
+            reach.behind(&crate::upstream::Asked::Nothing),
+            None,
+            "a raced mirror is held to Debian's network"
+        );
     }
 
     #[test]
@@ -2342,7 +2636,7 @@ mod tests {
                 version: "1".to_owned(),
                 architecture: "amd64".to_owned(),
                 sha256: sha256.map(str::to_owned),
-                url: None,
+                path: None,
                 built_from: None,
                 source: None,
                 built_using: Vec::new(),

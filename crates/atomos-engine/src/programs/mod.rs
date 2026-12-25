@@ -239,6 +239,9 @@ pub struct Means<'a> {
     /// Fetching a file of at most so many bytes: the archive's, a
     /// toolchain's or a crate's.
     pub download: &'a Download<'a>,
+    /// Where the build machine reaches Debian's archives
+    /// ([`crate::mirror`]).
+    pub mirrors: &'a crate::mirror::Mirrors,
     /// What has a package of the environment in the pool: the invocation's
     /// fetch scheduler ([`atomos_oci::fetch::Fetcher`]), as an image's
     /// packages are fetched.
@@ -447,14 +450,16 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
         crate::lock::heard(
             taken,
             (means.registry, means.cache),
-            true,
+            (true, means.mirrors),
             &fetch,
             now,
             &crate::snapshot::Patience::default(),
         )
         .map_err(|error| Error::Archive(Box::new(error)))
     })?;
-    let fetch = |url: &str| origin.fetch(url, &fetch);
+    // An index held to the hash its path names; the places passed over for
+    // one are the build's to say, which this is not.
+    let fetch = |path: &str| origin.fetch(path, &fetch, None).map(|(bytes, _)| bytes);
     let (catalogue, _) = stage(progress, 2, || {
         crate::index::read(&heard.indexes, means.cache, &fetch).map_err(Error::Indexes)
     })?;
@@ -1201,7 +1206,7 @@ mod tests {
                 .get(url)
                 .cloned()
                 .ok_or_else(|| crate::upstream::Unfetched::Unrecorded {
-                    url: url.to_owned(),
+                    path: url.to_owned(),
                 })
         }
     }
@@ -1371,7 +1376,7 @@ mod tests {
                 "https://c/crate" => Ok(b"crate".to_vec()),
                 "https://c/other" => Ok(b"other".to_vec()),
                 _ => Err(crate::upstream::Unfetched::Unrecorded {
-                    url: url.to_owned(),
+                    path: url.to_owned(),
                 }),
             }
         };
@@ -1519,6 +1524,7 @@ mod tests {
             cache: &cache,
             sandbox,
             download: &download,
+            mirrors: &crate::mirror::Mirrors::network(),
             packages: &packages,
             lay: &lay,
             progress: &crate::progress::Silent,

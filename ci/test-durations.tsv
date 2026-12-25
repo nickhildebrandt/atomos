@@ -75,6 +75,9 @@ crates/atomos-dyndns/src/settings.rs	Duration::from_secs(300)	a value the settin
 crates/atomos-dyndns/tests/https.rs	Duration::from_millis(200)	the patience handed to the watch under test
 crates/atomos-dyndns/tests/https.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: the watch returns when its patience is spent
 crates/atomos-engine/src/build/mod.rs	Duration::from_millis(1500)	how long the steps took, said in the log line under test
+crates/atomos-engine/src/mirror/race.rs	Duration::from_millis(250)	how long a race took, said in the line under test
+crates/atomos-engine/src/mirror/race.rs	Duration::from_millis(700)	how long a kept mirror's release file took, judged against three times what it won in: within it
+crates/atomos-engine/src/mirror/race.rs	Duration::from_secs(1)	how long a kept mirror's release file took, judged against three times what it won in: past it
 crates/atomos-engine/src/openpgp/mod.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-engine/src/progress.rs	Duration::from_secs(30)	a limit handed to the code under test
 crates/atomos-engine/src/variables.rs	Duration::from_millis(200)	a limit handed to the code under test
