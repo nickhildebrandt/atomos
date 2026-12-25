@@ -8,7 +8,10 @@ repositories in, change them heavily and remove a lot"; Q-596) ·
 0125](0125-atomos-syscall.md) (two files more followed) · [measurement
 0137](../measurements/0137-the-adopted-event-loop.md) · **Amended by:** Q-346
 (Kanidm not adopted, Identity written new); block originmanifest,
-2026-12-24 (what adopted means, and the origin a crate declares)
+2026-12-24 (what adopted means, and the origin a crate declares);
+[decision 0381](0381-atomos-reactor-the-one-i-o-engine.md) (2026-12-25:
+the loop is atomos-reactor's too, given a `Duplex` source and a vacant
+place taken from a list)
 
 ## Context
 

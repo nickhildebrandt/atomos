@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What each thread of a reactor counts: written by its thread alone,
+//! read by anyone at any time -- the numbers a server's metrics and a
+//! measurement read.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// The counts of one thread, each written by that thread alone: aligned
+/// to two lines of the cache, so that no other thread's counts, allocated
+/// beside them, share a line its writes would take from this thread.
+#[derive(Debug, Default)]
+#[repr(align(128))]
+pub struct Counts {
+    held: AtomicU64,
+    accepted: AtomicU64,
+    refused_source: AtomicU64,
+    refused_full: AtomicU64,
+    requests: AtomicU64,
+    turns: AtomicU64,
+    events: AtomicU64,
+    most_events: AtomicU64,
+    expired: AtomicU64,
+    spent: AtomicU64,
+    refused_buffer: AtomicU64,
+}
+
+/// The counts of one thread as they were read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Snapshot {
+    /// The connections the thread holds now.
+    pub held: u64,
+    /// The connections it accepted and served.
+    pub accepted: u64,
+    /// The connections it refused because their source held its bound.
+    pub refused_source: u64,
+    /// The connections it refused because it held its bound.
+    pub refused_full: u64,
+    /// The requests its connections' handlers said they served.
+    pub requests: u64,
+    /// The turns of its loop: one wait and what it handed out.
+    pub turns: u64,
+    /// The events its loop handed out.
+    pub events: u64,
+    /// The most events one turn handed out.
+    pub most_events: u64,
+    /// The connections it closed at a deadline.
+    pub expired: u64,
+    /// The times a connection spent its turn's budget with more to do,
+    /// and was served again at the next turn.
+    pub spent: u64,
+    /// The times a connection found no buffer in the thread's pool.
+    pub refused_buffer: u64,
+}
+
+impl Snapshot {
+    /// The events a turn handed out, on the average: `0` before any turn.
+    #[must_use]
+    pub fn events_per_turn(&self) -> f64 {
+        if self.turns == 0 {
+            return 0.0;
+        }
+        // Counts this large are far past any run's.
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a ratio of counts, exact to 2^53"
+        )]
+        let ratio = self.events as f64 / self.turns as f64;
+        ratio
+    }
+}
+
+impl Counts {
+    /// The counts as they are now.
+    #[must_use]
+    pub fn read(&self) -> Snapshot {
+        let read = |count: &AtomicU64| count.load(Ordering::Relaxed);
+        Snapshot {
+            held: read(&self.held),
+            accepted: read(&self.accepted),
+            refused_source: read(&self.refused_source),
+            refused_full: read(&self.refused_full),
+            requests: read(&self.requests),
+            turns: read(&self.turns),
+            events: read(&self.events),
+            most_events: read(&self.most_events),
+            expired: read(&self.expired),
+            spent: read(&self.spent),
+            refused_buffer: read(&self.refused_buffer),
+        }
+    }
+
+    /// One more connection accepted and held.
+    pub(crate) fn accepted(&self) {
+        add(&self.accepted, 1);
+        add(&self.held, 1);
+    }
+
+    /// A connection no longer held.
+    pub(crate) fn closed(&self) {
+        self.held.fetch_sub(1, Ordering::Relaxed);
+    }
+
+    /// A connection refused because its source holds its bound.
+    pub(crate) fn refused_source(&self) {
+        add(&self.refused_source, 1);
+    }
+
+    /// A connection refused because the thread holds its bound.
+    pub(crate) fn refused_full(&self) {
+        add(&self.refused_full, 1);
+    }
+
+    /// `count` more requests served.
+    pub(crate) fn requests(&self, count: u64) {
+        add(&self.requests, count);
+    }
+
+    /// One turn, which handed out `events` events.
+    pub(crate) fn turn(&self, events: u64) {
+        add(&self.turns, 1);
+        add(&self.events, events);
+        self.most_events.fetch_max(events, Ordering::Relaxed);
+    }
+
+    /// A connection closed at its deadline.
+    pub(crate) fn expired(&self) {
+        add(&self.expired, 1);
+    }
+
+    /// A connection that spent its budget with more to do.
+    pub(crate) fn spent(&self) {
+        add(&self.spent, 1);
+    }
+
+    /// A connection that found no buffer.
+    pub(crate) fn refused_buffer(&self) {
+        add(&self.refused_buffer, 1);
+    }
+}
+
+/// `count` added to `counter`: the thread's own count, which no other
+/// writes -- a load and a store, rather than a locked add.
+fn add(counter: &AtomicU64, count: u64) {
+    counter.store(
+        counter.load(Ordering::Relaxed).wrapping_add(count),
+        Ordering::Relaxed,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Counts, Snapshot};
+
+    #[test]
+    fn a_thread_s_counts_share_no_line_of_the_cache_with_another_s() {
+        let threads: Vec<Counts> = (0..2).map(|_| Counts::default()).collect();
+        assert_eq!(std::mem::align_of::<Counts>(), 128);
+        let [one, other] =
+            [&threads[0], &threads[1]].map(|counts| std::ptr::from_ref(counts).addr());
+        assert!(other - one >= 128 && one % 128 == 0);
+    }
+
+    #[test]
+    fn a_thread_s_counts_are_read_as_it_wrote_them() {
+        let counts = Counts::default();
+        assert_eq!(counts.read().events_per_turn().to_bits(), 0.0_f64.to_bits());
+        counts.accepted();
+        counts.accepted();
+        counts.closed();
+        counts.refused_source();
+        counts.refused_full();
+        counts.requests(5);
+        counts.turn(3);
+        counts.turn(1);
+        counts.expired();
+        counts.spent();
+        counts.refused_buffer();
+        assert_eq!(
+            counts.read(),
+            Snapshot {
+                held: 1,
+                accepted: 2,
+                refused_source: 1,
+                refused_full: 1,
+                requests: 5,
+                turns: 2,
+                events: 4,
+                most_events: 3,
+                expired: 1,
+                spent: 1,
+                refused_buffer: 1,
+            }
+        );
+        assert_eq!(counts.read().events_per_turn().to_bits(), 2.0_f64.to_bits());
+    }
+}

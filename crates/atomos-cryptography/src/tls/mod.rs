@@ -26,7 +26,9 @@
 //! `ntske/1` agreed by ALPN, which judges a certificate's dates by the
 //! image's [`Dates`] while the clock is not set, and the exporter its keys
 //! come from ([`Stream::exported`]); and its server ([`NtsServer`]), which
-//! requires `ntske/1`.
+//! requires `ntske/1`. And the keys a server of the edge seals its TLS
+//! 1.3 session tickets under ([`Tickets`], decision 0261 as amended on
+//! 2026-12-25), which only [`nonblocking::Acceptor`] takes.
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -40,8 +42,10 @@ pub mod audit;
 mod certified;
 mod device;
 mod mutual;
+pub mod nonblocking;
 mod nts;
 mod server;
+mod tickets;
 pub mod trust;
 mod uninterrupted;
 
@@ -61,6 +65,7 @@ pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
 pub use server::Server;
+pub use tickets::{LONGEST, Tickets};
 pub use uninterrupted::{Socket, Uninterrupted};
 
 /// The groups a client of atomos's agrees a key in, as OpenSSL's list says
@@ -378,6 +383,28 @@ fn machine_connector(
 /// What OpenSSL said where it would not make or configure a client.
 fn unmade(why: atomos_openssl::error::ErrorStack) -> Error {
     Error::Unmade { why: why.into() }
+}
+
+/// `protocols` as ALPN's list writes them, each name after the byte of
+/// its length (RFC 7301 section 3.1): what a client offers, and what a
+/// server chooses among a client's offer by
+/// ([`atomos_openssl::ssl::select_next_proto`]).
+///
+/// # Errors
+///
+/// The policy's refusal where a name is empty or longer than 255 bytes,
+/// which the list cannot carry.
+pub(crate) fn alpn_list(protocols: &[&[u8]]) -> Result<Vec<u8>, crate::Refused> {
+    let mut list = Vec::new();
+    for protocol in protocols {
+        let length = u8::try_from(protocol.len())
+            .ok()
+            .filter(|&length| length > 0);
+        let words = "an application protocol's name is of 1 to 255 bytes";
+        list.push(length.ok_or_else(|| crate::Refused::policy(words))?);
+        list.extend_from_slice(protocol);
+    }
+    Ok(list)
 }
 
 /// `builder` trusting `store`, and nothing else: `SslConnector` begins
@@ -764,6 +791,40 @@ pub(crate) mod tests {
             .prefix(&format!("atomos-cryptography-{name}-"))
             .tempdir()
             .expect("a directory of the test's own")
+    }
+
+    /// OpenSSL's own client to `port`, `keeping` its session in `session`
+    /// (`-sess_out` keeps the one it is given, `-sess_in` offers the one
+    /// kept): whether the connection was resumed, as it says (`Reused` or
+    /// `New`).
+    pub(crate) fn s_client(port: u16, keeping: &str, session: &std::path::Path) -> bool {
+        let mut client = atomos_testkit::run::command("openssl")
+            .args(["s_client", "-connect", &format!("127.0.0.1:{port}")])
+            .args(["-servername", "localhost", "-ign_eof", keeping])
+            .arg(session)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("openssl s_client");
+        client
+            .stdin
+            .take()
+            .expect("its input")
+            .write_all(b"GET / HTTP/1.0\r\n\r\n")
+            .expect("asked");
+        let done = client.wait_with_output().expect("s_client ends");
+        assert!(
+            done.status.success(),
+            "{keeping}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+        let said = String::from_utf8_lossy(&done.stdout);
+        assert!(
+            said.contains("\nNew, TLSv1.3") ^ said.contains("\nReused, TLSv1.3"),
+            "{said}"
+        );
+        said.contains("\nReused, TLSv1.3")
     }
 
     /// A connection to the loopback's `port`, read and written within

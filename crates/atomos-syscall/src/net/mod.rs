@@ -15,6 +15,7 @@
 
 mod address;
 pub mod alg;
+pub mod datagrams;
 pub mod filter;
 pub(crate) mod message;
 pub mod netdevice;
@@ -32,7 +33,9 @@ pub(crate) use address::LONGEST;
 pub use address::{
     SocketAddrAlg, SocketAddrAny, SocketAddrLink, SocketAddrPppoe, SocketAddrUnix, SocketAddress,
 };
-pub use message::{MAX_DESCRIPTORS, Received, SendFlags, recvmsg, sendmsg, sendmsg_to};
+pub use message::{
+    MAX_DESCRIPTORS, Received, SendFlags, recvmsg, send_vectored, sendmsg, sendmsg_to,
+};
 
 /// A socket's address family, `AF_*`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -93,15 +96,6 @@ impl SocketType {
     /// The type the kernel wrote.
     pub(crate) const fn from_raw(kind: i32) -> Self {
         Self(kind)
-    }
-
-    /// The same type, its socket made not to block at its creation
-    /// (`SOCK_NONBLOCK`): there is no moment in which it blocks, and no
-    /// `fcntl` makes it so after -- a call a confined program's filter may
-    /// refuse.
-    #[must_use]
-    pub const fn not_blocking(self) -> Self {
-        Self(self.0 | libc::SOCK_NONBLOCK)
     }
 }
 
@@ -207,9 +201,25 @@ pub fn socket(
     kind: SocketType,
     protocol: Option<Protocol>,
 ) -> Result<OwnedFd, Errno> {
+    socket_waiting(family, kind, protocol, Waiting::Blocks)
+}
+
+/// `socket(2)`: a socket as [`socket`] makes one, its calls waiting as
+/// `waiting` says -- [`Waiting::Returns`] for an event loop's listener or
+/// datagram socket.
+///
+/// # Errors
+///
+/// As [`socket`].
+pub fn socket_waiting(
+    family: AddressFamily,
+    kind: SocketType,
+    protocol: Option<Protocol>,
+    waiting: Waiting,
+) -> Result<OwnedFd, Errno> {
     raw::net::socket(
         i32::from(family.0),
-        kind.0 | libc::SOCK_CLOEXEC,
+        kind.0 | libc::SOCK_CLOEXEC | waiting.bits(),
         protocol.map_or(0, |protocol| protocol.0.cast_signed()),
     )
 }
@@ -226,9 +236,26 @@ pub fn socketpair(
     kind: SocketType,
     protocol: Option<Protocol>,
 ) -> Result<(OwnedFd, OwnedFd), Errno> {
+    socketpair_waiting(family, kind, protocol, Waiting::Blocks)
+}
+
+/// `socketpair(2)`: two sockets as [`socketpair`] makes them, their calls
+/// waiting as `waiting` says -- [`Waiting::Returns`] for an event loop's
+/// end, made so at its creation: no `fcntl` after, a call a confined
+/// program's filter may refuse.
+///
+/// # Errors
+///
+/// As [`socketpair`].
+pub fn socketpair_waiting(
+    family: AddressFamily,
+    kind: SocketType,
+    protocol: Option<Protocol>,
+    waiting: Waiting,
+) -> Result<(OwnedFd, OwnedFd), Errno> {
     raw::net::socketpair(
         i32::from(family.0),
-        kind.0 | libc::SOCK_CLOEXEC,
+        kind.0 | libc::SOCK_CLOEXEC | waiting.bits(),
         protocol.map_or(0, |protocol| protocol.0.cast_signed()),
     )
 }
@@ -285,15 +312,25 @@ pub fn accept(socket: impl AsFd) -> Result<OwnedFd, Errno> {
     raw::net::accept4(socket.as_fd(), libc::SOCK_CLOEXEC)
 }
 
-/// `accept4(2)` as [`accept`], the connection taken not blocking from its
-/// start (`SOCK_NONBLOCK`), so that no `fcntl` makes it so after.
+/// `accept4(2)`: the next connection taken, with its peer's address, closed
+/// when the process executes a program, its calls waiting as `waiting`
+/// says -- [`Waiting::Returns`] for an event loop's connection, which
+/// needs no `fcntl` after.
 ///
 /// # Errors
 ///
-/// As [`accept`]; [`Errno::AGAIN`] where a listener that does not block
-/// has no connection waiting.
-pub fn accept_not_blocking(socket: impl AsFd) -> Result<OwnedFd, Errno> {
-    raw::net::accept4(socket.as_fd(), libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK)
+/// What the kernel answered: [`Errno::AGAIN`] where the socket does not
+/// wait and no connection is there, `ECONNABORTED` for one the peer reset
+/// before it was taken, `EMFILE` where the process has as many descriptors
+/// as it may -- the connection is left waiting.
+pub fn accept_from(socket: impl AsFd, waiting: Waiting) -> Result<(OwnedFd, SocketAddrAny), Errno> {
+    let mut bytes = [0_u8; LONGEST];
+    let (connection, length) = raw::net::accept4_from(
+        socket.as_fd(),
+        libc::SOCK_CLOEXEC | waiting.bits(),
+        &mut bytes,
+    )?;
+    Ok((connection, SocketAddrAny::written(bytes, length)))
 }
 
 /// `getsockname(2)`: the address the socket is bound to.
@@ -484,6 +521,39 @@ mod tests {
     /// A `struct timespec`'s bytes.
     fn timespec(seconds: i64, nanoseconds: i64) -> Vec<u8> {
         [seconds.to_ne_bytes(), nanoseconds.to_ne_bytes()].concat()
+    }
+
+    #[test]
+    fn a_listener_that_does_not_wait_accepts_with_the_peer_s_address_or_answers_again() {
+        let listener = super::socket_waiting(
+            AddressFamily::INET,
+            SocketType::STREAM,
+            None,
+            Waiting::Returns,
+        )
+        .expect("made");
+        super::bind(&listener, &SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).expect("bound");
+        super::listen(&listener, 4).expect("listening");
+        // Nothing queued: the accept does not wait.
+        assert_eq!(
+            super::accept_from(&listener, Waiting::Returns).map(|_| ()),
+            Err(Errno::AGAIN)
+        );
+        let address = SocketAddr::try_from(super::getsockname(&listener).expect("its address"))
+            .expect("IPv4");
+        let mut client = std::net::TcpStream::connect(address).expect("connected");
+        let (accepted, peer) = super::accept_from(&listener, Waiting::Returns).expect("accepted");
+        assert_eq!(
+            SocketAddr::try_from(peer).expect("IPv4"),
+            client.local_addr().expect("the client's address")
+        );
+        // The connection does not wait either: nothing to read yet.
+        let mut room = [0; 4];
+        assert_eq!(crate::io::read(&accepted, &mut room), Err(Errno::AGAIN));
+        client.write_all(b"ping").expect("written");
+        let mut accepted = std::fs::File::from(accepted);
+        accepted.read_exact(&mut room).expect("read");
+        assert_eq!(&room, b"ping");
     }
 
     #[test]
@@ -793,9 +863,13 @@ mod tests {
         use crate::io::{FdFlags, fcntl_getfd};
 
         let mut buffer = [0_u8; 1];
-        let (one, _other) =
-            super::socketpair(AddressFamily::UNIX, SocketType::STREAM.not_blocking(), None)
-                .expect("made");
+        let (one, _other) = super::socketpair_waiting(
+            AddressFamily::UNIX,
+            SocketType::STREAM,
+            None,
+            Waiting::Returns,
+        )
+        .expect("made");
         assert!(
             fcntl_getfl(&one)
                 .expect("its status")
@@ -805,20 +879,25 @@ mod tests {
             super::recv(&one, &mut buffer, RecvFlags::empty()),
             Err(Errno::AGAIN)
         );
-        let listener = super::socket(AddressFamily::INET, SocketType::STREAM.not_blocking(), None)
-            .expect("made");
+        let listener = super::socket_waiting(
+            AddressFamily::INET,
+            SocketType::STREAM,
+            None,
+            Waiting::Returns,
+        )
+        .expect("made");
         super::bind(&listener, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
         super::listen(&listener, 4).expect("listening");
         // Nobody has connected: the listener answers at once.
         assert_eq!(
-            super::accept_not_blocking(&listener).map(drop),
+            super::accept_from(&listener, Waiting::Returns).map(drop),
             Err(Errno::AGAIN)
         );
         let at = SocketAddrV4::try_from(super::getsockname(&listener).expect("its address"))
             .expect("IPv4");
         let client = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
         super::connect(&client, &at).expect("connected");
-        let accepted = super::accept_not_blocking(&listener).expect("accepted");
+        let (accepted, _) = super::accept_from(&listener, Waiting::Returns).expect("accepted");
         assert!(
             fcntl_getfl(&accepted)
                 .expect("its status")

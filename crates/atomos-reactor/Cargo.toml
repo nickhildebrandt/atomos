@@ -1,0 +1,42 @@
+[package]
+name = "atomos-reactor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The handshake and records of a connection's TLS, without blocking
+# (decision 0261's policy).
+atomos-cryptography = { workspace = true }
+# Each thread's loop: its connections, listener and wakeup waited for on
+# epoll (decision 0149).
+atomos-event-loop = { workspace = true }
+# Sockets, their options and the threads' processors, safe to call
+# (decision 0125): the crate itself says no `unsafe`.
+atomos-syscall = { workspace = true }
+# The error number a call fails with, and the thread's ID (decision 0200).
+atomos-syscall-process = { workspace = true }
+# Its error type (CONTRIBUTING.md 5d, rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The bounds a test waits by (§5d rule 35), and the oracles' environment.
+atomos-testkit = { workspace = true }
+# The wheel held to a sorted list, and the pool to its bound, over any
+# sequence (§7).
+proptest = { workspace = true }
+# The oracle's root certificate's directory (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
