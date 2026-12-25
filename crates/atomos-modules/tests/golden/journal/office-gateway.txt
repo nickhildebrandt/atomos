@@ -3130,6 +3130,70 @@ NetworkManager registered the keyring as the agent it asks for its networks' sec
 
 What to do: Nothing.
 
+-- de4a8ce0c49f4e2c92ccdf02eb38600d
+Subject: A lease refused the name its client asked for
+Defined-By: atomos
+
+A client asked this machine's DHCP server for a name, and its address is answered by no name: the name is one no client is given (wpad, isatap, localhost), one the network publishes already, the name of a machine of the project that its file binds to another hardware address or to none, or one another lease holds while that lease lasts. ATOMOS_LEASE_NAME names the name, ATOMOS_HARDWARE the hardware address that asked, ATOMOS_ADDRESS the address it was leased and ATOMOS_REASON why: never, published, reserved or held. It is said once, and again only after the client stopped asking and came back.
+
+What to do: Nothing, where the client is not the one the name belongs to: the name stays its owner's. Where it is, give the machine another name, or its hardware address in the project's file of machines; a name held by another lease is free once that lease ends.
+
+-- 3d72dfa4b3ad4f0faa8206b395425531
+Subject: What the lease names told before is taken for nothing
+Defined-By: atomos
+
+atomos-lease-names keeps what it told the resolver, so that at its next start it takes back only what it told. That record did not read, which the entry says why, so the program starts as if it had told nothing: the resolver is told every name again whole.
+
+What to do: Nothing: the next record is written anew.
+
+-- de8308e0d2094692b4b96ec7ceb595f2
+Subject: The leases can no longer be followed
+Defined-By: atomos
+
+atomos-lease-names could not read Kea's leases, or wait for them or for systemd's signals, as the entry says; it ends, and its unit starts it again. Meanwhile the resolver keeps the names it was told last.
+
+What to do: Where it lasts, see why in the entry: Kea's lease directory missing or refused points to the DHCP server's own unit.
+
+-- 5440aef11f5a4939950796133a3e8f8d
+Subject: The resolver could not be told the lease names
+Defined-By: atomos
+
+atomos-lease-names could not tell Unbound the names of the leases over its control socket, as the entry says; it ends, and its unit starts it again, telling the resolver every name whole.
+
+What to do: Where it lasts, see Unbound's own entries: its control socket must answer.
+
+-- f949b62575f8435b80ba2a97cc7e8908
+Subject: What the lease names told is not kept
+Defined-By: atomos
+
+atomos-lease-names could not write what it told the resolver into its state, as the entry says. It serves on; at its next start it tells the resolver every name whole.
+
+What to do: See why in the entry: the service's state directory full or refused points to the machine's disk.
+
+-- 6dddd76e60fb429a871e11982c0e0925
+Subject: The resolver answers the lease names
+Defined-By: atomos
+
+atomos-lease-names told the resolver the names of the leases at its start, and the resolver answers them; the entry says how many.
+
+What to do: Nothing.
+
+-- 7bde1cd411b542aa8d4c094847c6bed8
+Subject: A network's lease names do not read
+Defined-By: atomos
+
+The file of names atomos wrote for a network does not read, so the leases on that network are named nothing until it does; said once for as long as it does not.
+
+What to do: The file is atomos's own: report the entry.
+
+-- efef57473d0043ceb1a56f198100357b
+Subject: The lease names were asked wrongly
+Defined-By: atomos
+
+atomos-lease-names takes the networks it names the leases of, each once, and a state directory from its unit (STATE_DIRECTORY). Its arguments named none, or a word that is no network, or one twice, or its unit named no state directory, so it ends without serving.
+
+What to do: The unit that ran it is atomos's own: report the entry.
+
 -- cd3c535bcebf48b9bcabb4f8933ee1f1
 Subject: The location service could not start
 Defined-By: atomos
