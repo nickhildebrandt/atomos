@@ -128,9 +128,19 @@ fn a_step_that_declares_nothing_touches_everything_and_one_that_declares_says_ex
         atomos_modulekit::limit::Limit::minutes(1),
     )
     .reads(Place::path("etc/passwd"))
-    .writes_anything();
+    .writes_anything()
+    .bounded(atomos_modulekit::room::Room::mebibytes(32, 512))
+    .bounded(atomos_modulekit::room::Room::mebibytes(64, 1024));
     assert_eq!(program.read_set(), &these(&[Place::path("etc/passwd")]));
     assert_eq!(program.write_set(), &Places::Everything);
+    // A step that runs a program says how much it may write (Q-308), the
+    // last it said deciding; a step that says nothing runs none.
+    assert_eq!(
+        program.room,
+        Some(atomos_modulekit::room::Room::mebibytes(64, 1024))
+    );
+    assert_eq!(silent.room, None);
+    assert_eq!(file.room, None);
     // What a step touches decides where it runs, not what it does: the key
     // is the same either way.
     assert_eq!(

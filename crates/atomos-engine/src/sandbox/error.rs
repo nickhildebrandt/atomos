@@ -117,4 +117,16 @@ pub enum Error {
         /// The first name in it that is not as it was.
         difference: String,
     },
+
+    /// A run that failed, and what its programs had written of their room
+    /// by then: whether they filled it, which is why a program fails that
+    /// says no more than that a write failed (Q-308).
+    #[error("{}. {said}", atomos_error::said(.failed.as_ref()))]
+    Held {
+        /// How the run failed, said with its causes: in the message, before
+        /// what the programs held, rather than as its source.
+        failed: Box<Error>,
+        /// What they held of their room, as [`super::room::said`] says it.
+        said: String,
+    },
 }

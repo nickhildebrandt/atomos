@@ -1397,6 +1397,7 @@ at the rates that measurement assumes.
 | crates/atomos-modulekit/src/packages.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); Q-084 | what the extractor hands the package module, each package held to the verified index's SHA-256; a fault installs an unverified package |
 | crates/atomos-modulekit/src/preset.rs | critical | Q-398 | systemd's presets read as systemd reads them, and the links `systemctl preset` makes of them; a wrong verdict leaves a package's own unit enabled, its service running unhardened |
 | crates/atomos-modulekit/src/registry.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | the set of modules a build may use, in order |
+| crates/atomos-modulekit/src/room.rs | major | Q-308; Q-303 | how much each step's programs may write; a fault leaves a step's programs too little room, which fails the step by name, or too much, which the machine check still holds |
 | crates/atomos-modulekit/src/rootfs.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); CONTRIBUTING §12b; REQ-PERM-41; REQ-PERM-153 | the image's tree as data with each path's mode, owner and attributes; a lost owner or mode ships a file with rights it should not have |
 | crates/atomos-modulekit/src/sandbox.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | a module's view of the sandbox; what a sandbox is belongs to the engine |
 | crates/atomos-modulekit/src/sources.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); REQ-PERM-31; REQ-PERM-32; REQ-PERM-35 | the one place Git's mode rule lives; a privilege bit by inheritance would reach the image |
@@ -1443,6 +1444,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/nss.rs | major | Q-232 | systemd's made-up accounts found by name |
 | crates/atomos-modules/src/packages.rs | major | CONTRIBUTING §5b | the list of packages a system needs |
 | crates/atomos-modules/src/reflect.rs | major | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) | the reflector's unit and its table on a machine; a fault leaves announcements unreflected, visibly |
+| crates/atomos-modules/src/rooms.rs | major | Q-308; [measurement 0382](../measurements/0382-what-a-step-s-programs-write.md) | how much a step that installs packages may write besides them; a fault fails such a step by name |
 | crates/atomos-modules/src/services.rs | major | M3.22; Q-314 | an operator's native service written through the unit module's hardening |
 | crates/atomos-modules/src/setup.rs | critical | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md); M8.24; REQ-BOOT-99, x109 | atomos Setup's boot as the UKI's second profile; a fault leaves the machine without its recovery way |
 | crates/atomos-modules/src/signer.rs | critical | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; M4.69; REQ-TPM-10; REQ-TPM-13 | the signer's unit, socket and admissions; a fault gives the TPM to another unit or starts the signer after the moment |

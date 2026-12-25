@@ -110,6 +110,9 @@ pub(crate) struct Installs {
     /// Where the tree is kept as the installing step left it, for a test
     /// that compares two.
     pub(crate) seen: Seen,
+    /// How much each step's programs may write (Q-308): [`ROOM`], or a
+    /// test's own.
+    pub(crate) room: atomos_modulekit::room::Room,
 }
 
 /// The tree as a build's installing step left it, every path's entry.
@@ -129,6 +132,11 @@ pub(crate) const INSTALLING: &str = "install from the test archive";
 
 /// Where the sandbox hands the packages over, in the tree.
 const HANDED: &str = "/var/cache/atomos/packages";
+
+/// How much the test module's programs may write (Q-308): its packages are
+/// a handful of kibibytes, and dpkg's records of them.
+pub(crate) const ROOM: atomos_modulekit::room::Room =
+    atomos_modulekit::room::Room::mebibytes(64, 4096);
 
 /// `dpkg --install` of `packages`, as they are handed over, depending on
 /// nothing installed first where `depends_forced`.
@@ -267,6 +275,7 @@ impl Module for Installs {
                 .with("root", "the test archive's")
                 .reads_nothing()
                 .writes_anything()
+                .bounded(self.room)
                 .installs(std::iter::empty::<String>()),
             // What it installs is an input, as a package module's is: a
             // step that installs other packages is another step.
@@ -274,7 +283,8 @@ impl Module for Installs {
                 .with("packages", self.names.join(" "))
                 .installs(self.names.iter().copied())
                 .reads_nothing()
-                .writes_anything(),
+                .writes_anything()
+                .bounded(self.room),
         ])
     }
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {

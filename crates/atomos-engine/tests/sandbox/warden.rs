@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    OWNED_BY_THE_RANGE, SENTINEL, directories, path_only, sandbox_in, set_mode, shell,
+    OWNED_BY_THE_RANGE, ROOM, SENTINEL, directories, path_only, sandbox_in, set_mode, shell,
     take_away_asked, with_a_shell,
 };
 
@@ -48,7 +48,7 @@ pub(super) fn not_taken_away(work: &Path) {
         .run(
             &mut with_a_shell(),
             &shell(OWNED_BY_THE_RANGE),
-            &path_only(),
+            (&path_only(), ROOM),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(&beside)) else {

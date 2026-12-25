@@ -11,7 +11,7 @@ use atomos_engine::sandbox::{self, SENTINEL, Sandbox};
 use atomos_modulekit::facility::{Declared, Recipe, Source};
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
-use super::{directories, path_only, pool_of, recipe_built, sandbox_in, shell, with_a_shell};
+use super::{ROOM, directories, path_only, pool_of, recipe_built, sandbox_in, shell, with_a_shell};
 
 /// M24.6, the owner's requirement that a build runs under `no_new_privs`
 /// (roadmap M24.6; technique: the requirement's own scenario; oracle:
@@ -41,7 +41,7 @@ pub(super) fn a_recipe_under_no_new_privs(work: &Path) {
                     &BTreeMap::new(),
                 );
                 let mut tree = with_a_shell();
-                let refused = sandbox_in(work).run(&mut tree, &shell("true"), &path_only());
+                let refused = sandbox_in(work).run(&mut tree, &shell("true"), (&path_only(), ROOM));
                 (built, refused)
             })
             .join()
@@ -455,7 +455,7 @@ pub(super) fn left_behind_under_no_new_privs(work: &Path) {
     ran.run(
         &mut tree,
         &shell("set -e; mkdir /given; echo x > /given/file; chown 1:1 /given"),
-        &path_only(),
+        (&path_only(), ROOM),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let Ok([own]) = <[PathBuf; 1]>::try_from(directories(work)) else {

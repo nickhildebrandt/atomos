@@ -46,6 +46,16 @@ mod common;
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
+/// How much the programs that lay an environment may write, each run
+/// (Q-308): the largest is dpkg laying Debian's root, its files unpacked
+/// once more over the ones the extractor laid -- the room `apt`'s tests
+/// lay that root in.
+const ROOM: atomos_modulekit::room::Room = atomos_modulekit::room::Room::large(
+    2048,
+    262_144,
+    "Debian's root laid by dpkg in one run, as an environment is laid",
+);
+
 /// mmdebstrap, where Debian installs it.
 const MMDEBSTRAP: &str = "/usr/bin/mmdebstrap";
 
@@ -115,6 +125,7 @@ fn laid(at: &Path, names: &[&str]) -> (Environment, Duration, Vec<Duration>) {
             download: &common::debian::downloaded,
             packages: &atomos_oci::fetch::Fetcher::default(),
             lay: &atomos_modules::apt::lay_environment,
+            room: ROOM,
         },
         &timed,
     )
@@ -321,6 +332,7 @@ fn whole_by_dpkg(environment: &mut Environment, at: &Path) {
     let facility = atomos_engine::run::Supplied {
         sandbox: &sandbox,
         supplies: None,
+        room: Some(ROOM),
     };
     let facility: &dyn atomos_modulekit::facility::Facility = &facility;
     let said = facility

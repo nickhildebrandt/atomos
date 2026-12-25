@@ -35,7 +35,7 @@ use atomos_modulekit::sources::Sources;
 use atomos_testkit::served::Served;
 
 use common::modules::{AddsAnAccount, Writes};
-use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen, fixtures};
+use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOM, ROOT, Seen, fixtures};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -144,6 +144,16 @@ const TESTS: &[(&str, Test)] = &[
          other holds",
         two_at_once,
     ),
+    (
+        "a step whose programs write past its room fails, naming the step and that they \
+         filled it",
+        past_its_room,
+    ),
+    (
+        "a step whose room the machine has but has not free as it runs is refused, naming the \
+         step, what it wants and what there is",
+        more_than_is_free,
+    ),
 ];
 
 #[expect(
@@ -234,6 +244,8 @@ struct Building {
     /// A line a step of the test's adds to the image's `/etc/passwd` after
     /// the packages are in, or none.
     account: Option<&'static str>,
+    /// How much each step's programs may write (Q-308).
+    room: atomos_modulekit::room::Room,
 }
 
 impl Building {
@@ -254,6 +266,7 @@ impl Building {
             version: None,
             named: "gw",
             account: None,
+            room: ROOM,
         }
     }
 }
@@ -325,6 +338,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             names,
             reference: asked.reference,
             seen: asked.seen,
+            room: asked.room,
         }));
     }
     if let Some(line) = asked.account {
@@ -1594,4 +1608,71 @@ fn two_at_once(work: &Path) {
         );
     }
     assert_eq!(served.fetched(GREETING.file), fetched);
+}
+
+/// Verifies: Q-308. Technique: scenario (a whole build, its first step's programs past their room). Oracle: specification (the room).
+/// A step whose programs write more than its room is a step that fails
+/// with its name: a room of one file, grown by one for each of the root's
+/// four kibibytes, which dpkg's records of the root's packages alone
+/// outnumber, and the build says which step of which module it was, and
+/// that its programs filled every file of it.
+fn past_its_room(work: &Path) {
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let outcome = a_whole_build(
+        work,
+        &cache,
+        Building {
+            room: atomos_modulekit::room::Room::mebibytes(64, 1),
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let Err(error) = outcome.built else {
+        panic!("a build whose programs wrote past their room went on");
+    };
+    let said = atomos_error::said(&error);
+    assert!(said.contains(&format!("step 1 of 3, {LAYING:?}")), "{said}");
+    assert!(said.contains("installs: laying the root: "), "{said}");
+    assert!(
+        said.contains("of the 65MiB in 5 files their step may write: every file of it (Q-308)"),
+        "{said}"
+    );
+}
+
+/// Verifies: Q-308. Technique: boundary (a room the machine's memory and swap hold, past what is free). Oracle: specification (the coordinator's ruling of 2026-12-25 on the review's finding 1).
+/// A room the machine holds -- its memory and swap together, which the
+/// build checks before its first step -- but has not free as the step
+/// runs is refused before a program runs: a running kernel never has all
+/// its memory available. The build names the step, the room it wants and
+/// what the machine has free.
+fn more_than_is_free(work: &Path) {
+    let machine = atomos_engine::sandbox::room::Machine::this();
+    let held = (machine.memory + machine.swap) / (1 << 20) - 2;
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let outcome = a_whole_build(
+        work,
+        &cache,
+        Building {
+            room: atomos_modulekit::room::Room::large(held, 4096, "a test's, the machine's whole"),
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let Err(error) = outcome.built else {
+        panic!("a step whose room was more than was free ran");
+    };
+    let said = atomos_error::said(&error);
+    assert!(said.contains(&format!("step 1 of 3, {LAYING:?}")), "{said}");
+    // The room as the build gave it: grown by a page and a file for each
+    // of the root's four kibibytes.
+    let wanted = atomos_modulekit::room::Room::large(held + 1, 4100, "unsaid");
+    assert!(
+        said.contains(&format!(
+            "a step's programs may write {wanted} (a test's, the machine's whole), more than \
+             this machine has free for them now: "
+        )),
+        "{said}"
+    );
+    assert!(said.contains(" of memory available and "), "{said}");
+    assert!(said.contains(" of swap free"), "{said}");
 }

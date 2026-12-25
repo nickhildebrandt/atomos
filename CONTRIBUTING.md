@@ -11377,6 +11377,17 @@ namespace may make no user namespace of its own, and their bounding set has
 no `CAP_SYS_ADMIN` for any other. A step that would need one is designed
 another way.
 
+**A step that runs programs declares its room** (Q-308, roadmap M15.11), as
+it declares its limit (decision 0051): `Step::bounded` with a
+`atomos_modulekit::room::Room`, so many mebibytes in so many files, which a
+step that installs packages has from `apt::installing` and which grows by
+what the packages it installs say they take. Under a gibibyte it is
+`Room::mebibytes`; past one it is `Room::large` with the reason written where
+it is set. The programs write into a tmpfs the kernel holds to it; a step
+that runs programs and declares none is refused when the build is planned
+(`plan::Error::Roomless`), a grant without one when it would run, and there
+is no default.
+
 The sandbox relies only on what Linux documents and keeps stable -- pidfds,
 `openat2`, `statx`, the procfs files proc(5) describes, the bounding set and
 the namespaces' sysctls -- and never on an error code or a behaviour no
