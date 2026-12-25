@@ -449,7 +449,7 @@ mod tests {
             &["openssl"],
             false,
         ),
-        ("let digest = digest::sha256(bytes);", &["openssl"], false),
+        ("let digest = digest::content(bytes);", &["openssl"], false),
         (
             "Command::new(\"openssl\").args([\"s_server\"])",
             &["openssl"],

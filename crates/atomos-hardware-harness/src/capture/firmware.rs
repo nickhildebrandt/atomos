@@ -257,6 +257,10 @@ pub const IWLWIFI: &str = "iwlwifi-";
 /// the kernel finds it under the release `release` -- as named, or with
 /// [`IWLWIFI`] before it --, its size and its SHA-256 in hexadecimal; `-`
 /// for each where it is not found or not read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the harness links the C library alone: the kernel's SHA-256 (decision 0263, CONTRIBUTING.md §13)"
+)]
 fn file_line(machine: &Machine, release: &str, name: &str) -> String {
     for directory in FIRMWARE_PATHS {
         let directory = directory.replace("{release}", release);

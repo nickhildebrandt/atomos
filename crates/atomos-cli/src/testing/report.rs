@@ -167,7 +167,7 @@ pub(crate) fn told_by_the_run(
             asked: Some(Said::asked(
                 &kind,
                 &fields,
-                atomos_cryptography::digest::sha256,
+                atomos_cryptography::digest::content,
             )),
             raw,
             at: Some(at),
@@ -207,13 +207,13 @@ fn fields_of(claims_file: &str, id: &str) -> (String, Vec<String>) {
 /// whole where it is short text, and by its length and SHA-256 otherwise,
 /// as the daemons say theirs.
 pub(crate) fn said_value(text: &str) -> Said {
-    Said::value(text.as_bytes(), atomos_cryptography::digest::sha256)
+    Said::value(text.as_bytes(), atomos_cryptography::digest::content)
 }
 
 /// Content an answer is given by -- a file's -- said by its length and
 /// SHA-256 alone, as it may hold a secret, as the daemons say theirs.
 pub(crate) fn said_content(bytes: &[u8]) -> Said {
-    Said::content(bytes, atomos_cryptography::digest::sha256)
+    Said::content(bytes, atomos_cryptography::digest::content)
 }
 
 /// The time now, in milliseconds since the Unix epoch, which a verdict of
@@ -1187,7 +1187,7 @@ mod tests {
             !told.contains(&content) && !told.contains(password),
             "{told}"
         );
-        let digest = Said::content(content.as_bytes(), atomos_cryptography::digest::sha256);
+        let digest = Said::content(content.as_bytes(), atomos_cryptography::digest::content);
         let mut asked = fields.map(str::to_owned).to_vec();
         if let Some(last) = asked.last_mut() {
             *last = digest.written();
@@ -1205,7 +1205,7 @@ mod tests {
         let daemon = Said::asked(
             "http",
             &fields.map(str::to_owned),
-            atomos_cryptography::digest::sha256,
+            atomos_cryptography::digest::content,
         );
         assert_eq!(lines[0].asked, Some(daemon));
     }

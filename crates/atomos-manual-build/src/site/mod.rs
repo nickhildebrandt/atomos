@@ -390,7 +390,7 @@ fn destination(source: &Path, into: &Path, target: &Path) -> Result<PathBuf, Err
 /// before its extension, `site-0123abcd.css`: a name that changes with its
 /// bytes, which a browser may therefore keep for good.
 fn digested(name: &str, bytes: &[u8]) -> String {
-    let digest = hex::encode(atomos_cryptography::digest::sha256(bytes));
+    let digest = hex::encode(atomos_cryptography::digest::content(bytes));
     match name.rsplit_once('.') {
         Some((stem, extension)) => format!("{stem}-{}.{extension}", &digest[..8]),
         None => format!("{name}-{}", &digest[..8]),
@@ -1895,7 +1895,7 @@ pub(crate) mod tests {
             "site/claims.lock",
             &format!(
                 "# pinned\n0001-a {}\n",
-                hex::encode(atomos_cryptography::digest::sha256(b"a decision"))
+                hex::encode(atomos_cryptography::digest::content(b"a decision"))
             ),
         );
         let read = inputs(workspace.path(), None).expect("read");

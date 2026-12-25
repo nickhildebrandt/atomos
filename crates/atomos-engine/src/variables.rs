@@ -617,7 +617,7 @@ fn filled(
             // without a directory would read `././VERSION` in the message.
             let whole = beside.join(path.strip_prefix("./").unwrap_or(&path));
             let read_text = text_of(name, &whole, &from)?;
-            let sha256 = atomos_cryptography::digest::sha256(read_text.as_bytes());
+            let sha256 = atomos_cryptography::digest::content(read_text.as_bytes());
             let had = match held_to {
                 None => Had::Read,
                 Some(then) => {

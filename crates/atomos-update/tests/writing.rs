@@ -127,7 +127,7 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
                     system: update.manifest.system,
                     written: Held {
                         bytes,
-                        sha256: atomos_cryptography::digest::sha256(&update.system[..kept]),
+                        sha256: atomos_cryptography::digest::content(&update.system[..kept]),
                     },
                 }
             );
@@ -774,7 +774,7 @@ fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
         let mut update = Update::of(NEWER, &machine.key);
         update.uki = common::uki(&format!("roothash={}", "77".repeat(32)));
         update.manifest.uki.bytes = update.uki.len() as u64;
-        update.manifest.uki.sha256 = atomos_cryptography::digest::sha256(&update.uki);
+        update.manifest.uki.sha256 = atomos_cryptography::digest::content(&update.uki);
         Handing::of(update.served(&machine.key))
     });
     assert!(
@@ -791,7 +791,7 @@ fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
         let mut update = Update::of(NEWER, &machine.key);
         update.uki = b"MZ, but no PE".to_vec();
         update.manifest.uki.bytes = update.uki.len() as u64;
-        update.manifest.uki.sha256 = atomos_cryptography::digest::sha256(&update.uki);
+        update.manifest.uki.sha256 = atomos_cryptography::digest::content(&update.uki);
         Handing::of(update.served(&machine.key))
     });
     assert!(
@@ -1020,7 +1020,7 @@ fn a_manifest_that_understates_its_image_is_refused_and_never_tried_again() {
             &update.manifest.declared,
         );
         update.manifest.uki.bytes = update.uki.len() as u64;
-        update.manifest.uki.sha256 = atomos_cryptography::digest::sha256(&update.uki);
+        update.manifest.uki.sha256 = atomos_cryptography::digest::content(&update.uki);
         Handing::of(update.served(&machine.key))
     });
     assert!(
@@ -1036,7 +1036,7 @@ fn a_part_larger_than_its_partition_is_refused() {
         let mut update = Update::of(NEWER, &machine.key);
         update.system = vec![1; usize::try_from(common::SYSTEM_SECTORS * 512 + 1).expect("small")];
         update.manifest.system.bytes = update.system.len() as u64;
-        update.manifest.system.sha256 = atomos_cryptography::digest::sha256(&update.system);
+        update.manifest.system.sha256 = atomos_cryptography::digest::content(&update.system);
         Handing::of(update.served(&machine.key))
     });
     assert!(

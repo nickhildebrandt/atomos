@@ -922,7 +922,7 @@ impl Esp {
             let mut back = Vec::with_capacity(usize::try_from(held.bytes).unwrap_or_default());
             read_back(&file, held.bytes, |bytes| back.extend_from_slice(bytes))
                 .map_err(io("reading back", &path))?;
-            hash_held("UKI", held, atomos_cryptography::digest::sha256(&back))?;
+            hash_held("UKI", held, atomos_cryptography::digest::content(&back))?;
             Ok(back)
         })();
         if staged.is_err() {
@@ -1169,7 +1169,7 @@ mod tests {
     fn held(bytes: &[u8]) -> Held {
         Held {
             bytes: bytes.len() as u64,
-            sha256: atomos_cryptography::digest::sha256(bytes),
+            sha256: atomos_cryptography::digest::content(bytes),
         }
     }
 
@@ -1202,7 +1202,7 @@ mod tests {
         // piece ending where the part's first mebibyte does and the next
         // starting there, the whole held to the manifest, its beginning
         // hashed before.
-        let mut hasher = atomos_cryptography::digest::Sha256::new();
+        let mut hasher = atomos_cryptography::digest::Hashing::content();
         hasher.update(&bytes[..5]);
         let mut begun = Begun { bytes: 5, hasher };
         let mut offsets = Vec::new();
@@ -1310,7 +1310,7 @@ mod tests {
         assert_eq!(begun.bytes, 1 << 20);
         assert_eq!(
             begun.hasher.finish(),
-            atomos_cryptography::digest::sha256(&bytes[..1 << 20])
+            atomos_cryptography::digest::content(&bytes[..1 << 20])
         );
     }
 

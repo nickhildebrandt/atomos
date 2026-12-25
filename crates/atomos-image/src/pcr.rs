@@ -43,8 +43,6 @@
 //! `systemd-measure` byte for byte, and to a software TPM that opens what is
 //! sealed with it.
 
-use atomos_cryptography::digest::{Sha256, sha256};
-
 use crate::uki;
 
 /// The PCR the stub measures the image into, and the signed policy binds:
@@ -134,7 +132,9 @@ pub enum Error {
 /// PCR 7.
 #[must_use]
 pub fn extend(pcr: &[u8; 32], digest: &[u8; 32]) -> [u8; 32] {
-    let mut hasher = Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::standard(
+        atomos_cryptography::digest::Standard::TpmExtend,
+    );
     hasher.update(pcr);
     hasher.update(digest);
     hasher.finish()
@@ -215,8 +215,20 @@ pub fn measured(image: &[u8], profile: u32) -> Result<[u8; 32], Error> {
         }
         let mut named = word.as_bytes().to_vec();
         named.push(0);
-        pcr = extend(&pcr, &sha256(&named));
-        pcr = extend(&pcr, &sha256(section.stored));
+        pcr = extend(
+            &pcr,
+            &atomos_cryptography::digest::standard(
+                atomos_cryptography::digest::Standard::TcgPcClientEvent,
+                &named,
+            ),
+        );
+        pcr = extend(
+            &pcr,
+            &atomos_cryptography::digest::standard(
+                atomos_cryptography::digest::Standard::TcgPcClientEvent,
+                section.stored,
+            ),
+        );
     }
     Ok(pcr)
 }
@@ -230,14 +242,19 @@ pub fn policy(value: &[u8; 32]) -> [u8; 32] {
     // PCR 11 the fourth bit of the second.
     let mut bitmap = [0u8; 3];
     bitmap[usize::from(KERNEL_BOOT_PCR / 8)] = 1 << (KERNEL_BOOT_PCR % 8);
-    let mut hasher = Sha256::new();
+    let mut hasher = atomos_cryptography::digest::Hashing::standard(
+        atomos_cryptography::digest::Standard::TpmPolicy,
+    );
     hasher.update(&[0u8; 32]);
     hasher.update(&POLICY_PCR.to_be_bytes());
     hasher.update(&1u32.to_be_bytes());
     hasher.update(&SHA256_BANK.to_be_bytes());
     hasher.update(&[3]);
     hasher.update(&bitmap);
-    hasher.update(&sha256(value));
+    hasher.update(&atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::TpmPolicy,
+        value,
+    ));
     hasher.finish()
 }
 
@@ -277,7 +294,7 @@ pub fn written(fingerprint: &[u8; 32], signed: &Signed) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::digest::sha256;
+    use atomos_cryptography::digest::{Standard, standard};
 
     use super::{Signed, extend, of_the_release, policy, stub_version, written};
 
@@ -294,8 +311,11 @@ mod tests {
             (".cmdline", b"quiet"),
             (".initrd", b"initrd"),
         ] {
-            pcr = extend(&pcr, &sha256(format!("{word}\0").as_bytes()));
-            pcr = extend(&pcr, &sha256(data));
+            pcr = extend(
+                &pcr,
+                &standard(Standard::TcgPcClientEvent, format!("{word}\0").as_bytes()),
+            );
+            pcr = extend(&pcr, &standard(Standard::TcgPcClientEvent, data));
         }
         assert_eq!(
             hex::encode(pcr),

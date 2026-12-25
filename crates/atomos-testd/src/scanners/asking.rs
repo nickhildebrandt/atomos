@@ -25,7 +25,7 @@ use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use atomos_cryptography::digest::Sha256;
+use atomos_cryptography::digest::Hashing;
 use atomos_error::said;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
@@ -226,7 +226,7 @@ struct Page {
 /// is given, each read waited for `patience` at most.
 fn read_page(pipe: OwnedFd, most: Option<usize>, patience: Duration) -> Result<Page, String> {
     let mut file = std::fs::File::from(pipe);
-    let mut digest = Sha256::new();
+    let mut digest = Hashing::content();
     let mut bytes = 0;
     let mut piece = vec![0; 64 * 1024];
     loop {
@@ -480,7 +480,7 @@ mod tests {
         assert_eq!(lines[2]["ended"], json!("end"));
         assert_eq!(
             lines[2]["sha256"],
-            json!(hex::encode(atomos_cryptography::digest::sha256(
+            json!(hex::encode(atomos_cryptography::digest::content(
                 &vec![7_u8; 100_000]
             )))
         );

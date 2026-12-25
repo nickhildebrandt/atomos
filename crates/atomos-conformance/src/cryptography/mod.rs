@@ -1814,6 +1814,62 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-39. Technique: example-based. Oracle: specification
+    /// (CONTRIBUTING §13: `sha2` outside the manual's toolchain is refused
+    /// by the register alone). The register's one row for `sha2`,
+    /// the manual's toolchain's, admits that edge and no other: a second
+    /// package that depends on `sha2` is refused by its name, and without it
+    /// the tree passes.
+    #[test]
+    fn a_second_dependent_of_sha2_beside_the_manual_s_is_refused_by_name() {
+        const ROWS: &[&str] = &[
+            "dependency\tmdbook-html/sha2\tnormal\tnon-security\tthe manual's files fingerprinted",
+        ];
+        const CRATES: &[&str] = &[
+            "openssl\tpolicy\tOpenSSL",
+            "sha2\tnon-security\tmdBook's fingerprints",
+        ];
+        const PACKAGES: &[Described] = &[
+            ("mdbook-html", &[], None),
+            ("web", &[], None),
+            ("sha2", &[], None),
+        ];
+        let manual_alone = Scenario {
+            name: "the manual's toolchain alone",
+            files: &[("crates/atomos-x/src/lib.rs", "")],
+            policy: "pub fn f() {}\n",
+            crates: CRATES,
+            rows: ROWS,
+            edges: &[
+                ("atomos-x", "mdbook-html", "mdbook-html", None),
+                ("atomos-x", "web", "web", None),
+                ("mdbook-html", "sha2", "sha2", None),
+            ],
+            packages: PACKAGES,
+            fuzz: None,
+            said: Ok(&[]),
+        };
+        assert_eq!(audited(&manual_alone).expect("read"), Vec::<String>::new());
+        let beside = Scenario {
+            name: "a second dependent beside it",
+            edges: &[
+                ("atomos-x", "mdbook-html", "mdbook-html", None),
+                ("atomos-x", "web", "web", None),
+                ("mdbook-html", "sha2", "sha2", None),
+                ("web", "sha2", "sha2", None),
+            ],
+            ..manual_alone
+        };
+        assert_eq!(
+            audited(&beside).expect("read"),
+            [
+                "web/sha2: depends on cryptography (normal) outside atomos-cryptography: ask it, \
+                 or list `dependency\tweb/sha2\tnormal` with the item of the phase-2 plan that \
+                 moves it there"
+            ]
+        );
+    }
+
     /// A scenario of `atomos-x` naming `openssl` in `files`, its edge a
     /// normal one, with the rows `rows`.
     fn naming(

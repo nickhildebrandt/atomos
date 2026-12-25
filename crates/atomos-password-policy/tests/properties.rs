@@ -150,7 +150,7 @@ proptest! {
         let mut file = blocklist::MAGIC.to_vec();
         file.extend_from_slice(&[0; 32]);
         file.extend_from_slice(&bytes);
-        let digest = atomos_cryptography::digest::sha256(&file[40..]);
+        let digest = atomos_cryptography::digest::content(&file[40..]);
         file[8..40].copy_from_slice(&digest);
         for input in [&file, &bytes] {
             if let Ok(list) = Blocklist::read(input) {

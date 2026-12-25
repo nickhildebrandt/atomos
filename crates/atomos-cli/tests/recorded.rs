@@ -327,7 +327,7 @@ fn its_variables(release: &str) -> Vec<atomos_engine::manifest::Variable> {
             serde_json::json!(3),
         ),
         atomos_engine::manifest::Variable {
-            sha256: Some(hex::encode(atomos_cryptography::digest::sha256(
+            sha256: Some(hex::encode(atomos_cryptography::digest::content(
                 release.as_bytes(),
             ))),
             ..variable(

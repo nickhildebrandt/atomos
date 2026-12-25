@@ -50,7 +50,9 @@ impl Document {
     /// builds that plan.
     #[must_use]
     pub fn design_digest(&self) -> [u8; 64] {
-        atomos_cryptography::digest::sha512(crate::json::write(&self.design.encode()).as_bytes())
+        atomos_cryptography::digest::content_sha512(
+            crate::json::write(&self.design.encode()).as_bytes(),
+        )
     }
 
     /// The model's canonical JSON (RFC 8785): `model.json`'s bytes.

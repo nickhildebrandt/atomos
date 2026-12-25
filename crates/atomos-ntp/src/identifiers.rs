@@ -64,7 +64,10 @@ impl ReferenceId {
         match address {
             IpAddr::V4(four) => Self::from_bytes(four.octets()),
             IpAddr::V6(six) => {
-                let digest = atomos_cryptography::digest::sha256(&six.octets());
+                let digest = atomos_cryptography::digest::standard(
+                    atomos_cryptography::digest::Standard::NtpReferenceIdentifier,
+                    &six.octets(),
+                );
                 Self::from_bytes([digest[0], digest[1], digest[2], digest[3]])
             }
         }
