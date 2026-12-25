@@ -50,6 +50,23 @@ const WORLD: &str = atomos_test_world::WORLD;
 /// And how each claim is broken where its kind does not say (Q-230).
 const BREAKERS: &str = "/usr/lib/atomos/breakers";
 
+/// And the drop-in the daemon holds each unit a claim's breaker stops with
+/// while the claim is asked (docs/boot/testd.md, "How each claim is
+/// broken"; measurement 0392), copied over the unit as
+/// `/run/systemd/system/<unit>.d/atomos-held.conf`: [`HELD_STOPPED_DROP_IN`].
+pub const HELD_STOPPED: &str = "/usr/lib/atomos/held-stopped.conf";
+
+/// What it says: its one condition is that the copy itself -- `%n` the
+/// unit's name, as systemd expands it -- is not there, so that systemd
+/// skips every start of the unit while it is, whoever asks.
+pub const HELD_STOPPED_DROP_IN: &str = "# A unit held stopped by atomos-testd while a claim \
+                                        its breaker breaks is asked\n\
+                                        # (docs/boot/testd.md): no start meets this condition \
+                                        until this file is gone.\n\
+                                        [Unit]\n\
+                                        ConditionPathExists=!/run/systemd/system/%n.d/\
+                                        atomos-held.conf\n";
+
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
@@ -338,7 +355,7 @@ pub fn measured_drop_in(service: &str) -> (String, String) {
 /// The assertion daemon, what it reads and its unit, by their paths on the
 /// root, and the serial line it answers on kept from a getty
 /// ([`NO_GETTY_ON_THE_LINE`]).
-fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
+fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 9] {
     let unit = format!(
         "[Unit]\n\
          Description=Answer the claims this image was built from\n\
@@ -373,6 +390,7 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
         file(NETWORKS, 0o644, said.networks.as_bytes()),
         file(WORLD, 0o644, said.world.as_bytes()),
         file(BREAKERS, 0o644, said.breakers.as_bytes()),
+        file(HELD_STOPPED, 0o644, HELD_STOPPED_DROP_IN.as_bytes()),
         file(TESTD_UNIT, 0o644, unit.as_bytes()),
         (
             "/etc/systemd/system/multi-user.target.wants/atomos-testd.service".to_owned(),

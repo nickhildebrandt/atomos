@@ -4,7 +4,7 @@
 //! integrity, health and encryption, their datasets mounted -- and what a
 //! machine with a pool is beside them: its host ID, its ARC, and `zed`.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, derive};
+use atomos_config::expectations::{Breaker, Check, Expectation, Stopped, derive};
 use atomos_config::schema::storage::RECORD;
 use indoc::indoc;
 
@@ -175,9 +175,17 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
             ("storage:scrubs/data" | "storage:trims/data", Breaker::Commands { breaks, .. }) => {
                 assert!(breaks.contains("ExecStart=/bin/false"), "{breaks}");
             }
-            (_, Breaker::Commands { breaks, mends }) => {
-                assert!(breaks.starts_with("systemctl stop "), "{breaks}");
-                assert!(mends.contains("systemctl start "), "{mends}");
+            // A timer stopped, held stopped while it is asked, and started
+            // again.
+            (_, Breaker::Stopped(stopped)) => {
+                let [timer] = &stopped.units[..] else {
+                    panic!("{id}: {stopped:?}");
+                };
+                assert!(
+                    timer.starts_with("atomos-") && timer.ends_with("-data.timer"),
+                    "{id}: {timer}"
+                );
+                assert_eq!(stopped, &Stopped::units([timer.as_str()]), "{id}");
             }
             (_, breaker) => panic!("{id}: {breaker:?}"),
         }

@@ -29,10 +29,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // running. Without it every claim below is about a profile nobody read.
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
-            breaker: Breaker::Commands {
-                breaks: "systemctl stop NetworkManager.service".to_owned(),
-                mends: "systemctl start NetworkManager.service".to_owned(),
-            },
+            breaker: super::stopped("NetworkManager.service"),
             id: "networks:backend".to_owned(),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
@@ -116,11 +113,15 @@ fn speaks_the_cluster(config: &Config, network: &Network) -> bool {
 /// -- the link taken down, its profile taken away or changed, its address or
 /// its way out -- can cut this server's voter off from the others as surely as
 /// k3s stopped, so it is broken only while they keep the quorum without it.
-/// The daemon's own breakers change a file and keep the link; a claim left
-/// unbroken stays so.
+/// Units held stopped -- NetworkManager, a network's Kea -- take it as
+/// surely. The daemon's own breakers change a file and keep the link; a
+/// claim left unbroken stays so.
 fn taking_the_voter(breaker: Breaker) -> Breaker {
     match breaker {
-        Breaker::Commands { breaks, mends } => Breaker::TakesAVoter { breaks, mends },
+        Breaker::Commands { breaks, mends } => {
+            Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })
+        }
+        Breaker::Stopped(stopped) => Breaker::TakesAVoter(super::Guarded::Stopped(stopped)),
         other => other,
     }
 }

@@ -27,7 +27,7 @@
 //! true, the alarm where the clock keeps no time (RFC 8915, RFC 5905).
 
 use super::{
-    Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, TlsFrom,
+    Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, Stopped, TlsFrom,
     dropped_in_sections,
 };
 use crate::schema::Config;
@@ -70,10 +70,7 @@ fn served(config: &Config) -> Vec<Expectation> {
                 .map(|address| Expectation {
                     // Its sockets and the server stopped: nothing is bound to the
                     // port, and nothing answers there.
-                    breaker: Breaker::Commands {
-                        breaks: format!("systemctl stop {SERVER_SOCKET} {SERVER_UNIT}"),
-                        mends: format!("systemctl start {SERVER_SOCKET} {SERVER_UNIT}"),
-                    },
+                    breaker: Breaker::Stopped(Stopped::units([SERVER_SOCKET, SERVER_UNIT])),
                     id: format!("time:answers/{}", network.name.value),
                     level: Level::Three,
                     origin: Origin::declared("networks.role", network.role.defined.line()),
@@ -155,10 +152,9 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                 // and its record gone, the server keeps no time to serve
                 // and answers with the alarm.
                 Expectation {
-                    breaker: Breaker::Commands {
-                        breaks: format!("systemctl stop {SYNCHRONISER_UNIT} && rm -f {STATUS}"),
-                        mends: format!("systemctl start {SYNCHRONISER_UNIT}"),
-                    },
+                    breaker: Breaker::Stopped(
+                        Stopped::units([SYNCHRONISER_UNIT]).then(format!("rm -f {STATUS}")),
+                    ),
                     id: format!("time:nts_served/{on}"),
                     level: Level::Four,
                     origin,
@@ -253,10 +249,9 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
         Expectation {
             // Stopped, and its record taken away with it: the directory
             // outlives the process, as the steerer's socket is in it.
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {SYNCHRONISER_UNIT} && rm -f {STATUS}"),
-                mends: format!("systemctl start {SYNCHRONISER_UNIT}"),
-            },
+            breaker: Breaker::Stopped(
+                Stopped::units([SYNCHRONISER_UNIT]).then(format!("rm -f {STATUS}")),
+            ),
             id: "time:kept".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("time"),

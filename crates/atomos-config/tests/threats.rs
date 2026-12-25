@@ -11,7 +11,7 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Breaker, Check, derive};
+use atomos_config::expectations::{Breaker, Check, Stopped, derive};
 use atomos_config::schema::location::Lookup;
 use atomos_config::threats::{Allowed, of};
 use atomos_feeds::feed::Feed;
@@ -534,11 +534,9 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
     );
     assert_eq!(
         taken.breaker,
-        Breaker::Commands {
-            breaks: "systemctl stop atomos-feeds-load.path && : > '/run/atomos-feeds/changed'"
-                .to_owned(),
-            mends: "systemctl start atomos-feeds-load.path".to_owned(),
-        }
+        Breaker::Stopped(
+            Stopped::units(["atomos-feeds-load.path"]).then(": > '/run/atomos-feeds/changed'")
+        )
     );
     assert_eq!(taken.origin.field, "dns");
     // The fetcher's backoff, as systemd loaded its unit, and broken by a

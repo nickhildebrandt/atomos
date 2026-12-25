@@ -3,7 +3,7 @@
 //! The networks a machine joins or runs: their addresses, ways out and
 //! wireless links, and what answers on each.
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::{Breaker, Check, Stop};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -1074,7 +1074,7 @@ fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
     // address, the network's first -- with the firewall letting it be asked.
     // The machine's address on `lan`, in the range written, where it is
     // not the range's first host.
-    let breaker = |range: &str, address: &str, pooled: bool| -> (String, String) {
+    let breaker = |range: &str, address: &str, pooled: bool| -> Breaker {
         let (pool, guest) = if pooled {
             (
                 "  - name: guest\n    vlan: 20\n    range: 10.9.9.0/24\n    dhcp: \
@@ -1096,13 +1096,16 @@ fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
             .into_iter()
             .find(|expectation| expectation.id == "services:dhcp_closed/lan")
             .expect("no pool, claimed");
-        let Breaker::Commands { breaks, mends } = claim.breaker else {
-            panic!("{:?}", claim.breaker);
+        claim.breaker
+    };
+    let commands = |breaker: Breaker| -> (String, String) {
+        let Breaker::Commands { breaks, mends } = breaker else {
+            panic!("{breaker:?}");
         };
         (breaks, mends)
     };
     let offered = |range: &str, address: &str| -> String {
-        let (breaks, _) = breaker(range, address, false);
+        let (breaks, _) = commands(breaker(range, address, false));
         breaks
             .split("serve-dhcp ")
             .nth(1)
@@ -1117,7 +1120,7 @@ fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
         offered("192.168.40.0/30", "    address: 192.168.40.2\n"),
         "lan 192.168.40.2 192.168.40.1 30 /run/atomos-broken-dhcp.lease"
     );
-    let (breaks, mends) = breaker("192.168.10.0/24", "", false);
+    let (breaks, mends) = commands(breaker("192.168.10.0/24", "", false));
     assert!(
         breaks.contains("nft insert rule inet atomos input iifname '\"lan\"' udp dport 67 accept"),
         "{breaks}"
@@ -1127,17 +1130,21 @@ fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
         mends.starts_with("{ systemctl stop atomos-broken-dhcp.service || :; }"),
         "{mends}"
     );
-    // Where Kea runs for another network, each network's is stopped for the
-    // moment: the daemon's server takes port 67 on the network's device.
-    let (breaks, mends) = breaker("192.168.10.0/24", "", true);
+    // Where Kea runs for another network, each network's is stopped and
+    // held stopped for the moment: the daemon's server takes port 67 on the
+    // network's device. Its mend puts the firewall back and stops the
+    // daemon's server before Kea starts again.
+    let Breaker::Stopped(stopped) = breaker("192.168.10.0/24", "", true) else {
+        panic!("Kea is held");
+    };
+    assert_eq!(stopped.units, ["atomos-kea@guest.service"]);
+    assert_eq!(stopped.stop, Stop::WithWhatRequiresThem);
+    assert_eq!(stopped.breaks, Some(breaks));
+    assert_eq!(stopped.mends, Some(mends.clone()));
     assert!(
-        breaks.contains(" && systemctl stop 'atomos-kea@guest.service' && systemd-run "),
-        "{breaks}"
-    );
-    assert!(
-        mends.contains(
-            " && systemctl start 'atomos-kea@guest.service' && { echo 'add table inet atomos'; \
-             echo 'delete table inet atomos'; cat /run/atomos-broken.nft; } | nft -f -"
+        mends.ends_with(
+            " && { echo 'add table inet atomos'; echo 'delete table inet atomos'; cat \
+             /run/atomos-broken.nft; } | nft -f -"
         ),
         "{mends}"
     );
@@ -1234,8 +1241,10 @@ fn a_breaker_of_the_cluster_s_network_takes_the_voter_and_no_other_does() {
             .map(|claim| (claim.id.clone(), claim.breaker.clone()))
             .collect::<Vec<_>>()
     };
-    // The cluster's network: each breaker of commands it had alone, the
-    // same scripts, now one that takes the voter; the rest as they were.
+    // The cluster's network: each breaker of commands or of units held
+    // stopped it had alone, the same, now one that takes the voter; the
+    // rest as they were.
+    use atomos_config::expectations::Guarded;
     let lab = of(&member, "lab");
     let lab_alone = of(&alone, "lab");
     assert_eq!(lab.len(), lab_alone.len());
@@ -1243,7 +1252,7 @@ fn a_breaker_of_the_cluster_s_network_takes_the_voter_and_no_other_does() {
     for ((id, breaker), (_, alone)) in lab.iter().zip(&lab_alone) {
         match (breaker, alone) {
             (
-                Breaker::TakesAVoter { breaks, mends },
+                Breaker::TakesAVoter(Guarded::Commands { breaks, mends }),
                 Breaker::Commands {
                     breaks: was_breaks,
                     mends: was_mends,
@@ -1252,7 +1261,11 @@ fn a_breaker_of_the_cluster_s_network_takes_the_voter_and_no_other_does() {
                 assert_eq!((breaks, mends), (was_breaks, was_mends), "{id}");
                 taking += 1;
             }
-            (Breaker::Commands { .. } | Breaker::TakesAVoter { .. }, _) => {
+            (Breaker::TakesAVoter(Guarded::Stopped(stopped)), Breaker::Stopped(was)) => {
+                assert_eq!(stopped, was, "{id}");
+                taking += 1;
+            }
+            (Breaker::Commands { .. } | Breaker::Stopped(_) | Breaker::TakesAVoter(_), _) => {
                 panic!("{id}: {breaker:?}, alone {alone:?}")
             }
             (other, _) => assert_eq!(other, alone, "{id}"),
@@ -1260,7 +1273,7 @@ fn a_breaker_of_the_cluster_s_network_takes_the_voter_and_no_other_does() {
     }
     assert!(
         lab.iter().any(|(id, breaker)| id == "networks:up/lab"
-            && matches!(breaker, Breaker::TakesAVoter { breaks, .. }
+            && matches!(breaker, Breaker::TakesAVoter(Guarded::Commands { breaks, .. })
                 if breaks == "nmcli device disconnect 'lab'")),
         "{lab:?}"
     );
@@ -1277,7 +1290,7 @@ fn a_breaker_of_the_cluster_s_network_takes_the_voter_and_no_other_does() {
     assert!(
         alone
             .iter()
-            .all(|claim| !matches!(claim.breaker, Breaker::TakesAVoter { .. })),
+            .all(|claim| !matches!(claim.breaker, Breaker::TakesAVoter(_))),
         "a machine of no cluster has no voter to take"
     );
 }

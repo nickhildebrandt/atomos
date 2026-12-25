@@ -602,13 +602,11 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
-            // The agent stopped, sshd left running: it has nothing to sign
-            // with, and a client is shown no key. Started again, with sshd
-            // in case the stop took it along.
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop --job-mode=ignore-dependencies {agent}"),
-                mends: format!("systemctl start {agent} ssh.service"),
-            },
+            // The agent stopped alone, sshd left running: it has nothing to
+            // sign with, and a client is shown no key. A stop of the jobs of
+            // its own takes no unit along that requires it; a start of sshd
+            // while the agent is held would start sshd without it.
+            breaker: Breaker::Stopped(super::Stopped::units([agent.clone()]).alone()),
             id: "ssh:host_key_agent".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
