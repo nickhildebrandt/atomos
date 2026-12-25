@@ -19,6 +19,8 @@ use std::marker::PhantomData;
 use std::net::IpAddr;
 use std::ptr;
 
+use bitflags::bitflags;
+
 use crate::asn1::{
     Asn1IntegerRef, Asn1Object, Asn1ObjectRef, Asn1OctetStringRef, Asn1String, Asn1StringRef,
     Asn1TimeRef,
@@ -39,6 +41,19 @@ use crate::ssl::SslRef;
 use crate::stack::{Stack, StackRef, Stackable};
 use crate::util::{self, ForeignTypeRefExt};
 use crate::{cvt, cvt_n, cvt_p};
+
+bitflags! {
+    /// The TLS handshakes a certificate's extended key usage admits, as
+    /// OpenSSL reads it (`X509_get_extended_key_usage`, `XKU_*`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    #[repr(transparent)]
+    pub struct X509ExtendedKeyUsage: u32 {
+        /// A TLS server's: `serverAuth`.
+        const SSL_SERVER = ffi::XKU_SSL_SERVER.cast_unsigned();
+        /// A TLS client's: `clientAuth`.
+        const SSL_CLIENT = ffi::XKU_SSL_CLIENT.cast_unsigned();
+    }
+}
 
 pub mod extension;
 pub mod store;
@@ -619,6 +634,22 @@ impl X509Ref {
         // under the certificate's lock, and reads it.
         let flags = unsafe { ffi::X509_get_extension_flags(self.as_ptr()) };
         flags & ffi::EXFLAG_CA.cast_unsigned() != 0
+    }
+
+    /// `X509_get_extended_key_usage()` (`openssl/x509v3.h`): the TLS
+    /// handshakes the certificate's extended key usage extension admits, or
+    /// `None` where it has none (OpenSSL says every usage then). An
+    /// extension that does not decode admits none.
+    #[doc(alias = "X509_get_extended_key_usage")]
+    #[must_use]
+    pub fn tls_key_usage(&self) -> Option<X509ExtendedKeyUsage> {
+        // SAFETY: OS-3: the certificate is live for the borrow; OpenSSL
+        // decodes its extensions once and caches them in it under its own
+        // lock, which a shared borrow allows (the same as `X509_check_purpose`
+        // during a verification).
+        let usages = unsafe { ffi::X509_get_extended_key_usage(self.as_ptr()) };
+        // The extension's absence (`UINT32_MAX`, x509v3_cache_extensions).
+        (usages != u32::MAX).then(|| X509ExtendedKeyUsage::from_bits_truncate(usages))
     }
 
     /// `X509_get_pubkey()` (`openssl/x509.h`): the subject's public key.
@@ -1855,6 +1886,19 @@ mod tests {
             "(a name of another form)"
         );
         assert_eq!(shown(b"\x30\x03\x82\x01\xff").0, "(a name of another form)");
+    }
+
+    /// A root without the extension says none; a leaf of both handshakes
+    /// says both.
+    #[test]
+    fn a_certificate_s_extended_key_usage_reads_back_as_built() {
+        let (root, _, leaf, _) = chain();
+        assert_eq!(root.tls_key_usage(), None);
+        assert_eq!(
+            leaf.tls_key_usage(),
+            Some(super::X509ExtendedKeyUsage::SSL_SERVER | super::X509ExtendedKeyUsage::SSL_CLIENT)
+        );
+        assert!(crate::error::ErrorStack::get().errors().is_empty());
     }
 
     /// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-276. Technique: syntax. Oracle: specification.
