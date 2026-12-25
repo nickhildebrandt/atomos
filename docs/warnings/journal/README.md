@@ -515,6 +515,14 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-dial-unfollowed`](#keyring-dial-unfollowed) | `atomos-keyring` | A PPPoE session's activation was not found |
 | [`keyring-dial-let-again`](#keyring-dial-let-again) | `atomos-keyring` | A PPPoE session is let dial again, its wait over |
 | [`keyring-dial-not-held`](#keyring-dial-not-held) | `atomos-keyring` | A PPPoE session could not be held back |
+| [`lease-name-refused`](#lease-name-refused) | `atomos-lease-names` | A lease refused the name its client asked for |
+| [`lease-names-told-forgotten`](#lease-names-told-forgotten) | `atomos-lease-names` | What the lease names told before is taken for nothing |
+| [`lease-names-not-followed`](#lease-names-not-followed) | `atomos-lease-names` | The leases can no longer be followed |
+| [`lease-names-resolver-not-told`](#lease-names-resolver-not-told) | `atomos-lease-names` | The resolver could not be told the lease names |
+| [`lease-names-not-kept`](#lease-names-not-kept) | `atomos-lease-names` | What the lease names told is not kept |
+| [`lease-names-answered`](#lease-names-answered) | `atomos-lease-names` | The resolver answers the lease names |
+| [`lease-names-network-unread`](#lease-names-network-unread) | `atomos-lease-names` | A network's lease names do not read |
+| [`lease-names-not-asked`](#lease-names-not-asked) | `atomos-lease-names` | The lease names were asked wrongly |
 | [`location-service-not-started`](#location-service-not-started) | `atomos-location` | The location service could not start |
 | [`location-service-started`](#location-service-started) | `atomos-location` | The location service started |
 | [`location-offset-drawn-afresh`](#location-offset-drawn-afresh) | `atomos-location` | The location service drew its offset afresh |
@@ -7181,6 +7189,102 @@ The keyring holds a PPPoE session back from dialling by itself while its activat
 ### What to do
 
 Read NetworkManager's entries. Where the provider refuses the password, set the vault's entry, so that it is not dialled without end.
+
+## lease-name-refused
+
+**A lease refused the name its client asked for.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=de4a8ce0c49f4e2c92ccdf02eb38600d`
+
+### What it says
+
+A client asked this machine's DHCP server for a name, and its address is answered by no name: the name is one no client is given (wpad, isatap, localhost), one the network publishes already, the name of a machine of the project that its file binds to another hardware address or to none, or one another lease holds while that lease lasts. ATOMOS_LEASE_NAME names the name, ATOMOS_HARDWARE the hardware address that asked, ATOMOS_ADDRESS the address it was leased and ATOMOS_REASON why: never, published, reserved or held. It is said once, and again only after the client stopped asking and came back.
+
+### What to do
+
+Nothing, where the client is not the one the name belongs to: the name stays its owner's. Where it is, give the machine another name, or its hardware address in the project's file of machines; a name held by another lease is free once that lease ends.
+
+## lease-names-told-forgotten
+
+**What the lease names told before is taken for nothing.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3d72dfa4b3ad4f0faa8206b395425531`
+
+### What it says
+
+atomos-lease-names keeps what it told the resolver, so that at its next start it takes back only what it told. That record did not read, which the entry says why, so the program starts as if it had told nothing: the resolver is told every name again whole.
+
+### What to do
+
+Nothing: the next record is written anew.
+
+## lease-names-not-followed
+
+**The leases can no longer be followed.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=de8308e0d2094692b4b96ec7ceb595f2`
+
+### What it says
+
+atomos-lease-names could not read Kea's leases, or wait for them or for systemd's signals, as the entry says; it ends, and its unit starts it again. Meanwhile the resolver keeps the names it was told last.
+
+### What to do
+
+Where it lasts, see why in the entry: Kea's lease directory missing or refused points to the DHCP server's own unit.
+
+## lease-names-resolver-not-told
+
+**The resolver could not be told the lease names.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5440aef11f5a4939950796133a3e8f8d`
+
+### What it says
+
+atomos-lease-names could not tell Unbound the names of the leases over its control socket, as the entry says; it ends, and its unit starts it again, telling the resolver every name whole.
+
+### What to do
+
+Where it lasts, see Unbound's own entries: its control socket must answer.
+
+## lease-names-not-kept
+
+**What the lease names told is not kept.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f949b62575f8435b80ba2a97cc7e8908`
+
+### What it says
+
+atomos-lease-names could not write what it told the resolver into its state, as the entry says. It serves on; at its next start it tells the resolver every name whole.
+
+### What to do
+
+See why in the entry: the service's state directory full or refused points to the machine's disk.
+
+## lease-names-answered
+
+**The resolver answers the lease names.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6dddd76e60fb429a871e11982c0e0925`
+
+### What it says
+
+atomos-lease-names told the resolver the names of the leases at its start, and the resolver answers them; the entry says how many.
+
+### What to do
+
+Nothing.
+
+## lease-names-network-unread
+
+**A network's lease names do not read.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7bde1cd411b542aa8d4c094847c6bed8`
+
+### What it says
+
+The file of names atomos wrote for a network does not read, so the leases on that network are named nothing until it does; said once for as long as it does not.
+
+### What to do
+
+The file is atomos's own: report the entry.
+
+## lease-names-not-asked
+
+**The lease names were asked wrongly.** · Said by `atomos-lease-names` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=efef57473d0043ceb1a56f198100357b`
+
+### What it says
+
+atomos-lease-names takes the networks it names the leases of, each once, and a state directory from its unit (STATE_DIRECTORY). Its arguments named none, or a word that is no network, or one twice, or its unit named no state directory, so it ends without serving.
+
+### What to do
+
+The unit that ran it is atomos's own: report the entry.
 
 ## location-service-not-started
 
