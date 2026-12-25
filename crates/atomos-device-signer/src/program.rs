@@ -12,28 +12,30 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
-use atomos_journal::Priority;
+use atomos_journal::message::device_signer::DEVICE_SIGNER_NOT_SERVING;
+use atomos_journal::{Journal, Priority};
 
 use crate::operations::Machine;
 use crate::serving::{self, Signer};
 
 /// The program run: the admissions at `admissions` read, `socket` taken as
 /// the listening socket systemd handed on, and connections answered on
-/// `machine` until none came for `idle`; each line for the journal handed
-/// to `say`. Its exit status: 0 where it ended for want of callers, 1
-/// where it could not start or wait.
+/// `machine` until none came for `idle`; each entry said to `journal`, an
+/// instance of the catalogue's messages. Its exit status: 0 where it ended
+/// for want of callers, 1 where it could not start or wait.
 pub fn run(
     admissions: &Path,
     socket: Result<OwnedFd, std::io::Error>,
     machine: Machine,
     idle: Duration,
-    say: &mut dyn FnMut(Priority, String),
+    journal: &mut dyn Journal,
 ) -> u8 {
     let admissions = match serving::admissions(admissions) {
         Ok(admissions) => admissions,
         Err(error) => {
-            say(
+            journal.say(
                 Priority::Error,
+                &DEVICE_SIGNER_NOT_SERVING,
                 format!("its admissions could not be read: {}", said(&error)),
             );
             return 1;
@@ -42,19 +44,23 @@ pub fn run(
     let listener = match socket {
         Ok(socket) => UnixListener::from(socket),
         Err(error) => {
-            say(
+            journal.say(
                 Priority::Error,
+                &DEVICE_SIGNER_NOT_SERVING,
                 format!("systemd's socket is not there: {}", said(&error)),
             );
             return 1;
         }
     };
     let signer = Signer::new(listener, admissions, PathBuf::from("/proc"), machine);
-    match signer.serve(idle, &mut |served| say(served.priority, served.line)) {
+    match signer.serve(idle, &mut |served| {
+        journal.say(served.priority, served.message, served.line);
+    }) {
         Ok(()) => 0,
         Err(error) => {
-            say(
+            journal.say(
                 Priority::Error,
+                &DEVICE_SIGNER_NOT_SERVING,
                 format!("its socket could not be waited on: {}", said(&error)),
             );
             1
@@ -68,7 +74,7 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use atomos_journal::Priority;
+    use atomos_journal::{Priority, Recording};
 
     use super::run;
     use crate::operations::Machine;
@@ -83,21 +89,33 @@ mod tests {
     }
 
     /// The program run on `socket` with the admissions at `admissions`,
-    /// waiting `idle` for a caller: its status and what it said.
+    /// waiting `idle` for a caller: its status and what it said, each
+    /// entry's priority, message and text.
     fn ran(
         admissions: &Path,
         socket: Result<OwnedFd, std::io::Error>,
         idle: Duration,
-    ) -> (u8, Vec<(Priority, String)>) {
+    ) -> (u8, Vec<(Priority, &'static str, String)>) {
         let directory = tempfile::tempdir().expect("a directory");
-        let mut said = Vec::new();
+        let mut journal = Recording::default();
         let status = run(
             admissions,
             socket,
             machine(directory.path()),
             idle,
-            &mut |priority, line| said.push((priority, line)),
+            &mut journal,
         );
+        let said = journal
+            .entries
+            .into_iter()
+            .map(|entry| {
+                (
+                    entry.priority,
+                    entry.message.map_or("-", |message| message.name),
+                    entry.text,
+                )
+            })
+            .collect();
         (status, said)
     }
 
@@ -116,6 +134,7 @@ mod tests {
             said,
             [(
                 Priority::Error,
+                "device-signer-not-serving",
                 format!(
                     "its admissions could not be read: {} could not be read: No such file or \
                      directory (os error 2)",
@@ -135,6 +154,7 @@ mod tests {
             said,
             [(
                 Priority::Error,
+                "device-signer-not-serving",
                 "systemd's socket is not there: Bad file descriptor (os error 9)".to_owned()
             )]
         );
@@ -154,6 +174,7 @@ mod tests {
             said,
             [(
                 Priority::Error,
+                "device-signer-not-serving",
                 "its socket could not be waited on: it was shut down".to_owned()
             )]
         );

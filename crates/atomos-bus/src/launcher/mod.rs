@@ -59,6 +59,11 @@ use atomos_confinement::launch::{Helper, Program};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_journal::message::bus::{
+    BUS_BROKER_ENDED, BUS_CONTROLLER_FAILED, BUS_NAME_NOT_STARTED, BUS_NAME_STARTED,
+    BUS_NAME_STARTING, BUS_NAMES_LEFT_OUT, BUS_NOT_STARTED, BUS_POLICY_COMPILED_AGAIN,
+    BUS_PROCESSES_HIDDEN, BUS_SERVED, BUS_STARTED_WRONGLY, BUS_STOPPED,
+};
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
@@ -71,7 +76,7 @@ use atomos_syscall_process::process::Signal;
 use crate::broker::{Instance, Options, Scope};
 use crate::controller::{Command, Policy, Report};
 use crate::identity;
-use crate::program::{CONTROLLER, PATIENCE, say};
+use crate::program::{CONTROLLER, PATIENCE};
 use activation::{Activatable, Activator, Failure, Outcome};
 
 /// Where an image installs the broker's program: the one table's word, a
@@ -288,12 +293,13 @@ pub fn machine_id(text: &str) -> Option<String> {
     reason = "its journal lines go to standard error, which the unit that runs it reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
 )]
 pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
-    let mut journal = std::io::stderr();
+    let mut stream = std::io::stderr();
+    let journal: &mut dyn Journal = &mut stream;
     let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
     let launch = match Launch::read(&arguments) {
         Ok(launch) => launch,
         Err(usage) => {
-            say(&mut journal, Priority::Error, &usage.to_string());
+            journal.say(Priority::Error, &BUS_STARTED_WRONGLY, usage);
             return ExitCode::from(USAGE);
         }
     };
@@ -313,9 +319,13 @@ pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
             .ok_or(Error::Listening(listening::Error::Unhanded))
     });
     match handed {
-        Ok(listener) => ExitCode::from(run(launch, listener, broker, places, &mut journal)),
+        Ok(listener) => ExitCode::from(run(launch, listener, broker, places, journal)),
         Err(why) => {
-            say(&mut journal, Priority::Error, &atomos_error::said(&why));
+            journal.say(
+                Priority::Error,
+                &BUS_STARTED_WRONGLY,
+                atomos_error::said(&why),
+            );
             ExitCode::from(USAGE)
         }
     }
@@ -335,10 +345,10 @@ pub fn run(
     journal: &mut dyn Journal,
 ) -> u8 {
     if std::fs::File::open(places.processes.join("1").join("cgroup")).is_err() {
-        say(
-            journal,
+        journal.say(
             Priority::Error,
-            &format!(
+            &BUS_PROCESSES_HIDDEN,
+            format_args!(
                 "the machine's processes are hidden from the launcher (hidepid=, ProtectProc=): \
                  {MACHINE_PROCESSES}, and would refuse every other user's connection; its unit \
                  keeps them visible"
@@ -351,18 +361,18 @@ pub fn run(
         match prepared(launch, &activatable, listener, broker) {
             Ok(prepared) => prepared,
             Err(why) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
-                    &format!("the bus could not be started: {}", atomos_error::said(&why)),
+                    &BUS_NOT_STARTED,
+                    format_args!("the bus could not be started: {}", atomos_error::said(&why)),
                 );
                 return UNSTARTED;
             }
         };
-    say(
-        journal,
+    journal.say(
         Priority::Info,
-        &format!(
+        &BUS_SERVED,
+        format_args!(
             "the {} bus is served by its broker, monitored by {:?}",
             launch.bus.scope().word(),
             options.monitoring
@@ -526,9 +536,9 @@ impl Supervised<'_> {
                     if signal::signalfd_read(signals) == Ok(Signal::HUP) {
                         self.compile_again("SIGHUP");
                     } else {
-                        say(
-                            self.journal,
+                        self.journal.say(
                             Priority::Info,
+                            &BUS_STOPPED,
                             "the bus is stopped, and its broker with it",
                         );
                         return 0;
@@ -588,10 +598,10 @@ impl Supervised<'_> {
     fn ended(&mut self, helper: &mut Helper) -> u8 {
         let status = helper.wait_within(PATIENCE).ok().flatten();
         let how = status.map_or_else(|| CLOSED.to_owned(), |status| format!("{status:?}"));
-        say(
-            self.journal,
+        self.journal.say(
             Priority::Error,
-            &format!("the bus's broker ended: {how}"),
+            &BUS_BROKER_ENDED,
+            format_args!("the bus's broker ended: {how}"),
         );
         BROKER_ENDED
     }
@@ -606,10 +616,10 @@ impl Supervised<'_> {
                 Err(ConnectionError::Closed) => return false,
                 Err(error) => {
                     let why = atomos_error::said(&error);
-                    say(
-                        self.journal,
+                    self.journal.say(
                         Priority::Error,
-                        &format!("the controller failed: {why}"),
+                        &BUS_CONTROLLER_FAILED,
+                        format_args!("the controller failed: {why}"),
                     );
                     return false;
                 }
@@ -635,10 +645,10 @@ impl Supervised<'_> {
                 }
                 Err(error) => {
                     let why = atomos_error::said(&error);
-                    say(
-                        self.journal,
+                    self.journal.say(
                         Priority::Error,
-                        &format!("the broker sent {why}"),
+                        &BUS_CONTROLLER_FAILED,
+                        format_args!("the broker sent {why}"),
                     );
                     return false;
                 }
@@ -654,10 +664,10 @@ impl Supervised<'_> {
         let Some(unit) = self.activatable.units.get(name).cloned() else {
             return self.failed(name, Failure::unknown(name));
         };
-        say(
-            self.journal,
+        self.journal.say(
             Priority::Info,
-            &format!("the name {name} is started by its unit {unit}"),
+            &BUS_NAME_STARTING,
+            format_args!("the name {name} is started by its unit {unit}"),
         );
         self.activator.start(name, &unit);
         true
@@ -670,10 +680,10 @@ impl Supervised<'_> {
         for outcome in self.activator.outcomes() {
             let told = match outcome {
                 Outcome::Started { name, unit } => {
-                    say(
-                        self.journal,
+                    self.journal.say(
                         Priority::Info,
-                        &format!("the unit {unit} that owns {name} started"),
+                        &BUS_NAME_STARTED,
+                        format_args!("the unit {unit} that owns {name} started"),
                     );
                     self.tell(Command::ActivationStarted { name })
                 }
@@ -689,10 +699,10 @@ impl Supervised<'_> {
     /// The start of `name` failed, for `failure`: said, and told the
     /// broker. Whether the broker was told.
     fn failed(&mut self, name: &str, failure: Failure) -> bool {
-        say(
-            self.journal,
+        self.journal.say(
             Priority::Warning,
-            &format!(
+            &BUS_NAME_NOT_STARTED,
+            format_args!(
                 "the name {name} could not be started, {}: {}",
                 failure.error.word(),
                 failure.text
@@ -708,7 +718,8 @@ impl Supervised<'_> {
     /// What compiling the names the bus may start left out, each said.
     fn say_left_out(&mut self) {
         for line in &self.activatable.left_out {
-            say(self.journal, Priority::Warning, line);
+            self.journal
+                .say(Priority::Warning, &BUS_NAMES_LEFT_OUT, line);
         }
     }
 
@@ -729,10 +740,10 @@ impl Supervised<'_> {
             ..self.launch.compiled(self.instance.clone())
         };
         if self.tell(Command::Configure(Policy::of(&options))) {
-            say(
-                self.journal,
+            self.journal.say(
                 Priority::Info,
-                &format!("the bus's policy was compiled again, as {asker} asked"),
+                &BUS_POLICY_COMPILED_AGAIN,
+                format_args!("the bus's policy was compiled again, as {asker} asked"),
             );
         }
     }
@@ -742,10 +753,10 @@ impl Supervised<'_> {
         match told(&mut self.connection, command) {
             Ok(()) => true,
             Err(why) => {
-                say(
-                    self.journal,
+                self.journal.say(
                     Priority::Error,
-                    &format!("the broker could not be told: {}", atomos_error::said(&why)),
+                    &BUS_CONTROLLER_FAILED,
+                    format_args!("the broker could not be told: {}", atomos_error::said(&why)),
                 );
                 false
             }

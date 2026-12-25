@@ -70,7 +70,7 @@ pub(crate) fn the_home_is_refused_the_feed_and_followed_by_its_own_marks(desktop
     );
     let walked = desktop.line_of(
         SERVICE,
-        |line| line.contains("atomos-search: walked: "),
+        |line| line.contains("[search-home-walked] walked: "),
         Timeout::Answer.duration(),
     );
     // What the home lies on, read beside the walk's line, for whoever

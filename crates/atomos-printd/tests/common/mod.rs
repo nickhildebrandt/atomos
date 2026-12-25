@@ -19,8 +19,12 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::name::Name;
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
+use atomos_journal::entry::FieldName;
+use atomos_journal::message::printd::PRINT_JOB_OVER;
+use atomos_journal::{Priority, Recorded, Recording};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_printd::jobs::Patience;
+use atomos_printd::outcome;
 use atomos_printd::printers::Discovery;
 use atomos_printd::service::{Caller, Places, Service};
 use atomos_printd::serving;
@@ -78,61 +82,81 @@ pub(crate) fn instance(simulated: &simulator::Printer, uuid: &str) -> Instance {
     }
 }
 
-/// The journal a test reads what the service said from, which wakes a
-/// test waiting for the service's next word.
+/// The journal a test reads what the service said from, by the messages'
+/// identities, which wakes a test waiting for the service's next entry.
 #[derive(Clone, Default)]
 pub(crate) struct Journal(Arc<Said>);
 
-/// What a journal holds: the text said, and the word of each line as it
-/// is said.
+/// What a journal holds: the entries said, and the word of each as it is
+/// said.
 #[derive(Default)]
 struct Said {
-    text: Mutex<Vec<u8>>,
-    line: Condvar,
+    recording: Mutex<Recording>,
+    entry: Condvar,
 }
 
 impl Journal {
     /// What was said.
-    pub(crate) fn said(&self) -> String {
-        String::from_utf8_lossy(&self.0.text.lock().expect("the journal")).into_owned()
+    pub(crate) fn said(&self) -> Recording {
+        self.0.recording.lock().expect("the journal").clone()
     }
 
-    /// How much was said: the mark a wait for the next line starts from.
+    /// How much was said: the mark a wait for the next entry starts from.
     fn mark(&self) -> usize {
-        self.0.text.lock().expect("the journal").len()
+        self.0.recording.lock().expect("the journal").entries.len()
     }
 
     /// Waits until something is said past `mark`, at most until `deadline`:
     /// whether it was.
     fn said_past(&self, mark: usize, deadline: Instant) -> bool {
-        let text = self.0.text.lock().expect("the journal");
-        let (text, _) = self
+        let recording = self.0.recording.lock().expect("the journal");
+        let (recording, _) = self
             .0
-            .line
+            .entry
             .wait_timeout_while(
-                text,
+                recording,
                 deadline.saturating_duration_since(Instant::now()),
-                |text| text.len() <= mark,
+                |recording| recording.entries.len() <= mark,
             )
             .expect("the journal");
-        text.len() > mark
+        recording.entries.len() > mark
     }
 }
 
-impl std::io::Write for Journal {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0
-            .text
-            .lock()
-            .expect("the journal")
-            .extend_from_slice(bytes);
-        self.0.line.notify_all();
-        Ok(bytes.len())
+impl atomos_journal::Journal for Journal {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        let mut recording = self.0.recording.lock().expect("the journal");
+        atomos_journal::Journal::record(&mut *recording, entry);
+        self.0.entry.notify_all();
     }
+}
 
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
+/// The value of the field `name` of `entry`, where it has one.
+pub(crate) fn field<'a>(entry: &'a Recorded, name: &FieldName) -> Option<&'a str> {
+    entry
+        .fields
+        .iter()
+        .find(|(field, _)| field == name.word())
+        .map(|(_, value)| value.as_str())
+}
+
+/// The outcomes `said` holds of the job `id`, by its fields: each said at
+/// the notice level.
+pub(crate) fn outcomes(said: &Recording, id: i32) -> Vec<&Recorded> {
+    said.of(&PRINT_JOB_OVER)
+        .into_iter()
+        .filter(|entry| field(entry, &outcome::JOB) == Some(id.to_string().as_str()))
+        .inspect(|entry| assert_eq!(entry.priority, Priority::Notice, "{entry:?}"))
+        .collect()
+}
+
+/// The final state the one outcome `said` holds of the job `id` names.
+pub(crate) fn ended_as(said: &Recording, id: i32) -> String {
+    let outcomes = outcomes(said, id);
+    assert_eq!(outcomes.len(), 1, "one outcome of job {id}: {said:?}");
+    field(outcomes[0], &outcome::STATE)
+        .unwrap_or_else(|| panic!("a state: {said:?}"))
+        .to_owned()
 }
 
 /// A test's patience: short pauses, a short wait on a busy printer, and a
@@ -284,7 +308,7 @@ impl Served {
     }
 
     /// What the service said.
-    pub(crate) fn said(&self) -> String {
+    pub(crate) fn said(&self) -> Recording {
         self.journal.said()
     }
 

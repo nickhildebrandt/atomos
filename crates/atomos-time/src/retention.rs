@@ -26,18 +26,19 @@
 //! monotonic clock, which no step moves, and numbers it in its sequence,
 //! which goes on from boot to boot. The steerer records in the journal each
 //! step it makes and each state of the clock it is told ([`crate::record`]),
-//! on its standard error, which systemd hands journald as a stream. A line
-//! is a record by three fields journald gives it itself ([`Steerer`]): the
-//! steerer's unit, the stream it came by, and the steerer's account's
-//! number. The number journald takes from the socket's own credentials,
-//! which the kernel fills with the writer's user, and which only a process
-//! with the right to change its user (`CAP_SETUID`) can set otherwise --
-//! where a stream's header may name any unit, from a writer of root's that
-//! has ended (decision 0295, amended 2026-12-26). Root with every right can
-//! remove the journal itself: this is no wall against it. Each such record
-//! of a boot that changed or set its clock -- a step, or the first state
-//! that says it synchronised -- carries the offset between the two clocks
-//! from then on, and is itself stamped by the clock as set.
+//! an entry of the catalogue's message, said by journald's native protocol
+//! and read from a field of its own, never from its prose. An entry is a
+//! record by three fields journald gives it itself ([`Steerer`]): the
+//! steerer's unit, the way it came, and the steerer's account's number. The
+//! number journald takes from the socket's own credentials, which the
+//! kernel fills with the writer's user, and which only a process with the
+//! right to change its user (`CAP_SETUID`) can set otherwise -- where any
+//! process may say an entry of the records' messages, or their fields, and
+//! the unit is no proof alone (decision 0295, amended 2026-12-26). Root with
+//! every right can remove the journal itself: this is no wall against it.
+//! Each such record of a boot that changed or set its clock -- a step, or
+//! the first state that says it synchronised -- carries the offset between
+//! the two clocks from then on, and is itself stamped by the clock as set.
 //!
 //! - An entry of a boot so recorded, stamped before such a record, is
 //!   dated by its monotonic stamp and the offset of the first record after
@@ -75,17 +76,18 @@
 //! its name, say its days have passed it is named ([`Judgement::waiting`]),
 //! with why. In ordinary running, with no step, every date is the stamp.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atomos_journal::file::at;
 use atomos_journal::reader::{Reader, Source, Stamp};
 
-use crate::record::Record;
+use crate::record::{self, Record};
 
 /// The unit the steerer's records come from: journald's own field of the
-/// unit a line came from, by which the records are found in a file's hash
-/// tables -- and which is no proof alone ([`Steerer`]).
+/// unit an entry came from, by which the records are found in a file's hash
+/// tables beside their messages' identifiers -- and which is no proof alone
+/// ([`Steerer`]).
 pub const STEERER_UNIT: &[u8] = b"_SYSTEMD_UNIT=atomos-time-steer.service";
 
 /// The account the steerer runs as, an account of its own, whose number is
@@ -102,20 +104,20 @@ pub const STEERER_ACCOUNT: &str = "atomos-time-steer";
 /// the moment their names say.
 pub const STEERER_NUMBER: u32 = 469;
 
-/// The way a record comes: by the stream systemd hands the steerer as its
-/// standard error (`_TRANSPORT=stdout`), the only way it says a line.
-const BY_ITS_STREAM: &[u8] = b"stdout";
+/// The way a record comes: by journald's native protocol
+/// (`_TRANSPORT=journal`), the only way the steerer says an entry, which
+/// carries the record's datum in a field of its own.
+const BY_ITS_SOCKET: &[u8] = b"journal";
 
-/// Whose lines are the clock's records: a line of [`STEERER_UNIT`], come by
-/// its stream (`_TRANSPORT=stdout`), whose user is the steerer's account's
-/// number. Each of the three journald gives a line itself; the number it
-/// takes from the socket's credentials (systemd 257.13,
-/// journald-stream.c:618-635 and :680, journald-context.c:209-213), which
-/// the kernel fills with the writer's user and lets only a process that may
-/// change its user set otherwise (`CAP_SETUID`, `scm_check_creds`) -- where
-/// the unit a stream's header names is taken from any writer of root's
-/// whose process has ended (journald-stream.c:391-394,
-/// journald-context.c:276-293).
+/// Whose entries are the clock's records: an entry of [`STEERER_UNIT`], come
+/// by journald's native protocol (`_TRANSPORT=journal`), whose user is the
+/// steerer's account's number. Each of the three journald gives an entry
+/// itself; the number it takes from the socket's credentials (systemd
+/// 257.13, journald-context.c:209-213), which the kernel fills with the
+/// writer's user and lets only a process that may change its user set
+/// otherwise (`CAP_SETUID`, `scm_check_creds`) -- where the unit is taken
+/// from a process's control group, which a writer of root's may share or
+/// have left (journald-context.c:276-293).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Steerer {
     /// The account's number.
@@ -152,14 +154,14 @@ impl Steerer {
     }
 
     /// Whether the entry at `entry` of `reader`, one of [`STEERER_UNIT`],
-    /// came by its stream from the steerer's account.
+    /// came by journald's native protocol from the steerer's account.
     fn wrote<S: Source>(
         self,
         reader: &Reader<S>,
         entry: u64,
     ) -> Result<bool, atomos_journal::reader::Error> {
         Ok(
-            reader.field(entry, "_TRANSPORT")?.as_deref() == Some(BY_ITS_STREAM)
+            reader.field(entry, "_TRANSPORT")?.as_deref() == Some(BY_ITS_SOCKET)
                 && reader.field(entry, "_UID")?.as_deref() == Some(self.uid.to_string().as_bytes()),
         )
     }
@@ -173,9 +175,6 @@ pub enum Unnumbered {
     /// The account has this number, not [`STEERER_NUMBER`].
     Renumbered(u32),
 }
-
-/// The field a record is read from.
-const MESSAGE: &str = "MESSAGE";
 
 /// Microseconds in a day, as journald stamps.
 pub const DAY: u64 = 86_400_000_000;
@@ -829,14 +828,31 @@ fn file(
     let at = reader.entry_offset(last).map_err(Unread::Format)?;
     let newest = reader.stamp(at).map_err(Unread::Format)?;
     if let Some(steerer) = steerer {
-        for entry in reader.holding(STEERER_UNIT).map_err(Unread::Format)? {
-            if !steerer.wrote(&reader, entry).map_err(Unread::Format)? {
-                continue;
-            }
-            let at = reader.stamp(entry).map_err(Unread::Format)?;
-            let message = reader.field(entry, MESSAGE).map_err(Unread::Format)?;
-            if let Some(record) = message.and_then(|message| Record::read(&message).ok()) {
-                clocks.recorded(at, record);
+        // Each kind of record found by its message's identifier, through the
+        // file's hash table, and taken where the steerer wrote it.
+        let units: BTreeSet<u64> = reader
+            .holding(STEERER_UNIT)
+            .map_err(Unread::Format)?
+            .into_iter()
+            .collect();
+        for (message, field) in record::KINDS {
+            let identified = format!("MESSAGE_ID={}", message.id());
+            for entry in reader
+                .holding(identified.as_bytes())
+                .map_err(Unread::Format)?
+            {
+                if !units.contains(&entry)
+                    || !steerer.wrote(&reader, entry).map_err(Unread::Format)?
+                {
+                    continue;
+                }
+                let at = reader.stamp(entry).map_err(Unread::Format)?;
+                let value = reader.field(entry, field.word()).map_err(Unread::Format)?;
+                // An entry of the message without its datum, or one that
+                // does not read, records nothing.
+                if let Some(record) = value.and_then(|value| Record::read(message, &value).ok()) {
+                    clocks.recorded(at, record);
+                }
             }
         }
     }
@@ -886,6 +902,7 @@ pub fn remove(path: &Path) -> Result<Removal, std::io::Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::path::PathBuf;
 
     use atomos_journal::reader::Stamp;
@@ -1163,6 +1180,43 @@ mod tests {
             })
         );
         assert_eq!(clocks.first(&[9; 16]), None);
+    }
+
+    /// Verifies: decision 0295 as amended by 0256's of 2026-12-25 -- a
+    /// record is read from its field, and an entry of the steerer's of the
+    /// step's message without that field records nothing. Technique: a
+    /// fixture holding one (`atomos_testkit::stepped::STEPPED`), read
+    /// through the file's own reading. Oracle: the one step and the one
+    /// state of the clock the file records.
+    #[test]
+    fn an_entry_of_a_record_s_message_without_its_datum_records_nothing() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let name = "system@stepped.journal";
+        std::fs::write(
+            directory.path().join(name),
+            atomos_testkit::stepped::STEPPED,
+        )
+        .expect("written");
+        let mut clocks = Clocks::default();
+        super::file(
+            &directory.path().join(name),
+            name,
+            Some(super::Steerer::numbered(super::STEERER_NUMBER)),
+            &mut clocks,
+        )
+        .expect("read");
+        let boot = [0xb0; 16];
+        let steps = clocks.steps.get(&boot).map_or(0, Vec::len);
+        assert_eq!(steps, 1, "{clocks:?}");
+        assert_eq!(
+            clocks.records.values().map(BTreeMap::len).sum::<usize>(),
+            2,
+            "the step and the state it set, and nothing of the entry without its step: {clocks:?}"
+        );
+        assert_eq!(
+            clocks.first(&boot).and_then(|setting| setting.stepped),
+            Some(atomos_testkit::stepped::STEP)
+        );
     }
 
     #[test]

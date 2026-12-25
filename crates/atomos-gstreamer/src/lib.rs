@@ -50,6 +50,7 @@
 
 use std::sync::OnceLock;
 
+use atomos_journal::message::gstreamer::GSTREAMER_NOT_STARTED;
 use glib::prelude::*;
 
 /// The outcome of the process's start of `GStreamer`, once it was started.
@@ -83,7 +84,9 @@ pub fn start() -> Start {
             reason = "the one start of GStreamer, first in a program's main (ci/owners.tsv)"
         )]
         let init = gstreamer::init;
-        started_by(init, atomos_journal::say)
+        started_by(init, |priority, text| {
+            atomos_journal::say(priority, &GSTREAMER_NOT_STARTED, text);
+        })
     });
     Start { _made: () }
 }

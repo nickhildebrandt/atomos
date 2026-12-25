@@ -12,9 +12,9 @@ fn an_argument_sizes_nothing_and_is_said() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&output.stderr),
-        "<3>atomos-connection-table: the connection table keeps the least size, 131072 entries, \
-         as it takes no arguments, and was given [\"now\"]\n"
-    );
+    // One entry, at the error level, of the message the least table kept
+    // is (decision 0256: matched by its identity, never by its prose).
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.starts_with("<3>[connection-table-least] "), "{said}");
+    assert_eq!(said.lines().count(), 1, "{said}");
 }

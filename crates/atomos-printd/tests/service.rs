@@ -17,14 +17,16 @@ mod common;
 use std::time::Duration;
 
 use atomos_ipp::message::{Attribute, Tag, Value};
+use atomos_journal::Priority;
+use atomos_journal::message::printd::{PRINT_JOB_TAKEN, PRINT_JOB_WAITING, PRINTER_KEY_CHANGED};
 use atomos_printd::jobs::{Patience, State};
 use atomos_printd::service::Caller;
 use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
 use common::{
-    OFFICE, PAGE, QUICK, Served, alice, caller, job_id, print_job, request, status_message,
-    value_of,
+    OFFICE, PAGE, QUICK, Served, alice, caller, ended_as, job_id, outcomes, print_job, request,
+    status_message, value_of,
 };
 
 /// Verifies: REQ M12.72 (a caller with the print right prints a PDF over
@@ -61,33 +63,42 @@ fn a_page_printed_by_an_account_with_the_right_reaches_its_printer_and_its_outco
     assert_eq!(job.account, "alice");
     let said = served.said();
     // Its printer's taking it said first, by the number the printer gave
-    // it, then its outcome.
-    let taken = format!(
-        "<6>atomos-printd: job {id} is printing: its printer took it as its job {}",
-        printed.id
-    );
-    let lines: Vec<&str> = said.lines().collect();
-    let at = lines
-        .iter()
-        .position(|line| *line == taken)
-        .unwrap_or_else(|| panic!("its taking not said: {said}"));
-    let line = said
-        .lines()
-        .find(|line| line.contains(&format!("job {id} is over:")))
-        .unwrap_or_else(|| panic!("no outcome said: {said}"));
+    // it, then its outcome, every value a field of its own.
+    let names = said.said();
+    let at = |name: &str| names.iter().position(|said| *said == name);
     assert!(
-        lines[at + 1..].contains(&line),
-        "the outcome after the taking: {said}"
+        at("print-job-taken").is_some() && at("print-job-taken") < at("print-job-over"),
+        "{said:?}"
     );
+    let taken = &said.of(&PRINT_JOB_TAKEN)[0];
+    assert_eq!(taken.priority, Priority::Info);
+    assert!(taken.text.starts_with(&format!("job {id} ")), "{taken:?}");
+    assert!(
+        taken.text.ends_with(&format!(" {}", printed.id)),
+        "{taken:?}"
+    );
+    let over = outcomes(&said, id);
+    let fields: Vec<(&str, &str)> = over[0]
+        .fields
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let number = id.to_string();
     assert_eq!(
-        line,
-        format!(
-            "<5>atomos-printd: job {id} is over: job-uuid={} user=alice printer=office \
-             format=application/pdf impressions=1 state=completed \
-             reason=job-completed-successfully",
-            job.uuid
-        )
+        fields,
+        [
+            ("ATOMOS_PRINT_JOB", number.as_str()),
+            ("ATOMOS_PRINT_JOB_UUID", job.uuid.as_str()),
+            ("ATOMOS_PRINT_USER", "alice"),
+            ("ATOMOS_PRINTER", "office"),
+            ("ATOMOS_PRINT_FORMAT", "application/pdf"),
+            ("ATOMOS_PRINT_IMPRESSIONS", "1"),
+            ("ATOMOS_PRINT_STATE", "completed"),
+            ("ATOMOS_PRINT_REASON", "job-completed-successfully"),
+        ]
     );
+    // Its text is the outcome's line (Q-366).
+    assert_eq!(over[0].text, atomos_printd::outcome::line(&job));
     assert!(job.uuid.starts_with("urn:uuid:"));
     // The document is kept no longer than the job.
     assert_eq!(
@@ -154,10 +165,14 @@ fn a_busy_printer_is_waited_out_and_the_job_printed_after() {
     assert_eq!(job.state, State::Completed);
     assert_eq!(job.attempts, 2);
     assert_eq!(simulated.jobs().len(), 1);
+    let said = served.said();
+    let waited = said.of(&PRINT_JOB_WAITING);
     assert!(
-        served
-            .said()
-            .contains(&format!("job {id} waits for its printer"))
+        waited
+            .iter()
+            .any(|entry| entry.text.starts_with(&format!("job {id} "))
+                && entry.priority == Priority::Info),
+        "{said:?}"
     );
 }
 
@@ -194,7 +209,7 @@ fn a_stopped_printer_holds_its_job_until_the_service_s_patience_ends() {
     );
     assert!(job.attempts >= 1);
     assert_eq!(simulated.jobs(), []);
-    assert!(served.said().contains("state=aborted"));
+    assert_eq!(ended_as(&served.said(), id), "aborted");
 }
 
 /// Verifies: REQ M12.72 and 07-printraster's precondition (a printer that
@@ -391,7 +406,15 @@ fn a_printer_showing_another_key_than_the_one_confirmed_is_sent_nothing() {
              printed to until its key is confirmed again"
         )
     );
-    assert!(served.said().contains("showed the key"));
+    // Said as a warning naming the printer and the key it showed.
+    let said = served.said();
+    let changed = said.of(&PRINTER_KEY_CHANGED);
+    assert_eq!(changed.len(), 1, "{said:?}");
+    assert_eq!(changed[0].priority, Priority::Warning);
+    assert!(
+        changed[0].text.contains(" office ") && changed[0].text.contains(&presented.to_string()),
+        "{said:?}"
+    );
     assert_eq!(simulated.jobs(), []);
 }
 

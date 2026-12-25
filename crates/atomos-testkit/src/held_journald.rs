@@ -280,10 +280,17 @@ pub fn field_of(entries: &[Vec<(String, String)>], message: &str, field: &str) -
                 .any(|(name, value)| name == "MESSAGE" && value == message)
         })
         .unwrap_or_else(|| panic!("{message:?} is in the journal: {entries:?}"));
+    self::field(entry, field).map(str::to_owned)
+}
+
+/// The first value of the field `name` of `entry`, one of [`exported`]'s:
+/// none where it has no such field.
+#[must_use]
+pub fn field<'a>(entry: &'a [(String, String)], name: &str) -> Option<&'a str> {
     entry
         .iter()
-        .find(|(name, _)| name == field)
-        .map(|(_, value)| value.clone())
+        .find(|(field, _)| field == name)
+        .map(|(_, value)| value.as_str())
 }
 
 #[cfg(test)]
@@ -291,7 +298,7 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
     use std::process::Stdio;
 
-    use super::{Held, exported, field_of};
+    use super::{Held, exported, field, field_of};
 
     /// Equivalence partition of what comes on the notification socket
     /// before the word waited for: another word, or several in one
@@ -338,5 +345,21 @@ mod tests {
     #[should_panic(expected = "\"three\" is in the journal")]
     fn a_message_no_entry_says_fails_the_test() {
         let _ = field_of(&exported("MESSAGE=one\n"), "three", "_UID");
+    }
+
+    /// Specification: `journalctl -o export`, systemd's Journal Export
+    /// Format -- each entry its fields, `NAME=value` a line, entries apart
+    /// by an empty line.
+    #[test]
+    fn an_export_names_each_entry_s_fields() {
+        let entries = exported(
+            "__CURSOR=s=1\nMESSAGE_ID=be2c\nATOMOS_REALTIME_THREAD=815\n\
+             ATOMOS_REALTIME_THREAD=816\n\nMESSAGE_ID=0abd\nMESSAGE=a=b\n\n",
+        );
+        assert_eq!(entries.len(), 2, "{entries:?}");
+        assert_eq!(field(&entries[0], "ATOMOS_REALTIME_THREAD"), Some("815"));
+        assert_eq!(field(&entries[1], "MESSAGE"), Some("a=b"));
+        assert_eq!(field(&entries[1], "ATOMOS_REALTIME_THREAD"), None);
+        assert_eq!(exported(""), Vec::<Vec<(String, String)>>::new());
     }
 }
