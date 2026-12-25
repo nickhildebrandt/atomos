@@ -255,8 +255,14 @@ fn started(socket: Option<BorrowedFd<'_>>, said: BorrowedFd<'_>, displayed: bool
         },
     ];
     descriptors.extend(socket.map(|source| Descriptor { source, number: 3 }));
-    pidfd_spawn(&program, &[program.as_c_str()], &environment, &descriptors)
-        .unwrap_or_else(|error| failed(&error))
+    pidfd_spawn(
+        &program,
+        &[program.as_c_str()],
+        &environment,
+        &descriptors,
+        None,
+    )
+    .unwrap_or_else(|error| failed(&error))
 }
 
 /// The binary started with `socket` at descriptor 3: its exit code, and

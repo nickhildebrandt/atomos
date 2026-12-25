@@ -99,6 +99,7 @@ mod steps;
 mod subordinate;
 mod system;
 pub(crate) mod tree;
+mod waiting;
 mod warden;
 mod withheld;
 
@@ -246,6 +247,9 @@ mod coverage;
 /// A place to run somebody else's program.
 #[derive(Debug)]
 pub struct Sandbox {
+    /// The directory this build's own is in, among the others': where the
+    /// lock they share is.
+    beside: PathBuf,
     /// This build's own directory: the tree, and the files the two halves
     /// share.
     work: PathBuf,
@@ -581,6 +585,10 @@ impl Warden {
 
     /// [`Self::ended`], and the step of the set-up it said it failed at,
     /// where it did ([`probe::record`]), which is not part of what it said.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the warden is the engine's own child, reaped once what it said is read to its end: the build's own bound is its stage's, not a test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn heard(mut self) -> Result<WardenEnded, Error> {
         drop(self.told.take());
         let said = self
@@ -680,21 +688,16 @@ impl Sandbox {
         // Absolute, because the inside changes where it stands -- to name the
         // overlay's layers without the path's punctuation -- and a relative
         // path, `--cache ./cache`, would mean somewhere else from then on.
-        let beside = std::path::absolute(beside.into()).map_err(|source| Error::Io {
-            path: "the sandbox's directory".to_owned(),
-            source,
-        })?;
+        let beside = std::path::absolute(beside.into()).at("the sandbox's directory")?;
         // Claiming and clearing happen under one lock, so that no build ever
         // sees another's directory between being made and being locked, and
         // takes it for left behind.
         let door = lock_file(&beside.join(LOCK), &beside)?;
-        let door = Locked::exclusive(door).map_err(|source| Error::Io {
-            path: beside.display().to_string(),
-            source,
-        })?;
+        let door = Locked::exclusive(door).at(beside.display())?;
         let (work, held) = claim(&beside)?;
         let helper = helper.into();
         let mut sandbox = Self {
+            beside,
             work,
             name: helper.clone().into_os_string(),
             helper,
@@ -706,7 +709,7 @@ impl Sandbox {
             warden: std::sync::Mutex::new(None),
             left: Vec::new(),
         };
-        let cleared = sandbox.clear_what_is_left(&beside);
+        let cleared = sandbox.clear_what_is_left();
         // Released before a sandbox that failed is dropped: dropping one takes
         // this same lock.
         drop(door);
@@ -726,14 +729,11 @@ impl Sandbox {
 
     /// Take away every directory beside this one that no build holds: what
     /// is left, each as the warning says it (`left_behind`).
-    fn clear_what_is_left(&self, beside: &Path) -> Result<Vec<String>, Error> {
-        let at = |source| Error::Io {
-            path: beside.display().to_string(),
-            source,
-        };
+    fn clear_what_is_left(&self) -> Result<Vec<String>, Error> {
+        let beside = &self.beside;
         let mut left = Vec::new();
-        for entry in std::fs::read_dir(beside).map_err(at)? {
-            let entry = entry.map_err(at)?;
+        for entry in std::fs::read_dir(beside).at(beside.display())? {
+            let entry = entry.at(beside.display())?;
             let path = entry.path();
             if path == self.work || entry.file_name() == LOCK {
                 continue;
@@ -826,17 +826,16 @@ impl Sandbox {
             (environment, room),
             Times::Laid,
         );
-        let said = ran.and_then(|()| {
-            std::fs::read(&answer).map_err(|source| Error::Io {
-                path: answer.display().to_string(),
-                source,
-            })
-        });
+        let said = ran.and_then(|()| std::fs::read(&answer).at(answer.display()));
         let _ = std::fs::remove_file(&answer);
         said
     }
 
     /// Start the inside of `shape`, give it its ids, and wait for it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the inside is the engine's own child, reaped once waitid says it ended: the build's own bound is its stage's, not a test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn enter(
         &self,
         shape: Shape,
@@ -844,15 +843,11 @@ impl Sandbox {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Error> {
-        let at = |source| Error::Io {
-            path: self.work.display().to_string(),
-            source,
-        };
         let _ = std::fs::create_dir_all(&self.work);
         let _ = std::fs::remove_file(self.work.join(STATUS));
         // Where the inside says it has a namespace: open before it starts, so
         // that its saying so never waits for a reader.
-        let ready = named_pipe(&self.work.join(READY)).map_err(at)?;
+        let ready = named_pipe(&self.work.join(READY)).at(self.work.display())?;
 
         let mut child = started(Start {
             program: &self.helper,
@@ -922,7 +917,7 @@ impl Sandbox {
                 .is_err_and(|error| error == atomos_syscall_process::Errno::INTR)
         }) {}
         self.running_now().remove(&helper);
-        let status = child.wait().map_err(at)?;
+        let status = child.wait().at(self.work.display())?;
         drop(pipe);
         let heard = listening.heard();
         probe::mapped_and_told(mapped, told.is_some(), &heard, status)?;
@@ -1062,10 +1057,6 @@ impl Sandbox {
         // And warded before anything of the ids' is in it, so that a build
         // killed from here on leaves no tree behind.
         self.warded()?;
-        let at = |source| Error::Io {
-            path: self.work.display().to_string(),
-            source,
-        };
 
         // Until this run is through, the tree on disk is not known to be the
         // image: a run that fails part of the way has it written whole again.
@@ -1078,8 +1069,8 @@ impl Sandbox {
         let manifest = if let Some(changed) = &since {
             let staged = root.join(STAGED);
             let _ = std::fs::remove_dir_all(&staged);
-            let (manifest, record) = stage(image, changed, &staged).map_err(at)?;
-            std::fs::write(self.work.join(SYNC), record.encode()).map_err(at)?;
+            let (manifest, record) = stage(image, changed, &staged).at(self.work.display())?;
+            std::fs::write(self.work.join(SYNC), record.encode()).at(self.work.display())?;
             tracing::trace!(
                 "the tree on disk is brought up to date: {} paths",
                 changed.len()
@@ -1088,25 +1079,30 @@ impl Sandbox {
         } else {
             self.take_away(&root)?;
             let _ = std::fs::remove_file(self.work.join(SYNC));
-            materialise(image, &root.join(BASE)).map_err(at)?
+            materialise(image, &root.join(BASE)).at(self.work.display())?
         };
-        std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
-        std::fs::write(self.work.join(TIMES), times.word()).map_err(at)?;
-        std::fs::write(self.work.join(ROOM), self::room::written(bound)).map_err(at)?;
+        std::fs::write(self.work.join(MANIFEST), manifest.encode()).at(self.work.display())?;
+        std::fs::write(self.work.join(TIMES), times.word()).at(self.work.display())?;
+        std::fs::write(self.work.join(ROOM), self::room::written(bound)).at(self.work.display())?;
         let _ = std::fs::remove_file(self.work.join(HELD));
         let packages = self.packages();
-        std::fs::create_dir_all(&packages).map_err(at)?;
+        std::fs::create_dir_all(&packages).at(self.work.display())?;
         // The person building's alone, as the sandbox's own directory is: what
         // the build fetched for the programs is kept there, and nobody else's
         // to read or change (sandbox-security.md, R14).
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the packages the build fetched are the person building's alone at 0700 \
+                      (sandbox-security.md, R14)"
+        )]
         std::fs::set_permissions(
             &packages,
             std::os::unix::fs::PermissionsExt::from_mode(0o700),
         )
-        .map_err(at)?;
-        std::fs::create_dir_all(self.work.join(HANDED.0)).map_err(at)?;
+        .at(self.work.display())?;
+        std::fs::create_dir_all(self.work.join(HANDED.0)).at(self.work.display())?;
         let (gone, left) =
-            self.through_the_pipe((shape, &at), None, commands, (environment, Some(bound)))?;
+            self.through_the_pipe(shape, None, commands, (environment, Some(bound)))?;
         // The tree on disk is the image as it was before the programs ran:
         // what they changed is on the run's tmpfs, which is gone with it,
         // and reaches the tree on disk as what modules change does, staged
@@ -1114,7 +1110,7 @@ impl Sandbox {
         let before = image.mark();
         image
             .undergo(&gone, left)
-            .map_err(|error| self.unreadable(&error))?;
+            .map_err(|error| unreadable_in(&self.work, &error))?;
         *kept = Some(before);
         Ok(())
     }
@@ -1160,20 +1156,11 @@ impl Sandbox {
             path: place.display().to_string(),
             source,
         };
-        // The pipe and what the inside writes are beside the place, in the
-        // sandbox's own directory, and said there.
-        let in_work = |source| Error::Io {
-            path: self.work.display().to_string(),
-            source,
-        };
         self.take_away(&place)?;
         let read = recipe::laid(&place, recipe).map_err(at).and_then(|()| {
-            self.through_the_pipe(
-                (Shape::Recipe, &in_work),
-                None,
-                commands,
-                (environment, None),
-            )
+            // The pipe and what the inside writes are beside the place,
+            // in the sandbox's own directory, and said there.
+            self.through_the_pipe(Shape::Recipe, None, commands, (environment, None))
         });
         // Whichever way it went, laid halfway or run: nothing to keep.
         let removed = self.take_away(&place);
@@ -1182,14 +1169,15 @@ impl Sandbox {
         let mut output = Rootfs::new();
         output
             .undergo(&gone, recipe::declared(left, recipe.declared)?)
-            .map_err(|error| self.unreadable(&error))?;
+            .map_err(|error| unreadable_in(&self.work, &error))?;
         Ok(output)
     }
 
     /// Start the inside of `shape` with `commands`, and read what it hands
-    /// back as it writes it; what fails on the way out here said by `at`. A
-    /// run whose programs had a room, `bound`, that fails says what they held
-    /// of it by then ([`Error::Held`]).
+    /// back as it writes it; what fails on the way out here said at the
+    /// sandbox's own directory, where the pipe is. A run whose programs had
+    /// a room, `bound`, that fails says what they held of it by then
+    /// ([`Error::Held`]).
     ///
     /// What changed comes back written down -- after a large package, a few
     /// hundred megabytes: through a named pipe, read while the inside
@@ -1199,18 +1187,24 @@ impl Sandbox {
     /// [measurement 0021]: ../../../../docs/measurements/0021-the-tree-through-a-pipe.md
     fn through_the_pipe(
         &self,
-        (shape, at): (Shape, &dyn Fn(std::io::Error) -> Error),
+        shape: Shape,
         order: Option<&realise::Ordered>,
         commands: &[Vec<String>],
         (environment, bound): (&BTreeMap<String, String>, Option<Room>),
     ) -> Result<crate::layer::Record, Error> {
         let path = self.work.join(RESULT);
-        let pipe = named_pipe(&path).map_err(at)?;
-        let ended = std::sync::atomic::AtomicBool::new(false);
+        let pipe = named_pipe(&path).at(self.work.display())?;
+        // The inside's end, told to the reader by this pipe's writer let go
+        // once the inside has ended -- however `enter` returns, by its
+        // answer or by unwinding, so the reader is never left waiting.
+        let (ended, inside) = std::io::pipe().at(self.work.display())?;
         let (entered, read) = std::thread::scope(|scope| {
             let reading = scope.spawn(crate::threads::inherited(|| read_back(&pipe, &ended)));
             let entered = self.enter(shape, order, commands, environment);
-            ended.store(true, std::sync::atomic::Ordering::Release);
+            // Ordering: Release -- pairs with the Acquire load in `Waiting::read`; the flag
+            // carries no data of its own -- seeing it, the reader only stops polling for the
+            // pipe's first writer, and what was read returns through `join`.
+            drop(inside);
             (
                 entered,
                 reading
@@ -1240,12 +1234,7 @@ impl Sandbox {
         } else {
             entered?;
         }
-        read.map_err(|error| self.unreadable(&error))
-    }
-
-    /// What came back could not be read as a tree, `error` saying why.
-    fn unreadable(&self, error: &dyn std::error::Error) -> Error {
-        unreadable_in(&self.work, error)
+        read.map_err(|error| unreadable_in(&self.work, &error))
     }
 }
 
@@ -1262,11 +1251,11 @@ fn unreadable_in(work: &Path, error: &dyn std::error::Error) -> Error {
 /// what the programs changed.
 fn read_back(
     pipe: &std::fs::File,
-    ended: &std::sync::atomic::AtomicBool,
+    ended: &std::io::PipeReader,
 ) -> Result<crate::layer::Record, crate::layer::Error> {
     let mut from = std::io::BufReader::with_capacity(
         1 << 20,
-        Waiting {
+        waiting::Waiting {
             pipe,
             ended,
             waits: false,
@@ -1281,50 +1270,6 @@ fn read_back(
     crate::layer::read_from(from, u64::from_le_bytes(length))
 }
 
-/// The read end of the pipe the tree comes back through.
-///
-/// Opened before anybody writes to it, so a read at first finds nobody there
-/// -- and returns nothing at once, which is not the end. Until the inside has
-/// opened it, a read waits a moment and asks again, unless the inside has
-/// already ended; once it has, a read waits for what it writes, and nothing
-/// means it is done.
-struct Waiting<'a> {
-    pipe: &'a std::fs::File,
-    ended: &'a std::sync::atomic::AtomicBool,
-    /// Whether reads wait for the writer now, rather than asking again.
-    waits: bool,
-}
-
-impl std::io::Read for Waiting<'_> {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        loop {
-            match std::io::Read::read(&mut &*self.pipe, buffer) {
-                // Nobody has opened it for writing yet: the inside does as it
-                // starts, a few milliseconds from now.
-                Ok(0) if !self.waits && !self.ended.load(std::sync::atomic::Ordering::Acquire) => {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/polls.tsv): a poll of the pipe's first writer and of the inside's end; the \
-                                  events would be poll(2) on the pipe, which says nothing until a \
-                                  writer came, beside the inside's pidfd"
-                    )]
-                    std::thread::sleep(std::time::Duration::from_millis(1));
-                }
-                // Somebody has, and has nothing yet: from here on a read waits
-                // for it, however long the programs take.
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    atomos_syscall::fs::fcntl_setfl(
-                        self.pipe,
-                        atomos_syscall::fs::OFlags::empty(),
-                    )?;
-                    self.waits = true;
-                }
-                answer => return answer,
-            }
-        }
-    }
-}
-
 impl Drop for Sandbox {
     /// The directory goes with the sandbox: its warden, let go, takes it away,
     /// as it would were the build killed; a sandbox that never ran has none,
@@ -1334,14 +1279,11 @@ impl Drop for Sandbox {
     /// whatever is left is cleared by the next build once this lock is
     /// released.
     fn drop(&mut self) {
-        let Some(beside) = self.work.parent() else {
-            return;
-        };
         // Opened, never made: a directory somebody already removed is not one
         // to bring back just to leave a lock file in it.
         let _door = std::fs::OpenOptions::new()
             .write(true)
-            .open(beside.join(LOCK))
+            .open(self.beside.join(LOCK))
             .and_then(Locked::exclusive);
         let warden = self
             .warden
@@ -1364,10 +1306,6 @@ impl Drop for Sandbox {
 
 /// A directory of its own in `beside`, and the lock that says it is taken.
 fn claim(beside: &Path) -> Result<(PathBuf, Locked), Error> {
-    let at = |source| Error::Io {
-        path: beside.display().to_string(),
-        source,
-    };
     // Named by the process and a count: unique among the living because the
     // process is, and a name a dead process left is simply skipped.
     let pid = std::process::id();
@@ -1377,21 +1315,28 @@ fn claim(beside: &Path) -> Result<(PathBuf, Locked), Error> {
         match std::fs::create_dir(&candidate) {
             Ok(()) => break candidate,
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => count += 1,
-            Err(error) => return Err(at(error)),
+            Err(error) => return Err(error).at(beside.display()),
         }
     };
     // The person building's alone: the tree in it holds files of the
     // subordinate ids, set-user-ID ones among them, and another account of
     // the machine that could reach one could run it as that id.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the sandbox's directory is the person building's alone at 0700: it holds the \
+                  tree's set-user-ID files"
+    )]
     std::fs::set_permissions(&work, std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .map_err(at)?;
-    let held = Locked::try_exclusive(lock_file(&work.join(LOCK), &work)?).map_err(|error| {
-        at(std::io::Error::other(format!(
-            "{} was locked the moment it was made: {}",
-            work.display(),
-            said(&error)
-        )))
-    })?;
+        .at(work.display())?;
+    let held = Locked::try_exclusive(lock_file(&work.join(LOCK), &work)?)
+        .map_err(|error| {
+            std::io::Error::other(format!(
+                "{} was locked the moment it was made: {}",
+                work.display(),
+                said(&error)
+            ))
+        })
+        .at(beside.display())?;
     Ok((work, held))
 }
 
@@ -1463,6 +1408,10 @@ enum Mapping {
 ///
 /// The half of the setup only a process outside the namespace can do, which is
 /// the whole reason there are two of them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "newuidmap and newgidmap, §15's fourth exception, run to their end as the sandbox's one way to start a program starts them: each writes one map of the kernel's and ends"
+)]
 fn map_the_ids(
     ready: &std::fs::File,
     child: &std::process::Child,
@@ -1658,10 +1607,7 @@ fn undumpable() -> Result<(), Error> {
 /// Make the namespaces, wait for the ids, and start the first process of the
 /// PID namespace — which is the one that runs anything.
 fn namespaces(work: &Path) -> Result<(), Error> {
-    let at = |source| Error::Io {
-        path: work.display().to_string(),
-        source,
-    };
+    const FAILED: &str = "the sandbox could not start its first process";
 
     // A user namespace, and a mount table of our own so that what is mounted
     // for the programs is unmounted by the kernel when they end, whatever
@@ -1702,12 +1648,12 @@ fn namespaces(work: &Path) -> Result<(), Error> {
             atomos_syscall::fs::Mode::empty(),
         )
         .map_err(std::io::Error::from)
-        .map_err(at)?,
+        .at(work.display())?,
     )
     .write_all(b"u")
-    .map_err(at)?;
+    .at(work.display())?;
     let mut go = [0u8; 1];
-    std::io::stdin().read_exact(&mut go).map_err(at)?;
+    std::io::stdin().read_exact(&mut go).at(work.display())?;
     if go[0] != b'g' {
         return Err(Error::Unavailable {
             why: "the build could not give this sandbox its ids".to_owned(),
@@ -1742,14 +1688,12 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // for that process itself: so the programs run under a process of their
     // own, which is the first in it -- and when it ends, so does everything
     // a script left running.
-    let failed = |error: std::io::Error| {
-        unavailable("the sandbox could not start its first process", &error)
+    let Some(sentinel) = std::env::args_os().nth(1) else {
+        return Err(unavailable(
+            FAILED,
+            &std::io::Error::other("this process was not started as the sandbox"),
+        ));
     };
-    let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
-        failed(std::io::Error::other(
-            "this process was not started as the sandbox",
-        ))
-    })?;
     let status = handed_on(
         |input| Start {
             program: Path::new(THIS_PROGRAM),
@@ -1769,7 +1713,7 @@ fn namespaces(work: &Path) -> Result<(), Error> {
         },
         commands.expose_secret(),
     )
-    .map_err(failed)?;
+    .or_unavailable(FAILED)?;
     if status.success() {
         Ok(())
     } else {
@@ -1795,11 +1739,6 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     if handed.expose_secret().shape == Shape::Recipe {
         return recipe::first_process(work, commands);
     }
-    let at = |source| Error::Io {
-        path: work.display().to_string(),
-        source,
-    };
-
     // Debian's own umask, not the builder's: what a maintainer script makes
     // -- debconf's working directory, a directory a package's script creates
     // -- and the mount points made here took the mode of whatever shell the
@@ -1811,30 +1750,30 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
 
     let root = work.join(ROOT);
     let base = root.join(BASE);
-    let manifest =
-        Manifest::decode(&std::fs::read(work.join(MANIFEST)).map_err(at)?).map_err(at)?;
+    let manifest = Manifest::decode(&std::fs::read(work.join(MANIFEST)).at(work.display())?)
+        .at(work.display())?;
     match std::fs::read(work.join(SYNC)) {
         Ok(record) => sync(
             &base,
             &root.join(STAGED),
             &manifest,
-            &Staged::decode(&record).map_err(at)?,
+            &Staged::decode(&record).at(work.display())?,
         )
-        .map_err(at)?,
+        .at(work.display())?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            take_ownership(&base, &manifest).map_err(at)?;
+            take_ownership(&base, &manifest).at(work.display())?;
         }
-        Err(error) => return Err(at(error)),
+        Err(error) => return Err(error).at(work.display()),
     }
     // The cache builders' run: the tree at the times it ships with, before
     // the layer below is fingerprinted, so that the programs see what a
     // reader of the image will (§15.18).
-    if std::fs::read(work.join(TIMES)).map_err(at)? == Times::Shipped.word() {
-        tree::at_shipped_times(&base).map_err(at)?;
+    if std::fs::read(work.join(TIMES)).at(work.display())? == Times::Shipped.word() {
+        tree::at_shipped_times(&base).at(work.display())?;
     }
     // The layer below, as it is before the programs run: theirs is the one
     // above, and this one is asked again once they are done (M15.6).
-    let below = Fingerprint::of(&base).map_err(at)?;
+    let below = Fingerprint::of(&base).at(work.display())?;
     #[expect(
         clippy::disallowed_methods,
         reason = "the kernel's coarse clock let pass two ticks, so that a change after the \
@@ -1842,9 +1781,9 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     )]
     std::thread::sleep(Fingerprint::SETTLE);
 
-    let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
+    let result = std::fs::File::create(work.join(RESULT)).at(work.display())?;
     attributes_kept(&root)?;
-    let handed = std::fs::read_to_string(work.join(ROOM)).map_err(at)?;
+    let handed = std::fs::read_to_string(work.join(ROOM)).at(work.display())?;
     let (merged, mounted) = mount_the_system(work, &root, &handed)?;
 
     let ran = run_the_programs(work, commands);
@@ -1878,13 +1817,10 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
             atomos_syscall::mount::UnmountFlags::DETACH
                 | atomos_syscall::mount::UnmountFlags::NOFOLLOW,
         )
-        .map_err(|error| Error::Unavailable {
-            why: format!(
-                "the packages could not be taken out of the tree at /{place}: {}. Nothing \
-                 was read back, so nothing of it is in the image",
-                said(&error)
-            ),
-        })?;
+        .or_unavailable(format_args!(
+            "the packages could not be taken out of the tree at /{place}, so nothing was read \
+             back and nothing of it is in the image"
+        ))?;
     }
     take_away_what_was_made(&merged, &mounted.made)?;
     take_the_system_away(&merged)?;
@@ -1895,7 +1831,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     // Whether they succeeded or not: a run that reached the layer below
     // reached past what the sandbox gives it, and nothing of it is kept. The
     // tree is laid out anew at the next run, which a failed one always is.
-    if let Some(difference) = below.first_difference(&Fingerprint::of(&base).map_err(at)?) {
+    if let Some(difference) = below.first_difference(&Fingerprint::of(&base).at(work.display())?) {
         let _ = discard(&root);
         // Said where the build reads how the run ended, since this process
         // is not the build's and an error of its own reaches it only as text.
@@ -1913,14 +1849,14 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
         let _ = discard(&root);
         return Err(failed);
     }
-    let changes = read_upper(&upper, &base).map_err(at)?;
-    hand_back(&result, &changes.kept, &changes.gone).map_err(at)?;
+    let changes = read_upper(&upper, &base).at(work.display())?;
+    hand_back(&result, &changes.kept, &changes.gone).at(work.display())?;
     drop(result);
 
     // The tree on disk stays the image as it was before the programs ran:
     // what they changed reaches it staged, from the image, before the next
     // run ([`Sandbox::run`]). Their layer goes with its tmpfs.
-    discard(&root).map_err(at)
+    discard(&root).at(work.display())
 }
 
 /// Write what came back to `result`, the pipe the build reads: `kept`, every
@@ -1991,23 +1927,19 @@ fn run_the_programs(work: &Path, commands: &[u8]) -> Result<(), Error> {
 /// programs' `commands` on its standard input, and wait for it: the process in between, which makes
 /// the programs' PID namespace first, or the programs' own process.
 fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
-    let failed = |error: std::io::Error| {
-        unavailable("the sandbox could not start the programs' process", &error)
-    };
+    const FAILED: &str = "the sandbox could not start the programs' process";
     if marks == 3 {
         atomos_syscall_process::thread::unshare(
             atomos_syscall_process::thread::UnshareFlags::NEWPID,
         )
-        .in_step(
-            Step::Isolated,
-            "the sandbox could not start the programs' process",
-        )?;
+        .in_step(Step::Isolated, FAILED)?;
     }
-    let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
-        failed(std::io::Error::other(
-            "this process was not started as the sandbox",
-        ))
-    })?;
+    let Some(sentinel) = std::env::args_os().nth(1) else {
+        return Err(unavailable(
+            FAILED,
+            &std::io::Error::other("this process was not started as the sandbox"),
+        ));
+    };
     let mut environment = Environment::This {
         without: Vec::new(),
         with: Vec::new(),
@@ -2046,7 +1978,7 @@ fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
         },
         commands,
     )
-    .map_err(failed)?;
+    .or_unavailable(FAILED)?;
     if status.success() {
         Ok(())
     } else {
@@ -2060,17 +1992,13 @@ fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
 /// root, the machine named, and the programs in order.
 fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
     let commands = &handed.commands;
-    let at = |source| Error::Io {
-        path: work.display().to_string(),
-        source,
-    };
     // Opened before the overlay becomes the root, because afterwards there is
     // no way back out to where the build is looking for it.
-    let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
+    let mut status_file = std::fs::File::create(work.join(STATUS)).at(work.display())?;
     // And where the one program's standard output goes when it is asked
     // rather than run: beside the tree, read by the build.
     let answer = if handed.shape == Shape::Asked {
-        Some(std::fs::File::create(work.join(ANSWER)).map_err(at)?)
+        Some(std::fs::File::create(work.join(ANSWER)).at(work.display())?)
     } else {
         None
     };
@@ -2088,6 +2016,8 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
             "the programs' process could not have mounts of its own",
         )?;
     let merged = handed.shape.merged(work);
+    #[cfg(coverage)]
+    coverage::reachable_before_the_root(&merged)?;
     // Its own processes, and none of the machine's -- nor the first process,
     // which stands outside the tree.
     let proc = place(&merged, "proc")?;
@@ -2131,23 +2061,18 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
 /// `chroot` by making a second one below where it stands. After `pivot_root`
 /// and the old root detached, there is nothing above the tree to climb to.
 fn become_the_root(root: &Path) -> Result<(), Error> {
-    let failed = |what: &str, error: atomos_syscall_process::Errno| Error::SetUp {
-        step: Step::Root,
-        errno: Some(error.raw_os_error()),
-        why: format!(
-            "the tree could not become the root: {what}: {}",
-            said(&error)
-        ),
-    };
     std::env::set_current_dir(root).in_step(
         Step::Root,
         format_args!("{} could not be entered", root.display()),
     )?;
     // The old root goes where the new one is, and is detached from there at
     // once: no directory of the image's is borrowed to hold it.
-    atomos_syscall::process::pivot_root(".", ".").map_err(|error| failed("pivot_root", error))?;
-    atomos_syscall::mount::unmount(".", atomos_syscall::mount::UnmountFlags::DETACH)
-        .map_err(|error| failed("letting the old root go", error))?;
+    atomos_syscall::process::pivot_root(".", ".")
+        .in_step(Step::Root, "the tree could not become the root: pivot_root")?;
+    atomos_syscall::mount::unmount(".", atomos_syscall::mount::UnmountFlags::DETACH).in_step(
+        Step::Root,
+        "the tree could not become the root: letting the old root go",
+    )?;
     std::env::set_current_dir("/").in_step(Step::Root, "the new root could not be entered")
 }
 
@@ -2181,13 +2106,9 @@ fn take_the_system_away(merged: &Path) -> Result<(), Error> {
             atomos_syscall::mount::UnmountFlags::DETACH
                 | atomos_syscall::mount::UnmountFlags::NOFOLLOW,
         )
-        .map_err(|error| Error::Unavailable {
-            why: format!(
-                "/{place} could not be taken out of the tree: {}. Nothing was read \
-                     back",
-                said(&error)
-            ),
-        })?;
+        .or_unavailable(format_args!(
+            "/{place} could not be taken out of the tree, so nothing was read back"
+        ))?;
     }
     Ok(())
 }
@@ -2209,25 +2130,22 @@ fn the_programs_log() -> Result<std::os::fd::OwnedFd, std::io::Error> {
 /// it. The status goes into a file opened before the root was changed: the build's own
 /// directory is not reachable from in here, and this is the one thing the
 /// build cannot work out for itself.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "each program is the runner's own child, reaped once it ended: the build's own bound is its stage's, not a test's (CONTRIBUTING.md §5d rule 35)"
+)]
 fn run_in_order(
     commands: &[Vec<String>],
     status_file: &mut std::fs::File,
     answer: Option<&std::fs::File>,
 ) -> Result<(), Error> {
-    // Where what went wrong on the way to a program happened.
-    let io = |path: &'static str| {
-        move |source| Error::Io {
-            path: path.to_owned(),
-            source,
-        }
-    };
     for command in commands {
         // A program's standard error goes where its standard output does,
         // which the build reads as what the programs said, in the order they
         // said it; this process's own standard error is its own (`Said`).
-        let errors = the_programs_log().map_err(io("standard output"))?;
+        let errors = the_programs_log().at("standard output")?;
         let output = match answer {
-            Some(answer) => Stdio::from(answer.try_clone().map_err(io("the answer"))?),
+            Some(answer) => Stdio::from(answer.try_clone().at("the answer")?),
             None => Stdio::inherit(),
         };
         let status = started(Start {
@@ -2369,12 +2287,7 @@ fn take_away_what_was_made(merged: &Path, made: &[String]) -> Result<(), Error> 
             Ok(())
             | Err(atomos_syscall_process::Errno::NOTEMPTY | atomos_syscall_process::Errno::EXIST) =>
                 {}
-            Err(error) => {
-                return Err(Error::Io {
-                    path: merged.join(place).display().to_string(),
-                    source: error.into(),
-                });
-            }
+            Err(error) => return Err(error).at(merged.join(place).display()),
         }
     }
     Ok(())
@@ -2391,10 +2304,6 @@ fn parent_in_the_tree<'a>(
     place: &'a str,
 ) -> Result<(std::os::fd::OwnedFd, &'a str), Error> {
     let (parent, name) = place.rsplit_once('/').unwrap_or(("", place));
-    let io = |source: atomos_syscall_process::Errno| Error::Io {
-        path: merged.join(place).display().to_string(),
-        source: source.into(),
-    };
     let root = atomos_syscall::fs::open(
         merged,
         atomos_syscall::fs::OFlags::PATH
@@ -2402,7 +2311,7 @@ fn parent_in_the_tree<'a>(
             | atomos_syscall::fs::OFlags::CLOEXEC,
         atomos_syscall::fs::Mode::empty(),
     )
-    .map_err(io)?;
+    .at(merged.join(place).display())?;
     let opened = atomos_syscall::fs::openat2(
         &root,
         if parent.is_empty() { "." } else { parent },
@@ -2412,7 +2321,7 @@ fn parent_in_the_tree<'a>(
         atomos_syscall::fs::Mode::empty(),
         atomos_syscall::fs::ResolveFlags::IN_ROOT | atomos_syscall::fs::ResolveFlags::NO_MAGICLINKS,
     )
-    .map_err(io)?;
+    .at(merged.join(place).display())?;
     Ok((opened, name))
 }
 
@@ -2531,24 +2440,21 @@ fn mount_the_system(work: &Path, root: &Path, handed: &str) -> Result<(PathBuf, 
 ///
 /// [measurement 0030]: ../../../../docs/measurements/0030-the-tree-kept-from-run-to-run.md
 fn lay_the_overlay(root: &Path, given: self::room::Given) -> Result<PathBuf, Error> {
-    let io = |path: PathBuf| {
-        move |source: std::io::Error| Error::SetUp {
-            step: Step::Overlay,
-            errno: source.raw_os_error(),
-            why: format!("{} could not be made: {}", path.display(), said(&source)),
-        }
-    };
+    let unmade = |path: &Path| format!("{} could not be made", path.display());
     for place in [LAYER, MERGED] {
         let path = root.join(place);
         match std::fs::remove_dir_all(&path) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(io(path)(error));
+                return Err(error).in_step(Step::Overlay, unmade(&path));
             }
             _ => {}
         }
-        std::fs::create_dir(&path).map_err(io(path))?;
+        std::fs::create_dir(&path).in_step(Step::Overlay, unmade(&path))?;
     }
-    std::env::set_current_dir(root).map_err(io(root.to_path_buf()))?;
+    std::env::set_current_dir(root).in_step(
+        Step::Overlay,
+        format_args!("{} could not be entered", root.display()),
+    )?;
     atomos_syscall::mount::mount(
         "tmpfs",
         LAYER,
@@ -2559,7 +2465,7 @@ fn lay_the_overlay(root: &Path, given: self::room::Given) -> Result<PathBuf, Err
     .map_err(|error| unavailable("the programs' upper layer could not be made", &error))?;
     for layer in [UPPER, OVERLAY] {
         let path = root.join(LAYER).join(layer);
-        std::fs::create_dir(&path).map_err(io(path))?;
+        std::fs::create_dir(&path).in_step(Step::Overlay, unmade(&path))?;
     }
     atomos_syscall::mount::mount(
         "overlay",
@@ -2588,21 +2494,7 @@ fn lay_the_overlay(root: &Path, given: self::room::Given) -> Result<PathBuf, Err
 /// onto it one by one, the links every program expects, and shared memory
 /// that is not the build machine's.
 fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
-    let io = |path: &Path| {
-        let path = path.display().to_string();
-        move |source: std::io::Error| Error::SetUp {
-            step: Step::Devices,
-            errno: source.raw_os_error(),
-            why: format!("{path} could not be made: {}", said(&source)),
-        }
-    };
-    let failing = |what: String| {
-        move |error: atomos_syscall_process::Errno| Error::SetUp {
-            step: Step::Devices,
-            errno: Some(error.raw_os_error()),
-            why: format!("{what}: {}", said(&error)),
-        }
-    };
+    let unmade = |path: &Path| format!("{} could not be made", path.display());
     atomos_syscall::mount::mount(
         "tmpfs",
         dev,
@@ -2612,12 +2504,13 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         // are more than enough, and all a program can fill it with.
         c"mode=0755,size=1m,nr_inodes=256",
     )
-    .map_err(failing("/dev could not be made in the tree".to_owned()))?;
+    .in_step(Step::Devices, "/dev could not be made in the tree")?;
     for device in DEVICES {
         let target = dev.join(device);
-        std::fs::File::create(&target).map_err(io(&target))?;
-        atomos_syscall::mount::mount_bind(format!("/dev/{device}").as_str(), &target).map_err(
-            failing(format!("/dev/{device} could not be bound into the tree")),
+        std::fs::File::create(&target).in_step(Step::Devices, unmade(&target))?;
+        atomos_syscall::mount::mount_bind(format!("/dev/{device}").as_str(), &target).in_step(
+            Step::Devices,
+            format_args!("/dev/{device} could not be bound into the tree"),
         )?;
     }
     // The consoles the machine the image is for will have, by name and not as
@@ -2627,7 +2520,7 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
     // while finding none ships a script that sets up no console at all.
     for console in 1..=6 {
         let target = dev.join(format!("tty{console}"));
-        std::fs::File::create(&target).map_err(io(&target))?;
+        std::fs::File::create(&target).in_step(Step::Devices, unmade(&target))?;
     }
     for (name, target) in [
         ("fd", "/proc/self/fd"),
@@ -2636,13 +2529,13 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         ("stderr", "/proc/self/fd/2"),
     ] {
         let link = dev.join(name);
-        std::os::unix::fs::symlink(target, &link).map_err(io(&link))?;
+        std::os::unix::fs::symlink(target, &link).in_step(Step::Devices, unmade(&link))?;
     }
     // Terminals of its own: a maintainer script may ask for one, and says so
     // in an error when there is none. A new instance, so none of the
     // machine's terminals is among them.
     let pts = dev.join("pts");
-    std::fs::create_dir(&pts).map_err(io(&pts))?;
+    std::fs::create_dir(&pts).in_step(Step::Devices, unmade(&pts))?;
     atomos_syscall::mount::mount(
         "devpts",
         &pts,
@@ -2650,12 +2543,12 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         atomos_syscall::mount::MountFlags::NOSUID | atomos_syscall::mount::MountFlags::NOEXEC,
         c"newinstance,ptmxmode=0666,mode=0620",
     )
-    .map_err(failing("/dev/pts could not be made in the tree".to_owned()))?;
+    .in_step(Step::Devices, "/dev/pts could not be made in the tree")?;
     let ptmx = dev.join("ptmx");
-    std::os::unix::fs::symlink("pts/ptmx", &ptmx).map_err(io(&ptmx))?;
+    std::os::unix::fs::symlink("pts/ptmx", &ptmx).in_step(Step::Devices, unmade(&ptmx))?;
 
     let shm = dev.join("shm");
-    std::fs::create_dir(&shm).map_err(io(&shm))?;
+    std::fs::create_dir(&shm).in_step(Step::Devices, unmade(&shm))?;
     atomos_syscall::mount::mount(
         "tmpfs",
         &shm,
@@ -2666,7 +2559,7 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         // script keeps in shared memory is a lock or a semaphore.
         c"mode=1777,size=64m,nr_inodes=4096",
     )
-    .map_err(failing("/dev/shm could not be made in the tree".to_owned()))
+    .in_step(Step::Devices, "/dev/shm could not be made in the tree")
 }
 
 /// A place in the tree to mount something on: made where it is missing, and
@@ -2693,18 +2586,10 @@ fn place_making(root: &Path, relative: &str, made: &mut Vec<String>) -> Result<P
                 });
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                std::fs::create_dir(&at).map_err(|source| Error::Io {
-                    path: at.display().to_string(),
-                    source,
-                })?;
+                std::fs::create_dir(&at).at(at.display())?;
                 made.push(at.strip_prefix(root).unwrap_or(&at).display().to_string());
             }
-            Err(source) => {
-                return Err(Error::Io {
-                    path: at.display().to_string(),
-                    source,
-                });
-            }
+            Err(source) => return Err(source).at(at.display()),
         }
     }
     Ok(at)
@@ -2866,7 +2751,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         };
         let ran = self
             .ran(Shape::Packages, image, commands, (environment, room), times)
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
+            .map_err(atomos_modulekit::sandbox::Refusal::from);
         tracing::debug!(
             "the sandbox {} in {:.1?}",
             if ran.is_ok() {
@@ -2917,7 +2802,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         let environment = grant.variables();
         tracing::debug!("asked in the sandbox, under {grant}: {}", command.join(" "));
         Self::ask(self, image, command, (environment, roomed(grant)?))
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
+            .map_err(atomos_modulekit::sandbox::Refusal::from)
     }
 
     /// The requirements `build.sandbox` and `build.subordinate-ids`
@@ -2930,6 +2815,13 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     fn ready(&self) -> Result<(), atomos_modulekit::sandbox::Refusal> {
         crate::host::sandbox_ready(&self.probe())
             .map_or(Ok(()), |said| Err(atomos_modulekit::sandbox::Refusal(said)))
+    }
+}
+
+/// A sandbox's failure, said as a module's step hears it.
+impl From<Error> for atomos_modulekit::sandbox::Refusal {
+    fn from(error: Error) -> Self {
+        Self(said(&error))
     }
 }
 
@@ -2966,6 +2858,24 @@ trait OrUnavailable<T> {
 impl<T, E: std::error::Error> OrUnavailable<T> for Result<T, E> {
     fn or_unavailable(self, what: impl std::fmt::Display) -> Result<T, Error> {
         self.map_err(|error| unavailable(what, &error))
+    }
+}
+
+/// A step on the way in or out of the tree that failed at a path, said as
+/// [`Error::Io`] says it: `map_err` with it, written once rather than as a
+/// closure at every step, as [`OrUnavailable`] is.
+trait At<T> {
+    /// The value, or the sandbox's failure at `path`, with what the system
+    /// said.
+    fn at(self, path: impl std::fmt::Display) -> Result<T, Error>;
+}
+
+impl<T, E: Into<std::io::Error>> At<T> for Result<T, E> {
+    fn at(self, path: impl std::fmt::Display) -> Result<T, Error> {
+        self.map_err(|source| Error::Io {
+            path: path.to_string(),
+            source: source.into(),
+        })
     }
 }
 
