@@ -34,8 +34,9 @@
 //! machine's root is refused. cargo runs once, `--locked --offline`, for
 //! every program at once, from `/`, in a fixed environment of variables
 //! dated by the archive's state (`SOURCE_DATE_EPOCH`). Its paths are those
-//! a release is built at, `data/release-paths`, which `ci/release-flags.sh`
-//! remaps a build machine's places to: the same in every build, and the
+//! a release is built at, `data/release-paths`, which the release's build
+//! of its programs (`cargo xtask release programs`) remaps a build
+//! machine's places to: the same in every build, and the
 //! same as a build machine's remapped, so nothing of where a build ran
 //! reaches the bytes. The programs are copied out and everything else taken
 //! away inside the sandbox, so that what comes back is the programs and not
@@ -130,8 +131,9 @@ pub const VARIANT: Variant = Variant::Required;
 pub const LOCKED_AS: &str = "programs";
 
 /// Where the programs a release ships are built, as they carry it in
-/// every panic's location: `data/release-paths`, which `ci/release-flags.sh`
-/// remaps the build machine's places to. Here everything is laid at those
+/// every panic's location: `data/release-paths`, which the release's build
+/// of its programs (`cargo xtask release programs`) remaps the build
+/// machine's places to. Here everything is laid at those
 /// very paths, so that both ways of building the release programs name
 /// their sources alike, and nothing needs remapping.
 mod release_paths {
@@ -1119,10 +1121,10 @@ mod tests {
     }
 
     #[test]
-    fn everything_is_laid_where_ci_release_flags_sh_remaps_a_build_machine_s_places() {
-        // The one scheme, data/release-paths, which the shell reads too.
-        let flags = include_str!("../../../../ci/release-flags.sh");
-        assert!(flags.contains("crates/atomos-engine/data/release-paths"));
+    fn everything_is_laid_where_the_release_s_build_remaps_a_build_machine_s_places() {
+        // The one scheme, data/release-paths, which the release's build of
+        // its programs reads too (atomos-ci's release::programs, whose
+        // tests read this very file).
         let paths = include_str!("../../data/release-paths");
         for (place, path) in [
             ("checkout", SOURCE),
