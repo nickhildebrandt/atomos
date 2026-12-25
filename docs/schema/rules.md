@@ -188,10 +188,13 @@ added there.
 | **A program to run** | a list: the program by its absolute path, then each argument — `[/usr/bin/git, rev-parse, HEAD]` | a string, a name looked up on `PATH` |
 | **A secret** | a reference, `vault:<entry>` | the secret itself |
 | **A time of day** | `HH:MM`, 24 hours, in the machine's timezone: `03:30` | `3:30am` |
+| **A span of the day** | two times of day joined by `-`, from the first minute up to the second: `03:00-05:00`; across midnight where it ends before it begins, `23:00-01:00` | `3:00-5:00`, `03:00 - 05:00`, a span that begins where it ends |
 
 Every one of these is a type of its own in the schema, with one reader, so
 that a size is a size wherever it is written and one parser says what is wrong
-with one.
+with one. A time of day and a span of the day are read by the network plan's
+reader (`atomos_network_plan::Span`), the one the Network Manager reads a
+session's renewal by.
 
 ## One spelling per field
 
@@ -637,6 +640,7 @@ involves.
 | `severity` | How severe a journal line is, RFC 5424's term: `emerg` to `debug`, as `journalctl --priority` names them | `priority` (a way out's place, `networks.priority`), `level`, `log_level` |
 | `every` | How often something is done | `interval`, `period` |
 | `at` | A time of day something is done | `time`, `when` |
+| `renewal` | When a PPPoE session is ended and dialled again before its provider's deadline: `never`, or a span of the day | `reconnect`, `redial`, `window` |
 | `upload`, `download` | A rate held one way: what a network sends through a machine, and what comes back to it | `egress`, `ingress` |
 | `keep` | How long something is kept | `max_age` |
 | `retention` | The project's periods for each class of the data it keeps -- `personal_detail`, `security_evidence`, `anonymous_aggregates` (decision 0160) -- the one block every keeper reads its period from | `keep` for a class, `max_age` |

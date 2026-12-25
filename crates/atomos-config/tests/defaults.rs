@@ -303,6 +303,15 @@ fn of_a_machine_s_blocks(out: &mut Defaults) {
     default_of(out, m, "pools.encrypted", pool.is_encrypted().to_string());
     default_of(out, m, "pools.external", pool.is_external().to_string());
     default_of(out, m, "pools.mirrored", pool.mirrored.value.to_string());
+    // A session's renewal, where its block writes none: the span the
+    // machine learns, as the plan says it (Q-588).
+    let session: schema::networks::Pppoe = block("username: isp\npassword: vault:isp\n");
+    default_of(
+        out,
+        m,
+        "networks.pppoe.renewal",
+        session.renewal().to_string(),
+    );
 }
 
 /// What a machine's own top-level fields and attachments default to.

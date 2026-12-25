@@ -2,18 +2,19 @@
 
 //! Verifies: REQ-NETLINK-4, REQ-NETLINK-7. Technique: property. Oracle: invariant.
 //!
-//! What `atomos-feeds settle` reads of the kernel's connection tracker
-//! (§7: every parser boundary, decisions 0092 and 0312): a datagram of the
-//! answer to a `ctnetlink` dump, as `atomos_netlink` frames and reads it
-//! and the tracker's own messages are read, and the deletion of each entry
-//! read.
+//! What `atomos-feeds settle` and the Network Manager read of the kernel's
+//! connection tracker (§7: every parser boundary, decisions 0092 and
+//! 0312): a datagram of the answer to a `ctnetlink` dump, as
+//! `atomos_netlink` frames it and its `conntrack` reads the tracker's
+//! messages, and the deletion of each entry read.
 //!
-//! What reads is an entry with both ends of its original direction, named
-//! by attributes the datagram held, and the request that deletes it
+//! What reads is an entry with both ends of its original direction --
+//! its number, status, protocol, TCP state, counters and start beside --
+//! named by attributes the datagram held, and the request that deletes it
 //! carries them after its headers.
 
-use atomos_feeds::conntrack::{Asked, read};
 use atomos_netlink::Requests;
+use atomos_netlink::conntrack::{Asked, read};
 
 /// The length of the headers before a deletion's attributes: netlink's
 /// and netfilter's.

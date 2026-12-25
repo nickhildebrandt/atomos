@@ -195,6 +195,7 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
         username: "isp-user".to_owned(),
         authentication: Authentication::Chap,
         entry: "isp".to_owned(),
+        renewal: atomos_network_plan::Renewal::Learnt,
     };
     assert_eq!(
         profiles(&pppoe, &settings("gw01")),

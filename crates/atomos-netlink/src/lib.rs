@@ -18,6 +18,9 @@
 //!   [`DUMPS`] times.
 //! - [`route`]: the route family's links, addresses, routes, rules and
 //!   neighbours, as the kernel says them.
+//! - [`conntrack`]: the connection tracker's requests and the entries of
+//!   its dump -- each connection's ends, protocol, status, TCP state,
+//!   counters and start, and the bytes that name it for its deletion.
 //!
 //! **The messages are `netlink-packet-core`'s** (decision 0121), each
 //! family's payload its own crate's or, for a family no maintained crate
@@ -65,6 +68,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod conntrack;
 pub mod route;
 
 use std::io;

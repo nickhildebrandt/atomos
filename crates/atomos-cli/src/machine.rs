@@ -426,6 +426,10 @@ fn declared(config: &Config) -> Vec<Declared> {
                         .pppoe
                         .as_ref()
                         .map_or_default(|pppoe| pppoe.password.value.entry().to_owned()),
+                    renewal: network
+                        .pppoe
+                        .as_ref()
+                        .map_or_default(atomos_config::schema::networks::Pppoe::renewal),
                 },
                 (None, Addressing::Fixed(address)) => Address::Manual(address.to_string()),
             },
@@ -800,9 +804,54 @@ mod tests {
                     username: "isp".to_owned(),
                     authentication: methods,
                     entry: "isp".to_owned(),
+                    renewal: atomos_network_plan::Renewal::Learnt,
                 },
                 "{written}"
             );
+        }
+    }
+
+    /// REQ: M21.33, Q-588's Q2 -- when a session is renewed is what its
+    /// configuration writes, and the standard where it writes nothing; the
+    /// plan the declarations are written into carries it, and the
+    /// configuration's vetoes. Technique: partition (the field left out,
+    /// `never`, a span, a span across midnight). Oracle: the decision's
+    /// three renewals, each a span's minutes counted by hand.
+    #[test]
+    fn the_renewal_a_configuration_writes_is_its_session_s_in_the_plan() {
+        use atomos_network_plan::{Renewal, Span};
+        for (written, renewal) in [
+            ("", Renewal::Learnt),
+            ("      renewal: never\n", Renewal::Never),
+            (
+                "      renewal: 03:00-05:00\n",
+                Renewal::Within(Span::new(180, 300).expect("a span")),
+            ),
+            (
+                "      renewal: 23:30-00:30\n",
+                Renewal::Within(Span::new(1410, 30).expect("a span")),
+            ),
+        ] {
+            let config = dialling(true, written);
+            let declared = declared(&config);
+            let Address::Pppoe { renewal: read, .. } = &declared[0].address else {
+                panic!("a session: {:?}", declared[0].address);
+            };
+            assert_eq!(*read, renewal, "{written}");
+            let settings = super::settings_for("gw.atomos.yaml", &config, None)
+                .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)))
+                .expect("bound here");
+            let plan = atomos_settings::plan(&declared, &config.vetoes(), &settings)
+                .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
+            assert_eq!(
+                plan.sessions
+                    .iter()
+                    .map(|session| session.renewal)
+                    .collect::<Vec<_>>(),
+                [renewal],
+                "{written}"
+            );
+            assert_eq!(plan.vetoes, config.vetoes(), "{written}");
         }
     }
 
@@ -1597,6 +1646,7 @@ mod tests {
                 username: "isp".to_owned(),
                 authentication: atomos_network_plan::Authentication::Chap,
                 entry: "isp".to_owned(),
+                renewal: atomos_network_plan::Renewal::Learnt,
             }
         );
         assert!(declared[1].way_out, "the way out");

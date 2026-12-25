@@ -9,7 +9,8 @@
 //! The plan is the one Rust definition of the network's entities: the
 //! networks, the links that carry them, the addresses, routes and routing
 //! rules, the ways out, the sessions a provider is dialled with, the
-//! wireless networks, the `WireGuard` peers and the VRRP groups -- and the
+//! wireless networks, the `WireGuard` peers and the VRRP groups, when a
+//! session is renewed and what defers it -- and the
 //! enforcement element, the run-time entity the firewall's sets hold. The
 //! plan's writer (`atomos_settings::plan`), the reconciler, its agents and
 //! the fuzz target `read_plan` all take them from here, so that what the
@@ -36,6 +37,7 @@ mod entities;
 mod file;
 mod names;
 mod prefixes;
+mod renewal;
 
 pub use authentication::{Authentication, PAP_ACKNOWLEDGEMENT, Refused};
 pub use entities::{
@@ -45,3 +47,4 @@ pub use entities::{
 pub use file::{Error, read};
 pub use names::{InterfaceName, SecretReference, Unnamed, Unreferenced, Untagged, VlanId};
 pub use prefixes::{Family, Prefix, Unprefixed};
+pub use renewal::{DAY, LEARNT, NEVER, Renewal, Span, Unrenewable, Veto, Work};
