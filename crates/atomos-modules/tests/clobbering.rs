@@ -67,11 +67,14 @@ fn installed_after(
     step: Step,
 ) -> Result<(), String> {
     let mut image = common::image();
+    let record = image.recorded();
     image
         .write(&format!("/{path}"), ours.as_bytes(), 0o644)
         .expect("a file of ours");
     if step == Step::Earlier {
-        image.take_changes();
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody");
     }
 
     let sandbox = Overwriting { path, with: theirs };
