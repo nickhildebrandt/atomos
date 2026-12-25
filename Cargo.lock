@@ -2773,6 +2773,7 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
+ "atomos-dbus",
  "atomos-error",
  "atomos-namespace",
  "atomos-testkit",
