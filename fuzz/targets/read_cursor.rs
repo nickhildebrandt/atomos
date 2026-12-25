@@ -8,6 +8,8 @@
 //! size, the smallest first, each exactly its width times its height of
 //! four-byte pixels, as the renderer uploads them, with its hotspot within
 //! it; and the image picked for the scale is one of them.
+//!
+//! Checksums: none.
 
 use atomos_compositor::cursor;
 use atomos_wayland::output::Scale;

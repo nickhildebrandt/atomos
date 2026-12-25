@@ -14,14 +14,61 @@
 //! feature in any other way -- `any`, `not` -- says no set of features that
 //! runs the file, and is a finding: the file is read closed, never taken
 //! for ungated.
+//!
+//! Within a target, a test function of a crate's `src/` may be compiled
+//! only with some of the crate's features too: a module under
+//! `#[cfg(feature = "...")]`, `atomos-wayland`'s `harness`. Which they are
+//! is read from the crates' module graph ([`within_targets`]), so that a
+//! stage that turns them on runs them (CONTRIBUTING §10, "A feature that
+//! gates tests runs them in a named stage").
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::Finding;
 use crate::syntax;
+use crate::test_code::TestCode;
+use crate::{Finding, Tree};
 
 /// The paragraph.
 const RULE: &str = "\u{a7}5d rule 33";
+
+/// Where the test functions compiled under one set of a crate's features
+/// lie: the first file of the crate (from the repository's root) that
+/// holds one, and the crate roots -- `src/lib.rs`, `src/main.rs`, a
+/// program of `src/bin/` -- whose module graphs hold any of them, each the
+/// root of the target whose test build compiles them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Gated {
+    /// The first file that holds such a test.
+    pub file: String,
+    /// The roots whose module graphs hold such tests.
+    pub roots: BTreeSet<String>,
+}
+
+/// The sets of features under which test functions of the crates' `src/`
+/// in `tree` are compiled, each with where they lie ([`Gated`]), by the
+/// crate's directory: `crates/atomos-wayland` -> {`harness`} ->
+/// `crates/atomos-wayland/src/harness/lock.rs`, in `src/lib.rs`'s graph. A
+/// test no feature gates is in none.
+#[must_use]
+pub fn within_targets(tree: &Tree) -> BTreeMap<String, BTreeMap<BTreeSet<String>, Gated>> {
+    let code = TestCode::of(tree);
+    let mut within: BTreeMap<String, BTreeMap<BTreeSet<String>, Gated>> = BTreeMap::new();
+    for (path, sets) in code.gated_tests() {
+        // The module graph reads the files of a crate's `src/` alone.
+        let directory = path
+            .split_once("/src/")
+            .map_or(path.as_str(), |(directory, _)| directory);
+        let by_set = within.entry(directory.to_owned()).or_default();
+        for set in sets {
+            let gated = by_set.entry(set.clone()).or_insert_with(|| Gated {
+                file: path.clone(),
+                roots: BTreeSet::new(),
+            });
+            gated.roots.extend(code.roots(path));
+        }
+    }
+    within
+}
 
 /// The features the file at `path`, holding `bytes`, is gated on by the
 /// `cfg` attributes before its first item: none for a file no feature

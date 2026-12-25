@@ -5,6 +5,8 @@
 //! bus atomos-dbus is to serve reads from every peer. Any text is read or
 //! refused, never a panic; and a rule read is written as text that reads
 //! as the same rule, and is written the same way again.
+//!
+//! Checksums: none.
 
 use atomos_dbus::matching::MatchRule;
 

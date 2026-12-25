@@ -7,6 +7,8 @@
 //! same lines as a step's references, which the engine keeps beside a
 //! step's result. Written by atomos, read from a directory anybody who can
 //! write the cache can write to.
+//!
+//! Checksums: none.
 
 use atomos_cache::{roots, usage};
 

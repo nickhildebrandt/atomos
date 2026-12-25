@@ -9,6 +9,8 @@
 //! NUL, no value a NUL; a property asked for is the first of its key; a hot
 //! plug is known only from `change`, `drm`, `HOTPLUG=1` and the card's
 //! numbers as the text says them.
+//!
+//! Checksums: none.
 
 use atomos_compositor::kms::udev;
 

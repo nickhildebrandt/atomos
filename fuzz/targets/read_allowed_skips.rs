@@ -7,6 +7,8 @@
 //! Whatever it is, it is refused naming its lines, or every reason a row
 //! allows is matched without a panic, and a row's own pattern, written
 //! without a wildcard, allows itself.
+//!
+//! Checksums: none.
 
 use atomos_ci::skips::{Allowed, matches};
 

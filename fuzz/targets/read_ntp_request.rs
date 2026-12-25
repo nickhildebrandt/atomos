@@ -7,6 +7,8 @@
 //! negative acknowledgement, a packet as well. The cookie keys are drawn
 //! for each run, so a cookie of the input never opens: what is fuzzed is
 //! the reading, the plain answer and the refusal.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as the input.
 fn exercise(data: &[u8]) {

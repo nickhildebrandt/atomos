@@ -6,6 +6,8 @@
 //! options, a PAP request or message, a CHAP challenge. Each reading ends
 //! in what it read or in a refusal; what was read is written back as it
 //! was.
+//!
+//! Checksums: none.
 
 use atomos_pppoe::ppp::{self, chap, control, options, pap};
 

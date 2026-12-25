@@ -3,6 +3,8 @@
 //! An NTS key exchange server's answer as `atomos-ntp` reads it (RFC 8915
 //! section 4, decision 0153): an answer read whole is one the test for a
 //! whole message finds whole at its very end.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as the input.
 fn exercise(data: &[u8]) {

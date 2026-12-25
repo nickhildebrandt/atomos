@@ -7,6 +7,8 @@
 //!
 //! What reads is a place on the Earth, its radius finite and not negative;
 //! a refusal's message is printable and bounded, as the journal says it.
+//!
+//! Checksums: none.
 
 use atomos_location::lookup::{Answer, Error, read};
 

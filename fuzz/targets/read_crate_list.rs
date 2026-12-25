@@ -5,6 +5,8 @@
 //! boundary): each line a crate's name, version, SHA-256 and scope. A list
 //! lies wherever a program is handed from: the reading ends in the crates
 //! or in a message, never in a panic.
+//!
+//! Checksums: none.
 
 /// One run: the bytes, read as a list where they are text.
 fn exercise(data: &[u8]) {

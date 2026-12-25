@@ -13,10 +13,12 @@
 //!   crate (`#lines`); `[<key>:]`, a column a row may have, written
 //!   `<key>: <value>` in its place.
 //!
-//! A third line, `# whole: #<unit>`, may say that a row of the list without
-//! any of its `[key:]` columns excepts the whole of its subject in that
-//! unit -- a file's every line -- so that the same subject later counted
-//! in that unit, in a list of figures, is narrowed, not risen.
+//! A third line, `# whole: #<unit>`, may say that a row of the list can
+//! except the whole of its subject in that unit -- a file's every line --
+//! so that the same subject later counted in that unit, in a list of
+//! figures, is narrowed, not risen. Every row of such a list names its
+//! scope: one of its `[key:]` columns, or the word `whole` after its
+//! subject.
 //!
 //! The columns of a debt or a grant -- `until:`, `row:` and `granted:` --
 //! are the rule's own, never declared: they stand before `why`, or at a

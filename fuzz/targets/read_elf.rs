@@ -8,6 +8,8 @@
 //! bytes hold -- headers that point past their end, a count of sections the
 //! first header says, names past their table -- the reading ends in a program
 //! or in a message, never in a panic.
+//!
+//! Checksums: none.
 
 /// One run: the input read as a program, and asked whether it is measured
 /// and how it is hardened -- which a program read says the same of as

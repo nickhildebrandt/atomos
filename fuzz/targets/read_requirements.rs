@@ -6,6 +6,8 @@
 //! is, the reader refuses it or reads requirements whose recommended level
 //! asks at least the minimum everywhere, written again as the very text
 //! they were read from -- never a crash.
+//!
+//! Checksums: none.
 
 use atomos_hardware::requirements::read;
 

@@ -8,6 +8,8 @@
 //! answers is a complete event each, none beginning before the command
 //! nor lasting less than nothing, and the phases sum to what their events
 //! took.
+//!
+//! Checksums: none.
 
 use atomos_ci::bench::timeline::{by_phase, read};
 

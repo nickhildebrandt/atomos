@@ -8,6 +8,8 @@
 //! panic, and whatever is read is written back as exactly the bytes it was
 //! read from. A seed is a request with a structured body and a
 //! publication.
+//!
+//! Checksums: none.
 
 use atomos_composition::Effect;
 

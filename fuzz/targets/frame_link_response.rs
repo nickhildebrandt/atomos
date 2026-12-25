@@ -8,6 +8,8 @@
 //! The device writes every byte of them, in transfers of any length. The
 //! same follower judges a response over TLS whose connection ended without
 //! TLS's closure (RFC 9112 section 9.8, `atomos-https`'s `closure`).
+//!
+//! Checksums: none.
 
 use atomos_https::framing::Framing;
 

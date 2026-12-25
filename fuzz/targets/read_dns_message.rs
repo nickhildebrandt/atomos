@@ -10,6 +10,8 @@
 //! written whole, make it so, and nothing else; its signature split off and
 //! appended again gives the message as it was signed, under the same
 //! bound; and each name's text names it again.
+//!
+//! Checksums: none.
 
 use atomos_dns::message::{self, Data};
 use atomos_dns::name::Name;

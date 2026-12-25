@@ -8,6 +8,8 @@
 //! outside XKB's directory, and XKB compiles it or refuses, never panics;
 //! `chosen`, handed the same text, falls back to `us` exactly where `read`
 //! fails.
+//!
+//! Checksums: none.
 
 use atomos_compositor::input::keyboard::Keyboard;
 use atomos_compositor::input::layout::{self, Error, Layout};

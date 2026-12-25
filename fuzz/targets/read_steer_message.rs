@@ -3,6 +3,8 @@
 //! A message on the steerer's socket as the time service reads it (decision
 //! 0207): a request as the steerer reads it from whoever opened the socket,
 //! a reply as the synchronising process reads it.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as the input.
 fn exercise(data: &[u8]) {

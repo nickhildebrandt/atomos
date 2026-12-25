@@ -7,6 +7,8 @@
 //! panic, which in PID 1 is a machine that stops before it can say why --
 //! and a version is taken only from a name that is exactly a version's
 //! UKI's, or one of its profiles' entries (`<file>@<ID>`).
+//!
+//! Checksums: none.
 
 /// One run: the version of the entry, and the file a boot is counted in.
 fn exercise(data: &[u8]) {

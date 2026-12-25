@@ -6,6 +6,9 @@
 //! sends, the check ends in a verdict -- never in a panic, and never in a
 //! "good" for a message no key in the keyring signed, which the oracle tests
 //! hold it to.
+//!
+//! Checksums: the first two bytes of the signature's SHA-2 digest over the
+//! cleartext, held before the public key's arithmetic.
 
 use std::time::{Duration, SystemTime};
 

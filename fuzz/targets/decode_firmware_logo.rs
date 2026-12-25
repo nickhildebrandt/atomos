@@ -8,6 +8,8 @@
 //! refuses, never panics; an image that reads holds exactly its width
 //! times its height of four-byte opaque pixels, its sides within the
 //! bound, and its place, where it has one, lies on the screen whole.
+//!
+//! Checksums: none.
 
 use atomos_compositor::firmware_logo::{self, LARGEST_SIDE};
 

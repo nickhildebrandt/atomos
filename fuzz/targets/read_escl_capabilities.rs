@@ -4,6 +4,8 @@
 //! 0224): its `ScannerCapabilities`. The scanner is anybody on the
 //! network, and may send anything; the reading ends in capabilities or in
 //! a refusal.
+//!
+//! Checksums: none.
 
 use atomos_escl::capabilities;
 

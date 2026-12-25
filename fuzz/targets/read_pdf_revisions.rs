@@ -10,6 +10,9 @@
 //! within the file, numbered from 1 without a gap; the first revision,
 //! when the chain reaches it, ends where the original file ended; and the
 //! reading ends in a document or an error, never in a panic or a loop.
+//!
+//! Checksums: none: a Flate stream is inflated raw, its zlib Adler-32 not
+//! read, as PDF readers do.
 
 use atomos_budget::{Budget, Limits as BudgetLimits, Resource};
 use atomos_pdf_syntax::context::{Context, Limits};

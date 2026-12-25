@@ -6,6 +6,8 @@
 //! sending bytes or leaving; a connection opened, sending bytes, failing or
 //! closing. Whatever the script is, the engine never crashes, and it never
 //! asks to write to a connection or a client it has forgotten.
+//!
+//! Checksums: none.
 
 use std::collections::BTreeSet;
 

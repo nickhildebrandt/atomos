@@ -12,6 +12,8 @@
 //!   the reader hold a list longer than it;
 //! - a group read is a path below the groups' root, of names alone, that
 //!   never leaves it.
+//!
+//! Checksums: none.
 
 use std::path::Component;
 

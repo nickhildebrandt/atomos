@@ -5,6 +5,8 @@
 //! both answerers read a question (§7: every parser boundary): an answer --
 //! its question's number, a time or why there is none -- or a refusal, never
 //! a panic; each read written back as itself.
+//!
+//! Checksums: none.
 
 use atomos_test_world::clock;
 

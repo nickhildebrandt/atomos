@@ -6,6 +6,8 @@
 //! certificate of a TLS server's chain, a Secure Boot db certificate, the
 //! internal CA's root in the vault. What reads is said back: its names,
 //! its times, its key and its DER written again, which must read as itself.
+//!
+//! Checksums: none.
 
 use atomos_cryptography::certificate;
 

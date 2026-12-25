@@ -7,6 +7,8 @@
 //! input's text up to its first NUL the base's list, the rest the change's,
 //! or the whole input both. Whoever changes the checkout writes it. Whatever
 //! it is, the rules answer with findings, each in that list, and never stop.
+//!
+//! Checksums: none.
 
 use atomos_conformance::{CHANGE_RULES, Change, Day, Tree, check_change, lists};
 

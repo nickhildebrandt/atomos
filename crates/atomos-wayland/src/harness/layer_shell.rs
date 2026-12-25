@@ -97,4 +97,38 @@ mod tests {
         assert_eq!(driver.harness().layer_shell.surfaces(), []);
         assert!(driver.is_still_serving());
     }
+
+    /// Verifies: R22.37. Technique: state-transition. Oracle: specification
+    /// (wlr-layer-shell: a surface configured once until it acknowledges,
+    /// closed where it has no room, and closed when dismissed).
+    #[test]
+    fn a_layer_surface_is_configured_once_and_closed_without_room_or_when_dismissed() {
+        let panel = || {
+            Driver::new(
+                Access::Shell(ShellRole::Panel),
+                &["wl_compositor", "xdg_wm_base", "zwlr_layer_shell_v1"],
+            )
+            .expect("the harness")
+        };
+        // Configured, configured again before it acknowledged -- nothing
+        // is sent -- and dismissed.
+        let mut driver = panel();
+        let mut input = BAR.to_vec();
+        input.extend([3, 6, ACT_BASE, ACT_BASE, ACT_BASE + 2]);
+        assert_eq!(driver.run(&input), Ending::Served);
+        let surface = driver.harness().layer_shell.surfaces()[0].clone();
+        assert!(surface.is_configure_sent());
+        assert_eq!(surface.acknowledged(), None);
+        assert!(surface.is_closed());
+        // A right margin wider than the output leaves the bar no room.
+        let mut driver = panel();
+        let mut input = BAR.to_vec();
+        input.extend([4, 3, 0, 0, 0, 0, 0xD0, 0x07, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        input.extend([3, 6, ACT_BASE]);
+        assert_eq!(driver.run(&input), Ending::Served);
+        let surface = driver.harness().layer_shell.surfaces()[0].clone();
+        assert!(!surface.is_configure_sent());
+        assert!(surface.is_closed());
+        assert!(driver.is_still_serving());
+    }
 }

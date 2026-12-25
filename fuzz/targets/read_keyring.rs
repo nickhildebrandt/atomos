@@ -8,6 +8,9 @@
 //! the pinned certificates alone, and a signer it verifies is a pinned key
 //! or a subkey the same file read unpinned trusts as well (decision 0024,
 //! amended 2026-12-24): a pin adds its primary and nothing else.
+//!
+//! Checksums: the first two bytes of each self-signature's and binding's
+//! SHA-2 digest, held before the public key's arithmetic.
 
 use std::time::{Duration, SystemTime};
 

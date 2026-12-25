@@ -18,6 +18,8 @@
 //!
 //! Its seed is zlib-rs 0.6.10's, with its recipe's features on a build VM,
 //! a test holding it equal to the fixture.
+//!
+//! Checksums: none.
 
 use atomos_recipe::effective::{Format, Requested, differences};
 

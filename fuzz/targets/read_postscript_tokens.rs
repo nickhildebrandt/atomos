@@ -9,6 +9,8 @@
 //! token moves the offset strictly forward, so there are at most as many
 //! tokens as bytes; an error ends the lexing; and a procedure, lexed whole
 //! when it was read, lexes again without error.
+//!
+//! Checksums: none.
 
 use atomos_pdf_syntax::postscript::{Lexer, Token};
 

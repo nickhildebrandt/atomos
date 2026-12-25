@@ -9,6 +9,8 @@
 //! read -- and each instance made a scanner, its UUID, name and `rs` path
 //! read; whatever an instance holds, a scanner made of it has an id the
 //! service names scanners by and a path of plain segments.
+//!
+//! Checksums: none.
 
 use atomos_dns::name::Name;
 use atomos_mdns::{browse, message};

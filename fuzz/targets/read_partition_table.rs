@@ -6,6 +6,9 @@
 //! with the slots added. Whatever another system's tool wrote there, each
 //! reading ends in a table or an error, never in a panic -- read in sectors
 //! of 512 bytes and of 4096 alike.
+//!
+//! Checksums: the CRC32 of the GPT header, over its 92 bytes with its own
+//! field nought, and the CRC32 of its entry array.
 
 use atomos_image::gpt::{self, Kind, Partition};
 use atomos_image::sector;

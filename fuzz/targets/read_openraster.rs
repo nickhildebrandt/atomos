@@ -8,6 +8,9 @@
 //! writer writes -- or one whose documents, written, outgrow what a reader
 //! opens, which the writer refuses by design (decision 0248) -- and written
 //! it reads back the same.
+//!
+//! Checksums: the CRC32 of each ZIP entry's data, held before `stack.xml`
+//! and the layers are read, and the CRC32 of each layer's PNG chunks.
 
 use atomos_openraster::{Error, limits::Limits};
 

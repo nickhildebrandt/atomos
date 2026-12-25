@@ -6,6 +6,8 @@
 //! `_ipp._tcp`, and each read as a printer from its TXT record. Whatever an
 //! instance holds, a printer made of it has an id, a resource path of plain
 //! segments, and an address the admission took, which its URI names.
+//!
+//! Checksums: none.
 
 use std::str::FromStr as _;
 

@@ -25,6 +25,8 @@
 //! that writes dconf --, the schemas the image's, the group file the
 //! kernel's, whose path any process of the person's names in part, and the
 //! calls any client's on the person's bus.
+//!
+//! Checksums: none.
 
 use atomos_dbus::marshalling::{self, Endianness};
 use atomos_dbus::message::Message;

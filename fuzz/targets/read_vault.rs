@@ -7,6 +7,8 @@
 //! ends in the names or in an error. What comes after -- the key derived
 //! with a gibibyte of memory -- is not run here: a header that parses is all
 //! the fuzzer needs to have reached.
+//!
+//! Checksums: none.
 
 use atomos_vault::Vault;
 

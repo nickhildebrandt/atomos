@@ -5,6 +5,8 @@
 //! ancestors, and the source packages a scan matches, found in it. A bill
 //! is handed over by whoever built the image: the reading ends in a bill or
 //! in a message, never in a panic.
+//!
+//! Checksums: none.
 
 /// One run: the bill, read; the source packages it holds; and the bytes as
 /// one package URL.

@@ -4,6 +4,8 @@
 //! (§7: every parser boundary): any text read as the path of a file
 //! beneath the home or refused -- never a panic -- and a path read is the
 //! one the provider writes as that very identifier.
+//!
+//! Checksums: none.
 
 /// One run: the identifier read, and the path read written again.
 fn exercise(data: &[u8]) {

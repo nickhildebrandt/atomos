@@ -13,6 +13,9 @@
 //! reads it, the entries holding some of its fields found by the file's hash
 //! tables, and a field of it read alone. The file is whatever whoever was
 //! root on the machine wrote.
+//!
+//! Checksums: the CRC32s and the integrity check of an xz-compressed data
+//! object's stream.
 
 use atomos_journal::file::Header;
 use atomos_journal::reader::{LARGEST, Reader};

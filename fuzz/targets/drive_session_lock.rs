@@ -16,6 +16,8 @@
 //! was accepted, is unlocked only by an unlock of the lock that holds it,
 //! never by the client's end; and a second client of the display is still
 //! served.
+//!
+//! Checksums: none.
 
 use atomos_wayland::access::Access;
 use atomos_wayland::harness::wire::{Driver, Ending};

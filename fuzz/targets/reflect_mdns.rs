@@ -33,6 +33,8 @@
 //! - nothing heard from the router's own address, or from no client of the
 //!   link, is sent anywhere;
 //! - and the goodbyes said at the end follow the same rules, TTL 0.
+//!
+//! Checksums: none.
 
 use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, SocketAddrV4};

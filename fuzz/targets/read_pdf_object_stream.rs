@@ -10,6 +10,9 @@
 //! member is read; the reading ends in
 //! objects or none, never in a panic or a loop, and every byte drawn from
 //! the budget comes back.
+//!
+//! Checksums: none: a Flate stream is inflated raw, its zlib Adler-32 not
+//! read, as PDF readers do.
 
 use atomos_budget::{Budget, Limits as BudgetLimits, Resource};
 use atomos_pdf_syntax::context::{Context, Limits};

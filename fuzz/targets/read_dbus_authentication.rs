@@ -8,6 +8,8 @@
 //! line that reads as that reply; what either side begins its messages
 //! with is the end of what came; and every line that reads as a command or a reply is
 //! written as one that reads the same.
+//!
+//! Checksums: none.
 
 use atomos_dbus::authentication::{Client, Command, Guid, Reply, Server};
 

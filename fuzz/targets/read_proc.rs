@@ -9,6 +9,8 @@
 //! runs it, so every parser is held to any bytes: the first byte chooses
 //! the parser, the rest is its input, and the reading ends in a value or a
 //! refusal, never in a panic.
+//!
+//! Checksums: none.
 
 use atomos_system_monitor_model::{accounts, open_files, proc};
 

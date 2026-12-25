@@ -9,6 +9,8 @@
 //! served or ends the client with a protocol error of an interface it
 //! holds, never a panic, and a second client of the display is still
 //! served.
+//!
+//! Checksums: none.
 
 use atomos_wayland::access::Access;
 use atomos_wayland::harness::wire::{Driver, Ending};

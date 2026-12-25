@@ -15,6 +15,10 @@
 //!   the box turned by its orientation, its pixels its header's length,
 //!   its header written and read back as itself, the space asked for;
 //! - its record is written as a metadata block.
+//!
+//! Checksums: the CRC32 of each PNG chunk that atomos-png's reader of the
+//! picture's metadata checks, a chunk refused there dropping the metadata
+//! alone; the png crate checks none in a fuzzing build.
 
 use atomos_picture::protocol::{self, Colour, Format, Message, Refusal, Request, Size, Space};
 use atomos_picture_loader::answer;

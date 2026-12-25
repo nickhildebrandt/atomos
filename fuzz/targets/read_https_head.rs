@@ -4,6 +4,8 @@
 //! every parser boundary; M0.17): the head of an HTTP answer. The server is
 //! the one under test, and may send anything; the reading ends in a head or
 //! in an error.
+//!
+//! Checksums: none.
 
 use atomos_testd::head;
 

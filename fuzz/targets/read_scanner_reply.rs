@@ -9,6 +9,8 @@
 //! confirmed. What is checked, beside no panic: a reply that names an
 //! error is a refusal whatever it is read as -- the same refusal from each
 //! reader -- and a reply that names none is a key confirmed.
+//!
+//! Checksums: none.
 
 use atomos_scanner_interface::reply;
 use atomos_varlink::message::{self, Message};

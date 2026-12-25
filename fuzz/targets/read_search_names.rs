@@ -4,6 +4,8 @@
 //! the person's cache (§7: every parser boundary): any bytes read into an
 //! index or refused at their first fault -- never a panic -- and an index
 //! read written again as the same bytes, read back, and searched.
+//!
+//! Checksums: none.
 
 /// One run: the index read, written again, read back, and searched.
 fn exercise(data: &[u8]) {

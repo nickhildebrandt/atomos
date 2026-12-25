@@ -15,6 +15,8 @@
 //! - the package's name, its `[[bin]]` targets, the workspace's members and
 //!   the program's facts of `[package.metadata.atomos]` (`atomos-programs`)
 //!   are read back the same from the shape they are written in again.
+//!
+//! Checksums: none.
 
 use atomos_cargo::manifest::{self, Fact, Manifest};
 

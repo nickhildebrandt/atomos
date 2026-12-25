@@ -6,6 +6,8 @@
 //!
 //! What reads is its one text: written again, it is the input byte for
 //! byte, and reads back as itself.
+//!
+//! Checksums: none.
 
 use atomos_permissions::history::History;
 

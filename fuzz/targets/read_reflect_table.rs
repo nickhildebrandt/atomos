@@ -6,6 +6,8 @@
 //! and reach. The reading ends in a table or an error; a table read,
 //! written again by the build's writer, reads back as itself and is written
 //! as the same text again.
+//!
+//! Checksums: none.
 
 use atomos_reflect::table;
 

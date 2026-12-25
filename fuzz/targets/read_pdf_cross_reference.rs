@@ -10,6 +10,9 @@
 //! error, never in a panic or a loop; revisions end in the file's order
 //! within it; the diagnostics never exceed their bound; and when everything read is
 //! dropped, every byte drawn from the budget has come back.
+//!
+//! Checksums: none: a Flate stream is inflated raw, its zlib Adler-32 not
+//! read, as PDF readers do.
 
 use atomos_budget::{Budget, Limits as BudgetLimits, Resource};
 use atomos_pdf_syntax::context::{Context, Limits};

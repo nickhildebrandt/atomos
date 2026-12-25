@@ -6,6 +6,8 @@
 //! would break a YAML line among them. A name nobody set is an error, a value
 //! printed into YAML stays one value; each rendering ends in text or in an
 //! error. `render_template` fuzzes the engine beneath; this, what atomos adds.
+//!
+//! Checksums: none.
 
 use atomos_template::{Context, Value, render, render_yaml};
 

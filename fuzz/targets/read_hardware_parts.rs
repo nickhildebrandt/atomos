@@ -10,6 +10,8 @@
 //! reader, the rest is its input. Whatever it is, each reader refuses it
 //! or reads what it says, the same each time -- never a crash -- and a
 //! record read is written again line for line.
+//!
+//! Checksums: none.
 
 use atomos_hardware::{parts, signatures, smbios, sysfs};
 

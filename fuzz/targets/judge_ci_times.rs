@@ -13,6 +13,8 @@
 //! the stages it runs. Whatever they are, a result line is judged with one
 //! of the judge's verdicts or refused by its line, and the replay says only
 //! what moved a level or failed and its count.
+//!
+//! Checksums: none.
 
 use atomos_ci::history::rows;
 use atomos_ci::judge::{Time, judge, replay};

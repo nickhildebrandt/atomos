@@ -41,8 +41,9 @@ struct Planted {
 
 impl Planted {
     /// The workspace: `atomos-alpha`, a library with a test of no gate, a
-    /// test its head gates on the network and a `harness = false` target
-    /// its manifest gates so; `atomos-beta`, an acceptance target gated on
+    /// test its head gates on the network, a `harness = false` target its
+    /// manifest gates so, and a module of tests behind its feature
+    /// `harness`; `atomos-beta`, an acceptance target gated on
     /// qemu and network, and the features real-world and kms, which gate
     /// within its targets; and one fuzz target. Both locks written by the
     /// real cargo, every file staged.
@@ -58,10 +59,17 @@ impl Planted {
                 "crates/atomos-alpha/Cargo.toml",
                 &manifest(
                     "atomos-alpha",
-                    "\n[features]\nnetwork = []\n\n[[test]]\nname = \"built\"\nharness = false\nrequired-features = [\"network\"]\n",
+                    "\n[features]\nharness = []\nnetwork = []\n\n[[test]]\nname = \"built\"\nharness = false\nrequired-features = [\"network\"]\n",
                 ),
             ),
-            ("crates/atomos-alpha/src/lib.rs", "//! The library.\n"),
+            (
+                "crates/atomos-alpha/src/lib.rs",
+                "//! The library.\n#[cfg(feature = \"harness\")]\nmod harness;\n",
+            ),
+            (
+                "crates/atomos-alpha/src/harness.rs",
+                "//! The reference server.\n#[test]\nfn answers() {}\n",
+            ),
             (
                 "crates/atomos-alpha/tests/plain.rs",
                 "#[test]\nfn holds() {}\n",
@@ -164,8 +172,8 @@ fn the_contract_job_passes_a_tree_whose_every_test_is_in_its_stages_by_the_index
     assert_eq!(outcome, Outcome::Passed, "{log}");
     assert!(
         log.contains(
-            "every test in its stages: 10 units -- 3 ordinary, 2 over the network, 1 acceptance, \
-             1 measured, 1 documented, 1 fuzzed, 1 by hand"
+            "every test in its stages: 11 units -- 3 ordinary, 1 feature-gated, 2 over the \
+             network, 1 acceptance, 1 measured, 1 documented, 1 fuzzed, 1 by hand"
         ),
         "{log}"
     );
@@ -221,7 +229,7 @@ fn the_contract_job_fails_where_cargo_or_git_cannot_say_the_tree() {
     );
 }
 
-/// Verifies: REQ-CI-587, REQ-CI-588. Technique: partition. Oracle:
+/// Verifies: REQ-CI-587, REQ-CI-588, REQ-CI-668. Technique: partition. Oracle:
 /// specification -- each suite's targets as the stages of the shell script
 /// read them, of a crate named or of every crate, and the table a person
 /// reads.
@@ -239,6 +247,9 @@ fn the_stages_are_told_the_targets_of_their_suite_from_cargo_s_metadata() {
     // acceptance target needs.
     let measured = planted.suites(&["measurements"]);
     assert_eq!(measured.output, "atomos-beta\treal-world\tqemu\n");
+    // The library's tests behind the product's feature: built with it.
+    let gated = planted.suites(&["feature-gated"]);
+    assert_eq!(gated.output, "atomos-alpha\tharness\t--lib\n");
     let listed = planted.suites(&["list"]);
     assert_eq!(listed.code, Some(0), "{}", listed.all());
     assert!(
@@ -308,6 +319,15 @@ fn the_task_refuses_what_is_no_suite_and_a_tree_with_a_test_in_none() {
         "{}",
         unasked.errors
     );
+
+    // Where git cannot read the index the tests are read from, nothing is
+    // listed either.
+    std::fs::write(planted.root().join(".git/index"), b"no index").expect("written");
+    let unread = planted.suites(&["list"]);
+    assert_eq!(unread.code, Some(1), "{}", unread.all());
+    // Git's own words, said whole: its index is corrupt.
+    assert!(unread.errors.contains("index"), "{}", unread.errors);
+    assert!(unread.output.is_empty(), "{}", unread.output);
 
     let unversioned = tempfile::tempdir().expect("a directory of the test's own");
     let outside = Said::from(

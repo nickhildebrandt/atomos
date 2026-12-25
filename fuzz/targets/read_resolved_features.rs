@@ -11,6 +11,8 @@
 //!   features` writes the file with, reads as the same: no root, no row
 //!   and no inputs are lost or made up;
 //! - each root is said once, with a row at least, and no field is empty.
+//!
+//! Checksums: none.
 
 use atomos_cargo::resolved;
 

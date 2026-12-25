@@ -11,6 +11,8 @@
 //! What reads is an entry with both ends of its original direction, named
 //! by attributes the datagram held, and the request that deletes it
 //! carries them after its headers.
+//!
+//! Checksums: none.
 
 use atomos_feeds::conntrack::{Asked, read};
 use atomos_netlink::Requests;

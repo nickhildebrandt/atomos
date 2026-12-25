@@ -17,6 +17,8 @@
 //!
 //! The records come from any process that connects, the files from the
 //! kernel and logind, which any process names in part.
+//!
+//! Checksums: none.
 
 use atomos_peer::{fdinfo, logind, members};
 use atomos_wake::protocol::{self, REQUEST_LENGTH};

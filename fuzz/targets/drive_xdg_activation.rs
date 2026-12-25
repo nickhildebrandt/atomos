@@ -10,6 +10,8 @@
 //! serves the request or ends the client with a protocol error of an
 //! interface the client holds -- never a panic --, holds no more tokens
 //! than its bound, and still serves a second client.
+//!
+//! Checksums: none.
 
 use atomos_wayland::access::Access;
 use atomos_wayland::harness::wire::{Driver, Ending};

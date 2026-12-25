@@ -5,6 +5,9 @@
 //! each local header held to it, then every entry's data -- stored or
 //! inflated, held to its size and CRC-32 -- as far as it goes: the reader
 //! answers or refuses, never panics, and stops.
+//!
+//! Checksums: the CRC32 and the size of every entry's data, and the CRC32 of
+//! a Unicode Path field's name.
 
 use std::io::Cursor;
 

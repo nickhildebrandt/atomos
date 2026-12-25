@@ -4,6 +4,8 @@
 //! prober read it (§7: every parser boundary): a project anybody may write
 //! says what goes into it, and the reading ends in lines or in a message,
 //! never in a panic.
+//!
+//! Checksums: none.
 
 /// One run: the world, and each line's fields held to its kind.
 fn exercise(data: &[u8]) {

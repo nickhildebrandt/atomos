@@ -4,6 +4,8 @@
 //! `/proc/self/fdinfo`, as `atomos-ingress` reads it to know which port each
 //! pinned XDP link runs on (§7: every parser boundary, decision 0086): lines of a key, a colon and a value. A link
 //! read is one whose type the text says is `xdp`.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as what is read.
 fn exercise(data: &[u8]) {

@@ -8,6 +8,8 @@
 //! What reads holds to those bounds: an application's name printable and
 //! no longer than its limit, a distance within the Earth's half
 //! circumference, an interval within a day.
+//!
+//! Checksums: none.
 
 use atomos_location::interface::{APPLICATION, LONGEST_DISTANCE, LONGEST_INTERVAL, Request, read};
 

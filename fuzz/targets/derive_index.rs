@@ -9,6 +9,8 @@
 //! The reader answers or refuses, never panics, and stops; what it answers,
 //! the catalogue reads. A seed is a stanza of Debian's own index, one with
 //! every field the table keeps, and one cut short.
+//!
+//! Checksums: none.
 
 fn exercise(data: &[u8]) {
     if let Ok(table) = atomos_engine::index::derived(data) {

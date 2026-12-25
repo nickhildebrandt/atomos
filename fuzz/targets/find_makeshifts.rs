@@ -24,6 +24,8 @@
 //! template's specifiers, lines a carriage return ends, a PAM line
 //! continued past a comment, a unit looked up elsewhere, and lookups a
 //! `PATH`, a hidden path, `xargs`' input and another root move.
+//!
+//! Checksums: none.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;

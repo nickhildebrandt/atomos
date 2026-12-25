@@ -11,6 +11,9 @@
 //!   the decoding, not of the reading;
 //! - a thumbnail holds to the size asked for: each side 1 to it, a stride
 //!   of exactly a row, its rows whole.
+//!
+//! Checksums: none: the png crate checks no chunk CRC in a fuzzing build,
+//! and JPEG carries none.
 
 use atomos_files_model::thumbnail::Refusal;
 

@@ -6,6 +6,8 @@
 //! atomos's namespace. The reading ends in a stack or a refusal, never in a
 //! panic; a stack read is one the writer writes, and written it reads back
 //! the same.
+//!
+//! Checksums: none.
 
 use atomos_openraster::limits::Limits;
 use atomos_openraster::stack;

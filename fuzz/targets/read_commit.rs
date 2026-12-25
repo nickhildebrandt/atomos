@@ -3,6 +3,8 @@
 //! A Git commit object as `git cat-file commit` gives it: its headers, the
 //! committer's time, and the `gpgsig` header with its continued lines taken
 //! out of what was signed. A commit is anyone's who pushes.
+//!
+//! Checksums: none.
 
 use atomos_vault::administrator::Commit;
 

@@ -8,6 +8,8 @@
 //! written again, is the very input: a path names one tile one way, a
 //! tile's hashes are its bytes, and a bundle's entries behind their
 //! lengths are its bytes.
+//!
+//! Checksums: none.
 
 use atomos_ledger::{
     bundle,

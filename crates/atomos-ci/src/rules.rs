@@ -702,7 +702,23 @@ mod tests {
         [
             (
                 "crates/atomos-ci/src/lib.rs",
-                "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n\nmod plan;\n".to_owned(),
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! A crate.\n//!\n//! ```\n\
+                 //! assert_eq!(1 + 1, 2);\n//! ```\n\nmod plan;\n"
+                    .to_owned(),
+            ),
+            // The fuzz targets' project, of no target, and the debts of the
+            // checksummed formats' rule and of the libraries' examples.
+            (
+                "fuzz/Cargo.toml",
+                "[package]\nname = \"atomos-fuzz\"\n\n[workspace]\n".to_owned(),
+            ),
+            (
+                "ci/fuzz-checksums.tsv",
+                "# kind: exceptions\n# columns:\ttarget\twhy\n".to_owned(),
+            ),
+            (
+                "ci/root-examples.tsv",
+                "# kind: exceptions\n# columns:\tcrate\twhy\n".to_owned(),
             ),
             ("crates/atomos-ci/src/plan.rs", PLAN.to_owned()),
             (

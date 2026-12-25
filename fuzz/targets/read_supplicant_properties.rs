@@ -10,6 +10,8 @@
 //! What reads holds every bound the readers state: an SSID of 32 bytes at
 //! most, elements within the longest a beacon carries, lists within the
 //! longest `wpa_supplicant` sends.
+//!
+//! Checksums: none.
 
 use atomos_dbus::message::Message;
 use atomos_network_manager::supplicant::elements::LONGEST_SSID;

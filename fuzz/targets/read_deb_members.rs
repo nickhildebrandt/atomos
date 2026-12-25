@@ -9,6 +9,8 @@
 //! The reader answers or refuses, never panics, and stops. The input is the
 //! members' names and contents, each after a line feed and apart by one; a
 //! seed is a package of each form, and one with a member missing.
+//!
+//! Checksums: none.
 
 use atomos_debian::deb;
 

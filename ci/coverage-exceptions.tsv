@@ -3,9 +3,11 @@
 # its like -- any other exception is the owner's to approve). Each line:
 # <path>, a tab, then what it is, why no test outside a machine reaches it,
 # and how it is covered instead.
-# An exception of some lines alone names them first, in a column of its
-# own -- `lines: 130-134,140` or `lines: 48` -- and the rest of its file is
-# held to 100 % (ci/coverage.py); a row without it excepts its whole file.
+# Every row names its scope first, in a column of its own: `whole` for its
+# whole file, or the lines it excepts alone -- `lines: 130-134,140` or
+# `lines: 48` -- the rest of its file then held to 100 % (ci/coverage.py).
+# A row without its scope is refused (C-LISTS-1), never read as the whole
+# file (CONTRIBUTING §7; archreview-r29 R29-9).
 # Every row is a debt or the owner's grant (CONTRIBUTING §10, rule
 # C-LISTS-1): a debt says its last day and the roadmap row whose work ends
 # it, a column each, after the path and the column naming its lines, where
@@ -16,5 +18,5 @@
 # kind: exceptions
 # whole: #lines
 # columns:	path	[lines:]	why
-crates/atomos-wayland/src/seat/touch.rs	until: 2027-01-31	row: M0.163	one function only, the file's whole: wl_touch's request handler; the seat never had a touch screen, so a client asking for a touch is ended by missing_capability as it is handed the instance, which wayland-server needs a handler for, and no request of it is ever read; the refusal itself is covered by the seat's tests (tests/seat.rs); owner's approval asked (D-3, decision 0112: a line-level exception would be narrower)
-crates/atomos-wayland/src/xdg/surface.rs	until: 2027-01-31	row: M0.163	one line only: the end of the if-let that finds an xdg_surface's role state, whose absent case cannot happen -- xdg_wm_base.get_xdg_surface fills the slot right after the object is made and before any request of it is read, and the slot is never emptied (the role state names the xdg_surface, so the object has to exist before it); every other line is covered by the xdg-shell tests; owner's approval asked (DESK-2, decision 0112)
+crates/atomos-wayland/src/seat/touch.rs	whole	until: 2027-01-31	row: M0.163	one function only, the file's whole: wl_touch's request handler; the seat never had a touch screen, so a client asking for a touch is ended by missing_capability as it is handed the instance, which wayland-server needs a handler for, and no request of it is ever read; the refusal itself is covered by the seat's tests (tests/seat.rs); owner's approval asked (D-3, decision 0112: a line-level exception would be narrower)
+crates/atomos-wayland/src/xdg/surface.rs	lines: 71	until: 2027-01-31	row: M0.163	one line only: the end of the if-let that finds an xdg_surface's role state, whose absent case cannot happen -- xdg_wm_base.get_xdg_surface fills the slot right after the object is made and before any request of it is read, and the slot is never emptied (the role state names the xdg_surface, so the object has to exist before it); every other line is covered by the xdg-shell tests; owner's approval asked (DESK-2, decision 0112)

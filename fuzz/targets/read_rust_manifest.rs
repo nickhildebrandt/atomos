@@ -11,6 +11,8 @@
 //! fetches by and holds the bytes to. A seed is a manifest as the Rust
 //! project writes one, cut to the parts read, and one of a channel that is
 //! no release.
+//!
+//! Checksums: none.
 
 fn exercise(data: &[u8]) {
     let Ok(manifest) = atomos_engine::programs::toolchain::read(data) else {

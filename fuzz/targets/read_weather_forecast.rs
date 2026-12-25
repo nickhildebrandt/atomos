@@ -11,6 +11,8 @@
 //! length, every number finite, every symbol of a symbol's form and read
 //! back the same from its code, one MET added as unknown -- and every view
 //! of the model computes over it without a fault.
+//!
+//! Checksums: none.
 
 use atomos_weather_model::condition::{Symbol, well_formed};
 use atomos_weather_model::forecast::{self, Forecast, STEPS};

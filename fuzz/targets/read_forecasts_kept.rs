@@ -7,6 +7,8 @@
 //! What reads is written again and reads back as itself, and names nothing
 //! but its forecast and the date MET gave it: a forecast is its person's by
 //! where it is kept, never by what it says.
+//!
+//! Checksums: none.
 
 use atomos_forecasts::cache::read;
 

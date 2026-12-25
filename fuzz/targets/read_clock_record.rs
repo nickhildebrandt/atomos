@@ -4,6 +4,8 @@
 //! steerer's record of the clock (decision 0295): any bytes read as a step
 //! or a state, or as no record; a record read written as the very line it
 //! was read from, which reads as itself again.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as the line.
 fn exercise(data: &[u8]) {

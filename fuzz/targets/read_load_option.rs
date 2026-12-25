@@ -8,6 +8,8 @@
 //! in a panic; an entry read is written back as the very bytes it was read
 //! from, and said; and the same bytes as a boot order, and as the signature
 //! database `db` it reads for the project's certificate, read the same way.
+//!
+//! Checksums: none.
 
 /// One run: the entry, written back and said; the boot order; and the
 /// signature lists, with the certificates among them.

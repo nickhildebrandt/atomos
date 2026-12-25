@@ -9,6 +9,8 @@
 //! shortest the reader takes, and written again as the loader's
 //! transaction -- whose cover holds every address the list did, and the
 //! list with the machine's resolvers taken out of it none of those.
+//!
+//! Checksums: none.
 
 use std::net::Ipv4Addr;
 

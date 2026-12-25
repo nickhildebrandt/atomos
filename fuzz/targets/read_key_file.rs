@@ -5,6 +5,8 @@
 //! a `mimeapps.list`, as GLib's `GKeyFile` reads one for GIO. Any package's
 //! file may be one; the reading ends in a key file or in an error, and
 //! whatever it reads answers a value and a list.
+//!
+//! Checksums: none.
 
 use atomos_testd::keyfile;
 

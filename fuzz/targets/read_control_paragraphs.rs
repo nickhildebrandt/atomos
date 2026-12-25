@@ -7,6 +7,8 @@
 //!
 //! The reader answers or refuses, never panics, and stops. A seed is a
 //! paragraph of each kind of field, two paragraphs, and one cut short.
+//!
+//! Checksums: none.
 
 use atomos_debian::paragraph::{self, Paragraph, Writer};
 

@@ -14,6 +14,8 @@
 //! The input is read as two little-endian `i32`s, the offsets, then the
 //! text, its invalid UTF-8 replaced as the wire's string would have been
 //! refused; an input that is shorter reads zeros for the offsets.
+//!
+//! Checksums: none.
 
 use atomos_wayland::quota::{INPUT_METHOD_TEXT_BYTES, SURROUNDING_TEXT_BYTES};
 use atomos_wayland::text_input::{Preedit, Surrounding};

@@ -8,6 +8,8 @@
 //! machine by its absolute path, or an address with its scheme -- a
 //! marked one's a scheme a pattern finds -- never one with white space or
 //! a control in it.
+//!
+//! Checksums: none.
 
 use atomos_console_model::link::{self, Link};
 use atomos_console_model::location::Location;

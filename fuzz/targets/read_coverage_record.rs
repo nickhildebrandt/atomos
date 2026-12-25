@@ -6,6 +6,8 @@
 //! the bytes are, the reader refuses them or reads connections each named
 //! by the configuration's grammar -- never a crash -- and what it read,
 //! written out again, reads back the same.
+//!
+//! Checksums: none.
 
 use atomos_config::coverage::record;
 

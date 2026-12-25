@@ -6,6 +6,8 @@
 //! in the file's entries or a refusal of its line; every printer read has
 //! a name and a UUID of their forms, one default at most, and no name or
 //! UUID twice.
+//!
+//! Checksums: none.
 
 use std::collections::BTreeSet;
 

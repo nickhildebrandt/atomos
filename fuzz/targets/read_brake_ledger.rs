@@ -7,6 +7,9 @@
 //! what it read, written out again, reads back the same; and every entry it
 //! read is one the writer keeps (`Ledger::append`), the round trip both
 //! ways.
+//!
+//! Checksums: the SHA-256 of each entry's line, which the next entry names,
+//! a chain the first entry begins unchecked.
 
 use atomos_brake::ledger::Ledger;
 

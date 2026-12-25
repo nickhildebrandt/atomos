@@ -9,6 +9,8 @@
 //!   an error, never a panic, and the error says itself;
 //! - a list read holds no more than `MOST_STARRED` absolute paths, and its
 //!   text reads back as the same list.
+//!
+//! Checksums: none.
 
 use atomos_files_model::starred::{MOST_STARRED, Starred};
 

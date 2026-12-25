@@ -8,6 +8,8 @@
 //! and after. Anyone who pushes writes a message. Whatever it is, every
 //! verdict says something, and a change that drops nothing is judged only
 //! by what its trailers name.
+//!
+//! Checksums: none.
 
 use atomos_conformance::commits::{ListChange, dropped, judged, languages};
 

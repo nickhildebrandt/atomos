@@ -20,6 +20,8 @@
 //!
 //! Its seed is util-linux 2.42.4's, configured with its recipe's switches
 //! on a build VM, a test holding it equal to the fixture.
+//!
+//! Checksums: none.
 
 use atomos_recipe::checks::Log;
 use atomos_recipe::effective::{Format, Requested, differences};

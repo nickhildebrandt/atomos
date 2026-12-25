@@ -15,6 +15,8 @@
 //! -- one that does not exist here, so that none is found --, a program is
 //! linked dynamically only where its header is an ELF header, and a time or
 //! a load is a finite number not below nought.
+//!
+//! Checksums: none.
 
 use std::path::Path;
 

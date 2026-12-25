@@ -10,6 +10,8 @@
 //! most, the OWE twin's too, and a security that is never a key's
 //! management the elements did not offer, nor hash-to-element they did not
 //! say.
+//!
+//! Checksums: none.
 
 use atomos_network_manager::supplicant::elements::{Akm, LONGEST_SSID, read};
 use atomos_network_manager::supplicant::network::KeyManagement;

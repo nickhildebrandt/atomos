@@ -6,6 +6,8 @@
 //! record's length, the entry's type and its name ending with a NUL, each
 //! padded to eight bytes. No record is read past the bytes, and no name is
 //! longer than the bytes it was read from.
+//!
+//! Checksums: none.
 
 use atomos_syscall::fs::DirEntry;
 

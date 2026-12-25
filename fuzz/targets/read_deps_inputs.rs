@@ -10,6 +10,8 @@
 //! manifest, whoever changes the checkout the assets. Whatever they are,
 //! each is read or refused, never a panic, and what is read keeps the
 //! reader's word.
+//!
+//! Checksums: none.
 
 use std::collections::BTreeSet;
 

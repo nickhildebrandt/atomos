@@ -9,6 +9,8 @@
 //! is read is written back as read, a start takes one try and counts one
 //! done as systemd-boot's does, and Setup's give-back is that start undone,
 //! never with more tries than the version had.
+//!
+//! Checksums: none.
 
 use atomos_init::esp::boot_count::{self, MOST};
 

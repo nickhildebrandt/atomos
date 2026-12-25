@@ -11,6 +11,8 @@
 //!
 //! The input's layout and the oracle are `atomos_wayland::harness::
 //! arrangements`'s, where the crashes found replay as unit tests.
+//!
+//! Checksums: none.
 
 use atomos_wayland::harness::arrangements::{check, read};
 

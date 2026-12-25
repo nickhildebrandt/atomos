@@ -363,6 +363,46 @@ pub(crate) fn is_test_condition_attribute(body: &[TokenTree]) -> bool {
     meta(body).is_some_and(|meta| is_test_condition_meta(&meta))
 }
 
+/// The features an attribute's tokens within its brackets, `body`, require
+/// of what it is on, where it is a `cfg`: each its predicate names as
+/// `feature = "..."`, alone or among `all(...)`'s. `any(...)` and
+/// `not(...)` require none, as no other attribute does.
+pub(crate) fn required_features(body: &[TokenTree]) -> std::collections::BTreeSet<String> {
+    let mut features = std::collections::BTreeSet::new();
+    if let Some(syn::Meta::List(list)) = meta(body)
+        && list.path.is_ident("cfg")
+        && let Ok(predicate) = list.parse_args::<syn::Meta>()
+    {
+        conjoined(&predicate, &mut features);
+    }
+    features
+}
+
+/// The features `predicate` requires, added to `features`.
+fn conjoined(predicate: &syn::Meta, features: &mut std::collections::BTreeSet<String>) {
+    match predicate {
+        syn::Meta::NameValue(pair) if pair.path.is_ident("feature") => {
+            if let syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(name),
+                ..
+            }) = &pair.value
+            {
+                features.insert(name.value());
+            }
+        }
+        syn::Meta::List(list) if list.path.is_ident("all") => {
+            if let Ok(nested) = list.parse_args_with(
+                syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+            ) {
+                for each in &nested {
+                    conjoined(each, features);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Whether an attribute's tokens within its brackets, `body`, make what it
 /// is on test code: [`is_test`] of a rule that reads tokens.
 pub(crate) fn is_test_attribute(body: &[TokenTree]) -> bool {
@@ -460,8 +500,40 @@ pub(crate) fn within_crate(path: &str) -> &str {
 mod tests {
     use std::rc::Rc;
 
-    use super::{DEEPEST, LONGEST, is_production, is_rust, is_test, lexed, memoised, read};
+    use super::{
+        DEEPEST, LONGEST, is_production, is_rust, is_test, lexed, memoised, read, required_features,
+    };
     use crate::{Set, Tree, check, of, owners};
+
+    /// Verifies: REQ-CI-668. Technique: partition over a `cfg`'s predicate
+    /// -- a feature alone, among `all(...)`'s, under `any(...)` or
+    /// `not(...)`, a value that is no string, an `all(...)` that does not
+    /// parse, and an attribute that is no `cfg`. Oracle: specification (the
+    /// Rust reference's conditional compilation: `all` requires each of
+    /// its predicates, `any` and `not` none).
+    #[test]
+    fn a_condition_requires_the_features_its_predicate_holds_only_with() {
+        let required = |body: &str| -> Vec<String> {
+            let tokens: proc_macro2::TokenStream = body.parse().unwrap_or_default();
+            let body: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
+            required_features(&body).into_iter().collect()
+        };
+        assert_eq!(required("cfg(feature = \"a\")"), ["a"]);
+        assert_eq!(
+            required("cfg(all(test, feature = \"a\", all(feature = \"b\")))"),
+            ["a", "b"]
+        );
+        for body in [
+            "cfg(any(feature = \"a\", feature = \"b\"))",
+            "cfg(not(feature = \"a\"))",
+            "cfg(feature = 1)",
+            "cfg(all(feature = \"a\" feature = \"b\"))",
+            "doc = \"feature\"",
+            "cfg_attr(feature = \"a\", allow(dead_code))",
+        ] {
+            assert_eq!(required(body), Vec::<String>::new(), "{body}");
+        }
+    }
 
     /// Verifies: REQ-CI-42. Technique: state transition (outside a run, in
     /// one, after it, after one that panicked). Oracle: invariant -- a file

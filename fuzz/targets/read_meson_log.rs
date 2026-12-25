@@ -14,6 +14,8 @@
 //! Its seed is the run-check fixture project's log, configured on a build
 //! VM with its library laid noexec, a test holding it equal to the
 //! fixture.
+//!
+//! Checksums: none.
 
 use atomos_recipe::checks::Log;
 

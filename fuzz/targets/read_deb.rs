@@ -7,6 +7,10 @@
 //!
 //! The reader answers or refuses, never panics, and stops. A seed is a
 //! package `dpkg-deb` built in each form it writes, or one cut short.
+//!
+//! Checksums: the checksum of every tar header of `data.tar`; the CRC32s of
+//! an xz stream's headers, index and footer and its integrity check; the
+//! CRC32 and the length that end a gzip member.
 
 fn exercise(data: &[u8]) {
     let _ = atomos_engine::deb::read(data);

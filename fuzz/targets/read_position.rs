@@ -14,6 +14,8 @@
 //!   format allows; anything else is refused;
 //! - the indices `GtkTextBuffer` is handed are below the numbers named, or
 //!   zero for a zero named, never past them.
+//!
+//! Checksums: none.
 
 use atomos_text_editor_model::position::{self, Position};
 

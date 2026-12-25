@@ -12,6 +12,9 @@
 //! Whatever a firmware, a disk or a person put there, each reading ends in an
 //! answer or in nothing -- never in a panic, which in PID 1 is a machine that
 //! stops before it can say why.
+//!
+//! Checksums: the SHA-256 embedded in each block of a ZFS label, which ZFS's
+//! `zio_checksum_label_verifier` takes over the block.
 
 use atomos_init::esp;
 use atomos_pools as pools;

@@ -5,6 +5,8 @@
 //! (§7: every parser boundary). The reading ends in a cache or a refusal,
 //! never in a panic or an allocation beyond the format's bound; a cache read
 //! is written back byte for byte, and its peaks are each within 0 to 1.
+//!
+//! Checksums: none.
 
 use atomos_sound_recorder_model::peaks;
 

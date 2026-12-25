@@ -10,6 +10,9 @@
 //! a whiteout reaching down, a hard link kept when its file is replaced -- only
 //! happens between two. An input that starts as gzip does is one layer, as
 //! every seed is; any other starts with how long the first of two is.
+//!
+//! Checksums: the CRC32 and the length that end each gzip member, and the
+//! checksum of every tar header.
 
 use atomos_oci::layer;
 

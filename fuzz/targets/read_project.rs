@@ -16,6 +16,8 @@
 //! renewed, and a recovery key that admitted an administrator, whose use
 //! was acknowledged, and that replaced another. Read, the project's own
 //! choices are gathered, and every one missing said.
+//!
+//! Checksums: none.
 
 /// One run: the bytes as a project's file.
 fn exercise(data: &[u8]) {

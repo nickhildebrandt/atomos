@@ -9,6 +9,8 @@
 //! -- and the rest is the answer. The update is the one the program sends,
 //! signed with a fixed key at a fixed time, so a seed signed over it reaches
 //! the signature's check and the clock's.
+//!
+//! Checksums: none.
 
 use std::net::Ipv4Addr;
 

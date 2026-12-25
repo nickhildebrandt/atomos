@@ -8,6 +8,8 @@
 //! client may refuse, end and dial again as it likes, and must never panic,
 //! nor send the password while PAP is refused (A-7), nor print it, nor send
 //! anything into a session it does not have.
+//!
+//! Checksums: none.
 
 use std::time::Duration;
 

@@ -8,6 +8,8 @@
 //! adapter and device an address, every device its adapter's path, and a
 //! label no longer than a Bluetooth name and free of control, format and
 //! separator characters, whatever name the device sent.
+//!
+//! Checksums: none.
 
 use atomos_bluetooth::model::{Objects, shown};
 use atomos_dbus::message::Message;

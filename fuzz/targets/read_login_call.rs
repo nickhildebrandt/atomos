@@ -7,6 +7,8 @@
 //! account is the same call when Varlink writes it again; and every reply
 //! the daemon writes -- a refusal, `org.varlink.service`'s answer -- is
 //! one Varlink reads. Varlink's message itself is `read_varlink_message`'s.
+//!
+//! Checksums: none.
 
 use atomos_login::protocol::{self, Method, Reply, Unreadable};
 use atomos_varlink::message::{self, Message};

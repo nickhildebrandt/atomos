@@ -8,6 +8,8 @@
 //! output among them. Whatever it is, it is read, every test names a
 //! program the log named, and a program that failed unnamed is one that
 //! failed.
+//!
+//! Checksums: none.
 
 use atomos_ci::verdict::log::read;
 

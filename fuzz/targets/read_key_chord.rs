@@ -5,6 +5,8 @@
 //! boundary). Whatever the bytes are, the reader refuses them, naming them,
 //! or reads a chord -- never a crash -- and a chord read is written back as
 //! the very text, and read again as itself: one form, no other.
+//!
+//! Checksums: none.
 
 use atomos_kiosk_options::Chord;
 

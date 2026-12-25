@@ -6,6 +6,8 @@
 //! ending at the last byte a `u64` holds, a size of nothing, a range asked
 //! from past its end -- the judgement ends without a panic, and says a range
 //! is the one asked, or the file whole, only where the answer says so.
+//!
+//! Checksums: none.
 
 use atomos_oci::fetch::range::{self, Answer, Asked, Span};
 

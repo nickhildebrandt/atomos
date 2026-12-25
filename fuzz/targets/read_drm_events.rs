@@ -8,6 +8,8 @@
 //! number. No event is read past the bytes, every flip took an
 //! event of its own of 32 bytes at the least, and bytes a whole event does
 //! not account for are refused.
+//!
+//! Checksums: none.
 
 use atomos_syscall::drm::Flip;
 

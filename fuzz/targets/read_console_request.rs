@@ -9,6 +9,8 @@
 //! a directory that is an absolute path, a command of no more than
 //! `MAX_ARGUMENTS` arguments -- and its options written again read as the
 //! same request.
+//!
+//! Checksums: none.
 
 use atomos_console_host::shell::{MAX_ARGUMENTS, Request};
 use atomos_console_model::interface;

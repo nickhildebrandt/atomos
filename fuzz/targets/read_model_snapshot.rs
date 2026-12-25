@@ -8,6 +8,8 @@
 //!
 //! What reads is written again and reads back as itself, and its layers
 //! hold no more objects than the model.
+//!
+//! Checksums: none.
 
 use atomos_network_manager::snapshot::{layers, read};
 

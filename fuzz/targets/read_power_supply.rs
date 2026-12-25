@@ -7,6 +7,8 @@
 //! What reads holds to the kernel's bounds -- a percentage at most a
 //! hundred, an amount's full one above nought -- and every supply taken
 //! together says a percentage of at most a hundred, low only on battery.
+//!
+//! Checksums: none.
 
 use atomos_power::supply::{LOW, Supply, read};
 

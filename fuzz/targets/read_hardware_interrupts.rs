@@ -6,6 +6,8 @@
 //!
 //! What reads names at least one processor, and its total is every
 //! source's count together, saturated.
+//!
+//! Checksums: none.
 
 /// One run: read the input, and hold what reads to what it says.
 fn exercise(data: &[u8]) {

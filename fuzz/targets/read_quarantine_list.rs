@@ -9,6 +9,8 @@
 //! the input, and never a panic; and the normal form of any text is its own,
 //! as is a signature written of the input, its text up to the first NUL
 //! the panic's site and the rest its message.
+//!
+//! Checksums: none.
 
 use atomos_conformance::quarantine;
 

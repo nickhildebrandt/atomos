@@ -3,6 +3,8 @@
 //! A proxy's address as `atomos build` reads it from the build machine's
 //! `http_proxy`, `https_proxy` and `no_proxy` (§7: every parser boundary;
 //! PF-3): the reading ends in a proxy or in an error, never in a panic.
+//!
+//! Checksums: none.
 
 use atomos_https::Proxy;
 

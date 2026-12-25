@@ -11,6 +11,8 @@
 //! the input read again after white space and a comment is the same
 //! object (sections 7.2.3 and 7.2.4); an inline image's dictionary ends
 //! within the input.
+//!
+//! Checksums: none.
 
 use atomos_pdf_syntax::context::Limits;
 use atomos_pdf_syntax::object::{self, DateTime, Dict, MaybeRef, Object};

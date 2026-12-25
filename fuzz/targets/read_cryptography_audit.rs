@@ -12,6 +12,8 @@
 //! document is a graph or refused, the audit reads or says what it could
 //! not, it asks for directories alone, and every finding has a place and
 //! a reason.
+//!
+//! Checksums: none.
 
 use std::path::Path;
 

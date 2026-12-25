@@ -9,6 +9,8 @@
 //! The reader answers or refuses, never panics, and stops. The input is the
 //! two versions apart by a line feed; a seed is a pair of each kind Policy
 //! orders, and one with no second.
+//!
+//! Checksums: none.
 
 use std::cmp::Ordering;
 

@@ -5,6 +5,8 @@
 //! hash noted beside it before it gets here; this is what happens if one is
 //! not, and it must be a refusal rather than a crash or a path outside the
 //! image.
+//!
+//! Checksums: none.
 
 use atomos_modulekit::rootfs::Rootfs;
 

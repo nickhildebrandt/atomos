@@ -8,6 +8,8 @@
 //! these bytes; each reading ends in the secret handed on or in a refusal
 //! said -- never in a panic, which in PID 1 is a machine that stops before
 //! it can say why.
+//!
+//! Checksums: none.
 
 /// One run: the input split at its first nought into the ESP's file and
 /// the image's PCR public key -- where it has none, the file alone, held to

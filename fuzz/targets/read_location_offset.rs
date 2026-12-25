@@ -6,6 +6,8 @@
 //!
 //! What reads is written again and reads back as itself, its draw within
 //! the bound the reader holds it to.
+//!
+//! Checksums: none.
 
 use atomos_location::coarsening::Offset;
 

@@ -5,6 +5,8 @@
 //! reader refuses them or reads a limit for every class, one administrator's
 //! and the project's, none above its day -- never a crash -- and what it
 //! read, written out again, reads back the same.
+//!
+//! Checksums: none.
 
 use atomos_brake::class::Class;
 use atomos_brake::limits::{Limits, Scope};

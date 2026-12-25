@@ -6,6 +6,8 @@
 //! and closed -- in any order. Neither side may panic, send more
 //! Configure-Requests between answers than Max-Configure allows, or say
 //! the layer is up twice.
+//!
+//! Checksums: none.
 
 use std::collections::VecDeque;
 use std::time::Duration;

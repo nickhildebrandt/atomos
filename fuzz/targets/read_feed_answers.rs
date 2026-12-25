@@ -6,6 +6,8 @@
 //! of events after it. Any bytes are a reply or none, and frames or a
 //! frame refused for its length, never a panic; a refusal read is the
 //! reply it is read from, written again.
+//!
+//! Checksums: none.
 
 /// One run: the bytes read as a reply, and as frames.
 fn exercise(data: &[u8]) {

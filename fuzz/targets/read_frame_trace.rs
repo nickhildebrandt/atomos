@@ -10,6 +10,8 @@
 //! slowest refresh, where every scale of the arithmetic is reached --,
 //! idle and input to latch without a panic; an event's time never goes
 //! back; a flip is at most every delivered event.
+//!
+//! Checksums: none.
 
 use atomos_frametrace::frames;
 use atomos_frametrace::latency;

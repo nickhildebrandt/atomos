@@ -8,6 +8,9 @@
 //! reading ends in the UKI or in an error, never in a panic, a loop or an
 //! allocation the file asked for -- and so are its profiles, each measured
 //! as the stub measures it started in that profile (roadmap M8.24).
+//!
+//! Checksums: the one-byte checksum of a FAT long name over its 8.3 alias, a
+//! mismatch dropping the long name.
 
 use std::io::Cursor;
 use std::path::Path;

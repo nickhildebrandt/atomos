@@ -17,6 +17,8 @@
 //! as little-endian `i32`s, the format and the flags as little-endian
 //! `u32`s, and a byte whose lowest bit says whether the format is served;
 //! an input that is shorter reads zeros for the rest.
+//!
+//! Checksums: none.
 
 use atomos_wayland::geometry::Size;
 use atomos_wayland::linux_dmabuf::{Added, Checked, MOST_PLANES, Refused, check_params};

@@ -6,6 +6,8 @@
 //! tokens in order, apart and within the text; every name and string reads
 //! or is refused without a crash; and the classifier's statements lie
 //! within the text, in order.
+//!
+//! Checksums: none.
 
 use atomos_pgwire::{classifier, lexer};
 

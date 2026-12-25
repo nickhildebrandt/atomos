@@ -4,6 +4,8 @@
 //! from a file the person chose, which anyone may have written (§7: every
 //! parser boundary). The reading ends in a style or a refusal, never in a
 //! panic; a style read checks, and written again it reads back the same.
+//!
+//! Checksums: none.
 
 use atomos_image_viewer_model::style;
 

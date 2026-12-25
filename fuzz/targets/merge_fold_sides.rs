@@ -6,6 +6,8 @@
 //! merge of rows -- Markdown's and a tab-separated list's -- and of counts
 //! ends, and where ours is the base it is theirs, whole and without a
 //! conflict; the check's counts of deleted and doubled lines end too.
+//!
+//! Checksums: none.
 
 use std::collections::BTreeMap;
 

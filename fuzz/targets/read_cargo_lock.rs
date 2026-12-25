@@ -11,6 +11,8 @@
 //!   packages: no field and no dependency is lost or made up;
 //! - every package read has its name and version, and a dependency
 //!   resolved is a package of the name it names.
+//!
+//! Checksums: none.
 
 use atomos_cargo::lock::{self, Lock};
 

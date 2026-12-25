@@ -9,6 +9,8 @@
 //! version names, and the flags none does, left out the first time), and
 //! written in the other byte order and read, it is written as the same
 //! bytes in its own.
+//!
+//! Checksums: none.
 
 use std::num::NonZeroU32;
 

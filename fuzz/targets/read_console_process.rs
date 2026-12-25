@@ -7,6 +7,8 @@
 //! session chose (§7: every parser boundary). The input is the status, a
 //! zero byte, and the command line. A process read has a user, and its
 //! title is within upstream's bound and an ellipsis.
+//!
+//! Checksums: none.
 
 use atomos_console_model::status::{self, Process, Status};
 

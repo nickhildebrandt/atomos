@@ -14,6 +14,8 @@
 //! buffer's width and height (none where either is not positive) and the
 //! scale, each a little-endian `i32`, then the transform's byte; an input
 //! that is shorter reads zeros for the rest.
+//!
+//! Checksums: none.
 
 use atomos_wayland::geometry::{Buffer, Logical, Size, Transform};
 use atomos_wayland::viewporter::{FIXED_ONE, Refusal, SourceRectangle, Viewport, check};

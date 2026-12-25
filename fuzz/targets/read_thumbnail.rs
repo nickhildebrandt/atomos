@@ -14,6 +14,8 @@
 //!   never past `MAXIMUM_ANSWER_LENGTH` -- the client reads no byte past
 //!   it;
 //! - the bytes read as a request are one in bounds or refused.
+//!
+//! Checksums: none.
 
 use atomos_files_model::thumbnail::{self, Answer, MAXIMUM_ANSWER_LENGTH, MAXIMUM_SIZE, Request};
 

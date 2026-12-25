@@ -9,6 +9,8 @@
 //! exactly the bytes it was read from, and its digest is the same when read
 //! again. A seed is a catalogue of every kind of resource, every variant of
 //! their fields and an atom of each spelling the term quotes.
+//!
+//! Checksums: none.
 
 use atomos_composition::Catalogue;
 

@@ -15,6 +15,8 @@
 //! what it writes for cargo's home reads back as the same. Held to the keys
 //! alone, as the deps stage reads, it reads all the build reads, alike, and
 //! refuses nothing the build reads. A seed is the workspace's own file.
+//!
+//! Checksums: none.
 
 fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {

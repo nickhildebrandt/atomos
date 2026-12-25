@@ -5,6 +5,8 @@
 //! sysfs, read into the device, its configurations, their interfaces'
 //! settings and endpoints, and the interfaces of IPP over USB chosen of
 //! each configuration. The device writes every byte of them.
+//!
+//! Checksums: none.
 
 use atomos_usb::descriptor::{self, Transfer};
 use atomos_usb::ippusb;

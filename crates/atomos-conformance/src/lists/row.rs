@@ -7,6 +7,11 @@
 //! `why` (or at the row's end, in a list without one), a debt's columns,
 //! `until: <YYYY-MM-DD>` and `row: M<milestone>.<item>`, and a grant's,
 //! `granted: Q-<n>`, each at most once and in that order.
+//!
+//! In a list that declares what a row excepts whole (`# whole:`), a row
+//! names its scope where its keyed columns stand: one of them, or the word
+//! [`WHOLE`] for the whole of its subject (CONTRIBUTING §7, archreview-r29
+//! R29-9: a row whose lines were left out read as the whole file).
 
 use super::declaration::{Column, DEBT_KEYS, Declaration, WHY};
 
@@ -32,7 +37,14 @@ pub(crate) struct Row {
     /// The list's optional `[key:]` columns it has, as written, in order:
     /// what narrows what it is about, as `lines: 3-9` does a file.
     pub(crate) keyed: Vec<String>,
+    /// Whether it says [`WHOLE`] where its keyed columns stand: its scope
+    /// is the whole of its subject.
+    pub(crate) whole: bool,
 }
+
+/// The word a row of a list that declares `# whole:` writes for its scope
+/// where it excepts the whole of its subject.
+pub(crate) const WHOLE: &str = "whole";
 
 impl Row {
     /// Whether the row says it is a debt.
@@ -123,6 +135,7 @@ fn row(
         ended_by: None,
         granted: None,
         keyed: Vec::new(),
+        whole: false,
     };
     let mut at = 0;
     let mut subjects = Vec::new();
@@ -141,6 +154,13 @@ fn row(
                         .is_some_and(|value| !value.trim().is_empty())
                 {
                     row.keyed.push((*said).to_owned());
+                    at += 1;
+                } else if declaration.whole.is_some()
+                    && row.keyed.is_empty()
+                    && !row.whole
+                    && columns.get(at) == Some(&WHOLE)
+                {
+                    row.whole = true;
                     at += 1;
                 }
             }
@@ -271,6 +291,7 @@ mod tests {
                 ended_by: Some("M0.8".to_owned()),
                 granted: Some("Q-9".to_owned()),
                 keyed: vec!["lines: 3".to_owned(), "varies: timing".to_owned()],
+                whole: false,
             }
         );
         assert_eq!(rows[1].keyed, Vec::<String>::new());
@@ -335,6 +356,50 @@ mod tests {
             (rows[0].subject.as_str(), rows[0].is_debt(), wrong.len()),
             ("a.rs", false, 0)
         );
+    }
+
+    /// Verifies: REQ-CI-667, C-LISTS-1. Technique: partition over a
+    /// scope's forms in a list that declares `# whole:` -- the word
+    /// `whole`, a keyed column, neither, and `whole` where the list
+    /// declares no whole. Oracle: specification (CONTRIBUTING §7's
+    /// grammar).
+    #[test]
+    fn a_row_of_a_whole_list_names_its_scope_by_a_key_or_the_word_whole() {
+        let declaration = declared(
+            "# kind: exceptions\n# whole: #lines\n# columns:\tpath\t[lines:]\twhy\n",
+            false,
+        )
+        .expect("declared");
+        let (rows, wrong) = rows(
+            "a.rs\twhole\tuntil: 2027-01-31\trow: M0.8\twhy\n\
+             b.rs\tlines: 3\twhy\nc.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n\
+             d.rs\twhole\tlines: 3\twhy\n",
+            &declaration,
+        );
+        let scopes: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                (
+                    row.subject.as_str(),
+                    row.whole,
+                    row.keyed.clone(),
+                    row.why.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            scopes,
+            [
+                ("a.rs", true, vec![], "why"),
+                ("b.rs", false, vec!["lines: 3".to_owned()], "why"),
+                ("c.rs", false, vec![], "why"),
+            ]
+        );
+        assert_eq!(wrong.len(), 1, "{wrong:?}");
+        assert_eq!(wrong[0].0, 4);
+        // A list that declares no whole reads the word as any other text.
+        let (rows, _) = read("path\t[lines:]\twhy", "a.rs\twhole\n");
+        assert_eq!((rows[0].whole, rows[0].why.as_str()), (false, "whole"));
     }
 
     /// Boundary: in a list without a reason, the debt's columns end the row.

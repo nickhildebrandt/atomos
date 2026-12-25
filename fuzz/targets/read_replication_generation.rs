@@ -5,6 +5,8 @@
 //! bytes are, the reader refuses them or reads a generation whose written
 //! form is exactly the input -- never a crash -- and whose takeover, where
 //! there is one, is later and of the same site.
+//!
+//! Checksums: none.
 
 use atomos_replication::generation::{self, MOST_IN_SITE};
 

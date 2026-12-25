@@ -7,6 +7,8 @@
 //! protocol read is generated, both sides, or refused for a name that
 //! refers to nothing -- never code that is no Rust, which would be the
 //! generator's fault: each file generated is parsed again, as written.
+//!
+//! Checksums: none.
 
 use atomos_wayland_scanner::{Error, Side, Source, generate, read};
 

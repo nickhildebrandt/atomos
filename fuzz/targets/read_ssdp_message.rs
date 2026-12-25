@@ -9,6 +9,8 @@
 //! and read alone is the same message; what is read of it is consistent:
 //! the kind's own fields there, a `LOCATION` read names a port, a search's
 //! wait within the cap, a gateway named by a type the module lists.
+//!
+//! Checksums: none.
 
 use atomos_reflect::ssdp::{self, GATEWAY_TYPES, Kind, LONGEST, LONGEST_WAIT};
 

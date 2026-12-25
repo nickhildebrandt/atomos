@@ -5,6 +5,8 @@
 //! (§7: every parser boundary; decision 0263's capture): read to the key's
 //! unique part or refused, never a panic; what reads is shorter than the
 //! area, by its size's two bytes at least.
+//!
+//! Checksums: none.
 
 use atomos_hardware_harness::capture::tpm::read;
 

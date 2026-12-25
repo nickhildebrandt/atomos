@@ -6,6 +6,8 @@
 //! its characters. The reading ends in a tree or a refusal, never in a
 //! panic; a tree read holds no element, attribute, text or comment beyond
 //! the bounds it was read under.
+//!
+//! Checksums: none.
 
 use atomos_xml::{Bounds, Element, Spaces};
 

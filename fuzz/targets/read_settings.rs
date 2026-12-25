@@ -2,6 +2,8 @@
 
 //! The settings file: written by the installer on the target machine, read at
 //! every boot and by the tools that check it (§7: every parser boundary).
+//!
+//! Checksums: none.
 
 /// One run: read the file.
 fn exercise(data: &[u8]) {

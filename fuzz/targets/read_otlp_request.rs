@@ -4,6 +4,8 @@
 //! shipper sent (roadmap M7.5): protocol buffers' varints, lengths, fixed
 //! fields and strings, every length held to what remains -- and the request
 //! once read, written again. The bytes are whatever came over the wire.
+//!
+//! Checksums: none.
 
 use atomos_node::otlp::{Record, request};
 

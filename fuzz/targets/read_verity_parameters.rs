@@ -20,6 +20,8 @@
 //! case, and the line cut, out of order, at the bounds of a `u64` of
 //! sectors, with a parity at the tree's beginning (a tree of no block)
 //! and before it, and naming no root.
+//!
+//! Checksums: none.
 
 use atomos_init::verity::{BLOCK, Error, Root, read, system};
 

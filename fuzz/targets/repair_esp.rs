@@ -10,6 +10,9 @@
 //! Whatever a disk holds, each reading and each repair ends in an answer or
 //! an error -- never a panic, which in PID 1 is a machine that stops before
 //! it can say why, nor a read without bound.
+//!
+//! Checksums: the one-byte checksum of a FAT long name over its 8.3 alias in
+//! every piece of the name, a mismatch dropping the long name.
 
 use std::cell::RefCell;
 

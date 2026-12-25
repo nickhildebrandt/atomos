@@ -4,6 +4,8 @@
 //! (§7: every parser boundary): a TCP segment inside its IPv4 packet, the
 //! headers and the lengths each says. Anybody on the wire may send it; the
 //! reading ends in a segment or in an error.
+//!
+//! Checksums: none: the IPv4 and TCP checksums are not held to on reading.
 
 use atomos_testd::segment;
 

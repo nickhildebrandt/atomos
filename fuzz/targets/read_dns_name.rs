@@ -8,6 +8,8 @@
 //! where names begin, the second where the name starts; the rest is the
 //! bytes, which are also read as text. Whatever is read is within the
 //! bounds, and its text names it again.
+//!
+//! Checksums: none.
 
 use atomos_dns::name::{self, Name};
 

@@ -6,6 +6,8 @@
 //! title shown holds no control, no character that turns text around, no
 //! run of white space, at most its bound and an ellipsis; and reading it
 //! again changes nothing.
+//!
+//! Checksums: none.
 
 use atomos_console_model::title;
 

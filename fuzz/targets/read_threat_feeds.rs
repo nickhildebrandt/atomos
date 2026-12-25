@@ -11,6 +11,8 @@
 //! What reads is written again as a zone the resolver loads, which has to
 //! be one: every name in it read back as a name, every address reversed
 //! into a trigger. An answer's texts are printable, whatever its bytes.
+//!
+//! Checksums: none.
 
 use atomos_feeds::zone::{Action, Trigger, written};
 use atomos_feeds::{addresses, asked, kept, name, rpz, settings};
