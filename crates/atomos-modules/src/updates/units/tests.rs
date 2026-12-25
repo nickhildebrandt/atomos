@@ -16,8 +16,8 @@ use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, ETCD_CREDENTIALS, FALLBACK,
     FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE, REBOOT,
-    RECEIVER, RECEIVER_SOCKET, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL,
-    SLOT_RULES, SLOTS, TRIAL_REASON, TRIAL_RESTART, push_socket, writer,
+    RECEIVER, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, SLOT_RULES, SLOTS,
+    TRIAL_REASON, TRIAL_RESTART, push_socket, receiver_socket, writer,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -145,7 +145,18 @@ fn clustered() -> Config {
 /// What the step that writes the updater's units leaves for `config`.
 fn written_of(config: &Config) -> Rootfs {
     let step = units_step(config, config.published.as_ref().expect("signed for"));
-    assert!(step.inputs.contains_key(PUSHED), "{:?}", step.inputs);
+    // The interfaces the receiver listens on, carried by the step's
+    // input to its run, where versions are pushed.
+    assert_eq!(
+        step.inputs.get(PUSHED).map(String::as_str),
+        Some(if config.receives_pushes() {
+            "pushed on lan"
+        } else {
+            "taken"
+        }),
+        "{:?}",
+        step.inputs
+    );
     let mut image = Rootfs::new();
     let (sources, written) = (Sources::new("."), Written::default());
     Updates
@@ -471,27 +482,48 @@ fn each_slot_s_writer_is_started_for_a_connection_on_a_socket_of_its_own() {
 /// bounded in what it takes, given the key the project made for the machine
 /// by the keyring; and a machine updated by stick alone listens for none.
 /// Technique: specification-based checks of each directive, and the
-/// boundary of `reachable_from: []`. Oracle: decision 0098, with
-/// systemd.socket(5) (`MaxConnectionsPerSource=`) and systemd.exec(5)
-/// (`LoadCredential=`, `PrivatePIDs=`, `TemporaryFileSystem=`).
+/// boundary of `reachable_from: []`; its socket on the interface of
+/// the network `updates.reachable_from` names alone, upheld by its
+/// device (roadmap M9.61). Oracle: decision 0098, with systemd.socket(5)
+/// (`BindToDevice=`, `MaxConnectionsPerSource=`), systemd.unit(5)
+/// (`Upholds=`) and systemd.exec(5) (`LoadCredential=`, `PrivatePIDs=`,
+/// `TemporaryFileSystem=`).
 #[test]
 fn the_receiver_runs_as_its_own_account_with_no_capability_on_the_connection_alone() {
     let rootfs = written(true, true);
-    let socket = unit(&rootfs, RECEIVER_SOCKET);
+    let socket = unit(&rootfs, &receiver_socket("lan"));
     assert!(
         socket.contains(
-            "\nListenStream=7443\nAccept=yes\nMaxConnections=16\nMaxConnectionsPerSource=4\n"
+            "\nListenStream=7443\nBindToDevice=lan\nAccept=yes\nMaxConnections=16\n\
+             MaxConnectionsPerSource=4\n"
         ),
         "{socket}"
     );
-    assert_eq!(
-        link(
-            &rootfs,
-            &format!("{DIRECTORY}/sockets.target.wants/{RECEIVER_SOCKET}")
-        ),
-        Some(beside(RECEIVER_SOCKET))
+    let upholds = unit(
+        &rootfs,
+        "sys-subsystem-net-devices-lan.device.d/10-atomos-upholds-atomos-update-receive.conf",
+    );
+    assert!(
+        upholds.ends_with(&format!("\n[Unit]\nUpholds={}\n", receiver_socket("lan"))),
+        "{upholds}"
+    );
+    // All its instances at once, on however many interfaces, held to
+    // what sixteen may hold -- decision 0098's bound, 1 GiB and 64
+    // tasks -- in a slice of their own below the agents' layer, which
+    // every instance runs in.
+    let together = unit(
+        &rootfs,
+        "base-agent-atomos\\x2dupdate\\x2dreceive.slice.d/10-atomos-together.conf",
+    );
+    assert!(
+        together.ends_with("\n[Slice]\nMemoryMax=1024M\nTasksMax=64\n"),
+        "{together}"
     );
     let receiver = unit(&rootfs, RECEIVER);
+    assert!(
+        receiver.contains("\nSlice=base-agent-atomos\\x2dupdate\\x2dreceive.slice\n"),
+        "{receiver}"
+    );
     assert_confined(RECEIVER, &receiver);
     assert_eq!(
         commands(&receiver, "ExecStart"),
@@ -527,7 +559,7 @@ fn the_receiver_runs_as_its_own_account_with_no_capability_on_the_connection_alo
     }
     assert!(!receiver.contains("User=root"), "{receiver}");
     let alone = written(true, false);
-    for gone in [RECEIVER, RECEIVER_SOCKET] {
+    for gone in [RECEIVER.to_owned(), receiver_socket("lan")] {
         assert!(
             alone.read(&format!("{DIRECTORY}/{gone}")).is_none(),
             "{gone}"
@@ -1156,17 +1188,19 @@ fn the_names_atomos_init_and_the_configuration_read_are_the_ones_written() {
     assert_eq!(&ON_TRIAL[1..], atomos_init::slot::ON_TRIAL);
     assert_eq!(ON_TRIAL_NAMED, atomos_init::slot::ON_TRIAL_NAMED);
     assert_eq!(&RESCUED_ON_TRIAL[1..], atomos_init::slot::RESCUED_ON_TRIAL);
-    let accepting: Vec<(String, String)> = units::services(true, true, true)
+    let accepting: Vec<(String, String)> = units::services(&["lan".to_owned()], true, true)
         .into_iter()
         .filter(|service| service.accepting.is_some())
         .map(|service| {
-            (
-                format!("{}@.service", service.program.name),
-                format!("{}.socket", service.program.name),
-            )
+            let socket = if service.program.name == units::name_of(RECEIVER, "@.service") {
+                format!("{}@lan.socket", service.program.name)
+            } else {
+                format!("{}.socket", service.program.name)
+            };
+            (format!("{}@.service", service.program.name), socket)
         })
         .collect();
-    let mut named = vec![(RECEIVER.to_owned(), RECEIVER_SOCKET.to_owned())];
+    let mut named = vec![(RECEIVER.to_owned(), receiver_socket("lan"))];
     named.extend(SLOTS.map(|slot| (writer(slot), push_socket(slot))));
     named.push((REPORTER.to_owned(), REPORT_SOCKET.to_owned()));
     assert_eq!(accepting, named);
@@ -2137,13 +2171,17 @@ fn every_unit_the_updater_s_units_require_or_want_is_one_it_writes_or_systemd_s(
     ];
     for (name, text) in &files {
         for needed in pulling.iter().flat_map(|directive| listed(text, directive)) {
-            // An instance is its template's.
-            let file = match (needed.split_once('@'), needed.rsplit_once('.')) {
+            // An instance is its own file where one is written -- the
+            // receiver's socket on each interface -- and else its
+            // template's.
+            let template = match (needed.split_once('@'), needed.rsplit_once('.')) {
                 (Some((template, _)), Some((_, kind))) => format!("{template}@.{kind}"),
                 _ => needed.clone(),
             };
             assert!(
-                written.contains(&file.as_str()) || systemd_s.contains(&file.as_str()),
+                [needed.as_str(), template.as_str()]
+                    .iter()
+                    .any(|file| written.contains(file) || systemd_s.contains(file)),
                 "{name} needs {needed}, which the image may not carry"
             );
         }

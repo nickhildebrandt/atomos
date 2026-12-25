@@ -1464,22 +1464,6 @@ X-AtomosExposure=1.1
 [Install]
 WantedBy=atomos-update-trial-restart.target
 X-AtomosStartedBecause=a version on trial whose boot did not complete starts again once the trial left its reason, never once its unit is counted done
-== /etc/systemd/system/atomos-update-receive.socket  file, 0644, 0:0
-# Written by atomos: the socket of the atomos-update-receive service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=The socket of: Receive what an administrator's atomos publish sends, over mutual TLS
-
-[Socket]
-ListenStream=7443
-Accept=yes
-MaxConnections=16
-MaxConnectionsPerSource=4
-NoDelay=yes
-KeepAlive=yes
-
-[Install]
-WantedBy=sockets.target
 == /etc/systemd/system/atomos-update-receive@.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-receive service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1543,6 +1527,20 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=0.8
+== /etc/systemd/system/atomos-update-receive@lan.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-update-receive service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Receive what an administrator's atomos publish sends, over mutual TLS, on lan
+
+[Socket]
+ListenStream=7443
+BindToDevice=lan
+Accept=yes
+MaxConnections=16
+MaxConnectionsPerSource=4
+NoDelay=yes
+KeepAlive=yes
 == /etc/systemd/system/atomos-update-report.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-report service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1635,6 +1633,12 @@ WantedBy=paths.target
 [Unit]
 Description=A version on trial whose boot did not complete starts again
 == /etc/systemd/system/atomos-update-trial-restart.target.wants/atomos-update-reboot.service  link to ../atomos-update-reboot.service, 0777, 0:0
+== /etc/systemd/system/base-agent-atomos\x2dupdate\x2dreceive.slice.d/10-atomos-together.conf  file, 0644, 0:0
+# Written by atomos: all the atomos-update-receive service's instances at once, whichever socket accepted them.
+# Changes here are replaced on the next build; change the configuration instead.
+[Slice]
+MemoryMax=1024M
+TasksMax=64
 == /etc/systemd/system/boot-complete.target.d/atomos-update-floor.service.conf  file, 0644, 0:0
 # Written by atomos: boot-complete.target, reached on the pass atomos-update-floor.service leaves alone.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1649,8 +1653,12 @@ AssertPathExists=/run/atomos-update-floor/held
 == /etc/systemd/system/paths.target.wants/atomos-update-trial-restart.path  link to ../atomos-update-trial-restart.path, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-push-a.socket  link to ../atomos-update-push-a.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-push-b.socket  link to ../atomos-update-push-b.socket, 0777, 0:0
-== /etc/systemd/system/sockets.target.wants/atomos-update-receive.socket  link to ../atomos-update-receive.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-update-report.socket  link to ../atomos-update-report.socket, 0777, 0:0
+== /etc/systemd/system/sys-subsystem-net-devices-lan.device.d/10-atomos-upholds-atomos-update-receive.conf  file, 0644, 0:0
+# Written by atomos: the atomos-update-receive service listens on this interface whenever it is there.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Upholds=atomos-update-receive@lan.socket
 == /etc/systemd/system/systemd-boot-check-no-failures.service.d/10-atomos-boot-check.conf  file, 0644, 0:0
 # Written by atomos: systemd-boot-check-no-failures.service, a check boot-complete.target is ordered after.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1764,7 +1772,6 @@ enable atomos-update-push-a.socket
 enable atomos-update-push-b.socket
 enable atomos-update-raise.service
 enable atomos-update-reboot.service
-enable atomos-update-receive.socket
 enable atomos-update-report.socket
 enable atomos-update-trial-restart.path
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
