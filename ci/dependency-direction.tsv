@@ -5,10 +5,13 @@
 # the packages they are -- separated by spaces, a column a leaf has none of;
 # then why. Every member of the workspace is a row, and every row a member. The
 # development dependencies are in no build and not held to it (§5d rule 3).
-# atomos-revision is only ever a build dependency, for the build script that
-# reads it. Held by the deps stage (atomos-conformance's rule of §5's
-# direction, which reads this list and the manifests from the index), a
-# target's tables and a renamed dependency among them.
+# atomos-revision and atomos-epoch are only ever build dependencies, for the
+# build scripts that read them (§5d rule 8). Held by the deps stage
+# (atomos-conformance's rule of §5's direction, which reads this list and
+# the manifests from the index), a target's tables and a renamed dependency
+# among them. What the CI's driver reaches through these edges, from
+# atomos-xtask, is held to decision 0200's table by the rule of the
+# driver's closure beside it.
 #
 # atomos-testkit is on the right-hand side of one line, the other
 # harness's: the harness is only ever a development dependency (§5d rule
@@ -149,7 +152,7 @@ atomos-git-configuration	The one reader of Git's configuration file, read as Git
 atomos-epoch	links: atomos-cargo atomos-graph atomos-error atomos-namespace	What the build scripts share (§5d rule 8): only ever a build dependency, of atomos-engine, atomos-modules, atomos-scan and atomos-test-image; its closures on the one dependency model's engine (decision 0159), over the workspace as atomos-cargo reads it.
 atomos-cargo	Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration -- the resolved features written, and FNV-1a (R9-4): a leaf, which the cache epochs' crate, the CI's driver and the image programs' build read with.
 atomos-recovery	links: atomos-cryptography atomos-secret	The one engine for every recovery code (D-20261224-0138, decision 0060 as amended 2026-12-24): a leaf on the cryptography crate, whose HKDF and private generator it asks, and the secret's box; it reads, writes and shows nothing itself.
-atomos-toolchain-file	links: atomos-cargo	The one reader of the toolchain's pin, rustup's file and none of Cargo's: on the line reading of TOML's basic string of atomos-cargo's configuration alone, which the image programs' build and the CI's deps stage both read the pin with.
+atomos-toolchain-file	links: atomos-cargo	The one reader of the toolchain's pin, rustup's file and none of Cargo's: on atomos-cargo's one reading of TOML (`document`) alone, which the image programs' build and the CI's deps stage both read the pin with.
 atomos-intake	The one upstream watch's intake rule (roadmap M24.9): a pure leaf of jiff and thiserror, which the CI's driver and the product decide by alike.
 atomos-version	links: atomos-revision atomos-error	What every program says to --version (decision 0068): a leaf, so that every program may say it; its build script alone reads the revision the tooling states, through atomos-revision -- only ever a build dependency, and a leaf -- and says the error it stops on as every program does, through atomos-error (§5d rule 39).
 atomos-image-names	The test-image paths and names one side writes into an image and the other reads (archreview-r6 R6-11, r9 A-5): a leaf with no dependency, so that PID 1 links it as the build, the test fitting and the test daemon do.

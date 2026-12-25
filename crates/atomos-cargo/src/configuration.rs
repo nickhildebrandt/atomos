@@ -4,13 +4,14 @@
 //! `.cargo/config.toml`: the keys the repository's configuration may hold,
 //! each read strictly, and every other line refused by its number.
 //!
-//! It reads the file line by line, in the one spelling the repository
-//! writes each line, and so is a second reading of TOML in this crate,
-//! beside the one beneath [`crate::manifest`] and [`crate::lock`]. That is
-//! a step, not the form intended: one format has one reader. Roadmap
-//! M0.369 (block cargoleaf) ends it, putting every refusal here -- by
-//! meaning and by spelling, each with the cause it names -- on the one
-//! reading of TOML's document, after which this line reader goes.
+//! It reads the file by the one reading of TOML beneath every reader of
+//! this crate ([`crate::document::statements`]): what a line means --
+//! which table a setting is in, what its value is -- as TOML and Cargo
+//! read it, and how it is written held to the one spelling the repository
+//! writes it by the place TOML read each header, key and value from. A
+//! refusal by meaning and one by spelling each name the line, and a table
+//! or a setting said twice is refused as such, by the line that says it
+//! again (roadmap M0.369, which put both on the one reading).
 //!
 //! cargo reads a `.cargo/config.toml` -- or `.cargo/config` -- from the
 //! folder it runs in and every folder above it, and such a file can say far
@@ -28,9 +29,10 @@
 //!   writing it into the one file cargo does read, its home's `config.toml`
 //!   ([`Settings::written`]; `atomos-engine`, decision 0045).
 //!
-//! What it reads is an allow-list, line by line -- every line one this
-//! reader knows, in the one spelling the repository writes it -- never a
-//! list of keys refused, which a key Cargo learns later would pass:
+//! What it reads is an allow-list -- every statement one this reader
+//! knows, in the one spelling the repository writes it, and every other
+//! line empty or a comment -- never a list of keys refused, which a key
+//! Cargo learns later would pass:
 //!
 //! - `[target.x86_64-unknown-linux-gnu] rustflags`, as pairs of `-C` and a
 //!   `target-cpu` setting;
@@ -61,12 +63,8 @@
 //!
 //! A setting the workspace needs beyond these is added here, on purpose,
 //! with what it may say -- never passed on unread.
-//!
-//! [`basic_string`] is the line readers' reading of TOML's basic string,
-//! and [`strings`] of an array of them: this module's, and those of
-//! `atomos-toolchain-file`, the one reader of the toolchain's pin, and of
-//! `atomos-engine`'s readers of the lock and the members' manifest, which
-//! take them from here.
+
+use crate::document::{Statement, Value, line_text, statements};
 
 /// The table of the target's settings, as the file heads it.
 const TARGET_TABLE: &str = "[target.x86_64-unknown-linux-gnu]";
@@ -200,19 +198,6 @@ pub enum Malformed {
     Twice(usize),
 }
 
-/// The table a line is in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Table {
-    /// None yet: the top of the file.
-    Top,
-    /// The target's.
-    Target,
-    /// The variables'.
-    Env,
-    /// The aliases'.
-    Alias,
-}
-
 /// What `text`, a `.cargo/config.toml`, gives the compile: the settings
 /// that choose the processor, held to `processor`.
 ///
@@ -225,52 +210,44 @@ enum Table {
 /// one of the compilers.
 pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
     let mut settings = Settings::default();
-    let mut table = Table::Top;
-    let mut seen: Vec<&str> = Vec::new();
-    for (at, line) in text.lines().enumerate() {
-        let number = at + 1;
-        let unpassed = || Malformed::Unpassed {
-            line: number,
-            text: line.to_owned(),
+    for statement in statements(text) {
+        let unpassed = |line: usize| Malformed::Unpassed {
+            line,
+            text: line_text(text, line).to_owned(),
         };
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let said = match (table, line.split_once(" = ")) {
-            (_, None) if line == TARGET_TABLE => {
-                table = Table::Target;
-                line
-            }
-            (_, None) if line == ENV_TABLE => {
-                table = Table::Env;
-                line
-            }
-            (_, None) if line == ALIAS_TABLE => {
-                table = Table::Alias;
-                line
-            }
-            (Table::Alias, Some((XTASK, value))) if basic_string(value) == Some(XTASK_COMMAND) => {
-                XTASK
-            }
-            (Table::Target, Some(("rustflags", value))) => {
-                settings.rustflags = strings(value).ok_or_else(unpassed)?;
-                rustflags(&settings.rustflags, number, processor)?;
-                "rustflags"
-            }
-            (Table::Env, Some((CFLAGS, value))) => {
-                let flags = basic_string(value).ok_or_else(unpassed)?;
-                for flag in flags.split(' ') {
-                    held(flag, &C_FLAGS, number, processor)?;
+        match statement {
+            Statement::Table { names, line } => {
+                let header = format!("[{}]", names.join("."));
+                if ![TARGET_TABLE, ENV_TABLE, ALIAS_TABLE].contains(&header.as_str()) {
+                    return Err(unpassed(line));
                 }
-                settings.cflags = Some(flags.to_owned());
-                CFLAGS
             }
-            _ => return Err(unpassed()),
-        };
-        if seen.contains(&said) {
-            return Err(Malformed::Twice(number));
+            Statement::Setting {
+                table,
+                key,
+                value,
+                line,
+            } => match (
+                format!("[{}]", table.join(".")).as_str(),
+                key.as_str(),
+                value,
+            ) {
+                (TARGET_TABLE, "rustflags", Value::Texts(flags)) => {
+                    rustflags(&flags, line, processor)?;
+                    settings.rustflags = flags;
+                }
+                (ENV_TABLE, CFLAGS, Value::Text(flags)) => {
+                    for flag in flags.split(' ') {
+                        held(flag, &C_FLAGS, line, processor)?;
+                    }
+                    settings.cflags = Some(flags);
+                }
+                (ALIAS_TABLE, XTASK, Value::Text(command)) if command == XTASK_COMMAND => {}
+                _ => return Err(unpassed(line)),
+            },
+            Statement::Unspelled(line) => return Err(unpassed(line)),
+            Statement::Repeated(line) => return Err(Malformed::Twice(line)),
         }
-        seen.push(said);
     }
     let Processor::Baseline(baseline) = processor else {
         return Ok(settings);
@@ -299,24 +276,6 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
         });
     }
     Ok(settings)
-}
-
-/// This reader's own source, as a program was built from it: the one
-/// reader of the pin reads the pin's strings with [`basic_string`], so a
-/// program that acts by the pin holds it too, to say whether a checkout's
-/// reader is the one it was built from (`atomos_ci::schedule::CODE`).
-pub const SOURCE: &[u8] = include_bytes!("configuration.rs");
-
-/// The string `value` is, written as TOML's basic string without an escape
-/// -- every string the workspace's Cargo files and a release's manifest are
-/// read for -- or none for anything else, an escape among it: nothing is
-/// read one way here and another by cargo.
-#[must_use]
-pub fn basic_string(value: &str) -> Option<&str> {
-    value
-        .strip_prefix('"')?
-        .strip_suffix('"')
-        .filter(|inner| !inner.contains(['"', '\\']))
 }
 
 impl Settings {
@@ -395,29 +354,6 @@ fn held(flag: &str, allowed: &[&str], line: usize, processor: Processor) -> Resu
         });
     }
     Ok(())
-}
-
-/// The strings `value` is, an array of [`basic_string`]s on one line, a comma
-/// between each two: none for anything else.
-#[must_use]
-pub fn strings(value: &str) -> Option<Vec<String>> {
-    let mut rest = value.strip_prefix('[')?.strip_suffix(']')?.trim();
-    let mut strings = Vec::new();
-    while !rest.is_empty() {
-        let inner = rest.strip_prefix('"')?;
-        let end = inner.find('"')?;
-        strings.push(basic_string(&rest[..end + 2])?.to_owned());
-        rest = inner[end + 1..].trim_start();
-        if let Some(after) = rest.strip_prefix(',') {
-            rest = after.trim_start();
-            if rest.is_empty() {
-                return None;
-            }
-        } else if !rest.is_empty() {
-            return None;
-        }
-    }
-    Some(strings)
 }
 
 #[cfg(test)]
@@ -892,6 +828,127 @@ mod tests {
             assert_eq!(
                 refused.to_string(),
                 format!("line {line} says again what an earlier line said")
+            );
+        }
+        // A line TOML reads past before the one it refuses is named first,
+        // as a reader of the lines in their order names it.
+        assert_eq!(
+            keys(" \n[env]\n[env]\n"),
+            Err(Malformed::Unpassed {
+                line: 1,
+                text: " ".to_owned(),
+            })
+        );
+    }
+
+    /// Verifies: REQ-DEP-2, roadmap M0.369. Technique: equivalence
+    /// partitioning over the spellings TOML reads as the repository's own
+    /// file -- each table and setting of it written another way: a dotted
+    /// key, an inline table, a quoted name, a literal or escaped string,
+    /// white space or a comma more, a value over lines, a comment beside a
+    /// statement or indented. Oracle: specification -- what TOML reads
+    /// alike is still refused by the line that says it otherwise: what a
+    /// review reads is the one spelling the reading accepts.
+    #[test]
+    fn a_spelling_toml_reads_alike_is_refused_by_its_line() {
+        let ours = |table: &str, setting: &str| {
+            on_the_baseline(&format!(
+                "{table}\n{setting}\n[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n"
+            ))
+        };
+        let target = "[target.x86_64-unknown-linux-gnu]";
+        let flags = "rustflags = [\"-C\", \"target-cpu=BASELINE\"]";
+        assert!(read(&ours(target, flags)).is_ok(), "the spelling itself");
+        for (text, line) in [
+            (ours("[target.\"x86_64-unknown-linux-gnu\"]", flags), 1),
+            (ours("[target . x86_64-unknown-linux-gnu]", flags), 1),
+            (ours("[ target.x86_64-unknown-linux-gnu ]", flags), 1),
+            (
+                ours(
+                    "[target]",
+                    "x86_64-unknown-linux-gnu.rustflags = [\"-C\", \"target-cpu=BASELINE\"]",
+                ),
+                1,
+            ),
+            (
+                ours(
+                    "",
+                    "target.x86_64-unknown-linux-gnu.rustflags = [\"-C\", \"target-cpu=BASELINE\"]",
+                ),
+                2,
+            ),
+            (
+                ours(
+                    "target = { x86_64-unknown-linux-gnu = { rustflags = [\"-C\", \"target-cpu=BASELINE\"] } }",
+                    "",
+                ),
+                1,
+            ),
+            (
+                ours(target, "\"rustflags\" = [\"-C\", \"target-cpu=BASELINE\"]"),
+                2,
+            ),
+            (ours(target, "rustflags = ['-C', 'target-cpu=BASELINE']"), 2),
+            (
+                ours(
+                    target,
+                    "rustflags = [\"\\u002dC\", \"target-cpu=BASELINE\"]",
+                ),
+                2,
+            ),
+            (
+                ours(target, "rustflags = [ \"-C\", \"target-cpu=BASELINE\" ]"),
+                2,
+            ),
+            (
+                ours(target, "rustflags = [\"-C\",\"target-cpu=BASELINE\"]"),
+                2,
+            ),
+            (
+                ours(target, "rustflags = [\"-C\", \"target-cpu=BASELINE\",]"),
+                2,
+            ),
+            (
+                ours(
+                    target,
+                    "rustflags = [\n  \"-C\",\n  \"target-cpu=BASELINE\",\n]",
+                ),
+                2,
+            ),
+            (
+                ours(
+                    target,
+                    "rustflags = [\"-C\", \"target-cpu=BASELINE\"] # the processor",
+                ),
+                2,
+            ),
+            (
+                ours(target, "  rustflags = [\"-C\", \"target-cpu=BASELINE\"]"),
+                2,
+            ),
+            (ours(target, &format!("{flags}\n  # indented")), 3),
+            (ours(target, &format!("{flags}\n\t")), 3),
+            (
+                on_the_baseline(&format!(
+                    "{target}\n{flags}\nenv.CFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n"
+                )),
+                3,
+            ),
+            (
+                on_the_baseline(&format!(
+                    "{target}\n{flags}\n[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"\"\"-march=BASELINE\"\"\"\n"
+                )),
+                4,
+            ),
+        ] {
+            let refused = read(&text).expect_err(&text);
+            assert_eq!(
+                refused,
+                Malformed::Unpassed {
+                    line,
+                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned()
+                },
+                "{text}"
             );
         }
     }
