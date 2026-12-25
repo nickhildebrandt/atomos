@@ -21,15 +21,22 @@
 //! systemd with every card as it then is.
 
 use std::collections::HashMap;
-use std::io::Write;
+use std::fmt::Display;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::os::fd::AsFd as _;
+use std::panic::Location;
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_event_loop::{EventLoop, EventSource, Generic, PostAction, TimeoutAction, Timer};
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::Message;
+use atomos_journal::message::reflect::{
+    REFLECTION_IN_FORCE, REFLECTOR_CARD_ABSENT, REFLECTOR_CARDS_CHANGED, REFLECTOR_COUNTS,
+    REFLECTOR_LOOP_FAILED,
+};
 use atomos_journal::notify::Supervisor;
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::{
     self, AddressFamily, RecvFlags, SocketAddrAny, SocketType, netdevice, sockopt,
@@ -157,12 +164,53 @@ impl Settings {
     }
 }
 
-/// `text` said on `journal` at `priority`, as every line of the
-/// reflector's: on one line, whatever a device put into it -- a control
-/// character, a line's end among them, written as a space.
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
-    let text: String = text
-        .to_string()
+/// The field of an entry that names the network it is of.
+pub const NETWORK: FieldName = FieldName::new("ATOMOS_REFLECT_NETWORK");
+
+/// The field of a [`REFLECTION_IN_FORCE`] entry that names its protocol:
+/// [`Protocol::word`].
+pub const PROTOCOL: FieldName = FieldName::new("ATOMOS_REFLECT_PROTOCOL");
+
+/// The field of a [`REFLECTION_IN_FORCE`] entry that names the network
+/// announcements are heard on.
+pub const FROM: FieldName = FieldName::new("ATOMOS_REFLECT_FROM");
+
+/// The field of a [`REFLECTION_IN_FORCE`] entry that names the network
+/// they are reflected into.
+pub const INTO: FieldName = FieldName::new("ATOMOS_REFLECT_INTO");
+
+/// The field of a [`REFLECTOR_COUNTS`] entry that counts [`Counts::heard`].
+pub const HEARD: FieldName = FieldName::new("ATOMOS_REFLECT_HEARD");
+
+/// The field that counts [`Counts::sent`].
+pub const SENT: FieldName = FieldName::new("ATOMOS_REFLECT_SENT");
+
+/// The field that counts [`Counts::unsent`].
+pub const UNSENT: FieldName = FieldName::new("ATOMOS_REFLECT_UNSENT");
+
+/// The field that counts [`Counts::unread`].
+pub const UNREAD: FieldName = FieldName::new("ATOMOS_REFLECT_UNREAD");
+
+/// The field that counts [`Counts::withheld`].
+pub const WITHHELD: FieldName = FieldName::new("ATOMOS_REFLECT_WITHHELD");
+
+/// The field that counts [`Counts::over_sender`].
+pub const OVER_SENDER: FieldName = FieldName::new("ATOMOS_REFLECT_OVER_SENDER");
+
+/// The field that counts [`Counts::over_network`].
+pub const OVER_NETWORK: FieldName = FieldName::new("ATOMOS_REFLECT_OVER_NETWORK");
+
+/// The field that counts [`Counts::ignored`].
+pub const IGNORED: FieldName = FieldName::new("ATOMOS_REFLECT_IGNORED");
+
+/// `text` on one line, whatever a device or a file put into it: each
+/// control character, a line's end among them, a space. The journal takes
+/// a native entry's line ends by its length, but where it is written as
+/// text -- on a terminal, or on journald's stream where its socket refused
+/// it -- a line's end would begin a line of its own, and an escape would
+/// reach the terminal of whoever reads it.
+pub fn on_one_line(text: impl Display) -> String {
+    text.to_string()
         .chars()
         .map(|character| {
             if character.is_control() {
@@ -171,8 +219,19 @@ pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Dis
                 character
             }
         })
-        .collect();
-    let _ = writeln!(journal, "{priority}atomos-reflect: {text}");
+        .collect()
+}
+
+/// An entry the loop's callbacks said, which reaches the journal once they
+/// returned: they hold no journal.
+#[derive(Debug)]
+struct Pending {
+    priority: Priority,
+    message: &'static Message,
+    text: String,
+    fields: Vec<(FieldName, String)>,
+    /// The line that said it.
+    location: &'static Location<'static>,
 }
 
 /// What was counted since it was last said.
@@ -244,7 +303,7 @@ struct State {
     table: Table,
     limiters: HashMap<String, Limiter>,
     counts: Counts,
-    lines: Vec<(Priority, String)>,
+    pending: Vec<Pending>,
     ticks: u64,
     watchdog: Option<Duration>,
     told: Vec<&'static str>,
@@ -271,21 +330,21 @@ impl Reflecting {
     pub fn open(
         settings: Settings,
         table: Table,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) -> Result<Self, std::io::Error> {
         let probe = net::socket(AddressFamily::INET, SocketType::DGRAM, None)?;
         let mut cards = HashMap::new();
         let mut absent = Vec::new();
         for network in &table.networks {
             let Ok(index) = netdevice::name_to_index(&probe, &network.name) else {
-                say(
-                    journal,
-                    Priority::Warning,
-                    format_args!(
-                        "the card of the network {} is not there: nothing is reflected to or \
-                         from it until it is",
-                        network.name
-                    ),
+                let text = on_one_line(format_args!(
+                    "the card of the network {} is not there: nothing is reflected to or from it \
+                     until it is",
+                    network.name
+                ));
+                journal.record(
+                    &Entry::new(Priority::Warning, &REFLECTOR_CARD_ABSENT, &text)
+                        .with(&[(NETWORK, network.name.as_str())]),
                 );
                 absent.push(network.name.clone());
                 continue;
@@ -333,16 +392,19 @@ impl Reflecting {
             );
         }
         for pair in &table.pairs {
-            say(
-                journal,
-                Priority::Info,
-                format_args!(
-                    "{} heard on {} is reflected into {}, as far as {}'s clients may reach it",
-                    settings.protocol.word(),
-                    pair.announcer,
-                    pair.listener,
-                    pair.listener
-                ),
+            let text = on_one_line(format_args!(
+                "{} heard on {} is reflected into {}, as far as {}'s clients may reach it",
+                settings.protocol.word(),
+                pair.announcer,
+                pair.listener,
+                pair.listener
+            ));
+            journal.record(
+                &Entry::new(Priority::Info, &REFLECTION_IN_FORCE, &text).with(&[
+                    (PROTOCOL, settings.protocol.word()),
+                    (FROM, pair.announcer.as_str()),
+                    (INTO, pair.listener.as_str()),
+                ]),
             );
         }
         let engine = match settings.protocol {
@@ -358,7 +420,7 @@ impl Reflecting {
                 table,
                 limiters: HashMap::new(),
                 counts: Counts::default(),
-                lines: Vec::new(),
+                pending: Vec::new(),
                 ticks: 0,
                 watchdog: None,
                 told: Vec::new(),
@@ -378,7 +440,7 @@ impl Reflecting {
         mut self,
         end: E,
         supervisor: &mut dyn Supervisor,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) -> u8
     where
         E: EventSource<Ret = ()> + 'static,
@@ -388,10 +450,13 @@ impl Reflecting {
             Ok(()) if self.state.restart => RESTART,
             Ok(()) => 0,
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
-                    format_args!("the reflector's loop failed: {}", said(&error)),
+                    &REFLECTOR_LOOP_FAILED,
+                    on_one_line(format_args!(
+                        "the reflector's loop failed: {}",
+                        said(&error)
+                    )),
                 );
                 1
             }
@@ -412,7 +477,7 @@ impl Reflecting {
         &mut self,
         end: E,
         supervisor: &mut dyn Supervisor,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) -> Result<(), atomos_event_loop::Error>
     where
         E: EventSource<Ret = ()> + 'static,
@@ -642,13 +707,15 @@ impl State {
                     .cloned()
             });
         if let Some(name) = changed {
-            self.lines.push((
+            self.defer(
                 Priority::Notice,
-                format!(
+                &REFLECTOR_CARDS_CHANGED,
+                format_args!(
                     "the card of the network {name} appeared, vanished or was numbered anew: the \
                      reflector starts again"
                 ),
-            ));
+                vec![(NETWORK, name.clone())],
+            );
             self.restart = true;
         }
     }
@@ -658,25 +725,70 @@ impl State {
         if !counts.any() {
             return;
         }
-        self.lines.push((
+        let each = [
+            (HEARD, counts.heard),
+            (SENT, counts.sent),
+            (UNSENT, counts.unsent),
+            (UNREAD, counts.unread),
+            (WITHHELD, counts.withheld),
+            (OVER_SENDER, counts.over_sender),
+            (OVER_NETWORK, counts.over_network),
+            (IGNORED, counts.ignored),
+        ];
+        self.defer(
             Priority::Info,
-            format!(
-                "since last said: {} heard, {} sent, {} not sent, {} withheld as not allowed, {} \
-                 over a sender's budget, {} over a network's, {} ignored",
+            &REFLECTOR_COUNTS,
+            format_args!(
+                "since last said: {} heard, {} sent, {} not sent, {} not read, {} withheld as not \
+                 allowed, {} over a sender's budget, {} over a network's, {} ignored",
                 counts.heard,
                 counts.sent,
                 counts.unsent,
+                counts.unread,
                 counts.withheld,
                 counts.over_sender,
                 counts.over_network,
                 counts.ignored
             ),
-        ));
+            each.into_iter()
+                .map(|(name, count)| (name, count.to_string()))
+                .collect(),
+        );
     }
 
-    fn flush(&mut self, journal: &mut dyn Write) {
-        for (priority, line) in self.lines.drain(..) {
-            say(journal, priority, line);
+    /// `text`, an instance of `message` at `priority` with `fields`, kept
+    /// for the journal until the loop's callback returned: said from the
+    /// line that calls this.
+    #[track_caller]
+    fn defer(
+        &mut self,
+        priority: Priority,
+        message: &'static Message,
+        text: impl Display,
+        fields: Vec<(FieldName, String)>,
+    ) {
+        self.pending.push(Pending {
+            priority,
+            message,
+            text: on_one_line(text),
+            fields,
+            location: Location::caller(),
+        });
+    }
+
+    /// What the callbacks said, said to `journal`, each from its own line.
+    fn flush(&mut self, journal: &mut dyn Journal) {
+        for pending in self.pending.drain(..) {
+            let fields: Vec<(FieldName, &str)> = pending
+                .fields
+                .iter()
+                .map(|(name, value)| (name.clone(), value.as_str()))
+                .collect();
+            journal.record(
+                &Entry::new(pending.priority, pending.message, &pending.text)
+                    .with(&fields)
+                    .at(pending.location),
+            );
         }
     }
 }
@@ -723,9 +835,28 @@ mod tests {
     use std::time::Duration;
 
     use atomos_event_loop::make_ping;
+    use atomos_journal::message::reflect::{REFLECTOR_CARDS_CHANGED, REFLECTOR_COUNTS};
     use atomos_journal::notify::Supervisor;
+    use atomos_journal::{Priority, Recording};
 
+    use super::{HEARD, NETWORK, SENT};
     use crate::table::{Network, Table};
+
+    /// The value of the field `name` of the entries of `message` in
+    /// `journal`, in order.
+    fn values_of(
+        journal: &Recording,
+        message: &atomos_journal::message::Message,
+        name: &atomos_journal::entry::FieldName,
+    ) -> Vec<String> {
+        journal
+            .of(message)
+            .iter()
+            .flat_map(|entry| &entry.fields)
+            .filter(|(field, _)| field == name.word())
+            .map(|(_, value)| value.clone())
+            .collect()
+    }
 
     #[derive(Default)]
     struct Told(Vec<String>);
@@ -766,7 +897,7 @@ mod tests {
             networks,
             pairs: Vec::new(),
         };
-        super::Reflecting::open(settings, table, &mut Vec::new()).expect("opened")
+        super::Reflecting::open(settings, table, &mut Recording::default()).expect("opened")
     }
 
     /// A reflector of multicast DNS on the loopback whose one pair, the
@@ -804,7 +935,7 @@ mod tests {
         };
         let port = settings.port;
         let mut reflecting =
-            super::Reflecting::open(settings, table, &mut Vec::new()).expect("opened");
+            super::Reflecting::open(settings, table, &mut Recording::default()).expect("opened");
         let record = |owner: &str, data: Data| Record {
             name: owner.parse().expect("a name"),
             class: CLASS_IN,
@@ -854,13 +985,14 @@ mod tests {
             } else {
                 ping.ping();
             }
-            let mut journal = Vec::new();
+            let mut journal = Recording::default();
             let code = reflecting.serve(ended, &mut Told::default(), &mut journal);
             assert_eq!(code, if restart { super::RESTART } else { 0 });
-            let said = String::from_utf8_lossy(&journal).into_owned();
-            assert!(
-                said.contains(&format!("{} sent", sent + goodbyes)),
-                "{restart}: {said}"
+            // What was sent, the goodbyes among it.
+            assert_eq!(
+                values_of(&journal, &REFLECTOR_COUNTS, &SENT).last(),
+                Some(&(sent + goodbyes).to_string()),
+                "{restart}: {journal:?}"
             );
         }
     }
@@ -873,20 +1005,23 @@ mod tests {
         let mut reflecting = on_the_loopback(&[]);
         reflecting.state.look_at_cards(|_| Some(u32::MAX));
         assert!(reflecting.state.restart);
-        assert!(
-            reflecting.state.lines[0]
-                .1
-                .contains("the card of the network lo appeared, vanished or was numbered anew")
-        );
         let (_ping, never) = make_ping().expect("a ping");
         let mut told = Told::default();
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert_eq!(
             reflecting.serve(never, &mut told, &mut journal),
             super::RESTART
         );
         assert_eq!(told.0, ["READY=1", "STOPPING=1"]);
-        assert!(String::from_utf8_lossy(&journal).contains("<5>atomos-reflect: the card"));
+        assert_eq!(
+            values_of(&journal, &REFLECTOR_CARDS_CHANGED, &NETWORK),
+            ["lo"],
+            "{journal:?}"
+        );
+        assert_eq!(
+            journal.of(&REFLECTOR_CARDS_CHANGED)[0].priority,
+            Priority::Notice
+        );
     }
 
     #[test]
@@ -907,18 +1042,21 @@ mod tests {
     fn a_line_said_holds_none_of_the_control_characters_a_device_put_into_it() {
         // Technique: equivalence partitioning of a character by whether it
         // is a control character. Oracle: the journal's one line per
-        // entry (sd-daemon(3)): a line's end or a tab a device sent is
-        // written as a space.
-        let mut journal = Vec::new();
-        super::say(
-            &mut journal,
-            atomos_journal::Priority::Warning,
-            "a device\nnamed\tthis",
-        );
+        // entry on a stream (sd-daemon(3)): a line's end, a tab or an
+        // escape a device sent is written as a space; the rest stays.
         assert_eq!(
-            String::from_utf8_lossy(&journal),
-            "<4>atomos-reflect: a device named this\n"
+            super::on_one_line("a device\nnamed\tthis\u{1b}[2J, \u{fc}n\u{ef}"),
+            "a device named this [2J, \u{fc}n\u{ef}"
         );
+        // Kept for the journal so too: one line, at the line that said it.
+        let mut reflecting = on_the_loopback(&[]);
+        let said = (Priority::Notice, &REFLECTOR_CARDS_CHANGED);
+        reflecting.state.defer(said.0, said.1, "a\r\nb", Vec::new());
+        let line = line!() - 1;
+        let mut journal = Recording::default();
+        reflecting.state.flush(&mut journal);
+        assert_eq!(journal.entries[0].text, "a  b");
+        assert_eq!(journal.entries[0].line, Some(line));
     }
 
     #[test]
@@ -994,14 +1132,13 @@ mod tests {
             vec!["WATCHDOG=1"; usize::try_from(told).expect("a count")]
         );
         assert!(!reflecting.state.restart, "the loopback is as it was");
-        assert!(
-            reflecting
-                .state
-                .lines
-                .iter()
-                .any(|(_, line)| line.starts_with("since last said: 1 heard")),
-            "{:?}",
-            reflecting.state.lines
+        let mut journal = Recording::default();
+        reflecting.state.flush(&mut journal);
+        // What was heard.
+        assert_eq!(
+            values_of(&journal, &REFLECTOR_COUNTS, &HEARD),
+            ["1"],
+            "{journal:?}"
         );
         let mut unwatched = on_the_loopback(&[]);
         unwatched.state.tick();
@@ -1046,7 +1183,7 @@ mod tests {
                 }],
             }],
         };
-        let refused = super::Reflecting::open(settings, table, &mut Vec::new())
+        let refused = super::Reflecting::open(settings, table, &mut Recording::default())
             .expect_err("its search port is taken");
         assert_eq!(refused.kind(), std::io::ErrorKind::AddrInUse);
     }

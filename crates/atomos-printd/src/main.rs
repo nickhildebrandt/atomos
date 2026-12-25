@@ -13,11 +13,12 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use atomos_journal::Priority;
+use atomos_journal::message::printd::PRINT_SERVICE_NOT_STARTED;
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_printd::jobs::PATIENCE;
 use atomos_printd::printers::Network;
 use atomos_printd::service::{LONGEST_DOCUMENT, Places, SPOOL_BUDGET, Service};
-use atomos_printd::{directory, say, serving};
+use atomos_printd::{directory, serving};
 
 fn main() -> ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
@@ -25,11 +26,10 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    let journal = &mut atomos_journal::Process;
     if !words.is_empty() {
-        say(
-            journal,
+        atomos_journal::say(
             Priority::Error,
+            &PRINT_SERVICE_NOT_STARTED,
             format_args!(
                 "it takes no argument but --version, and was given {}",
                 words.join(" ")
@@ -41,9 +41,9 @@ fn main() -> ExitCode {
     let listener = match socket.and_then(serving::listener) {
         Ok(listener) => listener,
         Err(error) => {
-            say(
-                journal,
+            atomos_journal::say(
                 Priority::Error,
+                &PRINT_SERVICE_NOT_STARTED,
                 format_args!(
                     "systemd's socket is not there: {}",
                     atomos_error::said(&error)
@@ -55,18 +55,18 @@ fn main() -> ExitCode {
     // Its jobs' documents in its own state directory (`StateDirectory=`),
     // which systemd names.
     let Some(state) = std::env::var_os("STATE_DIRECTORY").map(PathBuf::from) else {
-        say(
-            journal,
+        atomos_journal::say(
             Priority::Error,
-            "it keeps its jobs' documents in the state directory systemd names, and systemd named none (STATE_DIRECTORY)",
+            &PRINT_SERVICE_NOT_STARTED,
+            "systemd named no state directory (STATE_DIRECTORY) to keep its jobs' documents in",
         );
         return ExitCode::FAILURE;
     };
     let spool = state.join("jobs");
     if let Err(error) = std::fs::create_dir_all(&spool) {
-        say(
-            journal,
+        atomos_journal::say(
             Priority::Error,
+            &PRINT_SERVICE_NOT_STARTED,
             format_args!(
                 "{} could not be made: {}",
                 spool.display(),
@@ -96,5 +96,9 @@ fn main() -> ExitCode {
         Path::new(atomos_peer::accounts::PASSWD),
         serving::IDLE,
     );
-    ExitCode::from(serving::ended(&ended, journal, &mut systemd))
+    ExitCode::from(serving::ended(
+        &ended,
+        &mut atomos_journal::Process,
+        &mut systemd,
+    ))
 }

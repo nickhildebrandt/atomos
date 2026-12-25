@@ -44,6 +44,9 @@ atomos-gettext = { workspace = true }
 # The website's pages, rendered from their templates by the template engine
 # atomos renders with everywhere (decision 0030).
 atomos-jinja = { workspace = true }
+# The journal's catalogue of messages, which its page of the documentation
+# is generated from (decision 0256).
+atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 # The project's one contact address, which security.txt and the site name

@@ -30,13 +30,15 @@ fn refuses(words: &[&str]) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
-    let said = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        said.contains(
-            "atomos-ingress is started by its units as `load`, `unload`, `attach <attachment>`, \
-             `detach <attachment>`, `clients <attachment>...` or `assess <attachment>...`"
-        ),
-        "{said}"
+    // One entry on its stream, which a unit hands journald: an error, the
+    // catalogue's message by its name, and the ways it is started.
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        format!(
+            "<3>[{}] {}\n",
+            atomos_journal::message::ingress::INGRESS_ASKED_WRONGLY.name,
+            atomos_ingress::program::Asked::Usage
+        )
     );
 }
 

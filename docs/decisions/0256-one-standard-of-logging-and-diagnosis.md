@@ -1,6 +1,6 @@
 # 0256 -- One standard of logging and diagnosis: structured entries, a catalogue of messages, checks that say what is wrong
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22: the standard as
+**Date:** 2026-12-22 · **Status:** accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)): the standard as
 such, its reach (every component, read centrally through atomos's own
 tools, the desktop telling its person) by the owner's voice (~09:05, the
 laptop's desktop drawn in software without a word); the facade, the
@@ -365,3 +365,94 @@ share, and the program named only where GLib had been told its name
   which a service without GTK does not link. M22.427 ends that: the writer
   in a crate beneath the kit that links GLib alone, which the kit and the
   alarms service both link.
+
+## Amended 2026-12-25: every entry a message, the two catalogues ruled, one say
+
+The coordinator's ruling of 2026-12-23 21:17 (the brief journalsays,
+archreview-r40 R40-3, its r41 and r47 addenda; roadmap M7.70), within
+the owner's "diagnostics everywhere" of 2026-12-22. It amends §1, §2 and
+§4 and the Consequences; what it does not name stands.
+
+**The two catalogues stay two types.** atomos-catalogue's `Entry` is a
+finding about a configuration, weighed and acknowledged (decision 0154);
+atomos-journal's `Message` is something that happened on a running
+machine, found by its 128-bit identifier in systemd's catalogue form.
+They answer two questions and are not merged. What is one: **a name is
+used once across both** (a test over both, `atomos-modules`'
+`tests/journal.rs`); **one page form**: the journal's catalogue is
+written by `cargo xtask generate messages` as the documentation's page
+[`docs/warnings/journal/README.md`](../warnings/journal/README.md), in
+the form of a finding's page -- its name, its subject, its kind
+(operational), what it says and what to do -- beneath the findings' own
+pages, which are still written by hand in a form of their own: generating
+them from `atomos_catalogue` in this one form is roadmap M3.290, which
+holds the remainder; and **where the same state is found at build and seen at run
+time, the message names the finding** (`Message::finding`) instead of
+explaining it again -- the catalogue's text and the page link it, and a
+test holds every finding a message names to an entry of the
+configuration's catalogue. The first is `pool-member-external`, which
+names `pool-on-external-disks`.
+
+**Every entry is an instance of a message (amends §1 and §4).** A program
+says `atomos_journal::say(priority, &MESSAGE, text)`, or `say` of the
+`&mut dyn Journal` it hands through its code -- the one `say`, in one
+place; the 42 private `say` functions of 2026-12-24 go, crate by crate, as
+their programs are converted. Each line of a program's source is a
+message, with its identifier, its explanation and its remedy (someone acts
+on it, or a test or a reader reads it), or it goes: there is still no
+debug level (§4 stands) -- a line nobody acts on is not kept for a switch
+that does not exist (Open, below). The program's name before its text goes
+with its conversion: `SYSLOG_IDENTIFIER` says it, and its tests match
+identities. A test reads a program's entries by identity, through
+`atomos_journal::Recording` -- which keeps each entry's message,
+priority, fields and line, and is a test's journal in the place of §1's
+`Vec<u8>` -- or the message's name on a text stream
+(`[version-below-minimum] ...`).
+
+**Stated openly: a program that keeps the stream carries its message by
+name only.** A program that keeps its standard error as its journal (§1:
+the updater's oneshots, the ingress program, the pools helper, the
+connection table's sizer, the USB gate's opening (`atomos-hotplug
+open`), the time service's wait and its other words but its three
+services, a helper that confines itself, the keyring) reaches journald
+by the stream, which carries a line's priority and no
+field: its entries hold no `MESSAGE_ID`, and their identity is the
+message's name the text begins with, `[version-below-minimum] ...`, which
+a claim or a test matches (with the data the entry says), never the
+prose after it. They gain the field with the remedy for a datagram said
+just before a program ends, roadmap M0.206.
+
+The USB service, the real-time grant and the reflector, which wrote
+text on their standard error before, now say natively, as every service
+does: the entry that says why one of them cannot start, said just before
+it ends, is the case roadmap M0.206 measures and mends, and until then
+`journalctl -u` may miss it where `journalctl -t` (its
+`SYSLOG_IDENTIFIER`) finds it.
+
+**Only atomos-journal writes a priority's digits (amends §1).** `Priority`
+has no `Display` any more: a word, a level, and the one record of the
+kernel's log (`kernel_log_record`) for the programs that run before
+journald. A program that wrote `<N>` text past atomos-journal -- the time
+service, the realtime broker, the reflector, a confined helper (found at
+foldh by archreview-r41) -- says its entries over a `Journal`, so that
+every entry carries its place and its identity; the text scan of rule 27
+for the digits `<N>` and for `eprint!` outside a `say` is gone, the type
+and Clippy's `print_stderr` being the check.
+
+**Free text cannot come back (r47).** A program not yet converted says its
+free text as an `Entry::unidentified`, which Clippy refuses everywhere but
+in the files of `ci/journal-unidentified.tsv` (`ci/owners.tsv`, §7a rule
+17): a list of debts, each of the roadmap row whose block converts it
+(M7.84 the session's and the desktop's services, M7.85 the security
+services, M7.86 the network and machine services), which only shrinks
+(C-LISTS-2). A new crate is born converted. The first converted, with this
+amendment: atomos-time, atomos-update, atomos-ingress, atomos-pools,
+atomos-printd and atomos-hotplug, and with them atomos-realtime,
+atomos-reflect and atomos-confinement.
+
+**A serving loop's failures** (`accepting`) are said as the catalogue's
+`connection-not-accepted` and `accepting-again` by every converted
+program.
+
+The record of who decided: the ruling is the coordinator's; the
+standard's reach stays the owner's of 2026-12-22.

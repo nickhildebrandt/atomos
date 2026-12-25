@@ -8,16 +8,24 @@
 //!
 //! ## Why it is a crate of its own
 //!
-//! Every program inside an image says its entries through one function of
-//! its own, `say(Priority, ...)` (§5d rule 27), and that function says them
-//! through this crate (decision 0256): [`say`] and [`record`] for the
-//! process, a [`Journal`] where a program hands its journal through its
-//! code. An entry carries its priority, the caller's place, its
-//! [`message`] of the catalogue and fields of its own ([`entry`]); it goes
-//! to journald by its native protocol where the program's standard error is
-//! journald's stream, and as `<N>` text on standard error elsewhere -- a
-//! person's terminal, a test -- each line of the source held to a [`limit`].
-//! `atomos-init` alone writes the kernel's log, before journald runs. The
+//! Every program inside an image says its entries through this crate's one
+//! `say` (§5d rule 27, decision 0256): [`say`] for the process, and
+//! `say` of a [`Journal`] a program hands through its code, each with the
+//! priority named and the catalogue's [`message`] the entry is an instance
+//! of; [`record`] for an entry with fields of its own. An entry carries its
+//! priority, the caller's place, its message and fields of its own
+//! ([`entry`]); it goes to journald by its native protocol where the
+//! program's standard error is journald's stream, and as `<N>` text on
+//! standard error elsewhere -- a person's terminal, a test -- each line of
+//! the source held to a [`limit`]. Only this crate writes a priority's
+//! digits: a [`Priority`] is a word and a level, never a prefix. A program
+//! not yet converted to the catalogue says its free text as an
+//! [`Entry::unidentified`](entry::Entry::unidentified), which Clippy
+//! refuses beyond the debts
+//! `ci/journal-unidentified.tsv` lists, a list that only shrinks; a test
+//! reads what a program said by its messages' identities through a
+//! [`Recording`]. `atomos-init` alone writes the kernel's log, before
+//! journald runs. The
 //! crate depends on nothing of this project but atomos-error, whose `said` a
 //! serving loop's failure is said by; besides the entries it writes only
 //! what a service tells systemd: [`notify`], of the same `sd-daemon(3)`.
@@ -42,15 +50,19 @@ pub mod limit;
 pub mod message;
 pub mod notify;
 pub mod reader;
+mod recording;
 mod system;
 
+pub use recording::{Recorded, Recording};
 pub use system::{Journal, Process, SOCKET, System, keep_the_stream, record, say};
 
-/// How much a line matters, as syslog and the journal count it: the prefix
-/// `sd-daemon(3)` names, written before the line as `<N>`, and the name
-/// `journalctl --priority` and a test's `severity` read it by. All eight of
-/// syslog's: a program of atomos says six of them, and a test may ask a
-/// unit's lines at any.
+/// How much a line matters, as syslog and the journal count it: its level,
+/// which the journal's `PRIORITY` field and the prefix `sd-daemon(3)` names
+/// write, and the name `journalctl --priority` and a test's `severity` read
+/// it by. All eight of syslog's: a program of atomos says six of them, and a
+/// test may ask a unit's lines at any. It has no prefix of its own to show:
+/// only an [`entry`] writes `<N>`, so that a line said past this crate
+/// cannot carry a priority.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Priority {
     /// `SD_EMERG`: the system cannot be used.
@@ -117,6 +129,16 @@ impl Priority {
             .find(|priority| priority.word() == word)
     }
 
+    /// `text` as one record of the kernel's log, `/dev/kmsg`: the
+    /// priority's digits `<N>` before it, as `dev-kmsg` reads a record's
+    /// level. How a program that runs before journald -- `atomos-init`, a
+    /// generator -- says a line (decision 0256 §1); every other line is an
+    /// [`entry`].
+    #[must_use]
+    pub fn kernel_log_record(self, text: &str) -> String {
+        format!("<{}>{text}", self.level())
+    }
+
     /// The priority of that level, `0` to `7`, as the journal's `PRIORITY`
     /// field writes it, or none.
     #[must_use]
@@ -127,33 +149,9 @@ impl Priority {
     }
 }
 
-impl std::fmt::Display for Priority {
-    /// The prefix before a line: `<4>`.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "<{}>", self.level())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::Priority;
-
-    #[test]
-    fn each_priority_is_the_prefix_sd_daemon_names() {
-        let written: Vec<String> = [
-            Priority::Alert,
-            Priority::Critical,
-            Priority::Error,
-            Priority::Warning,
-            Priority::Notice,
-            Priority::Info,
-        ]
-        .iter()
-        .map(ToString::to_string)
-        .collect();
-        assert_eq!(written, ["<1>", "<2>", "<3>", "<4>", "<5>", "<6>"]);
-        assert_eq!(Priority::Warning.level(), 4);
-    }
 
     /// Specification: syslog's levels (RFC 5424, section 6.2.1, table 2)
     /// and the names `journalctl --priority` reads (journalctl(1)), each
@@ -185,6 +183,18 @@ mod tests {
             Priority::Emergency < Priority::Debug,
             "the more severe first"
         );
+    }
+
+    /// Specification: the kernel's `dev-kmsg` ABI
+    /// (Documentation/ABI/testing/dev-kmsg): a record written is its level
+    /// as `<N>`, then its text.
+    #[test]
+    fn a_record_of_the_kernel_s_log_begins_with_its_level() {
+        assert_eq!(
+            Priority::Warning.kernel_log_record("atomos-init: slow"),
+            "<4>atomos-init: slow"
+        );
+        assert_eq!(Priority::Emergency.kernel_log_record(""), "<0>");
     }
 
     /// Equivalence partition: the names journalctl takes beside syslog's own

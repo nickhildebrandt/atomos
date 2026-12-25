@@ -16,6 +16,7 @@
 //! without `AF_UNIX`, or one whose root does not hold `/run/systemd` -- the
 //! entry is written as text, which the stream takes with its priority.
 
+use std::fmt::Display;
 use std::io::{self, Write};
 use std::os::fd::AsFd as _;
 use std::os::linux::fs::MetadataExt as _;
@@ -27,7 +28,8 @@ use std::time::Instant;
 use crate::Priority;
 use crate::entry::{Entry, FieldName};
 use crate::limit::{LeftOut, Limiter, Line};
-use crate::message::ENTRIES_LEFT_OUT;
+use crate::message::Message;
+use crate::message::journal::ENTRIES_LEFT_OUT;
 
 /// The socket journald takes native entries on.
 pub const SOCKET: &str = "/run/systemd/journal/socket";
@@ -39,6 +41,29 @@ const LEFT_OUT: FieldName = FieldName::new("ATOMOS_LEFT_OUT");
 pub trait Journal {
     /// Says `entry`.
     fn record(&mut self, entry: &Entry<'_>);
+}
+
+impl dyn Journal + '_ {
+    /// Says `text`, an instance of the catalogue's `message`, at `priority`,
+    /// from the line that calls it: how a program that hands its journal
+    /// through its code says an entry (CONTRIBUTING §5d rule 27), as
+    /// [`say`] does for the process.
+    #[track_caller]
+    pub fn say(&mut self, priority: Priority, message: &'static Message, text: impl Display) {
+        let text = text.to_string();
+        self.record(&Entry::new(priority, message, &text));
+    }
+}
+
+impl dyn Journal + Send + '_ {
+    /// The one `say` of a journal threads share, under their lock: the
+    /// `say` of a `dyn Journal`, which a `dyn Journal + Send` is not, as
+    /// it is.
+    #[track_caller]
+    pub fn say(&mut self, priority: Priority, message: &'static Message, text: impl Display) {
+        let journal: &mut dyn Journal = self;
+        journal.say(priority, message, text);
+    }
 }
 
 /// A stream takes an entry as text: [`Entry::text`]. Where the stream is
@@ -250,11 +275,13 @@ pub fn record(entry: &Entry<'_>) {
         .record(entry);
 }
 
-/// Says `text` at `priority` in the process's journal, from the line that
-/// calls it.
+/// Says `text`, an instance of the catalogue's `message`, at `priority` in
+/// the process's journal, from the line that calls it: how every program
+/// says an entry (CONTRIBUTING §5d rule 27).
 #[track_caller]
-pub fn say(priority: Priority, text: &str) {
-    record(&Entry::new(priority, text));
+pub fn say(priority: Priority, message: &'static Message, text: impl Display) {
+    let text = text.to_string();
+    record(&Entry::new(priority, message, &text));
 }
 
 #[cfg(test)]
@@ -269,7 +296,7 @@ mod tests {
     use crate::Priority;
     use crate::entry::{Entry, LibraryPlace};
     use crate::limit::{BURST, INTERVAL};
-    use crate::message::ENTRIES_LEFT_OUT;
+    use crate::message::journal::ENTRIES_LEFT_OUT;
 
     /// A socket in `directory` that takes datagrams, as journald's does.
     fn journald(directory: &tempfile::TempDir) -> (UnixDatagram, std::path::PathBuf) {
@@ -320,7 +347,7 @@ mod tests {
         let mut journal = System::to(&path, "atomos-test")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(journal.native.is_some());
-        journal.record(&Entry::new(Priority::Notice, "ready").of(&ENTRIES_LEFT_OUT));
+        journal.record(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "ready"));
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 1);
         assert!(datagrams[0].starts_with("PRIORITY=5\nSYSLOG_IDENTIFIER=atomos-test\n"));
@@ -337,7 +364,7 @@ mod tests {
         let start = Instant::now();
         let (mut looping, mut said) = (None, 0);
         for _ in 0..BURST + 3 {
-            let entry = Entry::new(Priority::Error, "permission denied");
+            let entry = Entry::new(Priority::Error, &ENTRIES_LEFT_OUT, "permission denied");
             looping = Some(entry.place);
             journal.record_at(&entry, start + INTERVAL / 30);
             // Read as journald reads, as they come: a socket's queue holds a
@@ -352,7 +379,10 @@ mod tests {
         );
         assert_eq!(file, file!());
         assert_eq!(said, usize::try_from(BURST).unwrap_or(0));
-        journal.record_at(&Entry::new(Priority::Info, "later"), start + INTERVAL * 2);
+        journal.record_at(
+            &Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "later"),
+            start + INTERVAL * 2,
+        );
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 2);
         assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
@@ -389,7 +419,10 @@ mod tests {
             said += received(&socket).len();
         }
         assert_eq!(said, usize::try_from(BURST).unwrap_or(0));
-        journal.record_at(&Entry::new(Priority::Info, "later"), start + INTERVAL);
+        journal.record_at(
+            &Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "later"),
+            start + INTERVAL,
+        );
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 2);
         assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
@@ -414,13 +447,16 @@ mod tests {
         let mut said = 0;
         for _ in 0..BURST + 3 {
             journal.record_at(
-                &Entry::new(Priority::Info, "a secret handed out").audited(),
+                &Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "a secret handed out").audited(),
                 start,
             );
             said += received(&socket).len();
         }
         assert_eq!(said, usize::try_from(BURST + 3).unwrap_or(0));
-        journal.record_at(&Entry::new(Priority::Info, "and an ordinary one"), start);
+        journal.record_at(
+            &Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "and an ordinary one"),
+            start,
+        );
         let datagrams = received(&socket);
         assert_eq!(datagrams.len(), 1);
         assert!(datagrams[0].ends_with("MESSAGE=and an ordinary one\n"));
@@ -450,9 +486,16 @@ mod tests {
         // Nobody reads the socket any more: the entry goes to the stream as
         // text, and nothing fails.
         let mut stream = Vec::new();
-        journal.write_or(&Entry::new(Priority::Info, "said anyway"), &mut stream);
-        assert_eq!(stream, b"<6>said anyway\n");
-        journal.record(&Entry::new(Priority::Info, "and on standard error"));
+        journal.write_or(
+            &Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "said anyway"),
+            &mut stream,
+        );
+        assert_eq!(stream, b"<6>[entries-left-out] said anyway\n");
+        journal.record(&Entry::new(
+            Priority::Info,
+            &ENTRIES_LEFT_OUT,
+            "and on standard error",
+        ));
         assert!(System::to(&path, "atomos-test").is_err());
     }
 
@@ -467,10 +510,69 @@ mod tests {
         assert_eq!(journal.identifier, name);
     }
 
+    /// Requirement: every entry is said from the line that calls `say`
+    /// (CONTRIBUTING §5d rule 27, decision 0256 §1) -- the process's `say`,
+    /// its unidentified form and a journal handed through the code alike.
+    /// Oracle: the line `line!()` names, counted by the process's limit and
+    /// carried by the recorded entry.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an entry of no message, as a program not yet converted says one (ci/journal-unidentified.tsv)"
+    )]
+    fn every_say_is_counted_and_placed_at_the_caller_s_line() {
+        // Each call begins on the line after the one that names it.
+        let said = line!() + 1;
+        super::say(Priority::Info, &ENTRIES_LEFT_OUT, "said");
+        let unidentified = line!() + 1;
+        super::record(&Entry::unidentified(Priority::Info, "unidentified"));
+        {
+            let journal = super::process()
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            assert_eq!(journal.limiter.said_at(file!(), said), 1);
+            assert_eq!(journal.limiter.said_at(file!(), unidentified), 1);
+        }
+        let mut recording = crate::Recording::default();
+        let journal: &mut dyn Journal = &mut recording;
+        let handed = line!() + 1;
+        journal.say(
+            Priority::Warning,
+            &ENTRIES_LEFT_OUT,
+            format_args!("{} left", 3),
+        );
+        let [entry] = recording.entries.as_slice() else {
+            panic!("one entry: {:?}", recording.entries);
+        };
+        assert_eq!(entry.priority, Priority::Warning);
+        assert_eq!(entry.message, Some(&ENTRIES_LEFT_OUT));
+        assert_eq!(entry.text, "3 left");
+        assert_eq!(entry.line, Some(handed));
+    }
+
+    /// A journal threads share, `dyn Journal + Send` under their lock,
+    /// says by the same `say`, placed at its caller's line.
+    #[test]
+    fn a_journal_threads_share_says_by_the_one_say() {
+        let mut recording = crate::Recording::default();
+        let shared = std::sync::Mutex::new(&mut recording as &mut (dyn Journal + Send));
+        let mut locked = shared.lock().expect("unpoisoned");
+        let handed = line!() + 1;
+        locked.say(Priority::Notice, &ENTRIES_LEFT_OUT, "shared");
+        drop(locked);
+        let [entry] = recording.entries.as_slice() else {
+            panic!("one entry: {:?}", recording.entries);
+        };
+        assert_eq!(entry.priority, Priority::Notice);
+        assert_eq!(entry.message, Some(&ENTRIES_LEFT_OUT));
+        assert_eq!(entry.text, "shared");
+        assert_eq!(entry.line, Some(handed));
+    }
+
     #[test]
     fn a_stream_takes_an_entry_as_its_text() {
         let mut stream = Vec::new();
-        stream.record(&Entry::new(Priority::Warning, "a\nb"));
-        assert_eq!(stream, b"<4>a\n<4>b\n");
+        stream.record(&Entry::new(Priority::Warning, &ENTRIES_LEFT_OUT, "a\nb"));
+        assert_eq!(stream, b"<4>[entries-left-out] a\n<4>b\n");
     }
 }

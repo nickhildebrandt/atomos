@@ -279,6 +279,10 @@ fn now_us() -> i64 {
 /// `text` said at `priority` in the process's journal, from the line that
 /// calls it (§5d rule 27, decision 0256).
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 fn say(priority: Priority, text: &str) {
-    atomos_journal::say(priority, text);
+    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(priority, text));
 }

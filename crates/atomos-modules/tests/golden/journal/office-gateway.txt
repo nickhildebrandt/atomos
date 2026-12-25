@@ -33,7 +33,6 @@ Description=Keep the journal for the security evidence's period by the clock the
 
 [Service]
 Type=oneshot
-Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-time retain-journal 90 steered /var/log/journal -/run/log/journal
 Restart=no
 # As root (§12b): this unit removes the journal's files once the security evidence's period has passed, from journald's directories, which are root's: never a user's of the moment, whose uid the next service is given.
@@ -96,13 +95,21 @@ WantedBy=timers.target
 #
 #  atomos's messages, as journalctl -x explains them (decision 0256).
 
--- fdace22a75b84508b6bb5001fb225e10
-Subject: Entries left out for their number
+-- dfbc3be1a8f14b7fba2f50113d2e830a
+Subject: A helper could not confine itself and ended
 Defined-By: atomos
 
-One line of the program's source said more entries within the interval than the journal takes from it, and the rest were left out, counted. The entry names the line, how many were left out and in how long. A program that says the same thing that often is usually caught in a loop: something it needs failing again at once, such as a permission refused or a peer that is not there.
+A helper that reads what others hand it -- a thumbnailer, a picture's or an archive's reader -- confines itself before it reads anything: one thread, its limits, no new privileges, Landlock's rules and its list of system calls. One layer could not be laid, which the entry names with what the kernel answered, and the helper ended at once with status 71, its work not done: nothing it was given was read unconfined. The program that started it says what it could not do.
 
-What to do: Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.
+What to do: A kernel without Landlock or seccomp, or one that refuses them to the helper's unit, is the usual cause: run a kernel the image ships. Where the entry names another layer, it is a defect of atomos: report it with the entry.
+
+-- 4d80b3bccb454b3594c3d2dd94eaf087
+Subject: The connection table keeps its least size
+Defined-By: atomos
+
+At every start, before the kernel's settings are applied and the firewall's ruleset is loaded, the connection table and the SYN proxy's thresholds are sized for the machine's memory. That could not be done, for the reason the entry gives -- the memory not known, or the program given arguments its unit does not give -- and the machine keeps the least table the build wrote, whose size the entry names: a machine under many connections at once drops new ones sooner than its memory would allow.
+
+What to do: Read the reason the entry gives. Where the memory could not be read, see the kernel's entries of the same start; the claim firewall:connection_table says which table the machine holds.
 
 -- 7d7c86db3e4546c5a5ce95cbb7efa89f
 Subject: A claim of the hardware measured on this machine
@@ -111,97 +118,1449 @@ Defined-By: atomos
 The hardware test harness measured one claim of this machine's hardware -- sleep, the lid, power, heat, the GPU, the input's latency -- and recorded it here, beside what the machine's services said at the time. ATOMOS_CLAIM names the claim, ATOMOS_VERDICT says whether it held, failed, was unmet or invalid, or was recorded for its trend, ATOMOS_REQUIREMENTS names what it verifies, each ATOMOS_MEASURE_ field is a measure with its unit, and ATOMOS_RECORD is the record whole.
 
 What to do: Nothing, where it held or was recorded. Where it failed, read the record's evidence and the entries of the machine's services around it; where it was invalid, measure it again; where it was unmet, give the claim what it needs.
-== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
-# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
-# Changes here are replaced on the next build; change the configuration instead.
-# A plain package brings programs, and a service runs only through a module.
-# This file sorts before every other preset, so the last line decides every
-# unit no line above names: `systemctl preset` changes nothing a package
-# ships.
 
-# The units the apt module runs:
-enable fstrim.timer
+-- 249ec0a3222a4268867fbefda5316eca
+Subject: Every USB device is admitted, as the USB service could not run
+Defined-By: atomos
 
-# The units the firewall module runs:
-enable atomos-connection-table.service
-enable nftables.service
+The service that decides which USB device gets a driver, and when, failed to start again and again, and systemd ran `atomos-hotplug open` in its place: every USB device, plugged in now or later, gets its driver, also while the machine is locked, until the machine starts again. No device ended the service. Where a switch of the kernel refused to open, the entry says so, and the devices behind it get no driver.
 
-# The units the health module runs:
-enable atomos-memory-errors.timer
-enable atomos-sensors.service
-enable smartmontools.service
+What to do: Read the entries of atomos-hotplug before this one, which say why the service could not run, and mend that; start the machine again to have the service decide once more. Until then, plug in nothing you do not trust while the machine is locked.
 
-# The units the ingress module runs:
-enable atomos-ingress-assessment.service
-enable atomos-ingress.service
-enable run-atomos\x2dingress-bpf.mount
+-- e015dc273eb145049805d44aed2ebdd3
+Subject: No new USB device is admitted, as one may have ended the USB service
+Defined-By: atomos
 
-# The units the journal module runs:
-enable atomos-time-retain-journal.timer
+The service that decides which USB device gets a driver could not run, and the mark it writes before it lets a driver near a device was found -- or the marks could not be read -- so a device may have ended it. `atomos-hotplug open` therefore opens no gate: no USB device new to the machine gets a driver until the machine starts again, so that a device that ends the service on purpose gains nothing by it. The entry names the mark.
 
-# The units the kea module runs:
-enable atomos-kea@.service private
-enable atomos-lease-names.service
+What to do: Unplug the USB devices plugged in last, and start the machine again; if the service ends once more, report the device to atomos.
 
-# The units the keyboard module runs:
-enable console-setup.service
-enable keyboard-setup.service
+-- e54eb57c9fe24b449ae2278f02e50408
+Subject: A USB device ended the USB service, and is refused
+Defined-By: atomos
 
-# The units the keyring module runs:
-enable atomos-keyring.service
-enable atomos-vault-mark.service
-enable atomos-vault-open.service
-enable atomos-vault-seal.service
+The service that decides which USB device gets a driver ended while it admitted the USB device whose mark the entry names: the device's driver, or the device itself, took the service down. The device is refused until the machine starts again, and never decided again before.
 
-# The units the networks module runs:
-enable NetworkManager-dispatcher.service
-enable NetworkManager-wait-online.service
-enable NetworkManager.service
-enable unbound.service
+What to do: Unplug the device and do not use it on this machine; report it to atomos if it is one you trust.
 
-# The units the ssh module runs:
-enable ssh.service
-enable sshd-keygen.service
+-- 71b4f80c04ef41bda0bd1cfabeecac79
+Subject: The USB service was started with words it does not take
+Defined-By: atomos
 
-# The units the storage module runs:
-enable atomos-device-errors-system.timer
-enable atomos-pool-create-system.service
-enable atomos-pool-import-system.service
-enable atomos-pool-reserve-system.service
-enable atomos-pool-room-system.timer
-enable atomos-scrub-system.timer
-enable atomos-trim-system.timer
-enable atomos-zfs-arc.service
-enable srv.mount
-enable var-lib-atomos\x2dfeeds.mount
-enable var-lib-atomos\x2dkeyring-vault.mount
-enable var-lib-kea.mount
-enable var-lib-systemd-timers.mount
-enable var-lib-systemd-timesync.mount
-enable var-log-journal.mount
-enable zfs-zed.service
-enable zfs.target
+atomos-hotplug is run as `atomos-hotplug serve`, `atomos-hotplug serve --seat <seat>` or `atomos-hotplug open`, and was started otherwise. It ended at once with status 2, and decided nothing.
 
-# The units the systemd-unit module runs:
-enable getty@.service tty1
-enable remote-fs.target
-enable systemd-pstore.service
+What to do: Mend the unit or the command that started it; atomos's own units start it rightly.
 
-# The units the threats module runs:
-enable atomos-feeds-load.path
-enable atomos-feeds-sets.path
-enable atomos-feeds-sets.service
-enable atomos-feeds.service
-enable atomos-feeds.timer
+-- 0dd56acf2eca42f4bc33c6c9ffeee83d
+Subject: The kernel's announcements of its devices cannot be heard
+Defined-By: atomos
 
-# The units the time module runs:
-enable atomos-time-serve.service
-enable atomos-time-serve.socket
-enable atomos-time-steer.socket
-enable atomos-time-wait.service
-enable atomos-time.service
+The service hears that a USB device came by the kernel's announcements (a netlink socket of uevents), which the kernel refused, or which failed while they were read, as the entry says. Without them it cannot decide a device as it comes, so it ended; systemd starts it again, and opens every gate where it cannot.
 
-# The units the updates module runs:
-enable systemd-boot-check-no-failures.service
+What to do: Read the error the entry names: a kernel without netlink's uevents, or a unit that keeps the service from them, cannot run it.
 
-disable *
+-- 458e870a2bcf4bbea5e81adaac0e059c
+Subject: The kernel's tables of its modules are not of their form
+Defined-By: atomos
+
+The service reads the running kernel's tables of its modules (modules.alias and its siblings, in the directory the entry names) to know which driver would take an interface, and they are not of the form the kernel writes. No driver counts as one of a family, so a keyboard, mouse or screen plugged in while the machine is locked is held until it is unlocked.
+
+What to do: Install the kernel's modules again, or update the machine, so that its tables are whole.
+
+-- 94680b1e5b78456f8952b959b6b18d3b
+Subject: The USB service cannot use its runtime directory
+Defined-By: atomos
+
+The service keeps the marks of the devices that ended it, what came while the machine was locked and what was there at the lock in its runtime directory, which the entry names, and could not make or read it. Without it, it cannot refuse a device that ended it, so it does not start; systemd starts it again, and opens every gate where it cannot.
+
+What to do: See what is wrong with /run/atomos-hotplug -- the file system full, or something else in its place -- and mend that.
+
+-- 923ee1b88e7247cc9c787b52b9f5b416
+Subject: The USB service could not keep what it remembers of the lock
+Defined-By: atomos
+
+The service keeps in its runtime directory what was there when the machine was locked and what came while it was locked, so that a restart forgets none of it; one of these could not be read, written or removed. The entry says which, and what follows: a restart that may forget a device, or what was there at the lock held while the lock lasts. Where it is of one device, ATOMOS_USB_NAME names it. The service goes on.
+
+What to do: See what is wrong with /run/atomos-hotplug -- the file system full, or its permissions changed -- and mend that; a device held meanwhile is decided again once it is plugged in again.
+
+-- 713a2ce2c851479683443883f9cf86cd
+Subject: A USB device is held, as its mark could not be written
+Defined-By: atomos
+
+Before a device is admitted the service writes its mark in its runtime directory, so that a device whose driver ends the service is refused once it starts again. The mark of the device ATOMOS_USB_NAME names could not be written, so the device is held rather than admitted unguarded. The service goes on.
+
+What to do: See what is wrong with /run/atomos-hotplug -- the file system full, or its permissions changed -- and mend that; the device is decided again once it is plugged in again.
+
+-- cd9c197b96af4ea5a5a9d4a1dfb79a14
+Subject: A USB device's mark could not be removed
+Defined-By: atomos
+
+The device ATOMOS_USB_NAME names was decided, and the mark the service wrote before it could not be removed: should the service start again before the mark is gone, it takes the device as one that ended it and refuses it. The service goes on.
+
+What to do: See what is wrong with /run/atomos-hotplug -- its permissions changed, or the file system read-only -- and mend that; a device refused by a stale mark is admitted again once the machine starts again.
+
+-- ab2ca438f5984bd99ee2c00f9c1924e2
+Subject: The latch on the session's lock could not be read
+Defined-By: atomos
+
+The USB service keeps a latch on what logind said of the person's lock in its runtime directory, so that a restart does not forget a lock it heard, and could not read it as it started, for the reason the entry gives. As the latch may have held a lock, the person's session counts as locked until its lock is shown and taken away.
+
+What to do: See what is wrong with /run/atomos-hotplug/presence and mend that; locking and unlocking the session sets the latch right.
+
+-- 92c34d2e43e04cdfa5a94e9fd89fbfe4
+Subject: The latch on the session's lock could not be kept
+Defined-By: atomos
+
+The USB service keeps a latch on what logind said of the person's lock in its runtime directory, so that a restart does not forget a lock it heard, and could not write it, for the reason the entry gives: a restart of the service now would forget a lock it heard. It is said once, until the latch is kept again.
+
+What to do: See what is wrong with /run/atomos-hotplug/presence -- the file system full, or something else in its place -- and mend that.
+
+-- d937156e55064425a592807692da2e51
+Subject: logind refused the USB service a delay of the sleep
+Defined-By: atomos
+
+Before the machine sleeps, the service remembers which devices are plugged in, so that one that comes back as the machine wakes is admitted as what was there; it asks logind for a `delay` inhibitor of sleep to have the time, and logind refused it, or answered in a form systemd's logind does not. A device that comes back as the machine wakes may then be held as new. It is said once, until logind gives one.
+
+What to do: See whether a policy or another logind keeps the service from inhibiting sleep; a device held after a wake works once the person unlocks.
+
+-- 38b30ab9effc499d80fd4694a537954b
+Subject: Signals of logind's were lost
+Defined-By: atomos
+
+logind's signals of the session's lock and the machine's sleep came faster than the USB service read them, and the bus dropped as many as ATOMOS_SIGNALS_LOST counts. As a lost one may have been a lock, the person's session counts as locked until its lock is shown and taken away.
+
+What to do: Nothing, unless it recurs: then see what keeps the service from running, or what floods the system bus.
+
+-- 719d451d4e684e08a61f1f80ec14eb05
+Subject: logind cannot be reached, so nobody counts as present
+Defined-By: atomos
+
+The USB service asks logind whether a person is at the seat, and could not reach it on the system bus, for the reason the entry gives. Until it can, the machine counts as locked: a new USB device gets no driver unless it is a hub, an input device or what was there. The service asks again every two seconds.
+
+What to do: See why the system bus or systemd-logind is not running, and mend that; the service finds logind by itself once it is there.
+
+-- 3519f2c054d34106a4da7bf54cd87c08
+Subject: logind can no longer be heard, so nobody counts as present
+Defined-By: atomos
+
+The USB service heard logind, and its connection failed, or logind answered in a form systemd's logind does not, as the entry says. Until logind is reached again, the machine counts as locked: a new USB device gets no driver unless it is a hub, an input device or what was there.
+
+What to do: See why the system bus or systemd-logind stopped, and mend that; the service reaches logind again by itself.
+
+-- 9dbbcbf80c334a308ab1c271b3ddb130
+Subject: A USB controller's interfaces could not be held
+Defined-By: atomos
+
+Before a device is configured, the service makes its controller hold each new interface until it is decided (interface_authorized_default), and the kernel refused that, as the entry says. An interface of a device configured then would get its driver at once, so no device is configured in that round; the service tries again at the next.
+
+What to do: See whether the kernel lacks USB interface authorisation, or whether something else writes the controller's switches, and mend that.
+
+-- 9264b9b290604076880b753ffebaf7e3
+Subject: The USB service sees the machine locked or unlocked
+Defined-By: atomos
+
+The service decides each USB device by whether the machine is locked -- nobody present at its seat, or a machine without one -- or unlocked, and saw that change, or saw it first. ATOMOS_USB_STATE says which: `locked` or `unlocked`.
+
+What to do: Nothing.
+
+-- c3b16403d7b24148bf1f925e9d8f72ae
+Subject: A USB device could not be configured
+Defined-By: atomos
+
+The service allows each USB device the configuration it asks for, so that its interfaces are made and decided, and the kernel refused it for the device ATOMOS_USB_NAME names, for the reason the entry gives. None of the device's interfaces is made, and the device does not work; the service tries again at its next round.
+
+What to do: Plug the device in again, or into another port; one that keeps failing asks for more current than the port gives, or is faulty.
+
+-- abd9d9e66a7f4035bc2256b55d0c3a1d
+Subject: A USB interface could not be admitted
+Defined-By: atomos
+
+The service decided to admit the USB interface ATOMOS_USB_NAME names, and the kernel refused to let a driver take it, for the reason the entry gives. The interface stays without its driver; the service tries again at its next round.
+
+What to do: Plug the device in again; if it keeps failing, read the kernel's own entries about it.
+
+-- ebc138bc4bfb4d048c353c246d792243
+Subject: A USB device's interface gets its driver
+Defined-By: atomos
+
+The service admitted the USB interface ATOMOS_USB_NAME names while the machine was as ATOMOS_USB_STATE says: everything while it is unlocked; while it is locked, a hub, a keyboard, mouse or screen no driver of another kind would take, what is fixed in the machine and what was there at the lock. The entry says which. It is said once for as long as the verdict stands.
+
+What to do: Nothing.
+
+-- 7765f3fa80c946958983b33b719ea05a
+Subject: A USB device's interface is held without its driver
+Defined-By: atomos
+
+The service held the USB interface ATOMOS_USB_NAME names while the machine was as ATOMOS_USB_STATE says: a device new while the machine is locked gets no driver until it is unlocked, one that came while it was locked waits for the person's answer once it is, and the other interfaces of a device one of whose interfaces is refused are held with it. The entry says which. It is said once for as long as the verdict stands.
+
+What to do: Unlock the machine to admit a new device; to admit one that came while it was locked, answer the question the desktop asks.
+
+-- d24bfa28e51340388bd5ab9f7c3c7a71
+Subject: A USB device or interface is refused
+Defined-By: atomos
+
+The service refused the USB device or interface ATOMOS_USB_NAME names while the machine was as ATOMOS_USB_STATE says: it says it is a hub or an input device while a driver of another kind would take it -- the way a device poses as a keyboard to type into a locked machine -- or it ended the service before. It is said once for as long as the verdict stands.
+
+What to do: Unplug the device: it is not what it says it is, or it is faulty. If you trust it, report it to atomos.
+
+-- 3fb13b717c2c4ea8ade5a9841363dbad
+Subject: The ingress program was started wrongly
+Defined-By: atomos
+
+atomos-ingress is started by its units alone, as load, unload, attach or detach with one attachment, clients or assess with one or more, and it was started otherwise: with no such word, an attachment that does not read, one network given twice, or a network given to clients that limits no DHCP. The entry says which. It did nothing and ended with status 2.
+
+What to do: Where a unit of the image started it so, the image's units and the program disagree, a fault of the version: report it. Where a person started it by hand, nothing.
+
+-- 4ff545e26c234d4593dd04fe845657a9
+Subject: The ingress program is loaded
+Defined-By: atomos
+
+The XDP ingress program was read from the verified system, passed the kernel's verifier, had its budgets written, and was pinned with its maps where the entry says, whatever an earlier load left there taken away first. The entry gives the tag the kernel gave the program. It protects no network yet: each network's unit attaches it.
+
+What to do: Nothing.
+
+-- ff326cd18d214c6799a352fe9a04fb54
+Subject: The ingress program could not be loaded
+Defined-By: atomos
+
+The XDP ingress program was not loaded: its object could not be read, what an earlier load left pinned could not be taken away, or the kernel refused the program -- the entry says which, with the cause. No network is protected by it, no network's Kea serves, and the firewall still holds every rule. The boot's assessment fails for it.
+
+What to do: Read the cause. A kernel that refuses the program the image carries is a fault of the version, which the boot's assessment sends back; a pin that stays is mended by a restart.
+
+-- eeb899eb158a45f491b1ce7ae7410301
+Subject: The ingress program is unloaded
+Defined-By: atomos
+
+The ingress program's unit stopped, and every pin of the program, its maps and its links was taken away: it runs on no port, and the networks it protected are judged by the firewall's rules alone.
+
+What to do: Nothing, where the unit was stopped on purpose or the machine shuts down.
+
+-- d96720e930ee4d5a9d2a27786ffdd345
+Subject: The ingress program could not be unloaded whole
+Defined-By: atomos
+
+The ingress program's unit stopped, and a pin of the program, its maps or its links could not be taken away: the program may still run on a port the entry's cause names.
+
+What to do: Start the unit atomos-ingress.service again, which takes every pin away before it loads; a restart of the machine leaves no pin.
+
+-- 619f37e2d7a04843a9bd7c040f9eb950
+Subject: A network is protected by the ingress program
+Defined-By: atomos
+
+A network's unit entered the network in the ingress program's table for the port its frames arrive on, made a link on each interface they are judged on where none ran the program there yet -- natively where the driver can, generically where it cannot -- and stated that the program protects it. The entry names the network's attachment, its port, and each interface with its link.
+
+What to do: Nothing.
+
+-- 263f636e276c4c95b724e458d4b3db27
+Subject: A network could not be protected by the ingress program
+Defined-By: atomos
+
+A network's unit could not attach the ingress program for it: its interface was not there or on no port, the pins could not be locked, the kernel refused an entry or a link, or the statement that it is protected could not be written -- the entry names the network's interface and the cause. The unit fails, the network's Kea, bound to it, does not serve the network, and the firewall still holds every rule. systemd starts the unit again as the interface appears.
+
+What to do: Read the cause. An interface not there is the hardware's or its wiring's; a refusal of the kernel's is a fault of the version, which the boot's assessment says.
+
+-- 20ab3b1742e142f5875e13e7e36ee882
+Subject: A network is no longer protected by the ingress program
+Defined-By: atomos
+
+A network's unit stopped -- its interface went, or the unit was stopped -- and withdrew the statement that the network is protected, its entries in the program's table, and each link no other network needs. The entry names the network's interface.
+
+What to do: Nothing, where the interface went or the unit was stopped on purpose: the unit is started again as the interface comes back.
+
+-- 37fb59a4b20943e7b79c29717633f803
+Subject: A network's protection could not be taken away whole
+Defined-By: atomos
+
+A network's unit stopped, and its statement, an entry of the program's table or a link could not be taken away -- the entry names the network's interface and the cause. The program may still judge the network's frames by its entries.
+
+What to do: Start the network's unit again, or atomos-ingress.service, which takes every pin away; a restart of the machine leaves none.
+
+-- 66ae692ba0b045599089022c43bd6c8b
+Subject: The boot's assessment found a network protected
+Defined-By: atomos
+
+The boot's assessment found the network's interface there, its statement naming the port it is on now, the program's table naming it on every interface its frames are judged on, a link running the program on each, and -- where the program limits its DHCP -- its Kea holding a socket on it. The entry names the network's interface and its port.
+
+What to do: Nothing.
+
+-- 6180104348dd478492e4afc18d6770ce
+Subject: A network of this machine has no interface here
+Defined-By: atomos
+
+The boot's assessment found neither the network's interface nor any of its sockets -- its card, or every card of its bond, as the machine's binding names them by address or slot. The entry begins with the network's interface, and names the sockets it was looked for by, or that the binding names none. It is a fault of the machine's hardware or its wiring, which no restart mends and no other version would: the version on trial is not faulted for it, and the networks that are there are served.
+
+What to do: See to the card: seated, powered, cabled, and named by the machine's binding as the configuration says. Once it is there, its network's unit protects it.
+
+-- 80ae9d7c9e7b4332bf98b40be06f4f35
+Subject: A network's interface was not made
+Defined-By: atomos
+
+The boot's assessment found the network's interface not there, though a socket it arrives on is -- the entry names the network's interface and the sockets that are there: NetworkManager did not make the VLAN or the bond, or udev did not name the card. It is a fault of this version or its configuration, and fails the boot's assessment.
+
+What to do: Read NetworkManager's and udev's entries of the boot for the interface. A version on trial falls back to the one before.
+
+-- 3deb235251f94dd1af618020f233ae6d
+Subject: A network that is there is not protected
+Defined-By: atomos
+
+The boot's assessment found the network's interface there and the ingress program not protecting it -- the entry names the network's interface and why: its unit did not protect it, its statement names another port or none, the program's tables cannot be read, or the kernel's table or links do not hold it. It is a fault of this version, and fails the boot's assessment.
+
+What to do: Read the entries of the network's unit, atomos-ingress@ and the interface, of this boot. A version on trial falls back to the one before.
+
+-- 75c1493ccf644b9282a6e666e42a39f3
+Subject: A network's Kea does not serve it
+Defined-By: atomos
+
+The ingress program protects the network, and its Kea held no packet socket on its interface within the time the entry says: a configuration Kea refuses, or a Kea that fails at every start. The entry names the network's interface and its port. It is a fault of this version, and fails the boot's assessment.
+
+What to do: Read the entries of the network's Kea unit of this boot. A version on trial falls back to the one before.
+
+-- 9efa275c75ba4091ad891cf29bf502cb
+Subject: The boot's assessment of the ingress program failed
+Defined-By: atomos
+
+At least one network is not protected or served as this version should: each was said before this entry as network-unmade, network-unprotected or network-unserved, and this entry names them all. The assessment's unit fails, and with it the boot of a version on trial, which falls back to the one before. A network said as network-absent is no fault of the version, and fails nothing.
+
+What to do: Read the entries before this one, a network each.
+
+-- d510f6480dc2490d9d4bcc6e7a7bd47b
+Subject: The ingress program knows the clients that hold a lease
+Defined-By: atomos
+
+The ingress program's table of clients holds every client that holds a lease of the networks' Keas, and no other, as their lease files say: said at the first round, and once the table takes what it refused before. The entry gives how many clients it knows. A client it knows is held to its own budget; a newcomer to the shared one.
+
+What to do: Nothing.
+
+-- 97159118bf4048fca68e8eceaabe5b06
+Subject: The ingress program is not told every client that holds a lease
+Defined-By: atomos
+
+The kernel refused a change of the ingress program's table of clients -- most often because it is full -- and the entry gives the cause. A client that holds a lease and is not in the table is held to a newcomer's budgets; one that is no longer known may keep its own. Said once for as long as the same cause lasts; lease-holders-told says the end.
+
+What to do: Where the table is full, the networks hold more clients than the program's table takes: report it. Otherwise read the cause.
+
+-- 8e3cce1262194869931fb94f58008a2e
+Subject: Kea's leases cannot be watched
+Defined-By: atomos
+
+The writer of the ingress program's clients could not watch Kea's state directory, or the directory above it, by inotify -- the entry gives the cause -- and ended. Its unit fails and is started again after a wait that grows; meanwhile the table keeps what it was last told, and a client whose lease ends stays known.
+
+What to do: Read the cause. Kea's state directory, /var/lib/kea, has to be readable by Kea's group, _kea, which the writer is a member of.
+
+-- a012e87076194b73a602fc08562cf018
+Subject: A partition marked as a pool's member was passed over
+Defined-By: atomos
+
+A partition carries the mark of a member of one of the machine's pools, and the list of the machine's members on its ESP does not name it. A pool is created on and imported from the partitions atomos gave the machine alone, so the partition was never read and is no member. The entry names the partition, the member it is marked as and the pool. A disk put into the machine that carries a copy of a member's mark is one such partition.
+
+What to do: Take out the disk the partition is on if it does not belong to the machine. Where it does, it was marked by another machine or another installation: wipe it before it is used again.
+
+-- 00d68cd797444dccb017f2549b7c7a46
+Subject: A pool's member was taken from a disk anybody can take out
+Defined-By: atomos
+
+A member of the pool is on a disk on USB, an SD card or another way out of the machine, and the pool's configuration allows it: the member was taken as the list on the ESP names it. The entry names the partition, the member, the pool and what carries the disk.
+
+The build says the same as the finding pool-on-external-disks, which atomos's documentation explains.
+
+What to do: Nothing, where the pool is meant to be on such a disk.
+
+-- bb9912a3484947a0855d434b79b9624c
+Subject: A pool's members could not be settled
+Defined-By: atomos
+
+The helper that tells a pool's units which partitions to create the pool on or import it from could not answer, and the unit that asked fails: the pool is neither created nor imported. The entry says why: a member missing once the helper's patience passed -- a pool is never created without one of its disks -- a member that holds anything but this machine's own pool of that name, two partitions marked as one member, a member too small or of another size than the rest of a mirror, a member on a disk the pool's configuration does not allow, a machine without a host ID or without its ESP, or arguments that ask about no pool.
+
+What to do: Mend what the entry names -- put the missing disk in, take the foreign one out -- and start the machine again; the units ask again at the next start. Where a member holds another pool, keep or wipe that disk's data first: atomos never writes over it.
+
+-- d1256620aad8481cb9d4387f8366858f
+Subject: The print service could not start
+Defined-By: atomos
+
+atomos-printd is started by systemd for its socket, atomos-printd.socket, which it is handed as its standard input, with the state directory systemd makes for it, and takes no argument but --version. It ended at once, for the reason the entry says: it was given an argument, systemd's socket was not there, systemd named no state directory, or the directory of its jobs' documents could not be made there. No print job is taken until it starts.
+
+What to do: Where a person started it by hand, nothing: it is started by its socket. Otherwise read the cause; a unit that hands it no socket or no state directory is a fault of the version.
+
+-- bb4d847c122244eaa89a5091921ace3a
+Subject: The print service lost its socket
+Defined-By: atomos
+
+The print service's socket was shut down, or the kernel refused to wait on it -- the entry says which, with the cause -- and the service ended with a failure. systemd starts it again at the next connection, as long as atomos-printd.socket listens.
+
+What to do: Nothing, where atomos-printd.socket was stopped on purpose. Otherwise see whether the socket unit is active, and start it again.
+
+-- 9ce55b1c52f44ad3b226ffe93abc8732
+Subject: A connection to the print service was turned away
+Defined-By: atomos
+
+The print service answers at most 32 connections at once, and at most 8 of one account's or of all users no account names together, so that no program keeps the others from printing. A connection past one of these bounds, or one whose user the kernel could not name, was answered 503 and closed; the entry says which bound.
+
+What to do: Nothing, where it happens now and then: the program asks again. Where one account's programs are turned away often, one of them holds its connections open: find it.
+
+-- 336bf6ce47cc4ee48a31a7d08246db85
+Subject: A print request could not be answered
+Defined-By: atomos
+
+A request to the print service failed for a fault of the service's or the machine's, not the caller's: a job could not be given a UUID, its document could not be kept in the service's state directory, or the answer could not be written as IPP. The entry says which, with the cause; the caller was answered server-error-internal-error, or HTTP's 500.
+
+What to do: Read the cause. A document not kept is most often a full disk under /var/lib/atomos-printd; an answer not written is a fault of the version: report it.
+
+-- c664dc6dcbce40c69077609559078106
+Subject: The print service's printers or rights could not be read
+Defined-By: atomos
+
+The print service reads the printers the device directory hands the machine, /var/lib/atomos-printd/printers, and the print rights, /var/lib/atomos-printd/rights, whole at every request; the file the entry names could not be read, or a line of it did not read. No printer is served until it reads again, and every caller is told that the journal says why.
+
+What to do: Read the cause, and the file it names: a file that does not read was written by something that disagrees with the service, a fault of the version: report it.
+
+-- 6d448df8fd8641a3ba1627d3cc5467d1
+Subject: A print job's document could not be removed
+Defined-By: atomos
+
+The print service keeps a job's document in /var/lib/atomos-printd/jobs until the job is over and removes it then, and removes every document a run before it left as it starts. A document could not be removed -- the entry names the job where it is one of this run's, and gives the cause: a person's document stays on the disk, readable by the service alone.
+
+What to do: Remove what is left in /var/lib/atomos-printd/jobs while the service is stopped, and see why it could not be: a file system mounted read-only, or something else in its place.
+
+-- 722cfabebff64b158d026a391b4c5e13
+Subject: The local network could not be asked for printers
+Defined-By: atomos
+
+The print service finds the device directory's printers on the local network by DNS-SD over multicast DNS, and could not ask, for the cause the entry gives. No printer is found until the next question, and a job for one waits as for a printer that does not answer.
+
+What to do: See whether the machine has a network that multicast DNS may be sent on. Nothing, where the machine was between networks.
+
+-- 8bd123c357444b41927aa318a8f0993d
+Subject: A printer showed another key than the one confirmed for it
+Defined-By: atomos
+
+The print service reaches a printer of the device directory over IPPS alone, by the key confirmed for it, and the printer the entry names showed the key it gives instead: another device answers in its place, or the printer was reset or given a new certificate. Nothing is printed to it until its key is confirmed again.
+
+What to do: Where the printer was reset or given a new certificate, confirm its new key in the device directory. Otherwise find what answers in its name: something may be waiting for the documents printed there.
+
+-- 42d71e81ba0a404bbe788c07ded90c79
+Subject: A print job was taken by its printer
+Defined-By: atomos
+
+The print service sent a job to its printer, which took it: the job prints there, and the service follows it until the printer says it is over. The entry names the job, and the number the printer gave it.
+
+What to do: Nothing.
+
+-- 94236d5e0c134783b1b96d58080de4a8
+Subject: A print job waits for its printer
+Defined-By: atomos
+
+The print service could not send a job now: its printer did not answer, was busy or stopped, or said why not, as the entry quotes it. The job is sent again after a pause that grows, for as long as the service waits for a printer, and aborted then.
+
+What to do: Nothing, where the printer was off or busy. Where jobs for one printer wait often, see to the printer: on, on the network, with paper.
+
+-- 54d8771212564c3dbc493ce926fdc983
+Subject: A print job is over
+Defined-By: atomos
+
+A print job ended: completed, cancelled, aborted, or no longer followed. Every job's end is said once, with the fields ATOMOS_PRINT_JOB, the job's number, ATOMOS_PRINT_JOB_UUID, ATOMOS_PRINT_USER, the account the kernel named for it, ATOMOS_PRINTER, ATOMOS_PRINT_FORMAT, ATOMOS_PRINT_IMPRESSIONS, the impressions its printer counted or unknown, ATOMOS_PRINT_STATE and ATOMOS_PRINT_REASON, why it ended; its text says the same, each value quoted where it holds a space.
+
+What to do: Nothing, where it completed or was cancelled. Where it was aborted, the reason says why: its printer's own words, or that it waited for its printer too long.
+
+-- be2c922baf3e4cea9cf684af238f94d1
+Subject: A thread is granted realtime scheduling
+Defined-By: atomos
+
+The grant set SCHED_RR at the priority ATOMOS_REALTIME_PRIORITY says on the thread ATOMOS_REALTIME_THREAD of process ATOMOS_REALTIME_PROCESS, which asked over RealtimeKit's interface as what ATOMOS_REALTIME_ASKER names -- `compositor`, the compositor of the session at a seat's screen, or `sound-server`, the sound server of the person there -- of user ATOMOS_REALTIME_USER. The thread runs ahead of every ordinary thread, its process's realtime time bounded, until it ends or the canary finds it starving the machine.
+
+What to do: Nothing.
+
+-- 0abda9cd06314c5ba9c65a3fdaef58ae
+Subject: Realtime scheduling refused to a program that may not ask
+Defined-By: atomos
+
+Process ATOMOS_REALTIME_PROCESS of user ATOMOS_REALTIME_USER asked for realtime scheduling of its thread ATOMOS_REALTIME_THREAD, and is neither the compositor of a session -- the session's leader -- nor that person's sound server, the two the grant serves (decision 0253). It was refused, and its thread runs as any thread does. A program that asks RealtimeKit whenever it may, as WirePlumber does, is refused this way as a matter of course.
+
+What to do: Nothing, unless the program is one that should run realtime: then report it to atomos.
+
+-- 1f7a54fb6a9b43aca9b7a2cef88a93e6
+Subject: Realtime scheduling refused to a session not at a seat's screen
+Defined-By: atomos
+
+The compositor of a session in the background of its seat, or the sound server of user ATOMOS_REALTIME_USER while that person is at no seat's screen -- logged in over SSH alone, say -- asked for realtime scheduling of thread ATOMOS_REALTIME_THREAD. Only the session a person sits at is served, so that nobody away from the screen takes the processors from the one who is; it was refused, and its thread runs as any thread does.
+
+What to do: Nothing: the session's sound and screen are served again once it is at the screen, as its programs ask again.
+
+-- 0acd3fe228e54d0488c2a5b53b253729
+Subject: A call for realtime scheduling is refused
+Defined-By: atomos
+
+A call of RealtimeKit's interface was refused for the reason the entry gives: a priority, thread or process outside what the caller may ask, a process whose realtime time is not bounded, a caller that holds as many realtime threads as it may, a raised nice level, which is never granted, a call whose arguments do not read, a caller the bus could not tell, or the grants refused for a while after starvation or while nothing guards against it. ATOMOS_REALTIME_USER and ATOMOS_REALTIME_THREAD name the caller's user and the thread, where they are known.
+
+What to do: Nothing, unless a program that should run realtime keeps being refused: then the reason says what it asks wrongly.
+
+-- f338f64fb28f4b118290ad9131914ed0
+Subject: Calls for realtime scheduling refused for their number
+Defined-By: atomos
+
+User ATOMOS_REALTIME_USER -- or, without the field, callers the bus could not tell -- asked for realtime scheduling more often within the window than the grant answers, which the entry counts. Every further call is refused until the window ends, and not said again until then, so that nobody floods the grant or the journal.
+
+What to do: Nothing, unless it recurs: then see which of the user's programs asks in a loop.
+
+-- 61e65a6892724851bd2e1400d5734db4
+Subject: No realtime scheduling is granted: nothing guards against starvation
+Defined-By: atomos
+
+The grant guards the machine against realtime threads that keep the processors from ordinary ones by a canary at nice -20 and a watchdog at SCHED_FIFO above every grant, and the kernel refused to schedule one of them so, for the reason the entry gives. Without them no thread is granted: sound and the screen run as ordinary threads, and may stutter under load.
+
+What to do: See whether the unit of atomos-realtime still holds CAP_SYS_NICE and may set realtime scheduling (RestrictRealtime=no), and mend it.
+
+-- dba2d960880844f6b21e3ad36fa92d03
+Subject: Realtime threads starved the machine, and were demoted
+Defined-By: atomos
+
+The grant's canary, an ordinary thread at nice -20, went unheard for ATOMOS_REALTIME_UNHEARD_MS milliseconds: threads granted realtime scheduling kept the processors from every ordinary one. Each thread granted -- each ATOMOS_REALTIME_THREAD of the entry -- was set back to SCHED_OTHER at once, and realtime scheduling is refused for as long as the entry says.
+
+What to do: See which program held the threads the entry names -- a sound server or a compositor caught in a loop -- and report it; the grants resume by themselves.
+
+-- bc285b72252949db84a81b9fc5c9071c
+Subject: A thread granted realtime scheduling could not be demoted
+Defined-By: atomos
+
+The canary starved, and the grant set every thread it granted back to SCHED_OTHER; the kernel refused it for thread ATOMOS_REALTIME_THREAD of user ATOMOS_REALTIME_USER, for the reason the entry gives. The thread may still hold realtime scheduling, bounded by its process's realtime time.
+
+What to do: Stop the program that holds the thread; if the kernel keeps refusing, report it to atomos.
+
+-- 4af653e8d09f4d33b0c93487245e4f61
+Subject: The grant of realtime scheduling failed
+Defined-By: atomos
+
+atomos-realtime could not serve RealtimeKit's name, and ended: the system bus failed, another process owns the name, or a thread of its own could not be started, as the entry says. The bus starts it again on the next call; until then nothing is granted.
+
+What to do: Where another process owns org.freedesktop.RealtimeKit1, remove it: atomos's grant is the one that may. Otherwise see the system bus's own entries.
+
+-- 8da914992e2748b4bf3ca8ae077a2934
+Subject: The reflector was started with words it does not take
+Defined-By: atomos
+
+atomos-reflect takes two arguments -- the protocol, `mdns` or `ssdp`, and the path of its table -- or `--version`, and was started otherwise, as the entry says. It ended at once with status 2, and reflects nothing.
+
+What to do: Mend the unit or the command that started it; atomos's own units, atomos-reflect@mdns.service and atomos-reflect@ssdp.service, start it rightly.
+
+-- b67c1ef96d0e4897aaee4203edc41a03
+Subject: The reflector could not start
+Defined-By: atomos
+
+The reflector of multicast DNS or SSDP could not start, and ended with status 1, for the reason the entry gives: the signals it ends by could not be waited for, its table -- which the build writes from the firewall's allowances -- could not be read or is not one, or a socket on a network's card could not be opened, its port taken by another program. Nothing is reflected between the networks until it starts; systemd starts it again.
+
+What to do: Where the table is refused, build and install the image again; where a port is taken, see which program holds 5353 or 1900 on that card and stop it -- atomos's reflector is the one that may.
+
+-- 14ba11599bec4b6e81108b0e52d440af
+Subject: A network the reflector serves has no card
+Defined-By: atomos
+
+The table names the network ATOMOS_REFLECT_NETWORK, and its card was not there as the reflector started: nothing is reflected to or from that network until the card appears, which starts the reflector again with it.
+
+What to do: Nothing, where the network's card comes later, as a VLAN or a USB card may; otherwise see why the machine lacks it -- a cable, a driver, a network renamed in the configuration.
+
+-- dd651a51f47b43ff8562396a482d2e2f
+Subject: What the reflector passes from one network into another
+Defined-By: atomos
+
+As it starts, the reflector says each pair of its table: what ATOMOS_REFLECT_PROTOCOL announces on the network ATOMOS_REFLECT_FROM is re-sent into ATOMOS_REFLECT_INTO, record by record, as far as the firewall lets the clients of ATOMOS_REFLECT_INTO reach what is announced, and what they ask goes the other way. Nothing else is reflected.
+
+What to do: Nothing. To reflect more or less, change which networks may reach which in the configuration; the table follows the firewall.
+
+-- 6d29333475db4b40b4f6526f9e09eead
+Subject: The reflector's loop failed
+Defined-By: atomos
+
+The loop the reflector waits on its sockets, its timer and its signals in failed, for the reason the entry gives, and the reflector ended with status 1; systemd starts it again.
+
+What to do: Read the reason: a loop that fails again and again lacks a resource of the kernel's -- descriptors or memory -- which the machine should be given.
+
+-- 96fe7a4fbd5f4b28beda748d711a1bd9
+Subject: A network's card changed, and the reflector starts again
+Defined-By: atomos
+
+The card of the network ATOMOS_REFLECT_NETWORK appeared, vanished or was numbered anew since the reflector started, so the sockets bound to the cards are no longer the machine's. The reflector ends with status 75, and systemd starts it again with every card as it now is.
+
+What to do: Nothing, unless it recurs every few seconds: then see why the card comes and goes -- a loose cable, a failing driver.
+
+-- 38c546a213d94778bbceeb43f2337d18
+Subject: What the reflector heard and sent
+Defined-By: atomos
+
+Once a minute where anything was counted, and as it ends, the reflector says what it did since it last said: datagrams heard (ATOMOS_REFLECT_HEARD), sent (ATOMOS_REFLECT_SENT) and not sent (ATOMOS_REFLECT_UNSENT), reads that failed for another reason than that nothing was there (ATOMOS_REFLECT_UNREAD), records or pairs withheld as not allowed (ATOMOS_REFLECT_WITHHELD), datagrams over a sender's budget (ATOMOS_REFLECT_OVER_SENDER) or a network's (ATOMOS_REFLECT_OVER_NETWORK), and those ignored -- the machine's own, from beyond the link, malformed, a probe, a gateway's (ATOMOS_REFLECT_IGNORED).
+
+What to do: Nothing. Many over a budget mean a client floods its network; many not sent, a card that refuses to send; many not read, a socket that holds errors on reading.
+
+-- 72f34bad63394be6bb7de4656310e479
+Subject: The clock was stepped
+Defined-By: atomos
+
+The time service's steerer stepped the machine's clock, as the synchronising process asked: once, before the clock is first set since the machine booted -- from then on it is slewed and never stepped (decision 0207). ATOMOS_STEP_NANOSECONDS holds the step, forward where positive. Every entry written before it in the same boot was stamped by the clock as it was, off by the step; the journal's retention reads this record, found by its identifier in the steerer's unit alone, to date those entries by the clock as set (decision 0295).
+
+What to do: Nothing: a machine whose clock started wrong -- a dead battery, a clock raised only to its image's date -- is set right so. A step of days on every boot says the machine keeps no time while it is off.
+
+-- c00cc4501fdd43929ad68dcd51fadcdc
+Subject: The clock's status was set
+Defined-By: atomos
+
+The time service's steerer told the kernel the clock's status, as the synchronising process decided it: synchronised -- with a leap second to insert or delete at the end of the day, or none -- or unsynchronised. It is said where the status is another than the one said before. ATOMOS_CLOCK_STATUS holds it: synchronised, synchronised-leap-insert, synchronised-leap-delete or unsynchronised. The first synchronised status of a boot sets its clock as a step does, and the journal's retention reads it, found by its identifier in the steerer's unit alone, to date the boot's entries (decision 0295).
+
+What to do: Nothing. A clock said unsynchronised again and again lost the servers that agree on the time: the synchronising process's entries say why.
+
+-- 8e2fa890f82d4b319ae2500ac319ea8f
+Subject: The clock was raised to the time saved
+Defined-By: atomos
+
+The clock was behind the time the time service saved while it ran last (systemd-timesyncd's clock file), by a second or more, and the steerer raised it to that time before any server was asked, as systemd-timesyncd does as it starts. The entry says the time and how far the clock moved.
+
+What to do: Nothing: the machine's clock did not keep time while it was off, and the next step sets it right.
+
+-- fe3473f178144655a98ee89ddc38d1ff
+Subject: A step of the clock was refused
+Defined-By: atomos
+
+The steerer refused to step the clock, and says why: the clock was set since the machine booted, and is slewed from then on, never stepped; or the step would land before the image's date or after its horizon; or the kernel refused it. The steerer's entry and the synchronising process's each say it, the one that refused and the one that asked.
+
+What to do: A step refused after the clock was set is the steerer holding its bound (decision 0207), and its servers' time is slewed toward instead; read the synchronising process's entries before it for which servers moved. A step outside the image's dates says the servers' time is not this image's: check them, and the image's age.
+
+-- 85939d64997b4c02bb7c7f5c6e6af1f8
+Subject: A change of the clock was refused
+Defined-By: atomos
+
+The steerer refused a change of the clock other than a step -- a frequency correction, an error estimate, a status, a raise to the time saved -- as outside its bounds, or the kernel refused it, and says which and why. The steerer's entry and the synchronising process's each say it.
+
+What to do: Nothing, where it stays one: the controller's next word asks again. Where it repeats, the controller asks for what the bounds never allow: report it with the entries around.
+
+-- b6449f08fa1a4d8689686ebc10c22030
+Subject: A request to the steerer could not be read or answered
+Defined-By: atomos
+
+The steerer could not read a request on a connection from the synchronising process, read one that is no request, or could not send its reply, and let the connection go; the synchronising process connects again for its next request.
+
+What to do: Nothing, where it stays one: the synchronising process was stopped while it asked. Where it repeats, the two speak different versions: check that both run from the same image.
+
+-- 7861a699ef37482c9f5f7d1b4a0a3c6a
+Subject: A connection to the steerer from another user was refused
+Defined-By: atomos
+
+A process of another user than the one systemd gave the steerer's socket to -- the synchronising process's account -- connected to it, and was closed unanswered: only that account may ask the clock to be changed. The entry names the user.
+
+What to do: Find which process of that user connected, and why: no program of atomos does.
+
+-- b2b3cbad914345d29d37db3be087c339
+Subject: The steerer did not answer a change of the clock
+Defined-By: atomos
+
+The synchronising process sent the steerer a change of the clock and heard no answer, so that the change may have been made. The process treats it as made for all it knows, measures the clock afresh and tells the kernel the clock is unsynchronised.
+
+What to do: See whether atomos-time-steer.service runs and what it said: systemctl status atomos-time-steer.service.
+
+-- 18bd4ecf86cd4bc88658e8720b168606
+Subject: A change of the clock could not be asked of the steerer
+Defined-By: atomos
+
+The synchronising process could not ask the steerer for a change of the clock -- the steerer's socket is not there, or it closed a new connection before the request was sent -- so the change was not made. The process asks again on a new connection when it next changes the clock.
+
+What to do: See whether atomos-time-steer.service runs and what it said: systemctl status atomos-time-steer.service. It starts once a boot (decision 0207); where it ended, the clock is not steered until the machine starts again.
+
+-- 16e6b9e54abb4028abdfd02248597fc4
+Subject: The time service's configuration could not be read
+Defined-By: atomos
+
+The time service could not read its configuration, /etc/atomos/time.yaml, or the Public Suffix List its servers' operators are told by, or found one of them not as it reads it; the role that read it did not start, or `atomos-time check` refused the file. The entry says which file and why.
+
+What to do: The build writes both files: a machine whose files are not as its build wrote them was changed beside it. Build the image again, or put the files back as the image holds them.
+
+-- f886a1582cbc499492a755bcce06ad00
+Subject: The time service's configuration was checked
+Defined-By: atomos
+
+`atomos-time check` read the configuration as the service reads it, and found it readable. The entry says its servers, of how many operators, the quorum of them that must agree, whether the hypervisor's clock is read, and the dates outside which no clock is set.
+
+What to do: Nothing.
+
+-- 08e1fdcb36cb4d46af7b53961c9942ca
+Subject: A part of the time service could not start
+Defined-By: atomos
+
+A process of the time service could not begin its work, and its unit failed: the steerer without the socket systemd hands it, or its owner; the synchronising process without its TLS client or its word to stop; the server without its sockets, its certificate and key, or its cookies' first key. The entry says which and why.
+
+What to do: Read the unit's own entries and systemd's around it: a socket or a credential systemd did not hand is the unit's or the keyring's matter (systemctl status). The unit is started again where it restarts on failure.
+
+-- 3a55066c8ed5455798eb33638f17f3fa
+Subject: A part of the time service ended on a failure
+Defined-By: atomos
+
+The steerer could take no connection on its socket any more, or one of the server's sockets failed, and the process ended with a failure. The entry says which socket and why.
+
+What to do: systemd starts the server again (Restart=on-failure). The steerer starts once a boot and no more (decision 0207): the clock is not steered again until the machine starts again, or an administrator lifts the limit with systemctl reset-failed atomos-time-steer.service. Where it repeats, read what the entry says of the socket.
+
+-- b27de7480b214a12b21e7149b946a96b
+Subject: The clock is kept from its servers
+Defined-By: atomos
+
+The synchronising process started: it keeps the clock from the servers its configuration names, and from the hypervisor's clock where it says so. The entry says how many servers, and how many of their operators must agree before the clock is set.
+
+What to do: Nothing.
+
+-- 43da4663cf5148e09cff5545590adb19
+Subject: The clock was set before the time service started
+Defined-By: atomos
+
+The synchronising process found the clock set as it started -- by the kernel's mark, or by the marker an earlier process of this boot left -- so that it slews the clock and never asks for a step.
+
+What to do: Nothing.
+
+-- 021282d74ac34177a0c26f63f1ff1186
+Subject: Keys were agreed with a time server
+Defined-By: atomos
+
+The synchronising process agreed keys with a time server by NTS's key exchange (RFC 8915) and asks it the time from now on. ATOMOS_TIME_SERVER names the server; the entry says how many cookies it handed and the address the time is asked at.
+
+What to do: Nothing.
+
+-- ea6f1eaeb5bf43fa8490e106af6a6fa4
+Subject: No keys could be agreed with a time server
+Defined-By: atomos
+
+The synchronising process could not agree keys with a time server: its name did not resolve, no address answered, or the key exchange failed -- its certificate among the reasons. It asks again after 4 s, doubling to 1024 s. ATOMOS_TIME_SERVER names the server; the entry says when it is asked again and why.
+
+What to do: Where one server stays so, see that the machine reaches it on port 4460 and that its certificate is current; `atomos-time status` says what every server last said. While a quorum of operators agrees, the clock is kept all the same.
+
+-- 2b48ad8e272b4f259ebc493276fbbdbb
+Subject: Keys are agreed with a time server again
+Defined-By: atomos
+
+The clock was set after keys were agreed with a time server while it was not, so that its certificate was judged by the image's dates alone: they are agreed again, its certificate judged by the clock as set (decision 0207). ATOMOS_TIME_SERVER names the server.
+
+What to do: Nothing.
+
+-- 930420a10aaf49de842daed633154b36
+Subject: A time server's certificate was judged before the clock is set
+Defined-By: atomos
+
+Keys were agreed with a time server while the clock is not set, so that its certificate could be judged only by the image's dates: its time is counted only where it falls within the certificate's validity, which the entry says in seconds since 1970, and keys are agreed again once the clock is set (decision 0207). ATOMOS_TIME_SERVER names the server.
+
+What to do: Nothing.
+
+-- d2b35e851d78435cb45d6201cac5c9c4
+Subject: A time server's certificate ended before the clock's time
+Defined-By: atomos
+
+A time server's certificate ended after the image's date and before the clock as it reads. Taken while the clock is not set -- the clock may be ahead -- its time is counted only before the certificate's end, which the entry says, and only where a second operator agrees; keys are agreed again once the clock is set (decision 0207, narrowed 2026-12-22). ATOMOS_TIME_SERVER names the server.
+
+What to do: Where the clock is right, the server's certificate has expired: its operator renews it. Where the clock is ahead, nothing: the servers that agree set it back.
+
+-- ec3e00c3672a452db005bbc0d596d06d
+Subject: A time server refused this machine
+Defined-By: atomos
+
+A time server answered this machine with an authenticated refusal (a kiss-o'-death, RFC 5905 section 7.4): it is left alone for an hour, and asked for keys again then. ATOMOS_TIME_SERVER names the server.
+
+What to do: A server that refuses again and again does not serve this machine: name another in the configuration.
+
+-- 88a4c80a5397420bb3d9b68b88bbc0b1
+Subject: A time server takes its time from this machine
+Defined-By: atomos
+
+A time server's answer says it follows this machine's clock (RFC 5905 section 7.3, a timing loop): its time is not taken while that lasts. It is said once as it begins. ATOMOS_TIME_SERVER names the server.
+
+What to do: Name the server only one way round: a machine this one serves is no server of its own.
+
+-- 4c8baa55c9264f93b21d33f7048d5424
+Subject: No request could be made of a time server
+Defined-By: atomos
+
+The synchronising process could not seal a request to a time server, or draw its randomness, and gave the session up: keys are agreed with the server anew, as every fault of a session is mended. ATOMOS_TIME_SERVER names the server; the entry says why.
+
+What to do: Nothing, where it stays one. Where it repeats, the machine's randomness or its cryptography fails: report it with the entry.
+
+-- 867f06c553c24a76b200f27c6a6d9fd5
+Subject: The time servers' sockets could not be waited on
+Defined-By: atomos
+
+The synchronising process could not wait on its servers' sockets (poll(2)): the kernel had no memory for it. The next round waits again.
+
+What to do: Nothing, where it stays one; where it repeats, the machine is out of memory.
+
+-- 854af6250b284a45a3275c6a3cf36da3
+Subject: The hypervisor's clock could not be read
+Defined-By: atomos
+
+The configuration says this machine reads its hypervisor's clock (the PTP device KVM offers), and it was not there once udev had ten seconds to name it, or it could not be read. It is said once for each reason; the entry says whether the servers keep the clock meanwhile, or nothing does.
+
+What to do: Where the hypervisor offers no such clock, build the image without it; where it does, load its driver (ptp_kvm). Where nothing else keeps the clock, it is not set.
+
+-- 0ae5199792b6436db29db063c43495bc
+Subject: The time service's status could not be written
+Defined-By: atomos
+
+The synchronising process could not write its status record, /run/atomos-time/status, or make or remove a marker beside it that the waiters for the clock are woken by. What reads them -- `atomos-time status`, the server, `atomos-time wait` -- reads what was there before. The entry says which file and why.
+
+What to do: Nothing, where it stays one; where it repeats, see why its runtime directory takes no file.
+
+-- 1f338b3031be4e97b37da360d445bdf0
+Subject: The time service's status could not be read
+Defined-By: atomos
+
+The status record the synchronising process writes, /run/atomos-time/status, could not be read or is no record: `atomos-time status` says so at the error level; the server, at the warning level, answers with the leap indicator's alarm, so that no client takes its time, until it reads one again -- said at most once a minute, ATOMOS_PASSED_OVER counting those passed over since.
+
+What to do: See whether atomos-time.service runs: it writes the record as it starts and after every round.
+
+-- dbd15d803ab24000963640c16fe1d9a3
+Subject: The time saved for the next boot could not be read or saved
+Defined-By: atomos
+
+The time service could not read the time it saved while it ran last (systemd-timesyncd's clock file), so that the clock is not raised to it, or could not save the time while the clock is synchronised, so that the next boot raises the clock to an earlier one. A failure to save is said once, not every minute it lasts.
+
+What to do: See why /var/lib/systemd/timesync/clock cannot be read or written: it is a file the service owns.
+
+-- 1100841ec1ab4ed897364bf63d96401e
+Subject: The clock is synchronised
+Defined-By: atomos
+
+`atomos-time wait` found the clock synchronised, by the kernel's mark and a maximum error within a second, which the entry says: what waits for the time (time-sync.target) goes on.
+
+What to do: Nothing.
+
+-- 2d518e514d92441a93b0cc213e9cf7c2
+Subject: The clock is not synchronised yet
+Defined-By: atomos
+
+`atomos-time wait` ended without the clock synchronised: its time was up before the servers' quorum agreed, or nothing this machine reaches can set the clock -- no server to ask and no hypervisor's clock. It ends with its own status, never taken for synchronised.
+
+What to do: `atomos-time status` says what every source said. Let the machine reach its time servers, or name some.
+
+-- a550a85937d44ec0ac0d426f11803068
+Subject: The kernel would not say how the clock stands
+Defined-By: atomos
+
+The kernel refused to say whether the clock is synchronised, or the time (adjtimex(2), clock_gettime(2)), and the run that asked ended with a failure: `atomos-time wait`, or the journal's retention, which then removes nothing.
+
+What to do: Report it: the kernel answers these on every machine atomos runs on, so a refusal is a fault of the unit's sandbox or of the kernel.
+
+-- 5db0a645ead44a9a875ab70bb2d0749d
+Subject: The clock's changes could not be waited for
+Defined-By: atomos
+
+`atomos-time wait` could not watch the time service's runtime directory or the clock for a change, and ended with a failure rather than poll.
+
+What to do: Report it, with the error the entry says.
+
+-- 8df5c043400e43caa21aa564ad6b2cd0
+Subject: A file of the journal past its days was removed
+Defined-By: atomos
+
+The journal's retention removed an archived file of the journal whose newest entry was written longer ago than the security evidence is kept (retention.security_evidence), dated by the clock as the time service set it (decision 0295). The entry names the file, the moment its newest entry was written and how that was told: as stamped, or moved by the step its boot's clock took, or bounded by a later record of the time service's.
+
+What to do: Nothing.
+
+-- 35000ad20da445baac6f9fb7c6af18f7
+Subject: A file of the journal past its days could not be removed
+Defined-By: atomos
+
+The journal's retention found an archived file past its days and could not remove it; the run fails. The entry names the file and why.
+
+What to do: See why the file cannot be removed: the retention runs as root, with the journal's directories alone writable.
+
+-- 58aab82b55494c9096577a3ac49294fb
+Subject: Files of the journal past their days are kept
+Defined-By: atomos
+
+Files of the journal whose stamps say they are older than the security evidence is kept were not removed, as nothing dates them yet by the clock as set: the clock is not set, their boots' clocks were never recorded set and no later record follows them, they could not be read, or journald has not archived them. The run ends with its own status (4). The entry names each file, the room they take and journald's own bound on it, why and what to do.
+
+What to do: What the entry says to do. journald's own share of the disk removes the oldest of its files once all of them fill it, so the files kept never fill the disk.
+
+-- 3a56f0e2ca3a4a6a864c84494d060798
+Subject: The journal is not judged by the clock in this run
+Defined-By: atomos
+
+The journal's retention judged no file, or no more files, in this run: the clock is not set yet, or it was stepped since the run read it, which the entry says by how much. The next run of its timer judges the journal by the clock as it is then.
+
+What to do: Nothing.
+
+-- 1a84c795cfad4a5e97e66e774c4a1ca0
+Subject: The running boot's clock was set by the time service
+Defined-By: atomos
+
+The journal's retention found the time service's record that set the clock of the boot that writes the journal: a step, or the clock found right and said synchronised. The entry names the boot, the step in nanoseconds where there was one, and when it was recorded.
+
+What to do: Nothing.
+
+-- db95127226c84696a0d5fe63a9a4b95b
+Subject: The running boot's clock is not recorded set
+Defined-By: atomos
+
+The journal's retention found no record of the time service that set the clock of the boot that writes the journal, at the notice level: its files wait for it. Or, at the warning level, it could not name that boot -- no active system.journal was read -- and a file of a boot never recorded set is then dated only by a record that follows it.
+
+What to do: Nothing at the notice level, until the clock is set. At the warning level, see why journald's active file could not be read.
+
+-- 4da7dc41821e411fbc4c825c836e7aec
+Subject: A part of the journal could not be read
+Defined-By: atomos
+
+The journal's retention could not list a directory of the journal, could not read a file of it, or did not find this machine's journal where it must be. A file not read is kept, never dated by the moment its name says; a damaged one is dated only by a later record of the time service's. The entry says which and why.
+
+What to do: A damaged file is journald's to set aside; one that cannot be opened, see its permissions. A directory that is not there, see whether the pool the journal is kept on is imported.
+
+-- c191de43456147b8b14b2ce54f653987
+Subject: The machine's ID could not be read
+Defined-By: atomos
+
+The journal's retention could not read /etc/machine-id, which names the directory of this machine's journal, and judged nothing.
+
+What to do: Every machine has its ID from its first boot: see why the file cannot be read.
+
+-- 3be09c6e8b5c47b1a2a0ee991ad0e241
+Subject: The clock is served to the networks
+Defined-By: atomos
+
+The time service's server answers NTP, over NTS and plain, or agrees NTS keys, on the address the entry names; its last such entry says the record it answers from, the clock's precision and the key its cookies are sealed under. A machine without a certificate answers NTP plain, and NTS with the negative acknowledgement alone.
+
+What to do: Nothing.
+
+-- d96cbfab88e04475a44c088761ae89fd
+Subject: A datagram that is no NTP request was dropped
+Defined-By: atomos
+
+The server received a datagram on NTP's port that is no request it answers, and dropped it unanswered. Said at most once a minute: ATOMOS_PASSED_OVER counts those passed over since, where there were any.
+
+What to do: Nothing: what the network sends is its own.
+
+-- 7795d04a01884930b953b2f816f98d8b
+Subject: A request over NTS was refused
+Defined-By: atomos
+
+The server answered a request over NTS with NTS's negative acknowledgement (NTSN, RFC 8915 section 5.7): its cookie does not open under the server's keys -- it was sealed under a key forgotten since, or by another server -- or its seal does not. The client agrees keys anew. Said at most once a minute: ATOMOS_PASSED_OVER counts those passed over since, where there were any.
+
+What to do: Nothing: a client whose cookies outlived the server's keys agrees new ones by itself.
+
+-- ad6eee15cdbb404c8a1cf6d3b2e7a929
+Subject: An NTS key exchange was refused or failed
+Defined-By: atomos
+
+A client's NTS key exchange with the server came to no keys: its TLS handshake failed, it asked no ntske/1, its request is none the server answers with keys, or it closed before its request ended. The entry names the client and why. Said at most once a minute: ATOMOS_PASSED_OVER counts those passed over since, where there were any.
+
+What to do: Nothing, where it is a client's own: a client that fails every time speaks no NTS this server takes.
+
+-- bc1b5671db9a4667bec8436d4b571fa8
+Subject: An NTS key exchange was closed at once
+Defined-By: atomos
+
+The server closed a client's key exchange as it came: 32 ran already, or 4 of the client's address, or no thread could be made for it. The entry names the client and which. Said at most once a minute: ATOMOS_PASSED_OVER counts those passed over since, where there were any.
+
+What to do: Where it lasts, many clients agree keys at once, or one address holds its connections open: see which in the firewall's counters.
+
+-- 76b1a065b918402ab81dfa105fa4e180
+Subject: A connection for an NTS key exchange could not be accepted
+Defined-By: atomos
+
+The server could not accept a connection on its key exchange's socket. Where the process or the machine ran out of descriptors or memory, it waits a tenth of a second before it accepts again; any other failure is the connection's own. Said at most once a minute: ATOMOS_PASSED_OVER counts those passed over since, where there were any.
+
+What to do: Where it lasts, see what holds the server's descriptors or the machine's memory.
+
+-- 47fa323b7d7843e397db937badee5f96
+Subject: An answer to an NTP request could not be sent
+Defined-By: atomos
+
+The server could not send its answer to a client's request, and the client asks again. The entry names the client and why. Said at most once a minute: ATOMOS_PASSED_OVER counts those passed over since, where there were any.
+
+What to do: Nothing, where it stays one; where it lasts, see the firewall and the route to the clients.
+
+-- 70f1ed1b1c2945909a4cac16365ce83a
+Subject: The keys NTS cookies are sealed under were turned over
+Defined-By: atomos
+
+The server made a new key to seal its NTS cookies under, as it does every day, and forgot its oldest: a cookie sealed under the key forgotten is refused, and its client agrees keys anew. ATOMOS_COOKIE_KEY names the new key by its number, ATOMOS_COOKIE_KEY_FORGOTTEN the one forgotten, where one was.
+
+What to do: Nothing.
+
+-- bb2ad760caab45e3b8d58fa83064c6fb
+Subject: The keys NTS cookies are sealed under could not be turned over
+Defined-By: atomos
+
+The server could not make a new key to seal its NTS cookies under, and tries again in a minute; its cookies are sealed under the key before meanwhile. Said at most once a minute: ATOMOS_PASSED_OVER counts those passed over since, where there were any.
+
+What to do: Where it lasts, the machine's randomness fails: report it with the entry.
+
+-- 1b41815acf0d493fb0c84d675022ba7b
+Subject: The updater was started in no mode it has
+Defined-By: atomos
+
+atomos-update was started with arguments that name none of its modes, and did nothing. The entry says the arguments and the modes it is started in by its units, by udev and by a person.
+
+What to do: Start it as the entry says. Where a unit of atomos's started it so, the image and the program are of different builds: install the machine's image again.
+
+-- c122013524f549ebbe9ce74ff286e443
+Subject: The updater's answer could not be written
+Defined-By: atomos
+
+A mode of atomos-update could not write its answer to whoever asked: the velocity brake's counts, a device's link for udev, the count the minimum is raised to, the machine's report, or the verdict on a push to the administrator's command. The entry says which, and what the system said. At the error level the answer was for a unit or for udev, which go without it; at the warning level it was for a command that went before it was written, and the work is done all the same.
+
+What to do: At the warning level nothing: the command that asked says the connection was cut. At the error level, see why the standard output the unit or udev reads was closed or full.
+
+-- 2478fd0d27a24b1a831f02263fb3e47b
+Subject: A push's connection could not be held
+Defined-By: atomos
+
+The writer of a push or the receiver is started by systemd for a connection it accepted, as its standard input, and could not hold it as a socket; nothing was read or written. The entry says what the system said, such as too many files open.
+
+What to do: Where the process ran out of descriptors, see what holds them; a program started by hand rather than by its socket unit has no connection to hold.
+
+-- 0d8840383c2b4f5492905973e211a4de
+Subject: The machine's hardware is not on record for the writer
+Defined-By: atomos
+
+The hardware the machine has -- its processor's capabilities, its memory, disks and network ports -- could not be read or recorded by atomos-update-hardware.service, or the writer could not read the record. The writer then holds each version to what the version that runs needs alone, and writes it past anything more it needs. The entry says why it was not read.
+
+What to do: See the unit atomos-update-hardware.service and `atomos doctor` on the machine, and mend what they say; the unit records the hardware again at its next start.
+
+-- b01c1cd2084c460eb1e9e54ec84494fe
+Subject: The machine's hardware is recorded for the writer
+Defined-By: atomos
+
+atomos-update-hardware.service read the hardware the machine has and recorded it for the writer, which holds every version pushed to what it needs. The entry says the memory, the processors, the disks and the wired ports read.
+
+What to do: Nothing.
+
+-- 2ca2d309854a4d2ea16787c312f1fe8e
+Subject: Secure Boot is not enforced by the firmware
+Defined-By: atomos
+
+atomos-update-hardware.service read the firmware's Secure Boot state as off or in setup mode at this start, and its unit fails. Updates are written all the same, as refusing them would leave the machine unpatched.
+
+The build says the same as the finding secure-boot-not-enforced, which atomos's documentation explains.
+
+What to do: Turn Secure Boot on in the firmware's setup, with the platform key enrolled.
+
+-- d64fb2ae682b4e02b15d81c840b2df11
+Subject: The machine lacks what the version that runs needs
+Defined-By: atomos
+
+The machine's hardware was read to lack what the version that runs needs, as the manifest that proves the version signs it -- yet that version runs here, so a reader of atomos's misread the machine, or the machine changed under it. Said by atomos-update-hardware.service at every start, which fails, and by the writer of each version it writes; no update is refused for it. The entry names the shortfall.
+
+The build says the same as the finding below-image-minimum, which atomos's documentation explains.
+
+What to do: Run `atomos doctor` on the machine and compare what it reads with the hardware; report a misreading as a fault of atomos.
+
+-- d6557eefc97f41e7b17e1eda1357cc9c
+Subject: An update recommends more than the machine has
+Defined-By: atomos
+
+The version written recommends more of the machine than it has in one dimension -- memory, processors, disks or ports -- and was written all the same: the machine has what it needs at the minimum, and the version runs. The entry names the version and the dimension.
+
+What to do: Give the machine what the version recommends, or acknowledge the finding of that dimension in the machine's configuration: below-recommended-memory, below-recommended-processors, below-recommended-disks or below-recommended-ports.
+
+-- c86a2a404c774caf82a20fc6bfba6b79
+Subject: The machine is not compared with what its version needs
+Defined-By: atomos
+
+atomos-update-hardware.service recorded the machine's hardware, and did not hold it to what the version that runs needs. At the notice level no manifest proves that version, which the check of the boot says on its own; at the critical level the version that runs could not be read, and the unit fails. The entry says why.
+
+What to do: At the critical level, see why the version that runs did not read: the entry names the file. At the notice level, see the entries of atomos-update-floor.service on this start.
+
+-- a32fa824217645d3b153e6d4333c9595
+Subject: An earlier reason to start the machine again was not taken away
+Defined-By: atomos
+
+A run that decides whether the machine starts again -- the trial's unit, or the writer of a push -- takes away first every reason an earlier run left in /run/atomos-update-restart, and could not: it decided nothing, and its unit failed. The entry says what the system said.
+
+What to do: See why /run/atomos-update-restart cannot be written; the unit that starts the machine again acts on what is left there.
+
+-- 32b863f445804e64bf064b5fa106a389
+Subject: The machine is not started again
+Defined-By: atomos
+
+atomos-update decided that the machine starts again -- into a version it wrote, or for a trial whose boot did not complete -- and could not leave the reason for the unit that starts it again. A version written is in place, and starts at the machine's next start; a trial is decided again at its next run. The entry names the version and what the system said.
+
+What to do: See why /run/atomos-update-restart cannot be written, and start the machine again by hand where it is to start the version now.
+
+-- 1456637ab9f541139f9fbfc49ab033c5
+Subject: A version on trial did not complete its boot
+Defined-By: atomos
+
+The version that runs is on trial, and its boot did not complete within the trial window, or a check of the boot's assessment failed for good: the machine starts again, a try counted off, into this version's next try or the version before it.
+
+What to do: Read the entries of this boot before this one: the failed unit says why the version did not complete its boot. Publish a version that mends it.
+
+-- 095091cb3eb04b53a7aca53d682a6bca
+Subject: No version on the ESP has a try left
+Defined-By: atomos
+
+The version that runs is on trial and its boot did not complete, and no version on the ESP has a try left: starting the machine again would start this version again, or one no better, so the machine stays where it is, and the unit fails.
+
+What to do: A person decides: read why the boots failed, then choose a version from the boot menu, or publish one that mends it.
+
+-- f1743c146cef47db91c31486ed964025
+Subject: Whether the machine starts again is not decided
+Defined-By: atomos
+
+The trial's unit could not read the boot's state on trial -- the firmware's variables or the ESP -- and the machine is not started again. The entry says what did not read.
+
+What to do: See why the ESP or the firmware's variables do not read: the unit decides again at its next run.
+
+-- a3b3038c77184d6fb9136fbe5645969a
+Subject: Whether the version that runs is marked good is not known
+Defined-By: atomos
+
+The boot's assessment could not be read -- the firmware's variable or the ESP unread, or the boot counted in a file the ESP holds under none of its names -- so the minimum version is not raised, and atomos-update-raise.service fails rather than skip: a minimum never raised with nobody told would be no minimum. The entry says what was read.
+
+What to do: Mend what the entry names; the raise runs again at the next start.
+
+-- 240e447cb3984c20bf31200530282b13
+Subject: Whether the clock is set could not be read
+Defined-By: atomos
+
+The kernel would not say whether the wall clock is set, and atomos-update takes it as not set: a minimum is not told ahead of the clock, and a push is not judged. The entry says the kernel's answer.
+
+What to do: See whether the unit's confinement grants reading the clock; it is a fault of the image where it does not.
+
+-- 8cfd93f012254725aace458b77999e04
+Subject: The minimum version could not be read
+Defined-By: atomos
+
+The minimum version the TPM holds, or the version that runs, could not be read, and the version that runs is not held to the minimum, or the minimum not raised: the unit fails, and a version on trial falls back. The entry says what did not read.
+
+What to do: Mend what the entry names -- the TPM out of reach, its owner authorization set by another system, the ESP unread -- and start the unit again.
+
+-- 4dee7fa4e23d42acb3ac07506d9f7c0e
+Subject: The version that runs is held to the minimum version
+Defined-By: atomos
+
+The minimum version the machine's TPM holds is in force, and the version that runs is of its day or later. The entry names the minimum's day, the version, and whether a manifest proves it.
+
+What to do: Nothing.
+
+-- 1c8dc0a7edcc4068a69659dd5d49508f
+Subject: The minimum version is ahead of the clock
+Defined-By: atomos
+
+The TPM holds a minimum version after tomorrow, by a clock its keeper set: its counter was counted ahead, by a process that may open the TPM or another system's counter. The minimum is not enforced, nor raised; a version is held to the last version proven and marked good instead, as the TPM records it. The state ends by itself on the minimum's day. The entry names the day.
+
+What to do: Find what counted the TPM's counter ahead. Nothing lowers it: wait for its day, or install the machine again with another TPM.
+
+-- d500d8e7c7734d19bf538ad6c3c0c134
+Subject: The minimum version is raised
+Defined-By: atomos
+
+The version that runs is marked good, and the minimum version the machine's TPM holds is raised to its day: no version of an earlier day is taken again. The entry names the version, the minimum's day before, and the days it is raised by.
+
+What to do: Nothing.
+
+-- 564d45124cf24eea8fa12b56c388d8ca
+Subject: The version that runs is held to the minimum by its name alone
+Defined-By: atomos
+
+No manifest an administrator signed lies beside the UKI of the version that runs, and no proven version raised the minimum yet -- the manifest was taken away before the first boot was marked good, or the disk was laid by an older build. The version is held to the minimum by the name it was started under alone, which an older UKI renamed newer would pass; it raises no minimum, and an update is held to the minimum and that name. The entry names the version and where its manifest would lie.
+
+What to do: Push an update, which brings its manifest, or install the machine again from a build of this atomos, which lays the manifest at once.
+
+-- d06ac923542d4a92b734ece65c8fbf49
+Subject: The version that runs has no manifest beside it
+Defined-By: atomos
+
+No manifest an administrator signed lies beside the UKI of the version that runs, and the minimum was raised by a version a manifest proved: every disk a build lays and every update carries its manifest, so this UKI's was taken away, and an older UKI renamed is not told from a newer one by its name. The version is refused as a version whose manifest is refused: the check of the boot fails, a version on trial falls back, and the minimum is not raised. The entry names the version and where its manifest would lie.
+
+What to do: Find who changed the ESP. Choose the version before from the boot menu, or push an update.
+
+-- dc937167947a4c8c95e2ba3fa3e74b76
+Subject: The version that runs is not proven by its manifest
+Defined-By: atomos
+
+The manifest beside the UKI of the version that runs does not prove it: it does not read, is not signed by an administrator of the image, is for another machine or another version, or another system was started. The check of the boot fails, a version on trial falls back, and the minimum is not raised to it. The entry names the version and why.
+
+What to do: Find who changed the ESP. Choose the version before from the boot menu, or push an update.
+
+-- cdec99d93ceb4553b3d9a824247c3c54
+Subject: The version that runs is below the minimum version
+Defined-By: atomos
+
+The version that runs is of a day before the minimum version the TPM holds; at the critical level the clock was not set when asked, so the minimum could not be told ahead of it. A version marked good is never gone back from: one on trial falls back, and one started by hand from the boot menu is said so, its check failed. The entry names the version and the minimum's day.
+
+What to do: Start a version of the minimum's day or later. Where the clock was not set, see `atomos-time status`; the check is judged again once it is.
+
+-- 89866f2b681c4033aa759b455e021e1a
+Subject: The version that runs is below the last version proven
+Defined-By: atomos
+
+The version that runs is of a day before the last version a manifest proved and this machine marked good, as the TPM records it beside the minimum; or the minimum is ahead of the clock, the TPM holds no such record, and no manifest still taken proves the version, so it is held closed. One on trial falls back; one started by hand from the boot menu is said so, its check failed. The entry names the version and the record, or why there is none.
+
+What to do: Start the version recorded or a later one. Where the record was taken away, the next update published for this machine passes its trial and records itself once it is marked good.
+
+-- 65ec10bb79124c1c88f9a39ddd9c2398
+Subject: The version that runs is of no day the minimum takes
+Defined-By: atomos
+
+The version that runs is named for no moment, or for a day after tomorrow -- its build host's clock ahead -- and is neither held to the minimum nor raises it, which would put it above every release before it. The entry names the version.
+
+What to do: Start a version a build named; set the build host's clock and build again where its version is of a day to come.
+
+-- b56876ba9fc54def83fa9f933125b665
+Subject: The version that runs passes by its manifest's days
+Defined-By: atomos
+
+The minimum is ahead of the clock and the TPM holds no record of the last version proven and marked good to hold the version that runs to in its place. It passes, as a manifest an administrator signed for this machine proves it -- an update to its last day, or a build's proof on the day it was signed -- and records itself once it is marked good. The entry names the version, why there is no record, and the manifest's last day.
+
+What to do: Nothing, once the version is marked good; see the record's cause where it was taken away.
+
+-- 664f071c20d14e5ba458dc9408a2c19e
+Subject: The record of the last version proven could not be read
+Defined-By: atomos
+
+The TPM's record of the last version proven and marked good, beside the minimum, could not be read this start. At the warning level the version is held to the minimum alone; at the critical level the minimum could not hold it -- the clock is not synchronised, the minimum is ahead of it, or the version is below or without the record -- and the entry after it says what follows. The entry says why the record was not read.
+
+What to do: See whether another program's index is at the record's handle, or the TPM refused; the next start reads it again.
+
+-- 103e4d834c8b478fab2b7d8629d68bf4
+Subject: The version that runs is recorded as the last proven
+Defined-By: atomos
+
+The version that runs, proven by its manifest and marked good, is recorded in the TPM beside the minimum as the last version proven, which a version is held to while the minimum is ahead of the clock. The entry names the version.
+
+What to do: Nothing.
+
+-- b6d76b4b42af4208b7074c4d2b28cb92
+Subject: The version that runs is not recorded as the last proven
+Defined-By: atomos
+
+The version that runs, marked good, is not recorded in the TPM as the last version proven: it is of no day or a day after tomorrow, the record or the version did not read, or the record was not left for the TPM. A version is held to the earlier record while the minimum is ahead of the clock; the raise goes on. The entry says why.
+
+What to do: Mend what the entry names; the next start marked good records it.
+
+-- 6e21eb1497594e499146fabd4e332482
+Subject: What the velocity brake counts could not be read
+Defined-By: atomos
+
+`atomos-update brake` could not read the ledger on the ESP, what the image carries, or the boot's clock, and showed nothing. The ledger is read and never written here. The entry says what did not read.
+
+What to do: Mend what the entry names; the writer puts a ledger that does not read aside at the next push, and says so.
+
+-- 91065583789c43908fed98ce0c2f7df3
+Subject: The velocity brake's ledger was put aside
+Defined-By: atomos
+
+The velocity brake's ledger on the ESP did not read: it is put aside, a new one begun, and every act is held for an approval for a day, as no count is known. The entry says why it did not read.
+
+What to do: Approve what is to pass within the day with `atomos approve`, and find what changed the ESP.
+
+-- 439e979e02a84d94a5ecea9f32cff1ce
+Subject: The velocity brake begins an epoch
+Defined-By: atomos
+
+The velocity brake begins an epoch: no count of earlier acts is known -- the ledger lost, rolled back or not anchored where it was -- so every act is held for an approval for a day, and the ledger is never taken for one with nothing in it (decision 0097). The entry says the cause.
+
+What to do: Approve what is to pass within the day with `atomos approve`, and find the cause the entry names.
+
+-- 281fb8a46bc944cda5b1c86bbe3c9ac5
+Subject: The velocity brake counts without the TPM's clock
+Defined-By: atomos
+
+The boot's identifier and the TPM's clock were not read, and the velocity brake holds every act of an earlier boot in its windows: it blocks sooner, never later. The entry says why they were not read.
+
+What to do: See the unit that reads them before the writer, and the TPM's state.
+
+-- 2a3e80e2e35f410fa1ad3a80a5461c21
+Subject: The velocity brake's ledger is not held to its anchor
+Defined-By: atomos
+
+The velocity brake's ledger is held to the machine's history alone at this pass, not to its anchor in the TPM, which was not read. The entry says why.
+
+What to do: See the brake's unit and the TPM's state; the next pass reads the anchor again.
+
+-- 4b14c01c2c504cadae51283110c33040
+Subject: An update passes the velocity brake approved
+Defined-By: atomos
+
+A version passes the velocity brake by an approval of its acts, which are recorded as approved and counted. The entry names the version and who approved it.
+
+What to do: Nothing, where the approvers named meant it.
+
+-- 540ea79a86ab49beb711a3270fb864da
+Subject: The recovery key approved an update
+Defined-By: atomos
+
+The project's recovery key approved a version past the velocity brake. It gives every consent alone, so every use of it is said (Q-384). The entry names the version.
+
+What to do: Confirm with every administrator that the use was meant; where it was not, the paper is in someone else's hands -- replace the recovery key.
+
+-- 035c81d133e2402a8fb9b94eac05d230
+Subject: An update reaches half a limit of the velocity brake
+Defined-By: atomos
+
+A version written reaches half a limit of the velocity brake: it is written, and every administrator is told; the next act past the limit is blocked. The entry names the version and the counts.
+
+What to do: Nothing, where the acts were meant; plan known bulk work as an approved plan.
+
+-- c720114562c94f4eaa5e876fc3dba2f1
+Subject: The velocity brake blocks an update
+Defined-By: atomos
+
+A version pushed is not written: its acts go past a limit of the velocity brake, or want a consent, and the machine keeps the version it runs. The entry names the version, its signer, the counts, and the statement an approval names.
+
+What to do: Where the acts were meant, release them with `atomos approve` and the statement the entry names, signed as the entry says; where they were not, revoke the signer's key.
+
+-- ce88898d096243d788daa726359cbf66
+Subject: The velocity brake still blocks an update
+Defined-By: atomos
+
+A version pushed again is not written: the velocity brake blocked it at an earlier pass, and it stays blocked until approved, as waiting is no release. The entry names the version, its signer, the counts, and the statement an approval names.
+
+What to do: Where the acts were meant, release them with `atomos approve` and the statement the entry names, signed as the entry says; where they were not, revoke the signer's key.
+
+-- 71294572161c4bd9a8c8c1e391f8ce25
+Subject: An approval does not release an update
+Defined-By: atomos
+
+The approval offered with a version the velocity brake blocks does not release it: signed by someone who may not consent, or for other acts. The entry names the version and why.
+
+What to do: Have the approval signed as the brake's entry says, and push again.
+
+-- ba3fc07ec93f4711b379102509d969fb
+Subject: An update is written
+Defined-By: atomos
+
+A version an administrator pushed and signed is written into the free slot and its UKI onto the ESP: the machine starts it next, on trial, and keeps it once it starts with no unit failed. The entry names the version, its signer and where it was written.
+
+What to do: Nothing.
+
+-- 2b89cd38f2034dbf8624c7082fed81e0
+Subject: A file on the ESP was not taken away
+Defined-By: atomos
+
+The writer could not take away a file of an earlier version from the ESP; the version pushed is written all the same, and the file takes room the next update may need. The entry names the file and what the system said.
+
+What to do: See why the ESP refused; the next write tidies it again.
+
+-- 24c94e0e9a464f04b3543b6374fe3f59
+Subject: An update is refused for its signature
+Defined-By: atomos
+
+The manifest pushed is not written: its signature does not hold, it is not signed by an administrator of the project, it is signed by another scheme than updates are, or it is a build's proof rather than an update. Nothing is wrong with the machine, which keeps the version it runs. The entry says which.
+
+What to do: Publish the version with `atomos publish`, signed by an administrator the machine admits; where nobody of the project pushed it, find who holds a way to the receiver.
+
+-- 57443b8614954779818ed1ca31b8cc90
+Subject: An update is refused for its manifest
+Defined-By: atomos
+
+The manifest pushed is not written: it does not read, it is for another machine or project, it expired, or it brings a version built after tomorrow. Nothing is wrong with the machine, which keeps the version it runs. The entry says which.
+
+What to do: Publish the version again with `atomos publish` for this machine; set the build host's clock where its version is of a day to come.
+
+-- 5f25b4add4834e4f89f7f62bd43d0b32
+Subject: An update is refused below the minimum version
+Defined-By: atomos
+
+The version pushed was built before the day of the minimum version the machine's TPM holds: a version marked good is never gone back from, and nothing is written. The entry names the version and the minimum's day.
+
+What to do: Publish a version built on the minimum's day or later.
+
+-- 48a37bfeb0c84954a584d1f5500839e9
+Subject: An update is refused as older than the version that runs
+Defined-By: atomos
+
+The version pushed is older than the version that runs: a machine is never taken back to an older version, and nothing is written. The entry names both versions.
+
+What to do: Publish a version newer than the one the machine runs.
+
+-- c8858a80b7034defa8f19d1b932f2ab6
+Subject: An update is refused as it does not suit the machine
+Defined-By: atomos
+
+The version pushed needs more of the machine's hardware than it has, or is taken only from a later version than the one that runs, as a component steps one generation at a time. Nothing is written, and the version that runs stays. The entry says what it needs.
+
+What to do: Push the version it is taken from first, and mark it good; or give the machine what the version needs.
+
+-- 5167f9a1c00e476e9065393972f58e67
+Subject: A push is not taken
+Defined-By: atomos
+
+The writer took nothing of a push, and nothing is wrong with the machine: the version that runs is on trial, there is nothing newer, the boot loader is told to start a pinned entry, the slot asked for is the one the machine runs from, the clock is not set by a source that proved who it is, or the connection was cut and what was written cleared. The entry says which.
+
+What to do: Mend what the entry names and push again; a version on trial is marked good once its boot completes.
+
+-- 8502f0dd08bf496db9f3ba94770774cf
+Subject: An update could not be written
+Defined-By: atomos
+
+Writing the version pushed failed for a fault of the machine's -- a device refused, the ESP is full, what was written does not read back, the TPM refused -- and the free slot is left cleared; the machine keeps the version it runs. The entry says what failed.
+
+What to do: Mend what the entry names -- a failing disk, a full ESP -- and push again.
+
+-- e2d675904c044f7a80aab4a3d1e43334
+Subject: The update's receiver could not serve a connection
+Defined-By: atomos
+
+The receiver, started for a connection on its port, could not serve it for a fault of the machine's: its credentials, the machine's settings, its administrators or its key did not read, or the writer or the report could not be reached. The entry says what.
+
+What to do: Mend what the entry names; where the receiver's key is missing, see that the machine's vault opened at boot.
+
+-- fc4e438e82dd439e92d05be965b1dad6
+Subject: The update's receiver refused a connection
+Defined-By: atomos
+
+The receiver refused a connection before reading anything of it: its client said nothing within the handshake's deadline, or showed no certificate an admitted administrator's key issued for the machine's update or report principal. The entry names the peer and why.
+
+What to do: Nothing for a stray connection. Where an administrator's push was refused, see that their key is admitted and their certificate for this machine; where they are many, find who tries the port.
+
+-- 040158d2cee047168fe02ede43358c29
+Subject: An administrator pushes an update
+Defined-By: atomos
+
+An administrator's command connected to the receiver under their certificate and pushes a version, handed to the writer of the free slot. The entry names the administrator, the peer and the slot.
+
+What to do: Nothing.
+
+-- 1f4ac987d9f84ab3ba829a45ebfe04ed
+Subject: A push ended
+Defined-By: atomos
+
+A push the receiver relayed ended: the writer's verdict, as the administrator's command was told it, or the cause where it ended before the writer said what it did. The entry names the administrator and the peer.
+
+What to do: Nothing; the writer's own entries say what was written or refused.
+
+-- 3ae607a8e6184809bf38e6f72cd99b16
+Subject: A report was cut short
+Defined-By: atomos
+
+An administrator's command asked for the machine's report and went before the whole report was written. The entry names the administrator, the peer and the cause.
+
+What to do: Nothing; the command asks again.
+
+-- 6d13fc2a26e54141acc7e165d26526ad
+Subject: The machine's report could not be read
+Defined-By: atomos
+
+What the machine is -- its settings, the version that runs, its root hash, its boot's state -- could not be read for the report, and none was given. The entry says what did not read.
+
+What to do: Mend what the entry names; where the settings are missing, the machine is not one an update reaches.
+
+-- 2a6bf3949c4e4fde823de95941ec0823
+Subject: A device is linked to no slot
+Defined-By: atomos
+
+udev asked which slot a disk or partition is, and the disk the machine started from or its table could not be read: the device is linked to none. On a machine that does not start from a slot -- a test's, a container -- this is so for every device. The entry says why.
+
+What to do: Nothing, where the machine does not start from a slot; otherwise see the disk the entry names.
+
+-- fdace22a75b84508b6bb5001fb225e10
+Subject: Entries left out for their number
+Defined-By: atomos
+
+One line of the program's source said more entries within the interval than the journal takes from it, and the rest were left out, counted. The entry names the line, how many were left out and in how long. A program that says the same thing that often is usually caught in a loop: something it needs failing again at once, such as a permission refused or a peer that is not there.
+
+What to do: Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.
+
+-- 16fd6dc839b944b29e0dcf109d8f44ce
+Subject: A connection could not be accepted
+Defined-By: atomos
+
+The program serves a socket and could not accept a connection on it, as many times in a row as the entry says. Each failure waits twice as long as the one before, up to a second, and a run is said at its first, second, fourth and eighth failure and on. At the error level the process or the machine has run out of something -- open files (EMFILE, ENFILE), memory or buffers -- and nothing but time or a person mends it; at the warning level a client went before its connection was taken.
+
+What to do: At the error level, see what holds the program's descriptors or the machine's memory, and mend that; the program goes on by itself, and says when it accepts again. At the warning level nothing, unless the entries go on.
+
+-- 32a5c580d53740aab5586ea36548716d
+Subject: Connections are accepted again
+Defined-By: atomos
+
+The program accepted a connection after a run of failures to accept, whose number the entry says: the run is over.
+
+What to do: Nothing.

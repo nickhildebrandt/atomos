@@ -12,8 +12,12 @@ use atomos_journal::Priority;
 /// (decision 0256), from the line that calls it: each of its lines a line
 /// of the journal's where it is written as text.
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 pub fn say(priority: Priority, text: &str) {
-    atomos_journal::say(priority, text);
+    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(priority, text));
 }
 
 /// Says `error` to the journal at `priority`, after `what` failed: its

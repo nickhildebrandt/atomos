@@ -37,9 +37,13 @@ impl Journal {
     /// An entry of `priority`, said from the line that calls it:
     /// `<4>atomos-forecasts: ...` where it is written as text.
     #[track_caller]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+    )]
     pub fn say(&self, priority: Priority, text: impl fmt::Display) {
         let message = format!("atomos-forecasts: {text}");
-        let entry = Entry::new(priority, &message);
+        let entry = Entry::unidentified(priority, &message);
         self.0
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

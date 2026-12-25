@@ -26,7 +26,6 @@ mod recorded;
 
 use std::collections::HashMap;
 use std::fmt;
-use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
@@ -37,7 +36,15 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_cryptography::tls::{Dates, NtsClient, Validity};
 use atomos_error::said;
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::Message;
+use atomos_journal::message::time::{
+    NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
+    SERVER_CERTIFICATE_PROVISIONAL, TIME_CONFIGURATION_UNREADABLE, TIME_REQUEST_FAILED,
+    TIME_SERVER_LOOP, TIME_SERVER_REFUSED_CLIENT, TIME_SERVICE_NOT_STARTED, TIME_SOCKETS_UNPOLLED,
+    TIME_SYNCHRONISATION_STARTED,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::ClockAction;
 use atomos_ntp::algorithm::kalman::{AlgorithmConfiguration, KalmanControllerMessage};
 use atomos_ntp::configuration::{Operator, SourceConfiguration, SourceId, Synchronisation};
@@ -57,7 +64,7 @@ use crate::configuration::{Configuration, operator};
 use crate::hypervisor::Reads;
 use crate::key_exchange::{self, Agreed};
 use crate::lookup;
-use crate::program::{Context, say};
+use crate::program::Context;
 use crate::saved::{self, Saver};
 use crate::steered::{self, Steered};
 use crate::steering::{Bounds, Leap, Refusal, Request};
@@ -385,7 +392,7 @@ impl Synchroniser {
         &mut self,
         hypervisor: &mut dyn Reads,
         longest: Duration,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) {
         self.exchanges(journal);
         self.hypervisor(hypervisor, journal);
@@ -395,7 +402,7 @@ impl Synchroniser {
     }
 
     /// Key exchanges started where due, and those done taken in.
-    fn exchanges(&mut self, journal: &mut dyn Write) {
+    fn exchanges(&mut self, journal: &mut dyn Journal) {
         let now = Instant::now();
         for index in 0..self.servers.len() {
             if matches!(self.servers[index].standing, Standing::Waiting(at) if at <= now) {
@@ -410,9 +417,10 @@ impl Synchroniser {
                     let server = &mut self.servers[index];
                     server.failures = server.failures.saturating_add(1);
                     let wait = retry_after(server.failures);
-                    say(
+                    said_of_server(
                         journal,
-                        Priority::Warning,
+                        (Priority::Warning, &NTS_KEYS_NOT_AGREED),
+                        &server.name,
                         format_args!(
                             "no keys agreed with {}, asked again in {} s: {}",
                             server.name,
@@ -451,16 +459,17 @@ impl Synchroniser {
         index: usize,
         agreed: Agreed,
         address: SocketAddr,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) {
         // An exchange begun before the clock was set, ended after it: its
         // certificate, judged by the image's dates, is judged again, by the
         // clock.
         if agreed.validity != Validity::Current && self.set {
             let server = &mut self.servers[index];
-            say(
+            said_of_server(
                 journal,
-                Priority::Info,
+                (Priority::Info, &NTS_KEYS_AGREED_AGAIN),
+                &server.name,
                 format_args!(
                     "the clock was set while keys were agreed with {}: they are agreed again, its \
                      certificate judged by the clock",
@@ -483,9 +492,10 @@ impl Synchroniser {
         };
         let id = SourceId(u32::try_from(index).unwrap_or(u32::MAX));
         let server = &mut self.servers[index];
-        say(
+        said_of_server(
             journal,
-            Priority::Info,
+            (Priority::Info, &NTS_KEYS_AGREED),
+            &server.name,
             format_args!(
                 "keys agreed with {}, {} cookie(s); asking the time at {address}",
                 server.name,
@@ -494,18 +504,20 @@ impl Synchroniser {
         );
         match agreed.validity {
             Validity::Current => {}
-            Validity::Within { window } => say(
+            Validity::Within { window } => said_of_server(
                 journal,
-                Priority::Info,
+                (Priority::Info, &SERVER_CERTIFICATE_PROVISIONAL),
+                &server.name,
                 format_args!(
                     "{}'s certificate was judged while the clock is not set: counted only for a \
                      time from {} to {} seconds since 1970, and asked again once the clock is set",
                     server.name, window.begins, window.ends
                 ),
             ),
-            Validity::Lapsed { window } => say(
+            Validity::Lapsed { window } => said_of_server(
                 journal,
-                Priority::Warning,
+                (Priority::Warning, &SERVER_CERTIFICATE_LAPSED),
+                &server.name,
                 format_args!(
                     "{}'s certificate ended after the image's date and before the clock as it \
                      reads, at {} seconds since 1970: taken while the clock is not set, \
@@ -543,7 +555,7 @@ impl Synchroniser {
         &mut self,
         index: usize,
         actions: Vec<NtpSourceAction>,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) {
         let id = SourceId(u32::try_from(index).unwrap_or(u32::MAX));
         for action in actions {
@@ -577,9 +589,10 @@ impl Synchroniser {
                 NtpSourceAction::Demobilise => {
                     self.system.handle_source_remove(id);
                     let server = &mut self.servers[index];
-                    say(
+                    said_of_server(
                         journal,
-                        Priority::Warning,
+                        (Priority::Warning, &TIME_SERVER_REFUSED_CLIENT),
+                        &server.name,
                         format_args!(
                             "{} refused this client, and is left alone for an hour",
                             server.name
@@ -595,14 +608,15 @@ impl Synchroniser {
     /// Whether server `index` follows this machine, as its last answer
     /// said (RFC 5905 section 7.3, a timing loop): said once as it begins,
     /// and its reason while it lasts.
-    fn followed(&mut self, index: usize, looped: bool, journal: &mut dyn Write) {
+    fn followed(&mut self, index: usize, looped: bool, journal: &mut dyn Journal) {
         let server = &mut self.servers[index];
         let reason = Unselectable::Loop.to_string();
         let told = server.reason.as_deref() == Some(reason.as_str());
         if looped && !told {
-            say(
+            said_of_server(
                 journal,
-                Priority::Warning,
+                (Priority::Warning, &TIME_SERVER_LOOP),
+                &server.name,
                 format_args!(
                     "{} follows this machine (a timing loop): its time is not taken",
                     server.name
@@ -623,7 +637,7 @@ impl Synchroniser {
     /// clock afresh. Error estimates and a leap state not taken are told
     /// again with the controller's next word; the kernel grows its maximum
     /// error by itself meanwhile.
-    fn system_actions(&mut self, actions: Vec<SystemAction>, journal: &mut dyn Write) {
+    fn system_actions(&mut self, actions: Vec<SystemAction>, journal: &mut dyn Journal) {
         let mut halted = None;
         for action in actions {
             match action {
@@ -662,7 +676,7 @@ impl Synchroniser {
     }
 
     /// Every timer that ran out, run.
-    fn timers(&mut self, journal: &mut dyn Write) {
+    fn timers(&mut self, journal: &mut dyn Journal) {
         let now = Instant::now();
         for index in 0..self.servers.len() {
             let Standing::Asking(asked) = &mut self.servers[index].standing else {
@@ -689,14 +703,15 @@ impl Synchroniser {
         &mut self,
         index: usize,
         polled: Result<Vec<NtpSourceAction>, atomos_ntp::packet::Error>,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) {
         match polled {
             Ok(actions) => self.source_actions(index, actions, journal),
             Err(error) => {
-                say(
+                said_of_server(
                     journal,
-                    Priority::Warning,
+                    (Priority::Warning, &TIME_REQUEST_FAILED),
+                    &self.servers[index].name,
                     format_args!(
                         "no request could be made of {}: {}",
                         self.servers[index].name,
@@ -711,7 +726,7 @@ impl Synchroniser {
 
     /// The sockets waited on until the next timer, or `longest`, or the word
     /// to stop ([`Synchroniser::stop_on`]), and what came on them read.
-    fn waited(&mut self, longest: Duration, journal: &mut dyn Write) {
+    fn waited(&mut self, longest: Duration, journal: &mut dyn Journal) {
         let now = Instant::now();
         let mut until = now + longest;
         for server in &self.servers {
@@ -763,13 +778,18 @@ impl Synchroniser {
     /// have something, read -- nothing where `poll(2)` failed, which it
     /// does only when a signal came or the kernel had no memory for it: the
     /// next round waits again.
-    fn read(&mut self, asking: &[usize], ready: Result<Vec<bool>, Errno>, journal: &mut dyn Write) {
+    fn read(
+        &mut self,
+        asking: &[usize],
+        ready: Result<Vec<bool>, Errno>,
+        journal: &mut dyn Journal,
+    ) {
         let ready = match ready {
             Ok(ready) => ready,
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &TIME_SOCKETS_UNPOLLED,
                     format_args!(
                         "the servers' sockets could not be waited on: {}",
                         said(&error)
@@ -786,7 +806,7 @@ impl Synchroniser {
     }
 
     /// What came on server `index`'s socket, read and handed to its source.
-    fn received(&mut self, index: usize, journal: &mut dyn Write) {
+    fn received(&mut self, index: usize, journal: &mut dyn Journal) {
         let Standing::Asking(asked) = &mut self.servers[index].standing else {
             return;
         };
@@ -810,6 +830,25 @@ impl Synchroniser {
         );
         self.source_actions(index, actions, journal);
     }
+}
+
+/// The field an entry about one time server names it in, as the
+/// configuration names it.
+pub const TIME_SERVER: FieldName = FieldName::new("ATOMOS_TIME_SERVER");
+
+/// `text`, an instance of `message` at `priority` about the time server
+/// `server`, said in `journal` from the line that calls it, the server
+/// named in [`TIME_SERVER`].
+#[track_caller]
+fn said_of_server(
+    journal: &mut dyn Journal,
+    (priority, message): (Priority, &'static Message),
+    server: &str,
+    text: impl fmt::Display,
+) {
+    let text = text.to_string();
+    let fields = [(TIME_SERVER, server)];
+    journal.record(&Entry::new(priority, message, &text).with(&fields));
 }
 
 /// `nanoseconds` as seconds.
@@ -924,35 +963,43 @@ pub fn synchronise(
         Result<OwnedFd, Errno>,
     ),
     hypervisor: &mut dyn Reads,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) -> ExitCode {
     let configuration = match crate::program::configuration(&context.configuration) {
         Ok(configuration) => configuration,
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(
+                Priority::Error,
+                &TIME_CONFIGURATION_UNREADABLE,
+                said(&error),
+            );
             return ExitCode::FAILURE;
         }
     };
     let suffixes = match crate::program::suffixes(&context.suffixes) {
         Ok(suffixes) => suffixes,
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(
+                Priority::Error,
+                &TIME_CONFIGURATION_UNREADABLE,
+                said(&error),
+            );
             return ExitCode::FAILURE;
         }
     };
     let client = match client {
         Ok(client) => client,
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(Priority::Error, &TIME_SERVICE_NOT_STARTED, said(&error));
             return ExitCode::FAILURE;
         }
     };
     let stop = match stop {
         Ok(stop) => stop,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &TIME_SERVICE_NOT_STARTED,
                 format_args!("no word to stop can be waited for: {}", said(&error)),
             );
             return ExitCode::FAILURE;
@@ -974,9 +1021,9 @@ pub fn synchronise(
         ),
         journal,
     );
-    say(
-        journal,
+    journal.say(
         Priority::Info,
+        &TIME_SYNCHRONISATION_STARTED,
         format_args!(
             "keeping the clock from {} server(s), {} known operator(s) and {} of none known to \
              agree{}",
@@ -1042,6 +1089,13 @@ mod tests {
     use atomos_cryptography::tls::{
         NtsClient, Server as TlsServer, Uninterrupted, Validity, Window,
     };
+    use atomos_journal::message::Message;
+    use atomos_journal::message::time::{
+        NTS_KEYS_AGREED, NTS_KEYS_AGREED_AGAIN, NTS_KEYS_NOT_AGREED, SERVER_CERTIFICATE_LAPSED,
+        SERVER_CERTIFICATE_PROVISIONAL, TIME_REQUEST_FAILED, TIME_SERVER_LOOP,
+        TIME_SERVER_REFUSED_CLIENT, TIME_SYNCHRONISATION_STARTED,
+    };
+    use atomos_journal::{Priority, Recording};
     use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::packet::{self, Answer, NtpLeapIndicator};
@@ -1129,8 +1183,25 @@ mod tests {
         )
     }
 
-    pub(super) fn said(journal: &[u8]) -> String {
-        String::from_utf8(journal.to_vec()).expect("text")
+    /// The names of the messages `journal` was told, in order.
+    pub(super) fn said(journal: &Recording) -> Vec<&'static str> {
+        journal.said()
+    }
+
+    /// The servers the entries of `message` in `journal` name, in order,
+    /// as their field [`super::TIME_SERVER`] holds them.
+    pub(super) fn servers(journal: &Recording, message: &Message) -> Vec<String> {
+        journal
+            .of(message)
+            .iter()
+            .map(|entry| {
+                let [(name, server)] = entry.fields.as_slice() else {
+                    panic!("one field: {entry:?}");
+                };
+                assert_eq!(name, super::TIME_SERVER.word());
+                server.clone()
+            })
+            .collect()
     }
 
     /// The kernel as a model, whose wall clock is `behind` the true time
@@ -1172,7 +1243,7 @@ mod tests {
         directory: &Path,
         (behind, epoch): (&Arc<Mutex<i64>>, i64),
         work: impl FnOnce() -> T + Send,
-    ) -> (T, Vec<Change>, String)
+    ) -> (T, Vec<Change>, Recording)
     where
         T: Send,
     {
@@ -1185,7 +1256,7 @@ mod tests {
         directory: &Path,
         (behind, epoch, marked): (&Arc<Mutex<i64>>, i64, bool),
         work: impl FnOnce() -> T + Send,
-    ) -> (T, Vec<Change>, String)
+    ) -> (T, Vec<Change>, Recording)
     where
         T: Send,
     {
@@ -1202,7 +1273,7 @@ mod tests {
             },
             Bounds::of_the_image(epoch),
         );
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let done = std::thread::scope(|scope| {
             let answering =
                 scope.spawn(|| program::steer(&listener, owner, &mut steerer, &mut journal));
@@ -1216,7 +1287,7 @@ mod tests {
             );
             done.unwrap_or_else(|panic| std::panic::resume_unwind(panic))
         });
-        (done, steerer.kernel().changes.clone(), said(&journal))
+        (done, steerer.kernel().changes.clone(), journal)
     }
 
     /// The hypervisor's clock as a test has it: the readings prepared, in
@@ -1459,7 +1530,7 @@ mod tests {
         // its certificate was taken. The third is asked on.
         let directory = tempfile::tempdir().expect("a directory");
         let (_responder, address) = responder();
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let mut synchroniser = synchroniser(
             &["ptbtime1.ptb.de", "ptbtime2.ptb.de", "sth1.nts.netnod.se"],
             false,
@@ -1473,22 +1544,27 @@ mod tests {
         synchroniser.asking(1, within, address, &mut journal);
         let (current, _, _) = agreed(8);
         synchroniser.asking(2, current, address, &mut journal);
-        let before = said(&journal);
-        assert!(
-            before.contains(
-                "<4>atomos-time: ptbtime1.ptb.de's certificate ended after the image's date"
-            ),
-            "{before}"
+        assert_eq!(
+            servers(&journal, &SERVER_CERTIFICATE_LAPSED),
+            ["ptbtime1.ptb.de"],
+            "{journal:?}"
         );
-        assert!(
-            before.contains(
-                "<6>atomos-time: ptbtime2.ptb.de's certificate was judged while the clock is not set"
-            ),
-            "{before}"
+        assert_eq!(
+            journal.of(&SERVER_CERTIFICATE_LAPSED)[0].priority,
+            Priority::Warning
         );
-        assert!(
-            !before.contains("sth1.nts.netnod.se's certificate"),
-            "{before}"
+        assert_eq!(
+            servers(&journal, &SERVER_CERTIFICATE_PROVISIONAL),
+            ["ptbtime2.ptb.de"],
+            "{journal:?}"
+        );
+        assert_eq!(
+            journal.of(&SERVER_CERTIFICATE_PROVISIONAL)[0].priority,
+            Priority::Info
+        );
+        assert_eq!(
+            servers(&journal, &NTS_KEYS_AGREED),
+            ["ptbtime1.ptb.de", "ptbtime2.ptb.de", "sth1.nts.netnod.se"]
         );
         synchroniser.clock_set(&mut journal);
         assert!(synchroniser.set);
@@ -1508,18 +1584,10 @@ mod tests {
             Standing::Asking(_)
         ));
         assert_eq!(synchroniser.servers[2].reason, None);
-        let after = said(&journal);
-        for name in ["ptbtime1.ptb.de", "ptbtime2.ptb.de"] {
-            assert!(
-                after.contains(&format!(
-                    "the clock is set: keys are agreed with {name} again"
-                )),
-                "{after}"
-            );
-        }
-        assert!(
-            !after.contains("agreed with sth1.nts.netnod.se again"),
-            "{after}"
+        assert_eq!(
+            servers(&journal, &NTS_KEYS_AGREED_AGAIN),
+            ["ptbtime1.ptb.de", "ptbtime2.ptb.de"],
+            "{journal:?}"
         );
     }
 
@@ -1534,7 +1602,7 @@ mod tests {
         ] {
             let directory = tempfile::tempdir().expect("a directory");
             let (_responder, address) = responder();
-            let mut journal = Vec::new();
+            let mut journal = Recording::default();
             let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
             synchroniser.clock_set(&mut journal);
             let (mut unset, _, _) = agreed(8);
@@ -1545,13 +1613,10 @@ mod tests {
                 Standing::Waiting(_)
             ));
             assert_eq!(synchroniser.servers[0].reason.as_deref(), Some(UNSET_AGAIN));
-            assert!(
-                said(&journal).contains(
-                    "the clock was set while keys were agreed with ptbtime1.ptb.de: they are \
-                     agreed again"
-                ),
-                "{}",
-                said(&journal)
+            assert_eq!(said(&journal), ["nts-keys-agreed-again"]);
+            assert_eq!(
+                servers(&journal, &NTS_KEYS_AGREED_AGAIN),
+                ["ptbtime1.ptb.de"]
             );
         }
     }
@@ -1565,7 +1630,7 @@ mod tests {
             let directory = tempfile::tempdir().expect("a directory");
             let responder = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
             let address = responder.local_addr().expect("its address");
-            let mut journal = Vec::new();
+            let mut journal = Recording::default();
             let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
             let (agreed, opening, sealing) = agreed(8);
             synchroniser.asking(0, agreed, address, &mut journal);
@@ -1584,17 +1649,12 @@ mod tests {
                 source.reason.as_deref(),
                 Some("it follows this machine (a timing loop)")
             );
-            let lines = said(&journal);
             assert_eq!(
-                lines
-                    .matches(
-                        "<4>atomos-time: localhost follows this machine (a timing loop): its \
-                         time is not taken"
-                    )
-                    .count(),
-                1,
-                "{lines}"
+                servers(&journal, &TIME_SERVER_LOOP),
+                ["localhost"],
+                "{journal:?}"
             );
+            assert_eq!(journal.of(&TIME_SERVER_LOOP)[0].priority, Priority::Warning);
             // Following another again, the reason goes.
             synchroniser.followed(0, false, &mut journal);
             assert_eq!(synchroniser.servers[0].reason, None);
@@ -1606,7 +1666,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(0));
         let (responder, address) = responder();
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let ((measured, silent, reset), _, _) =
             steering(directory.path(), (&behind, EPOCH), || {
                 // A server of no known operator and one of a known one, never
@@ -1656,8 +1716,11 @@ mod tests {
                 );
                 (measured, silent, reset)
             });
-        let lines = said(&journal);
-        assert!(lines.contains("<6>atomos-time: keys agreed with localhost, 8 cookie(s); asking the time at 127.0.0.1:"), "{lines}");
+        assert_eq!(
+            servers(&journal, &NTS_KEYS_AGREED),
+            ["localhost"],
+            "{journal:?}"
+        );
         let source = &measured.sources[0];
         assert_eq!(
             (source.name.as_str(), source.operator.as_deref()),
@@ -1688,7 +1751,7 @@ mod tests {
         let (responder, address) = responder();
         let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
         let (agreed, _, _) = agreed(8);
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         synchroniser.asking(0, agreed, address, &mut journal);
         synchroniser.timers(&mut journal);
         let mut datagram = [0_u8; 2048];
@@ -1701,7 +1764,8 @@ mod tests {
         // A failed wait reads nothing, and says so.
         synchroniser.read(&[0], Err(Errno::INTR), &mut journal);
         assert!(
-            said(&journal).contains("<4>atomos-time: the servers' sockets could not be waited on")
+            said(&journal).contains(&"time-sockets-unpolled"),
+            "{journal:?}"
         );
         assert!(matches!(
             synchroniser.servers[0].standing,
@@ -1717,7 +1781,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let (responder, address) = responder();
         let mut synchroniser = synchroniser(&["localhost"], false, directory.path());
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
 
         // A refusal: left an hour, and what follows in the same breath is
         // not done.
@@ -1739,9 +1803,11 @@ mod tests {
             synchroniser.servers[0].reason.as_deref(),
             Some("it refused this client")
         );
-        assert!(said(&journal).contains(
-            "<4>atomos-time: localhost refused this client, and is left alone for an hour"
-        ));
+        assert_eq!(
+            servers(&journal, &TIME_SERVER_REFUSED_CLIENT),
+            ["localhost"],
+            "{journal:?}"
+        );
         // A server no longer asked reads nothing, nor one with nothing come.
         synchroniser.received(0, &mut journal);
         synchroniser.read(&[0], Ok(vec![false]), &mut journal);
@@ -1758,7 +1824,7 @@ mod tests {
             Standing::Waiting(_)
         ));
         assert_eq!(synchroniser.servers[0].failures, 1);
-        assert!(said(&journal).contains("no request could be made of localhost"));
+        assert_eq!(servers(&journal, &TIME_REQUEST_FAILED), ["localhost"]);
         assert_eq!(
             synchroniser.servers[0].reason.as_deref(),
             Some("an NTP packet cut short, or a field framed past its end")
@@ -1806,25 +1872,28 @@ mod tests {
             false,
             directory.path(),
         );
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let deadline = Instant::now() + Timeout::Answer.duration();
         while synchroniser
             .servers
             .iter()
             .any(|server| server.failures == 0)
         {
-            assert!(Instant::now() < deadline, "{}", said(&journal));
+            assert!(Instant::now() < deadline, "{journal:?}");
             synchroniser.round(
                 &mut Prepared(VecDeque::new()),
                 EXCHANGES_LOOKED_AT_EVERY,
                 &mut journal,
             );
         }
-        let lines = said(&journal);
-        assert!(lines.contains("<4>atomos-time: no keys agreed with unresolvable.example, asked again in 4 s: unresolvable.example could not be resolved"), "{lines}");
+        let mut failed = servers(&journal, &NTS_KEYS_NOT_AGREED);
+        failed.sort();
+        assert_eq!(failed, ["127.0.0.1", "unresolvable.example"], "{journal:?}");
         assert!(
-            lines.contains("no keys agreed with 127.0.0.1, asked again in 4 s"),
-            "{lines}"
+            journal
+                .of(&NTS_KEYS_NOT_AGREED)
+                .iter()
+                .all(|entry| entry.priority == Priority::Warning)
         );
         let status = synchroniser.status();
         assert!(!status.synchronised);
@@ -1885,7 +1954,7 @@ mod tests {
             configuration(&["ptbtime1.ptb.de"], false).written(),
         )
         .expect("written");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert_eq!(
             synchronise(
                 &context,
@@ -1895,18 +1964,15 @@ mod tests {
             ),
             ExitCode::FAILURE
         );
-        assert!(
-            said(&journal).starts_with("<3>atomos-time: "),
-            "{}",
-            said(&journal)
-        );
+        assert_eq!(said(&journal), ["time-service-not-started"]);
+        assert_eq!(journal.entries[0].priority, Priority::Error);
     }
 
     #[test]
     fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
         let directory = tempfile::tempdir().expect("a directory");
         let context = context(directory.path());
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let mut hypervisor = Prepared(VecDeque::new());
         // No configuration.
         assert_eq!(
@@ -1918,13 +1984,13 @@ mod tests {
             ),
             ExitCode::FAILURE
         );
-        assert!(said(&journal).contains("could not be read"));
+        assert_eq!(said(&journal), ["time-configuration-unreadable"]);
         // No Public Suffix List to tell operators by.
         let written = configuration(&["ptbtime1.ptb.de"], false);
         std::fs::write(&context.configuration, written.written()).expect("written");
         let mut listless = context.clone();
         listless.suffixes = directory.path().join("missing.dat");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert_eq!(
             synchronise(
                 &listless,
@@ -1934,11 +2000,7 @@ mod tests {
             ),
             ExitCode::FAILURE
         );
-        assert!(
-            said(&journal).contains("missing.dat could not be read"),
-            "{}",
-            said(&journal)
-        );
+        assert_eq!(said(&journal), ["time-configuration-unreadable"]);
         // Servers alone: the kernel released and told unsynchronised --
         // here asked of a steerer that is not there -- and no round.
         std::fs::write(
@@ -1946,7 +2008,7 @@ mod tests {
             configuration(&["ptbtime1.ptb.de"], false).written(),
         )
         .expect("written");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert_eq!(
             synchronise(
                 &context,
@@ -1956,21 +2018,22 @@ mod tests {
             ),
             ExitCode::SUCCESS
         );
-        let lines = said(&journal);
-        assert!(
-            lines.contains("the kernel's own discipline off could not be asked"),
-            "{lines}"
-        );
-        assert!(
-            lines.contains("unsynchronised could not be asked"),
-            "{lines}"
-        );
-        assert!(
-            lines.contains(
-                "<6>atomos-time: keeping the clock from 1 server(s), 1 known operator(s) and 0 of none \
-                 known to agree\n"
-            ),
-            "{lines}"
+        // Neither the release nor the status could be asked, and then
+        // the keeping begins.
+        // The test machine's kernel may mark its clock set: found so, or
+        // not, as it says.
+        let told: Vec<&str> = said(&journal)
+            .into_iter()
+            .filter(|name| *name != "clock-found-set")
+            .collect();
+        assert_eq!(
+            told,
+            [
+                "steerer-not-asked",
+                "steerer-not-asked",
+                "time-synchronisation-started"
+            ],
+            "{journal:?}"
         );
 
         // And the hypervisor's clock: one round, which reads it.
@@ -1981,7 +2044,7 @@ mod tests {
             readings: Prepared(VecDeque::from([Err(unnamed())])),
             stopping: Some(stopping),
         };
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert_eq!(
             synchronise(
                 &context,
@@ -1992,9 +2055,10 @@ mod tests {
             ExitCode::SUCCESS
         );
         assert_eq!(hypervisor.readings.0.len(), 0);
-        assert!(
-            said(&journal)
-                .contains("0 server(s), 0 known operator(s) and 0 of none known to agree, and the hypervisor's clock")
+        assert_eq!(
+            journal.of(&TIME_SYNCHRONISATION_STARTED).len(),
+            1,
+            "{journal:?}"
         );
     }
 
@@ -2011,7 +2075,7 @@ mod tests {
         let context = context(directory.path());
         std::fs::write(&context.configuration, configuration(&[], false).written())
             .expect("written");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert_eq!(
             synchronise(
                 &context,
@@ -2022,11 +2086,7 @@ mod tests {
             ExitCode::SUCCESS
         );
         let written = std::fs::read_to_string(&context.status).unwrap_or_else(|error| {
-            panic!(
-                "no record: {}\n{}",
-                atomos_error::said(&error),
-                said(&journal)
-            )
+            panic!("no record: {}\n{journal:?}", atomos_error::said(&error))
         });
         let status = Status::read(&written).expect("a record");
         assert!(!status.synchronised, "{written}");

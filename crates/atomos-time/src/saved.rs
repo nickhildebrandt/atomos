@@ -27,15 +27,14 @@
 //! side.
 
 use std::fs::{FileTimes, OpenOptions, Permissions};
-use std::io::Write;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
-use atomos_journal::Priority;
+use atomos_journal::message::time::SAVED_TIME_FAILED;
+use atomos_journal::{Journal, Priority};
 
-use crate::program::say;
 use crate::steering::{Bounds, Moment, Refusal};
 
 /// Where the time is saved on the machine: systemd-timesyncd's file.
@@ -188,7 +187,7 @@ impl Saver {
         synchronised: bool,
         at: SystemTime,
         now: Instant,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) {
         if !synchronised
             || self
@@ -226,7 +225,7 @@ impl Saver {
         synchronised: bool,
         at: SystemTime,
         now: Instant,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) {
         if synchronised {
             self.save(at, now, journal);
@@ -235,15 +234,15 @@ impl Saver {
 
     /// The time `at` saved, and a failure said where the one before did
     /// not fail.
-    fn save(&mut self, at: SystemTime, now: Instant, journal: &mut dyn Write) {
+    fn save(&mut self, at: SystemTime, now: Instant, journal: &mut dyn Journal) {
         self.last = Some(now);
         match write(&self.path, at, self.bounds) {
             Ok(()) => self.failing = false,
             Err(error) => {
                 if !self.failing {
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Warning,
+                        &SAVED_TIME_FAILED,
                         format_args!(
                             "the clock's time could not be saved, and the next boot raises the \
                              clock to an earlier one: {}",
@@ -262,6 +261,9 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+    use atomos_journal::message::time::SAVED_TIME_FAILED;
+    use atomos_journal::{Priority, Recording};
+
     use super::{Error, SAVED_EVERY, Saver, moment, read, write};
     use crate::steering::{Bounds, IMAGE_LIFETIME, Moment, Refusal};
 
@@ -273,10 +275,6 @@ mod tests {
         UNIX_EPOCH
             + Duration::from_secs(u64::try_from(seconds).expect("after 1970"))
             + Duration::from_nanos(u64::from(nanoseconds))
-    }
-
-    fn said(journal: &[u8]) -> String {
-        String::from_utf8(journal.to_vec()).expect("text")
     }
 
     #[test]
@@ -452,7 +450,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("clock");
         let mut saver = Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let start = Instant::now();
         let seconds = |path| {
             read(path)
@@ -481,7 +479,7 @@ mod tests {
         // ... and as it stops, however soon after.
         saver.stopped(true, at(TODAY + 61, 0), later(SAVED_EVERY), &mut journal);
         assert_eq!(seconds(&path), Some(TODAY + 61));
-        assert_eq!(said(&journal), "");
+        assert_eq!(journal.said(), Vec::<&str>::new());
     }
 
     #[test]
@@ -497,7 +495,7 @@ mod tests {
         assert_eq!(saver.within(false, start, longest), longest);
         // Synchronised and never saved: due at once.
         assert_eq!(saver.within(true, start, longest), Duration::ZERO);
-        saver.kept(true, at(TODAY, 0), start, &mut Vec::new());
+        saver.kept(true, at(TODAY, 0), start, &mut Recording::default());
         // Saved: the rest of the minute, then nothing once it is up.
         assert_eq!(saver.within(true, start, longest), SAVED_EVERY);
         let later = start + Duration::from_secs(50);
@@ -517,7 +515,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("missing").join("clock");
         let mut saver = Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let start = Instant::now();
         // The directory not there: said once, however many minutes.
         for minute in 0..3 {
@@ -528,15 +526,8 @@ mod tests {
                 &mut journal,
             );
         }
-        let lines = said(&journal);
-        assert_eq!(lines.matches("could not be saved").count(), 1, "{lines}");
-        assert!(
-            lines.starts_with(
-                "<4>atomos-time: the clock's time could not be saved, and the next boot raises \
-                 the clock to an earlier one: "
-            ),
-            "{lines}"
-        );
+        assert_eq!(journal.said(), ["saved-time-failed"], "{journal:?}");
+        assert_eq!(journal.entries[0].priority, Priority::Warning);
         // Once it can be, it is; and a failure after that is said again.
         std::fs::create_dir(directory.path().join("missing")).expect("made");
         saver.stopped(true, at(TODAY, 0), start, &mut journal);
@@ -545,6 +536,6 @@ mod tests {
             Some(TODAY)
         );
         saver.stopped(true, at(TODAY + EPOCH, 0), start, &mut journal);
-        assert_eq!(said(&journal).matches("could not be saved").count(), 2);
+        assert_eq!(journal.of(&SAVED_TIME_FAILED).len(), 2, "{journal:?}");
     }
 }

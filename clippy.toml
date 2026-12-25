@@ -112,6 +112,13 @@ disallowed-methods = [
     # macros are the lints print_stdout and print_stderr (Cargo.toml).
     { path = "std::io::stdout", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
     { path = "std::io::stderr", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
+    # §5d rule 27, decision 0256 as amended 2026-12-25: a program says a
+    # journal entry as an instance of a message of the journal's catalogue,
+    # atomos_journal::say or a Journal's say. The free text of a program not
+    # yet converted, an Entry::unidentified, is a debt of
+    # ci/journal-unidentified.tsv, which only shrinks: atomos-journal's tests of
+    # it and the listed programs' one say each.
+    { path = "atomos_journal::entry::Entry::unidentified", reason = "a journal entry is an instance of a message of the journal's catalogue (CONTRIBUTING.md §5d rule 27, decision 0256): free text is a debt of ci/journal-unidentified.tsv, which only shrinks", allow-invalid = true },
     # §5d rule 38: a socket given a timeout is read through
     # atomos_cryptography::tls::Uninterrupted, which sets it read by read;
     # never by hand. The one module and the sockets it cannot take say why

@@ -160,12 +160,30 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
 /// both; the oracle is the uniqueness of an identifier, CONTRIBUTING §6a).
 #[test]
 fn each_message_of_the_journal_is_named_apart_from_every_finding() {
-    for message in atomos_journal::message::MESSAGES {
+    for (_, message) in atomos_journal::message::all() {
         assert!(
             atomos_config::warnings::entry(message.name).is_none(),
             "{} names a finding of the configuration's catalogue too",
             message.name
         );
+    }
+}
+
+/// Where a running machine sees the state a build finds, the message names
+/// the finding instead of explaining it again (decision 0256 §2, as amended
+/// 2026-12-25): every finding a message names is an entry of the
+/// configuration's catalogue (technique: every message that names one;
+/// oracle: the catalogue's own lookup).
+#[test]
+fn each_finding_a_message_names_is_an_entry_of_the_configuration_s_catalogue() {
+    for (_, message) in atomos_journal::message::all() {
+        if let Some(finding) = message.finding {
+            assert!(
+                atomos_config::warnings::entry(finding).is_some(),
+                "{} names {finding}, which is no finding of the configuration's catalogue",
+                message.name
+            );
+        }
     }
 }
 

@@ -1,0 +1,812 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The messages of atomos-time, the time service (decisions 0207 and 0295):
+//! its synchronising process, its steerer, its server, its wait for the
+//! clock and the journal's retention it runs.
+
+use super::Message;
+use super::declaration::messages;
+
+messages! {
+    /// The steerer stepped the clock: one of the records the journal's
+    /// retention dates the journal by.
+    CLOCK_STEPPED = Message {
+        id: 0x72f3_4bad_6339_4be6_bb7d_e465_6310_e479,
+        name: "clock-stepped",
+        subject: "The clock was stepped",
+        explanation: "The time service's steerer stepped the machine's clock, \
+                      as the synchronising process asked: once, before the \
+                      clock is first set since the machine booted -- from then \
+                      on it is slewed and never stepped (decision 0207). \
+                      ATOMOS_STEP_NANOSECONDS holds the step, forward where \
+                      positive. Every entry written before it in the same boot \
+                      was stamped by the clock as it was, off by the step; the \
+                      journal's retention reads this record, found by its \
+                      identifier in the steerer's unit alone, to date those \
+                      entries by the clock as set (decision 0295).",
+        remedy: "Nothing: a machine whose clock started wrong -- a dead \
+                 battery, a clock raised only to its image's date -- is set \
+                 right so. A step of days on every boot says the machine \
+                 keeps no time while it is off.",
+        finding: None,
+    };
+
+    /// The steerer told the kernel the clock's status: one of the records
+    /// the journal's retention dates the journal by.
+    CLOCK_STATUS_SET = Message {
+        id: 0xc00c_c450_1fdd_4392_9ad6_8dcd_51fa_dcdc,
+        name: "clock-status-set",
+        subject: "The clock's status was set",
+        explanation: "The time service's steerer told the kernel the clock's \
+                      status, as the synchronising process decided it: \
+                      synchronised -- with a leap second to insert or delete \
+                      at the end of the day, or none -- or unsynchronised. It \
+                      is said where the status is another than the one said \
+                      before. ATOMOS_CLOCK_STATUS holds it: synchronised, \
+                      synchronised-leap-insert, synchronised-leap-delete or \
+                      unsynchronised. The first synchronised status of a boot \
+                      sets its clock as a step does, and the journal's \
+                      retention reads it, found by its identifier in the \
+                      steerer's unit alone, to date the boot's entries \
+                      (decision 0295).",
+        remedy: "Nothing. A clock said unsynchronised again and again lost \
+                 the servers that agree on the time: the synchronising \
+                 process's entries say why.",
+        finding: None,
+    };
+
+    /// The steerer raised the clock to the time saved before the machine
+    /// last stopped.
+    CLOCK_RAISED = Message {
+        id: 0x8e2f_a890_f82d_4b31_9ae2_500a_c319_ea8f,
+        name: "clock-raised",
+        subject: "The clock was raised to the time saved",
+        explanation: "The clock was behind the time the time service saved \
+                      while it ran last (systemd-timesyncd's clock file), by a \
+                      second or more, and the steerer raised it to that time \
+                      before any server was asked, as systemd-timesyncd does \
+                      as it starts. The entry says the time and how far the \
+                      clock moved.",
+        remedy: "Nothing: the machine's clock did not keep time while it was \
+                 off, and the next step sets it right.",
+        finding: None,
+    };
+
+    /// The steerer refused a step: the clock was set already, or the step
+    /// lands outside the image's dates.
+    CLOCK_STEP_REFUSED = Message {
+        id: 0xfe34_73f1_7814_4655_a98e_e89d_dc38_d1ff,
+        name: "clock-step-refused",
+        subject: "A step of the clock was refused",
+        explanation: "The steerer refused to step the clock, and says why: \
+                      the clock was set since the machine booted, and is slewed \
+                      from then on, never stepped; or the step would land \
+                      before the image's date or after its horizon; or the \
+                      kernel refused it. The steerer's entry and the \
+                      synchronising process's each say it, the one that \
+                      refused and the one that asked.",
+        remedy: "A step refused after the clock was set is the steerer \
+                 holding its bound (decision 0207), and its servers' time \
+                 is slewed toward instead; read the synchronising process's \
+                 entries before it for which servers moved. A step outside \
+                 the image's dates says the servers' time is not this \
+                 image's: check them, and the image's age.",
+        finding: None,
+    };
+
+    /// The steerer refused another change of the clock than a step.
+    CLOCK_CHANGE_REFUSED = Message {
+        id: 0x8593_9d64_997b_4c02_bb7c_7f5c_6e6a_f1f8,
+        name: "clock-change-refused",
+        subject: "A change of the clock was refused",
+        explanation: "The steerer refused a change of the clock other than a \
+                      step -- a frequency correction, an error estimate, a \
+                      status, a raise to the time saved -- as outside its \
+                      bounds, or the kernel refused it, and says which and why. \
+                      The steerer's entry and the synchronising process's each \
+                      say it.",
+        remedy: "Nothing, where it stays one: the controller's next word \
+                 asks again. Where it repeats, the controller asks for what \
+                 the bounds never allow: report it with the entries around.",
+        finding: None,
+    };
+
+    /// A request to the steerer could not be read or its reply sent.
+    STEERING_REQUEST_FAILED = Message {
+        id: 0xb644_9f08_fa1a_4d86_8968_6ebc_10c2_2030,
+        name: "steering-request-failed",
+        subject: "A request to the steerer could not be read or answered",
+        explanation: "The steerer could not read a request on a connection \
+                      from the synchronising process, read one that is no \
+                      request, or could not send its reply, and let the \
+                      connection go; the synchronising process connects again \
+                      for its next request.",
+        remedy: "Nothing, where it stays one: the synchronising process was \
+                 stopped while it asked. Where it repeats, the two speak \
+                 different versions: check that both run from the same \
+                 image.",
+        finding: None,
+    };
+
+    /// A connection to the steerer from another than its socket's owner
+    /// was closed unanswered.
+    STEERING_PEER_REFUSED = Message {
+        id: 0x7861_a699_ef37_482c_9f5f_7d1b_4a0a_3c6a,
+        name: "steering-peer-refused",
+        subject: "A connection to the steerer from another user was refused",
+        explanation: "A process of another user than the one systemd gave \
+                      the steerer's socket to -- the synchronising process's \
+                      account -- connected to it, and was closed unanswered: \
+                      only that account may ask the clock to be changed. The \
+                      entry names the user.",
+        remedy: "Find which process of that user connected, and why: no \
+                 program of atomos does.",
+        finding: None,
+    };
+
+    /// A change of the clock was sent to the steerer and no answer came:
+    /// it may have been made.
+    STEERER_UNANSWERED = Message {
+        id: 0xb2b3_cbad_9143_45d2_9d37_db3b_e087_c339,
+        name: "steerer-unanswered",
+        subject: "The steerer did not answer a change of the clock",
+        explanation: "The synchronising process sent the steerer a change of \
+                      the clock and heard no answer, so that the change may \
+                      have been made. The process treats it as made for all \
+                      it knows, measures the clock afresh and tells the \
+                      kernel the clock is unsynchronised.",
+        remedy: "See whether atomos-time-steer.service runs and what it \
+                 said: systemctl status atomos-time-steer.service.",
+        finding: None,
+    };
+
+    /// A change of the clock could not be asked of the steerer: it was not
+    /// made.
+    STEERER_NOT_ASKED = Message {
+        id: 0x18bd_4ecf_86cd_4bc8_8658_e872_0b16_8606,
+        name: "steerer-not-asked",
+        subject: "A change of the clock could not be asked of the steerer",
+        explanation: "The synchronising process could not ask the steerer \
+                      for a change of the clock -- the steerer's socket is \
+                      not there, or it closed a new connection before the \
+                      request was sent -- so the change was not made. The \
+                      process asks again on a new connection when it next \
+                      changes the clock.",
+        remedy: "See whether atomos-time-steer.service runs and what it \
+                 said: systemctl status atomos-time-steer.service. It \
+                 starts once a boot (decision 0207); where it ended, the \
+                 clock is not steered until the machine starts again.",
+        finding: None,
+    };
+
+    /// The time service's configuration could not be read.
+    TIME_CONFIGURATION_UNREADABLE = Message {
+        id: 0x16e6_b9e5_4abb_4028_abdf_d022_4859_7fc4,
+        name: "time-configuration-unreadable",
+        subject: "The time service's configuration could not be read",
+        explanation: "The time service could not read its configuration, \
+                      /etc/atomos/time.yaml, or the Public Suffix List its \
+                      servers' operators are told by, or found one of them \
+                      not as it reads it; the role that read it did not start, \
+                      or `atomos-time check` refused the file. The entry says \
+                      which file and why.",
+        remedy: "The build writes both files: a machine whose files are not \
+                 as its build wrote them was changed beside it. Build the \
+                 image again, or put the files back as the image holds \
+                 them.",
+        finding: None,
+    };
+
+    /// `atomos-time check` read the configuration as the service reads it.
+    TIME_CONFIGURATION_CHECKED = Message {
+        id: 0xf886_a158_2cbc_4994_92a7_55bc_ce06_ad00,
+        name: "time-configuration-checked",
+        subject: "The time service's configuration was checked",
+        explanation: "`atomos-time check` read the configuration as the \
+                      service reads it, and found it readable. The entry says \
+                      its servers, of how many operators, the quorum of them \
+                      that must agree, whether the hypervisor's clock is read, \
+                      and the dates outside which no clock is set.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A role of the time service could not start.
+    TIME_SERVICE_NOT_STARTED = Message {
+        id: 0x08e1_fdcb_36cb_4d46_af7b_5396_1c99_42ca,
+        name: "time-service-not-started",
+        subject: "A part of the time service could not start",
+        explanation: "A process of the time service could not begin its \
+                      work, and its unit failed: the steerer without the \
+                      socket systemd hands it, or its owner; the synchronising \
+                      process without its TLS client or its word to stop; the \
+                      server without its sockets, its certificate and key, or \
+                      its cookies' first key. The entry says which and why.",
+        remedy: "Read the unit's own entries and systemd's around it: a \
+                 socket or a credential systemd did not hand is the unit's or \
+                 the keyring's matter (systemctl status). The unit is started \
+                 again where it restarts on failure.",
+        finding: None,
+    };
+
+    /// A role of the time service ended on a failure.
+    TIME_SERVICE_ENDED = Message {
+        id: 0x3a55_066c_8ed5_4557_98eb_3363_8f17_f3fa,
+        name: "time-service-ended",
+        subject: "A part of the time service ended on a failure",
+        explanation: "The steerer could take no connection on its socket any \
+                      more, or one of the server's sockets failed, and the \
+                      process ended with a failure. The entry says which \
+                      socket and why.",
+        remedy: "systemd starts the server again (Restart=on-failure). The \
+                 steerer starts once a boot and no more (decision 0207): \
+                 the clock is not steered again until the machine starts \
+                 again, or an administrator lifts the limit with \
+                 systemctl reset-failed atomos-time-steer.service. Where it \
+                 repeats, read what the entry says of the socket.",
+        finding: None,
+    };
+
+    /// The synchronising process began keeping the clock.
+    TIME_SYNCHRONISATION_STARTED = Message {
+        id: 0xb27d_e748_0b21_4a12_b21e_7149_b946_a96b,
+        name: "time-synchronisation-started",
+        subject: "The clock is kept from its servers",
+        explanation: "The synchronising process started: it keeps the clock \
+                      from the servers its configuration names, and from the \
+                      hypervisor's clock where it says so. The entry says how \
+                      many servers, and how many of their operators must agree \
+                      before the clock is set.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The clock was found set before the synchronising process started.
+    CLOCK_FOUND_SET = Message {
+        id: 0x43da_4663_cf51_48e0_9cff_5545_590a_db19,
+        name: "clock-found-set",
+        subject: "The clock was set before the time service started",
+        explanation: "The synchronising process found the clock set as it \
+                      started -- by the kernel's mark, or by the marker an \
+                      earlier process of this boot left -- so that it slews \
+                      the clock and never asks for a step.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// Keys were agreed with a time server over NTS.
+    NTS_KEYS_AGREED = Message {
+        id: 0x0212_82d7_4ac3_4177_a0c2_6f63_f1ff_1186,
+        name: "nts-keys-agreed",
+        subject: "Keys were agreed with a time server",
+        explanation: "The synchronising process agreed keys with a time \
+                      server by NTS's key exchange (RFC 8915) and asks it the \
+                      time from now on. ATOMOS_TIME_SERVER names the server; \
+                      the entry says how many cookies it handed and the \
+                      address the time is asked at.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// No keys could be agreed with a time server.
+    NTS_KEYS_NOT_AGREED = Message {
+        id: 0xea6f_1eae_b5bf_43fa_8490_e106_af6a_6fa4,
+        name: "nts-keys-not-agreed",
+        subject: "No keys could be agreed with a time server",
+        explanation: "The synchronising process could not agree keys with a \
+                      time server: its name did not resolve, no address \
+                      answered, or the key exchange failed -- its certificate \
+                      among the reasons. It asks again after 4 s, doubling to \
+                      1024 s. ATOMOS_TIME_SERVER names the server; the entry \
+                      says when it is asked again and why.",
+        remedy: "Where one server stays so, see that the machine reaches it \
+                 on port 4460 and that its certificate is current; `atomos-time \
+                 status` says what every server last said. While a quorum of \
+                 operators agrees, the clock is kept all the same.",
+        finding: None,
+    };
+
+    /// Keys are agreed with a time server again, its certificate judged by
+    /// the clock set since.
+    NTS_KEYS_AGREED_AGAIN = Message {
+        id: 0x2b48_ad8e_272b_4f25_9ebc_4932_76fb_bdbb,
+        name: "nts-keys-agreed-again",
+        subject: "Keys are agreed with a time server again",
+        explanation: "The clock was set after keys were agreed with a time \
+                      server while it was not, so that its certificate was \
+                      judged by the image's dates alone: they are agreed \
+                      again, its certificate judged by the clock as set \
+                      (decision 0207). ATOMOS_TIME_SERVER names the server.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A time server's certificate was judged while the clock is not set.
+    SERVER_CERTIFICATE_PROVISIONAL = Message {
+        id: 0x9304_20a1_0aaf_49de_842d_aed6_3315_4b36,
+        name: "server-certificate-provisional",
+        subject: "A time server's certificate was judged before the clock is set",
+        explanation: "Keys were agreed with a time server while the clock is \
+                      not set, so that its certificate could be judged only by \
+                      the image's dates: its time is counted only where it \
+                      falls within the certificate's validity, which the entry \
+                      says in seconds since 1970, and keys are agreed again \
+                      once the clock is set (decision 0207). ATOMOS_TIME_SERVER \
+                      names the server.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A time server's certificate ended before the clock as it reads, and
+    /// was taken while the clock is not set.
+    SERVER_CERTIFICATE_LAPSED = Message {
+        id: 0xd2b3_5e85_1d78_435c_b45d_6201_cac5_c9c4,
+        name: "server-certificate-lapsed",
+        subject: "A time server's certificate ended before the clock's time",
+        explanation: "A time server's certificate ended after the image's \
+                      date and before the clock as it reads. Taken while the \
+                      clock is not set -- the clock may be ahead -- its time is \
+                      counted only before the certificate's end, which the \
+                      entry says, and only where a second operator agrees; keys \
+                      are agreed again once the clock is set (decision 0207, \
+                      narrowed 2026-12-22). ATOMOS_TIME_SERVER names the \
+                      server.",
+        remedy: "Where the clock is right, the server's certificate has \
+                 expired: its operator renews it. Where the clock is ahead, \
+                 nothing: the servers that agree set it back.",
+        finding: None,
+    };
+
+    /// A time server refused this client.
+    TIME_SERVER_REFUSED_CLIENT = Message {
+        id: 0xec3e_00c3_672a_452d_b005_bbc0_d596_d06d,
+        name: "time-server-refused-client",
+        subject: "A time server refused this machine",
+        explanation: "A time server answered this machine with an \
+                      authenticated refusal (a kiss-o'-death, RFC 5905 section \
+                      7.4): it is left alone for an hour, and asked for keys \
+                      again then. ATOMOS_TIME_SERVER names the server.",
+        remedy: "A server that refuses again and again does not serve this \
+                 machine: name another in the configuration.",
+        finding: None,
+    };
+
+    /// A time server follows this machine: a timing loop.
+    TIME_SERVER_LOOP = Message {
+        id: 0x88a4_c80a_5397_420b_b3d9_b68b_88bb_c0b1,
+        name: "time-server-loop",
+        subject: "A time server takes its time from this machine",
+        explanation: "A time server's answer says it follows this machine's \
+                      clock (RFC 5905 section 7.3, a timing loop): its time is \
+                      not taken while that lasts. It is said once as it \
+                      begins. ATOMOS_TIME_SERVER names the server.",
+        remedy: "Name the server only one way round: a machine this one \
+                 serves is no server of its own.",
+        finding: None,
+    };
+
+    /// No request could be made of a time server: its session was given up.
+    TIME_REQUEST_FAILED = Message {
+        id: 0x4c8b_aa55_c926_4f93_b21d_33f7_048d_5424,
+        name: "time-request-failed",
+        subject: "No request could be made of a time server",
+        explanation: "The synchronising process could not seal a request to \
+                      a time server, or draw its randomness, and gave the \
+                      session up: keys are agreed with the server anew, as \
+                      every fault of a session is mended. ATOMOS_TIME_SERVER \
+                      names the server; the entry says why.",
+        remedy: "Nothing, where it stays one. Where it repeats, the \
+                 machine's randomness or its cryptography fails: report it \
+                 with the entry.",
+        finding: None,
+    };
+
+    /// The servers' sockets could not be waited on.
+    TIME_SOCKETS_UNPOLLED = Message {
+        id: 0x867f_06c5_53c2_4a76_b200_f27c_6a6d_9fd5,
+        name: "time-sockets-unpolled",
+        subject: "The time servers' sockets could not be waited on",
+        explanation: "The synchronising process could not wait on its \
+                      servers' sockets (poll(2)): the kernel had no memory for \
+                      it. The next round waits again.",
+        remedy: "Nothing, where it stays one; where it repeats, the machine \
+                 is out of memory.",
+        finding: None,
+    };
+
+    /// The hypervisor's clock is not there or could not be read.
+    HYPERVISOR_CLOCK_UNREAD = Message {
+        id: 0x854a_f625_0b28_4a45_a327_5c6a_3cf3_6da3,
+        name: "hypervisor-clock-unread",
+        subject: "The hypervisor's clock could not be read",
+        explanation: "The configuration says this machine reads its \
+                      hypervisor's clock (the PTP device KVM offers), and it \
+                      was not there once udev had ten seconds to name it, or it \
+                      could not be read. It is said once for each reason; the \
+                      entry says whether the servers keep the clock meanwhile, \
+                      or nothing does.",
+        remedy: "Where the hypervisor offers no such clock, build the image \
+                 without it; where it does, load its driver (ptp_kvm). Where \
+                 nothing else keeps the clock, it is not set.",
+        finding: None,
+    };
+
+    /// The status record or a marker beside it could not be written.
+    TIME_STATUS_UNWRITTEN = Message {
+        id: 0x0ae5_1997_92b6_436d_b29d_b063_c434_95bc,
+        name: "time-status-unwritten",
+        subject: "The time service's status could not be written",
+        explanation: "The synchronising process could not write its status \
+                      record, /run/atomos-time/status, or make or remove a \
+                      marker beside it that the waiters for the clock are \
+                      woken by. What reads them -- `atomos-time status`, the \
+                      server, `atomos-time wait` -- reads what was there \
+                      before. The entry says which file and why.",
+        remedy: "Nothing, where it stays one; where it repeats, see why its \
+                 runtime directory takes no file.",
+        finding: None,
+    };
+
+    /// The status record could not be read.
+    TIME_STATUS_UNREADABLE = Message {
+        id: 0x1f33_8b30_31be_4e97_b37d_a360_d445_bdf0,
+        name: "time-status-unreadable",
+        subject: "The time service's status could not be read",
+        explanation: "The status record the synchronising process writes, \
+                      /run/atomos-time/status, could not be read or is no \
+                      record: `atomos-time status` says so at the error level; \
+                      the server, at the warning level, answers with the leap \
+                      indicator's alarm, so that no client takes its time, \
+                      until it reads one again -- said at most once a minute, \
+                      ATOMOS_PASSED_OVER counting those passed over since.",
+        remedy: "See whether atomos-time.service runs: it writes the record \
+                 as it starts and after every round.",
+        finding: None,
+    };
+
+    /// The time the clock was saved at could not be read or saved.
+    SAVED_TIME_FAILED = Message {
+        id: 0xdbd1_5d80_3ab2_4000_9636_40c1_6fe1_d9a3,
+        name: "saved-time-failed",
+        subject: "The time saved for the next boot could not be read or saved",
+        explanation: "The time service could not read the time it saved \
+                      while it ran last (systemd-timesyncd's clock file), so \
+                      that the clock is not raised to it, or could not save \
+                      the time while the clock is synchronised, so that the \
+                      next boot raises the clock to an earlier one. A failure \
+                      to save is said once, not every minute it lasts.",
+        remedy: "See why /var/lib/systemd/timesync/clock cannot be read or \
+                 written: it is a file the service owns.",
+        finding: None,
+    };
+
+    /// `atomos-time wait` found the clock synchronised.
+    CLOCK_SYNCHRONISED = Message {
+        id: 0x1100_841e_c1ab_4ed8_9736_4bf6_3d96_401e,
+        name: "clock-synchronised",
+        subject: "The clock is synchronised",
+        explanation: "`atomos-time wait` found the clock synchronised, by the \
+                      kernel's mark and a maximum error within a second, which \
+                      the entry says: what waits for the time \
+                      (time-sync.target) goes on.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// `atomos-time wait` ended without the clock synchronised.
+    CLOCK_NOT_SYNCHRONISED = Message {
+        id: 0x2d51_8e51_4d92_441a_93b0_cc21_3e9c_f7c2,
+        name: "clock-not-synchronised",
+        subject: "The clock is not synchronised yet",
+        explanation: "`atomos-time wait` ended without the clock \
+                      synchronised: its time was up before the servers' quorum \
+                      agreed, or nothing this machine reaches can set the \
+                      clock -- no server to ask and no hypervisor's clock. It \
+                      ends with its own status, never taken for synchronised.",
+        remedy: "`atomos-time status` says what every source said. Let the \
+                 machine reach its time servers, or name some.",
+        finding: None,
+    };
+
+    /// The kernel would not say how the clock stands.
+    CLOCK_STATE_UNREADABLE = Message {
+        id: 0xa550_a859_37d4_4ec0_ac0d_426f_1180_3068,
+        name: "clock-state-unreadable",
+        subject: "The kernel would not say how the clock stands",
+        explanation: "The kernel refused to say whether the clock is \
+                      synchronised, or the time (adjtimex(2), \
+                      clock_gettime(2)), and the run that asked ended with a \
+                      failure: `atomos-time wait`, or the journal's retention, \
+                      which then removes nothing.",
+        remedy: "Report it: the kernel answers these on every machine \
+                 atomos runs on, so a refusal is a fault of the unit's \
+                 sandbox or of the kernel.",
+        finding: None,
+    };
+
+    /// The clock's changes could not be watched.
+    CLOCK_CHANGES_UNWATCHED = Message {
+        id: 0x5db0_a645_ead4_4a9a_875a_b70b_b2d0_749d,
+        name: "clock-changes-unwatched",
+        subject: "The clock's changes could not be waited for",
+        explanation: "`atomos-time wait` could not watch the time service's \
+                      runtime directory or the clock for a change, and ended \
+                      with a failure rather than poll.",
+        remedy: "Report it, with the error the entry says.",
+        finding: None,
+    };
+
+    /// The journal's retention removed a file past its days.
+    JOURNAL_FILE_REMOVED = Message {
+        id: 0x8df5_c043_400e_43ca_a21a_a564_ad6b_2cd0,
+        name: "journal-file-removed",
+        subject: "A file of the journal past its days was removed",
+        explanation: "The journal's retention removed an archived file of the \
+                      journal whose newest entry was written longer ago than \
+                      the security evidence is kept (retention.security_evidence), \
+                      dated by the clock as the time service set it (decision \
+                      0295). The entry names the file, the moment its newest \
+                      entry was written and how that was told: as stamped, or \
+                      moved by the step its boot's clock took, or bounded by a \
+                      later record of the time service's.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A file of the journal past its days could not be removed.
+    JOURNAL_FILE_NOT_REMOVED = Message {
+        id: 0x3500_0ad2_0da4_45ba_ac6f_9fb7_c6af_18f7,
+        name: "journal-file-not-removed",
+        subject: "A file of the journal past its days could not be removed",
+        explanation: "The journal's retention found an archived file past \
+                      its days and could not remove it; the run fails. The \
+                      entry names the file and why.",
+        remedy: "See why the file cannot be removed: the retention runs as \
+                 root, with the journal's directories alone writable.",
+        finding: None,
+    };
+
+    /// Files of the journal past their days by their stamps are kept.
+    JOURNAL_FILES_HELD = Message {
+        id: 0x58aa_b82b_5549_4c90_9657_7a3a_c492_94fb,
+        name: "journal-files-held",
+        subject: "Files of the journal past their days are kept",
+        explanation: "Files of the journal whose stamps say they are older \
+                      than the security evidence is kept were not removed, as \
+                      nothing dates them yet by the clock as set: the clock is \
+                      not set, their boots' clocks were never recorded set and \
+                      no later record follows them, they could not be read, or \
+                      journald has not archived them. The run ends with its \
+                      own status (4). The entry names each file, the room \
+                      they take and journald's own bound on it, why and what \
+                      to do.",
+        remedy: "What the entry says to do. journald's own share of the disk \
+                 removes the oldest of its files once all of them fill it, so \
+                 the files kept never fill the disk.",
+        finding: None,
+    };
+
+    /// The journal's retention removes nothing in this run.
+    JOURNAL_RETENTION_DEFERRED = Message {
+        id: 0x3a56_f0e2_ca3a_4a6a_864c_8449_4d06_0798,
+        name: "journal-retention-deferred",
+        subject: "The journal is not judged by the clock in this run",
+        explanation: "The journal's retention judged no file, or no more \
+                      files, in this run: the clock is not set yet, or it was \
+                      stepped since the run read it, which the entry says by \
+                      how much. The next run of its timer judges the journal \
+                      by the clock as it is then.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// How the clock of the boot that writes the journal was set.
+    RUNNING_BOOT_CLOCK_SET = Message {
+        id: 0x1a84_c795_cfad_4a5e_97e6_6e77_4c4a_1ca0,
+        name: "running-boot-clock-set",
+        subject: "The running boot's clock was set by the time service",
+        explanation: "The journal's retention found the time service's \
+                      record that set the clock of the boot that writes the \
+                      journal: a step, or the clock found right and said \
+                      synchronised. The entry names the boot, the step in \
+                      nanoseconds where there was one, and when it was \
+                      recorded.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The clock of the boot that writes the journal is not recorded set,
+    /// or the boot could not be named.
+    RUNNING_BOOT_UNDATED = Message {
+        id: 0xdb95_1272_26c8_4696_a0d5_fe63_a9a4_b95b,
+        name: "running-boot-undated",
+        subject: "The running boot's clock is not recorded set",
+        explanation: "The journal's retention found no record of the time \
+                      service that set the clock of the boot that writes the \
+                      journal, at the notice level: its files wait for it. Or, \
+                      at the warning level, it could not name that boot -- no \
+                      active system.journal was read -- and a file of a boot \
+                      never recorded set is then dated only by a record that \
+                      follows it.",
+        remedy: "Nothing at the notice level, until the clock is set. At \
+                 the warning level, see why journald's active file could \
+                 not be read.",
+        finding: None,
+    };
+
+    /// A file or directory of the journal could not be read.
+    JOURNAL_UNREAD = Message {
+        id: 0x4da7_dc41_821e_411f_bc4c_825c_836e_7aec,
+        name: "journal-unread",
+        subject: "A part of the journal could not be read",
+        explanation: "The journal's retention could not list a directory of \
+                      the journal, could not read a file of it, or did not \
+                      find this machine's journal where it must be. A file \
+                      not read is kept, never dated by the moment its name \
+                      says; a damaged one is dated only by a later record of \
+                      the time service's. The entry says which and why.",
+        remedy: "A damaged file is journald's to set aside; one that cannot \
+                 be opened, see its permissions. A directory that is not \
+                 there, see whether the pool the journal is kept on is \
+                 imported.",
+        finding: None,
+    };
+
+    /// The machine's ID could not be read, which names its journal.
+    MACHINE_ID_UNREADABLE = Message {
+        id: 0xc191_de43_4561_47b8_b14b_2ce5_4f65_3987,
+        name: "machine-id-unreadable",
+        subject: "The machine's ID could not be read",
+        explanation: "The journal's retention could not read /etc/machine-id, \
+                      which names the directory of this machine's journal, and \
+                      judged nothing.",
+        remedy: "Every machine has its ID from its first boot: see why the \
+                 file cannot be read.",
+        finding: None,
+    };
+
+    /// The NTS and NTP server began serving.
+    TIME_SERVING_STARTED = Message {
+        id: 0x3be0_9c6e_8b5c_47b1_a2a0_ee99_1ad0_e241,
+        name: "time-serving-started",
+        subject: "The clock is served to the networks",
+        explanation: "The time service's server answers NTP, over NTS and \
+                      plain, or agrees NTS keys, on the address the entry \
+                      names; its last such entry says the record it answers \
+                      from, the clock's precision and the key its cookies are \
+                      sealed under. A machine without a certificate answers \
+                      NTP plain, and NTS with the negative acknowledgement \
+                      alone.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The server dropped a datagram that is no NTP request.
+    NTP_DATAGRAM_DROPPED = Message {
+        id: 0xd96c_bfab_88e0_4475_a44c_0887_61ae_89fd,
+        name: "ntp-datagram-dropped",
+        subject: "A datagram that is no NTP request was dropped",
+        explanation: "The server received a datagram on NTP's port that is \
+                      no request it answers, and dropped it unanswered. \
+                      Said at most once a minute: ATOMOS_PASSED_OVER counts \
+                      those passed over since, where there were any.",
+        remedy: "Nothing: what the network sends is its own.",
+        finding: None,
+    };
+
+    /// The server answered a request over NTS with the negative
+    /// acknowledgement.
+    NTS_REQUEST_REFUSED = Message {
+        id: 0x7795_d04a_0188_4930_b953_b2f8_16f9_8d8b,
+        name: "nts-request-refused",
+        subject: "A request over NTS was refused",
+        explanation: "The server answered a request over NTS with NTS's \
+                      negative acknowledgement (NTSN, RFC 8915 section 5.7): \
+                      its cookie does not open under the server's keys -- it \
+                      was sealed under a key forgotten since, or by another \
+                      server -- or its seal does not. The client agrees keys \
+                      anew. \
+                      Said at most once a minute: ATOMOS_PASSED_OVER counts \
+                      those passed over since, where there were any.",
+        remedy: "Nothing: a client whose cookies outlived the server's keys \
+                 agrees new ones by itself.",
+        finding: None,
+    };
+
+    /// A key exchange came to no keys.
+    NTS_KEY_EXCHANGE_REFUSED = Message {
+        id: 0xad6e_ee15_cdbb_404c_8a1c_f6d3_b2e7_a929,
+        name: "nts-key-exchange-refused",
+        subject: "An NTS key exchange was refused or failed",
+        explanation: "A client's NTS key exchange with the server came to no \
+                      keys: its TLS handshake failed, it asked no ntske/1, its \
+                      request is none the server answers with keys, or it \
+                      closed before its request ended. The entry names the \
+                      client and why. \
+                      Said at most once a minute: ATOMOS_PASSED_OVER counts \
+                      those passed over since, where there were any.",
+        remedy: "Nothing, where it is a client's own: a client that fails \
+                 every time speaks no NTS this server takes.",
+        finding: None,
+    };
+
+    /// A key exchange was closed at once: the server was busy, or no
+    /// thread could be made for it.
+    NTS_KEY_EXCHANGE_TURNED_AWAY = Message {
+        id: 0xbc1b_5671_db9a_4667_bec8_436d_4b57_1fa8,
+        name: "nts-key-exchange-turned-away",
+        subject: "An NTS key exchange was closed at once",
+        explanation: "The server closed a client's key exchange as it came: \
+                      32 ran already, or 4 of the client's address, or no \
+                      thread could be made for it. The entry names the client \
+                      and which. \
+                      Said at most once a minute: ATOMOS_PASSED_OVER counts \
+                      those passed over since, where there were any.",
+        remedy: "Where it lasts, many clients agree keys at once, or one \
+                 address holds its connections open: see which in the \
+                 firewall's counters.",
+        finding: None,
+    };
+
+    /// The server could not accept a key exchange's connection.
+    NTS_CONNECTION_NOT_ACCEPTED = Message {
+        id: 0x76b1_a065_b918_402a_b81d_fa10_5fa4_e180,
+        name: "nts-connection-not-accepted",
+        subject: "A connection for an NTS key exchange could not be accepted",
+        explanation: "The server could not accept a connection on its key \
+                      exchange's socket. Where the process or the machine ran \
+                      out of descriptors or memory, it waits a tenth of a \
+                      second before it accepts again; any other failure is the \
+                      connection's own. \
+                      Said at most once a minute: ATOMOS_PASSED_OVER counts \
+                      those passed over since, where there were any.",
+        remedy: "Where it lasts, see what holds the server's descriptors or \
+                 the machine's memory.",
+        finding: None,
+    };
+
+    /// The server could not send an answer.
+    NTP_ANSWER_UNSENT = Message {
+        id: 0x47fa_323b_7d78_43e3_97db_937b_adee_5f96,
+        name: "ntp-answer-unsent",
+        subject: "An answer to an NTP request could not be sent",
+        explanation: "The server could not send its answer to a client's \
+                      request, and the client asks again. The entry names the \
+                      client and why. \
+                      Said at most once a minute: ATOMOS_PASSED_OVER counts \
+                      those passed over since, where there were any.",
+        remedy: "Nothing, where it stays one; where it lasts, see the \
+                 firewall and the route to the clients.",
+        finding: None,
+    };
+
+    /// The cookies' keys were turned over.
+    NTS_COOKIE_KEYS_ROTATED = Message {
+        id: 0x70f1_ed1b_1c29_4590_9a4c_ac16_365c_e83a,
+        name: "nts-cookie-keys-rotated",
+        subject: "The keys NTS cookies are sealed under were turned over",
+        explanation: "The server made a new key to seal its NTS cookies \
+                      under, as it does every day, and forgot its oldest: a \
+                      cookie sealed under the key forgotten is refused, and its \
+                      client agrees keys anew. ATOMOS_COOKIE_KEY names the new \
+                      key by its number, ATOMOS_COOKIE_KEY_FORGOTTEN the one \
+                      forgotten, where one was.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The cookies' keys could not be turned over.
+    NTS_COOKIE_KEYS_NOT_ROTATED = Message {
+        id: 0xbb2a_d760_caab_45e3_b8d5_8fa8_3064_c6fb,
+        name: "nts-cookie-keys-not-rotated",
+        subject: "The keys NTS cookies are sealed under could not be turned over",
+        explanation: "The server could not make a new key to seal its NTS \
+                      cookies under, and tries again in a minute; its cookies \
+                      are sealed under the key before meanwhile. \
+                      Said at most once a minute: ATOMOS_PASSED_OVER counts \
+                      those passed over since, where there were any.",
+        remedy: "Where it lasts, the machine's randomness fails: report it \
+                 with the entry.",
+        finding: None,
+    };
+}

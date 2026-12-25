@@ -24,7 +24,16 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
-use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::time::{
+    CLOCK_CHANGE_REFUSED, CLOCK_CHANGES_UNWATCHED, CLOCK_NOT_SYNCHRONISED, CLOCK_RAISED,
+    CLOCK_STATE_UNREADABLE, CLOCK_STEP_REFUSED, CLOCK_SYNCHRONISED, JOURNAL_FILE_NOT_REMOVED,
+    JOURNAL_FILE_REMOVED, JOURNAL_FILES_HELD, JOURNAL_RETENTION_DEFERRED, JOURNAL_UNREAD,
+    MACHINE_ID_UNREADABLE, RUNNING_BOOT_CLOCK_SET, RUNNING_BOOT_UNDATED, STEERING_PEER_REFUSED,
+    STEERING_REQUEST_FAILED, TIME_CONFIGURATION_CHECKED, TIME_CONFIGURATION_UNREADABLE,
+    TIME_SERVICE_ENDED, TIME_SERVICE_NOT_STARTED, TIME_STATUS_UNREADABLE,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{RecvFlags, accept, recv, send};
 use atomos_syscall::time;
@@ -33,7 +42,7 @@ use atomos_time_record::Status;
 
 use crate::configuration::{self, Configuration};
 use crate::lookup;
-use crate::record::{Record, SAID_AS};
+use crate::record::Record;
 use crate::retention;
 use crate::saved;
 use crate::steering::{self, Bounds, Kernel, Leap, Refusal, Reply, Request, Steerer};
@@ -126,21 +135,25 @@ pub fn steer_handed<K: Kernel>(
     context: &Context,
     handed: Result<OwnedFd, std::io::Error>,
     kernel: K,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) -> ExitCode {
     let configuration = match configuration(&context.configuration) {
         Ok(configuration) => configuration,
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(
+                Priority::Error,
+                &TIME_CONFIGURATION_UNREADABLE,
+                said(&error),
+            );
             return ExitCode::FAILURE;
         }
     };
     let listener = match handed {
         Ok(listener) => listener,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &TIME_SERVICE_NOT_STARTED,
                 format_args!("the socket systemd hands the steerer: {}", said(&error)),
             );
             return ExitCode::FAILURE;
@@ -149,19 +162,12 @@ pub fn steer_handed<K: Kernel>(
     let owner = match owner(&context.socket) {
         Ok(owner) => owner,
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(Priority::Error, &TIME_SERVICE_NOT_STARTED, said(&error));
             return ExitCode::FAILURE;
         }
     };
     let mut steerer = Steerer::new(kernel, Bounds::of_the_image(configuration.epoch));
     steer(&listener, owner, &mut steerer, journal)
-}
-
-/// Says `text` to the journal at `priority`, on `journal` -- the process's
-/// standard error, which journald reads: the one place the program writes
-/// a line (§5d rule 27).
-pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
-    let _ = writeln!(journal, "{priority}{SAID_AS}{text}");
 }
 
 /// The configuration at `path`, read.
@@ -196,12 +202,12 @@ pub fn suffixes(path: &Path) -> Result<SuffixList, Error> {
 
 /// `atomos-time check [FILE]`: the file read as the service reads it, its
 /// servers' operators told by the list at `suffixes`.
-pub fn check(path: &Path, suffixes: &Path, journal: &mut dyn Write) -> ExitCode {
+pub fn check(path: &Path, suffixes: &Path, journal: &mut dyn Journal) -> ExitCode {
     match configuration(path).and_then(|read| Ok((self::suffixes(suffixes)?, read))) {
         Ok((list, read)) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Info,
+                &TIME_CONFIGURATION_CHECKED,
                 format_args!(
                     "{} holds {} server(s) of {} known operator(s), {} of none known, \
                      {} known operator(s) and {} of none known to agree, the hypervisor's \
@@ -220,7 +226,11 @@ pub fn check(path: &Path, suffixes: &Path, journal: &mut dyn Write) -> ExitCode 
             ExitCode::SUCCESS
         }
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            journal.say(
+                Priority::Error,
+                &TIME_CONFIGURATION_UNREADABLE,
+                said(&error),
+            );
             ExitCode::FAILURE
         }
     }
@@ -228,7 +238,7 @@ pub fn check(path: &Path, suffixes: &Path, journal: &mut dyn Write) -> ExitCode 
 
 /// `atomos-time status`: the record printed whole on `out`, as it was
 /// read -- or why there is none.
-pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Write) -> ExitCode {
+pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Journal) -> ExitCode {
     let path = &context.status;
     let read = std::fs::read_to_string(path)
         .map_err(|source| Error::Unread {
@@ -249,9 +259,9 @@ pub fn status(context: &Context, out: &mut dyn Write, journal: &mut dyn Write) -
             ExitCode::SUCCESS
         }
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &TIME_STATUS_UNREADABLE,
                 format_args!("no status of the time service: {}", said(&error)),
             );
             ExitCode::FAILURE
@@ -271,7 +281,7 @@ pub fn wait(
     within: Duration,
     read: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
     woken: &mut dyn waiting::Woken,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) -> ExitCode {
     let started = Instant::now();
     loop {
@@ -279,18 +289,18 @@ pub fn wait(
             Ok((unsynchronised, maximum_error))
                 if time::synchronised(unsynchronised, maximum_error) =>
             {
-                say(
-                    journal,
+                journal.say(
                     Priority::Info,
+                    &CLOCK_SYNCHRONISED,
                     format_args!("the clock is synchronised, within {maximum_error} microseconds"),
                 );
                 return ExitCode::SUCCESS;
             }
             Ok(_) => {}
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
+                    &CLOCK_STATE_UNREADABLE,
                     format_args!(
                         "the kernel would not say how the clock stands: {}",
                         said(&error)
@@ -300,9 +310,9 @@ pub fn wait(
             }
         }
         if !woken.settable() {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &CLOCK_NOT_SYNCHRONISED,
                 "the clock is not synchronised, and nothing this machine reaches can set it: no \
                  server to ask, and no hypervisor's clock (`atomos-time status` says why)",
             );
@@ -312,9 +322,9 @@ pub fn wait(
         match woken.woken(left) {
             Ok(true) => {}
             Ok(false) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &CLOCK_NOT_SYNCHRONISED,
                     format_args!(
                         "the clock is not synchronised after {} s: no source met the quorum yet",
                         within.as_secs()
@@ -323,9 +333,9 @@ pub fn wait(
                 return ExitCode::from(waiting::NOT_YET);
             }
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
+                    &CLOCK_CHANGES_UNWATCHED,
                     format_args!(
                         "the clock's changes could not be waited for: {}",
                         said(&error)
@@ -344,14 +354,14 @@ pub fn wait_on(
     directory: &Path,
     within: Duration,
     read: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) -> ExitCode {
     match waiting::Watched::of(directory) {
         Ok(mut watched) => wait(within, read, &mut watched, journal),
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &CLOCK_CHANGES_UNWATCHED,
                 format_args!("the clock's changes could not be watched: {}", said(&error)),
             );
             ExitCode::FAILURE
@@ -517,7 +527,7 @@ pub trait Clocks {
 pub fn retain_journal(
     retained: &Retained,
     clocks: &mut dyn Clocks,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) -> ExitCode {
     let machine = match std::fs::read_to_string(&retained.machine) {
         Ok(machine) => machine.trim().to_owned(),
@@ -526,9 +536,9 @@ pub fn retain_journal(
                 path: retained.machine.clone(),
                 source,
             };
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &MACHINE_ID_UNREADABLE,
                 format_args!(
                     "the machine's ID, which names its journal's directory: {}",
                     said(&error)
@@ -554,9 +564,9 @@ pub fn retain_journal(
                 atomos_syscall::time::synchronised(unsynchronised, maximum_error)
             }
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
+                    &CLOCK_STATE_UNREADABLE,
                     format_args!(
                         "the kernel would not say how the clock stands: {}",
                         said(&error)
@@ -569,9 +579,9 @@ pub fn retain_journal(
     let judged_at = match clocks.reading() {
         Ok(reading) => reading,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &CLOCK_STATE_UNREADABLE,
                 format_args!("the kernel would not say the time: {}", said(&error)),
             );
             return ExitCode::FAILURE;
@@ -585,9 +595,9 @@ pub fn retain_journal(
             .flat_map(|(_, kept)| retention::past_by_their_stamps(kept, now, keep))
             .collect();
         if held.is_empty() {
-            say(
-                journal,
+            journal.say(
                 Priority::Notice,
+                &JOURNAL_RETENTION_DEFERRED,
                 "the clock is not set yet: no file of the journal is judged by it",
             );
             return ExitCode::SUCCESS;
@@ -645,7 +655,7 @@ fn removed_and_held(
     dating: retention::Dating<'_>,
     judged: Judged,
     clocks: &mut dyn Clocks,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) -> ExitCode {
     let keep = u64::from(judged.days).saturating_mul(retention::DAY);
     let mut failed = false;
@@ -661,9 +671,9 @@ fn removed_and_held(
             match clocks.reading() {
                 Ok(reading) if reading.stepped_since(judged.at) => {
                     stepped = true;
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Notice,
+                        &JOURNAL_RETENTION_DEFERRED,
                         format_args!(
                             "the clock was stepped by {} milliseconds since the journal was judged: \
                              nothing more is removed in this run, and the next judges it by \
@@ -678,9 +688,9 @@ fn removed_and_held(
                 }
                 Ok(_) => failed |= !removed(expired, judged.days, journal),
                 Err(error) => {
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Error,
+                        &CLOCK_STATE_UNREADABLE,
                         format_args!(
                             "the kernel would not say the time before a removal: {}",
                             said(&error)
@@ -737,16 +747,16 @@ fn read_journals(
     directories: &[Directory],
     machine: &str,
     clocks: &mut retention::Clocks,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) -> Vec<(PathBuf, Vec<retention::Kept>)> {
     let mut journals = Vec::new();
     for directory in directories {
         let path = directory.path.join(machine);
         if !path.is_dir() {
             if directory.required {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &JOURNAL_UNREAD,
                     format_args!(
                         "{} is not there, where this machine's journal is kept: nothing of it \
                          is judged",
@@ -758,7 +768,7 @@ fn read_journals(
         }
         let (kept, unread) = retention::read(&path, clocks);
         for line in unread {
-            say(journal, Priority::Warning, line);
+            journal.say(Priority::Warning, &JOURNAL_UNREAD, line);
         }
         journals.push((path, kept));
     }
@@ -771,12 +781,12 @@ fn read_journals(
 fn said_of_the_running_boot(
     running: Option<[u8; 16]>,
     clocks: &retention::Clocks,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) {
     let Some(boot) = running else {
-        say(
-            journal,
+        journal.say(
             Priority::Warning,
+            &RUNNING_BOOT_UNDATED,
             "the boot that writes the journal could not be named -- no active system.journal \
              was read: a file of a boot never recorded set is dated only by a record that \
              follows it",
@@ -788,27 +798,27 @@ fn said_of_the_running_boot(
         Some(retention::Setting {
             realtime,
             stepped: Some(nanoseconds),
-        }) => say(
-            journal,
+        }) => journal.say(
             Priority::Info,
+            &RUNNING_BOOT_CLOCK_SET,
             format_args!(
                 "the running boot {named}'s clock was set by the time service: stepped by \
                  {nanoseconds} nanoseconds, recorded at {} s since 1970",
                 realtime / 1_000_000
             ),
         ),
-        Some(retention::Setting { realtime, .. }) => say(
-            journal,
+        Some(retention::Setting { realtime, .. }) => journal.say(
             Priority::Info,
+            &RUNNING_BOOT_CLOCK_SET,
             format_args!(
                 "the running boot {named}'s clock was set by the time service: found right and \
                  said synchronised at {} s since 1970",
                 realtime / 1_000_000
             ),
         ),
-        None => say(
-            journal,
+        None => journal.say(
             Priority::Notice,
+            &RUNNING_BOOT_UNDATED,
             format_args!(
                 "the running boot {named}'s clock is not recorded set by the time service yet: \
                  its files wait for its record"
@@ -818,7 +828,7 @@ fn said_of_the_running_boot(
 }
 
 /// `expired` removed and said, kept for `days`; whether it is gone.
-fn removed(expired: &retention::Expired, days: u32, journal: &mut dyn Write) -> bool {
+fn removed(expired: &retention::Expired, days: u32, journal: &mut dyn Journal) -> bool {
     let moment = expired.dated.moment() / 1_000_000;
     let how = match expired.dated {
         retention::Dated::Stamped(_) => "as stamped".to_owned(),
@@ -839,9 +849,9 @@ fn removed(expired: &retention::Expired, days: u32, journal: &mut dyn Write) -> 
         ),
     };
     match retention::remove(&expired.path) {
-        Ok(retention::Removal::Removed) => say(
-            journal,
+        Ok(retention::Removal::Removed) => journal.say(
             Priority::Info,
+            &JOURNAL_FILE_REMOVED,
             format_args!(
                 "removed {}: its newest entry was written {moment} s since 1970 ({how}), more \
                  than the security evidence's {days} days ago",
@@ -850,9 +860,9 @@ fn removed(expired: &retention::Expired, days: u32, journal: &mut dyn Write) -> 
         ),
         Ok(retention::Removal::Gone) => {}
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &JOURNAL_FILE_NOT_REMOVED,
                 format_args!(
                     "{} could not be removed: {}",
                     expired.path.display(),
@@ -874,7 +884,7 @@ fn said_held(
     days: u32,
     why: &str,
     what_to_do: &str,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) {
     let bytes: u64 = held.iter().map(|file| file.size).sum();
     let files: Vec<String> = held
@@ -896,9 +906,9 @@ fn said_held(
             ),
         })
         .collect();
-    say(
-        journal,
+    journal.say(
         Priority::Warning,
+        &JOURNAL_FILES_HELD,
         format_args!(
             "{} {what} of the journal, {bytes} bytes, are past the security evidence's {days} days by \
              their stamps and kept: {why}. journald removes the oldest of its files \
@@ -919,7 +929,7 @@ pub fn steer<K: Kernel>(
     listener: &OwnedFd,
     owner: u32,
     steerer: &mut Steerer<K>,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) -> ExitCode {
     // The state of the clock last said, across connections: the steerer
     // runs once a boot.
@@ -928,9 +938,9 @@ pub fn steer<K: Kernel>(
         let connection = match accept(listener) {
             Ok(connection) => connection,
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
+                    &TIME_SERVICE_ENDED,
                     format_args!("no connection can be taken: {}", said(&error)),
                 );
                 return ExitCode::FAILURE;
@@ -945,9 +955,9 @@ pub fn steer<K: Kernel>(
             answer(&connection, steerer, &mut told, journal);
         } else {
             let peer = peer.map_or_else(|error| said(&error), |uid| uid.to_string());
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &STEERING_PEER_REFUSED,
                 format_args!(
                     "a connection from user {peer}, not the socket's owner {owner}, is closed \
                      unanswered"
@@ -985,7 +995,7 @@ fn answer<K: Kernel>(
     connection: impl AsFd,
     steerer: &mut Steerer<K>,
     told: &mut Option<Leap>,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) {
     let mut message = [0_u8; steering::REQUEST_LENGTH + 1];
     loop {
@@ -993,9 +1003,9 @@ fn answer<K: Kernel>(
             Ok((_, 0)) => return,
             Ok(received) => received,
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &STEERING_REQUEST_FAILED,
                     format_args!("a request could not be read: {}", said(&error)),
                 );
                 return;
@@ -1011,9 +1021,9 @@ fn answer<K: Kernel>(
         let sent = send(&connection, &reply.written());
         match read {
             Ok(request) => said_of(request, (reply, steerer.raised()), told, journal),
-            Err(malformed) => say(
-                journal,
+            Err(malformed) => journal.say(
                 Priority::Warning,
+                &STEERING_REQUEST_FAILED,
                 format_args!(
                     "a request that is none, of {came} bytes: {}",
                     said(&malformed)
@@ -1021,9 +1031,9 @@ fn answer<K: Kernel>(
             ),
         }
         if let Err(error) = sent {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &STEERING_REQUEST_FAILED,
                 format_args!("a reply could not be sent: {}", said(&error)),
             );
             return;
@@ -1040,20 +1050,20 @@ fn said_of(
     request: Request,
     (reply, raised): (Reply, Option<i64>),
     told: &mut Option<Leap>,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) {
     match (request, reply, raised) {
-        (_, Reply::Refused(refusal), _) => say(
-            journal,
+        (_, Reply::Refused(refusal), _) => journal.say(
             Priority::Warning,
+            refusal_of(request),
             format_args!("refused {request}: {}", said(&refusal)),
         ),
         (Request::Step(nanoseconds), Reply::Applied(_), _) => {
-            say(journal, Priority::Notice, Record::Stepped(nanoseconds));
+            Record::Stepped(nanoseconds).said(journal);
         }
-        (Request::Raise { to }, Reply::Applied(_), Some(by)) => say(
-            journal,
+        (Request::Raise { to }, Reply::Applied(_), Some(by)) => journal.say(
             Priority::Notice,
+            &CLOCK_RAISED,
             format_args!(
                 "the clock raised to the time saved at {to}, by {}.{:03} seconds",
                 by / 1_000_000_000,
@@ -1062,9 +1072,20 @@ fn said_of(
         ),
         (Request::Leap(leap), Reply::Applied(_), _) if *told != Some(leap) => {
             *told = Some(leap);
-            say(journal, Priority::Info, Record::Now(leap));
+            Record::Now(leap).said(journal);
         }
         _ => {}
+    }
+}
+
+/// The catalogue's message a refusal of `request` is said by, on either
+/// side of the steerer's socket: a step's own, as a step refused is the
+/// steerer holding the bound decision 0207 sets, or any other change's.
+#[must_use]
+pub fn refusal_of(request: Request) -> &'static Message {
+    match request {
+        Request::Step(_) => &CLOCK_STEP_REFUSED,
+        _ => &CLOCK_CHANGE_REFUSED,
     }
 }
 
@@ -1072,6 +1093,10 @@ fn said_of(
 mod tests {
     use std::os::unix::net::UnixDatagram;
 
+    use atomos_journal::message::time::{
+        CLOCK_STATUS_SET, JOURNAL_FILE_REMOVED, STEERING_REQUEST_FAILED,
+    };
+    use atomos_journal::{Priority, Recording};
     use proptest::prelude::*;
 
     use super::answer;
@@ -1104,26 +1129,19 @@ mod tests {
         let mut steerer = Steerer::new(Taking::default(), Bounds::of_the_image(0));
         // No socket at all: nothing read.
         let file = std::fs::File::open("/dev/null").expect("opened");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         answer(&file, &mut steerer, &mut None, &mut journal);
-        let said = String::from_utf8(journal).expect("text");
-        assert!(
-            said.starts_with("<4>atomos-time: a request could not be read: "),
-            "{said}"
-        );
+        assert_eq!(journal.said(), ["steering-request-failed"]);
+        assert_eq!(journal.entries[0].priority, Priority::Warning);
         // A request whose peer left before its reply: done, the reply not
         // sent.
         let (peer, connection) = UnixDatagram::pair().expect("a pair");
         peer.send(&Request::Frequency(1e-6).written())
             .expect("sent");
         drop(peer);
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         answer(&connection, &mut steerer, &mut None, &mut journal);
-        let said = String::from_utf8(journal).expect("text");
-        assert!(
-            said.contains("<4>atomos-time: a reply could not be sent: "),
-            "{said}"
-        );
+        assert_eq!(journal.of(&STEERING_REQUEST_FAILED).len(), 1, "{journal:?}");
         assert_eq!(steerer.kernel().0, [Change::Frequency(1e-6)]);
     }
 
@@ -1174,7 +1192,7 @@ mod tests {
         // once a boot. A journal line a second, all day, said nothing.
         let mut steerer = Steerer::new(Taking::default(), Bounds::of_the_image(0));
         let mut told = None;
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         for leaps in [
             &[Leap::Unsynchronised, Leap::None, Leap::None][..],
             &[Leap::None, Leap::Unsynchronised, Leap::Unsynchronised][..],
@@ -1186,13 +1204,20 @@ mod tests {
             peer.send(&[]).expect("sent");
             answer(&connection, &mut steerer, &mut told, &mut journal);
         }
-        let said = String::from_utf8(journal).expect("text");
+        let statuses: Vec<(Priority, &str)> = journal
+            .of(&CLOCK_STATUS_SET)
+            .iter()
+            .map(|entry| (entry.priority, entry.fields[0].1.as_str()))
+            .collect();
         assert_eq!(
-            said,
-            "<6>atomos-time: the clock is now unsynchronised\n\
-             <6>atomos-time: the clock is now synchronised, no leap second ahead\n\
-             <6>atomos-time: the clock is now unsynchronised\n"
+            statuses,
+            [
+                (Priority::Info, "unsynchronised"),
+                (Priority::Info, "synchronised"),
+                (Priority::Info, "unsynchronised")
+            ]
         );
+        assert_eq!(journal.entries.len(), 3, "{journal:?}");
         assert_eq!(steerer.kernel().0.len(), 6, "every state told the kernel");
     }
 
@@ -1211,19 +1236,10 @@ mod tests {
                 record: 1_700_000_000_000_000,
             },
         };
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert!(super::removed(&expired, 7, &mut journal));
         assert!(!path.exists());
-        assert_eq!(
-            String::from_utf8(journal).expect("text"),
-            format!(
-                "<6>atomos-time: removed {}: its newest entry was written 1700000000 s since 1970 \
-                 (stamped 1000000 s since 1970 by a clock the time service never set, and \
-                 written before the record of a later boot's that follows it), more than \
-                 the security evidence's 7 days ago\n",
-                path.display()
-            )
-        );
+        said_removed(&journal, &path, ["1700000000", "1000000"]);
     }
 
     #[test]
@@ -1242,18 +1258,28 @@ mod tests {
                 record: 1_700_000_000_000_000,
             },
         };
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert!(super::removed(&expired, 7, &mut journal));
         assert!(!path.exists());
-        assert_eq!(
-            String::from_utf8(journal).expect("text"),
-            format!(
-                "<6>atomos-time: removed {}: its newest entry was written 1700000000 s since 1970 \
-                 (it is damaged, and named 1000000 s since 1970 by the clock journald had then: \
-                 dated by the record of the time service that follows it in its sequence), more \
-                 than the security evidence's 7 days ago\n",
-                path.display()
-            )
+        said_removed(&journal, &path, ["1700000000", "1000000"]);
+    }
+
+    /// That `journal` said the one removal of `path`, its moments --
+    /// the one it was judged by, then its own -- in seconds since 1970:
+    /// the data the entry carries, which a stream keeps in its text alone.
+    fn said_removed(journal: &Recording, path: &std::path::Path, moments: [&str; 2]) {
+        let [entry] = journal.of(&JOURNAL_FILE_REMOVED)[..] else {
+            panic!("one removal: {journal:?}");
+        };
+        assert_eq!(entry.priority, Priority::Info);
+        assert!(
+            entry.text.contains(&path.display().to_string()),
+            "{entry:?}"
+        );
+        let at = moments.map(|moment| entry.text.find(&format!(" {moment} s since 1970")));
+        assert!(
+            matches!(at, [Some(judged), Some(own)] if judged < own),
+            "{entry:?}"
         );
     }
 

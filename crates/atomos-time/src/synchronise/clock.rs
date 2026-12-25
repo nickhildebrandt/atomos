@@ -5,22 +5,24 @@
 //! start to the time saved, the time saved while it is synchronised, and
 //! the word to stop.
 
-use std::io::Write;
 use std::os::fd::OwnedFd;
 use std::time::{Instant, SystemTime};
 
 use atomos_cryptography::tls::Validity;
 use atomos_error::said;
-use atomos_journal::Priority;
+use atomos_journal::message::time::{
+    CLOCK_FOUND_SET, NTS_KEYS_AGREED_AGAIN, SAVED_TIME_FAILED, STEERER_NOT_ASKED,
+    STEERER_UNANSWERED,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::kalman::KalmanControllerMessage;
 use atomos_ntp::configuration::SourceId;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
-use super::{LAST_RETRY, Outcome, Standing, Synchroniser, UNSET_AGAIN};
+use super::{LAST_RETRY, Outcome, Standing, Synchroniser, UNSET_AGAIN, said_of_server};
 use crate::hypervisor::Reads;
-use crate::program::say;
 use crate::saved::{self, Saver};
 use crate::steered::{self, Steered};
 use crate::steering::{Leap, Moment, Request, SMALLEST_RAISE};
@@ -42,7 +44,7 @@ impl Synchroniser {
     /// a clock that is set, where an ended certificate is ended, however
     /// it was taken before (decision 0207). An exchange still under way
     /// is judged again as it ends ([`Self::asking`]).
-    pub(super) fn clock_set(&mut self, journal: &mut dyn Write) {
+    pub(super) fn clock_set(&mut self, journal: &mut dyn Journal) {
         self.set = true;
         self.marker(SET, true, journal);
         self.system.handle_clock_set();
@@ -54,9 +56,10 @@ impl Synchroniser {
             }
             self.system
                 .handle_source_remove(SourceId(u32::try_from(index).unwrap_or(u32::MAX)));
-            say(
+            said_of_server(
                 journal,
-                Priority::Info,
+                (Priority::Info, &NTS_KEYS_AGREED_AGAIN),
+                &server.name,
                 format_args!(
                     "the clock is set: keys are agreed with {} again, its certificate judged by \
                      the clock",
@@ -75,15 +78,15 @@ impl Synchroniser {
     /// started again on a machine whose clock was set finds it set, as the
     /// steerer does, and steps nothing and takes no lapsed certificate. A
     /// kernel that will not say counts as set: the strict side.
-    pub fn found(&mut self, marked: Result<(bool, i64), Errno>, journal: &mut dyn Write) {
+    pub fn found(&mut self, marked: Result<(bool, i64), Errno>, journal: &mut dyn Journal) {
         if marked.is_ok_and(|(unsynchronised, _)| unsynchronised)
             && !self.status.with_file_name(SET).exists()
         {
             return;
         }
-        say(
-            journal,
+        journal.say(
             Priority::Info,
+            &CLOCK_FOUND_SET,
             "the clock was set before this process started: it is slewed, never stepped",
         );
         self.clock_set(journal);
@@ -101,7 +104,7 @@ impl Synchroniser {
         &mut self,
         marked: Result<(bool, i64), Errno>,
         (saved, now): (Result<Option<Moment>, saved::Error>, Moment),
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) {
         self.found(marked, journal);
         self.steer(Request::Release, journal);
@@ -120,15 +123,15 @@ impl Synchroniser {
         &mut self,
         saved: Result<Option<Moment>, saved::Error>,
         now: Moment,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) {
         let to = match saved {
             Ok(Some(to)) => to,
             Ok(None) => return,
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &SAVED_TIME_FAILED,
                     format_args!(
                         "the time the clock was saved at is not raised to: {}",
                         said(&error)
@@ -178,7 +181,7 @@ impl Synchroniser {
         hypervisor: &mut dyn Reads,
         saver: &mut Saver,
         kernel: &mut dyn FnMut() -> Result<(bool, i64), Errno>,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) {
         let mut synchronised = self.synchronised(kernel());
         while !self.stopping() {
@@ -227,7 +230,7 @@ impl Synchroniser {
 
     /// `request` asked of the steerer, the connection made again where it
     /// was lost; what came of it.
-    pub fn steer(&mut self, request: Request, journal: &mut dyn Write) -> Outcome {
+    pub fn steer(&mut self, request: Request, journal: &mut dyn Journal) -> Outcome {
         let asked = |mut steered: Steered| {
             let answer = steered.ask(request);
             (steered, answer)
@@ -249,14 +252,18 @@ impl Synchroniser {
             // A refusal keeps the connection; any failure lets it go, and
             // the next request makes it again.
             Ok((steered, Err(error @ steered::Error::Refused { source, .. }))) => {
-                say(journal, Priority::Warning, said(&error));
+                journal.say(
+                    Priority::Warning,
+                    crate::program::refusal_of(request),
+                    said(&error),
+                );
                 self.steered = Some(steered);
                 Outcome::Refused(source)
             }
             Ok((_, Err(error))) if error.in_doubt() => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
+                    &STEERER_UNANSWERED,
                     format_args!("{request} may have been made: {}", said(&error)),
                 );
                 Outcome::InDoubt
@@ -264,9 +271,9 @@ impl Synchroniser {
             // No steerer to connect to, or a new connection it closed before
             // the request was sent: not asked.
             Ok((_, Err(error))) | Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
+                    &STEERER_NOT_ASKED,
                     format_args!("{request} could not be asked: {}", said(&error)),
                 );
                 Outcome::NotMade
@@ -282,6 +289,11 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Instant;
 
+    use atomos_journal::message::time::{
+        CLOCK_FOUND_SET, CLOCK_RAISED, CLOCK_STATUS_SET, CLOCK_STEP_REFUSED, SAVED_TIME_FAILED,
+        STEERER_NOT_ASKED, STEERER_UNANSWERED, TIME_SERVICE_NOT_STARTED,
+    };
+    use atomos_journal::{Priority, Recording};
     use atomos_ntp::time::NtpDuration;
     use atomos_syscall::net::{
         AddressFamily, RecvFlags, Shutdown, SocketAddrUnix, SocketType, accept, bind, listen, recv,
@@ -316,7 +328,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(0));
         let (responder, address) = responder();
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let (status, changes, steerer) =
             steering_marked(directory.path(), (&behind, EPOCH, true), || {
                 let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
@@ -360,22 +372,23 @@ mod tests {
                 .any(|change| matches!(change, Change::Step(_))),
             "{changes:?}"
         );
+        // The steerer said the status synchronised, and the process that
+        // the clock was found set.
         assert!(
-            steerer.contains("the clock is now synchronised"),
-            "{steerer}"
+            steerer
+                .of(&CLOCK_STATUS_SET)
+                .iter()
+                .any(|entry| entry.fields[0].1 == "synchronised"),
+            "{steerer:?}"
         );
-        assert!(
-            said(&journal).contains("the clock was set before this process started"),
-            "{}",
-            said(&journal)
-        );
+        assert_eq!(journal.of(&CLOCK_FOUND_SET).len(), 1, "{journal:?}");
     }
 
     #[test]
     fn a_step_the_steerer_refuses_leaves_the_clock_unsynchronised() {
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         // An epoch past the model's wall clock: every step lands before it.
         let (status, changes, steerer) =
             steering(directory.path(), (&behind, 1_900_000_000), || {
@@ -392,10 +405,7 @@ mod tests {
             });
         // Asked, refused, and nothing of what assumed it said to the
         // kernel but that the clock is unsynchronised.
-        assert!(
-            steerer.contains("refused a step of 3000000000 ns"),
-            "{steerer}"
-        );
+        assert!(!steerer.of(&CLOCK_STEP_REFUSED).is_empty(), "{steerer:?}");
         assert!(
             changes
                 .iter()
@@ -410,11 +420,15 @@ mod tests {
             (offset - 3 * NANOSECONDS).abs() < NANOSECONDS / 100,
             "{offset} ns"
         );
+        // The synchroniser says the refusal as well, as it heard it.
         assert!(
-            said(&journal).contains("<4>atomos-time: "),
-            "{}",
-            said(&journal)
+            journal
+                .of(&CLOCK_STEP_REFUSED)
+                .iter()
+                .all(|entry| entry.priority == Priority::Warning),
+            "{journal:?}"
         );
+        assert!(!journal.of(&CLOCK_STEP_REFUSED).is_empty(), "{journal:?}");
     }
 
     #[test]
@@ -425,7 +439,7 @@ mod tests {
         // is refused for a clock already set, and from then on it slews.
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(3 * NANOSECONDS));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let (status, changes, steerer) =
             steering_marked(directory.path(), (&behind, EPOCH, true), || {
                 let mut synchroniser = synchroniser(&[], true, directory.path());
@@ -440,12 +454,14 @@ mod tests {
                 synchroniser.status()
             });
         // One step asked, and refused for what it is: none made.
-        assert_eq!(
-            steerer.matches("refused a step of 3000000000 ns").count(),
-            1,
-            "{steerer}"
+        assert_eq!(steerer.of(&CLOCK_STEP_REFUSED).len(), 1, "{steerer:?}");
+        assert!(
+            steerer
+                .of(&CLOCK_STEP_REFUSED)
+                .iter()
+                .all(|entry| entry.priority == Priority::Warning),
+            "{steerer:?}"
         );
-        assert!(steerer.contains("slewed and never stepped"), "{steerer}");
         assert!(
             !changes
                 .iter()
@@ -476,14 +492,17 @@ mod tests {
     /// answers every request as made but the first `unanswered` one: read,
     /// and its connection closed unanswered. The status once that request
     /// was asked, what the steerer heard, and the journal.
-    fn unanswered(behind: i64, unanswered: fn(&Request) -> bool) -> (Status, Vec<Request>, String) {
+    fn unanswered(
+        behind: i64,
+        unanswered: fn(&Request) -> bool,
+    ) -> (Status, Vec<Request>, Recording) {
         let directory = tempfile::tempdir().expect("a directory");
         let listener = socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
         let path = directory.path().join("steer");
         bind(&listener, &SocketAddrUnix::new(&path).expect("an address")).expect("bound");
         listen(&listener, 4).expect("listening");
         let behind = Arc::new(Mutex::new(behind));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let (status, heard) = std::thread::scope(|scope| {
             let answering = scope.spawn(|| {
                 let mut heard: Vec<Request> = Vec::new();
@@ -511,7 +530,7 @@ mod tests {
                 second: 0,
             };
             for _ in 0..64 {
-                if said(&journal).contains("may have been made") {
+                if !journal.of(&STEERER_UNANSWERED).is_empty() {
                     break;
                 }
                 due(&mut synchroniser);
@@ -522,7 +541,7 @@ mod tests {
             shutdown(&listener, Shutdown::Both).expect("shut");
             (status, answering.join().expect("the steerer ends"))
         });
-        (status, heard, said(&journal))
+        (status, heard, journal)
     }
 
     /// What `heard` holds after the first request `which` picks.
@@ -535,10 +554,10 @@ mod tests {
     fn a_step_the_steerer_never_answers_is_neither_undone_nor_built_on() {
         let step = |request: &Request| matches!(request, Request::Step(_));
         let (status, heard, journal) = unanswered(3 * NANOSECONDS, step);
-        assert!(
-            journal.contains("<3>atomos-time: a step of 3000000000 ns may have been made: "),
-            "{journal}"
-        );
+        let [in_doubt] = journal.of(&STEERER_UNANSWERED)[..] else {
+            panic!("one in doubt: {journal:?}");
+        };
+        assert_eq!(in_doubt.priority, Priority::Error);
         // Nothing that assumed the step followed it, but that the clock is
         // unsynchronised.
         assert_eq!(
@@ -557,7 +576,7 @@ mod tests {
     fn a_frequency_the_steerer_never_answers_leaves_the_clock_measured_afresh() {
         let frequency = |request: &Request| matches!(request, Request::Frequency(_));
         let (status, heard, journal) = unanswered(NANOSECONDS / 20, frequency);
-        assert!(journal.contains("may have been made: "), "{journal}");
+        assert_eq!(journal.of(&STEERER_UNANSWERED).len(), 1, "{journal:?}");
         // The error estimates that assumed the slew are not told; the
         // clock is unsynchronised, and its estimate starts again.
         assert_eq!(
@@ -575,7 +594,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(NANOSECONDS / 20));
         let (_responder, address) = responder();
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let ((slewing, ended), changes, _) = steering(directory.path(), (&behind, EPOCH), || {
             // A server asked beside the hypervisor hears the controller's
             // word too.
@@ -623,13 +642,19 @@ mod tests {
             frequencies.iter().any(|frequency| *frequency > 0.0),
             "{changes:?}"
         );
-        assert!(!said(&journal).contains("<4>"), "{}", said(&journal));
+        assert!(
+            journal
+                .entries
+                .iter()
+                .all(|entry| entry.priority > Priority::Warning),
+            "{journal:?}"
+        );
     }
 
     #[test]
     fn a_request_the_steerer_cannot_take_is_said_and_its_connection_made_again() {
         let directory = tempfile::tempdir().expect("a directory");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         // No steerer: said, and asked anew next time.
         let mut alone = synchroniser(&[], false, directory.path());
         assert_eq!(
@@ -637,15 +662,11 @@ mod tests {
             Outcome::NotMade
         );
         assert!(alone.steered.is_none());
-        assert!(
-            said(&journal)
-                .contains("<3>atomos-time: the kernel's own discipline off could not be asked"),
-            "{}",
-            said(&journal)
-        );
+        assert_eq!(said(&journal), [STEERER_NOT_ASKED.name]);
+        assert_eq!(journal.entries[0].priority, Priority::Error);
 
         let behind = Arc::new(Mutex::new(0));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let (kept, changes, _) = steering(directory.path(), (&behind, EPOCH), || {
             let mut synchroniser = synchroniser(&[], false, directory.path());
             assert_eq!(
@@ -661,11 +682,8 @@ mod tests {
         });
         assert!(kept);
         assert_eq!(changes, [Change::Frequency(1e-6)]);
-        assert!(
-            said(&journal).starts_with("<4>atomos-time: "),
-            "{}",
-            said(&journal)
-        );
+        assert_eq!(said(&journal), ["clock-change-refused"]);
+        assert_eq!(journal.entries[0].priority, Priority::Warning);
 
         // A steerer that reads the request and hangs up: what came of it is
         // not known, said, and the connection let go.
@@ -679,20 +697,15 @@ mod tests {
         });
         let mut synchroniser = synchroniser(&[], false, directory.path());
         synchroniser.socket = path;
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert_eq!(
             synchroniser.steer(Request::Release, &mut journal),
             Outcome::InDoubt
         );
         hanging_up.join().expect("hung up");
         assert!(synchroniser.steered.is_none());
-        assert!(
-            said(&journal).starts_with(
-                "<3>atomos-time: the kernel's own discipline off may have been made: "
-            ),
-            "{}",
-            said(&journal)
-        );
+        assert_eq!(said(&journal), ["steerer-unanswered"]);
+        assert_eq!(journal.of(&STEERER_UNANSWERED)[0].priority, Priority::Error);
 
         // A steerer restarted between two requests: the first answered on
         // one connection, the second, never sent on it, asked again on a
@@ -719,7 +732,7 @@ mod tests {
             }
         });
         synchroniser.socket = path;
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert_eq!(
             synchroniser.steer(Request::Release, &mut journal),
             Outcome::Made
@@ -730,7 +743,7 @@ mod tests {
             Outcome::Made
         );
         answering.join().expect("answered twice");
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{journal:?}");
     }
 
     #[test]
@@ -746,13 +759,10 @@ mod tests {
         ] {
             let directory = tempfile::tempdir().expect("a directory");
             let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
-            let mut journal = Vec::new();
+            let mut journal = Recording::default();
             synchroniser.found(marked, &mut journal);
-            assert_eq!(synchroniser.set, set, "{}", said(&journal));
-            assert_eq!(
-                said(&journal).contains("the clock was set before this process started"),
-                set
-            );
+            assert_eq!(synchroniser.set, set, "{journal:?}");
+            assert_eq!(journal.of(&CLOCK_FOUND_SET).len(), usize::from(set));
             assert_eq!(directory.path().join(SET).exists(), set);
         }
     }
@@ -768,17 +778,13 @@ mod tests {
         // again). Oracle: the steerer, which refuses a step of a clock set.
         let directory = tempfile::tempdir().expect("a directory");
         let mut first = synchroniser(&[], true, directory.path());
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         first.clock_set(&mut journal);
         drop(first);
         let mut again = synchroniser(&[], true, directory.path());
         again.found(Ok((true, 16_000_000)), &mut journal);
         assert!(again.set);
-        assert!(
-            said(&journal).contains("the clock was set before this process started"),
-            "{}",
-            said(&journal)
-        );
+        assert_eq!(journal.of(&CLOCK_FOUND_SET).len(), 1, "{journal:?}");
     }
 
     /// The moment `seconds` after 1970, as the system's time.
@@ -802,7 +808,7 @@ mod tests {
         // starts, and not set by it -- the boot's step still to come.
         let directory = tempfile::tempdir().expect("a directory");
         let behind = Arc::new(Mutex::new(0));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let (set, changes, steerer) = steering(directory.path(), (&behind, EPOCH), || {
             let mut synchroniser = synchroniser(&[], false, directory.path());
             synchroniser.raise(
@@ -825,14 +831,11 @@ mod tests {
                 Change::Step(-1_800 * NANOSECONDS)
             ]
         );
-        assert!(
-            steerer.contains(
-                "<5>atomos-time: the clock raised to the time saved at 2027-01-15T09:00:00Z, by \
-                 3600.000 seconds\n"
-            ),
-            "{steerer}"
-        );
-        assert_eq!(said(&journal), "");
+        let [raised] = steerer.of(&CLOCK_RAISED)[..] else {
+            panic!("one raise: {steerer:?}");
+        };
+        assert_eq!(raised.priority, Priority::Notice);
+        assert!(journal.entries.is_empty(), "{journal:?}");
     }
 
     #[test]
@@ -841,7 +844,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let now = whole(1_800_000_000);
         let mut synchroniser = synchroniser(&[], false, directory.path());
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         // No time saved; one behind the clock; one ahead of it by less than
         // the second a step takes at least.
         synchroniser.raise(Ok(None), now, &mut journal);
@@ -854,21 +857,19 @@ mod tests {
             now,
             &mut journal,
         );
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{journal:?}");
         // A clock set before this process started is slewed, never raised.
-        synchroniser.found(Ok((false, 1_000)), &mut Vec::new());
+        synchroniser.found(Ok((false, 1_000)), &mut Recording::default());
         synchroniser.raise(Ok(Some(whole(1_800_003_600))), now, &mut journal);
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{journal:?}");
         // A time that cannot be read is said, and nothing raised.
         let mut unset = self::synchroniser(&[], false, directory.path());
         unset.raise(crate::saved::read(directory.path()), now, &mut journal);
-        let lines = said(&journal);
-        assert!(
-            lines.starts_with("<4>atomos-time: the time the clock was saved at is not raised to: ")
-                && lines.ends_with(" is no file\n"),
-            "{lines}"
+        assert_eq!(said(&journal), ["saved-time-failed"], "{journal:?}");
+        assert_eq!(
+            journal.of(&SAVED_TIME_FAILED)[0].priority,
+            Priority::Warning
         );
-        assert!(!lines.contains("could not be asked"), "{lines}");
     }
 
     #[test]
@@ -890,7 +891,7 @@ mod tests {
         // released and marked unsynchronised, then -- before any round, so
         // before any key exchange -- raised from the model's clock to the
         // time the file says.
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let ((), changes, steerer) = steering(directory.path(), (&behind, EPOCH), || {
             let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
             synchroniser.started(
@@ -907,20 +908,14 @@ mod tests {
                 Change::Step((1_950_000_000 - 1_800_000_000) * NANOSECONDS),
             ]
         );
-        assert!(
-            steerer.contains(
-                "the clock raised to the time saved at 2031-10-17T10:40:00Z, by 150000000.000 \
-                 seconds"
-            ),
-            "{steerer}"
-        );
-        assert_eq!(said(&journal), "");
+        assert_eq!(steerer.of(&CLOCK_RAISED).len(), 1, "{steerer:?}");
+        assert!(journal.entries.is_empty(), "{journal:?}");
         // The program starts so, on the kernel of the machine the test runs
         // on, whose mark says whether the raise is asked: released and
         // marked unsynchronised first, whatever it says -- of a steerer on a
         // socket made anew.
         std::fs::remove_file(&context.socket).expect("the first socket removed");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let (code, changes, _) = steering(directory.path(), (&behind, EPOCH), || {
             synchronise(
                 &context,
@@ -950,7 +945,7 @@ mod tests {
             steering(directory.path(), (&behind, EPOCH), || {
                 let mut synchroniser = synchroniser(&[], true, directory.path());
                 let mut saver = crate::saved::Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
-                let mut journal = Vec::new();
+                let mut journal = Recording::default();
                 // The kernel's word alone, before the quorum: nothing saved.
                 let before = synchroniser.synchronised(Ok((false, 1_000)));
                 saver.kept(
@@ -989,7 +984,7 @@ mod tests {
                     &mut journal,
                 );
                 let written = crate::saved::read(&path).expect("read");
-                assert_eq!(said(&journal), "");
+                assert!(journal.entries.is_empty(), "{journal:?}");
                 (before, after, nothing, written)
             });
         assert!(!before);
@@ -1012,7 +1007,7 @@ mod tests {
         assert!(!synchroniser.stopping());
         let mut saver =
             crate::saved::Saver::new(directory.path().join("clock"), Bounds::of_the_image(EPOCH));
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let started = Instant::now();
         let said_to_stop = std::thread::spawn(move || {
             #[expect(
@@ -1039,7 +1034,7 @@ mod tests {
             crate::saved::read(&directory.path().join("clock")).expect("read"),
             None
         );
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{journal:?}");
     }
 
     #[test]
@@ -1049,7 +1044,7 @@ mod tests {
         let path = directory.path().join("clock");
         let (((), journal), _, _) = steering(directory.path(), (&behind, EPOCH), || {
             let mut synchroniser = synchroniser(&[], true, directory.path());
-            let mut journal = Vec::new();
+            let mut journal = Recording::default();
             let mut hypervisor = Ahead {
                 behind: Arc::clone(&behind),
                 second: 0,
@@ -1078,7 +1073,7 @@ mod tests {
             assert!(!directory.path().join(crate::waiting::MARKER).exists());
             ((), journal)
         });
-        assert_eq!(said(&journal), "");
+        assert!(journal.entries.is_empty(), "{journal:?}");
         let saved = crate::saved::read(&path)
             .expect("read")
             .expect("a time saved");
@@ -1097,7 +1092,7 @@ mod tests {
         let context = context(directory.path());
         std::fs::write(&context.configuration, configuration(&[], false).written())
             .expect("written");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         assert_eq!(
             synchronise(
                 &context,
@@ -1107,10 +1102,10 @@ mod tests {
             ),
             ExitCode::FAILURE
         );
-        assert!(
-            said(&journal).starts_with("<3>atomos-time: no word to stop can be waited for: "),
-            "{}",
-            said(&journal)
+        assert_eq!(said(&journal), ["time-service-not-started"]);
+        assert_eq!(
+            journal.of(&TIME_SERVICE_NOT_STARTED)[0].priority,
+            Priority::Error
         );
     }
 }

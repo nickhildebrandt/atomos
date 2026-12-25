@@ -14,7 +14,12 @@
 //!
 //! The decision is here, where every program of atomos's that serves a socket
 //! can reach it; the waiting and the saying are the program's own, handed in,
-//! so that a test decides both.
+//! so that a test decides both. A program that says messages of the
+//! catalogue says a failure as
+//! [`CONNECTION_NOT_ACCEPTED`](crate::message::journal::CONNECTION_NOT_ACCEPTED)
+//! and a run's end as
+//! [`ACCEPTING_AGAIN`](crate::message::journal::ACCEPTING_AGAIN), whichever
+//! program it is.
 
 use std::time::Duration;
 

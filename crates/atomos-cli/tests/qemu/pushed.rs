@@ -26,7 +26,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::atomos_test::broke_as_it_should;
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
-    Started, Update, a_generation_behind, after_the_last, held_with_the_updater, starting,
+    Started, Update, a_generation_behind, after_the_last, entries, held_with_the_updater, starting,
     until_said, updated_breaking, writes_said,
 };
 
@@ -278,19 +278,20 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
         .connect("flipped", stream)
         .map(|mut tls| tls.read_to_end(&mut Vec::new()));
     assert!(matches!(read, Err(_) | Ok(Err(_))), "{read:?}");
-    // Both refusals in the journal, and nothing after them.
+    // Both refusals in the journal, and nothing after them: the receiver's
+    // entries found by their message (decision 0256).
+    let refusals = |said: &str| entries(said, "receiver-refused-connection").count();
     let later = plain(&machine.waiting_for(
-        "\"atomos-update: refused \" twice",
+        "two entries of receiver-refused-connection",
         Timeout::Answer.duration(),
-        |said| plain(said).matches("atomos-update: refused ").count() >= 2,
+        |said| refusals(&plain(said)) >= 2,
     ));
-    assert_eq!(
-        later.matches("atomos-update: refused ").count(),
-        2,
+    assert_eq!(refusals(&later), 2, "{}", tail(&later));
+    assert!(
+        entries(&later, "push-received").next().is_none(),
         "{}",
         tail(&later)
     );
-    assert!(!later.contains("pushes a version"), "{}", tail(&later));
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
     held_with_the_updater(&said, &["updates:slot"]);
     broke_as_it_should(&said, &[]);

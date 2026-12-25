@@ -11,6 +11,7 @@ mod common;
 use std::ffi::OsString;
 
 use atomos_image::disk;
+use atomos_journal::message::update;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_update::program::{Context, run_with};
@@ -812,8 +813,11 @@ fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_exp
     let program = std::path::Path::new(env!("CARGO_BIN_EXE_atomos-update"));
     let (status, said) = started(program, &["upgrade"]);
     assert_eq!(status, Some(2));
+    // Its entries on its standard error, as the journal's stream takes
+    // them: the priority, then the message's name (decision 0256).
     assert!(
-        said.starts_with("<3>atomos-update: asked [\"upgrade\"]"),
+        said.starts_with(&format!("<3>[{}] ", update::MODE_UNKNOWN.name))
+            && said.contains("\"upgrade\""),
         "{said}"
     );
     // The report, whose unit reads the machine's settings first: not there,
@@ -821,14 +825,18 @@ fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_exp
     let (status, said) = started(program, &["report"]);
     assert_eq!(status, Some(1));
     assert!(
-        said.starts_with("<3>atomos-update: reading /etc/atomos/update"),
+        said.starts_with(&format!("<3>[{}] ", update::REPORT_UNREAD.name))
+            && said.contains("/etc/atomos/update"),
         "{said}"
     );
     // For udev: nothing linked where the machine runs from no slot, and
     // nothing failed.
     let (status, said) = started(program, &["slot-of", "vda"]);
     assert_eq!(status, Some(0));
-    assert!(said.starts_with("<6>atomos-update: "), "{said}");
+    assert!(
+        said.starts_with(&format!("<6>[{}] ", update::SLOT_LINK_UNREAD.name)),
+        "{said}"
+    );
 }
 
 /// `machine` running `version`: so named by `atomos-init`, its UKI the one

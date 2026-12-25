@@ -1,1 +1,2 @@
-atomos-time: the clock is now unsynchronised
+clock-status-set
+unsynchronised

@@ -3,13 +3,50 @@
 //! A machine's sysfs as the kernel lays the USB bus out, in a test's own
 //! directory: a controller, devices plugged and unplugged on its ports,
 //! their interfaces made as the kernel makes them once a device is
-//! configured -- and the kernel's tables of its modules beside it.
+//! configured -- and the kernel's tables of its modules beside it; and
+//! what the service said, read by its messages' identities.
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
 pub(crate) mod logind;
 
 use std::path::{Path, PathBuf};
+
+use atomos_journal::entry::FieldName;
+use atomos_journal::message::Message;
+use atomos_journal::{Priority, Recorded};
+
+/// Whether `entry` is an instance of `message` at `priority` whose fields
+/// hold each of `fields` (decision 0256: a test matches an identity, never
+/// prose).
+pub(crate) fn is(
+    entry: &Recorded,
+    message: &Message,
+    priority: Priority,
+    fields: &[(FieldName, &str)],
+) -> bool {
+    entry.message.is_some_and(|said| said.id == message.id)
+        && entry.priority == priority
+        && fields.iter().all(|(name, value)| {
+            entry
+                .fields
+                .iter()
+                .any(|(held, its)| held == name.word() && its == value)
+        })
+}
+
+/// Whether any of `entries` [`is`] an instance of `message` at `priority`
+/// with `fields`.
+pub(crate) fn said(
+    entries: &[Recorded],
+    message: &Message,
+    priority: Priority,
+    fields: &[(FieldName, &str)],
+) -> bool {
+    entries
+        .iter()
+        .any(|entry| is(entry, message, priority, fields))
+}
 
 /// The controller every device of the tests hangs off.
 pub(crate) const CONTROLLER: &str = "pci0000:00/0000:00:14.0/usb1";

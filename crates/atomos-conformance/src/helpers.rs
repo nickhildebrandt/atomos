@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A helper two places need is written once (§5d rules 8, 27, 28 and 32,
-//! and §7's one verifier of units), and nothing else writes what it
-//! writes.
+//! A helper two places need is written once (§5d rules 8, 28 and 32, and
+//! §7's one verifier of units), and nothing else writes what it writes.
 //!
 //! Each helper is the construction; each rule here holds the rest of the
 //! code to it, so that a second copy cannot come back:
@@ -10,11 +9,6 @@
 //! - [`BUILD_SCRIPTS`], §5d rule 8: code two build scripts share is in
 //!   atomos-epoch -- no `fn` and no `const` but `main` is defined at the top
 //!   level of two build scripts.
-//! - [`JOURNAL`], §5d rule 27: a journal line's priority is atomos-journal's
-//!   `Priority`, never a string of the product's code that begins with the
-//!   digits `<N>`; and atomos-keyring, atomos-dyndns and atomos-login, which
-//!   write the journal on their standard error, write it through their one
-//!   `say`, with no `eprint!` or `eprintln!` elsewhere.
 //! - [`WRITTEN_ONCE`], §5d rule 28: bytes become hexadecimal through the
 //!   `hex` crate (decision 0053) -- a string that is one byte as two digits
 //!   and nothing else, `{byte:02x}`, or a table of the sixteen digits, is a
@@ -37,15 +31,21 @@
 //!
 //! A Rust file is read by the compiler's lexer, its comments and its
 //! documentation gone and each literal one token, read by its value; the
-//! rules of the product's code ([`JOURNAL`]) leave out its tests: an item a
-//! test's attribute is on, read as `syn` reads the attribute, and a module
-//! `#![cfg(test)]` makes one. A file the lexer refuses is a finding (fail
+//! rules of the product's code (the digests' and the hardening's) leave out
+//! its tests: an item a test's attribute is on, read as `syn` reads the
+//! attribute, and a module `#![cfg(test)]` makes one. A file the lexer refuses is a finding (fail
 //! closed), and so is one whose groups nest deeper than every rule reads
 //! (`syntax::DEEPEST`); an attribute longer than a rule reads in a row is
 //! read as no test's, its item as the product's code.
 //! What the rules cannot see, said: a name held in a constant first -- the
-//! verifier's, a priority's digits -- and a copy written another way than
-//! these, which review holds.
+//! verifier's -- and a copy written another way than these, which review
+//! holds.
+//!
+//! §5d rule 27 (C-HELPERS-2), a journal entry an instance of a message of
+//! the journal's catalogue said through atomos-journal, is a construction
+//! and no rule here -- a rule a book states ([`crate::registry::STATED`]): a `Priority` writes no `<N>`, only an entry does, and the free text
+//! of a program not yet converted is refused by Clippy beyond the debts of
+//! `ci/journal-unidentified.tsv` (`ci/owners.tsv`, §7a rule 17).
 
 use std::collections::BTreeMap;
 
@@ -57,9 +57,6 @@ use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The id of [`BUILD_SCRIPTS`] (decision 0279).
 const BUILD_SCRIPTS_ID: &str = "C-HELPERS-1";
-
-/// The id of [`JOURNAL`] (decision 0279).
-const JOURNAL_ID: &str = "C-HELPERS-2";
 
 /// The id of [`WRITTEN_ONCE`] (decision 0279).
 const WRITTEN_ONCE_ID: &str = "C-HELPERS-3";
@@ -83,17 +80,6 @@ const OWN_SOURCE: &str = "crates/atomos-conformance/src/helpers.rs";
 
 /// The one reader of the kernel's mount table.
 const MOUNTS: &str = "crates/atomos-mounts/src/";
-
-/// The crate whose `Priority` writes a journal line's digits.
-const JOURNAL_CRATE: &str = "crates/atomos-journal/";
-
-/// The programs that write the journal on their standard error, through
-/// their one `say`.
-const JOURNALLING: &[&str] = &[
-    "crates/atomos-dyndns/src/",
-    "crates/atomos-keyring/src/",
-    "crates/atomos-login/src/",
-];
 
 /// The one writer of a build's record.
 const RECORD_WRITER: &str = "crates/atomos-engine/src/manifest.rs";
@@ -136,8 +122,6 @@ pub(crate) struct Lexeme {
     pub(crate) line: usize,
     /// Its column, from one.
     pub(crate) column: usize,
-    /// Whether a function named `say` encloses it.
-    pub(crate) within_say: bool,
 }
 
 /// The keywords that begin an item: before one, a `,` is no item's end.
@@ -272,22 +256,17 @@ fn after_item(tokens: &[TokenTree], start: usize) -> usize {
 
 /// The lexemes of `stream` into `lexemes`, its groups opened and its
 /// documentation left out -- and where `production` says so, every item and
-/// module a test's attribute makes a test's; `within_say` says whether a
-/// function named `say` encloses the stream, and `depth` how many groups
-/// do. A group nested [`DEEPEST`] deep is not opened: its line and column
-/// are the error, so that the reading recurses no deeper than that.
+/// module a test's attribute makes a test's; `depth` says how many groups
+/// enclose the stream. A group nested [`DEEPEST`] deep is not opened: its
+/// line and column are the error, so that the reading recurses no deeper
+/// than that.
 fn flatten(
     stream: TokenStream,
     production: bool,
-    within_say: bool,
     depth: usize,
     lexemes: &mut Vec<Lexeme>,
 ) -> Result<(), (usize, usize)> {
     let tokens: Vec<TokenTree> = stream.into_iter().collect();
-    // Whether `fn say` was read, whose body is the next braces; and
-    // whether the last token was `fn`.
-    let mut saying = false;
-    let mut after_fn = false;
     let mut index = 0;
     while let Some(token) = tokens.get(index) {
         let test = if production {
@@ -303,14 +282,8 @@ fn flatten(
             Some(Tested::Module) => return Ok(()),
             None => index += 1,
         }
-        let was_fn = std::mem::take(&mut after_fn);
         let (line, column) = syntax::place(token.span());
-        let at = |kind| Lexeme {
-            kind,
-            line,
-            column,
-            within_say,
-        };
+        let at = |kind| Lexeme { kind, line, column };
         match token {
             TokenTree::Group(group) => {
                 if is_documentation(group) {
@@ -319,26 +292,14 @@ fn flatten(
                 if depth + 1 >= DEEPEST {
                     return Err((line, column));
                 }
-                let body = saying && group.delimiter() == Delimiter::Brace;
-                saying &= !body;
                 lexemes.push(at(Kind::Edge));
-                flatten(
-                    group.stream(),
-                    production,
-                    within_say || body,
-                    depth + 1,
-                    lexemes,
-                )?;
+                flatten(group.stream(), production, depth + 1, lexemes)?;
                 lexemes.push(at(Kind::Edge));
             }
             TokenTree::Ident(word) => {
-                let name = word.to_string();
-                saying |= was_fn && name == "say";
-                after_fn = name == "fn";
-                lexemes.push(at(Kind::Name(name)));
+                lexemes.push(at(Kind::Name(word.to_string())));
             }
             TokenTree::Punct(punct) => {
-                saying &= punct.as_char() != ';';
                 lexemes.push(at(Kind::Punct(
                     punct.as_char(),
                     punct.spacing() == Spacing::Joint,
@@ -366,7 +327,7 @@ fn lexemes(
 ) -> Result<Vec<Lexeme>, Finding> {
     let (_, tokens) = syntax::lexed(path, bytes, rule)?;
     let mut lexemes = Vec::new();
-    flatten(tokens, production, false, 0, &mut lexemes).map_err(|(line, column)| Finding {
+    flatten(tokens, production, 0, &mut lexemes).map_err(|(line, column)| Finding {
         path: path.to_owned(),
         line: 0,
         column: 0,
@@ -517,90 +478,6 @@ fn written_once(tree: &Tree) -> Vec<Finding> {
         }
         findings
     })
-}
-
-/// Whether `text` begins with a journal line's priority as its digits,
-/// `<0>` to `<7>`.
-fn is_priority(text: &str) -> bool {
-    matches!(text.as_bytes(), [b'<', b'0'..=b'7', b'>', ..])
-}
-
-/// Whether the lexeme at `index` names a macro that writes to standard
-/// error, invoked: `eprint` or `eprintln`, then `!` and its group.
-fn prints(lexemes: &[Lexeme], index: usize) -> Option<&str> {
-    let Kind::Name(name) = &lexemes[index].kind else {
-        return None;
-    };
-    let invoked = matches!(
-        lexemes.get(index + 1).map(|next| &next.kind),
-        Some(Kind::Punct('!', _))
-    ) && lexemes
-        .get(index + 2)
-        .is_some_and(|next| next.kind == Kind::Edge);
-    (invoked && (name == "eprint" || name == "eprintln")).then_some(name.as_str())
-}
-
-/// §5d rule 27: in the code of every crate's `src/` outside its tests but
-/// atomos-journal's, every string that begins with a priority's digits;
-/// in the three programs that write the journal on their standard error,
-/// every `eprint!` outside their `say`; and each of the three, absent.
-fn journal(tree: &Tree) -> Vec<Finding> {
-    let mut findings: Vec<Finding> = JOURNALLING
-        .iter()
-        .filter(|place| tree.under(&[**place]).next().is_none())
-        .map(|place| Finding {
-            path: (*place).to_owned(),
-            line: 0,
-            column: 0,
-            rule: JOURNAL_ID,
-            message: "is not there, and the rule holds its program to its one say: point the \
-                      rule at where it went"
-                .to_owned(),
-        })
-        .collect();
-    for (path, bytes) in tree.under(CRATES).filter(|(path, _)| {
-        is_rust(path) && within_crate(path).starts_with("src/") && !path.starts_with(JOURNAL_CRATE)
-    }) {
-        let lexemes = match production_lexemes(path, bytes, JOURNAL_ID) {
-            Ok(lexemes) => lexemes,
-            Err(unread) => {
-                findings.push(unread);
-                continue;
-            }
-        };
-        let journalling = JOURNALLING.iter().any(|place| path.starts_with(place));
-        for (index, lexeme) in lexemes.iter().enumerate() {
-            if let Kind::Text(text) = &lexeme.kind
-                && is_priority(text)
-            {
-                findings.push(at(
-                    path,
-                    lexeme,
-                    JOURNAL_ID,
-                    format!(
-                        "writes a journal priority as the digits {}: name it, \
-                         atomos_journal::Priority, said through the program's one say",
-                        &text[..3]
-                    ),
-                ));
-            }
-            if let Some(name) =
-                prints(&lexemes, index).filter(|_| journalling && !lexeme.within_say)
-            {
-                findings.push(at(
-                    path,
-                    lexeme,
-                    JOURNAL_ID,
-                    format!(
-                        "writes to standard error with {name}! outside the program's say: say \
-                         it through say(Priority, ...), the one function the program writes a \
-                         journal line with"
-                    ),
-                ));
-            }
-        }
-    }
-    findings
 }
 
 /// A name a build script defines: the script, and the line and column of
@@ -875,147 +752,6 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
     }],
 };
 
-/// The three programs that write the journal on their standard error, each
-/// with its one `say`: what [`JOURNAL`]'s cases are laid beside.
-const SAYING: [(&str, &str); 3] = [
-    (
-        "crates/atomos-dyndns/src/main.rs",
-        "fn say(priority: Priority, text: impl std::fmt::Display) {\n    \
-         eprintln!(\"{priority}atomos-dyndns: {text}\");\n}\n",
-    ),
-    (
-        "crates/atomos-keyring/src/lib.rs",
-        "pub fn say(priority: Priority, text: impl std::fmt::Display) {\n    \
-         eprintln!(\"{priority}atomos-keyring: {text}\");\n}\n",
-    ),
-    (
-        "crates/atomos-login/src/lib.rs",
-        "pub fn say(priority: Priority, text: impl std::fmt::Display) {\n    \
-         eprintln!(\"{priority}atomos-login: {text}\");\n}\n",
-    ),
-];
-
-/// §5d rule 27.
-pub(crate) const JOURNAL: Rule = Rule {
-    id: JOURNAL_ID,
-    paragraph: "\u{a7}5d rule 27",
-    holds: "a program inside an image writes a journal line through its one say, with the \
-            priority named",
-    // A construction (decision 0279): atomos-journal's Priority and each
-    // program's say are the one way, and this holds the rest of the code
-    // to them. Measurement 0182 names the construction of the second half,
-    // `say(Priority, ...)` with eprint! refused by Clippy outside it; the
-    // digits written by hand have none.
-    class: Class::Construction,
-    set: Set::Lint,
-    places: CRATES,
-    check: journal,
-    breakers: &[
-        Case {
-            name: "a priority written as its digits in a daemon's code",
-            files: &[
-                SAYING[0],
-                SAYING[1],
-                SAYING[2],
-                (
-                    "crates/atomos-alpha/src/journal.rs",
-                    "pub const SLOW: &str = \"<4>atomos-alpha: slow\";\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "an eprintln outside the keyring's say",
-            files: &[
-                SAYING[0],
-                SAYING[1],
-                SAYING[2],
-                (
-                    "crates/atomos-keyring/src/give.rs",
-                    "fn give() { std::eprintln!(\"given\"); }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "an eprint in a macro's closure, beside a say of its own",
-            files: &[
-                SAYING[0],
-                SAYING[1],
-                (
-                    "crates/atomos-login/src/lib.rs",
-                    "pub fn say(text: &str) { eprintln!(\"{text}\"); }\n\
-                     fn f() { glib::clone!(move || eprint!(\"x\")); }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a priority after the module of tests, which the shell's check cut away",
-            files: &[
-                SAYING[0],
-                SAYING[1],
-                SAYING[2],
-                (
-                    "crates/atomos-alpha/src/lib.rs",
-                    "#[cfg(test)]\nmod tests {}\n\nconst LATE: &str = \"<5>atomos-alpha: late\";\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a journalling program gone",
-            files: &[SAYING[1], SAYING[2]],
-            links: &[],
-        },
-        Case {
-            name: "a source that does not parse",
-            files: &[
-                SAYING[0],
-                SAYING[1],
-                SAYING[2],
-                ("crates/atomos-alpha/src/lib.rs", "fn f( {"),
-            ],
-            links: &[],
-        },
-    ],
-    passers: &[Case {
-        name: "the say of each, priorities in the journal's crate and in tests, and look-alikes",
-        files: &[
-            SAYING[0],
-            SAYING[1],
-            SAYING[2],
-            (
-                "crates/atomos-keyring/src/give.rs",
-                "//! eprintln! is the say's alone; <3> is a priority.\n\
-                 impl Keyring { fn say(&self) { let f = || eprintln!(\"x\"); f(); } }\n\
-                 fn not_say() -> bool { eprint != 1 }\n\
-                 fn g() { let say = 1; let x = [say]; }\n\
-                 #[cfg(test)]\nmod tests {\n    #[test]\n    fn f() { eprintln!(\"<3>\"); }\n}\n",
-            ),
-            (
-                "crates/atomos-keyring/src/tests.rs",
-                "#![cfg(test)]\nfn f() { eprintln!(\"x\"); }\n",
-            ),
-            (
-                "crates/atomos-journal/src/lib.rs",
-                "pub const ERR: &str = \"<3>\";\n",
-            ),
-            (
-                "crates/atomos-alpha/src/lib.rs",
-                "const A: &str = \"<8>\";\nconst B: &str = \"x <3>\";\nconst C: char = '<';\n\
-                 fn f() { eprintln!(\"elsewhere, another rule's\"); }\n",
-            ),
-            (
-                "crates/atomos-alpha/tests/a.rs",
-                "const A: &str = \"<3>\";\n",
-            ),
-            ("crates/atomos-alpha/build.rs", "const A: &str = \"<3>\";\n"),
-        ],
-        links: &[],
-    }],
-};
-
 /// §5d rule 28.
 pub(crate) const WRITTEN_ONCE: Rule = Rule {
     id: WRITTEN_ONCE_ID,
@@ -1241,8 +977,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        BUILD_SCRIPTS, JOURNAL, Kind, RECORD, VERIFIER, WRITTEN_ONCE, every_lexeme,
-        is_hexadecimal_by_hand, is_mount_table, production_lexemes, record_keys, runs_verifier,
+        BUILD_SCRIPTS, Kind, RECORD, VERIFIER, WRITTEN_ONCE, every_lexeme, is_hexadecimal_by_hand,
+        is_mount_table, production_lexemes, record_keys, runs_verifier,
     };
     use crate::syntax::DEEPEST;
     use crate::{Finding, Rule, Tree};
@@ -1490,44 +1226,6 @@ mod tests {
                  which reads the machine's own units: start the command line \
                  atomos_testkit::systemd::verify makes -- the units looked up where an image \
                  has them (C-HELPERS-5, \u{a7}7 unit verifier)"
-            ]
-        );
-    }
-
-    /// Verifies: REQ-CI-55. Technique: partition. Oracle: specification.
-    /// A priority's digits and an eprint outside the say are found where
-    /// they are written; a journalling program gone is found by its place.
-    #[test]
-    fn the_journal_s_findings_say_where_and_what_to_do() {
-        assert_eq!(
-            said(&JOURNAL, &JOURNAL.breakers[0].tree()),
-            [
-                "crates/atomos-alpha/src/journal.rs:1:24: writes a journal priority as the \
-                 digits <4>: name it, atomos_journal::Priority, said through the program's one \
-                 say (C-HELPERS-2, \u{a7}5d rule 27)"
-            ]
-        );
-        assert_eq!(
-            said(&JOURNAL, &JOURNAL.breakers[1].tree()),
-            [
-                "crates/atomos-keyring/src/give.rs:1:18: writes to standard error with \
-                 eprintln! outside the program's say: say it through say(Priority, ...), the \
-                 one function the program writes a journal line with (C-HELPERS-2, \u{a7}5d rule 27)"
-            ]
-        );
-        let found = (JOURNAL.check)(&JOURNAL.breakers[2].tree());
-        assert_eq!(
-            found
-                .iter()
-                .map(|finding| (finding.path.as_str(), finding.line, finding.column))
-                .collect::<Vec<_>>(),
-            [("crates/atomos-login/src/lib.rs", 2, 31)]
-        );
-        assert_eq!(
-            said(&JOURNAL, &JOURNAL.breakers[4].tree()),
-            [
-                "crates/atomos-dyndns/src/:0:0: is not there, and the rule holds its program to \
-                 its one say: point the rule at where it went (C-HELPERS-2, \u{a7}5d rule 27)"
             ]
         );
     }

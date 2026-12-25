@@ -449,7 +449,10 @@ fn on_the_machine(index: u32) -> String {
 /// manifest lies beside the version's UKI and the minimum is not anchored --
 /// one taken away before the first boot was marked good, or a disk a test wrote
 /// without it, whose version nothing proves -- it holds where the unit that
-/// reads the minimum said so instead, as it raises nothing (decision 0078).
+/// reads the minimum said so instead, as it raises nothing (decision 0078):
+/// an entry of the message `version-held-by-name` this boot that names the
+/// version, found by the message's name, which the unit's stream carries
+/// before the entry's text, and never by its prose (decision 0256).
 /// Where nothing the machine reaches can set its clock, it holds as well where
 /// the half is still what was read at boot ([`Unset`]). Under `timeout`, ten
 /// seconds past its wait.
@@ -497,7 +500,7 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
                 format!(
                     "; {RAISE} started its command at $(systemctl show -P \
                      ExecMainStartTimestampMonotonic {RAISE} 2>&1) us and said: $({raised} \
-                     2>&1 | grep -E 'atomos-(update|time): ' | tail -n 1)"
+                     2>&1 | grep -E '^\\[[a-z0-9-]+\\] |atomos-(update|time): ' | tail -n 1)"
                 ),
             )
         },
@@ -508,8 +511,7 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          day=$(( $(date -u -d \"${{IMAGE_VERSION:0:8}}\" +%s) / 86400 )) || exit 1; \
          want=$((day - {FLOOR_EPOCH_DAY} + 1)); \
          manifest={esp}/EFI/Linux/atomos_$IMAGE_VERSION.manifest; \
-         unproven=\"no manifest an administrator signed for $IMAGE_VERSION lies beside its UKI\"; \
-         unanchored=\"no version a manifest proves raised this machine's minimum yet\"; \
+         unanchored=\"[{unanchored}] \"; \
          {waits}\
          while :; do \
          ended=; \
@@ -519,7 +521,7 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          count=$({counted} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
          record=$({recorded} 2>/dev/null | od -An -tu8 --endian=big | tr -d ' '); \
          [ \"${held}\" = \"$want\" ] && exit 0; \
-         {unraised}else {said} 2>/dev/null | grep -F \"$unproven\" | grep -qF \"$unanchored\" && exit 0; fi; \
+         {unraised}else {said} 2>/dev/null | grep -F \"$unanchored\" | grep -qF \"$IMAGE_VERSION\" && exit 0; fi; \
          [ -z \"$ended\" ] && [ -z \"$past\" ] || break; \
          sleep 1; {WAITED}done; \
          [ -f \"$manifest\" ] || {{ echo \"no manifest of $IMAGE_VERSION lies at $manifest, and \
@@ -534,6 +536,7 @@ fn floor_held(asked: &Floored<'_>) -> Vec<String> {
          InactiveExitTimestampMonotonic {RAISE} 2>/dev/null)\" = 0 ] && \
          echo ', not started this boot'){why_unraised}\"; exit 1",
         waits = waited_at_most(*seconds),
+        unanchored = atomos_journal::message::update::VERSION_HELD_BY_NAME.name,
     );
     vec![
         "timeout".to_owned(),
@@ -980,6 +983,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_brake::class::Class;
+    use atomos_journal::message::update;
 
     use super::super::{Breaker, Check};
     use super::{
@@ -998,7 +1002,7 @@ mod tests {
     /// What the unit that reads the minimum said this boot, in the tests
     /// where it stands: its journal read as the claim reads it, the last
     /// lines of it in what a failure says.
-    const FLOOR_SAID: &str = "atomos-update: the minimum version stands";
+    const FLOOR_SAID: &str = "[minimum-in-force] the minimum version stands";
 
     /// What the stand-in systemd of [`asked`] says failed, as `systemctl
     /// --failed --plain --no-legend` says a unit.
@@ -1427,10 +1431,12 @@ mod tests {
         // version is unproven and the minimum not anchored, whatever the
         // counter -- and where it said it of another version, said the
         // minimum anchored, or said nothing, not (decision 0078).
+        // Found by the message's name, as `journalctl -o cat` reads the
+        // unit's stream, and the version it names (decision 0256).
         let unproven = format!(
-            "atomos-update: no manifest an administrator signed for {VERSION} lies beside its \
-             UKI, at /efi/EFI/Linux/atomos_{VERSION}.manifest, and no version a manifest proves \
-             raised this machine's minimum yet\n"
+            "[{}] no manifest an administrator signed for {VERSION} lies beside its UKI, at \
+             /efi/EFI/Linux/atomos_{VERSION}.manifest\n",
+            update::VERSION_HELD_BY_NAME.name
         );
         assert_eq!(
             floor_asked(counter, (Some(1), None), (false, &unproven)),
@@ -1440,10 +1446,12 @@ mod tests {
             floor_asked(record, (Some(1), None), (false, &unproven)),
             (true, String::new())
         );
+        // The version's manifest missing once the minimum is anchored:
+        // another message, which names the version too.
         let anchored = format!(
-            "atomos-update: no manifest an administrator signed for {VERSION} lies beside its \
-             UKI, at /efi/EFI/Linux/atomos_{VERSION}.manifest, and this machine's minimum \
-             version, of 2026-12-13, was raised by a version a manifest proved\n"
+            "[{}] no manifest an administrator signed for {VERSION} lies beside its UKI, at \
+             /efi/EFI/Linux/atomos_{VERSION}.manifest\n",
+            update::VERSION_MANIFEST_MISSING.name
         );
         for said in [
             unproven.replace(VERSION, "20260101T0000Z"),
@@ -1571,8 +1579,8 @@ mod tests {
         // since, was read neither then nor now, is above the version that
         // runs, or the version is another than the one its manifest proves.
         use AtBoot::{Marked, Nothing, Read, Refused};
-        let never = "atomos-time: the clock is not synchronised after 0 s: no source met the \
-                     quorum yet\n";
+        let never = "[clock-not-synchronised] the clock is not synchronised after 0 s: no \
+                     source met the quorum yet\n";
         // As journalctl -u gives it: the raise's line, and systemd's after.
         let said = format!(
             "{never}Condition check resulted in atomos-update-raise.service being skipped.\n"
@@ -1687,7 +1695,7 @@ mod tests {
                  atomos-update-raise.service 2>/dev/null)\" = 0 ] && exit 0; ",
                 " read at boot ${read:-unread}; ",
                 "said: $(/usr/lib/atomos/atomos-testd read-journal -b -o cat --no-pager -u \
-                 atomos-update-raise.service 2>&1 | grep -E 'atomos-(update|time): ' | tail -n 1)",
+                 atomos-update-raise.service 2>&1 | grep -E '^\\[[a-z0-9-]+\\] |atomos-(update|time): ' | tail -n 1)",
             ] {
                 assert!(argv[4].contains(asked), "{id}: {asked}: {}", argv[4]);
             }

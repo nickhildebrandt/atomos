@@ -14,9 +14,10 @@
 //! ahead or a year behind the host's, which the kernel takes as the wall
 //! clock it starts with (and systemd advances to its own build's date,
 //! where it is earlier). Oracles: the journal of the time service's units
-//! -- the steerer's line for each step it makes and each it refuses
-//! (`atomos_time::program`) -- the kernel's mark, the clock read against
-//! the host's, and the claims the machine answers.
+//! -- the steerer's entry for each step it makes and each it refuses
+//! (`atomos_time::program`), found by its message's identity and the step
+//! read from its field (decision 0256) -- the kernel's mark, the clock
+//! read against the host's, and the claims the machine answers.
 //!
 //! What steps it: the machine's one network leads nowhere (`internet:
 //! none`) and its project names no server, so the time service has one
@@ -52,6 +53,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_config::expectations::{derive, wire as wired};
 use atomos_config::schema::journal::RETENTION;
+use atomos_journal::message::Message;
+use atomos_journal::message::time::{
+    CLOCK_RAISED, CLOCK_STEP_REFUSED, CLOCK_STEPPED, JOURNAL_FILE_NOT_REMOVED,
+    JOURNAL_FILE_REMOVED, RUNNING_BOOT_CLOCK_SET,
+};
 use atomos_qemu::machine::{self, Handed, Moment};
 use atomos_testkit::qemu::{
     Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
@@ -71,13 +77,16 @@ use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{alone_in_a_project, assembled, changed_in_its_project, root_logs_in};
 
-/// What the steerer says of each step it makes: the step follows, in
-/// nanoseconds.
+/// The words of the steerer's entry of each step it makes, as a console
+/// shows them -- the step follows, in nanoseconds: what a machine with no
+/// way in for root is judged by, its console carrying no entry's identity.
 const STEPPED: &str = "the clock stepped by ";
 
 /// What the synchronising process says once keys are agreed with a
-/// server.
-const KEYS_AGREED: &str = "atomos-time: keys agreed with ";
+/// server, as a console shows it: after its program's name and process's
+/// number, `atomos-time[512]: `, which sets it apart from the words of keys
+/// not agreed, `no keys agreed with `.
+const KEYS_AGREED: &str = "]: keys agreed with ";
 
 /// How long after the last keys agreed before it the step may come where
 /// two operators answer over a short path: their first answers set the
@@ -89,8 +98,82 @@ const KEYS_AGREED: &str = "atomos-time: keys agreed with ";
 /// the virtual link fails it as well, by design.
 const SET_AFTER_THE_KEYS: Duration = Duration::from_secs(3);
 
-/// What the steerer says of each step it refuses.
+/// The words of an entry of a step refused, as a console shows them.
 const REFUSED_A_STEP: &str = "refused a step of ";
+
+/// What begins each of the time service's lines as journald forwards them
+/// to the console: its program's name and its process's number,
+/// `atomos-time[512]: `.
+const ON_THE_CONSOLE: &str = "atomos-time[";
+
+/// One entry of the journal as `journalctl --output=json` writes it, found
+/// by its message's identity: when it was said by the machine's monotonic
+/// clock, the unit that said it, its words, and the step it records where
+/// it is the steerer's of one (`atomos_time::record`).
+#[derive(serde::Deserialize)]
+struct JournalEntry {
+    #[serde(rename = "__MONOTONIC_TIMESTAMP")]
+    monotonic: String,
+    #[serde(rename = "_SYSTEMD_UNIT")]
+    unit: Option<String>,
+    #[serde(rename = "MESSAGE", default)]
+    message: serde_json::Value,
+    #[serde(rename = "ATOMOS_STEP_NANOSECONDS")]
+    step: Option<String>,
+}
+
+impl JournalEntry {
+    /// Its words.
+    fn said(&self) -> &str {
+        self.message.as_str().unwrap_or_default()
+    }
+
+    /// The monotonic time it was said at, in microseconds.
+    fn at(&self) -> u64 {
+        self.monotonic
+            .parse()
+            .unwrap_or_else(|_| panic!("no monotonic time in {:?}", self.monotonic))
+    }
+
+    /// The step it records, in nanoseconds.
+    fn step(&self) -> i128 {
+        self.step
+            .as_deref()
+            .and_then(|step| step.parse().ok())
+            .unwrap_or_else(|| panic!("no step recorded in {:?}", self.said()))
+    }
+}
+
+/// The entries of `message` in the journal of the machine behind `port`,
+/// read as root by `root` from the entries `selected` names (`--boot`, or
+/// files and a unit), found by the message's identity (`MESSAGE_ID`) --
+/// never by their words -- in the journal's order.
+fn entries_of(port: u16, root: &Path, selected: &str, message: &Message) -> Vec<JournalEntry> {
+    let read = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl --no-pager --quiet --output=json \
+             --output-fields=_SYSTEMD_UNIT,MESSAGE,ATOMOS_STEP_NANOSECONDS {selected} \
+             MESSAGE_ID={}",
+            message.id()
+        ),
+    );
+    read.lines()
+        .filter(|line| line.starts_with('{'))
+        .map(|line| serde_json::from_str(line).unwrap_or_else(|why| panic!("{why}: {line}")))
+        .collect()
+}
+
+/// The words of each entry of `message` in what a unit that keeps its
+/// standard error said (`atomos_journal::keep_the_stream`): a stream
+/// carries no identity, and names the message in brackets before them.
+fn kept_on_the_stream<'a>(said: &'a str, message: &Message) -> Vec<&'a str> {
+    let named = format!("[{}] ", message.name);
+    said.lines()
+        .filter_map(|line| line.strip_prefix(&named))
+        .collect()
+}
 
 /// The time service's units, whose journal is the oracle.
 const UNITS: &str = "--unit=atomos-time-steer.service --unit=atomos-time.service \
@@ -193,11 +276,11 @@ fn as_the_clock_starts(moment: SystemTime) -> Moment {
 /// claim it makes held; and, last, that paused and let run on, its clock is
 /// slewed, not stepped ([`slewed_after_a_pause`]).
 ///
-/// Two oracles for the steerer's lines: the console, to which journald
-/// forwards every line as it takes it (`systemd.journald.forward_to_console`,
-/// on the command line every test image is fitted with), and the journal
-/// it writes, read back -- the first what it was told, the second the
-/// step's record.
+/// The oracle for the steerer's entries is the journal, read back, each
+/// found by its message's identity and its datum read from its field; the
+/// console, to which journald forwards every line as it takes it
+/// (`systemd.journald.forward_to_console`, on the command line every test
+/// image is fitted with), is kept as evidence.
 fn set_once_and_slewed_after(at: &Path, off: Off) {
     let earliest = SystemTime::now();
     let starts_at = off.of_now();
@@ -226,13 +309,9 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
             tail(&said)
         );
     }
-    let told: Vec<&str> = said
-        .lines()
-        .filter(|line| line.contains("atomos-time: "))
-        .collect();
     eprintln!(
         "the time service's lines on the console:\n{}",
-        told.join("\n")
+        the_time_service_s(&said)
     );
 
     // The journal of the time service's units, the clock's state as the
@@ -249,15 +328,16 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
     );
     eprintln!("the time service's journal and status:\n{journal}");
 
-    // Stepped once, by what the clock was off.
-    let (step, stepped_at) = stepped_once(&told.join("\n"));
+    // Stepped once, by what the clock was off: the steerer's record of the
+    // step, its field read.
+    let steps = entries_of(port, &root, "--boot", &CLOCK_STEPPED);
+    let (step, stepped_at) = stepped_once(&steps, &journal);
     stepped_by_what_it_was_off(step, off, starts_at, (earliest, latest));
     // Once set, slewed alone: no step asked for again, which the steerer
     // would refuse (`Refusal::AlreadySet`).
     assert!(
-        !told.iter().any(|line| line.contains(REFUSED_A_STEP)),
-        "a second step was asked for:\n{}",
-        told.join("\n")
+        entries_of(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
+        "a second step was asked for:\n{journal}"
     );
     // `time-sync.target` reached after the step, not before.
     let reached = journal
@@ -281,11 +361,12 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
     }
     reads_the_host_s_time(port, &root);
     the_driver_is_loaded_by_systemd_s_own_unit(port, &root);
-    // The journal on the pool holds the step as the steerer said it: the
-    // record of the one change of the clock that was no slew.
-    assert!(
-        journal.contains(&format!("{STEPPED}{step} nanoseconds")),
-        "the journal holds no step of {step} ns:\n{journal}"
+    // The journal holds the step as the steerer said it: the record of the
+    // one change of the clock that was no slew, said by the steerer's unit.
+    assert_eq!(
+        steps[0].unit.as_deref(),
+        Some("atomos-time-steer.service"),
+        "the step of {step} ns was said by another unit:\n{journal}"
     );
     // And every claim the machine makes held, the clock's among them.
     every_claim_it_makes_about_itself(&said, &[], 20);
@@ -437,32 +518,33 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
     eprintln!("kept for {} days:\n{said}", old + 30);
     let listed = as_root(port, root, &format!("ls {SET_FILE}"));
     assert!(
-        result == "success" && !said.contains("removed ") && listed.contains("/system@7bf4"),
+        result == "success"
+            && kept_on_the_stream(&said, &JOURNAL_FILE_REMOVED).is_empty()
+            && kept_on_the_stream(&said, &JOURNAL_FILE_NOT_REMOVED).is_empty()
+            && listed.contains("/system@7bf4"),
         "a keep of {} days removed something, or failed ({result}):\n{said}",
         old + 30
     );
     let (result, said) = retained_by_its_unit(port, root, Some(1));
     eprintln!("kept for a day:\n{said}");
     assert_eq!(result, "success", "a keep of a day failed:\n{said}");
-    let removed: Vec<&str> = said
-        .lines()
-        .filter(|line| line.contains("atomos-time: removed "))
-        .collect();
+    let removed = kept_on_the_stream(&said, &JOURNAL_FILE_REMOVED);
     assert!(
         removed.len() == 1 && removed[0].contains("system@7bf4b1dfda9d408dad184f6c3d759721-"),
         "a keep of a day removed other than the file of 2026-12-01:\n{said}"
     );
     // The run says how it judged the boot that runs: recorded set, by the
     // step the steerer made -- read from the journal as journald keeps the
-    // steerer's line, so that nothing but a record that was read dates it.
+    // steerer's entry, so that nothing but a record that was read dates it.
     let boot = as_root(port, root, "cat /proc/sys/kernel/random/boot_id").replace('-', "");
     let recorded = format!(
-        "atomos-time: the running boot {}'s clock was set by the time service: stepped by {step} \
-         nanoseconds",
+        "the running boot {}'s clock was set by the time service: stepped by {step} nanoseconds",
         boot.trim()
     );
     assert!(
-        said.contains(&recorded),
+        kept_on_the_stream(&said, &RUNNING_BOOT_CLOCK_SET)
+            .iter()
+            .any(|judged| judged.starts_with(&recorded)),
         "the run judged the boot without its record ({recorded:?}):\n{said}"
     );
     whole("kept for a day");
@@ -483,19 +565,18 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         verified.contains("verified 0"),
         "the journal is not whole across the step:\n{verified}"
     );
-    // And what was verified holds the step: the steerer's line of it, and
+    // And what was verified holds the step: the steerer's entry of it, and
     // so every entry written across it, lies in a file put away.
-    let kept = as_root(
+    let kept = entries_of(
         port,
         root,
-        &format!(
-            "journalctl --no-pager --output=cat --file='/var/log/journal/*/*@*.journal' \
-             --unit=atomos-time-steer.service | grep -F '{STEPPED}{step} nanoseconds'"
-        ),
+        "--file='/var/log/journal/*/*@*.journal' --unit=atomos-time-steer.service",
+        &CLOCK_STEPPED,
     );
     assert!(
-        kept.contains(&format!("{STEPPED}{step} nanoseconds")),
-        "no file verified holds the step of {step} ns:\n{kept}"
+        kept.iter().any(|entry| entry.step() == step),
+        "no file verified holds the step of {step} ns: {:?}",
+        kept.iter().map(JournalEntry::said).collect::<Vec<_>>()
     );
 }
 
@@ -650,12 +731,12 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
         &format!("journalctl --boot --no-pager --output=short-monotonic {UNITS}"),
     );
     assert_eq!(
-        journal.matches(STEPPED).count(),
+        entries_of(port, root, "--boot", &CLOCK_STEPPED).len(),
         1,
         "the clock was stepped again after the pause:\n{journal}"
     );
     assert!(
-        !journal.contains(REFUSED_A_STEP),
+        entries_of(port, root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
         "a step was asked for after the pause:\n{journal}"
     );
 }
@@ -675,9 +756,19 @@ fn the_hypervisor_s_offset(status: &str) -> Option<i64> {
     })
 }
 
-/// The one step the steerer said in `told`, in nanoseconds, and the
-/// monotonic time it was said at, in microseconds.
-fn stepped_once(told: &str) -> (i128, u64) {
+/// The one step of `steps`, the steerer's entries of them, in nanoseconds,
+/// and the monotonic time it was said at, in microseconds; `journal` the
+/// evidence a failure shows.
+fn stepped_once(steps: &[JournalEntry], journal: &str) -> (i128, u64) {
+    let [step] = steps else {
+        panic!("stepped {} times, not once:\n{journal}", steps.len());
+    };
+    (step.step(), step.at())
+}
+
+/// The one step the steerer said in `told`, lines of a console, in
+/// nanoseconds, and the monotonic time it was said at, in microseconds.
+fn stepped_once_on_the_console(told: &str) -> (i128, u64) {
     let steps: Vec<(i128, u64)> = told
         .lines()
         .filter_map(|line| Some((line, line.split_once(STEPPED)?.1)))
@@ -701,7 +792,7 @@ fn stepped_once(told: &str) -> (i128, u64) {
 /// last keys agreed before it, by the console's monotonic times: a second
 /// operator's key exchange asked again is its own wait, not this one.
 fn stepped_soon_after_the_keys(told: &str) {
-    let (_, stepped_at) = stepped_once(told);
+    let (_, stepped_at) = stepped_once_on_the_console(told);
     let keys: Vec<u64> = told
         .lines()
         .filter(|line| line.contains(KEYS_AGREED))
@@ -972,8 +1063,8 @@ const SAVED: &str = "/var/lib/systemd/timesync/clock";
 /// earliest the time service raises it to.
 const EPOCH: &str = "/usr/lib/clock-epoch";
 
-/// What the steerer says of the boot's one raise: the time it was saved at
-/// follows, and by how far, `by <seconds> seconds`.
+/// The words of the steerer's entry of the boot's one raise: the time it
+/// was saved at follows, and by how far, `by <seconds> seconds`.
 const RAISED: &str = "the clock raised to the time saved at ";
 
 /// Where a real-time clock whose battery died starts: the first moment its
@@ -1183,12 +1274,17 @@ fn started_again_with_its_battery_dead(saved: Off) {
     );
     let read = the_world_s(ahead);
     eprintln!("the second start's time service:\n{journal}");
-    let (step, stepped_at) = stepped_once(&journal);
+    let (step, stepped_at) =
+        stepped_once(&entries_of(port, &root, "--boot", &CLOCK_STEPPED), &journal);
     assert!(
-        !journal.contains(REFUSED_A_STEP),
+        entries_of(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
         "a second step was asked for:\n{journal}"
     );
-    let raised = raised_once(&journal, (moved_to, moved, epoch), stepped_at);
+    let raised = raised_once(
+        (&entries_of(port, &root, "--boot", &CLOCK_RAISED), &journal),
+        (moved_to, moved, epoch),
+        stepped_at,
+    );
     // The step: from the time saved to the world's, read between the
     // second start and the reading.
     let (least, most) = (
@@ -1328,24 +1424,21 @@ fn world_seconds(ahead: Duration) -> u64 {
         .as_secs()
 }
 
-/// How far the clock was raised, as `journal` -- the second start's time
-/// service -- says: once, before the step at `stepped_at`, to the time saved
+/// How far the clock was raised, as `raises` -- the second start's
+/// steerer's entries of them -- say, `journal` the evidence a failure
+/// shows: once, before the step at `stepped_at`, to the time saved
 /// `moved_to` (`moved` in nanoseconds) and no later, by what lay between it
 /// and PID 1's start at the image's date `epoch`.
 fn raised_once(
-    journal: &str,
+    (raises, journal): (&[JournalEntry], &str),
     (moved_to, moved, epoch): (SystemTime, i128, i128),
     stepped_at: u64,
 ) -> i128 {
-    let lines: Vec<&str> = journal
-        .lines()
-        .filter(|line| line.contains(RAISED))
-        .collect();
-    let [raise] = lines[..] else {
-        panic!("raised {} times, not once:\n{journal}", lines.len());
+    let [raise] = raises else {
+        panic!("raised {} times, not once:\n{journal}", raises.len());
     };
-    let raised_at =
-        monotonic_microseconds(raise).unwrap_or_else(|| panic!("no monotonic time in {raise:?}"));
+    let raised_at = raise.at();
+    let raise = raise.said();
     assert!(
         raised_at <= stepped_at,
         "raised at {raised_at} us, after the step at {stepped_at} us:\n{journal}"
@@ -1409,7 +1502,9 @@ fn raised_by(line: &str) -> i128 {
 }
 
 /// One entry of the journal as `journalctl --output=json` writes it: where
-/// it is in the journal's sequence, its two times, and what it says.
+/// it is in the journal's sequence, its two times, what it says, the
+/// catalogue's message it is an instance of where it is one, and the step
+/// it records where it is the steerer's of one.
 #[derive(serde::Deserialize)]
 struct Entry {
     #[serde(rename = "__SEQNUM")]
@@ -1422,6 +1517,10 @@ struct Entry {
     monotonic: String,
     #[serde(rename = "MESSAGE", default)]
     message: serde_json::Value,
+    #[serde(rename = "MESSAGE_ID")]
+    identity: Option<String>,
+    #[serde(rename = "ATOMOS_STEP_NANOSECONDS")]
+    step: Option<String>,
 }
 
 /// That the boot's whole journal on the machine behind `port` -- the
@@ -1448,7 +1547,8 @@ fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), e
     let read = as_root(
         port,
         root,
-        "journalctl --boot --no-pager --output=json --output-fields=MESSAGE",
+        "journalctl --boot --no-pager --output=json \
+         --output-fields=MESSAGE,MESSAGE_ID,ATOMOS_STEP_NANOSECONDS",
     );
     let entries: Vec<Entry> = read
         .lines()
@@ -1492,10 +1592,11 @@ fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), e
             jumps.push((jump, realtime(after), monotonic(after), said(after)));
         }
     }
+    let (stepped, recorded) = (CLOCK_STEPPED.id(), step.to_string());
     assert!(
-        entries
-            .iter()
-            .any(|entry| said(entry).contains(&format!("{STEPPED}{step} nanoseconds"))),
+        entries.iter().any(|entry| {
+            entry.identity.as_ref() == Some(&stepped) && entry.step.as_ref() == Some(&recorded)
+        }),
         "the journal holds no step of {step} ns"
     );
     let near = |jump: i128, by: i128| (jump - by).abs() <= READ_IN_SECONDS;
@@ -1706,10 +1807,12 @@ fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec
     .collect()
 }
 
-/// The time service's lines in what a machine said on its console.
+/// The time service's lines in what a machine said on its console, each
+/// after [`ON_THE_CONSOLE`]: the words alone, which are all a console
+/// carries of an entry.
 fn the_time_service_s(said: &str) -> String {
     said.lines()
-        .filter(|line| line.contains("atomos-time: "))
+        .filter(|line| line.contains(ON_THE_CONSOLE))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -1747,7 +1850,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
             assert!(told.contains(&line), "{line:?} was not said:\n{told}");
         }
     }
-    let (step, _) = stepped_once(&told);
+    let (step, _) = stepped_once_on_the_console(&told);
     stepped_soon_after_the_keys(&told);
     stepped_by_what_it_was_off(step, off, starts_at, around);
     assert!(
@@ -1800,7 +1903,7 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
         !told.contains(LAPSED),
         "a certificate was taken as lapsed:\n{told}"
     );
-    let (step, _) = stepped_once(&told);
+    let (step, _) = stepped_once_on_the_console(&told);
     stepped_soon_after_the_keys(&told);
     stepped_by_what_it_was_off(step, off, starts_at, around);
     each_held(

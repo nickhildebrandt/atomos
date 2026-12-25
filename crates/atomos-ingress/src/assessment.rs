@@ -42,8 +42,13 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::ingress::{
+    INGRESS_ASKED_WRONGLY, INGRESS_ASSESSMENT_FAILED, NETWORK_ABSENT, NETWORK_PROTECTED,
+    NETWORK_UNMADE, NETWORK_UNPROTECTED, NETWORK_UNSERVED,
+};
 
-use crate::program::{Asked, Context, Kernel, Unprotected, arrivals, say};
+use crate::program::{Asked, Context, Kernel, Unprotected, arrivals};
 use crate::xdp::{Attachment, Protection, ports, read};
 
 /// The unit that assesses at boot what the program protects.
@@ -54,11 +59,15 @@ pub const UNIT: &str = "atomos-ingress-assessment.service";
 /// the interface has no address yet.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
-/// What the assessment says, critically, of the network `name` whose
-/// interface and sockets are not there: the words a claim finds it by.
+/// How the journal's text begins where the assessment says, critically,
+/// that the network whose interface is `name` has neither its interface
+/// nor any of its sockets here: the message
+/// [`NETWORK_ABSENT`] by its name, as the program's stream carries it
+/// ([`atomos_journal::entry::Entry::text`]), and the interface, which the
+/// entry's text begins with -- what a claim finds it by.
 #[must_use]
 pub fn missing(name: &str) -> String {
-    format!("{name}, a network of this machine's, has no interface here")
+    format!("[{}] {name}: ", NETWORK_ABSENT.name)
 }
 
 /// What the assessment found of one network.
@@ -234,7 +243,7 @@ pub fn run<K: Kernel>(
     let attachments = match asked(words) {
         Ok(attachments) => attachments,
         Err(why) => {
-            say(journal, Priority::Error, said(&why));
+            journal.say(Priority::Error, &INGRESS_ASKED_WRONGLY, said(&why));
             return 2;
         }
     };
@@ -247,51 +256,51 @@ pub fn run<K: Kernel>(
     let mut faulted = Vec::new();
     for (attachment, found) in &found {
         let interface = &attachment.interface;
-        let (priority, text) = match found {
+        let (priority, message, text): (Priority, &'static Message, String) = match found {
             Assessed::Protected(port) => (
                 Priority::Info,
+                &NETWORK_PROTECTED,
                 format!("the ingress program protects {interface} on the port {port}"),
             ),
             Assessed::Absent(sockets) => (
                 Priority::Critical,
-                format!(
-                    "{}, {}: a fault of the machine's hardware or its wiring, which no \
-                     restart mends and no other version would -- the version is not faulted \
-                     for it, and the networks that are there are served",
-                    missing(interface),
-                    if sockets.is_empty() {
-                        "and the machine's binding names none of its sockets".to_owned()
-                    } else {
-                        format!("and none of its sockets is ({})", sockets.join(", "))
-                    }
-                ),
+                &NETWORK_ABSENT,
+                if sockets.is_empty() {
+                    format!(
+                        "{interface}: no interface here, and the machine's binding names none of \
+                         its sockets"
+                    )
+                } else {
+                    format!(
+                        "{interface}: no interface here, and none of its sockets is ({})",
+                        sockets.join(", ")
+                    )
+                },
             ),
             Assessed::Unmade(there) => (
                 Priority::Error,
+                &NETWORK_UNMADE,
                 format!(
-                    "{interface} has no interface here, though {} it arrives on is: \
-                     NetworkManager did not make it -- a fault of this version or its \
-                     configuration",
+                    "{interface} has no interface here, though {} it arrives on is",
                     there.join(", ")
                 ),
             ),
             Assessed::Unprotected(why) => (
                 Priority::Error,
-                format!(
-                    "the ingress program does not protect {interface}, which is there: {why} -- \
-                     a fault of this version"
-                ),
+                &NETWORK_UNPROTECTED,
+                format!("the ingress program does not protect {interface}, which is there: {why}"),
             ),
             Assessed::Unserved(port) => (
                 Priority::Error,
+                &NETWORK_UNSERVED,
                 format!(
                     "the ingress program protects {interface} on the port {port}, and its Kea \
-                     holds no socket on it within {} s -- a fault of this version",
+                     holds no socket on it within {} s",
                     patience.as_secs()
                 ),
             ),
         };
-        say(journal, priority, text);
+        journal.say(priority, message, text);
         if found.faults_the_version() {
             faulted.push(interface.as_str());
         }
@@ -299,12 +308,11 @@ pub fn run<K: Kernel>(
     if faulted.is_empty() {
         return 0;
     }
-    say(
-        journal,
+    journal.say(
         Priority::Error,
-        format!(
-            "the boot's assessment fails: the ingress program does not protect {} as this \
-             version should",
+        &INGRESS_ASSESSMENT_FAILED,
+        format_args!(
+            "the ingress program does not protect {} as this version should",
             faulted.join(", ")
         ),
     );
@@ -334,6 +342,13 @@ mod tests {
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
     use std::time::Duration;
+
+    use atomos_journal::message::Message;
+    use atomos_journal::message::ingress::{
+        INGRESS_ASKED_WRONGLY, INGRESS_ASSESSMENT_FAILED, NETWORK_ABSENT, NETWORK_PROTECTED,
+        NETWORK_UNMADE, NETWORK_UNPROTECTED, NETWORK_UNSERVED,
+    };
+    use atomos_journal::{Priority, Recording};
 
     use super::{Assessed, Tables, assessed, kea_serves, missing, run, tables_of};
     use crate::program::{Context, Kernel};
@@ -452,11 +467,24 @@ mod tests {
         }
     }
 
-    fn ran(words: &[&str], context: &Context, kernel: &mut Stand) -> (u8, String) {
+    fn ran(words: &[&str], context: &Context, kernel: &mut Stand) -> (u8, Recording) {
         let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let code = run(&words, context, (kernel, Duration::ZERO), &mut journal);
-        (code, String::from_utf8(journal).expect("text"))
+        (code, journal)
+    }
+
+    /// The texts of the entries of `message` in `journal`, each asserted
+    /// said at `priority`.
+    fn texts(journal: &Recording, message: &Message, priority: Priority) -> Vec<String> {
+        journal
+            .of(message)
+            .into_iter()
+            .map(|entry| {
+                assert_eq!(entry.priority, priority, "{entry:?}");
+                entry.text.clone()
+            })
+            .collect()
     }
 
     #[test]
@@ -572,25 +600,40 @@ mod tests {
             &context,
             &mut protecting(),
         );
-        assert_eq!(code, 0, "{journal}");
-        assert!(
-            journal.contains("<6>atomos-ingress: the ingress program protects lan on the port 3\n"),
-            "{journal}"
+        assert_eq!(code, 0, "{journal:?}");
+        assert_eq!(
+            journal.said(),
+            [
+                "network-protected-at-boot",
+                "network-absent",
+                "network-absent"
+            ]
         );
+        let protected = texts(&journal, &NETWORK_PROTECTED, Priority::Info);
         assert!(
-            journal.contains(&format!(
-                "<2>atomos-ingress: {}, and none of its sockets is (52:54:00:00:00:06): a fault \
-                 of the machine's hardware",
-                missing("wan")
-            )),
-            "{journal}"
+            protected[0].ends_with(" lan on the port 3"),
+            "{protected:?}"
         );
+        // Each absent network said by its interface first, with the sockets
+        // it was looked for by.
+        let absent = texts(&journal, &NETWORK_ABSENT, Priority::Critical);
+        assert!(absent[0].starts_with("wan: "), "{absent:?}");
+        assert!(absent[0].ends_with(" (52:54:00:00:00:06)"), "{absent:?}");
+        assert!(absent[1].starts_with("dmz: "), "{absent:?}");
+        assert!(!absent[1].contains('('), "{absent:?}");
+        // On the program's stream, as journald keeps it, the entry begins
+        // with what a claim finds it by.
+        let mut stream = Vec::new();
+        run(
+            &["6:wan+52:54:00:00:00:06=early".to_owned()],
+            &context,
+            (&mut protecting(), Duration::ZERO),
+            &mut stream,
+        );
+        let stream = String::from_utf8(stream).expect("text");
         assert!(
-            journal.contains(
-                "dmz, a network of this machine's, has no interface here, and the \
-                              machine's binding names none of its sockets"
-            ),
-            "{journal}"
+            stream.starts_with(&format!("<2>{}", missing("wan"))),
+            "{stream}"
         );
         let (code, journal) = ran(
             &["5:guests/20+52:54:00:00:00:09=early", "1:lan=early"],
@@ -600,28 +643,24 @@ mod tests {
                 ..Stand::default()
             },
         );
-        assert_eq!(code, 1, "{journal}");
-        assert!(
-            journal.contains(
-                "<3>atomos-ingress: guests has no interface here, though 52:54:00:00:00:09 it \
-                 arrives on is: NetworkManager did not make it"
-            ),
-            "{journal}"
+        assert_eq!(code, 1, "{journal:?}");
+        assert_eq!(
+            journal.said(),
+            [
+                "network-unmade",
+                "network-unprotected",
+                "ingress-assessment-failed"
+            ]
         );
-        assert!(
-            journal.contains(
-                "<3>atomos-ingress: the ingress program does not protect lan, which is there: \
-                 the program's tables cannot be read: no pins -- a fault of this version"
-            ),
-            "{journal}"
-        );
-        assert!(
-            journal.contains(
-                "<3>atomos-ingress: the boot's assessment fails: the ingress program does not \
-                 protect guests, lan as this version should"
-            ),
-            "{journal}"
-        );
+        let unmade = texts(&journal, &NETWORK_UNMADE, Priority::Error);
+        assert!(unmade[0].starts_with("guests "), "{unmade:?}");
+        assert!(unmade[0].contains(" 52:54:00:00:00:09 "), "{unmade:?}");
+        let unprotected = texts(&journal, &NETWORK_UNPROTECTED, Priority::Error);
+        // The reason assessed, whose words `assessed` is held to above.
+        assert!(unprotected[0].contains(" lan, "), "{unprotected:?}");
+        assert!(unprotected[0].ends_with(": no pins"), "{unprotected:?}");
+        let failed = texts(&journal, &INGRESS_ASSESSMENT_FAILED, Priority::Error);
+        assert!(failed[0].contains(" guests, lan "), "{failed:?}");
     }
 
     /// The kernel's list of packet sockets, as packet(7) says it: one on
@@ -663,26 +702,30 @@ mod tests {
             &context,
             &mut protecting(),
         );
-        assert_eq!(code, 1, "{journal}");
+        assert_eq!(code, 1, "{journal:?}");
+        assert_eq!(
+            journal.said(),
+            [
+                "network-unserved",
+                "network-protected-at-boot",
+                "network-protected-at-boot",
+                "ingress-assessment-failed"
+            ]
+        );
+        let unserved = texts(&journal, &NETWORK_UNSERVED, Priority::Error);
+        assert!(unserved[0].contains(" lan on the port 3,"), "{unserved:?}");
+        assert!(unserved[0].ends_with(" within 0 s"), "{unserved:?}");
+        let protected = texts(&journal, &NETWORK_PROTECTED, Priority::Info);
         assert!(
-            journal.contains(
-                "<3>atomos-ingress: the ingress program protects lan on the port 3, and its Kea \
-                 holds no socket on it within 0 s -- a fault of this version\n"
-            ),
-            "{journal}"
+            protected[0].ends_with(" voice on the port 3"),
+            "{protected:?}"
         );
         assert!(
-            journal
-                .contains("<6>atomos-ingress: the ingress program protects voice on the port 3\n"),
-            "{journal}"
+            protected[1].ends_with(" trunk on the port 4"),
+            "{protected:?}"
         );
-        assert!(
-            journal.contains(
-                "the boot's assessment fails: the ingress program does not protect \
-                              lan as"
-            ),
-            "{journal}"
-        );
+        let failed = texts(&journal, &INGRESS_ASSESSMENT_FAILED, Priority::Error);
+        assert!(failed[0].contains(" lan "), "{failed:?}");
         assert!(Assessed::Unserved(3).faults_the_version());
     }
 
@@ -727,8 +770,14 @@ mod tests {
         let root = tempfile::tempdir().expect("a directory");
         let context = machine(root.path());
         for words in [&[][..], &["lan"], &["1:lan=early", "1:voice=early"]] {
-            let (code, _) = ran(words, &context, &mut protecting());
+            let (code, journal) = ran(words, &context, &mut protecting());
             assert_eq!(code, 2, "{words:?}");
+            assert_eq!(
+                texts(&journal, &INGRESS_ASKED_WRONGLY, Priority::Error).len(),
+                1,
+                "{journal:?}"
+            );
+            assert_eq!(journal.entries.len(), 1, "{journal:?}");
         }
         // What a stand-in of the kernel refuses an assessment.
         let mut stand = Stand::default();

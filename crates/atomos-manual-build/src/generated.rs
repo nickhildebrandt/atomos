@@ -25,6 +25,9 @@
 //! - `every-construct`: the code of the protocols' crate's own protocol of
 //!   every construct, which its test `tests/every_construct.rs` compiles;
 //! - `s3`: the S3 operations' code, from the model its pins name.
+//! - `messages`: the documentation's page of the journal's messages,
+//!   `docs/warnings/journal/README.md`, from `atomos_journal::message`
+//!   (decision 0256).
 //!
 //! Verifies: STD-STRUCT-15, STD-UNI-05.
 
@@ -150,6 +153,10 @@ const GENERATORS: &[Generator] = &[
         name: "s3",
         writes: Writes::Files(s3_code),
     },
+    Generator {
+        name: "messages",
+        writes: Writes::Files(messages),
+    },
 ];
 
 /// The crate the S3 operations' code is generated into, from the
@@ -162,6 +169,19 @@ fn s3_code(root: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
         .into_iter()
         .map(|(path, text)| (format!("{S3}/{path}"), text.into_bytes()))
         .collect())
+}
+
+/// The documentation's page of the journal's messages, from the one
+/// catalogue: written whole, whatever the workspace holds.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "a generator of whole files is a `Files`, which returns a Result for the generators that read"
+)]
+fn messages(_: &Path) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    Ok(vec![(
+        atomos_journal::message::PAGE.to_owned(),
+        atomos_journal::message::page().into_bytes(),
+    )])
 }
 
 /// The protocols' code, from the XML the pins of the crate at `root` name.
@@ -420,7 +440,7 @@ pub(crate) mod tests {
     /// What the check of the repository reads, each by its path from the
     /// repository's root and the path to it: named rather than the root,
     /// so that a change to any of them runs the check (M0.27).
-    const READS: [(&str, &str); 6] = [
+    const READS: [(&str, &str); 7] = [
         (
             REGISTRY,
             concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/generated.tsv"),
@@ -442,6 +462,13 @@ pub(crate) mod tests {
             concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../crates/atomos-wayland-protocols/"
+            ),
+        ),
+        (
+            "docs/warnings/journal/README.md",
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../docs/warnings/journal/README.md"
             ),
         ),
         (
@@ -493,6 +520,7 @@ pub(crate) mod tests {
         crates/atomos-s3/src/operation/catalogue.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe catalogue\n\
         crates/atomos-s3/src/operation/codes.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe codes\n\
         crates/atomos-s3/src/operation/enumerations.rs\tcargo xtask generate s3\tcrates/atomos-s3/model/\tthe enumerations\n\
+        docs/warnings/journal/README.md\tcargo xtask generate messages\tcrates/atomos-journal/src/message/\tthe page\n\
         docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
         crates/a/po/a.pot\tcargo xtask bless a translations\tcrates/a/\tthe template\n";
 
@@ -529,7 +557,7 @@ pub(crate) mod tests {
     fn every_generated_file_of_the_repository_is_what_its_generator_writes() {
         let checked = check(repository(), every());
         let generators = checked.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(generators, 5);
+        assert_eq!(generators, 6);
     }
 
     /// State transition: a workspace's files missing, written, then each
@@ -556,7 +584,15 @@ pub(crate) mod tests {
             first.contains(&"crates/atomos-s3/src/operation/catalogue.rs".to_owned()),
             "{first:?}"
         );
-        assert_eq!(check(root, every()).expect("as generated"), 5);
+        assert!(
+            first.contains(&"docs/warnings/journal/README.md".to_owned()),
+            "{first:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("docs/warnings/journal/README.md")).expect("read"),
+            atomos_journal::message::page()
+        );
+        assert_eq!(check(root, every()).expect("as generated"), 6);
         assert_eq!(
             generate(root, every()).expect("nothing to do"),
             Vec::<String>::new()
@@ -589,7 +625,7 @@ pub(crate) mod tests {
             "outside"
         );
         assert!(!extra.exists());
-        assert_eq!(check(root, every()).expect("as generated"), 5);
+        assert_eq!(check(root, every()).expect("as generated"), 6);
     }
 
     /// Generators named run alone, and a name of none is refused before
@@ -620,7 +656,7 @@ pub(crate) mod tests {
         assert_eq!(
             refused.to_string(),
             "`tools` is no generator of `cargo xtask generate`: requirements, vocabulary, wayland, \
-             every-construct, s3"
+             every-construct, s3, messages"
         );
     }
 

@@ -38,9 +38,12 @@ use std::time::Duration;
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::ingress::{
+    INGRESS_ASKED_WRONGLY, LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD, LEASES_NOT_WATCHED,
+};
 use atomos_journal::notify::Supervisor;
 
-use crate::program::{Asked, Context, say};
+use crate::program::{Asked, Context};
 use crate::xdp::leases::{self, Held};
 use crate::xdp::{Attachment, Protection, loader, read};
 
@@ -191,10 +194,10 @@ pub fn run<T: Table, W: Watch>(
         match written(table, &wanted) {
             Ok(_) => {
                 if failing.take().is_some() || !ready {
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Info,
-                        format!(
+                        &LEASE_HOLDERS_TOLD,
+                        format_args!(
                             "the ingress program knows the {} clients that hold a lease",
                             wanted.len()
                         ),
@@ -208,12 +211,12 @@ pub fn run<T: Table, W: Watch>(
             Err(error) => {
                 let why = said(&error);
                 if failing.as_ref() != Some(&why) {
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Error,
-                        format!(
-                            "the ingress program is not told every client that holds a lease, \
-                             and holds one it is not told to a newcomer's budgets: {why}"
+                        &LEASE_HOLDERS_NOT_TOLD,
+                        format_args!(
+                            "the ingress program is not told every client that holds a lease: \
+                             {why}"
                         ),
                     );
                     failing = Some(why);
@@ -233,12 +236,12 @@ pub fn run<T: Table, W: Watch>(
             (until, beat) => until.or(beat),
         };
         if let Err(error) = watch.wait(longest) {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                format!(
-                    "Kea's leases cannot be watched, and the clients that hold one are no \
-                     longer told: {}",
+                &LEASES_NOT_WATCHED,
+                format_args!(
+                    "Kea's leases in {} cannot be watched any longer: {}",
+                    context.kea.display(),
                     said(&error)
                 ),
             );
@@ -265,7 +268,7 @@ pub fn serve<T: Table>(
     let served = match asked(words) {
         Ok(served) => served,
         Err(why) => {
-            say(journal, Priority::Error, said(&why));
+            journal.say(Priority::Error, &INGRESS_ASKED_WRONGLY, said(&why));
             return 2;
         }
     };
@@ -278,12 +281,11 @@ pub fn serve<T: Table>(
             rounds,
         ),
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                format!(
-                    "Kea's leases in {} cannot be watched, and the clients that hold one are \
-                     not told: {}",
+                &LEASES_NOT_WATCHED,
+                format_args!(
+                    "Kea's leases in {} cannot be watched: {}",
                     context.kea.display(),
                     said(&error)
                 ),
@@ -384,7 +386,11 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
+    use atomos_journal::message::ingress::{
+        INGRESS_ASKED_WRONGLY, LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD, LEASES_NOT_WATCHED,
+    };
     use atomos_journal::notify::Supervisor;
+    use atomos_journal::{Priority, Recording};
 
     use super::{Inotify, Table, Watch, held, run, serve, wanted, written};
     use crate::program::Context;
@@ -544,12 +550,12 @@ mod tests {
         table: &mut Stand,
         (watch, told): (&mut Asked, &mut Told),
         rounds: u64,
-    ) -> (u8, String) {
+    ) -> (u8, Recording) {
         let root = tempfile::tempdir().expect("a directory");
         leased(root.path());
         let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
         let served = super::asked(&words).expect("asked rightly");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let code = run(
             &served,
             &context(root.path()),
@@ -557,7 +563,7 @@ mod tests {
             &mut journal,
             Some(rounds),
         );
-        (code, String::from_utf8(journal).expect("text"))
+        (code, journal)
     }
 
     #[test]
@@ -602,13 +608,13 @@ mod tests {
             (&mut watch, &mut told),
             2,
         );
-        assert_eq!(code, 0, "{journal}");
+        assert_eq!(code, 0, "{journal:?}");
         assert_eq!(table.keys, BTreeSet::from([source(1, ONE)]));
         // Said once, at the first round: the second changed nothing.
-        assert_eq!(
-            journal,
-            "<6>atomos-ingress: the ingress program knows the 1 clients that hold a lease\n"
-        );
+        assert_eq!(journal.said(), ["lease-holders-told"]);
+        let told_of = journal.of(&LEASE_HOLDERS_TOLD);
+        assert_eq!(told_of[0].priority, Priority::Info);
+        assert!(told_of[0].text.contains(" 1 "), "{journal:?}");
         assert_eq!(watch.longest.len(), 1);
         assert!(watch.longest[0].is_some_and(|longest| longest > Duration::from_secs(3600)));
         // Ready once, after the first round; no watchdog, so no beat.
@@ -670,8 +676,14 @@ mod tests {
             3,
         );
         assert_eq!(code, 0);
-        assert_eq!(journal.matches("the table is full").count(), 1, "{journal}");
-        assert!(journal.starts_with("<3>atomos-ingress: the ingress program is not told"));
+        // Said once for the three rounds it lasted, with its cause.
+        assert_eq!(journal.said(), ["lease-holders-not-told"]);
+        let refused = journal.of(&LEASE_HOLDERS_NOT_TOLD);
+        assert_eq!(refused[0].priority, Priority::Error);
+        assert!(
+            refused[0].text.ends_with(": the table is full"),
+            "{journal:?}"
+        );
         // Never told whole: never ready.
         assert!(told.states.is_empty(), "{:?}", told.states);
     }
@@ -691,23 +703,32 @@ mod tests {
             9,
         );
         assert_eq!(code, 1);
-        assert!(journal.contains("cannot be watched"), "{journal}");
+        assert_eq!(journal.said(), ["lease-holders-told", "leases-not-watched"]);
+        let unwatched = journal.of(&LEASES_NOT_WATCHED);
+        assert_eq!(unwatched[0].priority, Priority::Error);
+        assert!(unwatched[0].text.ends_with(": no watch"), "{journal:?}");
     }
 
     #[test]
     fn what_is_asked_wrongly_is_refused() {
-        for (words, said) in [
-            (&[][..], "is started by its units"),
-            (&["lan"], "is no attachment"),
-            (&["1:lan=early"], "limits no DHCP"),
+        for (words, why) in [
+            (&[][..], crate::program::Asked::Usage),
+            (
+                &["1:lan=early"],
+                crate::program::Asked::Unlimited("1:lan=early".to_owned()),
+            ),
             (
                 &["1:lan=dhcp@192.168.10.0", "1:voice=dhcp@10.30.0.0"],
-                "is given twice",
+                crate::program::Asked::Twice("1:voice=dhcp@10.30.0.0".to_owned()),
+            ),
+            (
+                &["lan"],
+                crate::program::Asked::from(read("lan").expect_err("no attachment")),
             ),
         ] {
             let words: Vec<String> = words.iter().map(|word| (*word).to_owned()).collect();
             let root = tempfile::tempdir().expect("a directory");
-            let mut journal = Vec::new();
+            let mut journal = Recording::default();
             let code = serve(
                 &words,
                 &context(root.path()),
@@ -715,9 +736,11 @@ mod tests {
                 &mut journal,
                 Some(1),
             );
-            let journal = String::from_utf8(journal).expect("text");
             assert_eq!(code, 2, "{words:?}");
-            assert!(journal.contains(said), "{journal}");
+            assert_eq!(journal.said(), ["ingress-asked-wrongly"]);
+            let asked = journal.of(&INGRESS_ASKED_WRONGLY);
+            assert_eq!(asked[0].priority, Priority::Error);
+            assert_eq!(asked[0].text, atomos_error::said(&why));
         }
     }
 
@@ -740,7 +763,7 @@ mod tests {
         // Neither Kea's directory nor the one above it.
         let mut elsewhere = context(root.path());
         elsewhere.kea = root.path().join("none").join("kea");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         let code = serve(
             &words,
             &elsewhere,
@@ -749,8 +772,15 @@ mod tests {
             None,
         );
         assert_eq!(code, 1);
-        let journal = String::from_utf8(journal).expect("text");
-        assert!(journal.contains("cannot be watched"), "{journal}");
+        assert_eq!(journal.said(), ["leases-not-watched"]);
+        let unwatched = journal.of(&LEASES_NOT_WATCHED);
+        assert_eq!(unwatched[0].priority, Priority::Error);
+        assert!(
+            unwatched[0]
+                .text
+                .contains(&elsewhere.kea.display().to_string()),
+            "{journal:?}"
+        );
     }
 
     #[test]

@@ -16,6 +16,10 @@ use std::os::unix::net::UnixDatagram;
 use std::process::Stdio;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_journal::message::Message;
+use atomos_journal::message::reflect::{
+    REFLECTOR_CARD_ABSENT, REFLECTOR_NOT_STARTED, REFLECTOR_WORDS_REFUSED,
+};
 use atomos_reflect::table::{Network, Table};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::run::orphanless;
@@ -42,6 +46,26 @@ fn absent() -> Network {
         prefix: 24,
         routers: Vec::new(),
     }
+}
+
+/// The head of each line of `said`, a program's standard error -- no
+/// journal's stream: each entry's priority and its message's name, as
+/// [`head`] writes one.
+fn heads(said: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(said)
+        .lines()
+        .map(|line| {
+            line.split_once("] ")
+                .map_or(line, |(head, _)| head)
+                .to_owned()
+        })
+        .collect()
+}
+
+/// The head of a line of `message` at the priority `level`, as [`heads`]
+/// reads it.
+fn head(level: u8, message: &Message) -> String {
+    format!("<{level}>[{}", message.name)
 }
 
 fn run(arguments: &[&str]) -> std::process::Output {
@@ -75,12 +99,9 @@ fn the_program_takes_a_protocol_and_a_table_and_nothing_else() {
         let out = run(arguments);
         assert_eq!(out.status.code(), Some(2), "{arguments:?}: {out:?}");
         assert_eq!(
-            String::from_utf8_lossy(&out.stderr),
-            format!(
-                "<3>atomos-reflect: it takes two arguments, mdns or ssdp and the table's path, or \
-                 --version, and was given: {}\n",
-                arguments.join(" ")
-            )
+            heads(&out.stderr),
+            [head(3, &REFLECTOR_WORDS_REFUSED)],
+            "{arguments:?}: {out:?}"
         );
     }
 }
@@ -93,17 +114,17 @@ fn a_table_it_cannot_read_or_that_does_not_hold_together_ends_it_said() {
     let out = run(&["mdns", missing.to_str().expect("a path")]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-reflect: the table cannot be read: No such file or directory (os error 2)\n"
+        heads(&out.stderr),
+        [head(3, &REFLECTOR_NOT_STARTED)],
+        "{out:?}"
     );
     let junk = directory.path().join("junk.json");
     std::fs::write(&junk, "{}").expect("written");
     let out = run(&["ssdp", junk.to_str().expect("a path")]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(
-        String::from_utf8_lossy(&out.stderr).starts_with(
-            "<3>atomos-reflect: the table is refused: the reflector's table is not one"
-        ),
+    assert_eq!(
+        heads(&out.stderr),
+        [head(3, &REFLECTOR_NOT_STARTED)],
         "{out:?}"
     );
 }
@@ -124,9 +145,9 @@ fn a_network_whose_socket_cannot_be_joined_ends_it_said() {
     );
     let out = run(&["ssdp", path.to_str().expect("a path")]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(
-        String::from_utf8_lossy(&out.stderr)
-            .starts_with("<3>atomos-reflect: a network's socket could not be opened: "),
+    assert_eq!(
+        heads(&out.stderr),
+        [head(3, &REFLECTOR_NOT_STARTED)],
         "{out:?}"
     );
 }
@@ -168,8 +189,9 @@ fn the_program_tells_systemd_it_is_ready_and_ends_at_sigterm() {
         .expect("its journal")
         .read_to_string(&mut journal)
         .expect("read");
-    assert!(
-        journal.starts_with("<4>atomos-reflect: the card of the network atomosgone0 is not there"),
+    assert_eq!(
+        heads(journal.as_bytes()).first(),
+        Some(&head(4, &REFLECTOR_CARD_ABSENT)),
         "{journal}"
     );
 }

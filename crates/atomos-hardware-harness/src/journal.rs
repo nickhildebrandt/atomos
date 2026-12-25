@@ -32,7 +32,7 @@ use std::path::Path;
 
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::HARDWARE_CLAIM;
+use atomos_journal::message::hardware_harness::HARDWARE_CLAIM;
 
 use crate::record::{Record, Verdict};
 
@@ -107,8 +107,7 @@ pub fn entry(record: &Record) -> Vec<u8> {
             .map(|(name, value)| (name.clone(), value.as_str())),
     );
     fields.push((RECORD, line.as_str()));
-    Entry::new(priority(record.verdict), &sentence)
-        .of(&HARDWARE_CLAIM)
+    Entry::new(priority(record.verdict), &HARDWARE_CLAIM, &sentence)
         .with(&fields)
         .native(IDENTIFIER)
 }

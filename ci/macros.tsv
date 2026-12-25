@@ -35,6 +35,7 @@ crates/atomos-jinja/src/macros.rs	2	until: 2027-02-28	row: M0.166	debt: ok and s
 crates/atomos-jinja/src/value/argtypes.rs	5	repetition: the argument and value conversions for each tuple arity and primitive type
 crates/atomos-jinja/src/value/object.rs	1	repetition: the object helpers for each object type
 crates/atomos-jinja/src/vm/mod.rs	7	until: 2027-02-28	row: M0.166	debt: recurse_loop, bail, ctx_ok and assert_valid are control flow in the machine's logic, adopted from minijinja, to be functions; the three binop macros are repetition
+crates/atomos-journal/src/message/declaration.rs	1	repetition: each message of the journal's catalogue declared once, as its static and its place in its program's list, which the catalogue and its page are written from
 crates/atomos-keyring/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-login/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-multiprecision/src/integer.rs	1	repetition: the four forms of each binary operator of integers

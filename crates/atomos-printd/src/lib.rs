@@ -37,55 +37,30 @@ pub mod sending;
 pub mod service;
 pub mod serving;
 
-use atomos_journal::Priority;
+/// A journal a unit test hands the service and reads afterwards: one
+/// [`atomos_journal::Recording`], shared with the service's threads.
+#[cfg(test)]
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Shared(std::sync::Arc<std::sync::Mutex<atomos_journal::Recording>>);
 
-/// `text` said on `journal` at `priority`, as one line: a control
-/// character of it -- a line break a printer's name carried among them --
-/// said as a space (§5d rule 27), from the line that calls it (decision
-/// 0256).
-#[track_caller]
-pub fn say(
-    journal: &mut dyn atomos_journal::Journal,
-    priority: Priority,
-    text: impl std::fmt::Display,
-) {
-    let text: String = text
-        .to_string()
-        .chars()
-        .map(|character| {
-            if character.is_control() {
-                ' '
-            } else {
-                character
-            }
-        })
-        .collect();
-    journal.record(&atomos_journal::entry::Entry::new(
-        priority,
-        &format!("atomos-printd: {text}"),
-    ));
+#[cfg(test)]
+impl Shared {
+    /// What was said until now.
+    pub(crate) fn recording(&self) -> atomos_journal::Recording {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use atomos_journal::Priority;
-
-    use super::say;
-
-    /// Verifies: §5d rule 27 (a line said stays one line, whatever a
-    /// printer or a caller put into it). Technique: error guessing -- a
-    /// line break, a tab and an escape. Oracle: the one line.
-    #[test]
-    fn a_line_said_stays_one_line_whatever_was_put_into_it() {
-        let mut journal = Vec::new();
-        say(
-            &mut journal,
-            Priority::Warning,
-            "a printer named \"evil\nline\" with a\ttab and \u{1b}[2J",
-        );
-        assert_eq!(
-            String::from_utf8(journal).expect("text"),
-            "<4>atomos-printd: a printer named \"evil line\" with a tab and  [2J\n"
-        );
+impl atomos_journal::Journal for Shared {
+    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+        let mut recording = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        atomos_journal::Journal::record(&mut *recording, entry);
     }
 }

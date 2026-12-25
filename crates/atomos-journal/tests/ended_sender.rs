@@ -25,6 +25,7 @@ use std::path::Path;
 use std::process::{Child, Stdio};
 
 use atomos_journal::entry::Entry;
+use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_journal::{Journal as _, Priority, System, keep_the_stream, say};
 use atomos_testkit::timeout::Timeout;
 
@@ -152,13 +153,18 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         let mut journal = System::to(Path::new(&socket), IDENTIFIER).expect("journald's socket");
         journal.record(&Entry::new(
             Priority::Info,
+            &ENTRIES_LEFT_OUT,
             "said by the socket, then ended",
         ));
         return;
     }
     if std::env::var_os(BY_THE_STREAM).is_some() {
         assert!(keep_the_stream(), "the stream kept, first");
-        say(Priority::Info, "said by the stream, then ended");
+        say(
+            Priority::Info,
+            &ENTRIES_LEFT_OUT,
+            "said by the stream, then ended",
+        );
         return;
     }
     // Shallow, as the socket journald binds in it has a path of at most
@@ -179,6 +185,7 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         .expect("journald takes entries")
         .record(&Entry::new(
             Priority::Info,
+            &ENTRIES_LEFT_OUT,
             "said by the socket, still there",
         ));
     std::fs::write(out.join("stop"), "").expect("the mark written");
@@ -231,8 +238,11 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         (None, None),
         "an ended sender's datagram has nobody's unit:\n{export}"
     );
+    // A stream carries the message by its name before the text
+    // (decision 0256 as amended 2026-12-25).
+    let streamed = format!("[{}] said by the stream, then ended", ENTRIES_LEFT_OUT.name);
     assert_eq!(
-        said("said by the stream, then ended", "_SYSTEMD_UNIT").as_deref(),
+        said(&streamed, "_SYSTEMD_UNIT").as_deref(),
         Some(STREAM_UNIT),
         "an ended sender's stream keeps the unit its header named:\n{export}"
     );

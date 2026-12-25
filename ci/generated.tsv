@@ -29,6 +29,7 @@ crates/atomos-s3/src/operation/bindings.rs	cargo xtask generate s3	crates/atomos
 crates/atomos-s3/src/operation/catalogue.rs	cargo xtask generate s3	crates/atomos-s3/model/	the S3 operations atomos serves and every operation's rule, served or refused by its name, from AWS's pinned Smithy model (M23.1, decision 0348)
 crates/atomos-s3/src/operation/codes.rs	cargo xtask generate s3	crates/atomos-s3/model/	S3's error codes with their HTTP statuses, from AWS's documented table as s3s keeps it, pinned (M23.1, decision 0348)
 crates/atomos-s3/src/operation/enumerations.rs	cargo xtask generate s3	crates/atomos-s3/model/	the enumerations of the model the operations served reach, each value's word, from AWS's pinned Smithy model (M23.1, decision 0348)
+docs/warnings/journal/README.md	cargo xtask generate messages	crates/atomos-journal/src/message/	the journal's messages as the documentation's page, in the form of a finding's page, from the one catalogue (decision 0256)
 
 # Written by a test through `cargo xtask bless`; the test holds the file whenever it is not blessing.
 crates/atomos-confinement/tests/golden/probe/system-calls	cargo xtask bless atomos-confinement confinement	crates/atomos-confinement/tests/	the system calls of the probe, from its trace (decision 0139)

@@ -20,10 +20,12 @@ mod common;
 
 use std::path::Path;
 
+use atomos_journal::message::printd::PRINT_JOB_OVER;
+use atomos_printd::outcome;
 use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
-use common::{PAGE, QUICK, Served, on_a_socket};
+use common::{PAGE, QUICK, Served, field, on_a_socket};
 
 /// Where CUPS keeps its test files.
 const TESTS: &str = "/usr/share/cups/ipptool";
@@ -170,10 +172,17 @@ fn ipptool_holds_the_print_service_to_rfc_8011_and_cups_s_standard_tests() {
     );
     let said = served.said();
     assert!(
-        said.lines().any(|line| line.contains(" is over: ")
-            && line.contains(" user=alice printer=office format=application/pdf ")
-            && line.contains(" state=completed ")),
-        "{said}"
+        said.of(&PRINT_JOB_OVER).iter().any(|entry| {
+            [
+                (outcome::USER, "alice"),
+                (outcome::PRINTER, "office"),
+                (outcome::FORMAT, "application/pdf"),
+                (outcome::STATE, "completed"),
+            ]
+            .iter()
+            .all(|(name, value)| field(entry, name) == Some(*value))
+        }),
+        "{said:?}"
     );
 }
 

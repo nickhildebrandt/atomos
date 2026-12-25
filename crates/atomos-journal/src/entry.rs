@@ -199,14 +199,16 @@ pub struct Entry<'a> {
 }
 
 impl<'a> Entry<'a> {
-    /// `message` at `priority`, said where this is called from.
+    /// `text`, an instance of the catalogue's `identity`, at `priority`,
+    /// said where this is called from: how every program says an entry
+    /// (CONTRIBUTING §5d rule 27).
     #[must_use]
     #[track_caller]
-    pub fn new(priority: Priority, message: &'a str) -> Self {
+    pub fn new(priority: Priority, identity: &'static Message, text: &'a str) -> Self {
         Self {
             priority,
-            message,
-            identity: None,
+            message: text,
+            identity: Some(identity),
             fields: &[],
             place: Place::Source(Location::caller()),
             audit: false,
@@ -231,12 +233,21 @@ impl<'a> Entry<'a> {
         }
     }
 
-    /// The entry as an instance of the catalogue's `message`.
+    /// `text` at `priority`, an instance of no message of the catalogue,
+    /// said where this is called from: the form of a program not yet
+    /// converted to the catalogue, which Clippy refuses everywhere but in
+    /// the files `ci/journal-unidentified.tsv` lists as its debts -- a list
+    /// that only shrinks, until every program says messages (roadmap M7.70).
     #[must_use]
-    pub fn of(self, message: &'static Message) -> Self {
+    #[track_caller]
+    pub fn unidentified(priority: Priority, text: &'a str) -> Self {
         Self {
-            identity: Some(message),
-            ..self
+            priority,
+            message: text,
+            identity: None,
+            fields: &[],
+            place: Place::Source(Location::caller()),
+            audit: false,
         }
     }
 
@@ -253,6 +264,16 @@ impl<'a> Entry<'a> {
     #[must_use]
     pub fn with(self, fields: &'a [(FieldName, &'a str)]) -> Self {
         Self { fields, ..self }
+    }
+
+    /// The entry as said at `location`: for an entry made where it was
+    /// said but sent later, which keeps the line that said it.
+    #[must_use]
+    pub fn at(self, location: &'static Location<'static>) -> Self {
+        Self {
+            place: Place::Source(location),
+            ..self
+        }
     }
 
     /// The entry as journald's native protocol takes it, one datagram:
@@ -292,19 +313,22 @@ impl<'a> Entry<'a> {
 
     /// The entry as text on a stream the journal reads, or a person: each
     /// line of its message a line of its own, the priority before it as
-    /// `sd-daemon(3)` names it, which journald takes as the line's level.
+    /// `sd-daemon(3)` names it, `<4>`, which journald takes as the line's
+    /// level -- written here alone, so that no program writes a priority's
+    /// digits of its own.
     /// A stream carries no other field; the catalogue's message is named
     /// by its name in brackets after the first line's priority, so that a
     /// person reading a terminal sees which entry it is.
     #[must_use]
     pub fn text(&self) -> String {
+        let level = self.priority.level();
         let mut text = String::with_capacity(self.message.len() + 8);
         for (at, part) in cut(self.message).lines().enumerate() {
             let _ = match self.identity {
                 Some(message) if at == 0 => {
-                    writeln!(text, "{}[{}] {part}", self.priority, message.name)
+                    writeln!(text, "<{level}>[{}] {part}", message.name)
                 }
-                _ => writeln!(text, "{}{part}", self.priority),
+                _ => writeln!(text, "<{level}>{part}"),
             };
         }
         text
@@ -343,7 +367,7 @@ fn cut(value: &str) -> Cow<'_, str> {
 mod tests {
     use super::{Entry, FieldName, LONGEST_VALUE, LibraryPlace, Place, cut, is_field_name};
     use crate::Priority;
-    use crate::message::ENTRIES_LEFT_OUT;
+    use crate::message::journal::ENTRIES_LEFT_OUT;
 
     const UNIT: FieldName = FieldName::new("UNIT");
 
@@ -387,8 +411,12 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an entry of no message carries no MESSAGE_ID: the debt form's own test (ci/journal-unidentified.tsv)"
+    )]
     fn an_entry_is_said_with_its_priority_identifier_place_and_message() {
-        let entry = Entry::new(Priority::Warning, "the disk is full");
+        let entry = Entry::unidentified(Priority::Warning, "the disk is full");
         let line = line!() - 1;
         let fields = fields(&entry.native("atomos-test"));
         assert_eq!(value(&fields, "PRIORITY"), Some(&b"4"[..]));
@@ -449,7 +477,7 @@ mod tests {
             ..LibraryPlace::default()
         };
         assert_eq!(Place::Library(function).to_string(), "g_main_loop_run");
-        let own = Entry::new(Priority::Info, "ours");
+        let own = Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "ours");
         assert_eq!(own.place.function(), None);
         assert_eq!(value(&fields(&own.native("x")), "CODE_FUNC"), None);
     }
@@ -470,9 +498,7 @@ mod tests {
     #[test]
     fn an_identified_entry_carries_its_message_id_and_its_own_fields() {
         let own = [(UNIT, "a.service")];
-        let entry = Entry::new(Priority::Error, "two\nlines")
-            .of(&ENTRIES_LEFT_OUT)
-            .with(&own);
+        let entry = Entry::new(Priority::Error, &ENTRIES_LEFT_OUT, "two\nlines").with(&own);
         let fields = fields(&entry.native("atomos-test"));
         assert_eq!(
             value(&fields, "MESSAGE_ID"),
@@ -481,21 +507,48 @@ mod tests {
         assert_eq!(value(&fields, "UNIT"), Some(&b"a.service"[..]));
         // A value with a newline is said by its length, as it is.
         assert_eq!(value(&fields, "MESSAGE"), Some(&b"two\nlines"[..]));
+        assert_eq!(
+            entry.identity.map(|message| message.name),
+            Some(ENTRIES_LEFT_OUT.name)
+        );
+    }
+
+    /// An entry made where it was said and sent later keeps the line that
+    /// said it.
+    #[test]
+    fn an_entry_sent_later_keeps_the_line_that_said_it() {
+        let said = std::panic::Location::caller();
+        let entry = Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "later").at(said);
+        let fields = fields(&entry.native("atomos-test"));
+        assert_eq!(
+            value(&fields, "CODE_LINE"),
+            Some(said.line().to_string().as_bytes())
+        );
+        assert_eq!(value(&fields, "CODE_FILE"), Some(said.file().as_bytes()));
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an entry of no message, as text: the debt form's own test (ci/journal-unidentified.tsv)"
+    )]
     fn as_text_each_line_has_its_priority_and_the_first_names_the_message() {
         assert_eq!(
-            Entry::new(Priority::Error, "the device\ncould not be opened").text(),
+            Entry::unidentified(Priority::Error, "the device\ncould not be opened").text(),
             "<3>the device\n<3>could not be opened\n"
         );
         assert_eq!(
-            Entry::new(Priority::Warning, "3 left out\nsince")
-                .of(&ENTRIES_LEFT_OUT)
-                .text(),
+            Entry::new(Priority::Warning, &ENTRIES_LEFT_OUT, "3 left out\nsince").text(),
             "<4>[entries-left-out] 3 left out\n<4>since\n"
         );
-        assert_eq!(Entry::new(Priority::Info, "").text(), "");
+        assert_eq!(Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "").text(), "");
+        // Every priority is written as the digit sd-daemon(3) names it.
+        for priority in Priority::ALL {
+            assert_eq!(
+                Entry::unidentified(priority, "x").text(),
+                format!("<{}>x\n", priority.level())
+            );
+        }
     }
 
     #[test]
@@ -510,7 +563,7 @@ mod tests {
         let said = cut(&odd);
         assert!(said.len() < LONGEST_VALUE);
         assert!(said.ends_with(&format!("\u{e9} [cut: {} bytes in all]", odd.len())));
-        let fields = fields(&Entry::new(Priority::Info, &long).native("x"));
+        let fields = fields(&Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, &long).native("x"));
         assert!(value(&fields, "MESSAGE").is_some_and(|value| value.len() <= LONGEST_VALUE));
     }
 
@@ -522,7 +575,11 @@ mod tests {
         let record = "r".repeat(LONGEST_VALUE + 1);
         let own = [(UNIT, record.as_str())];
         let message = "m".repeat(LONGEST_VALUE + 1);
-        let fields = fields(&Entry::new(Priority::Info, &message).with(&own).native("x"));
+        let fields = fields(
+            &Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, &message)
+                .with(&own)
+                .native("x"),
+        );
         assert_eq!(value(&fields, "UNIT"), Some(record.as_bytes()));
         assert!(value(&fields, "MESSAGE").is_some_and(|value| value.len() <= LONGEST_VALUE));
     }
@@ -575,7 +632,7 @@ mod tests {
             own in "[^\u{0}]{0,40}",
         ) {
             let own_fields = [(UNIT, own.as_str())];
-            let entry = Entry::new(Priority::Notice, &message).with(&own_fields);
+            let entry = Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, &message).with(&own_fields);
             let fields = fields(&entry.native("atomos-test"));
             proptest::prop_assert_eq!(value(&fields, "MESSAGE"), Some(message.as_bytes()));
             proptest::prop_assert_eq!(value(&fields, "UNIT"), Some(own.as_bytes()));

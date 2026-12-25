@@ -30,17 +30,30 @@
 //! a lock that came while the round ran is heard before the next write.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 use atomos_init::peripherals::bus::{Bus, Device};
 use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::{Facts, Origin, State, Verdict, decide};
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::Message;
+use atomos_journal::message::hotplug::{
+    USB_ADMITTED, USB_CONTROLLER_NOT_HELD, USB_DEVICE_ENDED_THE_SERVICE, USB_DEVICE_NOT_CONFIGURED,
+    USB_HELD, USB_INTERFACE_NOT_ADMITTED, USB_MARK_NOT_REMOVED, USB_MARK_NOT_WRITTEN,
+    USB_MEMORY_NOT_KEPT, USB_REFUSED, USB_STATE_SEEN,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-use crate::say;
+/// The field that names the USB device or interface an entry is of: its
+/// kernel name, `1-2` or `1-2:1.0`.
+pub const USB_NAME: FieldName = FieldName::new("ATOMOS_USB_NAME");
+
+/// The field that says whether the machine is `locked` or `unlocked`, as
+/// [`State::word`] says it.
+pub const USB_STATE: FieldName = FieldName::new("ATOMOS_USB_STATE");
 
 /// Where, in the runtime directory, the devices that ended the service are
 /// kept.
@@ -110,7 +123,7 @@ impl Service {
         bus: Bus,
         families: Families,
         runtime: &Path,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) -> Result<Self, io::Error> {
         let refused = runtime.join(REFUSED);
         let while_locked = runtime.join(WHILE_LOCKED);
@@ -119,9 +132,9 @@ impl Service {
         std::fs::create_dir_all(&while_locked)?;
         let at_the_lock = Self::kept_at_the_lock(&kept_lock).unwrap_or_else(|error| {
             // Read as a lock at which nothing was there: what it held waits.
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &USB_MEMORY_NOT_KEPT,
                 format_args!(
                     "what was there when the machine was locked cannot be read, so it is held \
                      while the lock lasts: {}",
@@ -138,9 +151,9 @@ impl Service {
                     Name::path(&refused.join(mark)),
                     Existing::Replaced,
                 )?;
-                say(
-                    journal,
+                journal.say(
                     Priority::Critical,
+                    &USB_DEVICE_ENDED_THE_SERVICE,
                     format_args!(
                         "the service ended while it admitted the USB device {mark}: it is refused \
                          until the machine starts again, and never decided again before"
@@ -186,7 +199,7 @@ impl Service {
 
     /// What was admitted when the lock began, kept; what cannot be kept is
     /// said, and a restart then holds what it could not keep.
-    fn keep_lock(&self, journal: &mut dyn Write) {
+    fn keep_lock(&self, journal: &mut dyn Journal) {
         let kept = || -> Result<(), io::Error> {
             Self::forget_lock(&self.kept_lock)?;
             std::fs::create_dir(&self.kept_lock)?;
@@ -201,9 +214,9 @@ impl Service {
             Ok(())
         };
         if let Err(error) = kept() {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &USB_MEMORY_NOT_KEPT,
                 format_args!(
                     "what was there when the machine was locked cannot be kept, so a restart of \
                      the service while the lock lasts may forget some of it, and holds what it \
@@ -226,7 +239,7 @@ impl Service {
     /// the kernel holds decided in it. `now` is asked again before every
     /// admission; where it changed, the round starts again in the new
     /// state.
-    pub fn reconcile(&mut self, now: &mut dyn FnMut() -> State, journal: &mut dyn Write) {
+    pub fn reconcile(&mut self, now: &mut dyn FnMut() -> State, journal: &mut dyn Journal) {
         let mut state = now();
         while let Some(changed) = self.round(state, now, journal) {
             state = changed;
@@ -238,7 +251,7 @@ impl Service {
         &mut self,
         state: State,
         now: &mut dyn FnMut() -> State,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) -> Option<State> {
         // Listed before the controllers are held: a controller that comes
         // after the listing has none of its devices among them.
@@ -259,9 +272,9 @@ impl Service {
             // An interface of a device configured below a controller that
             // still lets interfaces bind by default would bind at once: no
             // device is configured this round.
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &USB_CONTROLLER_NOT_HELD,
                 format_args!(
                     "a USB controller's interfaces could not be held: {}",
                     said(&error)
@@ -296,17 +309,18 @@ impl Service {
 
     /// `device`, marked `mark`, remembered as come while the machine was
     /// locked; a memory that cannot be kept is said.
-    fn remember_while_locked(&mut self, mark: &str, device: &Device, journal: &mut dyn Write) {
+    fn remember_while_locked(&mut self, mark: &str, device: &Device, journal: &mut dyn Journal) {
         self.remembered.insert(mark.to_owned());
         let path = self.while_locked.join(mark);
         if path.exists() {
             return;
         }
         if let Err(error) = std::fs::write(&path, device.name()) {
-            say(
+            of_the_device(
                 journal,
-                Priority::Error,
-                format_args!(
+                &USB_MEMORY_NOT_KEPT,
+                device.name(),
+                &format!(
                     "that the USB device {} came while the machine was locked cannot be kept, so \
                      a restart of the service would forget it: {}",
                     device.name(),
@@ -329,7 +343,7 @@ impl Service {
         &mut self,
         state: State,
         devices: &[(Device, Option<Key>)],
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) {
         if state == State::Present {
             let here: BTreeSet<String> = devices
@@ -375,9 +389,9 @@ impl Service {
             self.lock_kept = false;
             self.at_the_lock.clear();
             if let Err(error) = Self::forget_lock(&self.kept_lock) {
-                say(
-                    journal,
+                journal.say(
                     Priority::Error,
+                    &USB_MEMORY_NOT_KEPT,
                     format_args!(
                         "what was there when the machine was last locked cannot be forgotten, so \
                          a restart of the service while it is locked again would let that work \
@@ -387,10 +401,9 @@ impl Service {
                 );
             }
         }
-        say(
-            journal,
-            Priority::Info,
-            format_args!("the machine is {}", state.word()),
+        let text = format!("the machine is {}", state.word());
+        journal.record(
+            &Entry::new(Priority::Info, &USB_STATE_SEEN, &text).with(&[(USB_STATE, state.word())]),
         );
         self.last = Some(state);
     }
@@ -404,7 +417,7 @@ impl Service {
         key: &Key,
         state: State,
         now: &mut dyn FnMut() -> State,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) -> Option<State> {
         let configured = device.configured().unwrap_or(true);
         let interfaces = device.interfaces();
@@ -417,10 +430,11 @@ impl Service {
         }
         let mark = self.refused.join(format!("{}{DECIDING}", Self::mark(key)));
         if let Err(error) = std::fs::write(&mark, device.name()) {
-            say(
+            of_the_device(
                 journal,
-                Priority::Error,
-                format_args!(
+                &USB_MARK_NOT_WRITTEN,
+                device.name(),
+                &format!(
                     "the USB device {} is held, as the mark that would refuse it should its \
                      driver end the service cannot be written: {}",
                     device.name(),
@@ -431,10 +445,11 @@ impl Service {
         }
         let decided = self.decide_interfaces(device, key, &held, configured, state, now, journal);
         if let Err(error) = std::fs::remove_file(&mark) {
-            say(
+            of_the_device(
                 journal,
-                Priority::Error,
-                format_args!(
+                &USB_MARK_NOT_REMOVED,
+                device.name(),
+                &format!(
                     "the mark of the USB device {} cannot be removed, so it is refused once the \
                      service starts again: {}",
                     device.name(),
@@ -459,20 +474,20 @@ impl Service {
         configured: bool,
         state: State,
         now: &mut dyn FnMut() -> State,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
     ) -> Option<State> {
         if !configured {
             // Configured in every state: its interfaces made, each held,
             // and the device allowed the current a configuration asks for.
             if let Err(error) = device.configure() {
-                say(
-                    journal,
-                    Priority::Warning,
-                    format_args!(
-                        "the USB device {} could not be configured: {}",
-                        device.name(),
-                        said(&error)
-                    ),
+                let text = format!(
+                    "the USB device {} could not be configured: {}",
+                    device.name(),
+                    said(&error)
+                );
+                journal.record(
+                    &Entry::new(Priority::Warning, &USB_DEVICE_NOT_CONFIGURED, &text)
+                        .with(&[(USB_NAME, device.name())]),
                 );
             }
             return None;
@@ -517,14 +532,14 @@ impl Service {
                         return Some(again);
                     }
                     if let Err(error) = self.bus.admit(interface) {
-                        say(
-                            journal,
-                            Priority::Warning,
-                            format_args!(
-                                "the USB interface {} could not be admitted: {}",
-                                interface.name(),
-                                said(&error)
-                            ),
+                        let text = format!(
+                            "the USB interface {} could not be admitted: {}",
+                            interface.name(),
+                            said(&error)
+                        );
+                        journal.record(
+                            &Entry::new(Priority::Warning, &USB_INTERFACE_NOT_ADMITTED, &text)
+                                .with(&[(USB_NAME, interface.name())]),
                         );
                         continue;
                     }
@@ -545,7 +560,7 @@ impl Service {
     /// A verdict said, once for as long as it stands.
     fn tell(
         &mut self,
-        journal: &mut dyn Write,
+        journal: &mut dyn Journal,
         name: &str,
         verdict: Verdict,
         state: State,
@@ -554,19 +569,19 @@ impl Service {
         if self.said.insert(name.to_owned(), (verdict, why)) == Some((verdict, why)) {
             return;
         }
-        let priority = match verdict {
-            Verdict::Admitted => Priority::Info,
-            Verdict::Held => Priority::Notice,
-            Verdict::Refused => Priority::Warning,
+        let (priority, message) = match verdict {
+            Verdict::Admitted => (Priority::Info, &USB_ADMITTED),
+            Verdict::Held => (Priority::Notice, &USB_HELD),
+            Verdict::Refused => (Priority::Warning, &USB_REFUSED),
         };
-        say(
-            journal,
-            priority,
-            format_args!(
-                "the USB {name} is {} while the machine is {}: {why}",
-                verdict.word(),
-                state.word()
-            ),
+        let text = format!(
+            "the USB {name} is {} while the machine is {}: {why}",
+            verdict.word(),
+            state.word()
+        );
+        journal.record(
+            &Entry::new(priority, message, &text)
+                .with(&[(USB_NAME, name), (USB_STATE, state.word())]),
         );
     }
 
@@ -580,6 +595,13 @@ impl Service {
         }
         format!("{hash:016x}")
     }
+}
+
+/// Says at the error level `message`, a fault of the service's runtime
+/// directory, of the USB device `name`, which [`USB_NAME`] names.
+#[track_caller]
+fn of_the_device(journal: &mut dyn Journal, message: &'static Message, name: &str, text: &str) {
+    journal.record(&Entry::new(Priority::Error, message, text).with(&[(USB_NAME, name)]));
 }
 
 /// How the service tells `device` apart.

@@ -23,7 +23,7 @@ use std::path::Path;
 use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
-use common::{PAGE, QUICK, Served, on_a_socket};
+use common::{PAGE, QUICK, Served, ended_as, on_a_socket};
 
 /// Where libcups looks for its server by default.
 const CUPS_SOCKET: &str = "/run/cups/cups.sock";
@@ -135,9 +135,5 @@ fn libcups_s_lp_and_lpstat_print_from_a_development_environment() {
         "{} job(s), none of the page",
         simulated.jobs().len()
     );
-    assert!(
-        served.said().contains(&format!("job {id} is over: ")),
-        "{}",
-        served.said()
-    );
+    assert_eq!(ended_as(&served.said(), id), "completed");
 }

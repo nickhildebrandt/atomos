@@ -15,19 +15,18 @@
 //! loudly. A device that ends the service again and again, under a new
 //! name each time, so reaches nothing the person did not allow.
 
-use std::io::Write;
 use std::path::Path;
 
 use atomos_init::peripherals::bus::Bus;
-use atomos_journal::Priority;
+use atomos_journal::message::hotplug::{USB_GATES_KEPT, USB_GATES_OPENED};
+use atomos_journal::{Journal, Priority};
 
-use crate::say;
 use crate::service::REFUSED;
 
 /// Every gate of `bus` opened and said, unless the service's runtime
 /// directory `runtime` holds the mark of a device that ended it, or its
 /// marks cannot be read: whether every gate is as this leaves it.
-pub fn open(bus: &Bus, runtime: &Path, journal: &mut dyn Write) -> bool {
+pub fn open(bus: &Bus, runtime: &Path, journal: &mut dyn Journal) -> bool {
     let marked = match std::fs::read_dir(runtime.join(REFUSED)) {
         Ok(entries) => entries
             .flatten()
@@ -40,9 +39,9 @@ pub fn open(bus: &Bus, runtime: &Path, journal: &mut dyn Write) -> bool {
         )),
     };
     if let Some(mark) = marked {
-        say(
-            journal,
+        journal.say(
             Priority::Critical,
+            &USB_GATES_KEPT,
             format_args!(
                 "the service that decides which USB device gets a driver could not run after a \
                  USB device may have ended it ({mark}), so no gate is opened: no USB device new \
@@ -56,9 +55,9 @@ pub fn open(bus: &Bus, runtime: &Path, journal: &mut dyn Write) -> bool {
         .as_ref()
         .err()
         .map_or_default(|error| format!("; one switch was refused: {}", atomos_error::said(error)));
-    say(
-        journal,
+    journal.say(
         Priority::Critical,
+        &USB_GATES_OPENED,
         format_args!(
             "the service that decides which USB device gets a driver could not run, so every USB \
              device is admitted, also while the machine is locked, until it starts again{failed}"

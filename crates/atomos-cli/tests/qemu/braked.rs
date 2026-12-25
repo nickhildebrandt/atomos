@@ -13,8 +13,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
-    Braking, CO_SIGNER, Started, Updated, after_the_last, co_signer_key, held_with_the_updater,
-    until_said, updated_braked, writes_said,
+    Braking, CO_SIGNER, Started, Updated, after_the_last, co_signer_key, has_entry,
+    held_with_the_updater, until_said, updated_braked, writes_said,
 };
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
 
@@ -46,17 +46,25 @@ fn pushed_and_blocked(update: &Updated, (machine, port): (&Machine, u16), versio
             && publication.contains("the velocity brake holds it"),
         "{publication}"
     );
-    let blocked = plain(&machine.until(
-        &["the velocity brake holds its acts"],
-        Timeout::Answer.duration(),
-    ));
+    let blocked = plain(&machine.until_any(&BLOCKED, Timeout::Answer.duration()));
     assert!(
-        blocked.contains(&format!("{version}, signed by tester, is not written")),
+        blocked_said(&blocked, &[version, "tester"]),
         "{}",
         tail(&blocked)
     );
     assert_eq!(writes_said(&blocked), 0, "written while blocked");
     blocked
+}
+
+/// How the console says the velocity brake blocks a version: an entry of
+/// the message of a first block, or of one at an earlier pass (decision
+/// 0256).
+const BLOCKED: [&str; 2] = ["[brake-blocked] ", "[brake-still-blocked] "];
+
+/// Whether `said` holds an entry of either message of a block that names
+/// each of `data`.
+fn blocked_said(said: &str, data: &[&str]) -> bool {
+    has_entry(said, "brake-blocked", data) || has_entry(said, "brake-still-blocked", data)
 }
 
 #[test]
@@ -114,16 +122,14 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let again = pushed_and_blocked(&update, (&machine, port), &update.after);
     assert!(
-        again.contains("stays blocked until approved"),
+        has_entry(&again, "brake-still-blocked", &[&update.after]),
         "{}",
         tail(&again)
     );
-    let unreleased = plain(&machine.until(&["does not release it"], Timeout::Answer.duration()));
+    let unreleased =
+        plain(&machine.until(&["[approval-not-releasing] "], Timeout::Answer.duration()));
     assert!(
-        unreleased.contains(&format!(
-            "the approval offered for {} does not release it",
-            update.after
-        )),
+        has_entry(&unreleased, "approval-not-releasing", &[&update.after]),
         "{}",
         tail(&unreleased)
     );
@@ -132,10 +138,11 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     let publishing = update.publishing(port);
     let said = started_into_the_update(&machine, &update);
     assert!(
-        said.contains(&format!(
-            "{} passes the velocity brake approved by tester and {CO_SIGNER}",
-            update.after
-        )),
+        has_entry(
+            &said,
+            "brake-passed-approved",
+            &[&update.after, "tester", CO_SIGNER]
+        ),
         "{}",
         tail(&said)
     );
@@ -182,18 +189,15 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
     let publishing = update.publishing(port);
     let said = started_into_the_update(&machine, &update);
     assert!(
-        said.contains(&format!(
-            "{} passes the velocity brake approved by tester and {CO_SIGNER}",
-            update.after
-        )),
+        has_entry(
+            &said,
+            "brake-passed-approved",
+            &[&update.after, "tester", CO_SIGNER]
+        ),
         "{}",
         tail(&said)
     );
-    assert!(
-        !said.contains("the velocity brake holds its acts"),
-        "{}",
-        tail(&said)
-    );
+    assert!(!blocked_said(&said, &[]), "{}", tail(&said));
     held_with_the_updater(
         after_the_last(
             &said,
@@ -226,10 +230,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     let publishing = update.publishing(port);
     let said = started_into_the_update(&machine, &update);
     assert!(
-        said.contains(&format!(
-            "{} reaches half a limit of the velocity brake",
-            update.after
-        )),
+        has_entry(&said, "brake-half-limit", &[&update.after]),
         "{}",
         tail(&said)
     );
@@ -261,19 +262,20 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
         publication.contains(&format!("flipped refused {newest}: ")),
         "{publication}"
     );
-    let blocked = plain(&machine.until(
-        &["the velocity brake holds its acts"],
-        Timeout::Answer.duration(),
-    ));
+    let blocked = plain(&machine.until_any(&BLOCKED, Timeout::Answer.duration()));
+    // The block names the version, its signer and the counts that block it.
     assert!(
-        blocked.contains(&format!("{newest}, signed by tester, is not written")),
-        "{}",
-        tail(&blocked)
-    );
-    assert!(
-        blocked.contains(&format!(
-            "1 publications by tester ({newest}): the actor's 2 in the last hour of a limit of 1"
-        )),
+        blocked_said(
+            &blocked,
+            &[
+                &newest,
+                "tester",
+                &format!(
+                    "1 publications by tester ({newest}): the actor's 2 in the last hour of a \
+                     limit of 1"
+                )
+            ]
+        ),
         "{}",
         tail(&blocked)
     );

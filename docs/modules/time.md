@@ -42,13 +42,15 @@ judges by the clock asks the kernel whether it is set -- the updater's
 among them ([updates](updates.md)).
 And on every machine the [journal](journal.md) module runs `atomos-time
 retain-journal` hourly, which keeps the journal for `retention.security_evidence` days by
-the clock as the steerer set it: the steerer's own lines of its steps,
-`atomos-time: the clock stepped by N nanoseconds`, date what journald
-stamped before them ([decision
-0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)). Those
-lines are a record the retention reads, so their words are one constant
-of the program's (`atomos_time::record`), written and read alike; each run
-says how the running boot's clock was set. Where the clock is
+the clock as the steerer set it: the steerer's own entries of its steps,
+the catalogue's `clock-stepped` with the step in its field
+`ATOMOS_STEP_NANOSECONDS`, date what journald stamped before them
+([decision 0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)).
+Those entries are a record the retention reads, so it finds them by their
+message's identity (`MESSAGE_ID`) and reads the field, never their words
+(`atomos_time::record`, [decision
+0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md)); each
+run says how the running boot's clock was set. Where the clock is
 not set, the retention holds the journal and warns, never removing by the
 stamps.
 

@@ -407,8 +407,12 @@ fn exited(what: &str, came: Result<(), String>) -> ExitCode {
 /// could not accept, as [`atomos_journal::accepting`] says it, and what
 /// placing a test's files did ([`fixtures`]).
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
+)]
 fn say(priority: atomos_journal::Priority, line: &str) {
-    atomos_journal::say(priority, line);
+    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(priority, line));
 }
 
 /// What came of breaking or mending the claim `id`, answered on the

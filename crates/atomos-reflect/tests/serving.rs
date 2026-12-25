@@ -22,8 +22,15 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::message::{self, CLASS_IN, Data, Flag, Flags, Message, Question, TYPE_PTR};
 use atomos_event_loop::{EventSource, Poll, PostAction, Sender, Token, TokenFactory, channel};
+use atomos_journal::entry::FieldName;
+use atomos_journal::message::reflect::{
+    REFLECTION_IN_FORCE, REFLECTOR_CARD_ABSENT, REFLECTOR_COUNTS, REFLECTOR_LOOP_FAILED,
+};
 use atomos_journal::notify::Supervisor;
-use atomos_reflect::serving::{Protocol, Reflecting, Settings};
+use atomos_journal::{Priority, Recorded, Recording};
+use atomos_reflect::serving::{
+    FROM, IGNORED, INTO, NETWORK, PROTOCOL, Protocol, Reflecting, Settings, UNSENT,
+};
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
 use atomos_testkit::listening::candidate;
@@ -137,22 +144,26 @@ fn from(socket: &mut Uninterrupted<UdpSocket>, sender: Ipv4Addr) -> (Vec<u8>, So
     }
 }
 
-/// The sum of the numbers before `what` in every line of what was counted.
-fn counted(journal: &str, what: &str) -> u64 {
+/// The sum of the field `what` over every entry of what was counted.
+fn counted(journal: &Recording, what: &FieldName) -> u64 {
     journal
-        .lines()
-        .filter(|line| line.contains("since last said:"))
-        .flat_map(|line| line.split(", "))
-        .filter_map(|part| {
-            let words: Vec<&str> = part.split(' ').collect();
-            let at = words.iter().position(|word| word.parse::<u64>().is_ok())?;
-            let number: u64 = words[at].parse().ok()?;
-            words[at + 1..]
-                .join(" ")
-                .starts_with(what)
-                .then_some(number)
-        })
+        .of(&REFLECTOR_COUNTS)
+        .iter()
+        .flat_map(|entry| &entry.fields)
+        .filter(|(name, _)| name == what.word())
+        .filter_map(|(_, count)| count.parse::<u64>().ok())
         .sum()
+}
+
+/// Whether `entry` is at `priority` and holds each of `fields`.
+fn carries(entry: &Recorded, priority: Priority, fields: &[(FieldName, &str)]) -> bool {
+    entry.priority == priority
+        && fields.iter().all(|(name, value)| {
+            entry
+                .fields
+                .iter()
+                .any(|(held, its)| held == name.word() && its == value)
+        })
 }
 
 /// The reflector of `settings` and `table`, serving in a thread until the
@@ -161,8 +172,8 @@ fn serving(
     settings: Settings,
     table: Table,
     told: &Told,
-) -> (Sender<()>, JoinHandle<(u8, String)>) {
-    let mut journal = Vec::new();
+) -> (Sender<()>, JoinHandle<(u8, Recording)>) {
+    let mut journal = Recording::default();
     let reflecting = Reflecting::open(settings, table, &mut journal).expect("opened");
     // The end is made in the thread that waits for it, as a loop's sources
     // are, and its sender handed back.
@@ -172,7 +183,7 @@ fn serving(
         let (end, ended) = channel(1.try_into().expect("one")).expect("a channel");
         handing.send(end).expect("handed");
         let code = reflecting.serve(ended, &mut told, &mut journal);
-        (code, String::from_utf8_lossy(&journal).into_owned())
+        (code, journal)
     });
     let end = handed
         .recv_timeout(Timeout::Start.duration())
@@ -234,26 +245,36 @@ fn put_to_the_device(
 
 /// The reflector's journal says the absent card, the pair, the datagram
 /// sent to that card and the one too long, and its counts.
-fn the_journal_says_what_it_did(journal: &str) {
+fn the_journal_says_what_it_did(journal: &Recording) {
     assert!(
-        journal.contains("<4>atomos-reflect: the card of the network atomosgone0 is not there"),
-        "{journal}"
+        journal
+            .of(&REFLECTOR_CARD_ABSENT)
+            .iter()
+            .any(|entry| carries(entry, Priority::Warning, &[(NETWORK, "atomosgone0")])),
+        "{journal:?}"
     );
     assert!(
-        journal.contains("<6>atomos-reflect: mdns heard on lo is reflected into lo"),
-        "{journal}"
+        journal.of(&REFLECTION_IN_FORCE).iter().any(|entry| carries(
+            entry,
+            Priority::Info,
+            &[(PROTOCOL, "mdns"), (FROM, "lo"), (INTO, "lo")]
+        )),
+        "{journal:?}"
     );
     assert!(
-        counted(journal, "not sent") > 0,
-        "into the absent card: {journal}"
+        counted(journal, &UNSENT) > 0,
+        "into the absent card: {journal:?}"
     );
     assert!(
-        counted(journal, "ignored") > 0,
-        "the datagram too long: {journal}"
+        counted(journal, &IGNORED) > 0,
+        "the datagram too long: {journal:?}"
     );
     assert!(
-        journal.contains("<6>atomos-reflect: since last said:"),
-        "{journal}"
+        journal
+            .of(&REFLECTOR_COUNTS)
+            .iter()
+            .all(|entry| entry.priority == Priority::Info),
+        "{journal:?}"
     );
 }
 
@@ -450,9 +471,9 @@ fn an_ssdp_announcement_and_a_search_s_answer_are_passed_where_the_device_is_rea
     let (code, journal) = thread.join().expect("the thread");
     assert_eq!(code, 0);
     assert_eq!(
-        counted(&journal, "not sent"),
+        counted(&journal, &UNSENT),
         1,
-        "the search into the absent card: {journal}"
+        "the search into the absent card: {journal:?}"
     );
 }
 
@@ -470,7 +491,7 @@ fn a_card_whose_own_address_is_taken_keeps_the_reflector_from_starting() {
         tick: Duration::from_millis(10),
         looped: true,
     };
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let opened = Reflecting::open(
         settings,
         looped(Port {
@@ -534,7 +555,7 @@ fn a_loop_that_cannot_wait_ends_the_reflector_with_a_failure_said() {
         // the reflector sends is heard by the test's listener as looped back.
         looped: true,
     };
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let reflecting = Reflecting::open(
         settings,
         looped(Port {
@@ -547,11 +568,11 @@ fn a_loop_that_cannot_wait_ends_the_reflector_with_a_failure_said() {
     let mut told = Told::default();
     assert_eq!(reflecting.serve(Unregistrable, &mut told, &mut journal), 1);
     assert!(
-        String::from_utf8_lossy(&journal)
-            .contains("<3>atomos-reflect: the reflector's loop failed")
-            && String::from_utf8_lossy(&journal).contains("refused"),
-        "{}",
-        String::from_utf8_lossy(&journal)
+        journal
+            .of(&REFLECTOR_LOOP_FAILED)
+            .iter()
+            .any(|entry| entry.priority == Priority::Error),
+        "{journal:?}"
     );
     assert_eq!(told.said(), ["STOPPING=1"]);
 }

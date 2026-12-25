@@ -38,10 +38,9 @@
 //! the bus's largest size costs that size and no more; and what an error
 //! repeats of a call is cut to [`QUOTED`] characters.
 
-use std::io::Write;
 use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::path::PathBuf;
-use std::sync::{Mutex, PoisonError, mpsc};
+use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread::Builder;
 use std::time::{Duration, Instant};
 
@@ -49,7 +48,12 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Argument, Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::realtime::{
+    REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_CALLS_LIMITED, REALTIME_GRANTED,
+    REALTIME_REFUSED, REALTIME_UNGUARDED,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::Roots;
 
@@ -225,27 +229,37 @@ pub struct Settings<'a> {
     pub clock: fn() -> Instant,
 }
 
-/// Says `text` to the journal, `journal` -- standard error, which journald
-/// reads -- at `priority`.
-pub fn say(journal: &mut dyn Write, priority: Priority, text: std::fmt::Arguments<'_>) {
-    // A journal that cannot be written to has nobody to tell.
-    let _ = writeln!(journal, "{priority}atomos-realtime: {text}");
-}
+/// The field of an entry that names the user it is of, by number.
+pub const USER: FieldName = FieldName::new("ATOMOS_REALTIME_USER");
 
-/// The journal, shared by the service's threads: a line is written whole
+/// The field of an entry that names the thread it is of, by number: once
+/// for each thread it names.
+pub const THREAD: FieldName = FieldName::new("ATOMOS_REALTIME_THREAD");
+
+/// The field of an entry that names the process it is of, by number.
+pub const PROCESS: FieldName = FieldName::new("ATOMOS_REALTIME_PROCESS");
+
+/// The field of a grant's entry that says the priority granted.
+pub const PRIORITY: FieldName = FieldName::new("ATOMOS_REALTIME_PRIORITY");
+
+/// The field of a grant's entry that says who asked: [`Asker::word`].
+pub const ASKER: FieldName = FieldName::new("ATOMOS_REALTIME_ASKER");
+
+/// The journal, shared by the service's threads: an entry is said whole
 /// under its lock.
-pub(crate) struct Journal<'a>(Mutex<&'a mut (dyn Write + Send)>);
+pub(crate) struct Shared<'a>(Mutex<&'a mut (dyn Journal + Send)>);
 
-impl<'a> Journal<'a> {
-    /// The journal written to `journal`.
-    pub(crate) fn new(journal: &'a mut (dyn Write + Send)) -> Self {
+impl<'a> Shared<'a> {
+    /// The journal said to `journal`.
+    pub(crate) fn new(journal: &'a mut (dyn Journal + Send)) -> Self {
         Self(Mutex::new(journal))
     }
 
-    /// [`say`], under the lock.
-    pub(crate) fn say(&self, priority: Priority, text: std::fmt::Arguments<'_>) {
-        let mut journal = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        say(&mut **journal, priority, text);
+    /// The journal, under the lock the service's threads share: said to
+    /// by the journal's one `say`, or given an entry with fields of its own
+    /// by `record`.
+    pub(crate) fn locked(&self) -> MutexGuard<'_, &'a mut (dyn Journal + Send)> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -262,10 +276,10 @@ impl<'a> Journal<'a> {
 pub fn serve(
     connection: &mut Connection,
     settings: &Settings<'_>,
-    journal: &mut (dyn Write + Send),
+    journal: &mut (dyn Journal + Send),
     ready: impl FnOnce(),
 ) -> Result<(), Error> {
-    let journal = &Journal::new(journal);
+    let journal = &Shared::new(journal);
     let guard = &Mutex::new(Guard::new(settings.bounds.threads));
     let duty = &Duty::default();
     let song = &Song::new((settings.clock)());
@@ -331,7 +345,7 @@ fn serving(
     settings: &Settings<'_>,
     (guard, duty): (&Mutex<Guard>, &Duty),
     unguarded: Option<Unguarded>,
-    journal: &Journal<'_>,
+    journal: &Shared<'_>,
     ready: impl FnOnce(),
 ) -> Result<(), Error> {
     if connection.request_name(
@@ -344,9 +358,10 @@ fn serving(
     }
     ready();
     if let Some(why) = unguarded {
-        journal.say(
+        journal.locked().say(
             Priority::Error,
-            format_args!("{}", atomos_error::said(&Refusal::Unguarded(why))),
+            &REALTIME_UNGUARDED,
+            atomos_error::said(&Refusal::Unguarded(why)),
         );
     }
     let mut kept = Kept::new(settings.bounds, (guard, duty), unguarded);
@@ -430,7 +445,7 @@ fn answer(
     settings: &Settings<'_>,
     kept: &mut Kept<'_>,
     call: &Message,
-    journal: &Journal<'_>,
+    journal: &Shared<'_>,
 ) -> Result<Message, Error> {
     let on_path = call.path().is_some_and(|path| *path == PATH);
     let interface = call.interface().map(ToString::to_string);
@@ -608,19 +623,21 @@ fn judged(
     kept: &mut Kept<'_>,
     call: &Message,
     asking: Asking,
-    journal: &Journal<'_>,
+    journal: &Shared<'_>,
 ) -> Result<Vec<Value>, Refused> {
     let (uid, pidfd) = match credentials(connection, call, settings.patience) {
         Ok(told) => told,
         Err(untold) => {
             let why = atomos_error::said(&untold);
             match kept.untold.admit((), Instant::now()) {
-                Admission::Admitted => journal.say(
+                Admission::Admitted => journal.locked().say(
                     Priority::Notice,
+                    &REALTIME_REFUSED,
                     format_args!("refused a caller the bus could not tell: {why}"),
                 ),
-                Admission::Refused => journal.say(
+                Admission::Refused => journal.locked().say(
                     Priority::Notice,
+                    &REALTIME_CALLS_LIMITED,
                     format_args!(
                         "refused callers the bus could not tell more than {} times within {} \
                          s: not said again until the window ends",
@@ -633,6 +650,7 @@ fn judged(
             return Err((ACCESS_DENIED, why));
         }
     };
+    let user = uid.to_string();
     match kept.rate.admit(uid, Instant::now()) {
         Admission::Admitted => {}
         admission => {
@@ -642,9 +660,13 @@ fn judged(
                 settings.bounds.window.as_secs()
             );
             if admission == Admission::Refused {
-                journal.say(
-                    Priority::Notice,
-                    format_args!("refused realtime scheduling until the window ends: {why}"),
+                journal.locked().record(
+                    &Entry::new(
+                        Priority::Notice,
+                        &REALTIME_CALLS_LIMITED,
+                        &format!("refused realtime scheduling until the window ends: {why}"),
+                    )
+                    .with(&[(USER, user.as_str())]),
                 );
             }
             return Err((ACCESS_DENIED, why));
@@ -652,13 +674,24 @@ fn judged(
     }
     if asking == Asking::RaisedNice {
         let why = "a raised nice level is not granted: realtime scheduling alone is";
-        journal.say(Priority::Notice, format_args!("refused user {uid}: {why}"));
+        journal.locked().record(
+            &Entry::new(
+                Priority::Notice,
+                &REALTIME_REFUSED,
+                &format!("refused user {uid}: {why}"),
+            )
+            .with(&[(USER, user.as_str())]),
+        );
         return Err((ACCESS_DENIED, why.to_owned()));
     }
     let request = asked(call, call.signature().as_ref()).inspect_err(|(_, why)| {
-        journal.say(
-            Priority::Notice,
-            format_args!("refused realtime scheduling to user {uid}: {why}"),
+        journal.locked().record(
+            &Entry::new(
+                Priority::Notice,
+                &REALTIME_REFUSED,
+                &format!("refused realtime scheduling to user {uid}: {why}"),
+            )
+            .with(&[(USER, user.as_str())]),
         );
     })?;
     realtime(settings, kept, uid, &pidfd, request, journal)
@@ -672,37 +705,71 @@ fn realtime(
     uid: u32,
     pidfd: &OwnedFd,
     request: Asked,
-    journal: &Journal<'_>,
+    journal: &Shared<'_>,
 ) -> Result<Vec<Value>, Refused> {
     let process = process_of(pidfd);
+    let named = process.as_ref().ok().map(u32::to_string);
     let decided = process.and_then(|process| {
         decide(settings, kept, pidfd, process, uid, request).map(|asker| (process, asker))
     });
+    let (user, thread, priority) = (
+        uid.to_string(),
+        request.thread.to_string(),
+        request.priority.to_string(),
+    );
+    // The process where the bus's descriptor names one.
+    let mut fields = vec![(USER, user.as_str()), (THREAD, thread.as_str())];
+    fields.extend(named.as_deref().map(|process| (PROCESS, process)));
     match decided {
         Ok((process, asker)) => {
-            journal.say(
-                Priority::Info,
-                format_args!(
-                    "granted SCHED_RR at priority {} to thread {} of process {process}, {} of \
+            fields.extend([(PRIORITY, priority.as_str()), (ASKER, asker.word())]);
+            journal.locked().record(
+                &Entry::new(
+                    Priority::Info,
+                    &REALTIME_GRANTED,
+                    &format!(
+                        "granted SCHED_RR at priority {} to thread {} of process {process}, {} of \
                      user {uid}",
-                    request.priority,
-                    request.thread,
-                    asker.who()
-                ),
+                        request.priority,
+                        request.thread,
+                        asker.who()
+                    ),
+                )
+                .with(&fields),
             );
             Ok(Vec::new())
         }
         Err(why) => {
+            let message = refused_as(&why);
             let why = atomos_error::said(&why);
-            journal.say(
-                Priority::Notice,
-                format_args!(
-                    "refused realtime scheduling to thread {} of user {uid}: {why}",
-                    request.thread
-                ),
+            journal.locked().record(
+                &Entry::new(
+                    Priority::Notice,
+                    message,
+                    &format!(
+                        "refused realtime scheduling to thread {} of user {uid}: {why}",
+                        request.thread
+                    ),
+                )
+                .with(&fields),
             );
             Err((ACCESS_DENIED, why))
         }
+    }
+}
+
+/// The message a refusal is said as: a caller that may not ask, the
+/// compositor or sound server of a session not at a seat's screen, or any
+/// other refusal.
+fn refused_as(why: &Refusal) -> &'static atomos_journal::message::Message {
+    match why {
+        Refusal::Caller(caller::Refusal::Neither { .. } | caller::Refusal::NotLeader { .. }) => {
+            &REALTIME_CALLER_NOT_ENTITLED
+        }
+        Refusal::Caller(caller::Refusal::Unseated { .. } | caller::Refusal::Behind { .. }) => {
+            &REALTIME_CALLER_AWAY
+        }
+        _ => &REALTIME_REFUSED,
     }
 }
 
