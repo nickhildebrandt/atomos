@@ -498,7 +498,6 @@ dependencies = [
  "atomos-graph",
  "atomos-hardware",
  "atomos-http-agent",
- "atomos-image",
  "atomos-ingress-definition",
  "atomos-init-interface",
  "atomos-ip-address",

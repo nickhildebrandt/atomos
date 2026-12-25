@@ -199,7 +199,8 @@ fn said_of<K>(etcd: &Result<K, Unmade>, context: &Context) -> Said {
 /// so a file it has not made by then is a fault. A clock that does not
 /// read counts as past it.
 fn past_one_start_of_k3s(context: &Context) -> bool {
-    match (context.clocks)() {
+    // The machine's age alone: the wall clock's word is not asked.
+    match (context.clocks)(false) {
         Ok(clocks) => std::time::Duration::from_millis(clocks.boottime) > WITHIN,
         Err(_) => true,
     }
@@ -635,17 +636,20 @@ mod tests {
         }
     }
 
-    /// A [`Context`]'s wait for the clock where no step may wait for it: the
-    /// quorum's steps hold their verdict to the cluster's answers alone, and
-    /// a wait asked fails the test.
     /// What a step is told where no client was had: `why`, at the step's
     /// own priority.
     fn unhad(why: &str) -> Unhad<'_> {
         Unhad { why, at: None }
     }
 
-    fn never_waited(within: Duration) -> (atomos_journal::Priority, String) {
-        panic!("the clock waited for, {within:?}, where no step of the quorum needs it")
+    /// A [`Context`]'s question to the time service where no step may ask
+    /// it: the quorum's steps hold their verdict to the cluster's answers
+    /// alone, and a question asked fails the test.
+    fn never_asked(
+        _: &Context,
+        within: Duration,
+    ) -> Result<crate::floor::Clock, crate::clock::Error> {
+        panic!("the time service asked, {within:?}, where no step of the quorum needs the clock")
     }
 
     /// A machine in a test's directory, with the units' runtime
@@ -924,7 +928,7 @@ mod tests {
             credentials,
             clocks: crate::braked::Clocks::read,
             peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
+            clock: never_asked,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
         };
         assert_eq!(
@@ -976,24 +980,24 @@ mod tests {
             }
         };
         let (_root, machine) = machine(&[]);
-        let context = |clocks: fn() -> Result<
-            crate::braked::Clocks,
-            atomos_syscall_process::Errno,
-        >| Context {
-            root: machine.path(""),
-            today: atomos_vault::administrator::Day::at(0),
-            idle: Duration::from_secs(1),
-            credentials: Some(credentials.clone()),
-            clocks,
-            peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
-            tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
-        };
+        let context =
+            |clocks: fn(bool) -> Result<crate::braked::Clocks, atomos_syscall_process::Errno>| {
+                Context {
+                    root: machine.path(""),
+                    today: atomos_vault::administrator::Day::at(0),
+                    idle: Duration::from_secs(1),
+                    credentials: Some(credentials.clone()),
+                    clocks,
+                    peak: crate::program::own_peak,
+                    clock: never_asked,
+                    tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
+                }
+            };
         let not_made = atomos_secret::credential::NOT_GIVEN;
         handed(["no authority", "no certificate", not_made]);
         // One millisecond short of one start of k3s since the machine
         // started, and one past it.
-        let early = context(|| Ok(started_ago(one_start() - 1)));
+        let early = context(|_| Ok(started_ago(one_start() - 1)));
         let unmade = client(&early);
         assert_eq!(
             unmade.as_ref().expect_err("not made").to_string(),
@@ -1003,7 +1007,7 @@ mod tests {
         let said = said_of(&unmade, &early);
         assert_eq!(said.at, Some(atomos_journal::Priority::Notice));
         assert_eq!(said.unhad().why, unmade.expect_err("not made").to_string());
-        let late = context(|| Ok(started_ago(one_start() + 1)));
+        let late = context(|_| Ok(started_ago(one_start() + 1)));
         assert_eq!(
             said_of(&client(&late), &late).at,
             Some(atomos_journal::Priority::Error)
@@ -1057,7 +1061,7 @@ mod tests {
             credentials: None,
             clocks: crate::braked::Clocks::read,
             peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
+            clock: never_asked,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
         };
         let unhanded = "no client of the cluster's etcd: the unit was handed no credentials: \
@@ -1145,7 +1149,7 @@ mod tests {
             credentials: None,
             clocks: crate::braked::Clocks::read,
             peak: crate::program::own_peak,
-            wait_for_the_clock: never_waited,
+            clock: never_asked,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
         };
         assert_eq!(renewal(&context), 0);
