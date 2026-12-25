@@ -12,8 +12,9 @@
 //! an outbound network of somebody else's never opened unless named.
 
 use atomos_config::error::Error;
-use atomos_config::openings::{Of, openings};
+use atomos_config::openings::{Of, openings, received_on};
 use atomos_config::project;
+use atomos_config::project::plane::Management;
 use atomos_config::schema::Config;
 use atomos_config::schema::update::RECEIVE_PORT;
 
@@ -287,9 +288,15 @@ fn written_as_recommended_the_receiver_answers_there_alone() {
     assert_eq!(opened(&gw), ["lan"]);
     assert_eq!(desk.pushed_from(), ["lan"]);
     assert_eq!(opened(&desk), ["lan"]);
+    // And the receiver listens on that network's interface alone (roadmap
+    // M9.61): neither on the guests' nor on the uplink's, nor on the shop
+    // floor's.
+    assert_eq!(received_on(&gw), ["lan"]);
+    assert_eq!(received_on(&desk), ["lan"]);
     // Versions by stick alone, said.
     assert_eq!(laptop.pushed_from(), Vec::<&str>::new());
     assert_eq!(opened(&laptop), Vec::<String>::new());
+    assert_eq!(received_on(&laptop), Vec::<String>::new());
     assert!(laptop.by_stick_alone() && laptop.pushed().is_none());
     assert!(!laptop.receives_pushes());
     let warned = atomos_config::caveats::derive(&laptop);
@@ -301,6 +308,26 @@ fn written_as_recommended_the_receiver_answers_there_alone() {
         format!("{stick:?}").contains("(updates.reachable_from: [], line "),
         "{stick:?}"
     );
+}
+
+#[test]
+fn the_receiver_listens_where_its_file_names_whatever_the_project_s_kind() {
+    // Roadmap M9.61, partition over the project's kinds (Q-511, Q-621):
+    // the interfaces the receiver listens on are the named networks', the
+    // same on an image project's machine, a managed project's consumer
+    // and the plane's machine -- the kind decides what a machine carries,
+    // never where its receiver is reached.
+    for management in [
+        Management::Image,
+        Management::Consumer {
+            plane: "desk".to_owned(),
+        },
+        Management::Plane { perimeter: None },
+    ] {
+        let [mut gw, ..] = office_machines().expect("the office");
+        gw.management = management.clone();
+        assert_eq!(received_on(&gw), ["lan"], "{management:?}");
+    }
 }
 
 #[test]
@@ -325,6 +352,8 @@ fn an_exposed_or_outbound_network_is_never_opened_unless_it_is_named() {
     let desk = desk_saying("updates:\n  reachable_from: [shopfloor, lan]\n").expect("named");
     assert_eq!(desk.pushed_from(), ["shopfloor", "lan"]);
     assert_eq!(opened(&desk), ["lan", "shopfloor"]);
+    // Its receiver listens there too, in the order written.
+    assert_eq!(received_on(&desk), ["shopfloor", "lan"]);
 }
 
 #[test]
@@ -333,6 +362,7 @@ fn written_empty_nothing_reaches_the_receiver_and_nothing_is_opened() {
     assert_eq!(desk.pushed_from(), Vec::<&str>::new());
     assert!(desk.by_stick_alone() && !desk.receives_pushes());
     assert_eq!(opened(&desk), Vec::<String>::new());
+    assert_eq!(received_on(&desk), Vec::<String>::new());
 }
 
 #[test]
@@ -353,6 +383,8 @@ fn without_a_vault_opened_at_boot_nothing_is_opened() {
     assert_eq!(gw.pushed_from(), ["lan"]);
     assert!(gw.pushed().is_some() && !gw.receives_pushes());
     assert_eq!(opened(&gw), Vec::<String>::new());
+    // No receiver runs, so it listens on no interface.
+    assert_eq!(received_on(&gw), Vec::<String>::new());
 }
 
 #[test]

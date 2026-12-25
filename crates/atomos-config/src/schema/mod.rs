@@ -609,6 +609,27 @@ impl Config {
         (joined && !self.is_tunnel(network)).then(|| networks::beside_the_wire(&network.name.value))
     }
 
+    /// The interfaces `network` is on this machine: its own, which bears
+    /// its name, and the tunnel beside it where a `WireGuard` access joins
+    /// it ([`Config::beside`]) -- whose peers are the network's clients,
+    /// and so reach what the wire's clients reach (Q-017, Q-132). The one
+    /// answer for every reader of it: the firewall's openings, and the
+    /// sockets a service listens on a network's interfaces alone with.
+    #[must_use]
+    pub fn interfaces(&self, network: &str) -> Vec<networks::Interface> {
+        let beside = self
+            .networks
+            .iter()
+            .filter(|declared| declared.name.value == network)
+            .find_map(|declared| self.beside(declared));
+        std::iter::once(networks::Interface {
+            name: network.to_owned(),
+            wired: true,
+        })
+        .chain(beside.map(|name| networks::Interface { name, wired: false }))
+        .collect()
+    }
+
     /// Every `WireGuard` tunnel's interface on this machine: each access's
     /// ([`Config::tunnel_of`]) and each link's between sites (Q-274), in that
     /// order. What a tunnel carries is routed asymmetrically by its nature,

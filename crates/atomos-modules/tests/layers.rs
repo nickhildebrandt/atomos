@@ -155,13 +155,46 @@ fn assigned(unit: &str) -> Layer {
         .map_or(Layer::Workload, |(_, _, layer)| *layer)
 }
 
+/// The slice `unit` is to run in, of the `golden` that writes it: its
+/// `layer`'s -- or, for a template whose instances are all held together
+/// by a bound written on a slice of their own (the update receiver's,
+/// decision 0098's total), that slice, below the layer's: the layer's name
+/// without `.slice`, a dash -- a step down systemd's tree, systemd.slice(5)
+/// -- and the template's name, each byte but a letter, a digit, `:`, `_` and
+/// `.` escaped as `\xNN` (systemd.unit(5), as `systemd-escape` writes it).
+fn placed_in(unit: &str, layer: Layer, golden: &str) -> String {
+    let within = layer.slice();
+    let Some(template) = unit.strip_suffix("@.service") else {
+        return within.to_owned();
+    };
+    let escaped: String = template
+        .bytes()
+        .map(|byte| {
+            if byte.is_ascii_alphanumeric() || b":_.".contains(&byte) {
+                char::from(byte).to_string()
+            } else {
+                format!("\\x{byte:02x}")
+            }
+        })
+        .collect();
+    let own = format!("{}-{escaped}.slice", within.trim_end_matches(".slice"));
+    if golden.contains(&format!(
+        "== /etc/systemd/system/{own}.d/10-atomos-together.conf "
+    )) {
+        own
+    } else {
+        within.to_owned()
+    }
+}
+
 /// Requirement: decision 0152 §2 -- every service atomos writes, and every
 /// package's daemon it confines or runs as shipped, says `Slice=` the slice
-/// of the layer the decision assigns it, once; one nobody placed is in the
-/// workload. Technique: exhaustive over every golden case's services, each
-/// read back as systemd reads a unit and its drop-ins. Oracle: [`ASSIGNED`],
-/// the decision's table, and systemd.resource-control(5) -- `Slice=` under
-/// `[Service]` places it.
+/// of the layer the decision assigns it, once -- a template whose instances
+/// are held together a slice of their own below it ([`placed_in`]); one
+/// nobody placed is in the workload. Technique: exhaustive over every golden
+/// case's services, each read back as systemd reads a unit and its
+/// drop-ins. Oracle: [`ASSIGNED`], the decision's table, and
+/// systemd.resource-control(5) -- `Slice=` under `[Service]` places it.
 #[test]
 fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
     let mut placed = std::collections::BTreeMap::<String, Layer>::new();
@@ -182,7 +215,11 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
                 continue;
             }
             let layer = assigned(&unit);
-            assert_eq!(said, [layer.slice()], "{case}: {unit}:\n{body}");
+            assert_eq!(
+                said,
+                [placed_in(&unit, layer, &text).as_str()],
+                "{case}: {unit}:\n{body}"
+            );
             placed.insert(unit, layer);
         }
     }
