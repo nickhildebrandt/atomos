@@ -857,7 +857,7 @@ impl Kms {
             match (carried, target) {
                 (Carried::Kept(index), _) => {
                     if let Some(mut was) = old[index].take() {
-                        was.head = described(was.head.serial);
+                        was.head = plan::kept(&mut self.said, &was.head, connector, described);
                         was.plan = planned;
                         running.push(was);
                     }

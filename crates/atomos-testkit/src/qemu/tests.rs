@@ -272,7 +272,22 @@ fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_lef
         ..described(&at)
     };
     let prepared = super::prepared(&connecting);
-    assert!(prepared.typed.is_none() && prepared.testd.is_none());
+    assert!(prepared.typed.is_none() && prepared.testd.is_none() && prepared.bus.is_none());
+    // Monitors' bus, reached as every socket is, what a machine before
+    // left there taken away.
+    std::fs::write(at.join("display.bus"), b"left behind").expect("written");
+    let monitored = atomos_qemu::machine::Machine {
+        display: atomos_qemu::machine::Display::VirtioVga,
+        monitors: Some(atomos_qemu::machine::Monitors {
+            bus: at.join("display.bus"),
+            plugged: vec![super::monitors::tests::DENSE],
+        }),
+        ..described(&at)
+    };
+    let prepared = super::prepared(&monitored);
+    let bus = prepared.bus.as_ref().expect("its bus");
+    assert!(fd(bus).ends_with("display.bus"), "{}", bus.display());
+    assert!(!at.join("display.bus").exists());
 }
 
 #[test]
@@ -376,7 +391,7 @@ fn a_program_waited_for_ends_or_is_stopped_once_its_patience_is_spent() {
 /// A process of the test's own that ends at once -- this test binary,
 /// asked for its list of tests -- standing for a QEMU that ended before
 /// it opened anything: ended, and not yet reaped.
-fn ended_at_once() -> std::process::Child {
+pub(in crate::qemu) fn ended_at_once() -> std::process::Child {
     let child = crate::run::command(std::env::current_exe().expect("this binary"))
         .arg("--list")
         .stdout(std::process::Stdio::null())
@@ -392,7 +407,7 @@ fn ended_at_once() -> std::process::Child {
 
 /// A machine whose QEMU ended before it opened its serial line, as
 /// [`Machine::start`] returns one, that said `said` first.
-fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
+pub(in crate::qemu) fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
     having_said(workspace, said, ended_at_once())
 }
 
@@ -410,7 +425,105 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
         asked: None,
         picture: workspace.join("screen.ppm"),
         tpm: Some(ended_at_once()),
+        monitors: None,
     }
+}
+
+#[test]
+fn a_monitor_plugged_into_a_machine_s_head_is_told_its_gpu_over_its_bus() {
+    // Requirement: a monitor plugged in while the machine runs reaches
+    // QEMU as one told before it ran: the head's console told its
+    // size. Technique: state transition (plugged). Oracle: QEMU
+    // 10.0.13's `SetUIInfo(qqiiuu)` of the head's console, as a
+    // stand-in of QEMU's interface hears it.
+    use super::monitors::tests::{DENSE, console, qemu, said};
+
+    // Shallow (§5d rule 31): the bus and the stand-in of QEMU each
+    // reach the socket by its path.
+    let workspace = crate::shallow::directory("monitors").expect("a directory of the test's own");
+    let socket = workspace.path().join("display.bus");
+    let mut bus = super::MonitorBus::serving(&socket);
+    let address = atomos_dbus::address::Address::of_socket(&socket).to_string();
+    let (told, standing_in) = qemu(&address);
+    bus.joined(
+        std::process::id(),
+        crate::timeout::Timeout::Answer.duration(),
+    );
+    let mut machine = ended_before_its_line(workspace.path(), "");
+    machine.monitors = Some(bus);
+    machine.plug(1, &DENSE);
+    assert_eq!(
+        told.recv_timeout(crate::timeout::Timeout::Answer.duration())
+            .ok(),
+        Some((console(1), said(DENSE)))
+    );
+    drop(machine);
+    standing_in.join().expect("the stand-in of QEMU's display");
+}
+
+#[test]
+fn a_monitors_bus_that_cannot_be_served_starts_no_tpm() {
+    // Requirement: a machine that fails before it is made leaves
+    // nothing running: its monitors' bus is served before its TPM
+    // starts, which only the machine made stops. Technique: error
+    // guessing (a directory where the bus's socket goes). Oracle: the
+    // TPM's state is never manufactured, and its socket never bound.
+    use super::monitors::tests::DENSE;
+
+    let workspace = crate::shallow::directory("unserved").expect("a directory of the test's own");
+    let firmware = Firmware {
+        variables: workspace.path().join("firmware.fd"),
+        verdict: Verdict::Enabled,
+    };
+    std::fs::write(&firmware.variables, b"").expect("its variables");
+    let bus = workspace.path().join("display.bus");
+    std::fs::create_dir(&bus).expect("a directory where the socket goes");
+    let described = atomos_qemu::machine::Machine {
+        display: Display::VirtioVga,
+        monitors: Some(atomos_qemu::machine::Monitors {
+            bus,
+            plugged: vec![DENSE],
+        }),
+        ..described(workspace.path())
+    };
+    let started = std::panic::catch_unwind(|| {
+        drop(Machine::start(&firmware, workspace.path(), &described));
+    });
+    assert!(started.is_err(), "a bus at a directory is served");
+    let tpm = described.tpm.as_ref().expect("a TPM");
+    assert!(!tpm.state().exists(), "{}", tpm.state().display());
+    assert!(!tpm.socket().exists(), "{}", tpm.socket().display());
+}
+
+#[test]
+fn a_machine_s_buttons_and_cables_are_told_to_its_qmp_as_qemu_takes_them() {
+    // Requirement: the reset button, a card's cable and a connection of
+    // the test's own each reach the machine's QMP. Technique: one case
+    // per method. Oracle: QEMU 10.0's QMP commands `system_reset` and
+    // `set_link` of the card's netdev, as a stand-in of QMP hears them.
+    use super::monitors::tests::qmp;
+
+    let workspace = crate::shallow::directory("buttons").expect("a directory of the test's own");
+    let (_, commands, answering) = qmp(workspace.path(), 4);
+    let machine = ended_before_its_line(workspace.path(), "");
+    machine.reset().expect("reset");
+    machine.cable(2, false).expect("unplugged");
+    machine.cable(2, true).expect("plugged");
+    drop(machine.monitor().expect("a connection of the test's own"));
+    answering.join().expect("the stand-in of QMP");
+    let told: Vec<String> = commands.try_iter().collect();
+    assert_eq!(
+        told,
+        [
+            r#"{"execute":"qmp_capabilities"}"#,
+            r#"{"execute":"system_reset"}"#,
+            r#"{"execute":"qmp_capabilities"}"#,
+            r#"{"execute":"set_link","arguments":{"name":"card2","up":false}}"#,
+            r#"{"execute":"qmp_capabilities"}"#,
+            r#"{"execute":"set_link","arguments":{"name":"card2","up":true}}"#,
+            r#"{"execute":"qmp_capabilities"}"#,
+        ]
+    );
 }
 
 #[test]
@@ -1053,6 +1166,30 @@ fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
             cards: vec![card(super::NETWORK_CARD, None, user_network())],
             display: Display::Vga,
             ..described(&kiosk)
+        },
+    );
+    // A desktop on a virtio GPU whose two monitors are told it over its
+    // D-Bus display's bus, a socket in its workspace.
+    let desktop = at("desktop");
+    golden(
+        "harness-monitors",
+        &atomos_qemu::machine::Machine {
+            disks: vec![booted_from(&desktop.join("disk.qcow2"))],
+            display: Display::VirtioVga,
+            monitors: Some(atomos_qemu::machine::Monitors {
+                bus: desktop.join("display.bus"),
+                plugged: vec![
+                    atomos_qemu::machine::Monitor {
+                        pixels: (1920, 1200),
+                        millimetres: (300, 190),
+                    },
+                    atomos_qemu::machine::Monitor {
+                        pixels: (2560, 1440),
+                        millimetres: (600, 340),
+                    },
+                ],
+            }),
+            ..described(&desktop)
         },
     );
 }
@@ -1955,6 +2092,7 @@ mod quitting {
             asked: None,
             picture: directory.path().join("screen.ppm"),
             tpm: None,
+            monitors: None,
             _directory: Directory::open(directory.path()).expect("its directory"),
         };
         (directory, machine, monitor)
