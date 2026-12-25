@@ -1,0 +1,10 @@
+atomos wave plan
+version 20261225T0600Z
+change patch
+profile emergency
+deadline restart_within_exploited
+arrival 3600
+halts fell-back claim-fails unseen missed-arrival late-restart unplanned-version
+wave 1 canary window 3600
+machine gw-a runs 20261201T0000Z image gateways site berlin cluster gateway roles files,router presence in-use plane no
+vendor LE
