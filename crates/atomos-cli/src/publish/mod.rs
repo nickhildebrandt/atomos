@@ -916,7 +916,6 @@ mod tests {
             let carries = atomos_hardware::inventory::Inventory {
                 memory: minimum.memory.max(minimum.boot),
                 cores: minimum.cores,
-                capabilities: minimum.capabilities.clone(),
                 secure_boot: atomos_hardware::sysfs::SecureBoot::Absent,
                 disks: minimum
                     .disks
@@ -927,6 +926,7 @@ mod tests {
                 ports: (0..minimum.ports)
                     .map(|port| format!("eth{port}"))
                     .collect(),
+                ..atomos_hardware::inventory::Inventory::having(&minimum.capabilities)
             };
             let judged = atomos_update::judged::judged(
                 &signed,

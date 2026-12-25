@@ -7,7 +7,7 @@
 //! EUI-64, a device's `uevent`, the Secure Boot variables, a disk's sector
 //! size, write cache and zones, a SCSI disk's declared zones, RAID level
 //! and address, an ATA disk's IDENTIFY, a disk's model against the list of
-//! drive-managed ones -- the list of
+//! drive-managed ones, a processor's flaw's line -- the list of
 //! processors online in `/sys/devices/system/cpu/online`, and the record
 //! the hardware unit leaves in `/run` for the writer, which reads it
 //! confined. The input's first byte chooses the reader, the rest is its
@@ -99,6 +99,10 @@ fn exercise(data: &[u8]) {
                     })
                     .collect();
                 assert_eq!(written, text);
+            }
+            if let Some(said) = sysfs::line(&text) {
+                assert_eq!(format!("{said}\n"), text);
+                assert!(!said.is_empty() && !said.contains('\n'));
             }
             let _ = disk::listed(rest);
             if let Some(kind) = sysfs::device_type(&text) {
