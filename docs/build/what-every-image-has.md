@@ -118,8 +118,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `atomos-time-serve.socket`, `atomos-time-serve.service` | enabled, on a machine that serves time: the server as the account `atomos-time-serve`, handed its sockets by the socket unit | [`time`](../modules/time.md#the-server) |
 | `dbus.service` | as Debian ships and enables it, on every image now | [`bus`](../modules/bus.md) |
 | `smartmontools.service` | enabled, under a hardening drop-in; skipped by its own condition on a virtual machine | [`health`](../modules/health.md) |
-| `atomos-sensors.service` | enabled: the temperatures and fans watched against their limits | [`health`](../modules/health.md) |
-| `atomos-memory-errors.timer` | enabled: the memory controllers' error counters checked every day | [`health`](../modules/health.md) |
+| `atomos-node-health.service` | enabled: the temperatures, the fans and the memory controllers' error counters watched, each change said once, by `atomos-node-health`, a user of the moment granted nothing | [`health`](../modules/health.md) |
 | `atomos-power.socket`, `atomos-power.service` | enabled, on every machine whatever its image: the power service, `/usr/lib/atomos/atomos-power`, at boot and on its socket -- the power profiles, the low battery's hold of power-saver and the empty battery's power-off, each where the hardware has it; elsewhere it writes nothing and says `defaults` (Q-631) | [`sleep`](../modules/sleep.md) |
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | enabled, as Debian enables it: the root's own line in the preset | [`apt`](../modules/apt.md) |
