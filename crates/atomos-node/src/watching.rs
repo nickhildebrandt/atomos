@@ -115,15 +115,22 @@ mod tests {
 
     use super::Watch;
 
+    /// State transition of a watch: quiet, woken by a write, quiet again
+    /// once what it said is read away. Oracle: inotify(7) -- the kernel
+    /// queues a file's events in the calls that cause them, so once a write
+    /// has returned all it causes is said. The quiet is looked at as it is,
+    /// without a wait (§5d rule 44): nothing is written before the watch's
+    /// first look, and after the write's own events were read away nothing
+    /// more is, so no load can make an event arrive within a window.
     #[test]
     fn a_watch_wakes_when_a_file_in_the_directory_is_written() {
         let temporary = tempfile::tempdir().expect("a directory");
         let mut watch = Watch::of(temporary.path()).expect("watched");
-        assert!(!watch.waited(Duration::from_millis(10)).expect("waited"));
+        assert!(!watch.waited(Duration::ZERO).expect("waited"));
         std::fs::write(temporary.path().join("system.journal"), b"a").expect("written");
         assert!(watch.waited(Timeout::Answer.duration()).expect("waited"));
         // What was said is read away: nothing more until more is written.
-        assert!(!watch.waited(Duration::from_millis(10)).expect("waited"));
+        assert!(!watch.waited(Duration::ZERO).expect("waited"));
     }
 
     #[test]

@@ -5,7 +5,6 @@
 //! one, the manual, and translations refused.
 
 use std::cell::RefCell;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -369,8 +368,7 @@ fn new_archive() {
     // A folder that cannot be written.
     let locked = root.path().join("locked");
     std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o500))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&locked, 0o500).unwrap_or_else(|error| panic!("{}", said(&error)));
     asked.set_folder(&locked);
     asked.chosen();
     assert_eq!(
@@ -428,8 +426,7 @@ fn new_archive() {
         odd.extension(),
         NewArchive::new(root.path(), "odd", "").extension()
     );
-    std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&locked, 0o700).unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// An archive chosen in the file chooser: opened in the active window
@@ -526,8 +523,7 @@ fn batch_added() {
     // A folder that cannot be written: made at home.
     let locked = root.path().join("locked");
     std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o500))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&locked, 0o500).unwrap_or_else(|error| panic!("{}", said(&error)));
     let locked_batch = Batch {
         add: true,
         default_dir: Some(locked.clone()),
@@ -538,8 +534,7 @@ fn batch_added() {
         assert_eq!(asked.path(), glib::home_dir().join("notes.txt.tar.gz"));
         dismissed(shown);
     });
-    std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&locked, 0o700).unwrap_or_else(|error| panic!("{}", said(&error)));
     // The program's application, from its command line.
     let made = root.path().join("program.zip");
     assert_eq!(
@@ -657,7 +652,7 @@ fn batch_failures() {
     let zip = made(root.path(), "project.zip");
     // A Java archive is read alone, whatever the command line asks.
     let jar = root.path().join("library.jar");
-    std::fs::copy(&zip, &jar).unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::copied(&zip, &jar).unwrap_or_else(|error| panic!("{}", said(&error)));
     let cases = [
         (
             Batch {
@@ -777,8 +772,7 @@ fn sweep() {
     std::fs::write(stuck.join("member.txt"), b"")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let permitted = |folder: &Path, mode| {
-        std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::set(folder, mode).unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     permitted(&stuck, 0o555);
     // A partial file a killed holder left wherever it wrote, its folder

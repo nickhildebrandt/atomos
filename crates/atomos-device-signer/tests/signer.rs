@@ -67,7 +67,7 @@ impl Fixture {
             directory.path(),
         );
         std::fs::create_dir_all(at("root/run/systemd")).expect("a directory");
-        std::fs::copy(
+        atomos_testkit::mode::copied(
             image.public(),
             at("root/run/systemd/tpm2-pcr-public-key.pem"),
         )
@@ -149,10 +149,11 @@ impl Fixture {
     /// `request` asked, its answer, and what the signer said of it.
     fn asked(&self, request: &Request) -> (Answer, Served) {
         let answer = ask(&self.socket, request).expect("answered");
-        let served = self
-            .served
-            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
-            .expect("said");
+        let served = atomos_testkit::waited::received(
+            &self.served,
+            atomos_testkit::timeout::Timeout::Answer,
+        )
+        .expect("said");
         (answer, served)
     }
 }
@@ -317,10 +318,9 @@ fn a_caller_is_answered_for_the_operations_its_unit_is_admitted_to_and_refused_b
     std::fs::remove_dir_all(fixture.processes.join(std::process::id().to_string()))
         .expect("removed");
     assert!(ask(&fixture.socket, &Request::CreateJournalAnchor).is_err());
-    let served = fixture
-        .served
-        .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
-        .expect("said");
+    let served =
+        atomos_testkit::waited::received(&fixture.served, atomos_testkit::timeout::Timeout::Answer)
+            .expect("said");
     assert!(
         served
             .line
@@ -358,10 +358,9 @@ fn a_record_that_is_no_request_is_refused_as_none_and_said() {
         panic!("refused: {answer:?}");
     };
     assert!(why.contains("sent no request"), "{why}");
-    let served = fixture
-        .served
-        .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
-        .expect("said");
+    let served =
+        atomos_testkit::waited::received(&fixture.served, atomos_testkit::timeout::Timeout::Answer)
+            .expect("said");
     assert_eq!(served.line, why);
 }
 
@@ -402,9 +401,8 @@ fn a_caller_admitted_to_nothing_is_refused_before_its_request_is_read() {
             std::process::id()
         )
     );
-    let served = fixture
-        .served
-        .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
-        .expect("said");
+    let served =
+        atomos_testkit::waited::received(&fixture.served, atomos_testkit::timeout::Timeout::Answer)
+            .expect("said");
     assert_eq!(served.line, why);
 }

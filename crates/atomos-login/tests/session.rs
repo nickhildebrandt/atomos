@@ -72,7 +72,7 @@ fn the_session_unit_of_the_person_is_started() {
     };
     systemd.start("alice").expect("started");
     assert_eq!(
-        heard.recv_timeout(Timeout::Answer.duration()),
+        atomos_testkit::waited::received(&heard, Timeout::Answer),
         Ok((
             "atomos-desktop@alice.service".to_owned(),
             "replace".to_owned()

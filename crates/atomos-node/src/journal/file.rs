@@ -70,7 +70,7 @@ pub enum Unread {
     /// Larger than what is left of what one entry's fields are read to.
     #[error(
         "a field of {size} bytes, past the {ENTRY_LARGEST} bytes the fields of one entry are \
-         read to, which is not read"
+       read to, which is not read"
     )]
     PastTheEntry {
         /// Its size, as its object says it.
@@ -98,7 +98,7 @@ pub enum Unread {
     /// Unpacked past what one entry's fields are read to.
     #[error(
         "a field unpacked past the {ENTRY_LARGEST} bytes the fields of one entry are read to, \
-         which is not read"
+       which is not read"
     )]
     UnpackedPastTheEntry,
     /// No `=` between its name and its value.
@@ -224,7 +224,7 @@ impl Budget {
         if self.past > 0 {
             unread.push(format!(
                 "fields past the {ENTRY_LARGEST} bytes the fields of one entry are read to, \
-                 which are not read: {}",
+               which are not read: {}",
                 std::mem::take(&mut self.past)
             ));
         }
@@ -759,7 +759,7 @@ mod tests {
 
     /// journald's line of its own journal's use.
     const SYSTEM_JOURNAL: &str = "System Journal (/var/log/journal/0a70f1c5f1c5f1c5f1c5f1c5f1c5f1c5) \
-                                  is 512K, max 3G, 3G free.";
+                                is 512K, max 3G, 3G free.";
 
     /// The fields journalctl lists of the archived file's third entry, in
     /// its order, with its `_BOOT_ID` where the entry holds it.
@@ -1090,7 +1090,7 @@ mod tests {
             read.unread,
             [format!(
                 "a field whose object is not as the format says: {far:06x}: an object larger \
-                 than any file"
+               than any file"
             )]
         );
         assert_eq!(read.fields, fields(&WIDE_THIRD[1..]));
@@ -1215,11 +1215,11 @@ mod tests {
             [
                 format!(
                     "a field of {LARGEST} bytes, past the {ENTRY_LARGEST} bytes the fields of \
-                     one entry are read to, which is not read"
+                   one entry are read to, which is not read"
                 ),
                 format!(
                     "fields past the {ENTRY_LARGEST} bytes the fields of one entry are read to, \
-                     which are not read: 2"
+                   which are not read: 2"
                 ),
             ]
         );
@@ -1314,7 +1314,7 @@ mod tests {
                 selected.entry.unread,
                 [format!(
                     "fields past the {ENTRY_LARGEST} bytes the fields of one entry are read to, \
-                     which are not read: {}",
+                   which are not read: {}",
                     named - read_whole
                 )]
             );
@@ -1358,7 +1358,7 @@ mod tests {
                     selected.entry.unread,
                     [format!(
                         "a field of {fourth} bytes, past the {ENTRY_LARGEST} bytes the fields \
-                         of one entry are read to, which is not read"
+                       of one entry are read to, which is not read"
                     )]
                 );
             }
@@ -1410,7 +1410,7 @@ mod tests {
             .expect("selected");
         let past = vec![format!(
             "fields past the {ENTRY_LARGEST} bytes the fields of one entry are read to, which \
-             are not read: 2"
+           are not read: 2"
         )];
         assert_eq!(asked.into_inner(), std::slice::from_ref(&past));
         assert_eq!(selected.entry.unread, past);
@@ -1445,9 +1445,11 @@ mod tests {
     }
 
     proptest! {
-        // Fewer than the tier's count: each case reads an entry of up to
-        // 64 MiB of fields three times over, as an entry, kept and shipped.
-        #![proptest_config(atomos_testkit::properties::with_cases(24))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            24,
+            "Fewer than the tier's count: each case reads an entry of up to 64 MiB of fields \
+            three times over, as an entry, kept and shipped."
+        ))]
 
         #[test]
         fn no_entry_is_read_past_its_bound(

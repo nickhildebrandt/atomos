@@ -639,6 +639,7 @@ mod tests {
     use atomos_dhcp::option;
     use atomos_syscall::net::AddressFamily;
     use atomos_testd::segment::SYN_LENGTH;
+    use atomos_testkit::port::Port;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
@@ -1277,7 +1278,9 @@ mod tests {
             .expect("the client's discovery");
         // What is no server's answer, which the flood passes over.
         client.send(b"no answer").expect("sent");
-        let at = client.local_addr().expect("its address");
+        // The client's own socket, kept by its thread and by `ending`, holds
+        // the port.
+        let at = Port::of_datagrams(&client).expect("its address").address();
         let ending = client.try_clone().expect("a handle to end the client by");
         let client = std::thread::spawn(move || {
             let mut answered = 0;
@@ -1349,9 +1352,11 @@ mod tests {
 
     /// The address of the loopback's socket `socket`.
     fn local(socket: &OwnedFd) -> std::net::SocketAddr {
-        std::net::UdpSocket::from(socket.try_clone().expect("a second descriptor"))
-            .local_addr()
-            .expect("its address")
+        Port::of_datagrams(&std::net::UdpSocket::from(
+            socket.try_clone().expect("a second descriptor"),
+        ))
+        .expect("its address")
+        .address()
     }
 
     #[test]
@@ -1421,21 +1426,17 @@ mod tests {
     fn a_card_is_learnt_from_a_client_s_message_or_the_wait_says_none_came() {
         let socket = loopback();
         let other = loopback();
+        let to = Port::of_datagrams(&socket).expect("its port");
         // A datagram that is no client's message is passed over.
+        other.send_to(b"no frame", to.address()).expect("sent");
         other
-            .send_to(b"no frame", socket.local_addr().expect("its address"))
-            .expect("sent");
-        other
-            .send_to(
-                &discovery([0x02; 6], 1),
-                socket.local_addr().expect("its address"),
-            )
+            .send_to(&discovery([0x02; 6], 1), to.address())
             .expect("sent");
         let until = std::time::Instant::now() + Duration::from_secs(1);
         let card = card_of_a_client(&socket, until).expect("a card");
         assert_eq!(
             std::net::SocketAddr::try_from(card).ok(),
-            other.local_addr().ok()
+            Port::of_datagrams(&other).ok().as_ref().map(Port::address)
         );
         let silent = loopback();
         let none = card_of_a_client(&silent, std::time::Instant::now() + SHORT.lasting)

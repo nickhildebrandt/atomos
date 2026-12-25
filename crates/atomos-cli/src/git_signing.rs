@@ -715,7 +715,7 @@ mod tests {
     /// rather than being masked by a Git the machine happens to have. It runs
     /// through within its category's bound, the namespaces' first process
     /// ended with it.
-    fn pinned_git() -> std::process::Command {
+    fn pinned_git() -> atomos_testkit::run::Command {
         let script = format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
             atomos_testkit::oracle::laid_over()

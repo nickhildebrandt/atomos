@@ -20,7 +20,7 @@ use atomos_dbus::value::Value;
 use atomos_document_store::request::{DOCUMENTS, INTROSPECTABLE, PATH, STORE};
 use atomos_document_store::service::{INTROSPECTION, NAME, PATIENCE};
 use atomos_testkit::bus::Bus;
-use atomos_testkit::run::{Run, command, ended};
+use atomos_testkit::run::{Run, command};
 use atomos_testkit::timeout::Timeout;
 
 /// The program.
@@ -40,8 +40,7 @@ fn started(address: &str) -> Child {
 
 /// The program's status and standard error, once it ended.
 fn finished(child: Child) -> (Option<i32>, String) {
-    assert!(ended(&child, Timeout::Start).expect("waited"), "it ended");
-    let out = child.wait_with_output().expect("its end");
+    let out = atomos_testkit::run::finished(child, Timeout::Start).expect("its end");
     (
         out.status.code(),
         String::from_utf8_lossy(&out.stderr).into_owned(),

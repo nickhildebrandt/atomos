@@ -679,7 +679,7 @@ fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes() {
     std::fs::write(&paths[0], unit).expect("the unit");
     for name in RESCUE_UNITS {
         let path = directory.join(name);
-        std::fs::copy(
+        atomos_testkit::mode::copied(
             std::path::Path::new("/usr/lib/systemd/system").join(name),
             &path,
         )

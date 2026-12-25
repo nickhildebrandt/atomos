@@ -40,7 +40,7 @@ fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts(
             ..described(&at)
         },
     );
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&machine.said());
     it_handed_over(&said);
     assert!(
@@ -71,7 +71,7 @@ fn a_processor_without_sha_extensions_reads_its_system_hashed_by_the_best_it_has
         ..described(&at)
     };
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), &at), &at, &description);
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&machine.said());
     it_handed_over(&said);
     hashed_by(&said, &description);
@@ -122,7 +122,7 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
         },
     );
     let shelled = "A rescue shell was asked for";
-    let answered = machine.waiting_for_answers(Timeout::Boot.duration(), |answered| {
+    let answered = machine.waiting_for_answers(Timeout::Boot, |answered| {
         answered.contains("TESTD summary") || plain(&machine.said()).contains(shelled)
     });
     let said = plain(&machine.said());
@@ -204,7 +204,7 @@ fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     let at = workspace();
     let update = updated(&at, Update::Spoiled);
     let Started { machine, port } = update.started(&at);
-    reported_at(&machine, 0, Timeout::Boot.duration());
+    reported_at(&machine, 0, Timeout::Boot);
     let publishing = update.publishing(port);
     fell_back_after_three_tries(&update, &machine);
     let (published, publication) = publishing.ended(Timeout::Scenario);
@@ -261,7 +261,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
     };
     for which in ["first", "second"] {
         let mut machine = start();
-        reported_at(&machine, 0, Timeout::Boot.duration());
+        reported_at(&machine, 0, Timeout::Boot);
         let said = plain(&machine.said());
         it_handed_over(&said);
         assert_eq!(
@@ -272,7 +272,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
         );
         let stopped = plain(
             &machine
-                .power_off(Timeout::Boot.duration())
+                .power_off(Timeout::Boot)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         );
         assert!(
@@ -286,10 +286,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
     // The power cut, once the ESP is mounted -- by a start that heard
     // nothing of it either, so that the one warning after comes of the cut.
     let machine = start();
-    let said = plain(&machine.until(
-        &["which is at /efi for the machine"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["which is at /efi for the machine"], Timeout::Boot));
     it_handed_over(&said);
     assert_eq!(
         of_the_volume(&said),
@@ -308,7 +305,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
     );
 
     let mut machine = start();
-    reported_at(&machine, 0, Timeout::Boot.duration());
+    reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&machine.said());
     it_handed_over(&said);
     assert_eq!(
@@ -321,7 +318,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
         tail(&said)
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         state(),
@@ -330,6 +327,6 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
             ..State::CLEAN
         },
         "Linux let the mark go at a clean stop, or something healed it: 64-bootheal turns \
-         this into a clean volume"
+       this into a clean volume"
     );
 }

@@ -559,6 +559,7 @@ mod tests {
     };
     use atomos_dns::name::Name;
     use atomos_testkit::listening::{self, Transport};
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Carried, Zone, answer, serve};
@@ -882,7 +883,7 @@ mod tests {
     /// is given: the port.
     fn conversed(zone: Zone, server: Option<Server>) -> u16 {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let (zone, server) = (Arc::new(zone), server.map(Arc::new));
         std::thread::spawn(move || {
             super::conversing(&listener, "127.0.0.1", &zone, server.as_ref());
@@ -1116,7 +1117,8 @@ mod tests {
         // DNS's port over TCP held by another: the datagram socket is had,
         // the listener is not, and the resolver says which.
         let held = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let taken = held.local_addr().expect("its address").port();
+        let holding = Port::of_listener(&held).expect("its port");
+        let taken = holding.number();
         let until = std::time::Instant::now() + Timeout::Start.duration();
         let refused = loop {
             let ports = super::Ports {
@@ -1214,7 +1216,7 @@ mod tests {
     /// The world served on the loopback, at a port of its own, on a thread.
     fn served(zone: Zone) -> u16 {
         let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
-        let port = socket.local_addr().expect("its address").port();
+        let port = Port::of_datagrams(&socket).expect("its port").number();
         std::thread::spawn(move || {
             let mut query = [0u8; 4096];
             while let Ok((length, from)) = socket.recv_from(&mut query) {
@@ -1237,7 +1239,7 @@ mod tests {
     /// on the channel returned.
     fn served_naming_an_agent(zone: Zone) -> (u16, std::sync::mpsc::Receiver<String>) {
         let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
-        let port = socket.local_addr().expect("its address").port();
+        let port = Port::of_datagrams(&socket).expect("its port").number();
         let (said, asked) = std::sync::mpsc::channel();
         // The agent's name in wire form: each label after its length, and
         // the root's empty label.
@@ -1305,8 +1307,7 @@ mod tests {
             // A name asked after it, answered: by then the resolver has done
             // what it does after a refusal.
             let after = dig(port, atomos_config::expectations::world::REACHED.0);
-            let _ = unbound.kill();
-            let _ = unbound.wait();
+            atomos_testkit::run::stopped(&mut unbound);
             assert!(
                 refused.contains(atomos_config::expectations::world::FORGERY_REASON),
                 "{refused}"
@@ -1559,8 +1560,7 @@ mod tests {
         let cached = dig(port, &format!("+cd {}", atomos_engine::world::BOGUS));
         let refused = dig(port, atomos_engine::world::BOGUS);
         let explained = dig(port, atomos_engine::world::BOGUS);
-        let _ = fresh.kill();
-        let _ = fresh.wait();
+        atomos_testkit::run::stopped(&mut fresh);
         (cached, refused, explained)
     }
 
@@ -1619,8 +1619,7 @@ mod tests {
             &format!("{anchor}server:\n    private-domain: \"{rebinding}\"\n"),
         );
         let leaked = dig(port, &format!("+cd {rebinding}"));
-        let _ = unbound.kill();
-        let _ = unbound.wait();
+        atomos_testkit::run::stopped(&mut unbound);
         let read = crate::probe::lookup::dug(&leaked).expect("an answer");
         let address = std::net::Ipv4Addr::from(atomos_config::expectations::world::REBINDING.1);
         assert_eq!(
@@ -1634,8 +1633,7 @@ mod tests {
         // its breaker.
         let (mut unbound, port) = started(at, upstream, &format!("{anchor}server:\n    ede: no\n"));
         let unexplained = dig(port, atomos_engine::world::BOGUS);
-        let _ = unbound.kill();
-        let _ = unbound.wait();
+        atomos_testkit::run::stopped(&mut unbound);
         assert_eq!(
             crate::probe::lookup::dug(&unexplained)
                 .expect("an answer")
@@ -1711,8 +1709,7 @@ mod tests {
             // a resolver that reached nothing says.
             let stripped_unchecked = asked(&format!("+cd {rebinding}"));
             let stripped_checked = asked(rebinding);
-            let _ = unbound.kill();
-            let _ = unbound.wait();
+            atomos_testkit::run::stopped(&mut unbound);
             let (cached, refused, explained) =
                 asked_in_the_claims_order(temporary.path(), upstream, anchor);
             // `dns:explains_refusals`, asked after `dns:refuses_forgeries`:

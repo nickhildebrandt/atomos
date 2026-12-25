@@ -181,7 +181,7 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
                 break;
             }
         }
-        if child.try_wait().expect("the client's state").is_some() {
+        if atomos_testkit::run::has_ended(&child).expect("the client's state") {
             break;
         }
         #[expect(
@@ -190,8 +190,8 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
         )]
         thread::sleep(Duration::from_millis(2));
     }
-    let _killed = child.kill();
-    let status = child.wait();
+    atomos_testkit::run::stopped(&mut child);
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer);
     let mut said = String::new();
     if let Some(mut stderr) = child.stderr.take() {
         let _read = stderr.read_to_string(&mut said);
@@ -357,8 +357,8 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
         }
     }
     let clicked = typed && wait_for(&mut session, "clicked", &mut lines);
-    let _killed = child.kill();
-    let status = child.wait();
+    atomos_testkit::run::stopped(&mut child);
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer);
     let _joined = reader.join();
     let mut errors = String::new();
     if let Some(mut stderr) = child.stderr.take() {
@@ -890,13 +890,15 @@ fn steady<T: PartialEq>(mut next: impl FnMut() -> T) -> T {
     last
 }
 
-/// The scene's client started on `display`, and a channel of the lines it
-/// says.
+/// The scene's client started on `display`, and a channel told once the
+/// client says it is ready: its `ready` line. Its other lines -- the test
+/// harness's, which it says first -- are read and let go, so that its
+/// output never fills; the channel closes as the output ends.
 fn scene_started(
     runtime: &tempfile::TempDir,
     display: &std::path::Path,
     backdrop: &str,
-) -> (Child, mpsc::Receiver<String>) {
+) -> (Child, mpsc::Receiver<()>) {
     let mut child = rerun_as_client(
         runtime,
         display,
@@ -904,21 +906,21 @@ fn scene_started(
         (SCENE, backdrop),
     );
     let stdout = child.stdout.take().expect("the client's output");
-    let (said, heard) = mpsc::channel();
+    let (told, ready) = mpsc::channel();
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if said.send(line).is_err() {
-                break;
+            if line == "ready" {
+                let _ = told.send(());
             }
         }
     });
-    (child, heard)
+    (child, ready)
 }
 
 /// What the client said on its error output, once it ended.
 fn ended(mut child: Child) -> String {
-    let _killed = child.kill();
-    let status = child.wait();
+    atomos_testkit::run::stopped(&mut child);
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer);
     let mut said = String::new();
     if let Some(mut stderr) = child.stderr.take() {
         let _read = stderr.read_to_string(&mut said);
@@ -939,12 +941,12 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     )
     .expect("a headless screen");
     let mut session = Session::new(screen, us(), None).expect("a session");
-    let (child, heard) = scene_started(&runtime, &runtime.path().join("wayland-0"), backdrop);
+    let (child, told) = scene_started(&runtime, &runtime.path().join("wayland-0"), backdrop);
     let start = Instant::now();
     let mut ready = false;
     while !ready && start.elapsed() < PATIENCE {
         turn(&mut session, &listener);
-        ready = heard.try_iter().any(|line| line == "ready");
+        ready = told.try_recv().is_ok();
         #[expect(
             clippy::disallowed_methods,
             reason = "debt (ci/pauses.tsv): the scene's client's requests and the session's frames, pumped for every 2 ms until it is ready and the screen holds still; the event would be the client's socket or the listener readable, or the session's deadline, in the session's own loop"
@@ -981,15 +983,10 @@ fn under_mutter(backdrop: &str, framebuffer: &std::path::Path) -> atomos_testkit
     let display = std::path::PathBuf::from(
         std::env::var_os("WAYLAND_DISPLAY").expect("Mutter's display, as WAYLAND_DISPLAY"),
     );
-    let (child, heard) = scene_started(&runtime, &display, backdrop);
-    // The client is this test binary, which says what it runs first.
-    let until = Instant::now() + PATIENCE;
-    let ready = std::iter::from_fn(|| {
-        heard
-            .recv_timeout(until.saturating_duration_since(Instant::now()))
-            .ok()
-    })
-    .any(|line| line == "ready");
+    let (child, told) = scene_started(&runtime, &display, backdrop);
+    // The client's word that it is ready, within a start's liveness bound;
+    // a client that ended without it closes the channel at once.
+    let ready = atomos_testkit::waited::received(&told, Timeout::Start).is_ok();
     // Mutter draws the frame, and Xvfb takes it into its framebuffer.
     let picture = xwd(&steady(|| {
         #[expect(
@@ -1195,6 +1192,9 @@ fn difference(
     )
 }
 
+/// Partition of the backdrop (dark, light), oracle GNOME's compositor:
+/// each part of the scene drawn as Mutter 48.7 draws it, its pictures the
+/// references.
 #[test]
 fn a_window_s_and_a_popover_s_shadows_are_drawn_as_mutter_draws_them() {
     // GTK draws a window's and a popover's shadow, and the outside of their
@@ -1783,7 +1783,7 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
             lines.iter().any(|line| line == "suspended false") && ticks(lines) > quiet + 5
         });
     let _killed = child.kill();
-    let status = child.wait();
+    let status = atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer);
     let _joined = reader.join();
     let mut errors = String::new();
     if let Some(mut stderr) = child.stderr.take() {

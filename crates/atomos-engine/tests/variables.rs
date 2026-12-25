@@ -336,6 +336,14 @@ fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
     }
 }
 
+/// Boundary: a value a byte past the 16 MiB a value holds, from a file and
+/// from commands -- two that print without end, one that ends a little past
+/// it. Oracle: the variables' contract, a value past the bound is refused
+/// where it came from, and a command printing past it is stopped rather
+/// than waited for. That it was stopped is held by its cause (§5d rule 45),
+/// never by how soon: `yes` never ends, so a refusal for printing too much
+/// is said only of one that was stopped -- one left to run would be said
+/// slow, at its patience, or never answered.
 #[test]
 fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from() {
     // The 16 MiB bound on a value; technique: boundary (one byte past it, and
@@ -349,7 +357,6 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
     std::fs::File::create(directory.join("large"))
         .and_then(|file| file.set_len((16 << 20) + 1))
         .expect("a large file");
-    let started = std::time::Instant::now();
     for (source, at) in [
         ("file: ./large", "gw.yaml:3:11: "),
         ("command: [/usr/bin/yes]", "gw.yaml:3:15: "),
@@ -371,10 +378,6 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
         assert!(said.starts_with(at), "{said}");
         assert!(said.contains("more than 16 MiB"), "{said}");
     }
-    assert!(
-        started.elapsed() < std::time::Duration::from_secs(60),
-        "stopped, not waited for"
-    );
 }
 
 #[test]

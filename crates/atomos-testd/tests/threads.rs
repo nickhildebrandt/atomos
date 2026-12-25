@@ -41,7 +41,7 @@ fn started(program: &str, arguments: &[&str]) -> (Child, Receiver<String>) {
 /// The next line `said` hands over, within [`Timeout::Answer`]: named as
 /// what was waited for where none came.
 fn next(said: &Receiver<String>, waited: &str) -> String {
-    said.recv_timeout(Timeout::Answer.duration())
+    atomos_testkit::waited::received(said, Timeout::Answer)
         .unwrap_or_else(|_| panic!("{waited}, within {:?}", Timeout::Answer.duration()))
 }
 
@@ -56,7 +56,9 @@ fn stopped(child: &mut Child) -> bool {
         "it ended within {:?} of its stop",
         Timeout::Answer.duration()
     );
-    child.wait().expect("its status").success()
+    atomos_testkit::run::reaped(child, Timeout::Answer)
+        .expect("its status")
+        .success()
 }
 
 #[test]

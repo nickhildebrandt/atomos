@@ -176,8 +176,7 @@ impl SoundServer {
 
     /// The next line said, within an answer's bound.
     fn next_line(&self) -> String {
-        self.lines
-            .recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(&self.lines, Timeout::Answer)
             .unwrap_or_else(|error| panic!("the sound server said no more: {}", said(&error)))
     }
 
@@ -194,8 +193,7 @@ impl SoundServer {
 
 impl Drop for SoundServer {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        atomos_testkit::run::stopped(&mut self.child);
     }
 }
 

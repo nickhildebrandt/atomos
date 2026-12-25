@@ -400,6 +400,10 @@ impl Slot {
 /// judged so, the dispatching thread's clock read by `read`; sleeps without
 /// a time once no dispatch was armed for as long as one takes to near the
 /// budget ([`Slot::next`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the thread sleeps until the armed dispatch's next look or the budget's end, the deadline the server keeps on each client"
+)]
 fn keep(shared: &Shared, bound: Bound, read: ProcessorClock) {
     let mut slot = locked(&shared.slot);
     while !slot.stopping {
@@ -774,15 +778,13 @@ mod tests {
         // Awake for the budget less its judged part after the dispatch,
         // then asleep, which the thread tells as it goes to sleep: a
         // dispatch must wake it, and does.
-        let (slot, waited) = deadline
-            .shared
-            .slept
-            .wait_timeout_while(
-                locked(&deadline.shared.slot),
-                Timeout::Answer.duration(),
-                |slot| !slot.asleep,
-            )
-            .unwrap_or_else(PoisonError::into_inner);
+        let (slot, waited) = atomos_testkit::waited::notified(
+            &deadline.shared.slept,
+            locked(&deadline.shared.slot),
+            Timeout::Answer,
+            |slot| !slot.asleep,
+        )
+        .unwrap_or_else(PoisonError::into_inner);
         assert!(!waited.timed_out(), "the thread never slept");
         drop(slot);
         let (ours, _theirs) = UnixStream::pair().expect("a pair");

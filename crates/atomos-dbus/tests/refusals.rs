@@ -31,6 +31,8 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::bus::Scripted;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 use common::bus::PATIENCE;
 use common::descriptors::file;
@@ -170,9 +172,7 @@ fn messages_that_came_together_are_handed_on_without_waiting() {
     let fake = Scripted::serve(move |peer| {
         peer.authenticate(true);
         peer.welcome();
-        going
-            .recv_timeout(Scripted::SILENCE)
-            .expect("the client is open");
+        waited::received(&going, Timeout::Answer).expect("the client is open");
         // Two signals in one write, and the last one's first half.
         let signal = |serial| {
             Message::signal("/a", "de.ts13.atomos.Test", "Together")
@@ -184,7 +184,7 @@ fn messages_that_came_together_are_handed_on_without_waiting() {
         let third = signal(3);
         bytes.extend_from_slice(&third[..third.len() / 2]);
         peer.write(&bytes);
-        let _ = waiting.recv_timeout(Scripted::SILENCE);
+        let _ = waited::received(&waiting, Timeout::Answer);
     });
     let mut connection = opened(&fake);
     assert!(!connection.pending(), "nothing sent yet");
@@ -595,7 +595,7 @@ fn credentials_without_a_user_or_a_pidfd_tell_nothing() {
         let answers = [
             // Nothing at all.
             Vec::new(),
-            // A user and no process: a bus older than dbus-daemon 1.16.
+            // A user and no process: a bus older than dbus-daemon 1.15.6.
             credentials(vec![("UnixUserID", Value::Uint32(1000))]),
         ];
         for body in answers {
@@ -609,14 +609,21 @@ fn credentials_without_a_user_or_a_pidfd_tell_nothing() {
         }
     });
     let mut connection = opened(&fake);
-    for _ in 0..2 {
-        assert!(matches!(
-            connection.credentials(":1.7", PATIENCE),
+    let nothing = connection.credentials(":1.7", PATIENCE);
+    assert!(
+        matches!(
+            nothing,
             Err(Error::Unexpected {
                 method: "GetConnectionCredentials"
             })
-        ));
-    }
+        ),
+        "{nothing:?}"
+    );
+    let no_process = connection.credentials(":1.7", PATIENCE);
+    assert!(
+        matches!(no_process, Err(Error::NoProcessFd)),
+        "{no_process:?}"
+    );
     fake.ended();
 }
 
@@ -627,7 +634,7 @@ fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
         peer.authenticate(true);
         peer.welcome();
         // Nothing read again until the client gave up.
-        let _ = waiting.recv_timeout(Scripted::SILENCE);
+        let _ = waited::received(&waiting, Timeout::Answer);
     });
     let mut connection = opened(&fake);
     // Far more than a socket's buffer holds.

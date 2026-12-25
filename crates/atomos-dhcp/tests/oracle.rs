@@ -115,7 +115,7 @@ fn namespaced(name: &str, inside: fn()) {
         ])
         .arg(format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin; set -e; {}; mount -t tmpfs tmpfs /run; \
-             exec \"$0\" --exact {name} --ignored --nocapture --test-threads=1",
+           exec \"$0\" --exact {name} --ignored --nocapture --test-threads=1",
             atomos_testkit::oracle::laid_over()
         ))
         .arg(std::env::current_exe().expect("the test's own binary"))
@@ -324,7 +324,7 @@ impl<'a> Driven<'a> {
             assert!(
                 Instant::now() < deadline,
                 "the client said nothing wanted: sent {:?}, heard {:?}, ignored {:?}; Kea \
-                 said:\n{}",
+               said:\n{}",
                 self.sent,
                 self.heard,
                 self.ignored,
@@ -443,9 +443,9 @@ fn kea() -> (Child, Followed) {
         #[expect(
             clippy::disallowed_methods,
             reason = "debt (ci/pauses.tsv): Kea's card running, asked of ip every 10 ms; the \
-                      event it should wait on instead: the kernel's announcement of the link \
-                      running (rtnetlink RTM_NEWLINK with IFF_RUNNING), watched by one `ip monitor \
-                      link` in the namespace"
+                    event it should wait on instead: the kernel's announcement of the link \
+                    running (rtnetlink RTM_NEWLINK with IFF_RUNNING), watched by one `ip monitor \
+                    link` in the namespace"
         )]
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -586,7 +586,7 @@ fn kea_leases() {
     assert!(pool.contains(&ours.address));
     assert_eq!(own.heard, [Kind::Offer, Kind::Ack]);
     server.kill().expect("Kea stopped");
-    let _ = server.wait();
+    let _ = atomos_testkit::run::reaped(&mut server, atomos_testkit::timeout::Timeout::Answer);
     drop(holder);
 }
 
@@ -694,8 +694,7 @@ fn busybox_discovers() {
         (CLIENT_PORT, SERVER_PORT),
         Instant::now() + Timeout::Answer.duration(),
     );
-    let _ = client.kill();
-    let _ = client.wait();
+    atomos_testkit::run::stopped(&mut client);
     let (source, destination, payload) = found.expect("busybox's discovery heard");
     assert_eq!(
         source,
@@ -801,6 +800,6 @@ fn time_to_an_address() {
         );
     }
     server.kill().expect("Kea stopped");
-    let _ = server.wait();
+    let _ = atomos_testkit::run::reaped(&mut server, atomos_testkit::timeout::Timeout::Answer);
     drop(holder);
 }

@@ -18,7 +18,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::time::Instant;
 
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
@@ -98,7 +97,7 @@ impl Seated {
         };
         let said = self
             .machine
-            .try_waiting_for(Timeout::Answer.duration(), |said| found(said).is_some())
+            .try_waiting_for(Timeout::Answer, |said| found(said).is_some())
             .unwrap_or_else(|unheard| unheard.said);
         found(&said).unwrap_or_else(|| {
             panic!(
@@ -164,8 +163,8 @@ fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
     // `stat`: 40th and 41st of the line, 38th and 39th after `) `.
     let readout = seated.as_root(&format!(
         "for t in /proc/{pid}/task/*; do \
-         printf '%s %s %s\\n' \"${{t##*/}}\" \"$(tr ' ' _ < $t/comm)\" \
-         \"$(sed 's/^.*) //' $t/stat | cut -d' ' -f38,39)\"; done"
+       printf '%s %s %s\\n' \"${{t##*/}}\" \"$(tr ' ' _ < $t/comm)\" \
+       \"$(sed 's/^.*) //' $t/stat | cut -d' ' -f38,39)\"; done"
     ));
     println!(
         "{READ}: the threads of {unit}, process {pid}: tid name rt_priority policy\n{readout}"
@@ -182,7 +181,7 @@ fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
 )]
 pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
     let (machine, port, key) = a_desktop_machine(at);
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     it_handed_over(&plain(&machine.said()));
     every_claim_it_makes_about_itself(&answered, &[], 30);
     let seated = Seated {
@@ -198,7 +197,7 @@ pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
     said_on_the_console(
         &seated.machine,
         &[SSHD_STARTED, LOGINS_PERMITTED, SERVING],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     );
     let (ada, said) = logged_in_as("ada", port, &seated.key, "true");
     assert!(
@@ -208,7 +207,7 @@ pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
     );
     let session = seated.as_root(
         "id=$(loginctl show-seat seat0 -p ActiveSession --value); \
-         loginctl show-session \"$id\" -p Name -p Service -p Active -p Seat || true",
+       loginctl show-session \"$id\" -p Name -p Service -p Active -p Seat || true",
     );
     println!("{READ}: seat0's session\n{session}");
     for line in [
@@ -235,7 +234,7 @@ pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
 pub(crate) fn the_grant_holds_one_capability(seated: &Seated) {
     let rtkit = seated.as_root(
         "ls /usr/libexec/rtkit-daemon /usr/share/dbus-1/system.d/org.freedesktop.RealtimeKit1.conf \
-         2>&1 || true",
+       2>&1 || true",
     );
     assert!(
         rtkit.lines().all(|line| line.contains("No such file")),
@@ -245,24 +244,24 @@ pub(crate) fn the_grant_holds_one_capability(seated: &Seated) {
     // on them, so that a refusal below is told by its cause.
     let state = seated.as_root(&format!(
         "ls -l /usr/share/dbus-1/system.d/atomos-realtime.conf \
-         /usr/share/dbus-1/system-services/org.freedesktop.RealtimeKit1.service; \
-         systemctl status --no-pager {GRANT} || true; \
-         busctl --system get-property org.freedesktop.RealtimeKit1 \
-         /org/freedesktop/RealtimeKit1 org.freedesktop.RealtimeKit1 MaxRealtimePriority || true; \
-         journalctl -b --no-pager -o cat -u dbus.service -u {GRANT} | tail -40"
+       /usr/share/dbus-1/system-services/org.freedesktop.RealtimeKit1.service; \
+       systemctl status --no-pager {GRANT} || true; \
+       busctl --system get-property org.freedesktop.RealtimeKit1 \
+       /org/freedesktop/RealtimeKit1 org.freedesktop.RealtimeKit1 MaxRealtimePriority || true; \
+       journalctl -b --no-pager -o cat -u dbus.service -u {GRANT} | tail -40"
     ));
     println!("{READ}: the grant's files, state and log\n{state}");
     // Started by its name's first call.
     let properties = seated.as_ada(
         "busctl --system get-property org.freedesktop.RealtimeKit1 \
-         /org/freedesktop/RealtimeKit1 org.freedesktop.RealtimeKit1 MaxRealtimePriority \
-         RTTimeUSecMax MinNiceLevel",
+       /org/freedesktop/RealtimeKit1 org.freedesktop.RealtimeKit1 MaxRealtimePriority \
+       RTTimeUSecMax MinNiceLevel",
     );
     assert_eq!(properties, "i 20\nx 200000\ni 0\n");
     let shown = seated.as_root(&format!(
         "systemctl show -p ActiveState -p User -p MainPID {GRANT}; \
-         grep -E '^Cap(Eff|Prm|Bnd|Amb)' /proc/$(systemctl show -p MainPID --value {GRANT})/status; \
-         systemd-analyze security --no-pager {GRANT} | tail -1"
+       grep -E '^Cap(Eff|Prm|Bnd|Amb)' /proc/$(systemctl show -p MainPID --value {GRANT})/status; \
+       systemd-analyze security --no-pager {GRANT} | tail -1"
     ));
     println!("{READ}: the grant\n{shown}");
     for line in [
@@ -281,8 +280,8 @@ pub(crate) fn the_grant_holds_one_capability(seated: &Seated) {
     // `stat`'s fields 19, 40 and 41: nice, realtime priority and policy.
     let readout = seated.as_root(&format!(
         "for t in /proc/$(systemctl show -p MainPID --value {GRANT})/task/*; do \
-         printf '%s %s\\n' \"$(tr ' ' _ < $t/comm)\" \
-         \"$(sed 's/^.*) //' $t/stat | cut -d' ' -f17,38,39)\"; done"
+       printf '%s %s\\n' \"$(tr ' ' _ < $t/comm)\" \
+       \"$(sed 's/^.*) //' $t/stat | cut -d' ' -f17,38,39)\"; done"
     ));
     println!("{READ}: the grant's threads: name nice rt_priority policy\n{readout}");
     let mut threads: Vec<(&str, i32, u32, u32)> = readout
@@ -394,8 +393,8 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
 )]
 pub(crate) fn whoever_else_asks_is_refused(seated: &Seated) {
     let ask = "busctl --system call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 \
-               org.freedesktop.RealtimeKit1 MakeThreadRealtime tu $$ 10 2>&1; \
-               echo \"asked $$ $?\"; chrt -p $$";
+             org.freedesktop.RealtimeKit1 MakeThreadRealtime tu $$ 10 2>&1; \
+             echo \"asked $$ $?\"; chrt -p $$";
     for (who, said) in [("ada", seated.as_ada(ask)), ("root", seated.as_root(ask))] {
         println!("{READ}: {who} asks for the shell's thread\n{said}");
         let (tid, status) = said
@@ -414,7 +413,7 @@ pub(crate) fn whoever_else_asks_is_refused(seated: &Seated) {
         assert!(
             refused.contains(
                 "is neither the compositor of a session at a seat's screen nor that \
-                              person's sound server"
+                            person's sound server"
             ),
             "{refused}"
         );
@@ -457,8 +456,7 @@ impl HeldOpen {
 
 impl Drop for HeldOpen {
     fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        atomos_testkit::run::stopped(&mut self.0);
     }
 }
 
@@ -496,7 +494,7 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
     said_when(
         &seated.machine,
         &format!("{removed:?} and ada's session over SSH"),
-        Timeout::Start.duration(),
+        Timeout::Start,
         |said| said.contains(&removed) && sessions(said) > before + 1,
     );
     let record = seated.as_root(&format!("cat /run/systemd/users/{uid}"));
@@ -518,10 +516,9 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
     // says, until one names that data thread.
     let at_no_screen = format!(": user {uid} is at no seat's screen");
     seated.as_ada("systemctl --user restart pipewire.service");
-    let deadline = Instant::now() + Timeout::Start.duration();
     let (threads, readout, data) = asked_as_said(
         &seated.machine,
-        deadline,
+        Timeout::Start,
         || {
             let (_, threads, readout) = threads_of(seated, "pipewire.service");
             let data = threads
@@ -542,7 +539,7 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
     .unwrap_or_else(|| {
         panic!(
             "the grant refused no data thread of PipeWire's started again within {:?}; its \
-             journal:\n{}",
+           journal:\n{}",
             Timeout::Start.duration(),
             seated.journal()
         )

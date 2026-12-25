@@ -90,7 +90,7 @@ fn opened() {
     let launched = Path::new(&runtime).join("launched");
     // It moves its file in whole, which the kernel tells the watch of.
     assert!(
-        atomos_testkit::watched::made(&launched, Timeout::Start.duration()),
+        atomos_testkit::watched::made(&launched, Timeout::Start),
         "the browser did not start within a start's bound"
     );
     let asked = std::fs::read_to_string(&launched)

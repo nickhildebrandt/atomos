@@ -464,16 +464,12 @@ mod tests {
         // into any directory: only where this is not root.
         std::fs::remove_dir(keys.join("restore.order")).expect("removed");
         if !atomos_syscall::process::geteuid().is_root() {
-            use std::os::unix::fs::PermissionsExt as _;
-
-            std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o500))
-                .expect("read-only");
+            atomos_testkit::mode::set(&keys, 0o500).expect("read-only");
             let refused = format!(
                 "{:#}",
                 run(&machine, &keys, (&[], None, false), 1).expect_err("unwritten")
             );
-            std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o700))
-                .expect("writable again");
+            atomos_testkit::mode::set(&keys, 0o700).expect("writable again");
             assert!(refused.starts_with("writing "), "{refused}");
             assert!(!keys.join("restore.order").exists(), "nothing written");
         }

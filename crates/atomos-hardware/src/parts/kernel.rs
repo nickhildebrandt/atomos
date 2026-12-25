@@ -1707,7 +1707,7 @@ mod tests {
                 std::fs::create_dir(&into).expect("made");
                 copied(&entry.path(), &into);
             } else {
-                std::fs::copy(entry.path(), &into).expect("copied");
+                atomos_testkit::mode::copied(entry.path(), &into).expect("copied");
             }
         }
     }

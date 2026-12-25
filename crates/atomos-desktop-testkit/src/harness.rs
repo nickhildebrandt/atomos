@@ -385,7 +385,7 @@ impl Harness {
         );
         command.envs(self.environment.iter().map(|(name, value)| (name, value)));
         let mut started = command.spawn().map_err(Error::Start)?;
-        waited(&mut started, Timeout::Scenario.duration())
+        waited(&mut started, Timeout::Scenario)
     }
 }
 
@@ -440,7 +440,7 @@ impl Ended {
 
 /// How a child ended, once it has, or within `bound`, having been killed
 /// at it.
-fn waited(child: &mut Child, bound: Duration) -> Result<Ended, Error> {
+fn waited(child: &mut Child, bound: Timeout) -> Result<Ended, Error> {
     let began = Instant::now();
     let ended = atomos_testkit::processes::ended_within(child.id(), bound);
     settled(child, ended.map_err(io::Error::from), began)
@@ -456,10 +456,12 @@ fn settled(
     began: Instant,
 ) -> Result<Ended, Error> {
     if matches!(ended, Ok(true)) {
-        return child.wait().map(Ended::Exited).map_err(Error::Wait);
+        // Ended, so its status is taken at once.
+        return atomos_testkit::run::reaped(child, Timeout::Answer)
+            .map(Ended::Exited)
+            .map_err(Error::Wait);
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    atomos_testkit::run::stopped(child);
     match ended {
         Err(error) => Err(Error::Wait(error)),
         Ok(_) => Ok(Ended::Late(began.elapsed())),
@@ -692,7 +694,7 @@ fn kept(
 mod tests {
     use std::ffi::OsString;
     use std::process::ExitCode;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use super::{
         CHILD, Ended, Error, Moment, RECORD, Record, Test, concluded, data_directories,
@@ -942,11 +944,8 @@ mod tests {
             .args(["-c", "exit 3"])
             .spawn()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let ended = waited(
-            &mut child,
-            atomos_testkit::timeout::Timeout::Start.duration(),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let ended = waited(&mut child, atomos_testkit::timeout::Timeout::Start)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let code = ended
             .code(Moment::After(String::from("drawn")))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -959,9 +958,10 @@ mod tests {
             .arg("600")
             .spawn()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let ended = waited(&mut child, Duration::ZERO)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let late = ended
+        // The bound passed, which no category does at once: the wait's
+        // answer as the bound gives it.
+        let late = settled(&mut child, Ok(false), Instant::now())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .code(Moment::During(String::from("drawn")))
             .map(|_| ())
             .expect_err("no time to end in");
@@ -970,9 +970,10 @@ mod tests {
             atomos_error::said(&late).ends_with("and were stopped while drawn ran"),
             "{late:?}"
         );
-        let status = child
-            .wait()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // Reaped already: its status as the reaping took it.
+        let status =
+            atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let signalled = Ended::Exited(status)
             .code(Moment::During(String::from("drawn")))
             .map(|_| ())
@@ -1002,10 +1003,12 @@ mod tests {
             .map(|_| ())
             .expect_err("the wait could not be asked");
         assert!(matches!(failed, Error::Wait(_)), "{failed:?}");
-        let status = child
-            .try_wait()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-            .unwrap_or_else(|| panic!("the child is still running"));
+        // Reaped already: its status as the reaping took it.
+        let status =
+            atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+                .unwrap_or_else(|error| {
+                    panic!("the child is still running: {}", atomos_error::said(&error))
+                });
         assert_eq!(
             atomos_error::said(
                 &Ended::Exited(status)

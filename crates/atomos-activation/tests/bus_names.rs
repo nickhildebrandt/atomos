@@ -288,8 +288,7 @@ fn run_with_installed(test: &str, files: &[(&str, &str)]) {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         "the run with the entries did not end"
     );
-    let status = child
-        .wait()
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         status.success(),

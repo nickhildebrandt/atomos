@@ -410,7 +410,7 @@ fn a_change_dconf_says_is_said_once_for_each_value_that_differs() {
         .expect("a rule");
     client.add_match(&changed, PATIENCE).expect("matched");
     // The person chose the light scheme: dconf's service wrote, and said so.
-    std::fs::copy(fixture("changed.db"), &database).expect("written");
+    atomos_testkit::mode::copied(fixture("changed.db"), &database).expect("written");
     dconf.send(&notice(), PATIENCE).expect("sent");
     let mut said = Vec::new();
     while said.len() < 2 {
@@ -472,7 +472,7 @@ fn only_the_holder_of_dconf_s_name_makes_the_portal_read_again() {
         .and_then(|rule| rule.member("SettingChanged"))
         .expect("a rule");
     client.add_match(&changed, PATIENCE).expect("matched");
-    std::fs::copy(fixture("changed.db"), &database).expect("written");
+    atomos_testkit::mode::copied(fixture("changed.db"), &database).expect("written");
     // A stranger's notice, broadcast -- which the bus does not even hand
     // the portal -- and sent to the portal: passed over, the change not
     // read -- the next message is the answer to a call.
@@ -525,7 +525,7 @@ fn only_the_holder_of_dconf_s_name_makes_the_portal_read_again() {
         .and_then(|call| call.with_body(vec![DCONF.into()]))
         .expect("a call");
     dconf.call(&release, PATIENCE).expect("released");
-    std::fs::copy(fixture("user.db"), &database).expect("written back");
+    atomos_testkit::mode::copied(fixture("user.db"), &database).expect("written back");
     let to_the_portal = notice()
         .with_destination(NAME)
         .expect("a notice to the portal");
@@ -561,7 +561,7 @@ fn a_write_before_the_portal_follows_dconf_is_read_once_it_does() {
     // The person chose the light scheme after the portal read the dark one,
     // before it asked the bus for dconf's notices.
     let portal = serving_after(&bus, places, || {
-        std::fs::copy(fixture("changed.db"), &database).expect("written");
+        atomos_testkit::mode::copied(fixture("changed.db"), &database).expect("written");
     });
     let mut client = bus.connect();
     assert_eq!(
@@ -1029,7 +1029,7 @@ fn every_key_reads_as_gsettings_reads_it() {
     let home = directory();
     let config = home.path().join("config");
     std::fs::create_dir_all(config.join("dconf")).expect("made");
-    std::fs::copy(fixture("user.db"), config.join("dconf/user")).expect("copied");
+    atomos_testkit::mode::copied(fixture("user.db"), config.join("dconf/user")).expect("copied");
     let profile = home.path().join("profile");
     std::fs::write(&profile, "user-db:user\n").expect("written");
     let uid = atomos_syscall::process::getuid().as_raw();

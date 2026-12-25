@@ -93,15 +93,13 @@ impl Journal {
     /// a while.
     pub(crate) fn heard(&self, words: &str, times: usize) {
         let said = |text: &Vec<u8>| String::from_utf8_lossy(text).matches(words).count() >= times;
-        let (text, _) = self
-            .0
-            .written
-            .wait_timeout_while(
-                self.0.text.lock().expect("the journal"),
-                Timeout::Answer.duration(),
-                |text| !said(text),
-            )
-            .expect("the journal");
+        let (text, _) = atomos_testkit::waited::notified(
+            &self.0.written,
+            self.0.text.lock().expect("the journal"),
+            Timeout::Answer,
+            |text| !said(text),
+        )
+        .expect("the journal");
         assert!(
             said(&text),
             "waited in vain for {words:?} said {times} times: {}",

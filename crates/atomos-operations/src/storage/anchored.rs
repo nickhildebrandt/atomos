@@ -334,6 +334,10 @@ impl Storage for Anchored {
         // Opened once, both set on the descriptor: the permissions
         // first, which change no time kept.
         let item = File::from(self.open(path, flags)?);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "an item restored with the permissions its journal kept of it"
+        )]
         item.set_permissions(Permissions::from_mode(entry.permissions))?;
         Ok(atomos_syscall::fs::utimensat(
             &item,
@@ -403,6 +407,10 @@ fn removed(folder: BorrowedFd<'_>, name: &OsStr) -> Result<(), io::Error> {
     let inner = beneath(folder, Path::new(name), OFlags::RDONLY | OFlags::DIRECTORY)?;
     // A folder kept read-only is emptied as well: it goes, whatever its
     // permissions said.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a folder kept read-only opened to its owner, so that it can be emptied: a folder, never a program"
+    )]
     File::from(inner.try_clone()?).set_permissions(Permissions::from_mode(0o700))?;
     for item in listed(&inner)? {
         removed(inner.as_fd(), &item)?;

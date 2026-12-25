@@ -12,11 +12,19 @@
 //! thirty -- which makes no failing test pass, only a failure slower to say
 //! so. A test without a category gets the strictest, [`Timeout::default`].
 //!
-//! What is not a timeout stays a literal where it is: a pause the test makes
-//! (`sleep`), a duration handed to the code under test, a time computed with,
-//! a window whose end is what the test expects -- nothing arrives within it
-//! -- and a bound asserted on what the code took. The `contract` stage holds
-//! the line, against `ci/test-durations.tsv`.
+//! What is not a timeout stays a literal where it is: a duration handed to
+//! the code under test, a time computed with, a lower bound a wait is to have
+//! waited. The line is held by construction where a wait is a call: every
+//! timed wait a test makes takes a category -- the test kit's own waits, and
+//! [`crate::waited`] and [`crate::run`] in place of the standard library's
+//! timed waits and waits for a program, which the owner table refuses
+//! (CONTRIBUTING.md §7a rule 17) -- so that no literal reaches one of them.
+//! What no check holds yet: a wait a test writes itself as a loop to a
+//! deadline of `Instant`s, or a verdict by the clock, takes any literal
+//! (§5d rule 45; roadmap M0.386); and a read of a started program's pipe to
+//! its end has no bound at all (M0.401). A window, nothing to arrive within
+//! a while, is no timeout: it is written as the event it waits for (§5d
+//! rules 44 and 45).
 
 use std::time::Duration;
 

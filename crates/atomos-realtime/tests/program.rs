@@ -40,7 +40,7 @@ fn ended_saying(child: Child) -> (Option<i32>, String) {
         atomos_testkit::run::ended(&child, Timeout::Start).expect("waited for"),
         "the program ended"
     );
-    let output = child.wait_with_output().expect("its output");
+    let output = atomos_testkit::run::finished(child, Timeout::Answer).expect("its output");
     (
         output.status.code(),
         String::from_utf8_lossy(&output.stderr).into_owned(),

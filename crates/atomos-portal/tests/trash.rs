@@ -12,7 +12,7 @@
 
 use std::fs;
 use std::os::fd::OwnedFd;
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
+use std::os::unix::fs::{MetadataExt as _, symlink};
 use std::path::Path;
 
 use atomos_peer::unit::Principal;
@@ -76,7 +76,7 @@ fn a_confined_app_holding_a_path_trashes_what_the_kernel_lets_it_write() {
     let home = home();
     let file = home.path().join("notes.txt");
     let data = home.path().join("data");
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o400)).expect("read-only");
+    atomos_testkit::mode::set(&file, 0o400).expect("read-only");
     let held = opened(&file, OFlags::PATH);
     assert!(matches!(
         trashed(Some(&held), &app(), &data),
@@ -193,12 +193,12 @@ fn a_trash_that_cannot_be_made_or_opened_trashes_nothing() {
     // The trash a directory nobody may write.
     let data = home.path().join("closed");
     fs::create_dir_all(data.join("Trash")).expect("a trash");
-    fs::set_permissions(data.join("Trash"), fs::Permissions::from_mode(0o500)).expect("closed");
+    atomos_testkit::mode::set(data.join("Trash"), 0o500).expect("closed");
     assert!(matches!(
         trashed(Some(&held), &Principal::Host, &data),
         Err(Error::Trash { .. })
     ));
-    fs::set_permissions(data.join("Trash"), fs::Permissions::from_mode(0o700)).expect("opened");
+    atomos_testkit::mode::set(data.join("Trash"), 0o700).expect("opened");
     // The trash's files a link elsewhere.
     let data = home.path().join("linked");
     fs::create_dir_all(data.join("Trash")).expect("a trash");
@@ -249,11 +249,11 @@ fn a_file_that_cannot_be_recorded_or_moved_stays_where_it_is() {
     let data = home.path().join("data");
     let info = data.join("Trash/info");
     fs::create_dir_all(&info).expect("the trash's records");
-    fs::set_permissions(&info, fs::Permissions::from_mode(0o500)).expect("closed");
+    atomos_testkit::mode::set(&info, 0o500).expect("closed");
     assert!(
         matches!(trashed(Some(&held), &Principal::Host, &data), Err(Error::Unmoved(path, _)) if path == file)
     );
-    fs::set_permissions(&info, fs::Permissions::from_mode(0o700)).expect("opened");
+    atomos_testkit::mode::set(&info, 0o700).expect("opened");
     // A directory holding the trash, moved into the trash: the kernel
     // refuses to move a directory into itself, and the record goes again.
     let ancestor = opened(home.path(), OFlags::RDONLY | OFlags::DIRECTORY);
@@ -286,17 +286,9 @@ fn a_file_whose_name_is_another_s_or_out_of_reach_is_not_trashed() {
     fs::create_dir_all(&deep).expect("directories");
     fs::write(deep.join("notes.txt"), "notes").expect("a file");
     let held = opened(&deep.join("notes.txt"), OFlags::RDWR);
-    fs::set_permissions(
-        home.path().join("closed"),
-        fs::Permissions::from_mode(0o000),
-    )
-    .expect("closed");
+    atomos_testkit::mode::set(home.path().join("closed"), 0o000).expect("closed");
     let refused = trashed(Some(&held), &Principal::Host, &data);
-    fs::set_permissions(
-        home.path().join("closed"),
-        fs::Permissions::from_mode(0o700),
-    )
-    .expect("opened");
+    atomos_testkit::mode::set(home.path().join("closed"), 0o700).expect("opened");
     assert!(matches!(refused, Err(Error::Moved(_))), "{refused:?}");
     assert!(deep.join("notes.txt").exists());
 }

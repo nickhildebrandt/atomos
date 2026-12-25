@@ -73,6 +73,10 @@ impl Places {
 
     /// Whether every place is given back within `within`: at once where
     /// none is taken, and otherwise as the last is given back.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the places given back waited for as the last is given back, within the bound the login's caller keeps"
+    )]
     #[must_use]
     pub fn emptied_within(&self, within: Duration) -> bool {
         let (taken, _) = self
@@ -214,9 +218,8 @@ mod tests {
         };
         drop(first);
         drop(second);
-        let (emptied, took) = told
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("the waiter's answer");
+        let (emptied, took) =
+            atomos_testkit::waited::received(&told, Timeout::Answer).expect("the waiter's answer");
         assert!(emptied, "the waiter told of the last place given back");
         // Told by the giving back, never by its bound.
         assert!(

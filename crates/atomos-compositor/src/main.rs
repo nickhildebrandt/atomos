@@ -149,8 +149,8 @@ enum Error {
     /// An argument it does not know.
     #[error(
         "unknown argument {0:?}; known: --headless, --device PATH, --bus ADDRESS, \
-         --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-         --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH"
+        --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
+        --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH"
     )]
     Unknown(String),
     /// `--device` without the path after it.
@@ -168,13 +168,13 @@ enum Error {
     /// A session's target named to a greeter's compositor.
     #[error(
         "--session-target is a desktop's: a greeter's session starts no person's session, the \
-         compositor of the session the login opens does"
+        compositor of the session the login opens does"
     )]
     GreeterSessionTarget,
     /// No runtime directory named.
     #[error(
         "no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of the \
-         unit's RuntimeDirectory=, is unset"
+        unit's RuntimeDirectory=, is unset"
     )]
     NoRuntimeDirectory,
     /// A runtime directory that is no absolute path.
@@ -184,7 +184,7 @@ enum Error {
     /// unit names more than one: the compositor binds in one alone.
     #[error(
         "RUNTIME_DIRECTORY names more than one directory, {0:?}, as systemd joins a unit's \
-         RuntimeDirectory= entries with ':': the compositor's unit names one"
+        RuntimeDirectory= entries with ':': the compositor's unit names one"
     )]
     JoinedRuntimeDirectories(PathBuf),
     /// `--greeter` without the path after it.
@@ -331,7 +331,7 @@ const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
     (
         Priority::Warning,
         "a failure in one client's request ends the compositor: built to abort, not with the \
-         release-compositor profile",
+        release-compositor profile",
     )
 };
 
@@ -633,6 +633,10 @@ fn bound<S: session::Screen + 'static, Login>(
             // compositor's group: the socket is the group's to connect to,
             // which connect(2) asks write permission on it for. Everything
             // else the compositor makes stays its own.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the kiosk's socket, its group's to connect to: a socket, never a program"
+            )]
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(KIOSK_SOCKET_MODE))
                 .map_err(Error::SocketMode)?;
             let serving = format!("serving the kiosk on {shown}, at {}", path.display());
@@ -709,7 +713,7 @@ fn handed_bus(
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "the bus handed at {} is not the person's own socket, so the compositor serves its \
-     privileged interfaces on no bus{started}",
+    privileged interfaces on no bus{started}",
     path.display()
 )]
 struct NotHers {
@@ -1046,7 +1050,7 @@ mod tests {
             (
                 &["--bus", bus, "--session-target"][..],
                 "--session-target needs the session's target, a unit such as \
-                 atomos-desktop.target",
+                atomos-desktop.target",
             ),
             // Started on the session's bus: never without one.
             (
@@ -1069,7 +1073,7 @@ mod tests {
                     "/usr/bin/atomos-greeter",
                 ][..],
                 "--session-target is a desktop's: a greeter's session starts no person's session, \
-                 the compositor of the session the login opens does",
+                the compositor of the session the login opens does",
             ),
         ] {
             assert_eq!(refused(arguments), said, "{arguments:?}");
@@ -1095,7 +1099,7 @@ mod tests {
             (
                 None,
                 "no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of \
-                 the unit's RuntimeDirectory=, is unset",
+                the unit's RuntimeDirectory=, is unset",
             ),
             (
                 Some("run/atomos-desktop"),
@@ -1105,8 +1109,8 @@ mod tests {
             (
                 Some("/run/atomos-desktop:/run/atomos-shader-cache"),
                 "RUNTIME_DIRECTORY names more than one directory, \
-                 \"/run/atomos-desktop:/run/atomos-shader-cache\", as systemd joins a unit's \
-                 RuntimeDirectory= entries with ':': the compositor's unit names one",
+                \"/run/atomos-desktop:/run/atomos-shader-cache\", as systemd joins a unit's \
+                RuntimeDirectory= entries with ':': the compositor's unit names one",
             ),
         ] {
             let error = asked(
@@ -1146,8 +1150,8 @@ mod tests {
             (
                 &["--window"][..],
                 "unknown argument \"--window\"; known: --headless, --device PATH, --bus ADDRESS, \
-                 --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
-                 --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH",
+                --session-target UNIT, --administrator-key CHORD, --blank-after SECONDS, \
+                --login-socket PATH, --kiosk, --greeter PATH, --drawing PATH",
             ),
         ] {
             assert_eq!(refused(arguments), said, "{arguments:?}");
@@ -1206,7 +1210,7 @@ mod tests {
             (
                 &["--administrator-key", "Ctrl+F2", "--kiosk"][..],
                 "\"Ctrl+F2\" is not a key chord: two or more of Ctrl, Alt, Shift and Super, in \
-                 that order, and a function key from F1 to F12, joined by + -- Ctrl+Alt+F12",
+                that order, and a function key from F1 to F12, joined by + -- Ctrl+Alt+F12",
             ),
             (
                 &["--blank-after"][..],
@@ -1434,8 +1438,8 @@ mod tests {
                 .map_err(|error| atomos_error::said(&error)),
             Err(format!(
                 "the bus handed at {} is not the person's own socket, so the compositor serves \
-                 its privileged interfaces on no bus, and does not start atomos-desktop.target: \
-                 none of the session's apps starts: it is a Directory, not a Socket",
+                its privileged interfaces on no bus, and does not start atomos-desktop.target: \
+                none of the session's apps starts: it is a Directory, not a Socket",
                 place.display()
             ))
         );
@@ -1443,7 +1447,7 @@ mod tests {
             handed_bus(address, own, None).map_err(|error| atomos_error::said(&error)),
             Err(format!(
                 "the bus handed at {} is not the person's own socket, so the compositor serves \
-                 its privileged interfaces on no bus: it is a Directory, not a Socket",
+                its privileged interfaces on no bus: it is a Directory, not a Socket",
                 place.display()
             ))
         );

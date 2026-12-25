@@ -2307,8 +2307,7 @@ mod tests {
         let unreadable = Planted::new("0", 0).checkout(&root.path().join("unreadable"));
         let secret = unreadable.join("examples/lobby/unreadable.yaml");
         std::fs::write(&secret, "x").expect("written");
-        std::fs::set_permissions(&secret, std::os::unix::fs::PermissionsExt::from_mode(0o000))
-            .expect("unreadable");
+        atomos_testkit::mode::set(&secret, 0o000).expect("unreadable");
         let (status, _) = benched(&asked(
             &root.path().join("c"),
             (&good, &unreadable),

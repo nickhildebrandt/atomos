@@ -25,8 +25,8 @@ use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::periods::Periods;
+use atomos_keyring::serving::Serving;
 use atomos_secret::SecretBox;
-use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::{DeviceVault, EarlyKey, Vault};
 
@@ -52,6 +52,20 @@ fn socket_in(directory: &std::fs::File, name: &str) -> std::path::PathBuf {
         "/proc/self/fd/{}/{name}",
         std::os::fd::AsRawFd::as_raw_fd(directory)
     ))
+}
+
+/// A keyring held at a named pipe the test opens: let go as any other where
+/// the test passes, and left running where it fails before it released the
+/// pipe -- the keyring's blocking read of the pipe would hold the join for
+/// ever, and the failure would be a hang.
+struct HeldAtAPipe(Option<Serving>);
+
+impl Drop for HeldAtAPipe {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            std::mem::forget(self.0.take());
+        }
+    }
 }
 
 /// A directory of the test's own.
@@ -99,6 +113,8 @@ fn processes(at: &Path, unit: Option<&str>) -> PathBuf {
 /// run of it share an abstract name, which is the network namespace's.
 fn random_part() -> String {
     static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    // Ordering: Relaxed -- a sequence that makes names unique, whose
+    // own value is all that is read; no other data is published through it.
     let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     format!("{:08x}{count:08x}", std::process::id())
 }
@@ -137,6 +153,8 @@ fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStre
     UnixStream::from(end)
 }
 
+/// Verifies: REQ-VAULT-55, REQ-VAULT-62, REQ-VAULT-53. Technique: scenario, partition.
+/// Oracle: specification.
 #[test]
 fn a_first_boot_makes_the_device_vault_and_later_boots_open_it() {
     let temporary = directory("first-boot");
@@ -254,6 +272,8 @@ fn a_file_under_another_first_line_is_refused_and_left_as_it_is() {
     assert!(opened.holds("ssh_host_ed25519_key"));
 }
 
+/// Verifies: REQ-VAULT-56, REQ-VAULT-249. Technique: fault-injection, partition.
+/// Oracle: specification.
 #[test]
 fn what_is_not_kept_is_not_held_and_says_where() {
     let temporary = directory("not-kept");
@@ -325,6 +345,8 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     );
 }
 
+/// Verifies: REQ-VAULT-70, REQ-PERM-83, REQ-VAULT-249. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn what_cannot_be_kept_is_refused_and_says_why() {
     use std::io::{Read as _, Write as _};
@@ -353,8 +375,10 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
             kept: Arc::clone(&kept),
             processes: processes(&at.join(format!("{name}-processes")), unit),
         };
-        std::thread::spawn(move || keep::serve(&listener, &keeper));
-        socket
+        let served = Serving::on(listener, move |listener, stop| {
+            keep::serve(listener, &keeper, stop);
+        });
+        (socket, served)
     };
     // What the keyring answers a request as written, not as `hand_over`
     // writes one.
@@ -372,7 +396,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     };
 
     // No line with a name, or one that is no text: refused.
-    let keeping = serving("keep", Some(KEEPER));
+    let (keeping, _keeping) = serving("keep", Some(KEEPER));
     let answer = answered(&keeping, b"ssh_host_ed25519_key");
     assert!(
         answer.starts_with("refused: ") && answer.contains("handed over no name"),
@@ -384,7 +408,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     // read -- so asked with nothing, which leaves nothing unread to reset
     // the connection before the answer.
     // The process is said by the number it had while it was judged.
-    let nowhere = serving("nowhere", None);
+    let (nowhere, _nowhere) = serving("nowhere", None);
     let answer = answered(&nowhere, b"");
     assert_eq!(
         answer,
@@ -411,6 +435,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     );
 }
 
+/// Verifies: REQ-VAULT-59. Technique: partition. Oracle: specification.
 #[test]
 fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     let temporary = directory("both-halves");
@@ -437,6 +462,8 @@ fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     );
 }
 
+/// Verifies: REQ-VAULT-68, REQ-VAULT-69, REQ-PERM-83. Technique: decision-table, partition,
+/// fault-injection. Oracle: specification.
 #[test]
 fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     let temporary = directory("give");
@@ -484,12 +511,14 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
             user,
             processes: processes.clone(),
         };
-        std::thread::spawn(move || give::serve(&listener, &giver));
-        processes
+        let served = Serving::on(listener, move |listener, stop| {
+            give::serve(listener, &giver, stop);
+        });
+        (processes, served)
     };
 
     // Asked from within ssh.service, as systemd asks for it.
-    giving(me, Some("ssh.service"));
+    let _given = giving(me, Some("ssh.service"));
     // From the device vault, and from the vault the image carries.
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
@@ -511,7 +540,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     // A unit the table gives nothing, asking from within itself: nothing --
     // and naming its end for ssh.service, nothing either: the name is the
     // asker's to choose, the unit it is in is not.
-    giving(me, Some("evil.service"));
+    let _given = giving(me, Some("evil.service"));
     assert_eq!(
         asked_as_systemd(&socket, "evil.service", "ssh_host_ed25519_key"),
         b""
@@ -523,12 +552,12 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
 
     // From a process in no unit, or as another user than systemd sets a
     // unit's credentials up as, the same name gets nothing.
-    giving(me, None);
+    let _given = giving(me, None);
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
         b""
     );
-    giving(me.wrapping_add(1), Some("ssh.service"));
+    let _given = giving(me.wrapping_add(1), Some("ssh.service"));
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
         b""
@@ -538,7 +567,8 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     // theirs: the next is given its own. The keyring is held at who asks
     // -- its read of the asker's group waits on a named pipe -- until the
     // asker has closed its end, so that the write is refused every time.
-    let processes = giving(me, Some("ssh.service"));
+    let (processes, given) = giving(me, Some("ssh.service"));
+    let _given = HeldAtAPipe(Some(given));
     let group = held_at_the_group(&processes);
     drop(connected_as_systemd(&socket, "ssh.service", "token"));
     released(&group, "/system.slice/ssh.service");
@@ -586,34 +616,35 @@ fn held_at_the_group(processes: &Path) -> PathBuf {
 /// [`Timeout::Answer`], or the test fails, never waits on --, and the pipe
 /// a file again.
 fn released(pipe: &Path, group: &str) {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-    // Opened for writing without waiting: refused (`ENXIO`) until the
-    // keyring opens it for reading.
-    let mut writer = loop {
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .custom_flags(
-                i32::try_from(atomos_syscall::fs::OFlags::NONBLOCK.bits()).expect("a flag"),
-            )
-            .open(pipe)
-        {
-            Ok(writer) => break writer,
-            // `ENXIO` (fifo(7)): nobody has it open for reading yet.
-            Err(error) if Errno::from_io_error(&error) == Some(Errno::NXIO) => {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "the keyring never read who asks"
-                );
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): the keyring's open of the fifo for reading, the open for writing retried every 2 ms on ENXIO; the event it should wait on instead: a blocking open for writing, which returns as the reader opens, on a thread joined within the bound"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(2));
-            }
-            Err(error) => panic!("{}", atomos_error::said(&error)),
+    // An open for writing that waits returns as the keyring opens the pipe
+    // for reading (fifo(7)): made on a thread of its own, whose word is
+    // waited for within the bound, and the thread joined once it came.
+    // Where the keyring never opens the pipe, the test opens it for
+    // reading itself, an open that never waits (O_NONBLOCK, fifo(7)) and
+    // lets the waiting one return, so that the thread is joined before the
+    // test fails.
+    let (sent, opened) = std::sync::mpsc::channel();
+    let opening = std::thread::spawn({
+        let pipe = pipe.to_path_buf();
+        move || {
+            let _ = sent.send(std::fs::OpenOptions::new().write(true).open(pipe));
         }
+    });
+    let Ok(writer) = atomos_testkit::waited::received(&opened, Timeout::Answer) else {
+        let freed = atomos_syscall::fs::open(
+            pipe,
+            atomos_syscall::fs::OFlags::RDONLY
+                | atomos_syscall::fs::OFlags::NONBLOCK
+                | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::Mode::empty(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        opening.join().expect("the opening thread");
+        drop(freed);
+        panic!("the keyring never opened the pipe to read who asks, within the bound");
     };
+    opening.join().expect("the opening thread");
+    let mut writer = writer.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::io::Write::write_all(&mut writer, format!("0::{group}\n").as_bytes())
         .expect("written to the keyring");
     drop(writer);
@@ -629,14 +660,17 @@ fn short() -> tempfile::TempDir {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-// Requirement: a unit's credential goes to that unit's process alone,
-// named by the kernel, never by a number another process may hold by then
-// (Q-128, rulebook R22.35, decision 0216 amended 2026-12-22). Technique:
-// breaker -- the process that asked as systemd for ssh.service hands its
-// connection over and ends, and the files place its number in
-// ssh.service, as a process that took the number would be; oracle: the
-// connection is given nothing, and the control -- a process of ssh.service
-// asking itself, after it -- is given the credential.
+/// Verifies: REQ-VAULT-68, REQ-VAULT-69, REQ-PERM-83. Technique: partition.
+/// Oracle: specification.
+///
+/// A unit's credential goes to that unit's process alone, named by the
+/// kernel, never by a number another process may hold by then (Q-128,
+/// rulebook R22.35, decision 0216 amended 2026-12-22). A breaker: the
+/// process that asked as systemd for ssh.service hands its connection over
+/// and ends, and the files place its number in ssh.service, as a process
+/// that took the number would be; decided by the connection given nothing,
+/// and the control -- a process of ssh.service asking itself, after it --
+/// given the credential.
 #[test]
 fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_the_unit_s() {
     let at = short();
@@ -668,7 +702,9 @@ fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_t
         user: atomos_syscall::process::getuid().as_raw(),
         processes,
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    let _given = Serving::on(listener, move |listener, stop| {
+        give::serve(listener, &giver, stop);
+    });
     let mut handed = Vec::new();
     std::io::Read::read_to_end(&mut connection, &mut handed).expect("read");
     assert_eq!(handed, b"");
@@ -679,12 +715,15 @@ fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_t
     );
 }
 
-// Requirement: what a unit hands over is kept for that unit alone, named
-// by the kernel (Q-016, Q-128, R22.35). Technique: breaker -- the process
-// that connected hands its connection over and ends, its number placed in
-// the unit the table lets keep; oracle: the keyring refuses and says the
-// process ended, nothing is kept, and the control -- this process of that
-// unit handing the same over -- is kept.
+/// Verifies: REQ-VAULT-70, REQ-VAULT-61, REQ-PERM-83. Technique: partition.
+/// Oracle: specification.
+///
+/// What a unit hands over is kept for that unit alone, named by the kernel
+/// (Q-016, Q-128, R22.35). A breaker: the process that connected hands its
+/// connection over and ends, its number placed in the unit the table lets
+/// keep; decided by the keyring refusing and saying the process ended,
+/// nothing kept, and the control -- this process of that unit handing the
+/// same over -- kept.
 #[test]
 fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_the_keeper_s() {
     use std::io::Read as _;
@@ -711,7 +750,9 @@ fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_th
         kept: Arc::clone(&kept),
         processes,
     };
-    std::thread::spawn(move || keep::serve(&listener, &keeper));
+    let _kept = Serving::on(listener, move |listener, stop| {
+        keep::serve(listener, &keeper, stop);
+    });
     // Refused before anything it hands over is read: asked with nothing,
     // which leaves nothing unread to reset the connection before the
     // answer.
@@ -739,6 +780,7 @@ fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_th
     );
 }
 
+/// Verifies: REQ-VAULT-75, REQ-VAULT-69. Technique: partition. Oracle: specification.
 #[test]
 fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
     // Q-131, Q-369: the key of the pool the table names, derived from the
@@ -769,7 +811,9 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("atomos-pool-key-data.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    let _given = Serving::on(listener, move |listener, stop| {
+        give::serve(listener, &giver, stop);
+    });
 
     let derived = vault.pool_key("data").expect("a key");
     for _ in 0..2 {
@@ -788,6 +832,8 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
     );
 }
 
+/// Verifies: REQ-VAULT-60, REQ-VAULT-61, REQ-VAULT-55. Technique: partition, boundary.
+/// Oracle: specification.
 #[test]
 fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     let temporary = directory("keep");
@@ -812,7 +858,9 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
         kept: Arc::clone(&kept),
         processes: processes(at, Some(KEEPER)),
     };
-    std::thread::spawn(move || keep::serve(&listener, &keeper));
+    let _kept = Serving::on(listener, move |listener, stop| {
+        keep::serve(listener, &keeper, stop);
+    });
 
     let handed = |entry: &str, secret: &[u8]| {
         keep::hand_over(&socket, entry, secret).expect("the keyring answered")
@@ -870,6 +918,7 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     );
 }
 
+/// Verifies: REQ-VAULT-139. Technique: partition. Oracle: specification.
 #[test]
 fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
     // Q-201: from the root in the vault, at every start, and to the unit the
@@ -920,7 +969,9 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("signer.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    let _given = Serving::on(listener, move |listener, stop| {
+        give::serve(listener, &giver, stop);
+    });
     let signer_has = |credential: &str| {
         String::from_utf8(asked_as_systemd(&socket, "signer.service", credential)).expect("text")
     };
@@ -933,11 +984,18 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
     let root_certificate = Certificate::read_pem(root_pem.as_bytes()).expect("a root");
     let servers = Certificate::read_pem(servers_pem.as_bytes()).expect("an intermediate");
     // Signed by the root, and chaining to it alone.
-    certificate::verify(&servers, &[], &[root_certificate], None).expect("signed by the root");
+    certificate::verify(
+        &servers,
+        &[],
+        &[root_certificate],
+        &certificate::Verification::default(),
+    )
+    .expect("signed by the root");
     let key = PrivateKey::read_pem(key_pem.as_bytes()).expect("a key");
     assert!(servers.certifies(&key));
 }
 
+/// Verifies: REQ-VAULT-149. Technique: partition. Oracle: specification.
 #[test]
 fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     // Q-263: the time service's server's, to serve NTS with -- issued at
@@ -987,7 +1045,9 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("atomos-time-serve.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    let _given = Serving::on(listener, move |listener, stop| {
+        give::serve(listener, &giver, stop);
+    });
     let server_has = |credential: &str| {
         String::from_utf8(asked_as_systemd(
             &socket,
@@ -1007,8 +1067,13 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     // Signed by the intermediate, which chains to the root.
     let anchor = Certificate::read_pem(root.certificate().expect("its certificate").as_bytes())
         .expect("the root");
-    certificate::verify(server, std::slice::from_ref(intermediate), &[anchor], None)
-        .expect("signed by the intermediate");
+    certificate::verify(
+        server,
+        std::slice::from_ref(intermediate),
+        &[anchor],
+        &certificate::Verification::default(),
+    )
+    .expect("signed by the intermediate");
     assert_eq!(
         server.dns_names(),
         ["gw.office.example.com", "gw.lan.office.example.com"]
@@ -1017,6 +1082,7 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     assert!(server.certifies(&key));
 }
 
+/// Verifies: REQ-VAULT-150. Technique: partition. Oracle: specification.
 #[test]
 fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
     // Decision 0128: Kea's failover between a router pair's members --
@@ -1069,7 +1135,9 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
         user: atomos_syscall::process::getuid().as_raw(),
         processes: processes(temporary.path(), Some("atomos-kea@lan.service")),
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    let _given = Serving::on(listener, move |listener, stop| {
+        give::serve(listener, &giver, stop);
+    });
     let kea_has = |credential: &str| {
         String::from_utf8(asked_as_systemd(&socket, unit, credential)).expect("text")
     };
@@ -1089,15 +1157,26 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
     let anchor = Certificate::read_pem(anchor.as_bytes()).expect("the authority");
     // The peers' intermediate is signed by the pair's authority, and the
     // member's certificate by the peers' intermediate.
-    certificate::verify(peers, &[], std::slice::from_ref(&anchor), None)
-        .expect("the peers' intermediate is signed by the pair's authority");
-    certificate::verify(member, std::slice::from_ref(peers), &[anchor], None)
-        .expect("the member's certificate is signed by the peers' intermediate");
+    certificate::verify(
+        peers,
+        &[],
+        std::slice::from_ref(&anchor),
+        &certificate::Verification::default(),
+    )
+    .expect("the peers' intermediate is signed by the pair's authority");
+    certificate::verify(
+        member,
+        std::slice::from_ref(peers),
+        &[anchor],
+        &certificate::Verification::default(),
+    )
+    .expect("the member's certificate is signed by the peers' intermediate");
     assert_eq!(member.dns_names(), ["gw-a.lan.office.example.com"]);
     let key = PrivateKey::read_pem(key_pem.as_bytes()).expect("a key");
     assert!(member.certifies(&key));
 }
 
+/// Verifies: REQ-VAULT-143. Technique: partition, metamorphic. Oracle: specification.
 #[test]
 fn what_is_issued_from_two_authorities_is_valid_within_both() {
     // A member that serves NTS from the project's CA and fails over from
@@ -1149,6 +1228,8 @@ fn what_is_issued_from_two_authorities_is_valid_within_both() {
     assert!(valid(Periods::Short).ends < valid(Periods::Shipped).ends);
 }
 
+/// Verifies: REQ-VAULT-150, REQ-VAULT-249. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not() {
     // A vault without the pair's authority -- a vault the build of the
@@ -1194,6 +1275,8 @@ fn a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not
     assert!(why.contains("reading the root from the vault"), "{why}");
 }
 
+/// Verifies: REQ-VAULT-148, REQ-VAULT-249. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     use atomos_vault::authority::SERVERS_KEY;
@@ -1284,6 +1367,8 @@ fn asking_as(processes: &Path, unit: Option<&str>) {
     atomos_testkit::peers::placed(processes, std::process::id(), &group);
 }
 
+/// Verifies: REQ-VAULT-109, REQ-VAULT-117, REQ-PERM-83. Technique: decision-table, partition,
+/// fault-injection. Oracle: specification.
 #[test]
 fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     let temporary = directory("early");
@@ -1385,12 +1470,14 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     answered.join().expect("answered");
 }
 
-// Requirement: the early key goes to the unit that loads it alone, named by
-// the kernel (Q-399, R22.35). Technique: breaker -- the process that asked
-// as systemd for that unit hands its connection over and ends, its number
-// placed in the unit; oracle: the connection is given nothing, and the key
-// is given once all the same to the unit's process asking after it (the
-// control), which a share given away could not be.
+/// Verifies: REQ-VAULT-109, REQ-PERM-83. Technique: partition. Oracle: specification.
+///
+/// The early key goes to the unit that loads it alone, named by the kernel
+/// (Q-399, R22.35). A breaker: the process that asked as systemd for that
+/// unit hands its connection over and ends, its number placed in the unit;
+/// decided by the connection given nothing, and the key given once all the
+/// same to the unit's process asking after it (the control), which a share
+/// given away could not be.
 #[test]
 fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_the_unit_s() {
     let at = short();
@@ -1432,6 +1519,7 @@ fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_
     served.join().expect("served").expect("all given");
 }
 
+/// Verifies: REQ-VAULT-109, REQ-VAULT-249. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     // Bound and never listening: accept(2) refuses at once, and the early
@@ -1476,6 +1564,7 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     assert!(early::serve(&listener, giving, std::time::Instant::now()).is_ok());
 }
 
+/// Verifies: REQ-VAULT-151. Technique: scenario. Oracle: specification.
 #[test]
 fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another_cannot_be() {
     // F11: a vault that no longer holds the pair's authority -- or one that
@@ -1581,6 +1670,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     assert!(bytes(&second, &nts).is_some_and(|issued| Some(issued) != bytes(&first, &nts)));
 }
 
+/// Verifies: REQ-VAULT-144. Technique: decision-table. Oracle: specification.
 #[test]
 fn what_is_issued_names_the_root_that_ends_first() {
     // The watch says the root that ends first by its own entry: the
@@ -1635,6 +1725,8 @@ fn what_is_issued_names_the_root_that_ends_first() {
     assert!(issue::Issued::default().ending_root().is_none());
 }
 
+/// Verifies: REQ-VAULT-148, REQ-VAULT-150, REQ-VAULT-151. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_not() {
     // Each part on its own: the project's root gone and the pair's there,
@@ -1682,6 +1774,7 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
     assert!(fresh.holds(&issue::kept_as(&certificate)));
 }
 
+/// Verifies: REQ-VAULT-151, REQ-VAULT-249. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_said() {
     // The device vault's file cannot be written -- its directory gone --
@@ -1733,6 +1826,7 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     assert!(!kept.holds(&issue::kept_as(&certificate)));
 }
 
+/// Verifies: REQ-VAULT-151. Technique: partition. Oracle: specification.
 #[test]
 fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
     // Nothing kept -- a device vault in memory, this boot's alone -- and

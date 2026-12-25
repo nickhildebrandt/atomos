@@ -482,6 +482,11 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     }
 }
 
+/// State transition of a run (serving, past its longest with a call open,
+/// ended), oracle the program's contract ([`Serving`]'s longest: a run
+/// past it accepts nothing more and ends once the calls it has end): the
+/// run ends only once its open call ends, and a connection after its end
+/// waits in the socket for the next run, which serves it.
 #[test]
 fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits() {
     let said = Said::default();
@@ -519,8 +524,13 @@ fn a_run_ends_at_its_longest_once_its_calls_ended_and_the_next_serves_what_waits
         );
         // Past its longest, it ends only once the call open ends: no end
         // within twice its longest, the window the claim is about.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a window that is the case's subject (§5d rule 44): twice the run's longest, in which the run is not to end with a call open; an event would be the run's word that its longest is over and it waits for the calls open to end, which serve does not give"
+        )]
+        let within = end.recv_timeout(short.longest * 2);
         assert_eq!(
-            end.recv_timeout(short.longest * 2),
+            within,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout),
             "the run ended with a call open"
         );

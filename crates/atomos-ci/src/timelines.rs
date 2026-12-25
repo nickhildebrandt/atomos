@@ -382,7 +382,7 @@ mod tests {
         // Technique: error guessing -- a test's directory gone between the
         // listing of its program's and its own read. Oracle: none of it
         // read, and no failure.
-        assert!(directories(Path::new("/nonexistent/records")).is_empty());
+        assert_eq!(directories(Path::new("/nonexistent/records")), Vec::new());
     }
 
     #[test]

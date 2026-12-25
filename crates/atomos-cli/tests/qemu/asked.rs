@@ -78,10 +78,10 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     // Typed once the console's agent reads, as the asking machine's is: its
     // prompt on the line.
     let asking = "Starting password query on /dev/ttyS0";
-    let _ = machine.until_said(asking, 1, Timeout::Boot.duration());
+    let _ = machine.until_said(asking, 1, Timeout::Boot);
     asked_on_the_line(&machine, ASKED, 1);
     machine.type_line(&own);
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     assert!(
         reported(&answered)
             .iter()
@@ -102,17 +102,17 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
         &key,
         &format!(
             "systemctl stop systemd-ask-password-console.path \
-             systemd-ask-password-console.service systemd-ask-password-wall.path \
-             systemd-ask-password-wall.service serial-getty@ttyS0.service 2>/dev/null; \
-             mkdir -p /run/systemd/system/{AGENT}.d && \
-             printf '[Unit]\\nConditionKernelCommandLine=\\n' \
-             >/run/systemd/system/{AGENT}.d/10-test.conf && \
-             systemctl daemon-reload && systemctl start {AGENT} && \
-             systemctl is-active {AGENT} && \
-             systemd-run --unit=atomos-test-question --description=atomos-test-question \
-             --property=Type=oneshot --no-block \
-             /bin/sh -c 'systemd-ask-password --no-tty --timeout=120 \"{QUESTION}\" \
-             >/run/atomos-test-answer'"
+            systemd-ask-password-console.service systemd-ask-password-wall.path \
+            systemd-ask-password-wall.service serial-getty@ttyS0.service 2>/dev/null; \
+            mkdir -p /run/systemd/system/{AGENT}.d && \
+            printf '[Unit]\\nConditionKernelCommandLine=\\n' \
+            >/run/systemd/system/{AGENT}.d/10-test.conf && \
+            systemctl daemon-reload && systemctl start {AGENT} && \
+            systemctl is-active {AGENT} && \
+            systemd-run --unit=atomos-test-question --description=atomos-test-question \
+            --property=Type=oneshot --no-block \
+            /bin/sh -c 'systemd-ask-password --no-tty --timeout=120 \"{QUESTION}\" \
+            >/run/atomos-test-answer'"
         ),
     );
     assert!(started, "the agent was not started:\n{why}");
@@ -125,7 +125,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     // console -- whether it ended well or not: then the answer is read once.
     let _ = machine.waiting_for(
         &format!("any of {QUESTION_ENDED:?}: the question's unit ended"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| {
             said.get(said.floor_char_boundary(from)..)
                 .is_some_and(|since| QUESTION_ENDED.iter().any(|ended| since.contains(ended)))

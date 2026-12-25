@@ -24,7 +24,6 @@ mod common;
 /// too; and asked again, one that is not there taken away already.
 #[test]
 fn the_harness_s_words_take_a_test_s_directory_away() {
-    use std::os::unix::fs::PermissionsExt as _;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-take-away-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -32,8 +31,7 @@ fn the_harness_s_words_take_a_test_s_directory_away() {
     let left = temporary.path().join("left");
     std::fs::create_dir_all(left.join("shut")).expect("a directory");
     std::fs::write(left.join("shut/file"), b"x").expect("a file");
-    std::fs::set_permissions(left.join("shut"), std::fs::Permissions::from_mode(0o500))
-        .expect("shut");
+    atomos_testkit::mode::set(left.join("shut"), 0o500).expect("shut");
     assert_eq!(
         std::fs::remove_dir_all(&left)
             .expect_err("not the tester's to remove")
@@ -63,8 +61,7 @@ fn the_harness_s_words_take_a_test_s_directory_away() {
 
     std::fs::create_dir_all(left.join("shut")).expect("a directory");
     std::fs::write(left.join("shut/file"), b"x").expect("a file");
-    std::fs::set_permissions(left.join("shut"), std::fs::Permissions::from_mode(0o500))
-        .expect("shut");
+    atomos_testkit::mode::set(left.join("shut"), 0o500).expect("shut");
     for asked in ["a directory only its warden may remove", "nothing"] {
         let out = common::atomos()
             .args([sandbox, path, take_away])

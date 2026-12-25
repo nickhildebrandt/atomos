@@ -303,7 +303,7 @@ fn a_refused_write_blocks_its_link_for_the_pass() {
     assert_eq!(
         atomos_error::said(error),
         "the kernel refused adding the address 192.168.10.1/24 to lan: Input/output error (os \
-         error 5)"
+       error 5)"
     );
     assert!(
         fake.held.link("lan").is_some_and(|lan| !lan.up),
@@ -645,8 +645,8 @@ fn an_address_another_node_holds_too_is_a_conflict() {
         Conflict::Duplicate(failed).to_string(),
         format!(
             "the address 192.168.10.1/24 on the link of index {lan} is held by another node of \
-             its network too, as duplicate address detection found, and is not used; it is left \
-             as it is"
+           its network too, as duplicate address detection found, and is not used; it is left \
+           as it is"
         )
     );
 }
@@ -1022,17 +1022,17 @@ fn the_journal_says_each_write_and_conflict_in_words() {
         }
         .to_string(),
         "the link iot is declared, and the kernel has a link of that name of another kind or on \
-         another link (Dummy); it is left as it is, never made again"
+       another link (Dummy); it is left as it is, never made again"
     );
     assert_eq!(
         Conflict::Route(route).to_string(),
         "the route to 198.51.100.0/24 in table 254 of metric 10 is intended, and another made \
-         one under the same key (protocol 4); it is left as it is"
+       one under the same key (protocol 4); it is left as it is"
     );
     assert_eq!(
         Conflict::Rule(rule).to_string(),
         "the IPv6 rule of priority 1001 is intended, and another made one like it (protocol 0); \
-         it is left as it is"
+       it is left as it is"
     );
     assert_eq!(
         Action::DeleteRule(rule).to_string(),
@@ -1109,7 +1109,7 @@ fn an_ipv6_address_at_another_length_is_atomos_s_to_replace_and_another_s_to_lea
         pass.conflicts[0].to_string(),
         format!(
             "the address 2001:db8:5::1 is intended at another length on the link of index {lab}, \
-             which holds it as another added it (protocol 0); it is left as it is"
+           which holds it as another added it (protocol 0); it is left as it is"
         )
     );
 }
@@ -1227,10 +1227,11 @@ fn protected_at_every_step(mut kernel: Fake, asked: &[Action]) -> bool {
 }
 
 proptest! {
-    // Each case makes two passes of some forty writes at most; a hundred
-    // cases cover the gateway's fourteen links taken away or not, and its
-    // objects, many times over.
-    #![proptest_config(atomos_testkit::properties::with_cases(100))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        100,
+        "Each case makes two passes of some forty writes at most; a hundred cases cover the \
+        gateway's fourteen links taken away or not, and its objects, many times over."
+    ))]
 
     #[test]
     fn from_any_state_a_pass_converges_and_the_next_writes_nothing(

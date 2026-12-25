@@ -354,6 +354,10 @@ pub struct Interface {
 }
 
 impl Pipe for Interface {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a transfer waits as long as the program under test asked of its pipe, as the kernel's does: the code's own bound, not the test's"
+    )]
     fn receive(&mut self, buffer: &mut [u8], timeout: Duration) -> Result<usize, Errno> {
         let until = Instant::now() + timeout;
         let mut state = self.bus.locked();

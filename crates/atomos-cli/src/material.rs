@@ -71,8 +71,8 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
             if std::fs::symlink_metadata(&public).is_ok() {
                 bail!(
                     "{} is there and {} is not: the public half of a key whose private half \
-                     is gone. A new pair would be made, and its public half could not be \
-                     written beside it. Put the private half back, or remove the public one",
+                   is gone. A new pair would be made, and its public half could not be \
+                   written beside it. Put the private half back, or remove the public one",
                     public.display(),
                     path.display()
                 );
@@ -104,10 +104,10 @@ pub(crate) fn no_machine_vault(directory: &Path) -> Result<(), Error> {
     if std::fs::symlink_metadata(&path).is_ok() {
         bail!(
             "{} is the machine's own vault as an atomos before kept it, beside its keys; its \
-             project's vault keeps it now, in the machine's compartment, and is the only one \
-             (Q-489). No keys directory of an atomos before is read, nor its vault taken in \
-             (decision 0082): move it away -- the next build makes the machine's vault anew, \
-             and a machine installed with the old one is installed anew",
+           project's vault keeps it now, in the machine's compartment, and is the only one \
+           (Q-489). No keys directory of an atomos before is read, nor its vault taken in \
+           (decision 0082): move it away -- the next build makes the machine's vault anew, \
+           and a machine installed with the old one is installed anew",
             path.display()
         );
     }
@@ -184,7 +184,7 @@ pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool, 
     if let Some(there) = there {
         bail!(
             "{} is there and {} is not: half of a Secure Boot db key pair, which no build \
-             signs with. Put the other half back, or remove this one and a new pair is made",
+           signs with. Put the other half back, or remove this one and a new pair is made",
             there.display(),
             missing.display()
         );
@@ -395,7 +395,7 @@ fn unlinked(path: &Path) -> Result<Option<std::fs::File>, Error> {
         Err(atomos_syscall_process::Errno::NOENT) => Ok(None),
         Err(atomos_syscall_process::Errno::LOOP) => bail!(
             "{} is a link: a private key is kept as a file of its own, and a link would make \
-             this build trust whatever it points at",
+           this build trust whatever it points at",
             path.display()
         ),
         Err(error) => Err(std::io::Error::from(error))
@@ -418,7 +418,7 @@ fn trusted(
     if metadata.uid() != owner {
         bail!(
             "{} belongs to user {}, not to the one building ({}): a key somebody else could \
-             have put there is a key the image would let in",
+           have put there is a key the image would let in",
             path.display(),
             metadata.uid(),
             owner
@@ -428,7 +428,7 @@ fn trusted(
     if mode & forbidden != 0 {
         bail!(
             "{} can be {may} by others (mode {mode:o}), so the key material in it cannot be \
-             trusted. `chmod {:o} {}` makes it the builder's alone",
+           trusted. `chmod {:o} {}` makes it the builder's alone",
             path.display(),
             mode & !forbidden,
             path.display()
@@ -476,9 +476,9 @@ pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>
             } else if made_now {
                 bail!(
                     "{} appeared while this build was making the key it names. The image \
-                     trusts the key this build made, and nobody would have it, so the image \
-                     is not put in place; another build at the same time is the likely \
-                     cause",
+                   trusts the key this build made, and nobody would have it, so the image \
+                   is not put in place; another build at the same time is the likely \
+                   cause",
                     path.display()
                 );
             }
@@ -663,8 +663,8 @@ pub(crate) fn locked(
         Ok(held) => Ok(held),
         Err(atomos_syscall_process::locked::Untaken::Held(_)) => anyhow::bail!(
             "{} is held by another command {doing}, and was not let go within {} seconds: a \
-             lock is let go when its command ends, so one is still running -- let it finish, \
-             or stop it, and run this again",
+           lock is let go when its command ends, so one is still running -- let it finish, \
+           or stop it, and run this again",
             lock.display(),
             wait.as_secs()
         ),
@@ -732,13 +732,11 @@ mod tests {
 
     #[test]
     fn a_directory_that_cannot_keep_a_key_stops_the_build_before_it_starts() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("unwritable");
         std::fs::create_dir_all(&directory.path).expect("made");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&directory.path, 0o500).expect("read-only");
         let refused = ready(&directory.path, &wanted());
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
+        atomos_testkit::mode::set(&directory.path, 0o700)
             .expect("writable again, so it can be removed");
         let said = format!("{:#}", refused.expect_err("refused"));
         assert!(said.contains("cannot be written to"), "{said}");
@@ -789,7 +787,6 @@ mod tests {
         // where it is missing -- an update signed with another key strands
         // every installed machine at its next start -- but says how one is
         // made; asked for one where one is, it is refused.
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("pcr-policy");
         let said = format!(
             "{:#}",
@@ -836,7 +833,7 @@ mod tests {
             print(&made)
         );
         // One others may read is not trusted; one that is no key is said.
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        atomos_testkit::mode::set(&path, 0o644).expect("chmod");
         let said = format!(
             "{:#}",
             super::pcr_policy_key(&directory.path).expect_err("read by others")
@@ -1009,13 +1006,12 @@ mod tests {
 
     #[test]
     fn a_key_or_directory_others_can_touch_is_not_trusted() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("open");
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         keep(&directory.path, &material).expect("it is written");
 
         let key = directory.path.join("ssh-nick");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("opened");
+        atomos_testkit::mode::set(&key, 0o644).expect("opened");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("refused")
@@ -1023,15 +1019,13 @@ mod tests {
         assert!(said.contains("can be read by others"), "{said}");
         assert!(said.contains("chmod 600"), "and says how: {said}");
 
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("closed");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
-            .expect("opened");
+        atomos_testkit::mode::set(&key, 0o600).expect("closed");
+        atomos_testkit::mode::set(&directory.path, 0o777).expect("opened");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("refused")
         );
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
-            .expect("closed again");
+        atomos_testkit::mode::set(&directory.path, 0o700).expect("closed again");
         assert!(said.contains("can be written to by others"), "{said}");
     }
 
@@ -1040,13 +1034,11 @@ mod tests {
         // A umask of 002 with a group per user leaves every directory
         // writable by that group, which is the builder alone; any other group
         // is other people.
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("group");
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         keep(&directory.path, &material).expect("it is written");
         let mode = |bits| {
-            std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(bits))
-                .expect("chmod");
+            atomos_testkit::mode::set(&directory.path, bits).expect("chmod");
         };
 
         mode(0o770);
@@ -1086,13 +1078,12 @@ mod tests {
     #[test]
     fn a_key_another_user_owns_is_not_trusted_and_says_whose_it_is() {
         use std::os::unix::fs::MetadataExt as _;
-        use std::os::unix::fs::PermissionsExt as _;
 
         let directory = Directory::new("owner");
         private_dir(&directory);
         let key = directory.path.join("ssh-nick");
         std::fs::write(&key, "a key").expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         let metadata = std::fs::metadata(&key).expect("there");
         let builder = metadata.uid();
         let another = builder.wrapping_add(1);
@@ -1104,7 +1095,7 @@ mod tests {
             said,
             format!(
                 "{} belongs to user {builder}, not to the one building ({another}): a key \
-                 somebody else could have put there is a key the image would let in",
+               somebody else could have put there is a key the image would let in",
                 key.display()
             )
         );
@@ -1150,16 +1141,12 @@ mod tests {
     }
 
     fn private_dir(directory: &Directory) {
-        use std::os::unix::fs::PermissionsExt as _;
         std::fs::create_dir_all(&directory.path).expect("made");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
-            .expect("the builder's alone");
+        atomos_testkit::mode::set(&directory.path, 0o700).expect("the builder's alone");
     }
 
     #[test]
     fn the_secure_boot_key_is_both_halves_always_and_the_builder_s_alone() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = Directory::new("secure-boot");
         private_dir(&directory);
         let (key, certificate) = (
@@ -1181,14 +1168,14 @@ mod tests {
         let said = format!("{:#}", secure_boot(&directory.path).expect_err("half"));
         assert!(said.starts_with("no Secure Boot db key in "), "{said}");
         std::fs::write(&key, "the key").expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         let (held, said_with) = secure_boot(&directory.path).expect("both");
         assert_eq!(
             (held.expose_secret(), said_with.as_str()),
             ("the key", "the certificate")
         );
         // Readable by others: not trusted.
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o644).expect("a mode");
         let said = format!("{:#}", secure_boot(&directory.path).expect_err("readable"));
         assert!(
             said.starts_with(&format!(
@@ -1198,7 +1185,7 @@ mod tests {
             "{said}"
         );
         // The key without its certificate.
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         std::fs::remove_file(&certificate).expect("removed");
         let said = format!(
             "{:#}",
@@ -1219,12 +1206,10 @@ mod tests {
         // directory of keys is before the private key goes in, not after:
         // into one anybody may write to, somebody else could have put a
         // link where the key goes, or take it away again.
-        use std::os::unix::fs::PermissionsExt as _;
 
         let directory = Directory::new("open");
         std::fs::create_dir_all(&directory.path).expect("made");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
-            .expect("open to all");
+        atomos_testkit::mode::set(&directory.path, 0o777).expect("open to all");
         let said = format!(
             "{:#}",
             secure_boot_made(&directory.path, "test").expect_err("open to all")
@@ -1254,8 +1239,6 @@ mod tests {
 
     #[test]
     fn a_key_that_is_no_file_or_cannot_be_opened_is_refused_saying_which() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = Directory::new("unopened");
         private_dir(&directory);
         let key = directory.path.join("ssh-nick");
@@ -1270,12 +1253,12 @@ mod tests {
         );
         std::fs::remove_dir(&key).expect("removed");
         std::fs::write(&key, "a key").expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o000)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o000).expect("a mode");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("unopened")
         );
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         assert!(
             said.starts_with(&format!("reading the key at {}", key.display())),
             "{said}"
@@ -1286,13 +1269,11 @@ mod tests {
     /// no UTF-8 are refused, naming the file and nothing of what it holds.
     #[test]
     fn a_key_that_is_no_text_is_refused_without_its_bytes() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = Directory::new("binary");
         private_dir(&directory);
         let key = directory.path.join("ssh-nick");
         std::fs::write(&key, [b's', b'e', 0xff, 0xfe]).expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("no text")

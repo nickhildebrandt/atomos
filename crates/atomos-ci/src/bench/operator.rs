@@ -687,11 +687,7 @@ esac
         let said = atomos_error::said(&error);
         assert!(said.contains("could not be read"), "{said}");
         let planted = project(&root.path().join("c"), &[CHOICE], None);
-        std::fs::set_permissions(
-            planted.1.join("gw.atomos.yaml"),
-            std::os::unix::fs::PermissionsExt::from_mode(0o444),
-        )
-        .expect("read-only");
+        atomos_testkit::mode::set(planted.1.join("gw.atomos.yaml"), 0o444).expect("read-only");
         let error = operated(&planted, &OPERATION, false).expect_err("unwritten");
         let said = atomos_error::said(&error);
         assert!(said.contains("could not be written"), "{said}");

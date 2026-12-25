@@ -284,6 +284,10 @@ fn sent(voice: &UdpSocket, due: &Due) {
         .bytes()
         .map_err(said_of)
         .and_then(|bytes| voice.send_to(&bytes, due.to).map_err(said_of));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the responder says where it answered from, its own socket's address"
+    )]
     say(&responder::sent(
         due,
         voice.local_addr().ok(),
@@ -346,7 +350,9 @@ mod tests {
     #[test]
     fn an_answer_waiting_out_its_delay_is_sent_before_the_responder_ends() {
         let heard = UdpSocket::bind("127.0.0.1:0").expect("a socket");
-        let asked_at = heard.local_addr().expect("bound");
+        let asked_at = atomos_testkit::port::Port::of_datagrams(&heard)
+            .map(|port| port.address())
+            .expect("bound");
         let asker = UdpSocket::bind("127.0.0.1:0").expect("a socket");
         asker.set_nonblocking(true).expect("not blocking");
         let voice = Arc::new(UdpSocket::bind("127.0.0.1:0").expect("a socket"));
@@ -388,7 +394,13 @@ mod tests {
         let (length, from) = asker
             .recv_from(&mut answer)
             .expect("the answer, sent before the responder ended");
-        assert_eq!(from, voice.local_addr().expect("bound"), "from the scanner");
+        assert_eq!(
+            from,
+            atomos_testkit::port::Port::of_datagrams(&voice)
+                .map(|port| port.address())
+                .expect("bound"),
+            "from the scanner"
+        );
         let answer = atomos_mdns::message::read(&answer[..length]).expect("an answer");
         assert_eq!(answer.id, 0x1234, "the query's");
         assert_eq!(answer.answers.len(), 1, "a pointer to itself");

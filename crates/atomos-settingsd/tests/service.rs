@@ -122,7 +122,7 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
     assert_eq!(
-        told.recv_timeout(Timeout::Start.duration()).as_deref(),
+        atomos_testkit::waited::received(&told, Timeout::Start).as_deref(),
         Ok("READY=1")
     );
     // The low battery: no power-saver to place, and none said.

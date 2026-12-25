@@ -485,7 +485,8 @@ fn a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes() {
     std::fs::create_dir(&project).expect("the project's directory");
     for entry in std::fs::read_dir(Path::new(EXAMPLES).join("office")).expect("the office") {
         let entry = entry.expect("listed");
-        std::fs::copy(entry.path(), project.join(entry.file_name())).expect("copied");
+        atomos_testkit::mode::copied(entry.path(), project.join(entry.file_name()))
+            .expect("copied");
     }
     let gateway = project.join("gw01.atomos.yaml");
     let written = std::fs::read_to_string(&gateway).expect("the gateway's file");

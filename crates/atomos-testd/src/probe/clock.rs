@@ -418,6 +418,10 @@ pub(crate) fn bound(interface: &Path) -> Result<UnixListener, String> {
         _ => {}
     }
     let listener = UnixListener::bind(interface).map_err(failed)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the clock's interface, a socket every probe connects to: a socket, never a program"
+    )]
     std::fs::set_permissions(interface, std::fs::Permissions::from_mode(0o666)).map_err(failed)?;
     Ok(listener)
 }
@@ -865,6 +869,12 @@ fn handing_on(
         let refused = |port| move |error: std::io::Error| format!("{}: {}", at(port), said(&error));
         let requests = UdpSocket::bind(at(ntp)).map_err(refused(ntp))?;
         let exchanges = TcpListener::bind(at(nts_ke)).map_err(refused(nts_ke))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the relay says the addresses it bound -- port 0 where a test asks it to -- \
+                      and its threads hold both sockets for as long as it serves: the form \
+                      CONTRIBUTING.md §5d rule 37 prefers"
+        )]
         handed.bound.push((
             requests.local_addr().map_err(refused(ntp))?,
             exchanges.local_addr().map_err(refused(nts_ke))?,
@@ -959,6 +969,7 @@ mod tests {
     use atomos_syscall::time::{Timespec, Timex, TimexModes, TimexStatus};
     use atomos_syscall_process::Errno;
     use atomos_test_world::clock;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
     use atomos_time_interface::client::Client;
     use atomos_time_interface::serving::Serving;
@@ -1073,8 +1084,7 @@ mod tests {
             harness_writer.write_all(head).expect("said");
             let mut taken = 0;
             while taken < left.len() + head.len() {
-                taken += read
-                    .recv_timeout(Timeout::Answer.duration())
+                taken += atomos_testkit::waited::received(&read, Timeout::Answer)
                     .expect("the port read what it was sent");
             }
             harness_writer.write_all(b"00\n").expect("said");
@@ -1087,7 +1097,7 @@ mod tests {
             harness_writer.write_all(b"soon\n").expect("said");
             asked(&mut line);
             // Never answered, then gone, once the question was given up on.
-            told.recv_timeout(Timeout::Answer.duration())
+            atomos_testkit::waited::received(&told, Timeout::Answer)
                 .expect("the question given up on");
         });
         assert_eq!(
@@ -1336,7 +1346,8 @@ mod tests {
         // The time server: answers each request with its transmit time as
         // the origin, after an answer to somebody else's.
         let server = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let time_server = server.local_addr().expect("its address");
+        let time_port = Port::of_datagrams(&server).expect("its port");
+        let time_server = time_port.address();
         std::thread::spawn(move || {
             let mut request = [0_u8; 1_500];
             while let Ok((length, client)) = server.recv_from(&mut request) {
@@ -1349,7 +1360,8 @@ mod tests {
         });
         // The key exchange's server: says what it heard, back.
         let exchange = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let key_exchange = exchange.local_addr().expect("its address");
+        let exchange_port = Port::of_listener(&exchange).expect("its port");
+        let key_exchange = exchange_port.address();
         std::thread::spawn(move || {
             for stream in exchange.incoming().flatten() {
                 let mut reading = stream.try_clone().expect("cloned");
@@ -1421,7 +1433,8 @@ mod tests {
         // A request waiting at a socket that is given up on after it: handed
         // on, answered, and the relay ended with the socket.
         let ending = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let at = ending.local_addr().expect("its address");
+        let ending_port = Port::of_datagrams(&ending).expect("its port");
+        let at = ending_port.address();
         // One too short to be a request first, which nothing answers.
         client.send_to(&request[..8], at).expect("said");
         request[40..48].copy_from_slice(b"the last");
@@ -1436,7 +1449,8 @@ mod tests {
         assert_eq!(&answer[24..length.min(32)], b"the last");
         // A server that never answers, and a request too short to be one.
         let silent = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let silent_at: SocketAddr = silent.local_addr().expect("its address");
+        let silent_port = Port::of_datagrams(&silent).expect("its port");
+        let silent_at: SocketAddr = silent_port.address();
         assert_eq!(answered_by(&request, silent_at), None);
         assert_eq!(answered_by(&request[..8], time_server), None);
     }
@@ -1916,6 +1930,11 @@ mod tests {
         assert_eq!(super::adjusted(&Timex::READ), Ok(()));
     }
 
+    /// Partition of serve-time's arguments and ports (none, no address, an
+    /// address not one, a port taken, an address it can serve), oracle the
+    /// program's contract: each it cannot serve fails at once, with its
+    /// reason, and one it can is served for as long as its threads run;
+    /// the threads' end is a failure where one panicked.
     #[test]
     fn serve_time_is_handed_addresses_and_fails_where_it_cannot_serve_them() {
         let unset = || Err("unset".to_owned());
@@ -1938,9 +1957,14 @@ mod tests {
             ExitCode::FAILURE
         );
         let taken = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let port = taken.local_addr().expect("its address").port();
+        let held = Port::of_datagrams(&taken).expect("its port");
         assert_eq!(
-            serving(&["127.0.0.1".to_owned()], (port, 0), servers, unset),
+            serving(
+                &["127.0.0.1".to_owned()],
+                (held.number(), 0),
+                servers,
+                unset
+            ),
             ExitCode::FAILURE
         );
         // Served, on ports of its own, for as long as its threads run: a
@@ -1950,8 +1974,13 @@ mod tests {
         std::thread::spawn(move || {
             let _ = ended.send(serving(&["127.0.0.1".to_owned()], (0, 0), servers, unset));
         });
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a window that is the case's subject (§5d rule 44): 200 ms in which serve-time is not to end; an event would be serve-time's word of the addresses it bound and serves, which handing_on returns and serving does not say"
+        )]
+        let within = said.recv_timeout(Duration::from_millis(200));
         assert_eq!(
-            said.recv_timeout(Duration::from_millis(200)),
+            within,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout),
             "serve-time ended"
         );
@@ -1969,8 +1998,8 @@ mod tests {
     #[test]
     fn a_key_exchange_to_a_server_that_is_not_there_is_not_piped() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
-        let client =
-            TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
+        let bound = Port::of_listener(&listener).expect("its port");
+        let client = TcpStream::connect(bound.address()).expect("connected");
         let (_held, refusing) = atomos_testkit::listening::refusing();
         assert!(piped(client, SocketAddr::V4(refusing)).is_err());
     }

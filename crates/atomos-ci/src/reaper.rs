@@ -116,6 +116,10 @@ pub fn reaped(arguments: &[String]) -> ExitCode {
 ///
 /// [`Error`] where the signals, the reaper or the driver could not be set
 /// up, or the driver could not be waited for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the reaper waits for the driver, its own child, for as long as the driver runs: its end is the reaper's -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 pub fn reaping(driver: &Program, output: &Output) -> Result<Exit, Error> {
     note_signals(&HANDED_ON).map_err(Error::Noted)?;
     process::set_child_subreaper().map_err(Error::Subreaper)?;
@@ -228,6 +232,23 @@ fn reaped_all() -> bool {
             Err(errno) => return errno == Errno::CHILD,
         }
     }
+}
+
+/// `child`, a child of this process whose end a wait that reaps nothing
+/// (`waitid` with `WNOWAIT`) has named already, reaped: how it ended. The
+/// one reaping of such a child outside [`reaping`], which reaps its driver
+/// the same way.
+///
+/// # Errors
+///
+/// What the kernel answered the wait with.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a child whose end was already learnt is reaped: the wait returns at once, so it \
+              takes no bound -- a product's wait, no test's (CONTRIBUTING.md \u{a7}5d rule 35)"
+)]
+pub fn reaped_once_ended(child: &mut std::process::Child) -> Result<Exit, std::io::Error> {
+    child.wait().map(Exit::of)
 }
 
 /// Whether this driver was started by the reaper `told` names, and hears

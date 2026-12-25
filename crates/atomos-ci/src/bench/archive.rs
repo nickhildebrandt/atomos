@@ -126,6 +126,12 @@ impl Archive {
     ) -> Result<Self, Error> {
         std::fs::create_dir_all(store).map_err(|error| Error::Unmade(store.to_owned(), error))?;
         let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(Error::Unbound)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the bench's own archive binds port 0 and says the address it got to the \
+                      builds it serves, keeping the listener until it is dropped: the form \
+                      CONTRIBUTING.md §5d rule 37 prefers"
+        )]
         let address = listener.local_addr().map_err(Error::Unbound)?;
         let stopping = Arc::new(AtomicBool::new(false));
         let counted = Arc::new(Counted::default());
@@ -488,6 +494,8 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
     use std::sync::{Arc, Mutex, PoisonError};
 
+    use atomos_testkit::port::Port;
+
     use super::{Archive, Counted, Request, Served};
 
     /// A file of the stand-in's pool: a hundred bytes, each its offset.
@@ -499,7 +507,10 @@ mod tests {
     /// asked of it.
     fn archive() -> (String, Arc<Mutex<HashMap<String, usize>>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a socket");
-        let address = listener.local_addr().expect("its address").to_string();
+        let address = Port::of_listener(&listener)
+            .expect("its port")
+            .address()
+            .to_string();
         let asked: Arc<Mutex<HashMap<String, usize>>> = Arc::default();
         let counting = Arc::clone(&asked);
         std::thread::spawn(move || {

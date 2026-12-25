@@ -353,8 +353,7 @@ fn within_half_a_minute(template: &'static str) -> Result<String, String> {
                 .map_err(|error| atomos_error::said(&error)),
         );
     });
-    heard
-        .recv_timeout(Timeout::Answer.duration())
+    atomos_testkit::waited::received(&heard, Timeout::Answer)
         .unwrap_or_else(|_| panic!("{template} is still rendering after half a minute"))
 }
 

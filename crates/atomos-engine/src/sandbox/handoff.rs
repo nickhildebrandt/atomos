@@ -199,6 +199,10 @@ pub(super) fn decoded(
 /// `commands` come on as its standard input -- and wait for it. A part that
 /// ends before it has read them all says how it ended, which says more than
 /// the pipe it left.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a part of the build is the engine's own child, waited for until it ends: the build's own bound is its stage's, not a test's (CONTRIBUTING.md §5d rule 35)"
+)]
 pub(super) fn handed_on<'a>(
     start: impl FnOnce(std::process::Stdio) -> super::Start<'a>,
     commands: &[u8],

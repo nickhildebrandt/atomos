@@ -424,13 +424,28 @@ mod tests {
         let held = waking.try_clone().expect("a copy");
         let mut datagram = [0_u8; 16];
         asker
-            .send_to(b"query", socket.local_addr().expect("bound"))
+            .send_to(
+                b"query",
+                atomos_testkit::port::Port::of_datagrams(&socket)
+                    .map(|port| port.address())
+                    .expect("bound"),
+            )
             .expect("sent");
         let (length, from) = super::next(&socket, &woken, &mut datagram).expect("heard");
         assert_eq!(&datagram[..length], b"query");
-        assert_eq!(from, asker.local_addr().expect("bound"));
+        assert_eq!(
+            from,
+            atomos_testkit::port::Port::of_datagrams(&asker)
+                .map(|port| port.address())
+                .expect("bound")
+        );
         asker
-            .send_to(b"another", socket.local_addr().expect("bound"))
+            .send_to(
+                b"another",
+                atomos_testkit::port::Port::of_datagrams(&socket)
+                    .map(|port| port.address())
+                    .expect("bound"),
+            )
             .expect("sent");
         super::end(waking);
         assert_eq!(

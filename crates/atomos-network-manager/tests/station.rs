@@ -1523,9 +1523,11 @@ fn twin(n: u8) -> Event {
 }
 
 proptest! {
-    // Each case is a sequence of up to eighty happenings; two hundred
-    // cases reach every pair of states with every reason many times over.
-    #![proptest_config(atomos_testkit::properties::with_cases(200))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        200,
+        "Each case is a sequence of up to eighty happenings; two hundred cases reach every \
+        pair of states with every reason many times over."
+    ))]
 
     #[test]
     fn whatever_wpa_supplicant_and_the_air_say_a_passphrase_is_never_given_away(
@@ -1786,9 +1788,11 @@ impl Card {
 }
 
 proptest! {
-    // Each case is up to sixty acts; three hundred cases reach every
-    // phase with every act many times over.
-    #![proptest_config(atomos_testkit::properties::with_cases(300))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        300,
+        "Each case is up to sixty acts; three hundred cases reach every phase with every act \
+        many times over."
+    ))]
 
     #[test]
     fn whatever_is_joined_left_or_scanned_a_scan_is_never_from_the_card_s_address_or_a_network_s(

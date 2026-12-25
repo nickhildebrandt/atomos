@@ -835,7 +835,7 @@ mod tests {
 
     /// The mode of `path`, set.
     fn mode(path: &std::path::Path, mode: u32) {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
+        atomos_testkit::mode::set(path, mode).expect("its mode");
     }
 
     #[test]
@@ -1100,7 +1100,7 @@ mod tests {
         assert_eq!(
             atomos_error::said(&error),
             "a person's forecast holds nothing that reads: a value is of another cell than \
-             its file's name"
+           its file's name"
         );
         assert!(!path.exists());
         // Longer than any forecast written.

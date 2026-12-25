@@ -74,7 +74,7 @@ impl Driven {
     fn ended(&mut self, within: Timeout) -> Option<ExitStatus> {
         let mut child = self.0.take()?;
         let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
-        let status = child.wait().ok();
+        let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).ok();
         status.filter(|_| ended)
     }
 }

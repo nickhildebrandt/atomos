@@ -57,7 +57,9 @@ fn resolver_on(
     reply: impl Fn(&[u8]) -> Vec<Vec<u8>> + Send + 'static,
 ) -> (SocketAddr, JoinHandle<Vec<Vec<u8>>>) {
     let socket = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
-    let address = socket.local_addr().expect("its address");
+    let address = atomos_testkit::port::Port::of_datagrams(&socket)
+        .expect("its address")
+        .address();
     let answering = std::thread::spawn(move || {
         let mut asked = Vec::new();
         for _ in 0..queries {
@@ -161,12 +163,17 @@ fn a_truncated_answer_is_asked_again_over_tcp() {
     // them: a port the UDP socket holds, which TCP binds too where it can.
     let (socket, listener) = loop {
         let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port");
-        let port = socket.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_datagrams(&socket)
+            .expect("its address")
+            .address()
+            .port();
         if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)) {
             break (socket, listener);
         }
     };
-    let address = socket.local_addr().expect("its address");
+    let address = atomos_testkit::port::Port::of_datagrams(&socket)
+        .expect("its address")
+        .address();
     let given = [IpAddr::V4(Ipv4Addr::new(192, 0, 2, 4))];
     let answering = std::thread::spawn(move || {
         for _ in 0..2 {
@@ -301,7 +308,9 @@ fn a_resolver_of_the_other_family_is_asked_from_its_own() {
 fn strays_that_keep_coming_end_the_wait_at_its_bound() {
     let within = Timeout::Answer.duration() / 100;
     let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let address = socket.local_addr().expect("its address");
+    let address = atomos_testkit::port::Port::of_datagrams(&socket)
+        .expect("its address")
+        .address();
     // A sender that answers nothing asked, a datagram each quarter of the
     // bound, for ten bounds.
     let straying = std::thread::spawn(move || {

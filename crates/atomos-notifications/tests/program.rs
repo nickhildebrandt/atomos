@@ -93,8 +93,7 @@ impl Daemon {
     }
 
     fn line(&mut self) -> String {
-        self.said
-            .recv_timeout(PATIENCE)
+        atomos_testkit::waited::received(&self.said, Timeout::Answer)
             .expect("the daemon says a line")
     }
 
@@ -107,7 +106,7 @@ impl Daemon {
             run::ended(&self.child, Timeout::Answer).expect("waited for"),
             "the daemon outlived SIGTERM"
         );
-        let status = self.child.wait().expect("its status");
+        let status = run::reaped(&mut self.child, Timeout::Answer).expect("its status");
         (status.success(), self.line())
     }
 
@@ -130,7 +129,7 @@ impl Daemon {
             run::ended(&self.child, Timeout::Answer).expect("waited for"),
             "the daemon outlived its bus"
         );
-        let status = self.child.wait().expect("its status");
+        let status = run::reaped(&mut self.child, Timeout::Answer).expect("its status");
         assert!(!status.success(), "{status:?}");
         self.line()
     }
@@ -139,8 +138,7 @@ impl Daemon {
 /// A daemon a failed test leaves is not left running.
 impl Drop for Daemon {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        run::stopped(&mut self.child);
     }
 }
 
@@ -194,12 +192,12 @@ fn recorded(path: &Path) -> usize {
 fn on_disk(path: &Path, count: usize) {
     let directory = path.parent().expect("the record's directory");
     assert!(
-        atomos_testkit::watched::made(directory, PATIENCE),
+        atomos_testkit::watched::made(directory, Timeout::Answer),
         "the record's directory {} was never made",
         directory.display()
     );
     assert!(
-        atomos_testkit::watched::until(directory, WatchFlags::MOVED_TO, PATIENCE, || {
+        atomos_testkit::watched::until(directory, WatchFlags::MOVED_TO, Timeout::Answer, || {
             recorded(path) == count
         }),
         "the record holds {} notification(s), not {count}",
@@ -467,10 +465,15 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     // word the watch wakes on is a later try's end.
     let mut looks = 0;
     assert!(
-        atomos_testkit::watched::until(&directory, WatchFlags::CLOSE_NOWRITE, PATIENCE, || {
-            looks += 1;
-            looks > 1
-        }),
+        atomos_testkit::watched::until(
+            &directory,
+            WatchFlags::CLOSE_NOWRITE,
+            Timeout::Answer,
+            || {
+                looks += 1;
+                looks > 1
+            }
+        ),
         "the daemon never tried to write the record again"
     );
     // The disk is given back: the next try writes what waited.

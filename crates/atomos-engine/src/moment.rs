@@ -513,10 +513,12 @@ mod tests {
     }
 
     proptest! {
-        // A text at the calendar's edges is where six fields meet, about one
-        // draw in a hundred: 4,096 draws reach each edge, and the same for
-        // the round trip's ends; each property takes milliseconds.
-        #![proptest_config(atomos_testkit::properties::with_cases(4096))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            4096,
+            "A text at the calendar's edges is where six fields meet, about one draw in a \
+             hundred: 4,096 draws reach each edge, and the same for the round trip's ends; \
+             each property takes milliseconds."
+        ))]
 
         /// Verifies: REQ-ENGINE-1, REQ-ENGINE-3. Technique: property, boundary. Oracle:
         /// invariant (no panic; a moment read is written back as the very

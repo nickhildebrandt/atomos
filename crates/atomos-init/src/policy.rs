@@ -92,6 +92,10 @@ pub enum Error {
 /// [`Error::Unsigned`] where the key is there without its signature at a
 /// start that is not Setup's, and [`Error::Copied`] where one cannot be
 /// read or written. Nothing is handed on after either of the first two.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the policy's signature and key are handed on read-only at 0444: data, never started"
+)]
 pub fn hand(from: &Path, root: &Path, setup: bool) -> Result<Handed, Error> {
     use std::os::unix::fs::PermissionsExt as _;
     let [signature, key] = FILES.map(|file| from.join(file));

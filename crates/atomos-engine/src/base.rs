@@ -115,7 +115,7 @@ pub enum Error {
     /// A link the build made points elsewhere than declared.
     #[error(
         "{recipe}: the recipe declares the link {path} to {declared}, and its build made it to \
-         {built}"
+        {built}"
     )]
     Target {
         /// The recipe's name.
@@ -131,7 +131,7 @@ pub enum Error {
     /// has.
     #[error(
         "{recipe}: /{path} is installed with mode {mode:04o} below a directory installed whole, \
-         whose files are 0644 or 0755: it is declared as a file of its own"
+        whose files are 0644 or 0755: it is declared as a file of its own"
     )]
     Mode {
         /// The recipe's name.
@@ -144,7 +144,7 @@ pub enum Error {
     /// A hard link the build made: no output declares one.
     #[error(
         "{recipe}: its build installed /{path} as a second name of a file, and a recipe \
-         declares no hard link"
+        declares no hard link"
     )]
     HardLink {
         /// The recipe's name.
@@ -208,7 +208,7 @@ pub enum Error {
     /// An extended attribute the build set, which no output declares.
     #[error(
         "{recipe}: its build gave /{path} an extended attribute, which no output declares: what \
-         a file of the image carries besides its bytes, mode and owner is atomos's to give"
+        a file of the image carries besides its bytes, mode and owner is atomos's to give"
     )]
     Attributes {
         /// The recipe's name.
@@ -227,13 +227,13 @@ pub enum Error {
     /// A lay into an image that holds something already.
     #[error(
         "the image holds {0} path(s) already: layer zero is laid into an empty image, never \
-         over another base"
+        over another base"
     )]
     Occupied(usize),
     /// A sysusers.d(5) file outside `/usr/lib/sysusers.d/`.
     #[error(
         "/{path} is a sysusers.d(5) file outside /usr/lib/sysusers.d: the base declares its \
-         accounts there alone, where nothing overrides them"
+        accounts there alone, where nothing overrides them"
     )]
     Elsewhere {
         /// Its path.
@@ -273,7 +273,7 @@ pub enum Error {
     /// A sysusers.d(5) name laid as something other than a file.
     #[error(
         "/{path} is a sysusers.d(5) name laid as a link or a directory: the base lays each \
-         declaration as a file, never a mask or a second name"
+        declaration as a file, never a mask or a second name"
     )]
     Unfiled {
         /// Its path.
@@ -1119,7 +1119,7 @@ mod tests {
         assert_eq!(
             refused(&elsewhere),
             "zlib-rs: the recipe declares the link /usr/lib/libz.so to libz.so.1, and its build \
-             made it to libz.so.1.3"
+            made it to libz.so.1.3"
         );
         let mut filed = destination(&zlib, 0o644);
         filed.remove("/usr/lib/libz.so").expect("removed");
@@ -1157,7 +1157,7 @@ mod tests {
             .expect_err("refused")
             .to_string(),
             "openssl: /usr/include/openssl/secret.h is installed with mode 0600 below a directory \
-             installed whole, whose files are 0644 or 0755: it is declared as a file of its own"
+            installed whole, whose files are 0644 or 0755: it is declared as a file of its own"
         );
         let mut made = destination(&openssl, 0o644);
         made.remove("/usr/include/openssl").expect("removed");
@@ -1232,7 +1232,7 @@ mod tests {
             .expect_err("refused")
             .to_string(),
             "openssl: its build installed /usr/share/openssl/two.h as a second name of a file, \
-             and a recipe declares no hard link"
+            and a recipe declares no hard link"
         );
     }
 
@@ -1277,7 +1277,7 @@ mod tests {
         assert_eq!(
             refused(&within, &tree),
             "openssl: /usr/include/openssl/one.h is declared twice, once below \
-             /usr/include/openssl, installed whole"
+            /usr/include/openssl, installed whole"
         );
         let zlib = recipe("zlib-rs");
         let mut attributed = destination(&zlib, 0o644);
@@ -1522,7 +1522,7 @@ mod tests {
         };
         assert!(refused(b"u other 200\n").starts_with(
             "zlib-rs: /var/lib/zlib/state belongs to zlib, which no sysusers.d(5) file of \
-                 the base declares"
+                the base declares"
         ));
         assert!(refused(b"u zlib -\n").starts_with("/usr/lib/sysusers.d/zlib.conf"));
         assert!(refused(b"u zlib 0\n").starts_with("the base's accounts"));
@@ -1558,7 +1558,7 @@ mod tests {
                 .expect_err("refused")
                 .to_string(),
             "/usr/lib/sysusers.d/mask.conf is a sysusers.d(5) name laid as a link or a \
-             directory: the base lays each declaration as a file, never a mask or a second name"
+            directory: the base lays each declaration as a file, never a mask or a second name"
         );
         let mut groupless = zlib.clone();
         if let Some(last) = groupless.outputs.runtime.last_mut() {
@@ -1628,7 +1628,7 @@ mod tests {
                 .expect_err("refused")
                 .to_string(),
             "the image holds 2 path(s) already: layer zero is laid into an empty image, never \
-             over another base"
+            over another base"
         );
         // A path below another recipe's file: each recipe's own tree holds,
         // and the image cannot.
@@ -1688,7 +1688,7 @@ mod tests {
                 .to_string(),
                 format!(
                     "{place}/basic.conf is a sysusers.d(5) file outside /usr/lib/sysusers.d: the \
-                     base declares its accounts there alone, where nothing overrides them"
+                    base declares its accounts there alone, where nothing overrides them"
                 )
             );
         }
@@ -1754,8 +1754,7 @@ mod tests {
                 "{}",
                 file
             );
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
-                .expect("opened");
+            atomos_testkit::mode::set(&path, 0o600).expect("opened");
             let written = std::fs::read(&path).expect(file);
             prop_assert_eq!(
                 image
@@ -1868,10 +1867,12 @@ mod tests {
     }
 
     proptest! {
-        // Each case starts systemd-sysusers once: 24 hold the oracle stage
-        // to about a second and still reach every shape the strategy has
-        // (three primaries, locks, fields, memberships, orders).
-        #![proptest_config(atomos_testkit::properties::with_cases(24))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            24,
+            "Each case starts systemd-sysusers once: 24 hold the oracle stage to about a \
+             second and still reach every shape the strategy has (three primaries, locks, \
+             fields, memberships, orders)."
+        ))]
 
         /// Requirement: the image's account databases are what
         /// `systemd-sysusers --root` writes from the base's sysusers.d(5)

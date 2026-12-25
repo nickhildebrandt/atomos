@@ -94,6 +94,10 @@ fn as_text(read: &[u8]) -> Result<SecretString, std::io::Error> {
 /// # Errors
 ///
 /// What the file system said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a passphrase left to seal is root's alone at 0600"
+)]
 pub fn left_to_seal(path: &Path, passphrase: &SecretString) -> Result<(), std::io::Error> {
     if let Some(directory) = path.parent() {
         match std::fs::DirBuilder::new().mode(0o700).create(directory) {

@@ -4,6 +4,7 @@
 //! and from outside.
 
 use atomos_config::expectations::{Breaker, Check, Expectation, Level, PACKAGE_LIST};
+use atomos_testkit::port::Port;
 
 use super::common::claims::{claims, claims_on};
 use super::common::projects::{alone, on};
@@ -34,6 +35,9 @@ fn holds_here(check: &Check) -> bool {
                 .iter()
                 .map(|word| word.replace(PACKAGE_LIST, list)),
         )
+        // A scan of every process of the machine: a program run through,
+        // which a loaded machine's thousands of processes make long.
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .status()
         .expect("it runs")
         .success()
@@ -789,7 +793,8 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
         );
     }
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-    let port = listener.local_addr().expect("its address").port();
+    let listening = Port::of_listener(&listener).expect("its port");
+    let port = listening.number();
     both(&format!("  - name: t\n    listening: tcp/{port}\n"), true);
     // Not listening: the local end of a connection the test holds, whose
     // port nothing listens on and nothing else can take while it lasts -- a
@@ -798,7 +803,8 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
     let port = held.local_addr().expect("its end").port();
     both(&format!("  - name: t\n    listening: tcp/{port}\n"), false);
     let socket = std::net::UdpSocket::bind(("127.0.0.1", 0)).expect("a port");
-    let port = socket.local_addr().expect("its address").port();
+    let receiving = Port::of_datagrams(&socket).expect("its port");
+    let port = receiving.number();
     both(&format!("  - name: t\n    listening: udp/{port}\n"), true);
     // A link broken by moving it aside, and put back.
     let link = test_claim(
@@ -935,8 +941,7 @@ fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
     ));
     // A name that is only part of another's is none.
     assert!(!ran("  - name: p\n    process: slee\n"));
-    let _ = sleeping.kill();
-    let _ = sleeping.wait();
+    atomos_testkit::run::stopped(&mut sleeping);
 }
 
 #[test]

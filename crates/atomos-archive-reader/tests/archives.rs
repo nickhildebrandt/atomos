@@ -11,7 +11,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use atomos_archive::{tar, zip};
@@ -472,8 +471,7 @@ fn a_changed_archive_keeps_its_permission_bits() {
     let root = scratch();
     let path = project_archive(root.path(), ".zip");
     // Bits no new archive has, so that only the old one's can give them.
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o640))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&path, 0o640).unwrap_or_else(|error| panic!("{}", said(&error)));
     let archive = opened(&path);
     let positions = archive
         .listing
@@ -682,7 +680,8 @@ fn an_archive_is_told_by_its_content_and_raw_lzma_by_its_name() {
     let root = scratch();
     let path = project_archive(root.path(), ".tar.gz");
     let misnamed = root.path().join("project.zip");
-    fs::copy(&path, &misnamed).unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::copied(&path, &misnamed)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(opened(&misnamed).format.compression, Compression::Gzip);
     let text = root.path().join("notes.txt");
     fs::write(&text, b"no archive at all").unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -826,19 +825,17 @@ fn an_archive_is_modifiable_by_its_type_and_the_rights_to_it() {
         &source,
     );
     let jar = root.path().join("program.jar");
-    fs::copy(&zip, &jar).unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::copied(&zip, &jar).unwrap_or_else(|error| panic!("{}", said(&error)));
     let locked = root.path().join("locked/held.zip");
-    fs::copy(&zip, &locked).unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::copied(&zip, &locked).unwrap_or_else(|error| panic!("{}", said(&error)));
     let folder = root.path().join("locked");
-    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&folder, 0o555).unwrap_or_else(|error| panic!("{}", said(&error)));
     let modifiable: Vec<bool> = [&zip, &gz, &jar, &locked]
         .iter()
         .map(|path| opened(path).modifiable)
         .collect();
     let rights = (reading::may_write(&locked), reading::may_write(&folder));
-    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&folder, 0o755).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(modifiable, [true, true, false, false]);
     assert_eq!(rights, (true, false));
     assert!(!reading::may_write(&root.path().join("missing")));
@@ -1026,7 +1023,7 @@ fn asked(program: &str, arguments: &[&str], folder: &Path) -> String {
         assert!(
             environment.join(pinned.trim_start_matches('/')).is_file(),
             "{pinned} is not in the pinned environment {}: name its package in \
-             ci/oracles/packages, and run `cargo xtask oracles pin`",
+           ci/oracles/packages, and run `cargo xtask oracles pin`",
             environment.display()
         );
     }

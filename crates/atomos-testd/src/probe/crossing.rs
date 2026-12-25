@@ -289,6 +289,7 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_testkit::listening;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::super::tests::standing;
@@ -426,6 +427,12 @@ mod tests {
         );
     }
 
+    /// Partition of the ports a listener is handed: a stream and a datagram
+    /// port it takes, and what is no port. Oracle: `listen`'s
+    /// contract -- it takes connections on its stream ports, sends each
+    /// datagram back on its datagram ports, and refuses what is no port.
+    /// Its echo and its refusal are waited for as events, within
+    /// [`Timeout::Start`] (`asked`).
     #[test]
     fn a_listener_takes_a_connection_and_sends_a_datagram_back() {
         use std::time::Instant;
@@ -461,7 +468,8 @@ mod tests {
         // The error a listener gives where its port is had already: on every
         // run, not only when another test took the candidate in between.
         let holder = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let number = holder.local_addr().expect("its address").port();
+        let held = Port::of_listener(&holder).expect("its port");
+        let number = held.number();
         let why =
             listen(Ipv4Addr::LOCALHOST, &[format!("tcp/{number}")]).expect_err("the port is held");
         assert!(
@@ -498,8 +506,11 @@ mod tests {
 
     /// The datagram sent back from `udp` -- sent again until it is -- and
     /// then a connection taken on `tcp`; or nothing, once the listener says
-    /// it could not take them or five seconds have passed. In that order,
-    /// because the echo proves whose both ports are: no program but the
+    /// it could not take them. A listener that took them echoes in the end,
+    /// however loaded the machine, so its wait is bounded by a category
+    /// alone, [`Timeout::Start`], a liveness bound (§5d rule 45), never by a
+    /// window past which a slow listener would be taken for none. In that
+    /// order, because the echo proves whose both ports are: no program but the
     /// listener echoes here, and the listener binds the stream port before
     /// the datagram port and answers on neither until it has both. A
     /// connection asked first could be taken by a foreign listener on a
@@ -519,7 +530,7 @@ mod tests {
         // connected, is told no refusal (Linux reports a port unreachable
         // to a connected datagram socket alone), so the next is sent once
         // the wait for the echo is over, never at once.
-        while started.elapsed() < Duration::from_secs(5) {
+        while started.elapsed() < Timeout::Start.duration() {
             if heard.try_recv().is_ok() {
                 return None;
             }

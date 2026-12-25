@@ -174,9 +174,8 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     // The first line the program says that `matches`, skipping others: a
     // run of failures is said at its 1st, 2nd, 4th... failure.
     let seen = |matches: &dyn Fn(&str) -> bool| loop {
-        let line = said
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("a line in time");
+        let line =
+            atomos_testkit::waited::received(&said, Timeout::Answer).expect("a line in time");
         if matches(&line) {
             return line;
         }
@@ -264,9 +263,7 @@ impl Driven {
     /// and it is killed.
     fn ended(&mut self, within: Timeout) -> Option<std::process::ExitStatus> {
         let mut child = self.0.take()?;
-        let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
-        let status = child.wait().ok();
-        status.filter(|_| ended)
+        atomos_testkit::run::reaped(&mut child, within).ok()
     }
 }
 

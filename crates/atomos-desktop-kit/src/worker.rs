@@ -353,7 +353,7 @@ mod tests {
         drop(ran);
         open.send(()).expect("the work waits");
         assert_eq!(
-            ended.recv_timeout(Timeout::Answer.duration()).ok(),
+            atomos_testkit::waited::received(&ended, Timeout::Answer).ok(),
             Some(10),
             "every message sent, none received, the work at its end"
         );
@@ -456,7 +456,7 @@ mod tests {
                 until(&context, "the run ended", || answer.borrow().is_some());
                 assert_eq!(*answer.borrow(), Some(true), "no owner to answer");
                 assert_eq!(
-                    stopped.recv_timeout(Timeout::Answer.duration()).ok(),
+                    atomos_testkit::waited::received(&stopped, Timeout::Answer).ok(),
                     Some(true),
                     "the work saw its cancel"
                 );
@@ -529,8 +529,7 @@ mod tests {
                     },
                     move |_, message: Noted| kept.borrow_mut().push(message.number),
                 );
-                let worker = sent
-                    .recv_timeout(Timeout::Answer.duration())
+                let worker = atomos_testkit::waited::received(&sent, Timeout::Answer)
                     .expect("the first message queued");
                 drop(owner);
                 // Ordering: Relaxed -- the flag was set on this same thread, by the owner's

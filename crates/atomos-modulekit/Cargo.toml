@@ -26,6 +26,9 @@ atomos-config = { workspace = true }
 # The order the modules run in, and the cycles that leave none: the one
 # dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
+# The names and paths a declaration is spelled in, from the leaf of owned
+# objects the composition keys by (decision 0275 point 5, roadmap M3.170).
+atomos-objects = { workspace = true }
 # The programs of atomos's own a module runs, as the one table of them
 # places each (crates/atomos-programs).
 atomos-programs = { workspace = true }
@@ -46,6 +49,8 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
+# The mode a test gives a source, through atomos_testkit::mode, and a
+# source someone may execute written by a process of its own (§5d rule 36).
 atomos-testkit = { workspace = true }
 # The migrations' rules over generated declarations (CONTRIBUTING §7);
 # a module's name, and the closure of a machine's modules, held to their

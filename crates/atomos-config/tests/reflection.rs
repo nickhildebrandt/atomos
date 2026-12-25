@@ -54,12 +54,12 @@ fn reflecting_project(machines: &[&str]) -> String {
     format!(
         "name: home\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
          networks:\n  - name: a\n    range: 10.0.1.0/24\n    vlan: 11\n  - name: b\n    \
-         range: 10.0.2.0/24\n    vlan: 12\n    isolation: none\n  - name: c\n    range: \
-         10.0.4.0/24\n    vlan: 14\n  - name: joined\n    range: 10.0.3.0/24\n    vlan: 13\n    \
-         internet: none\n  - name: outside\n    internet: outbound\n    range: 192.168.1.0/24\n    \
-         vlan: 15\n  - name: tunnel\n    range: 10.9.0.0/24\n    wireguard:\n      peers:\n        \
-         - name: laptop\n          tunnel: split\n          address: 10.9.0.11\n          key: \
-         generate\n  - name: wan\n    internet: exposed\n    vlan: 7\nmachines:\n{listed}"
+       range: 10.0.2.0/24\n    vlan: 12\n    isolation: none\n  - name: c\n    range: \
+       10.0.4.0/24\n    vlan: 14\n  - name: joined\n    range: 10.0.3.0/24\n    vlan: 13\n    \
+       internet: none\n  - name: outside\n    internet: outbound\n    range: 192.168.1.0/24\n    \
+       vlan: 15\n  - name: tunnel\n    range: 10.9.0.0/24\n    wireguard:\n      peers:\n        \
+       - name: laptop\n          tunnel: split\n          address: 10.9.0.11\n          key: \
+       generate\n  - name: wan\n    internet: exposed\n    vlan: 7\nmachines:\n{listed}"
     )
 }
 
@@ -73,12 +73,12 @@ fn router_routing(routes: &str) -> String {
     };
     format!(
         "networks:\n  - network: a\n    role: provider\n  - network: b\n    role: provider\n  - \
-         network: c\n    role: provider\n  - network: joined\n    address: 10.0.3.5\n  - network: \
-         outside\n    address: dhcp\n    priority: 2\n  - network: tunnel\n    role: provider\n  - \
-         network: wan\n    address: 203.0.113.2/24\n    gateway: 203.0.113.1\n    priority: 1\n\
+       network: c\n    role: provider\n  - network: joined\n    address: 10.0.3.5\n  - network: \
+       outside\n    address: dhcp\n    priority: 2\n  - network: tunnel\n    role: provider\n  - \
+       network: wan\n    address: 203.0.113.2/24\n    gateway: 203.0.113.1\n    priority: 1\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
          acknowledge:\n  - warning: clients-not-isolated\n    subject: b\n    because: the lab \
-         bench's instruments speak to each other directly\n{firewall}"
+       bench's instruments speak to each other directly\n{firewall}"
     )
 }
 
@@ -102,8 +102,8 @@ fn routed_config(routes: &str) -> Config {
 fn ssh_on(network: &str) -> String {
     format!(
         "users:\n  - name: lena\n    shell: /bin/bash\n    service: false\nssh:\n  \
-         reachable_from: [{network}]\n  users:\n    - user: lena\n      keys:\n        - \
-         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse lena@desk\n"
+       reachable_from: [{network}]\n  users:\n    - user: lena\n      keys:\n        - \
+       ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse lena@desk\n"
     )
 }
 
@@ -120,8 +120,8 @@ fn server(network: &str, address: &str) -> String {
 fn pooled(address: &str, holds: &str, more: &str) -> String {
     format!(
         "networks:\n  - network: a\n    address: {address}\nvault:\n  unlock: passphrase\npools:\n  \
-         - name: data\n    disks: 1\n    mirrored: false\n    encrypted: true\n    datasets:\n      \
-         - name: srv\n        path: /srv\n{holds}{more}"
+       - name: data\n    disks: 1\n    mirrored: false\n    encrypted: true\n    datasets:\n      \
+       - name: srv\n        path: /srv\n{holds}{more}"
     )
 }
 
@@ -310,7 +310,7 @@ fn a_machine_s_openings_on_an_isolated_network_join_into_one_reach_of_its_addres
     // every port it opens there, in order.
     let files = format!(
         "{}services:\n  - name: echo\n    command: [/usr/bin/socat, \"TCP-LISTEN:7000,fork\", \
-         \"EXEC:/usr/bin/cat\"]\n    speaks: [tcp/7000]\n    reachable_from: [a]\n",
+       \"EXEC:/usr/bin/cat\"]\n    speaks: [tcp/7000]\n    reachable_from: [a]\n",
         server("a", "10.0.1.20")
     );
     let config = router_among(&[("files", &files)], "");
@@ -333,8 +333,8 @@ fn a_service_on_the_reflector_s_port_is_refused_naming_the_route_that_makes_it()
     // other side of the conflict, the route the reflector answers for, at
     // its line. A project's assembly refuses it.
     let services = "services:\n  - name: echo\n    command: [/usr/bin/socat, \
-                    \"UDP-LISTEN:5353,fork\", \"EXEC:/usr/bin/cat\"]\n    speaks: [udp/5353]\n    \
-                    reachable_from: [a]\n";
+                  \"UDP-LISTEN:5353,fork\", \"EXEC:/usr/bin/cat\"]\n    speaks: [udp/5353]\n    \
+                  reachable_from: [a]\n";
     let routing = format!("{}{services}", router_routing(&route_entry("a", "c", &[])));
     let Err(atomos_config::error::Error::Contradiction(refused)) =
         common::projects::machine(&reflecting_project(&["gw"]), "gw", &routing)
@@ -344,7 +344,7 @@ fn a_service_on_the_reflector_s_port_is_refused_naming_the_route_that_makes_it()
     assert_eq!(
         refused.problem,
         "the service echo answers on udp/5353, which the reflector's multicast DNS answers on \
-         already"
+       already"
     );
     let related: Vec<(&str, &str)> = refused
         .related
@@ -472,13 +472,13 @@ fn on_a_router_pair_each_network_names_the_pair_s_address_and_the_partner_s_and_
     // one, the partner's own being the other member's network address --
     // and R5: those are the routers the reflector never hears as clients.
     let project = "name: home\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
-                   Europe/Berlin\nnetworks:\n  - name: a\n    range: 10.0.1.0/24\n    vlan: \
-                   11\n  - name: c\n    range: 10.0.4.0/24\n    vlan: 14\n  - name: wan\n    \
-                   internet: exposed\n    vlan: 7\nmachines:\n  - name: gw\n    instances: \
-                   pair\n  - name: files\n    instances: one\n";
+                 Europe/Berlin\nnetworks:\n  - name: a\n    range: 10.0.1.0/24\n    vlan: \
+                 11\n  - name: c\n    range: 10.0.4.0/24\n    vlan: 14\n  - name: wan\n    \
+                 internet: exposed\n    vlan: 7\nmachines:\n  - name: gw\n    instances: \
+                 pair\n  - name: files\n    instances: one\n";
     let pair = format!(
         "networks:\n  - network: a\n    role: provider\n  - network: c\n    role: provider\n  \
-         - network: wan\n    role: consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+       - network: wan\n    role: consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          vault:\n  unlock: passphrase\nfirewall:\n  routes:\n{}",
         route_entry("c", "a", &["tcp/631"])
     );
@@ -587,10 +587,11 @@ fn port(written: &str) -> (Protocol, u16) {
 }
 
 proptest! {
-    // Each case assembles a project of up to two machines in about a
-    // millisecond: 256 cover the slots' kinds, both directions and the
-    // server's places many times over.
-    #![proptest_config(atomos_testkit::properties::with_cases(256))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        256,
+        "Each case assembles a project of up to two machines in about a millisecond: 256 \
+        cover the slots' kinds, both directions and the server's places many times over."
+    ))]
 
     /// What the pairs allow is exactly what the routes and the server's
     /// openings permit, for any set of routes.

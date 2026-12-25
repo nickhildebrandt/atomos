@@ -374,12 +374,13 @@ fn answered(stream: UnixStream, served: &Shared) {
 /// Waits, where the scanner `id`'s answers are withheld, until the test
 /// lets them go -- told by it -- or an answer's time passed.
 fn withheld_until_let_go(shared: &Shared, id: &str) {
-    let _ = shared
-        .changed
-        .wait_timeout_while(locked(shared), Timeout::Answer.duration(), |state| {
-            !state.let_go && state.script.withheld.iter().any(|withheld| withheld == id)
-        })
-        .unwrap_or_else(PoisonError::into_inner);
+    let _ = atomos_testkit::waited::notified(
+        &shared.changed,
+        locked(shared),
+        Timeout::Answer,
+        |state| !state.let_go && state.script.withheld.iter().any(|withheld| withheld == id),
+    )
+    .unwrap_or_else(PoisonError::into_inner);
 }
 
 /// The answer to `GetCapabilities` of the scanner `id`.

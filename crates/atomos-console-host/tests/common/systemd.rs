@@ -121,6 +121,10 @@ pub(crate) struct State {
     pub(crate) ending: Option<std::os::fd::OwnedFd>,
     /// Where it departs from systemd's behaviour, if anywhere.
     pub(crate) fault: Fault,
+    /// Where it is set, told the name of every unit `GetUnit` is asked
+    /// about, as it is asked: the event a test waits on for the service's
+    /// questions.
+    pub(crate) units_asked: Option<std::sync::mpsc::Sender<String>>,
 }
 
 /// The one way the manager departs from systemd's behaviour in a test.
@@ -233,8 +237,7 @@ impl Drop for Systemd {
             let _ = thread.join();
         }
         for (_, child) in &mut self.state.lock().expect("the state").children {
-            let _ = child.kill();
-            let _ = child.wait();
+            atomos_testkit::run::stopped(child);
         }
     }
 }
@@ -263,7 +266,9 @@ fn ended(state: &Mutex<State>) -> Vec<(String, i32, i32)> {
     let mut state = state.lock().expect("the state");
     let mut found = Vec::new();
     for (name, child) in &mut state.children {
-        if let Ok(Some(status)) = child.try_wait() {
+        if atomos_testkit::run::has_ended(child).unwrap_or(false)
+            && let Ok(status) = atomos_testkit::run::reaped(child, Timeout::Answer)
+        {
             let how = match (status.code(), status.signal()) {
                 (Some(code), _) => (1, code),
                 (None, Some(signal)) if status.core_dumped() => (3, signal),
@@ -389,7 +394,7 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
         let _: Result<_, mpsc::SendError<()>> = asked.send(());
     }
     if let Some(held) = held {
-        held.recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(&held, Timeout::Answer)
             .expect("the test's word that the start job ends, within its bound");
     }
     // Another job's end comes first, as the manager's other work ends
@@ -420,6 +425,10 @@ fn answer(connection: &mut Connection, state: &Mutex<State>, call: &Message) {
 /// The answer to `GetUnit`: the unit's path where it is loaded.
 fn get_unit(call: &Message, body: &[Value], state: &mut State) -> Result<Message, message::Error> {
     let name = body[0].string().expect("a name").to_owned();
+    if let Some(asked) = &state.units_asked {
+        // A test that stopped listening has what it waited for.
+        let _: Result<(), _> = asked.send(name.clone());
+    }
     if state.fault == Fault::EndsCaller {
         state.fault = Fault::None;
         // Placed in its unit, and ended before the answer is read; once.

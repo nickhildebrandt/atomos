@@ -528,7 +528,7 @@ fn the_documents_waiting_take_no_more_than_the_spool_s_budget_an_account_a_quart
         (
             0x0408,
             "the documents waiting to be printed take the room the service gives them: \
-             print it once they are printed"
+           print it once they are printed"
                 .to_owned()
         )
     );

@@ -1382,6 +1382,11 @@ mod tests {
         assert_eq!(damage(&scene), [rect(11, 10, 1, 1)]);
     }
 
+    /// Boundary of the frame's size, 50,000 elements spread and stacked;
+    /// oracle the comparison's complexity, n log n: counted in the
+    /// comparing thread's own time (CONTRIBUTING rule 45), which the comparison
+    /// fills and a loaded machine's run queue does not, held below the two
+    /// seconds a quadratic walk passes.
     #[test]
     fn a_frame_of_fifty_thousand_surfaces_is_compared_in_n_log_n_steps() {
         // A client's 50,000 subsurfaces of a pixel each, at places of their
@@ -1409,9 +1414,9 @@ mod tests {
                 .collect();
             let mut scene = Scene::new(size);
             assert!(scene.prepare(&elements, 0));
-            let started = std::time::Instant::now();
-            assert!(!scene.prepare(&elements, 1), "nothing changed");
-            let took = started.elapsed();
+            let (changed, took) =
+                atomos_testkit::own_time::own_time(|| scene.prepare(&elements, 1));
+            assert!(!changed, "nothing changed");
             assert!(
                 took < std::time::Duration::from_secs(2),
                 "{took:?} to compare a frame of {} elements",

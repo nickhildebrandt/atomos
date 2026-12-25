@@ -576,8 +576,7 @@ pub(crate) mod tests {
         if !atomos_syscall::process::geteuid().is_root() {
             let fixed = at.join("fixed.raw");
             std::fs::write(&fixed, b"x").expect("written");
-            std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-                .expect("read-only");
+            atomos_testkit::mode::set(&fixed, 0o444).expect("read-only");
             for said in refused_by_either(&fixed, None) {
                 assert!(
                     said.starts_with(&format!("cannot write {}", fixed.display())),

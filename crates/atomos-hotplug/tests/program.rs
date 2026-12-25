@@ -99,13 +99,11 @@ fn closed() -> kernel::Error {
     kernel::Error::Read(atomos_syscall_process::Errno::PIPE)
 }
 
-/// Reads `heard` into `journal` until it contains `wanted`, or the test's
-/// patience is spent: whether it does.
+/// Reads `heard` into `journal` until it contains `wanted`, or a read
+/// waits past an answer's bound: whether it does.
 fn heard_until(heard: &mpsc::Receiver<Vec<u8>>, journal: &mut String, wanted: &str) -> bool {
-    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     while !journal.contains(wanted) {
-        let left = deadline.saturating_duration_since(std::time::Instant::now());
-        match heard.recv_timeout(left) {
+        match atomos_testkit::waited::received(heard, Timeout::Answer) {
             Ok(bytes) => journal.push_str(&String::from_utf8_lossy(&bytes)),
             Err(_) => return false,
         }
@@ -160,9 +158,7 @@ fn a_run_decides_what_it_started_with_and_each_device_announced() {
                 &mut journal,
             );
         });
-        readied
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("ready");
+        atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
         let mut wake = wake;
         // The keyboard configured at the start: its interface comes with the
         // next round.
@@ -223,9 +219,7 @@ fn a_run_on_a_seat_admits_at_once_while_unlocked_and_nothing_once_logind_is_gone
             &mut journal,
         );
     });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
     let mut wake = wake;
     wake.write_all(b"x").expect("announced");
     assert!(
@@ -295,9 +289,7 @@ fn serving(
             &mut journal,
         );
     });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
     (wake, heard, thread)
 }
 
@@ -563,9 +555,7 @@ fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
             &mut journal,
         );
     });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
     let mut journal = String::new();
     assert!(
         heard_until(&heard, &mut journal, "the machine is unlocked"),
@@ -818,7 +808,8 @@ fn rooted(machine: &Machine) -> std::path::PathBuf {
     std::fs::create_dir_all(&modules).expect("the modules");
     for entry in std::fs::read_dir(machine.modules()).expect("the tables") {
         let entry = entry.expect("a table");
-        std::fs::copy(entry.path(), modules.join(entry.file_name())).expect("copied");
+        atomos_testkit::mode::copied(entry.path(), modules.join(entry.file_name()))
+            .expect("copied");
     }
     root
 }
@@ -960,9 +951,7 @@ fn a_run_asked_to_stop_ends_as_stopped() {
         );
         (ended, String::from_utf8(journal).expect("text"))
     });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
     ask.write_all(b"s").expect("asked");
     let (ended, journal) = run.join().expect("the run ended");
     assert_eq!(ended, Ended::Stopped);
@@ -1018,9 +1007,7 @@ fn outgrown(writable: bool) -> (bool, Ended, Vec<String>, String) {
         );
         (ended, String::from_utf8(journal).expect("text"))
     });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
     // The stick configured by the confined run, below its controller.
     let configured = switched(&machine, "1-2", "1-2", "1");
     let refused = machine.runtime().join(atomos_hotplug::service::REFUSED);
@@ -1100,9 +1087,7 @@ fn a_run_that_cannot_be_confined_says_so_and_serves_on() {
         );
         (ended, String::from_utf8(journal).expect("text"))
     });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
     ask.write_all(b"s").expect("asked");
     let (ended, journal) = run.join().expect("the run ended");
     assert_eq!(ended, Ended::Stopped);
@@ -1151,9 +1136,7 @@ fn started_after_marks(confinable: bool, unremovable: bool) -> (Vec<String>, Str
         );
         String::from_utf8(journal).expect("text")
     });
-    readied
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("ready");
+    atomos_testkit::waited::received(&readied, Timeout::Answer).expect("ready");
     ask.write_all(b"s").expect("asked");
     let journal = run.join().expect("the run ended");
     let mut marks: Vec<String> = std::fs::read_dir(&refused)

@@ -22,7 +22,7 @@ use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{PidfdFlags, Scheduling, SchedulingPolicy};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::run::{ended, test_started};
+use atomos_testkit::run::{ended, reaped, test_started};
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
@@ -226,7 +226,11 @@ fn a_caller_that_ended_while_it_was_judged_is_refused() {
         "the caller or its thread ended while it was judged"
     );
     assert_eq!(kept.asked(), Vec::<(i32, Scheduling)>::new());
-    assert!(child.wait().expect("reaped").success());
+    assert!(
+        reaped(&mut child, Timeout::Answer)
+            .expect("reaped")
+            .success()
+    );
     drop(sender);
     handle.join().expect("ended");
 }

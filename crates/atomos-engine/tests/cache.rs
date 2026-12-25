@@ -780,14 +780,12 @@ fn a_damaged_block_is_compressed_again_rather_than_served() {
 
 #[test]
 fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     use atomos_image::squashfs::Compressor as _;
 
     let workspace = common::directory("blocks-unkept");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let steps = workspace.path().join("steps");
-    fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("read-only");
+    atomos_testkit::mode::set(&steps, 0o500).expect("read-only");
 
     let counting = Counting::default();
     let remembering = cache.remembering(&counting, "test".to_owned());
@@ -800,7 +798,7 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
         .compress(b"a block")
         .expect("compressed all the same");
     let said = remembering.finish().expect_err("said").to_string();
-    fs::set_permissions(&steps, fs::Permissions::from_mode(0o700)).expect("writable again");
+    atomos_testkit::mode::set(&steps, 0o700).expect("writable again");
     assert!(said.contains("1 compressed block"), "{said}");
 }
 

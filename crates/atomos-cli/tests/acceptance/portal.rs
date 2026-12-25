@@ -103,11 +103,11 @@ fn background(pixel: [u8; 3]) -> bool {
 /// The console's line that says `what`, waited for within the boot's
 /// bound as QEMU writes the serial line.
 fn console_line(machine: &Machine, what: &str) -> String {
-    let said = plain(&machine.waiting_for(
-        &format!("a line of {what:?}"),
-        Timeout::Boot.duration(),
-        |said| plain(said).lines().any(|line| line.contains(what)),
-    ));
+    let said = plain(
+        &machine.waiting_for(&format!("a line of {what:?}"), Timeout::Boot, |said| {
+            plain(said).lines().any(|line| line.contains(what))
+        }),
+    );
     said.lines()
         .find(|line| line.contains(what))
         .unwrap_or_else(|| panic!("the console never said {what:?}\n{}", tail(&said)))

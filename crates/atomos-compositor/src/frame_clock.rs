@@ -1470,10 +1470,12 @@ mod tests {
     }
 
     proptest! {
-        // Each case runs a stream of up to sixty frames through the clock;
-        // 64 streams reach every state and boundary the tier's count
-        // would, at a fraction of its time.
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            64,
+            "Each case runs a stream of up to sixty frames through the clock; 64 streams \
+            reach every state and boundary the tier's count would, at a fraction of its \
+            time."
+        ))]
 
         /// Over any stream of render times and flips on the grid, every
         /// targeted presentation lies on the vertical-blank grid, every

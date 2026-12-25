@@ -264,7 +264,9 @@ fn unbound_answers_each_command_as_it_answers_its_own_client() {
     let mut rest = String::new();
     std::io::Read::read_to_string(&mut said, &mut rest).expect("the rest of its output");
     assert!(
-        child.wait().expect("it ends").success(),
+        atomos_testkit::run::reaped(&mut child, Timeout::Start)
+            .expect("it ends")
+            .success(),
         "{rest}\n{}",
         log()
     );

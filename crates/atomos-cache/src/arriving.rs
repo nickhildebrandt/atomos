@@ -282,8 +282,7 @@ mod tests {
         until_waited_for(&path, "the waiter waits while the lock is held");
         assert_eq!(heard.try_recv(), Err(mpsc::TryRecvError::Empty));
         drop(holder);
-        heard
-            .recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(&heard, Timeout::Answer)
             .expect("the waiter holds it once it was let go");
         let lock = waiter.join().expect("the waiter");
         assert!(lock.held(), "held under the name opened anew");
@@ -307,8 +306,7 @@ mod tests {
         );
         assert_eq!(heard.try_recv(), Err(mpsc::TryRecvError::Empty));
         drop(killed);
-        heard
-            .recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(&heard, Timeout::Answer)
             .expect("the waiter holds it once the kernel let it go");
         assert!(waiter.join().expect("the waiter").held());
 

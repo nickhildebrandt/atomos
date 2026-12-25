@@ -238,7 +238,6 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
             "kfence.sample_interval=100" => "hardening:kernel/kfence",
             "kfence.deferrable=1" => "hardening:kernel/kfence_deferrable",
             "ia32_emulation=0" => "hardening:kernel/ia32",
-            "systemd.ssh_auto=no" => "hardening:kernel/ssh_generator",
             // The two the kernel reports nowhere: where a system call's stack
             // starts, and whether a copy was checked, are the kernel's alone
             // to see.
@@ -684,8 +683,7 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
 
     // A directory that cannot be searched is not one seen to hold nothing:
     // failed, saying so -- where the test is not root, whom no mode stops.
-    std::fs::set_permissions(&certs, std::os::unix::fs::PermissionsExt::from_mode(0o000))
-        .expect("locked");
+    atomos_testkit::mode::set(&certs, 0o000).expect("locked");
     if std::fs::read_dir(&certs).is_err() {
         let (held, said) = asked();
         assert!(
@@ -693,8 +691,7 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
             "a directory it could not search: {said}"
         );
     }
-    std::fs::set_permissions(&certs, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-        .expect("opened");
+    atomos_testkit::mode::set(&certs, 0o755).expect("opened");
 
     // An /etc/ssl without certificates at all has no link to look for.
     std::fs::remove_dir_all(&certs).expect("removed");

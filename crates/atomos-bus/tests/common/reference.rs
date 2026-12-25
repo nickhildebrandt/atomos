@@ -84,8 +84,7 @@ impl Reference {
             let _ = BufReader::new(said).read_line(&mut line);
             let _ = sender.send(line);
         });
-        let address = received
-            .recv_timeout(Timeout::Start.duration())
+        let address = atomos_testkit::waited::received(&received, Timeout::Start)
             .unwrap_or_default()
             .trim()
             .to_owned();

@@ -43,7 +43,8 @@ fn an_application_is_asked_as_its_people_ask_it_and_broken() {
         "state.json",
         "reading.json",
     ] {
-        std::fs::copy(Path::new(APPLIED).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(APPLIED).join(file), project.join(file))
+            .expect("the fixture");
     }
     // The router's clock is served over NTS from the instance's CA (Q-263),
     // whose root the build makes into the vault.

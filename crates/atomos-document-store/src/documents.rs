@@ -1007,11 +1007,7 @@ mod tests {
         )
         .expect("opened");
         assert_eq!(proven(&path), both);
-        fs::set_permissions(
-            home.path().join("a"),
-            std::os::unix::fs::PermissionsExt::from_mode(0o400),
-        )
-        .expect("set");
+        atomos_testkit::mode::set(home.path().join("a"), 0o400).expect("set");
         assert_eq!(proven(&path), read);
     }
 
@@ -1025,11 +1021,7 @@ mod tests {
         let home = tempfile::tempdir().expect("a directory");
         let both = Permissions::READ | Permissions::WRITE;
         let mode = |name: &str, mode: u32| {
-            fs::set_permissions(
-                home.path().join(name),
-                std::os::unix::fs::PermissionsExt::from_mode(mode),
-            )
-            .expect("set");
+            atomos_testkit::mode::set(home.path().join(name), mode).expect("set");
         };
         for (name, file_mode) in [("read-only", 0o444), ("own", 0o600), ("closed", 0o000)] {
             fs::write(home.path().join(name), b"kept").expect("written");

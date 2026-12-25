@@ -6,7 +6,6 @@
 //! it is the only part that looks at the machine rather than at the text.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use atomos_config::error::Error;
@@ -212,7 +211,7 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     let ws = Workspace::new("tree-dot");
     let closed = ws.path().join("stuff/.closed");
     fs::create_dir_all(&closed).expect("create dirs");
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
+    atomos_testkit::mode::set(&closed, 0o000).expect("chmod");
 
     let body = "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
                 recursive: true\n    dot_files: ";
@@ -221,7 +220,7 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
 
     // Put it back before anything can fail, or the workspace cannot be
     // removed afterwards.
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("chmod back");
+    atomos_testkit::mode::set(&closed, 0o755).expect("chmod back");
 
     without.unwrap_or_else(|error| panic!("should be accepted:\n{}", atomos_error::said(&error)));
     match with {
@@ -237,7 +236,7 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
 fn an_ordinary_mode_on_an_ordinary_source_passes() {
     let ws = Workspace::new("ordinary");
     let file = ws.write("app.conf", "key = value\n");
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).expect("chmod");
+    atomos_testkit::mode::set(&file, 0o644).expect("chmod");
     let config =
         ws.config("files:\n  - from: ./app.conf\n    to: /etc/app.conf\n    mode: \"0600\"\n");
     check(&config).expect("nothing to object to");
@@ -280,7 +279,7 @@ fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
     let closed = ws.path().join("stuff/closed");
     fs::create_dir_all(&closed).expect("create dirs");
     fs::write(closed.join("inside"), "x").expect("write");
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
+    atomos_testkit::mode::set(&closed, 0o000).expect("chmod");
 
     let invalid = expect_invalid_inputs(&ws.config(
         "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
@@ -288,7 +287,7 @@ fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
     ));
 
     // Put it back, or the workspace cannot be removed afterwards.
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("chmod back");
+    atomos_testkit::mode::set(&closed, 0o755).expect("chmod back");
 
     assert_eq!(invalid.problem, "something inside the tree cannot be read");
     assert!(invalid.found.contains("closed"), "{}", invalid.found);
@@ -307,7 +306,7 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
     let listed = ws.path().join("stuff/listed");
     fs::create_dir_all(&listed).expect("create dirs");
     fs::write(listed.join("inside"), "x").expect("write");
-    fs::set_permissions(&listed, fs::Permissions::from_mode(0o444)).expect("chmod");
+    atomos_testkit::mode::set(&listed, 0o444).expect("chmod");
 
     let invalid = expect_invalid_inputs(&ws.config(
         "files:\n  - from: ./stuff\n    to: /etc/stuff\n    \
@@ -315,7 +314,7 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
     ));
 
     // Put it back, or the workspace cannot be removed afterwards.
-    fs::set_permissions(&listed, fs::Permissions::from_mode(0o755)).expect("chmod back");
+    atomos_testkit::mode::set(&listed, 0o755).expect("chmod back");
 
     assert_eq!(invalid.problem, "something inside the tree cannot be read");
     assert!(invalid.found.contains("listed/inside"), "{}", invalid.found);
@@ -323,7 +322,7 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
 
 /// Set a path's permission bits, without following a link.
 fn chmod(path: &Path, mode: u32) {
-    fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
+    atomos_testkit::mode::set(path, mode).expect("chmod");
 }
 
 /// Verifies: REQ-PERM-33. Technique: decision-table. Oracle: specification.
@@ -451,7 +450,13 @@ fn a_checkout_under_umask_002_or_022_is_never_private() {
         ("hook-002", 0o775),
         ("hook-022", 0o755),
     ] {
-        chmod(&ws.write(name, "x\n"), on_disk);
+        if on_disk & 0o111 == 0 {
+            chmod(&ws.write(name, "x\n"), on_disk);
+        } else {
+            // A file someone may execute is written by a process of its
+            // own (§5d rule 36).
+            atomos_testkit::executable::write(ws.path().join(name), "x\n", on_disk);
+        }
         ws.passes(&format!("files:\n  - from: {name}\n    to: /etc/{name}\n"));
     }
     for (directory, on_disk) in [("site-002", 0o775), ("site-022", 0o755)] {
@@ -592,7 +597,7 @@ fn a_test_s_file_is_one_file_and_says_its_mode_where_it_is_private() {
     }
     ws.passes(&importing("table.csv", ""));
     let private = ws.write("token", "secret-free\n");
-    fs::set_permissions(&private, fs::Permissions::from_mode(0o600)).expect("private");
+    atomos_testkit::mode::set(&private, 0o600).expect("private");
     let invalid = expect_invalid_inputs(&ws.config(&importing("token", "")));
     assert_eq!(invalid.field, "tests.files.mode");
     assert!(invalid.problem.contains("private on disk"), "{invalid:?}");
