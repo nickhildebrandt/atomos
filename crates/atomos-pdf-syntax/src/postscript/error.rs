@@ -3,7 +3,7 @@
 // From hayro-postscript's `error` at upstream commit abc33a272 by Laurenz
 // Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
 // the variants by cause, each with the byte offset of the token it refuses,
-// are atomos's own.
+// and the budget's stop are atomos's own.
 
 //! Why the lexer refused a token.
 //!
@@ -14,9 +14,12 @@
 //! an unmatched closing delimiter, an input that ends inside a token, a
 //! character a string's encoding does not allow -- and adds the bound on
 //! the nesting of procedures that it sets itself
-//! ([`NESTING`](crate::postscript::NESTING)). Each error names the byte
-//! offset, in the input the [`Lexer`](crate::postscript::Lexer) was given,
-//! at which the refused token begins.
+//! ([`NESTING`](crate::postscript::NESTING)), and the stop of its budget's
+//! work. Each error names the byte offset, in the input the
+//! [`Lexer`](crate::postscript::Lexer) was given, at which the refused
+//! token begins.
+
+use atomos_budget::Stop;
 
 /// Why the lexer refused a token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -58,5 +61,14 @@ pub enum Error {
     Nesting {
         /// The offset of the opening brace one level too deep.
         offset: usize,
+    },
+    /// The budget stopped the reading: its work is spent, or the request
+    /// it was for is stale.
+    #[error("the PostScript input was stopped at byte {offset}: {stop}")]
+    Stopped {
+        /// The offset of the token whose reading spent the work.
+        offset: usize,
+        /// Why the budget stopped it.
+        stop: Stop,
     },
 }

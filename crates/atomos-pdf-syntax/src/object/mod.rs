@@ -30,10 +30,13 @@
 //! for, through the cross-reference data of the file the object came from
 //! (its origin); bytes read on their own, by [`read`], have none, and their
 //! references stay unresolved. Only strings with escapes and names with
-//! `#` escapes are copied, decoded. The price of keeping nothing is that a
+//! `#` escapes are copied, decoded, their bytes reserved of the document's
+//! budget first (REQ-PDF-5). The price of keeping nothing is that a
 //! container read from inside another walks its bytes again: visiting
 //! every part of an object reads each byte once per level of nesting
-//! around it, at most [`Limits::nesting`] times.
+//! around it, at most [`Limits::nesting`] times, and each walk spends the
+//! document's work, a unit for each kilobyte begun, so that the work limit
+//! and a stale request stop it.
 //!
 //! # Nesting
 //!
@@ -97,7 +100,7 @@ pub use crate::object::dict::Dict;
 pub use crate::object::name::Name;
 pub use crate::object::null::Null;
 pub use crate::object::number::Number;
-pub(crate) use crate::object::origin::Origin;
+pub(crate) use crate::object::origin::{BYTES_A_WORK_UNIT, Origin, Watch};
 pub use crate::object::rect::Rect;
 pub use crate::object::r#ref::{MaybeRef, ObjRef};
 pub use crate::object::stream::Stream;
@@ -147,9 +150,9 @@ impl<'a> Object<'a> {
     /// the dictionary, since only an indirect object is a stream.
     pub(crate) fn read(r: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
         r.attempt(|r| match r.peek_byte()? {
-            b'/' => Name::read(r).map(Self::Name),
+            b'/' => Name::read(r, origin).map(Self::Name),
             b'<' if r.peek_tag(b"<<").is_some() => Dict::read(r, origin).map(Self::Dict),
-            b'<' | b'(' => String::read(r).map(Self::String),
+            b'<' | b'(' => String::read(r, origin).map(Self::String),
             b'[' => Array::read(r, origin).map(Self::Array),
             b'.' | b'+' | b'-' | b'0'..=b'9' => {
                 Number::read(r).map(Self::Number).or_else(|| read_word(r))

@@ -4,8 +4,9 @@
 // Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
 // (ATTRIBUTION.md); the one walk that reading and skipping share, the
 // first of duplicate keys chosen whatever the dictionary's size, a key
-// without a value left out, the nesting bound of the document's limits
-// and the public reading of inline-image dictionaries are atomos's own.
+// without a value left out, the nesting bound of the document's limits,
+// the budgeted index, the entries listed without allocating and the public
+// reading of inline-image dictionaries are atomos's own.
 
 //! Dictionaries (ISO 32000-2 section 7.3.7).
 //!
@@ -36,20 +37,17 @@
 use core::fmt::{Debug, Display, Formatter};
 use std::sync::Arc;
 
+use crate::context::Context;
 use crate::held::HeldVec;
 use crate::object::name::read_text;
-use crate::object::{FromObject, MaybeRef, Name, ObjRef, Object, ObjectIdentifier, Origin, enter};
+use crate::object::{
+    FromObject, MaybeRef, Name, ObjRef, Object, ObjectIdentifier, Origin, Watch, enter,
+};
 use crate::reader::Reader;
 
 /// The most keys a dictionary is searched for in its order; a larger one
 /// is searched by its keys sorted.
 const MOST_UNSORTED: usize = 16;
-
-/// The bytes of a document's dictionary indexed for each work unit it
-/// spends: one read again and again -- the resources many pages inherit --
-/// costs work in proportion to its size, so that no reading outlasts the
-/// document's budget (REQ-PDF-9).
-const BYTES_A_WORK_UNIT: usize = 1024;
 
 /// A dictionary, read lazily.
 #[derive(Clone, Default)]
@@ -67,11 +65,13 @@ impl<'a> Dict<'a> {
     /// to the operator `ID`, and the number of bytes up to and including
     /// `ID`. Its values hold no references, as a content stream's
     /// operands do not; the image's data follows `ID` after one white
-    /// space.
+    /// space. The content stream is `context`'s document's: the
+    /// dictionary's index and its tokens' bytes are held of its budget,
+    /// and its walks spend its work, as its other objects' do (REQ-PDF-5).
     #[must_use]
-    pub fn read_inline(bytes: &'a [u8]) -> Option<(Self, usize)> {
+    pub fn read_inline(bytes: &'a [u8], context: &'a Context) -> Option<(Self, usize)> {
         let mut r = Reader::new(bytes);
-        let dict = Self::read_entries(&mut r, Origin::Content, 0, End::Inline)?;
+        let dict = Self::read_entries(&mut r, Origin::Content { context }, 0, End::Inline)?;
         Some((dict, r.offset()))
     }
 
@@ -106,6 +106,27 @@ impl<'a> Dict<'a> {
         self.origin().resolve(self.get_raw(key)?)?.cast()
     }
 
+    /// The value of `key` as a `T`, its reference resolved, read so that
+    /// every stop of the budget in its reading -- its walk, its tokens,
+    /// the objects it loads, and what is read from it later -- is noted in
+    /// `watch`, if one is given.
+    pub(crate) fn get_watched<'w, T: FromObject<'w>>(
+        &self,
+        key: &[u8],
+        watch: Option<&'w Watch>,
+    ) -> Option<T>
+    where
+        'a: 'w,
+    {
+        let origin: Origin<'w> = self.origin();
+        let origin = watch.map_or(origin, |watch| origin.watched(watch));
+        let value = MaybeRef::read(
+            &mut Reader::new(self.data().get(self.offset(key)?..)?),
+            origin,
+        )?;
+        origin.resolve(value)?.cast()
+    }
+
     /// The reference that is the value of `key`, where it is one.
     #[must_use]
     pub fn get_ref(&self, key: impl AsRef<[u8]>) -> Option<ObjRef> {
@@ -128,12 +149,37 @@ impl<'a> Dict<'a> {
     }
 
     /// The entries, sorted by key, references left unresolved.
+    ///
+    /// Listing them allocates nothing (REQ-PDF-5): a large dictionary's
+    /// index is sorted already, and a small one's order is found in a
+    /// fixed array of sixteen places, as many as a small one has keys.
     pub fn entries(&self) -> impl Iterator<Item = (Name<'a>, MaybeRef<'a>)> + '_ {
-        let mut entries = self.offsets().iter().collect::<Vec<_>>();
-        entries.sort_by(|(a, _), (b, _)| a.cmp(b));
-        entries
-            .into_iter()
-            .filter_map(|(name, offset)| Some((name.clone(), self.read_at(*offset)?)))
+        let offsets = self.offsets();
+        let mut order = [0_usize; MOST_UNSORTED];
+        let small = order.get_mut(..offsets.len());
+        let sorted = small.is_none();
+        if let Some(small) = small {
+            for (place, index) in small.iter_mut().zip(0..) {
+                *place = index;
+            }
+            // An unstable sort allocates nothing; the keys are distinct.
+            small.sort_unstable_by(|a, b| {
+                let key = |index: &usize| offsets.get(*index).map(|(name, _)| name);
+                key(a).cmp(&key(b)).then(a.cmp(b))
+            });
+        }
+        (0..offsets.len())
+            .filter_map(move |index| {
+                if sorted {
+                    Some(index)
+                } else {
+                    order.get(index).copied()
+                }
+            })
+            .filter_map(move |index| {
+                let (name, offset) = offsets.get(index)?;
+                Some((name.clone(), self.read_at(*offset)?))
+            })
     }
 
     /// The identifier of the indirect object the dictionary is, or is in.
@@ -174,37 +220,28 @@ impl<'a> Dict<'a> {
         end: End,
     ) -> Option<Self> {
         // The index of a document's dictionary holds its bytes from the
-        // document's budget (REQ-PDF-5); one read from bytes on their own
-        // is its caller's.
-        let context = origin.context();
-        let mut offsets =
-            context.map_or_else(HeldVec::unheld, |context| HeldVec::new(context.budget()));
+        // document's budget, its keys' decoded bytes among them
+        // (REQ-PDF-5); one read from bytes on their own is its caller's.
+        let budget = origin.budget();
+        let mut offsets = budget.map_or_else(HeldVec::unheld, HeldVec::new);
         let mut held = Ok(());
         // `at` is never before `start`: the walk began there.
         walk(r, origin, end, |key, at| {
             if held.is_ok() {
-                held = offsets.push((Name::decoded(key), at.saturating_sub(start)));
+                held = Name::decoded(key, budget)
+                    .and_then(|name| offsets.push((name, at.saturating_sub(start))));
             }
         })?;
-        // Only a document's budget refuses, so a refusal has its context.
-        if let (Err(exhausted), Some(context)) = (held, context) {
-            context.refused(exhausted);
+        if let Err(exhausted) = held {
+            origin.refused(exhausted);
             return None;
         }
-        let units = r.offset().saturating_sub(start) / BYTES_A_WORK_UNIT;
-        if let Some(context) = context
-            && units > 0
-            && let Err(stop) = context
-                .budget()
-                .spend(u64::try_from(units).unwrap_or(u64::MAX))
-        {
-            context.stopped(stop, origin.id());
-            return None;
-        }
+        origin.spend_walk(r.offset().saturating_sub(start))?;
         if offsets.len() > MOST_UNSORTED {
-            // A stable sort keeps duplicates in their order: the first
-            // occurrence stays.
-            offsets.sort_by(|(a, _), (b, _)| a.cmp(b));
+            // Duplicates sorted by their place: the first occurrence
+            // stays. An unstable sort allocates nothing beside the index
+            // the budget holds.
+            offsets.sort_unstable_by(|(a, first), (b, second)| a.cmp(b).then(first.cmp(second)));
             offsets.dedup_by(|(later, _), (first, _)| later == first);
         } else {
             let mut index = 1;

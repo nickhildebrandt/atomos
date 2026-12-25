@@ -3,6 +3,13 @@
 # names of the programs and protocols a document is about.
 doc-valid-idents = ["OpenPGP", "VMware", "VirtualBox", "NetworkManager", "PPPoE", "JUnit", "CycloneDX", "OpenZFS", "URLhaus", "ThreatFox", "GLib", "GObject", "GSettings", "GtkBuilder", "GtkSourceView", "GResource", "AppStream", "GDBus", "GStreamer", "PipeWire", "WirePlumber", "RealtimeKit", "WinZip", "ZipCrypto", "IPv6CP", "PulseAudio", "RTKit", "FFmpeg", "OpenRaster", "MyPaint", "RustSec", "OpenSSF", "SemVer", "MacroVector", "MacroVectors", "..", "JSONPath", "BlueZ", "FoundationDB", "TigerBeetle"]
 
+# A PDF name or string whose decoded bytes are held of the document's
+# budget holds a reservation, whose interior mutability is its account's
+# counters: it never takes part in the name's or the string's equality or
+# hash, which are their bytes', so a set or map keyed by one has no mutable
+# key (decision 0254, M22.380). The default's `bytes::Bytes` stays.
+ignore-interior-mutability = ["bytes::Bytes", "atomos_pdf_syntax::object::Name", "atomos_pdf_syntax::object::String"]
+
 # §6b: a test's own lines are no tool's output -- cargo's harness holds
 # them -- so the print lints (Cargo.toml) read code outside the tests.
 allow-print-in-tests = true

@@ -39,7 +39,7 @@ fn exercise(data: &[u8]) {
         for number in 0..document.page_count() {
             // A page the index holds resolves while the budget lasts.
             if let Some(page) = document.page(number) {
-                let _ = page.contents();
+                let _ = page.contents().count();
             }
         }
         for id in document.xref().identifiers() {

@@ -13,6 +13,7 @@
 //! differs: integers of 32 bits, strings checked when they are lexed,
 //! procedures lexed whole.
 
+use atomos_budget::{Budget, Cancellation, Limits, Resource, Stop};
 use atomos_pdf_syntax::postscript::{Error, Lexer, NESTING, Number, Token};
 use proptest::prelude::*;
 
@@ -29,6 +30,12 @@ enum Lexed {
     Procedure(Vec<Lexed>),
 }
 
+/// A budget without limits: the lexer's work and a string's bytes
+/// counted, never refused.
+fn unlimited() -> Budget {
+    Budget::new(Limits::UNLIMITED)
+}
+
 /// `token` as a test compares it; a procedure's tokens lexed again.
 fn lexed(token: Token<'_>) -> Lexed {
     match token {
@@ -37,9 +44,15 @@ fn lexed(token: Token<'_>) -> Lexed {
         Token::Name(name) if name.is_immediate() => Lexed::Immediate(name.as_bytes().to_vec()),
         Token::Name(name) if name.is_literal() => Lexed::Literal(name.as_bytes().to_vec()),
         Token::Name(name) => Lexed::Executable(name.as_bytes().to_vec()),
-        Token::String(string) => Lexed::String(string.decode()),
+        Token::String(string) => Lexed::String(
+            string
+                .decode(&unlimited())
+                .expect("no budget refuses")
+                .to_vec(),
+        ),
         Token::Procedure(procedure) => Lexed::Procedure(
-            all(procedure.tokens()).expect("a procedure's tokens lex again without error"),
+            all(procedure.tokens(&unlimited()))
+                .expect("a procedure's tokens lex again without error"),
         ),
     }
 }
@@ -55,7 +68,7 @@ fn all(mut lexer: Lexer<'_>) -> Result<Vec<Lexed>, Error> {
 
 /// Every token of `input`.
 fn lex(input: &[u8]) -> Result<Vec<Lexed>, Error> {
-    all(Lexer::new(input))
+    all(Lexer::new(input, &unlimited()))
 }
 
 /// The one token of `input`.
@@ -124,7 +137,7 @@ fn input_of_only_trivia_ends_at_its_last_byte() {
         b"% only a comment\n",
         b"% unended comment",
     ] {
-        let mut lexer = Lexer::new(input);
+        let mut lexer = Lexer::new(input, &unlimited());
         assert_eq!(lexer.read(), Ok(None), "{input:?}");
         assert_eq!(lexer.offset(), input.len(), "{input:?}");
         assert_eq!(lexer.read(), Ok(None), "and stays at its end: {input:?}");
@@ -448,20 +461,6 @@ fn an_ascii_base_85_string_that_breaks_its_encoding_is_malformed() {
     }
 }
 
-/// Verifies: REQ-PDF-15. Technique: equivalence partitioning. Oracle:
-/// invariant (decoding into a vector replaces what it held).
-#[test]
-fn decoding_into_a_vector_replaces_its_contents() {
-    let mut lexer = Lexer::new(b"(ab) <41> <~87cURDZ~>");
-    let mut out = vec![9, 9, 9, 9, 9, 9, 9];
-    let mut decoded = Vec::new();
-    while let Some(Token::String(text)) = lexer.read().expect("strings lex") {
-        text.decode_into(&mut out);
-        decoded.push(out.clone());
-    }
-    assert_eq!(decoded, [b"ab".to_vec(), b"A".to_vec(), b"Hello".to_vec()]);
-}
-
 // Section 3.2.5 and 3.12.2: names.
 
 /// Verifies: REQ-PDF-15. Technique: syntax testing. Oracle: specification
@@ -510,7 +509,7 @@ fn a_delimiter_ends_a_name_and_begins_the_next_token() {
 /// executable, literal or immediately evaluated, one of the three).
 #[test]
 fn a_name_says_how_it_was_written() {
-    let mut lexer = Lexer::new(b"dup /dup //dup");
+    let mut lexer = Lexer::new(b"dup /dup //dup", &unlimited());
     let mut kinds = Vec::new();
     while let Some(Token::Name(name)) = lexer.read().expect("names lex") {
         kinds.push((name.as_bytes(), name.is_literal(), name.is_immediate()));
@@ -563,7 +562,7 @@ fn the_marks_of_arrays_and_dictionaries_are_executable_names() {
 #[test]
 fn a_million_dictionary_marks_are_a_million_tokens() {
     let input = b"<<".repeat(1_000_000);
-    let mut lexer = Lexer::new(&input);
+    let mut lexer = Lexer::new(&input, &unlimited());
     let mut count = 0_usize;
     while let Some(token) = lexer.read().expect("marks lex") {
         assert!(matches!(token, Token::Name(name) if name.as_bytes() == b"<<"));
@@ -656,12 +655,12 @@ fn an_error_inside_a_procedure_is_found_where_the_procedure_is_read() {
 #[test]
 fn a_procedure_s_tokens_give_offsets_in_the_whole_input() {
     let input = b"  {dup {neg}} end";
-    let mut lexer = Lexer::new(input);
+    let mut lexer = Lexer::new(input, &unlimited());
     let Some(Token::Procedure(outer)) = lexer.read().expect("a procedure") else {
         panic!("not a procedure");
     };
     assert_eq!(lexer.offset(), 13);
-    let mut tokens = outer.tokens();
+    let mut tokens = outer.tokens(&unlimited());
     assert_eq!(tokens.offset(), 3);
     assert!(matches!(tokens.read(), Ok(Some(Token::Name(_)))));
     assert_eq!(tokens.offset(), 6);
@@ -671,7 +670,7 @@ fn a_procedure_s_tokens_give_offsets_in_the_whole_input() {
     assert_eq!(tokens.offset(), 12);
     assert_eq!(tokens.read(), Ok(None));
     assert_eq!(tokens.offset(), 12);
-    let mut inner = inner.tokens();
+    let mut inner = inner.tokens(&unlimited());
     assert_eq!(inner.offset(), 8);
     assert!(matches!(inner.read(), Ok(Some(Token::Name(_)))));
     assert_eq!(inner.offset(), 11);
@@ -720,7 +719,7 @@ fn a_million_open_braces_are_refused_at_the_bound() {
 #[test]
 fn the_offset_after_each_token_is_its_end() {
     let input = b"/Private 4 dict eexec \x01\x02  ";
-    let mut lexer = Lexer::new(input);
+    let mut lexer = Lexer::new(input, &unlimited());
     let mut ends = vec![lexer.offset()];
     while let Ok(Some(_)) = lexer.read() {
         ends.push(lexer.offset());
@@ -736,7 +735,7 @@ fn the_offset_after_each_token_is_its_end() {
 #[test]
 fn after_an_error_the_lexer_is_at_its_end() {
     let input = b"1 ) 2";
-    let mut lexer = Lexer::new(input);
+    let mut lexer = Lexer::new(input, &unlimited());
     assert_eq!(lexer.read(), Ok(Some(Token::Number(Number::Integer(1)))));
     assert_eq!(lexer.read(), Err(Error::Unexpected { offset: 2 }));
     assert_eq!(lexer.offset(), input.len());
@@ -907,7 +906,7 @@ fn exhaust(mut lexer: Lexer<'_>) -> usize {
             Ok(Some(token)) => {
                 assert!(lexer.offset() > before, "a token moves the offset forward");
                 if let Token::Procedure(procedure) = token {
-                    let tokens = procedure.tokens();
+                    let tokens = procedure.tokens(&unlimited());
                     assert!(tokens.offset() > before, "its tokens follow its brace");
                     exhaust_without_error(tokens);
                 }
@@ -1078,6 +1077,146 @@ fn written() -> impl Strategy<Value = Written> {
     })
 }
 
+// The budget: the work of reading, and a string's decoded bytes.
+
+/// A program of procedures nested `levels` deep, each holding `items`
+/// numbers before the procedure inside it.
+fn nested_procedures(levels: usize, items: usize) -> Vec<u8> {
+    let level = "100 ".repeat(items);
+    format!(
+        "{}{}",
+        format!("{{{level}").repeat(levels),
+        "}".repeat(levels)
+    )
+    .into_bytes()
+}
+
+/// Reads every level of the program's procedure from the outside in with
+/// lexers on `budget`; how many levels were read, and the error that
+/// ended the reading, if one did.
+fn procedure_levels(input: &[u8], budget: &Budget) -> (usize, Option<Error>) {
+    let mut lexer = Lexer::new(input, budget);
+    let mut levels = 0;
+    loop {
+        let mut inner = None;
+        loop {
+            match lexer.read() {
+                Ok(Some(Token::Procedure(procedure))) => inner = Some(procedure),
+                Ok(Some(_)) => {}
+                Ok(None) => break,
+                Err(error) => return (levels, Some(error)),
+            }
+        }
+        match inner {
+            Some(procedure) => {
+                levels += 1;
+                lexer = procedure.tokens(budget);
+            }
+            None => return (levels, None),
+        }
+    }
+}
+
+/// Verifies: REQ-PDF-9. Technique: boundary value analysis (nested
+/// procedures of levels over a kilobyte and of a few bytes, read level by
+/// level with the work their readings take, and with half of it). Oracle:
+/// specification of decision 0254 (a lexer spends a work unit for each
+/// kilobyte it reads, and each procedure it reads at least one, so the
+/// readings of nested procedures, each level read again by the lexer of
+/// the level around it, stop at the work limit with the levels before
+/// read, however small the levels).
+#[test]
+fn nested_procedures_are_stopped_by_the_work_limit() {
+    // Level m from the inside of the large is about 1,202 m bytes, all
+    // read by the lexer of the level around it: at least m units, 528 for
+    // the 32; every level of the small costs a unit at least.
+    for (items, least) in [(300, 528), (1, 32)] {
+        let input = nested_procedures(32, items);
+        let whole = unlimited();
+        assert_eq!(procedure_levels(&input, &whole), (32, None));
+        let spent = whole.drawn(Resource::Work);
+        assert!(spent >= least, "{items}: {spent}");
+        let half = Budget::new(Limits {
+            bytes: u64::MAX,
+            work: spent / 2,
+        });
+        let (levels, error) = procedure_levels(&input, &half);
+        assert!(levels > 1 && levels < 32, "{items}: {levels}");
+        assert!(matches!(
+            error,
+            Some(Error::Stopped {
+                stop: Stop::Exhausted(_),
+                ..
+            })
+        ));
+        assert!(half.drawn(Resource::Work) <= spent / 2);
+    }
+}
+
+/// Verifies: REQ-PDF-6. Technique: state transition (a program's lexer,
+/// of nested procedures large and small, read once its request is
+/// stale). Oracle: specification of REQ-PDF-6 (a lexer checks its request
+/// when it spends the work of the procedure it read, so a stale request
+/// stops the reading there, with an error that says so).
+#[test]
+fn nested_procedures_are_stopped_by_a_stale_request() {
+    for items in [300, 1] {
+        let input = nested_procedures(32, items);
+        let cancellation = Cancellation::new();
+        let budget = unlimited().with_ticket(cancellation.ticket());
+        let _ = cancellation.advance();
+        let (levels, error) = procedure_levels(&input, &budget);
+        assert_eq!(levels, 0);
+        assert!(matches!(
+            error,
+            Some(Error::Stopped {
+                offset: 0,
+                stop: Stop::Cancelled(_)
+            })
+        ));
+        let said = error.map_or_default(|error| error.to_string());
+        assert!(
+            said.starts_with(
+                "the PostScript input was stopped at byte 0: the request of generation"
+            ),
+            "{said}"
+        );
+    }
+}
+
+/// Verifies: REQ-PDF-5. Technique: boundary value analysis (each form of
+/// string decoded with exactly the room it needs, and a byte less).
+/// Oracle: specification of REQ-PDF-5 (the bytes are reserved before they
+/// are allocated: as many as a literal string's body, half a byte a
+/// hexadecimal digit, the bytes base 85's groups give; held while the
+/// decoded bytes live; refused, nothing is decoded).
+#[test]
+fn a_string_decoded_holds_its_bytes_of_the_budget() {
+    for (input, held, decoded) in [
+        (&b"(a\\nb)"[..], 4, &b"a\nb"[..]),
+        (b"<4142 4>", 3, b"AB@"),
+        (b"<~zz87cURDZ~>", 13, b"\0\0\0\0\0\0\0\0Hello"),
+    ] {
+        let Ok(Some(Token::String(string))) = Lexer::new(input, &unlimited()).read() else {
+            panic!("{input:?} is a string");
+        };
+        let budget = Budget::new(Limits {
+            bytes: held,
+            work: 0,
+        });
+        let less = Budget::new(Limits {
+            bytes: held - 1,
+            work: 0,
+        });
+        assert!(string.decode(&less).is_err(), "{input:?}");
+        let bytes = string.decode(&budget).expect("within its room");
+        assert_eq!((&bytes[..], bytes.bytes()), (decoded, held), "{input:?}");
+        assert_eq!(budget.drawn(Resource::Bytes), held);
+        drop(bytes);
+        assert_eq!(budget.drawn(Resource::Bytes), 0);
+    }
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PDF-9. Technique: property-based (invariant). Oracle:
@@ -1087,7 +1226,7 @@ proptest! {
     /// error).
     #[test]
     fn any_bytes_are_lexed_to_an_end_moving_forward(input in program_bytes()) {
-        let count = exhaust(Lexer::new(&input));
+        let count = exhaust(Lexer::new(&input, &unlimited()));
         prop_assert!(count <= input.len());
     }
 

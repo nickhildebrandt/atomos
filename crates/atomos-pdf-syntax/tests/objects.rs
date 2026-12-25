@@ -808,7 +808,8 @@ fn a_dictionary_shows_its_entries_sorted_by_key() {
 #[test]
 fn an_inline_image_dictionary_ends_at_its_id_operator() {
     let bytes = b"/W 17 /H 17 /CS /RGB /BPC 8 /F [/A85 /LZW] /D [1 0 R] ID \x00\x01";
-    let (dict, read) = Dict::read_inline(bytes).expect("a dictionary");
+    let context = context(Limits::DEFAULT);
+    let (dict, read) = Dict::read_inline(bytes, &context).expect("a dictionary");
     assert_eq!(dict.len(), 6);
     assert_eq!(read, bytes.len() - 3, "up to and including `ID`");
     assert_eq!(dict.get::<i32>("W"), Some(17));
@@ -824,18 +825,18 @@ fn an_inline_image_dictionary_ends_at_its_id_operator() {
     );
     assert_eq!(dict.get_ref("D"), None);
     assert_eq!(
-        Dict::read_inline(b"/W 17 1 /H 2 ID ").map(|(dict, _)| dict.len()),
+        Dict::read_inline(b"/W 17 1 /H 2 ID ", &context).map(|(dict, _)| dict.len()),
         None,
         "only keys"
     );
-    assert_eq!(Dict::read_inline(b"/W 17 /H 2"), None, "no `ID`");
+    assert_eq!(Dict::read_inline(b"/W 17 /H 2", &context), None, "no `ID`");
     assert_eq!(
-        Dict::read_inline(b"/W IDx ID ").map(|(dict, _)| dict.len()),
+        Dict::read_inline(b"/W IDx ID ", &context).map(|(dict, _)| dict.len()),
         Some(1),
         "`IDx` is a value"
     );
     assert_eq!(
-        Dict::read_inline(b"/W ID ").map(|(dict, _)| dict.len()),
+        Dict::read_inline(b"/W ID ", &context).map(|(dict, _)| dict.len()),
         Some(0)
     );
 }
@@ -992,20 +993,23 @@ fn a_stream_names_its_filters_and_their_parameters() {
         b"41>",
         Dict::from_bytes(b"<< /F /AHx /DP << >> >>").expect("a dictionary"),
     );
-    assert_eq!(inline.filters(), [Filter::AsciiHex]);
+    assert_eq!(inline.filters().collect::<Vec<_>>(), [Filter::AsciiHex]);
     assert_eq!(inline.decode(&context, None).bytes(), b"A");
     assert_eq!(inline.obj_id(), None);
     let chain = Stream::from_bytes(
         b"<< /Filter [/ASCIIHexDecode /AHx] /DecodeParms [null << >>] /Length 6 >> stream\n34313E\nendstream",
     )
     .expect("a stream");
-    assert_eq!(chain.filters(), [Filter::AsciiHex, Filter::AsciiHex]);
+    assert_eq!(
+        chain.filters().collect::<Vec<_>>(),
+        [Filter::AsciiHex, Filter::AsciiHex]
+    );
     assert_eq!(chain.decode(&context, None).bytes(), b"A");
     let unknown = Stream::new(
         b"x",
         Dict::from_bytes(b"<< /Filter [/NoSuchDecode] >>").expect("a dictionary"),
     );
-    assert_eq!(unknown.filters(), []);
+    assert_eq!(unknown.filters().collect::<Vec<_>>(), []);
     assert!(
         !context.diagnostics().contains(Code::FilterUnknown),
         "said only when decoded"
@@ -1016,7 +1020,7 @@ fn a_stream_names_its_filters_and_their_parameters() {
         b"y",
         Dict::from_bytes(b"<< /Filter /NoSuchDecode >>").expect("a dictionary"),
     );
-    assert_eq!(single_unknown.filters(), []);
+    assert_eq!(single_unknown.filters().collect::<Vec<_>>(), []);
     let external = Stream::new(
         b"z",
         Dict::from_bytes(b"<< /F (data.bin) /Filter /AHx >>").expect("a dictionary"),
@@ -1024,7 +1028,7 @@ fn a_stream_names_its_filters_and_their_parameters() {
     assert_eq!(external.decode(&context, None).bytes(), b"z");
     assert!(context.diagnostics().contains(Code::ExternalStream));
     let plain = Stream::new(b"raw", Dict::empty());
-    assert_eq!(plain.filters(), []);
+    assert_eq!(plain.filters().collect::<Vec<_>>(), []);
     assert_eq!(plain.decode(&context, None).bytes(), b"raw");
     assert_eq!(plain.dict().get::<Object<'_>>(FILTER), None);
 }
@@ -1630,7 +1634,8 @@ proptest! {
             if let Some(object) = object::read(bytes) {
                 assert!(walk(&object) <= Limits::DEFAULT.nesting);
             }
-            if let Some((dict, read)) = Dict::read_inline(bytes) {
+            let context = context(Limits::DEFAULT);
+            if let Some((dict, read)) = Dict::read_inline(bytes, &context) {
                 assert!(read <= bytes.len());
                 assert!(walk(&Object::Dict(dict)) <= Limits::DEFAULT.nesting);
             }

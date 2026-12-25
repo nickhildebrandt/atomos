@@ -2,8 +2,8 @@
 //
 // From hayro-syntax's `object::array` at upstream commit abc33a272 by
 // Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
-// (ATTRIBUTION.md); the nesting bound of the document's limits and the
-// unchecked slicing replaced are atomos's own.
+// (ATTRIBUTION.md); the nesting bound of the document's limits, the work
+// its walk spends and the unchecked slicing replaced are atomos's own.
 
 //! Arrays (ISO 32000-2 section 7.3.6).
 //!
@@ -13,7 +13,8 @@
 //! its brackets and reads each item only as it is iterated, so an array
 //! of many items costs nothing until its items are asked for. Reading the
 //! array once walked over all of its items to find its `]`, nested no
-//! deeper than the bound (see [`crate::object`]); a token that is no
+//! deeper than the bound (see [`crate::object`]), and spends the document's
+//! work for the bytes walked, as a dictionary does; a token that is no
 //! object reads as the null object there, and does not end the array.
 
 use core::fmt::{Debug, Display, Formatter};
@@ -64,9 +65,11 @@ impl<'a> Array<'a> {
     }
 
     /// The array at the reader, `[` first (section 7.3.6), its objects
-    /// resolved through `origin`.
+    /// resolved through `origin`; the walk over its bytes spends the
+    /// document's work, as a dictionary's does.
     pub(crate) fn read(r: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
         let bytes = r.span(|r| Self::skip(r, origin, 0))?;
+        origin.spend_walk(bytes.len())?;
         Some(Self {
             data: bytes.strip_prefix(b"[")?.strip_suffix(b"]")?,
             origin,

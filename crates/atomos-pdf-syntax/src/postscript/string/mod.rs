@@ -3,7 +3,7 @@
 // From hayro-postscript's `string` at upstream commit abc33a272 by Laurenz
 // Stampfl and the hayro authors, under Apache-2.0 OR MIT (ATTRIBUTION.md);
 // the checks of every string when it is lexed, so that decoding one cannot
-// fail, are atomos's own.
+// fail, and the decoded bytes held of a budget are atomos's own.
 
 //! Strings (PostScript Language Reference, third edition, section 3.2.4)
 //! in their three forms: literal `( ... )`, hexadecimal `< ... >` and
@@ -12,13 +12,16 @@
 //! The lexer delimits a string and checks its body -- a hexadecimal
 //! string for its digits, an ASCII base-85 string for its groups -- so
 //! that a [`String`] it gives decodes without error. A string is kept as
-//! the slice of the input it was written in and decoded only when asked;
-//! decoding allocates at most four bytes for each of the body's (a `z`
-//! of base 85), from a body that is already in memory.
+//! the slice of the input it was written in and decoded only when asked,
+//! by [`String::decode`], into bytes reserved of a budget before they are
+//! allocated (REQ-PDF-5): at most the body's length, or for base 85 the
+//! length its groups give, up to four bytes for each `z`.
 
 mod ascii_85;
 mod ascii_hex;
 mod literal;
+
+use atomos_budget::{Budget, Exhausted, Held};
 
 use crate::postscript::error::Error;
 use crate::postscript::reader::{Reader, is_white_space};
@@ -31,9 +34,9 @@ pub struct String<'a> {
 }
 
 impl String<'_> {
-    /// The string's bytes, decoded into `out`, which is cleared first.
-    pub fn decode_into(&self, out: &mut Vec<u8>) {
-        out.clear();
+    /// The string's bytes, decoded into `out`, whose room
+    /// [`Self::decoded_length`] gave.
+    fn decode_into(&self, out: &mut Vec<u8>) {
         match self.form {
             Form::Literal => literal::decode(self.body, out),
             Form::Hex => ascii_hex::decode(self.body, out),
@@ -44,12 +47,34 @@ impl String<'_> {
         }
     }
 
-    /// The string's bytes, decoded.
-    #[must_use]
-    pub fn decode(&self) -> Vec<u8> {
-        let mut out = Vec::new();
+    /// The string's bytes, decoded, held of `budget`, which reserves them
+    /// before they are allocated.
+    ///
+    /// # Errors
+    ///
+    /// [`Exhausted`] when the budget refuses the bytes; nothing is decoded
+    /// then.
+    pub fn decode(&self, budget: &Budget) -> Result<Held<Vec<u8>>, Exhausted> {
+        let length = self.decoded_length();
+        let reservation = budget.reserve(u64::try_from(length).unwrap_or(u64::MAX))?;
+        let mut out = Vec::with_capacity(length);
         self.decode_into(&mut out);
-        out
+        Ok(Held::new(out, reservation))
+    }
+
+    /// The most bytes the string decodes to: a byte of the body at most for
+    /// a literal string, half a byte a digit for a hexadecimal one, and
+    /// for base 85 exactly the bytes its groups give.
+    fn decoded_length(&self) -> usize {
+        match self.form {
+            Form::Literal => self.body.len(),
+            Form::Hex => self.body.len().div_ceil(2),
+            Form::Ascii85 => {
+                let mut length = 0_usize;
+                ascii_85::decode(self.body, &mut |_| length += 1);
+                length
+            }
+        }
     }
 }
 
