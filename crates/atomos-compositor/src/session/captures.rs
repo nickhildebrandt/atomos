@@ -7,9 +7,9 @@
 
 use std::os::fd::{AsFd as _, BorrowedFd};
 
+use atomos_display_scale::Scale;
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction};
 use atomos_graphics::{Rect, Ticket};
-use atomos_wayland::output::Scale;
 
 use super::{Error, Screen, Session, screen_space};
 use crate::capture::{self, Asked, Delivery, Picture};

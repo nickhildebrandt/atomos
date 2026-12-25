@@ -1,0 +1,5 @@
+set
+monitor	BOE	2622		
+monitor	DEL	1	A	
+shown	0	1920	1200	60000	progressive	normal	origin
+shown	1	2560	1440	60000	progressive	normal	right	0	start
