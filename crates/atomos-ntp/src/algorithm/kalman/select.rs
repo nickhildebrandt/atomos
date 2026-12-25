@@ -234,7 +234,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use atomos_testkit::floats;
-    use proptest::prelude::{prop_assert, proptest};
+    use proptest::prelude::{prop_assert, prop_assert_eq, prop_assume, proptest};
 
     use super::select;
     use crate::algorithm::kalman::tests::{server, snapshot};
@@ -257,6 +257,7 @@ mod tests {
         Synchronisation::default()
     }
 
+    /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: partition. Oracle: specification.
     #[test]
     fn two_operators_that_agree_set_the_clock_and_one_that_lies_is_left_out() {
         let algorithm = AlgorithmConfiguration::default();
@@ -269,6 +270,7 @@ mod tests {
         assert_eq!(indices(&select(two(), &algorithm, &candidates)), [0, 1, 2]);
     }
 
+    /// Verifies: REQ-TIME-9, REQ-TIME-10. Technique: partition. Oracle: specification.
     #[test]
     fn two_servers_of_one_lying_operator_never_outvote_two_honest_operators() {
         let algorithm = AlgorithmConfiguration::default();
@@ -281,6 +283,7 @@ mod tests {
         assert_eq!(indices(&select(two(), &algorithm, &candidates)), [0, 1]);
     }
 
+    /// Verifies: REQ-TIME-34. Technique: boundary. Oracle: specification.
     #[test]
     fn one_operator_alone_never_meets_a_quorum_of_two() {
         let algorithm = AlgorithmConfiguration::default();
@@ -300,6 +303,7 @@ mod tests {
         assert_eq!(indices(&select(one, &algorithm, &candidates)), [0, 1]);
     }
 
+    /// Verifies: REQ-TIME-36. Technique: decision-table, boundary. Oracle: specification.
     #[test]
     fn servers_of_no_known_operator_never_make_up_the_quorum() {
         let algorithm = AlgorithmConfiguration::default();
@@ -355,6 +359,7 @@ mod tests {
         assert_eq!(indices(&select(none_known, &algorithm, &one_lies)), [0, 1]);
     }
 
+    /// Verifies: REQ-TIME-36, REQ-TIME-34. Technique: partition. Oracle: specification.
     #[test]
     fn beside_known_operators_the_servers_of_none_known_are_one_voice() {
         let algorithm = AlgorithmConfiguration::default();
@@ -386,6 +391,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-38. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_hypervisor_alone_meets_the_quorum_but_a_majority_outvotes_it() {
         let algorithm = AlgorithmConfiguration::default();
@@ -408,6 +414,86 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-34, REQ-TIME-36, REQ-TIME-38. Technique: decision-table, boundary. Oracle: specification.
+    #[test]
+    fn each_condition_of_the_quorum_decides_the_selection_alone() {
+        // The quorum is met where the agreeing known operators number
+        // `agreeing_operators` at least (K), the agreeing servers of no
+        // known operator `agreeing_unattributed` at least (U) -- or where
+        // the hypervisor's clock agrees (H). Each row agrees in full, so
+        // the strict majority and a non-empty agreement hold in every row:
+        // the span RFC 5905's clock select finds leaves fewer than half
+        // the operators outside it, so no input makes either decide alone.
+        // The pairs that show each condition deciding alone: K, rows 1
+        // and 2; U, rows 3 and 4; H, rows 2 and 5. The known operators'
+        // quorum of two at three values: one short (row 2), met (row 1) and
+        // one beyond (row 6); the unattributed quorum of two missed by one
+        // (row 3) and met (row 4).
+        let algorithm = AlgorithmConfiguration::default();
+        let quorum = |agreeing_operators, agreeing_unattributed| Synchronisation {
+            agreeing_operators,
+            agreeing_unattributed,
+        };
+        let rows: [(&str, Synchronisation, Vec<SourceSnapshot<usize>>, bool); 6] = [
+            (
+                "1: K, U, not H",
+                quorum(2, 0),
+                vec![
+                    snapshot(0, server(1), 0.0, 0.01),
+                    snapshot(1, server(2), 0.0, 0.01),
+                ],
+                true,
+            ),
+            (
+                "2: not K, U, not H",
+                quorum(2, 0),
+                vec![snapshot(0, server(1), 0.0, 0.01)],
+                false,
+            ),
+            (
+                "3: K, not U, not H",
+                quorum(0, 2),
+                vec![snapshot(0, unattributed(0), 0.0, 0.01)],
+                false,
+            ),
+            (
+                "4: K, U, not H",
+                quorum(0, 2),
+                vec![
+                    snapshot(0, unattributed(0), 0.0, 0.01),
+                    snapshot(1, unattributed(1), 0.0, 0.01),
+                ],
+                true,
+            ),
+            (
+                "5: not K, U, H",
+                quorum(2, 0),
+                vec![snapshot(0, Origin::Hypervisor, 0.0, 0.01)],
+                true,
+            ),
+            (
+                "6: K beyond its quorum, U, not H",
+                quorum(2, 0),
+                vec![
+                    snapshot(0, server(1), 0.0, 0.01),
+                    snapshot(1, server(2), 0.0, 0.01),
+                    snapshot(2, server(3), 0.0, 0.01),
+                ],
+                true,
+            ),
+        ];
+        for (row, synchronisation, candidates, selected) in rows {
+            let chosen = indices(&select(synchronisation, &algorithm, &candidates));
+            let all: Vec<usize> = (0..candidates.len()).collect();
+            if selected {
+                assert_eq!(chosen, all, "row {row}");
+            } else {
+                assert_eq!(chosen, Vec::<usize>::new(), "row {row}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-TIME-220. Technique: partition. Oracle: specification.
     #[test]
     fn unsynchronised_and_uncertain_sources_take_no_part() {
         let algorithm = AlgorithmConfiguration::default();
@@ -428,6 +514,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-10, REQ-TIME-11. Technique: boundary. Oracle: specification.
     #[test]
     fn a_liar_touching_one_of_two_honest_operators_sets_nothing() {
         let algorithm = AlgorithmConfiguration::default();
@@ -447,6 +534,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-10, REQ-TIME-11. Technique: boundary. Oracle: specification.
     #[test]
     fn two_operators_agree_where_each_centre_lies_in_the_other_s_interval() {
         let algorithm = AlgorithmConfiguration::default();
@@ -469,6 +557,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-9. Technique: partition. Oracle: specification.
     #[test]
     fn an_operator_whose_servers_disagree_counts_as_wrong() {
         let algorithm = AlgorithmConfiguration::default();
@@ -486,8 +575,225 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-9. Technique: decision-table. Oracle: specification.
+    ///
+    /// Operator 1's two servers (sources 0 and 1) beside two honest
+    /// operators at nought (sources 2 and 3), each interval its centre give
+    /// or take twice its uncertainty. The conditions: whether operator 1's
+    /// servers' intervals meet (M), and whether that intersection's centre
+    /// lies where the other operators agree (A). The pairs that show each
+    /// deciding alone: M, rows 1 and 2 -- in row 2 each server's own centre
+    /// lies inside the honest intervals, so counting by server would take
+    /// both; A, rows 1 and 3. Rows 4 and 5 show the operator whose servers
+    /// do not meet still counted, as a wrong voice: beside one honest
+    /// operator it leaves no majority, while that operator alone, with a
+    /// quorum of one, sets the clock.
+    #[test]
+    fn an_operator_counts_once_by_the_intersection_of_its_servers() {
+        let algorithm = AlgorithmConfiguration::default();
+        let honest = |index| {
+            snapshot(
+                index,
+                server(u32::try_from(index).expect("small")),
+                0.0,
+                0.01,
+            )
+        };
+        let operator = |low: f64, high: f64| {
+            vec![
+                snapshot(0, server(1), low, 0.005),
+                snapshot(1, server(1), high, 0.005),
+            ]
+        };
+        let one = Synchronisation {
+            agreeing_operators: 1,
+            agreeing_unattributed: 0,
+        };
+        let with = |mut own: Vec<SourceSnapshot<usize>>, others: &[usize]| {
+            own.extend(others.iter().map(|index| honest(*index)));
+            own
+        };
+        let rows = [
+            (
+                "1: M, A",
+                two(),
+                with(operator(-0.005, 0.005), &[2, 3]),
+                vec![0, 1, 2, 3],
+            ),
+            (
+                "2: not M",
+                two(),
+                with(operator(-0.015, 0.015), &[2, 3]),
+                vec![2, 3],
+            ),
+            (
+                "3: M, not A",
+                two(),
+                with(operator(0.1, 0.105), &[2, 3]),
+                vec![2, 3],
+            ),
+            (
+                "4: not M, one honest",
+                one,
+                with(operator(-0.015, 0.015), &[2]),
+                vec![],
+            ),
+            ("5: one honest alone", one, with(Vec::new(), &[2]), vec![2]),
+        ];
+        for (row, synchronisation, candidates, selected) in rows {
+            assert_eq!(
+                indices(&select(synchronisation, &algorithm, &candidates)),
+                selected,
+                "row {row}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TIME-11. Technique: decision-table. Oracle: specification.
+    ///
+    /// The conditions: whether two stretches of agreement tie (T), and
+    /// whether two agreeing operators' centres lie outside each other's
+    /// intervals (O); each interval is its centre give or take 0.02 s. The
+    /// pairs that show each deciding alone: O, rows 1 and 2; T, rows 1 and
+    /// 3 -- row 3 adds a second pair as good as the first. Row 4 breaks
+    /// the tie of row 3 by one operator more and sets the clock.
+    #[test]
+    fn a_tie_or_centres_outside_each_other_s_interval_set_nothing() {
+        let algorithm = AlgorithmConfiguration::default();
+        let at = |offsets: &[f64]| -> Vec<SourceSnapshot<usize>> {
+            offsets
+                .iter()
+                .enumerate()
+                .map(|(index, offset)| {
+                    snapshot(
+                        index,
+                        server(u32::try_from(index).expect("small")),
+                        *offset,
+                        0.01,
+                    )
+                })
+                .collect()
+        };
+        let rows = [
+            ("1: not T, not O", at(&[0.0, 0.01]), vec![0, 1]),
+            ("2: not T, O", at(&[0.0, 0.03]), vec![]),
+            ("3: T, not O", at(&[0.0, 0.01, 1.0, 1.01]), vec![]),
+            (
+                "4: the tie broken",
+                at(&[0.0, 0.01, 0.005, 1.0, 1.01]),
+                vec![0, 1, 2],
+            ),
+        ];
+        for (row, candidates, selected) in rows {
+            assert_eq!(
+                indices(&select(two(), &algorithm, &candidates)),
+                selected,
+                "row {row}"
+            );
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-11. Technique: property. Oracle: specification.
+        ///
+        /// Two operators set the clock exactly where each centre lies in
+        /// the other's interval, and as many operators split evenly
+        /// between two stretches apart never do.
+        #[test]
+        fn two_operators_agree_only_with_each_centre_in_the_other_s_interval(
+            centre in floats::within(-1.0..1.0f64),
+            apart in floats::within(0.0..0.08f64),
+            uncertainty in floats::within(0.001..0.02f64),
+            pairs in 1..4usize,
+            distance in floats::within(0.5..5.0f64),
+        ) {
+            let algorithm = AlgorithmConfiguration::default();
+            let radius = 2.0 * uncertainty;
+            prop_assume!((apart - radius).abs() > 1e-9);
+            let two_operators = [
+                snapshot(0, server(1), centre, uncertainty),
+                snapshot(1, server(2), centre + apart, uncertainty),
+            ];
+            let selected = indices(&select(two(), &algorithm, &two_operators));
+            if apart <= radius {
+                prop_assert_eq!(selected, vec![0, 1]);
+            } else {
+                prop_assert_eq!(selected, Vec::<usize>::new());
+            }
+            let tied: Vec<SourceSnapshot<usize>> = (0..2 * pairs)
+                .map(|index| {
+                    let offset = if index < pairs { centre } else { centre + distance };
+                    snapshot(index, server(u32::try_from(index).expect("small")), offset, 0.01)
+                })
+                .collect();
+            prop_assert_eq!(indices(&select(two(), &algorithm, &tied)), Vec::<usize>::new());
+        }
+
+        /// Verifies: REQ-TIME-36. Technique: property. Oracle: specification.
+        ///
+        /// Beside known operators, any number of servers of none known is
+        /// one voice that never counts towards the quorum: the clock is set
+        /// exactly where two known operators agree, and servers of none
+        /// known that lie together are outvoted however many they are.
+        /// Where none is known, each is a voice of its own and two that
+        /// agree are the quorum, whatever fewer liars say.
+        #[test]
+        fn servers_of_no_known_operator_are_one_voice_beside_known_ones(
+            known in 0..4usize,
+            addresses in 1..7usize,
+            lying in proptest::bool::ANY,
+            honest in 1..5usize,
+            liars in 0..4usize,
+        ) {
+            let algorithm = AlgorithmConfiguration::default();
+            let mut candidates: Vec<SourceSnapshot<usize>> = (0..known)
+                .map(|index| snapshot(index, server(u32::try_from(index).expect("small")), 0.0, 0.01))
+                .collect();
+            let offset = if lying { 30.0 } else { 0.0 };
+            for index in known..known + addresses {
+                candidates.push(snapshot(
+                    index,
+                    unattributed(u32::try_from(index).expect("small")),
+                    offset,
+                    0.01,
+                ));
+            }
+            let selected = indices(&select(two(), &algorithm, &candidates));
+            let expected: Vec<usize> = match (known >= 2, lying) {
+                (false, _) => Vec::new(),
+                (true, false) => (0..known + addresses).collect(),
+                (true, true) => (0..known).collect(),
+            };
+            prop_assert_eq!(selected, expected);
+
+            let liars = liars.min(honest.saturating_sub(1));
+            let none_known = Synchronisation {
+                agreeing_operators: 0,
+                agreeing_unattributed: 2,
+            };
+            let mut addresses: Vec<SourceSnapshot<usize>> = (0..honest)
+                .map(|index| snapshot(index, unattributed(u32::try_from(index).expect("small")), 0.0, 0.01))
+                .collect();
+            for number in 0..liars {
+                let index = honest + number;
+                addresses.push(snapshot(
+                    index,
+                    unattributed(u32::try_from(index).expect("small")),
+                    10.0 * f64::from(u32::try_from(number + 1).expect("small")),
+                    0.01,
+                ));
+            }
+            let selected = indices(&select(none_known, &algorithm, &addresses));
+            if honest >= 2 {
+                prop_assert_eq!(selected, (0..honest).collect::<Vec<usize>>());
+            } else {
+                prop_assert_eq!(selected, Vec::<usize>::new());
+            }
+        }
+
+
+        /// Verifies: REQ-TIME-9, REQ-TIME-10. Technique: property. Oracle: invariant.
         #[test]
         fn honest_operators_in_the_majority_decide_whatever_the_others_say(
             honest in 2..5usize,
