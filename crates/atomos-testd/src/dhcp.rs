@@ -167,6 +167,7 @@ mod tests {
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_dhcp::message::{self, HardwareAddress, Kind, Message, Op};
     use atomos_dhcp::option;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Offer, answer};
@@ -275,9 +276,11 @@ mod tests {
             .expect("a directory of the test's own");
         let taken = scratch.path().join("taken");
         let socket = super::bound("lo", 0).expect("bound");
-        let port = socket.local_addr().expect("a port").port();
+        let serving = Port::of_datagrams(&socket).expect("a port");
+        let port = serving.number();
         let asking = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a client");
-        let std::net::SocketAddr::V4(at) = asking.local_addr().expect("its address") else {
+        let client_port = Port::of_datagrams(&asking).expect("its port");
+        let std::net::SocketAddr::V4(at) = client_port.address() else {
             panic!("an IPv4 address");
         };
         let path = taken.clone();
@@ -315,7 +318,8 @@ mod tests {
         assert!(why.starts_with("port 0 on atomos-none0: "), "{why}");
         // A port another socket holds is refused too.
         let held = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("held");
-        let port = held.local_addr().expect("a port").port();
+        let holding = Port::of_datagrams(&held).expect("a port");
+        let port = holding.number();
         let why = super::bound("lo", port).expect_err("held");
         assert!(why.starts_with(&format!("port {port} on lo: ")), "{why}");
     }

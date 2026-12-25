@@ -602,9 +602,10 @@ mod tests {
         // reader a CI's tools are built on, not a reader of atomos's own.
         let run = kept_run();
         read_by_xmllint_as_recorded(&least(run.path()), run.path()).expect("as recorded");
-        // A bounded sample, not the tier's count: each case starts xmllint
-        // some forty times.
-        let config = proptest::test_runner::Config::with_cases(64);
+        let config = atomos_testkit::properties::with_cases(
+            64,
+            "a bounded sample, not the tier's count: each case starts xmllint some forty times",
+        );
         let mut runner = proptest::test_runner::TestRunner::new(config);
         let read = runner.run(&records(), |record| {
             read_by_xmllint_as_recorded(&record, run.path())

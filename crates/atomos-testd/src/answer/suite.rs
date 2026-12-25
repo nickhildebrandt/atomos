@@ -573,7 +573,6 @@ mod tests {
         // may read, a directory none may remove from -- and a claim with no
         // command. Oracle: the claim's specification (docs/boot/testd.md,
         // `command-reports`) and POSIX's errors for each.
-        use std::os::unix::fs::PermissionsExt as _;
 
         let directory = tempfile::tempdir().expect("a directory");
         let failed = |came: Suite| match came.answer {
@@ -632,24 +631,21 @@ mod tests {
         let unreadable = directory.path().join("unreadable.tap");
         let why = failed(suite("tests:suite", &unreadable, &["pytest"], |argv| {
             let ran = writing(&unreadable, Some("TAP version 14\n1..0\n"), true)(argv);
-            std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000))
-                .expect("its mode");
+            atomos_testkit::mode::set(&unreadable, 0o000).expect("its mode");
             ran
         }));
         assert!(why.contains("could not be read"), "{why}");
         let closed = directory.path().join("closed");
         std::fs::create_dir(&closed).expect("a directory");
         std::fs::write(closed.join("r.tap"), "left").expect("a report left");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500))
-            .expect("its mode");
+        atomos_testkit::mode::set(&closed, 0o500).expect("its mode");
         let why = failed(suite(
             "tests:suite",
             &closed.join("r.tap"),
             &["pytest"],
             |_| panic!("never run"),
         ));
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
-            .expect("its mode again");
+        atomos_testkit::mode::set(&closed, 0o700).expect("its mode again");
         assert!(
             why.contains("could not be removed before the suite ran"),
             "{why}"

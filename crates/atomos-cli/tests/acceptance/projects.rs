@@ -146,10 +146,11 @@ fn copied_with_its_vault(
                 std::fs::write(at.join(file), listed).expect("the project, copied");
             }
             Some((machine, to)) if *file == format!("{machine}.atomos.yaml") => {
-                std::fs::copy(&from, at.join(format!("{to}.atomos.yaml"))).expect("the fixture");
+                atomos_testkit::mode::copied(&from, at.join(format!("{to}.atomos.yaml")))
+                    .expect("the fixture");
             }
             _ => {
-                std::fs::copy(&from, at.join(file)).expect("the fixture");
+                atomos_testkit::mode::copied(&from, at.join(file)).expect("the fixture");
             }
         }
     }

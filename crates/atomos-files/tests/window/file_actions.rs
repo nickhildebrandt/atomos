@@ -12,7 +12,6 @@
 //! PNG, impostors named "Move to Trash" and "More Actions..." for every
 //! file, and one whose name is too long to be read.
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::mpsc;
 
@@ -302,11 +301,8 @@ fn handed_over() {
         handed(&rotate, 1),
         [("rotate".to_owned(), vec![uri("photo.png")])]
     );
-    std::fs::set_permissions(
-        folder.path().join("photo.png"),
-        std::fs::Permissions::from_mode(0o444),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(folder.path().join("photo.png"), 0o444)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, ACTION, Some(&target(ROTATE)));
     toasted(&window, &filled(messages::COULD_NOT_RUN, &["Rotate"]));
     assert_eq!(rotate.action_parameters().len(), 1);

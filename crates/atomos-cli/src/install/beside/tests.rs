@@ -290,102 +290,6 @@ fn beside_another_system_on_a_disk_of_4096_byte_sectors_everything_is_counted_in
     atomos_s_files_and_no_others(&file, uki, windows);
 }
 
-#[test]
-fn a_machine_that_takes_updates_is_installed_beside_with_the_manifest_its_build_signed() {
-    // Decision 0078: the build's manifest copied beside the UKI on the
-    // shared ESP, held to the UKI first; none there, refused before a
-    // byte is written.
-    let directory = tempfile::tempdir().expect("a directory");
-    let at = directory.path();
-    let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
-    let nick = atomos_vault::administrator::Administrator {
-        name: "nick".to_owned(),
-        key: key.public().expect("public"),
-        created: "2026-12-01".parse().expect("a day"),
-        expires: "2027-12-01".parse().expect("a day"),
-    };
-    let signature = nick
-        .admitted_by(
-            &key,
-            &atomos_vault::administrator::Appointment::owner("nick@example.org"),
-        )
-        .expect("signed")
-        .to_string()
-        .lines()
-        .fold(String::new(), |text, line| text + "        " + line + "\n");
-    std::fs::write(
-        at.join("atomos.project.yaml"),
-        format!(
-            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
-             - name: laptop\n    instances: one\nadministrators:\n  - name: nick\n    mail: \
-             nick@example.org\n    key: {}\n    created: 2026-12-01\n    expires: 2027-12-01\n    \
-             rights:\n      - right: full\n    admitted:\n      by: nick\n      signature: \
-             |\n{signature}",
-            nick.key
-        ),
-    )
-    .expect("a project");
-    std::fs::write(
-        at.join("laptop.atomos.yaml"),
-        "users:\n  - name: nick\n    service: false\n",
-    )
-    .expect("a machine");
-    atomos_config::recommended::write(at).expect("its choices written");
-    let settings = at.join("laptop.settings.yaml");
-    std::fs::write(&settings, "hostname: laptop\n").expect("settings");
-    let [place] = reading::places(Some(&at.join("laptop.atomos.yaml")))
-        .expect("a machine")
-        .try_into()
-        .expect("one");
-    let disk = at.join("disk.raw");
-    a_disk_beside_another_system(&disk, &[], "Basic data partition");
-    let (uki_at, uki, image, written) = built(at);
-    let ready = prepared_here(&place, &settings, &disk);
-    let refused = finished(ready, &uki_at, (true, at), &Output::new(false))
-        .expect_err("no manifest beside the build");
-    assert!(
-        atomos_error::said(refused.as_ref()).starts_with(&format!(
-            "no {} lies beside {}: the manifest that proves its version",
-            at.join("laptop.update-manifest").display(),
-            uki_at.display()
-        )),
-        "{}",
-        atomos_error::said(refused.as_ref())
-    );
-    let held = |bytes: &[u8]| atomos_update::manifest::Held {
-        bytes: bytes.len() as u64,
-        sha256: atomos_cryptography::digest::sha256(bytes),
-    };
-    let signed = atomos_update::proof::of_a_build(
-        ("office", "laptop"),
-        "20261209T0130Z",
-        written.verity.root,
-        (
-            [held(&image), held(&written.partition), held(&uki)],
-            atomos_hardware::requirements::Requirements::default(),
-        ),
-        &atomos_update::manifest::Declared::administrators(vec![nick.clone()]),
-        "2026-12-14".parse().expect("a day"),
-    )
-    .signed(&key)
-    .expect("signed");
-    std::fs::write(at.join("laptop.update-manifest"), &signed).expect("written");
-    let ready = prepared_here(&place, &settings, &disk);
-    finished(ready, &uki_at, (true, at), &Output::new(false)).expect("installed");
-    let file = File::open(&disk).expect("opened");
-    let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
-    assert_eq!(
-        esp.file("EFI/Linux/atomos_20261209T0130Z.manifest", WHOLE)
-            .expect("read"),
-        Some(signed.into_bytes())
-    );
-    assert_eq!(
-        esp.file("EFI/Linux/atomos_20261209T0130Z.efi", WHOLE)
-            .expect("read"),
-        Some(uki)
-    );
-}
-
 /// This machine as a test that installs onto a file stands for it: UEFI
 /// did not start it, its root is on no disk, and the disk is for no
 /// other machine.
@@ -447,11 +351,9 @@ fn beside_another_system_the_slots_go_into_free_space_and_nothing_of_its_is_touc
         .expect("read");
     let (uki_at, uki, image, written) = built(directory.path());
     let ready = prepared_here(&place, &settings, &disk);
-    let plan_said = ready.plan.said(
-        &disk,
-        (&ready.ours, &ready.starting),
-        ("20261209T0130Z", false),
-    );
+    let plan_said = ready
+        .plan
+        .said(&disk, (&ready.ours, &ready.starting), "20261209T0130Z");
     finished(
         ready,
         &uki_at,
@@ -555,30 +457,12 @@ fn atomos_s_own_uki_at_the_fallback_path_is_kept_as_previous_and_its_machine_id_
     let (uki_at, uki, _, _) = built(directory.path());
     let ready = prepared_here(&place, &settings, &disk);
     let ours = super::Ours::found((&ready.file, ESP.0 * 512), &ready.plan).expect("found");
-    let said = ready.plan.said(
-        &disk,
-        (&ours, &Starting::default()),
-        ("20261209T0130Z", true),
-    );
-    // The manifest that proves the version, for a machine that takes
-    // updates, named among the files (decision 0078); none otherwise.
+    let said = ready
+        .plan
+        .said(&disk, (&ours, &Starting::default()), "20261209T0130Z");
     assert!(
-        format!("{said:?}").contains(
-            "EFI/Linux/atomos_20261209T0130Z.efi, \
-             EFI/Linux/atomos_20261209T0130Z.manifest, settings.yml"
-        ),
+        format!("{said:?}").contains("EFI/Linux/atomos_20261209T0130Z.efi, settings.yml"),
         "{said:?}"
-    );
-    assert!(
-        !format!(
-            "{:?}",
-            ready.plan.said(
-                &disk,
-                (&ours, &Starting::default()),
-                ("20261209T0130Z", false)
-            )
-        )
-        .contains(".manifest"),
     );
     assert!(
         format!("{said:?}").contains("a partition with no name, 1.0 MiB at 1025 MiB"),
@@ -695,7 +579,6 @@ fn what_was_written_is_read_back_and_anything_else_is_said() {
         held: written_system.verity,
         version: "20261209T0130Z",
         loader: b"MZ, systemd-boot",
-        proof: None,
     };
     let table = table_read_back(&file, &plan).expect_err("nothing added yet");
     assert!(
@@ -710,10 +593,8 @@ fn what_was_written_is_read_back_and_anything_else_is_said() {
         atomos_error::said(slot.as_ref())
     );
     let image_at = atomos_image::disk::boot_image(system.version);
-    let proof_at = atomos_image::disk::boot_manifest(system.version);
     let files = Files {
         uki: (&image_at, &uki),
-        proof: Some((proof_at.clone(), b"atomos-update 1\n")),
         loader: system.loader,
         settings: b"",
         id: Some("0123\n"),
@@ -736,7 +617,6 @@ fn what_was_written_is_read_back_and_anything_else_is_said() {
     // read no further than that length: another.
     let another = Files {
         uki: (&image_at, b"another"),
-        proof: files.proof.clone(),
         ..files
     };
     let other = esp_read_back(esp, &plan, &another).expect_err("another UKI");
@@ -747,7 +627,6 @@ fn what_was_written_is_read_back_and_anything_else_is_said() {
     );
     let another = Files {
         loader: b"another",
-        proof: files.proof.clone(),
         ..files
     };
     let other = esp_read_back(esp, &plan, &another).expect_err("another loader");
@@ -755,17 +634,6 @@ fn what_was_written_is_read_back_and_anything_else_is_said() {
         other.to_string().contains("boot loader read back"),
         "{}",
         atomos_error::said(other.as_ref())
-    );
-    // The manifest that proves the version, beside the UKI (decision
-    // 0078): read back as the build signed it, and another refused.
-    let another = Files {
-        proof: Some((proof_at, b"another")),
-        ..files
-    };
-    let other = esp_read_back(esp, &plan, &another).expect_err("another manifest");
-    assert_eq!(
-        other.to_string(),
-        "the manifest read back from the ESP is not the one the build signed"
     );
 }
 
@@ -1047,12 +915,13 @@ fn where_the_esp_has_a_device_of_its_own_it_is_written_through_that_alone() {
 }
 
 #[test]
-#[ignore = "an oracle: needs fsck.fat and mtools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned fsck.fat and mtools, and the mechanism stage runs it"]
 fn fsck_fat_finds_the_installed_esp_clean_and_mtools_reads_what_was_put() {
     // The laptop's ESP after an installation: fsck.fat finds nothing
     // wrong -- the information sector's free count and hint among it,
     // no lost cluster, no file on another's chain -- and mtools reads
-    // atomos's files where the firmware looks.
+    // atomos's files where the firmware looks. dosfstools and mtools are
+    // Debian's, pinned (decision 0077).
     let directory = tempfile::tempdir().expect("a directory");
     let (place, settings) = laptop(
         directory.path(),
@@ -1076,11 +945,16 @@ fn fsck_fat_finds_the_installed_esp_clean_and_mtools_reads_what_was_put() {
     taken_out(&disk, &esp);
     let path = esp.to_string_lossy().into_owned();
     let ran = |program: &str, arguments: &[&str]| {
-        let produced = atomos_testkit::run::command(program)
+        let produced = atomos_testkit::run::pinned(program)
             .args(arguments)
             .env("MTOOLS_SKIP_CHECK", "1")
             .output()
-            .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
+            .unwrap_or_else(|error| {
+                panic!(
+                    "unshare could not be run for {program}: {}",
+                    atomos_error::said(&error)
+                )
+            });
         let said = format!(
             "{}{}",
             String::from_utf8_lossy(&produced.stdout),
@@ -1194,12 +1068,10 @@ fn no_boot_entry_is_written_before_the_disk_holds_what_it_starts() {
         held: held.verity,
         version: "20261209T0130Z",
         loader: b"MZ, systemd-boot",
-        proof: None,
     };
     let image_at = atomos_image::disk::boot_image(system.version);
     let files = Files {
         uki: (&image_at, &uki),
-        proof: None,
         loader: system.loader,
         settings: b"hostname: laptop\n",
         id: Some("0123456789abcdef0123456789abcdef\n"),
@@ -1285,13 +1157,10 @@ fn a_write_that_fails_anywhere_is_undone_and_the_disk_is_as_it_was() {
         held: held.verity,
         version: "20261209T0130Z",
         loader: b"MZ, systemd-boot",
-        proof: None,
     };
     let image_at = atomos_image::disk::boot_image(system.version);
-    let proof_at = atomos_image::disk::boot_manifest(system.version);
     let files = Files {
         uki: (&image_at, &uki),
-        proof: Some((proof_at.clone(), b"atomos-update 1\n")),
         loader: system.loader,
         settings: b"hostname: laptop\n",
         id: Some("0123456789abcdef0123456789abcdef\n"),
@@ -1346,10 +1215,6 @@ fn a_write_that_fails_anywhere_is_undone_and_the_disk_is_as_it_was() {
         Some(b"MZ, systemd-boot".to_vec())
     );
     assert_eq!(esp.file(&image_at, WHOLE).expect("read"), Some(uki.clone()));
-    assert_eq!(
-        esp.file(&proof_at, WHOLE).expect("read"),
-        Some(b"atomos-update 1\n".to_vec())
-    );
     // Where putting it back fails too, said.
     // The disk installed now: its second run's third write fails, and
     // putting it back fails at once too.
@@ -1463,8 +1328,7 @@ fn a_pool_a_disk_without_a_table_or_room_and_a_table_without_its_backup_are_refu
     // A disk that cannot be written.
     let fixed = directory.path().join("fixed.raw");
     std::fs::write(&fixed, b"x").expect("written");
-    std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-        .expect("read-only");
+    atomos_testkit::mode::set(&fixed, 0o444).expect("read-only");
     let unwritable = format!(
         "{:#}",
         prepared(
@@ -1728,11 +1592,9 @@ fn on_a_disk_of_a_machine_uefi_started_the_boot_entry_goes_first_in_its_boot_ord
         .entry
         .as_ref()
         .map(|entry| format!("{entry:?}"));
-    let said = ready.plan.said(
-        &disk,
-        (&ready.ours, &ready.starting),
-        ("20261209T0130Z", false),
-    );
+    let said = ready
+        .plan
+        .said(&disk, (&ready.ours, &ready.starting), "20261209T0130Z");
     let expected = to_be_written(
         &disk,
         &format!(
@@ -1816,7 +1678,7 @@ fn under_secure_boot_the_certificate_its_db_holds_is_said() {
             "{:?}",
             ready
                 .plan
-                .said(&disk, (&ready.ours, &trusted), ("20261209T0130Z", false))
+                .said(&disk, (&ready.ours, &trusted), "20261209T0130Z")
         )
         .contains(
             "on: this machine's db holds the project's db certificate, /keys/secure-boot-db.crt"
@@ -1905,7 +1767,7 @@ fn where_atomos_owns_the_fallback_path_its_entry_is_said_beside_it() {
          entries may hand theirs",
         atomos_s_entry()
     );
-    let said_before = plan.said(&disk, (&owned, &starting(Ok(3))), ("20261209T0130Z", false));
+    let said_before = plan.said(&disk, (&owned, &starting(Ok(3))), "20261209T0130Z");
     assert!(
         format!("{said_before:?}").contains(&row(format!(
             "{named}; it names the disk as the firmware's own entry Boot0003 does"
@@ -1919,7 +1781,7 @@ fn where_atomos_owns_the_fallback_path_its_entry_is_said_beside_it() {
             &owned,
             &starting(Err("its disk hangs off no PCI root bridge")),
         ),
-        ("20261209T0130Z", false),
+        "20261209T0130Z",
     );
     assert!(
         format!("{short:?}").contains(&row(format!(
@@ -1936,7 +1798,7 @@ fn where_atomos_owns_the_fallback_path_its_entry_is_said_beside_it() {
         )),
         secure_boot: None,
     };
-    let none = plan.said(&disk, (&owned, &unwritten), ("20261209T0130Z", false));
+    let none = plan.said(&disk, (&owned, &unwritten), "20261209T0130Z");
     assert!(
         format!("{none:?}").contains(
             "none written -- this machine was not started by UEFI: the firmware starts the \

@@ -163,7 +163,7 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
     let at = Workspace::new("scan");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
     let bill = fixtures().join("gw.cdx.json");
-    std::fs::copy(&bill, at.join("gw.cdx.json")).expect("the bill, beside");
+    atomos_testkit::mode::copied(&bill, at.join("gw.cdx.json")).expect("the bill, beside");
     let (code, answered, said) = scanned(
         &at,
         &[
@@ -388,7 +388,8 @@ fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
     // another registry. Oracle: the fixtures' records of crates.io.
     let at = Workspace::new("scan-crates");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
-    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json")).expect("the bill");
+    atomos_testkit::mode::copied(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json"))
+        .expect("the bill");
     let (code, tables, said) = scanned(
         &at,
         &[

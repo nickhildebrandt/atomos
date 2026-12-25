@@ -543,7 +543,7 @@ fn a_hypervisor_that_does_not_answer_is_said_by_its_socket_s_own_path() {
 fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_way() {
     use std::io::{BufRead as _, BufReader, Write as _};
 
-    use atomos_engine::deliver::SETUP_STAGED;
+    use atomos_test_image::fitting::SETUP_STAGED;
 
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let run = deep_run(&temporary);
@@ -743,7 +743,7 @@ fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
 
 #[test]
 fn the_start_after_the_stand_in_for_setup_is_told_by_atomos_init_speaking_after_its_line() {
-    use atomos_engine::deliver::SETUP_STAGED;
+    use atomos_test_image::fitting::SETUP_STAGED;
 
     use super::started_again_after_staging;
 
@@ -1299,7 +1299,7 @@ fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
     std::fs::write(state.join("tpm2-00.permall"), earlier).expect("written");
     let super::Readied {
         variables,
-        mut emulator,
+        emulator,
     } = machine.readied(at).expect("readied");
     assert_eq!(variables, at.join("gw.vars.fd"));
     assert_eq!(std::fs::read(&variables).expect("written"), b"the store");
@@ -1323,7 +1323,7 @@ fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
         "swtpm takes connections"
     );
     assert_eq!(emulator.tpm.state(), state);
-    assert!(emulator.process.try_wait().expect("asked").is_none());
+    assert!(!atomos_testkit::run::has_ended(&emulator.process).expect("asked"));
     // Another machine of the run: a TPM of its own, made by the same
     // authority.
     let neighbour = named("files").readied(at).expect("readied");
@@ -1511,7 +1511,7 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
         variables,
         mut emulator,
     } = machine.readied(&beside).expect("readied");
-    assert!(emulator.process.try_wait().expect("asked").is_none());
+    assert!(!atomos_testkit::run::has_ended(&emulator.process).expect("asked"));
     let directory = Directory::open(&run).expect("the run's directory");
     let tpm = emulator.tpm.socket();
     assert!(tpm.as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
@@ -1581,7 +1581,7 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, swtpm_setup and tpm2-tools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm, swtpm_setup and the pinned tpm2-tools, and the mechanism stage runs it"]
 fn every_machine_s_tpm_is_manufactured_as_a_pc_s_by_what_tpm2_tools_ask() {
     // The TCG PC Client profile's TPM, as tpm2-tools read it of the state
     // a machine starts on: SHA-256 and SHA-384 active and SHA-1 not, the
@@ -1594,9 +1594,10 @@ fn every_machine_s_tpm_is_manufactured_as_a_pc_s_by_what_tpm2_tools_ask() {
     tpm.readied().expect("readied");
     super::manufactured(&tpm, Timeout::Answer.duration()).expect("manufactured");
     let served = atomos_testkit::qemu::Served::of(&tpm);
+    // The image's tpm2-tools, Debian's pinned (decision 0077).
     let asked = |tool: &str, arguments: &[&str]| {
         let out = served
-            .tool(tool)
+            .told(atomos_testkit::run::pinned(tool))
             .args(arguments)
             .output()
             .expect("the tool runs");
@@ -1783,7 +1784,7 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
             let (first, rest) = answer.split_at(answer.len() - 3);
             log.write_all(first).expect("written");
             log.flush().expect("flushed");
-            look.recv_timeout(Timeout::Answer.duration())
+            atomos_testkit::waited::received(&look, Timeout::Answer)
                 .expect("the reader's look while the record is cut, within Timeout::Answer");
             log.write_all(rest).expect("written");
             heard

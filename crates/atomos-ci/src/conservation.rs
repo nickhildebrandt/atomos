@@ -1653,7 +1653,7 @@ mod tests {
                 // Its ready file made, as inotify says a name was made in
                 // its directory; the stop raised either way, so that the
                 // run ends and the test says why.
-                let ran = atomos_testkit::watched::made(&ready, Timeout::Start.duration());
+                let ran = atomos_testkit::watched::made(&ready, Timeout::Start);
                 stop.store(true, Ordering::SeqCst);
                 assert!(ran, "the tool never ran within Timeout::Start");
             });

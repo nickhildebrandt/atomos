@@ -635,7 +635,8 @@ fn mp4_cut_off() {
     let times = loop {
         seconds += 1;
         recorded_for(&window, seconds);
-        std::fs::copy(&path, &cut).unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::copied(&path, &cut)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
         // A fragment of a second: its last frame's time a frame short of
         // it.
         match demuxed(&cut) {
@@ -749,10 +750,12 @@ pub(crate) fn until_stopped(graph: &gstreamer::Pipeline) {
     });
     let watched = graph.clone();
     let told = std::thread::spawn(move || {
-        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let bound = atomos_testkit::timeout::Timeout::Answer;
         loop {
-            let _ = watched.state(gstreamer::ClockTime::from_seconds(bound.as_secs()));
-            if stopped(&watched) || heard.recv_timeout(bound).is_err() {
+            let _ = watched.state(gstreamer::ClockTime::from_seconds(
+                bound.duration().as_secs(),
+            ));
+            if stopped(&watched) || atomos_testkit::waited::received(&heard, bound).is_err() {
                 break;
             }
         }

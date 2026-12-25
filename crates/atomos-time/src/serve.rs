@@ -463,6 +463,10 @@ pub fn run(
 /// turned over as they fall due ([`ROTATED_EVERY`] on a machine): until a
 /// socket's thread ends, which ends it, said, with a failure for systemd
 /// to start it again.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the time server says the addresses its sockets got, and waits for its end until its next key is due -- a product's own sockets and bound, no test's (CONTRIBUTING.md §5d rules 35 and 37)"
+)]
 pub fn serve(
     sockets: Sockets,
     server: Option<NtsServer>,
@@ -1667,7 +1671,8 @@ mod tests {
         let (journal, said) = journal();
         let exchanges = exchanges(journal);
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-        let address = listener.local_addr().expect("its address");
+        let bound = atomos_testkit::port::Port::of_listener(&listener).expect("its port");
+        let address = bound.address();
         // One that finds no thread, the address's share, and one more.
         let clients: Vec<TcpStream> = (0..PER_PEER + 2)
             .map(|_| TcpStream::connect(address).expect("connected"))

@@ -748,8 +748,6 @@ mod tests {
 
     #[test]
     fn a_pool_or_archives_that_cannot_be_written_names_the_path() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let temporary = directory("unwritable");
         let good = package("good", b"good bytes");
         let archive = Archive::serving(&[(&good, b"good bytes")]);
@@ -774,12 +772,11 @@ mod tests {
         // A pool nothing may be written into: the same, and nothing left in it.
         let closed = temporary.path().join("closed");
         std::fs::create_dir(&closed).expect("the pool");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("closed");
+        atomos_testkit::mode::set(&closed, 0o500).expect("closed");
         let said = Pool::at(&closed)
             .hand_over(std::slice::from_ref(&good), &download, &archives)
             .expect_err("refused");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
-            .expect("open again");
+        atomos_testkit::mode::set(&closed, 0o700).expect("open again");
         let kept = closed.join(format!("{}{ENDING}", good.sha256));
         assert!(
             atomos_error::said(&said).contains(&kept.display().to_string()),
@@ -800,8 +797,6 @@ mod tests {
 
     #[test]
     fn what_is_in_the_way_goes_and_what_is_handed_over_is_the_builds_own() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let temporary = directory("hand");
         let kept = temporary.path().join("kept.deb");
         std::fs::write(&kept, b"the package").expect("kept");
@@ -835,10 +830,9 @@ mod tests {
         // Where it cannot be looked at, it says so.
         let closed = temporary.path().join("closed");
         std::fs::create_dir(&closed).expect("a directory");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
+        atomos_testkit::mode::set(&closed, 0o000).expect("closed");
         let refused = copy(&closed.join("handed.deb"));
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
-            .expect("open again");
+        atomos_testkit::mode::set(&closed, 0o700).expect("open again");
         assert!(matches!(refused, Err(Error::Io { .. })), "{refused:?}");
         // What could not be written whole is not left behind.
         let failed = temporary.path().join("failed.deb");

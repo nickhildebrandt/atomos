@@ -131,6 +131,10 @@ impl Loaded {
                 .map_err(|error| Error::Pin(format!("the map `{}`", map.name), error))?;
         }
         let clients = directory.join(CLIENTS.name);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the clients' map is pinned writable by the program's group at 0660"
+        )]
         std::fs::set_permissions(&clients, std::fs::Permissions::from_mode(0o660)).map_err(
             |error| {
                 Error::Pins(

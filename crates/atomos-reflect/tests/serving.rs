@@ -174,9 +174,7 @@ fn serving(
         let code = reflecting.serve(ended, &mut told, &mut journal);
         (code, String::from_utf8_lossy(&journal).into_owned())
     });
-    let end = handed
-        .recv_timeout(Timeout::Start.duration())
-        .expect("the end handed");
+    let end = atomos_testkit::waited::received(&handed, Timeout::Start).expect("the end handed");
     (end, thread)
 }
 

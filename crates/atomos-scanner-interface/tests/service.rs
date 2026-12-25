@@ -461,9 +461,8 @@ fn a_scan_stopped_from_another_thread_ends_cancelled_and_the_scanner_is_told_to_
     }
     stopper.stop();
     assert!(stopper.stopped());
-    let ended = scanned
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the scan ended");
+    let ended =
+        atomos_testkit::waited::received(&scanned, Timeout::Answer).expect("the scan ended");
     let error = ended.expect_err("stopped");
     assert_eq!(
         refused_as(&error),
@@ -892,12 +891,10 @@ fn a_scan_stopped_while_its_page_is_read_ends_cancelled() {
     std::thread::spawn(move || {
         let _ = sent.send(scan.next_page());
     });
-    read.recv_timeout(Timeout::Answer.duration())
-        .expect("the page is being read");
+    atomos_testkit::waited::received(&read, Timeout::Answer).expect("the page is being read");
     stopper.stop();
-    let ended = scanned
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the scan ended");
+    let ended =
+        atomos_testkit::waited::received(&scanned, Timeout::Answer).expect("the scan ended");
     let error = ended.expect_err("stopped");
     assert_eq!(
         refused_as(&error),

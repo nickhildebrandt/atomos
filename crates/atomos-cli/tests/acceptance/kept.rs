@@ -4,7 +4,6 @@
 //! secrets, kept in its project, and the passphrase it asks for.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use atomos_qemu::machine::{Forward, Network, StaticAddress};
 use atomos_testkit::listening::{self, Transport};
@@ -135,7 +134,7 @@ pub(crate) const LOGINS_PERMITTED: &str = "Finished systemd-user-sessions.servic
 pub(crate) fn said_when(
     machine: &Machine,
     what: &str,
-    patience: Duration,
+    patience: Timeout,
     holds: impl Fn(&str) -> bool,
 ) -> String {
     plain(&machine.waiting_for(what, patience, |said| holds(&plain(said))))
@@ -143,7 +142,7 @@ pub(crate) fn said_when(
 
 /// Waits until `machine` has said every one of `lines` on its console
 /// ([`said_when`]), and answers what it said.
-pub(crate) fn said_on_the_console(machine: &Machine, lines: &[&str], patience: Duration) -> String {
+pub(crate) fn said_on_the_console(machine: &Machine, lines: &[&str], patience: Timeout) -> String {
     said_when(machine, &format!("{lines:?}"), patience, |said| {
         lines.iter().all(|line| said.contains(line))
     })
@@ -162,7 +161,7 @@ pub(crate) fn said_again(
     machine: &Machine,
     line: &str,
     before: usize,
-    patience: Duration,
+    patience: Timeout,
     what: &str,
 ) {
     if let Err(unheard) = machine.try_until_said(line, before + 1, patience) {
@@ -181,7 +180,7 @@ pub(crate) fn host_keys_at(
     machine: &Machine,
     port: u16,
     kinds: &str,
-    patience: Duration,
+    patience: Timeout,
 ) -> Vec<String> {
     said_on_the_console(machine, &[SSHD_STARTED], patience);
     let scanned = atomos_testkit::run::command("ssh-keyscan")

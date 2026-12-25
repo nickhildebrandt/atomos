@@ -151,7 +151,7 @@ pub(crate) fn two_printers_behind(desktop: &Desktop) -> Printers {
             0,
             &format!("the printer {name}"),
             |line| line["printer"] == json!(name) && line["uri"].is_string(),
-            Timeout::Start.duration(),
+            Timeout::Start,
         )
     };
     let office = standing("office");
@@ -167,7 +167,7 @@ pub(crate) fn two_printers_behind(desktop: &Desktop) -> Printers {
         0,
         "the printers listening",
         |line| line["printers"] == json!("listening"),
-        Timeout::Start.duration(),
+        Timeout::Start,
     );
     Printers {
         input,
@@ -286,7 +286,7 @@ pub(crate) fn ada_prints_to_the_office(desktop: &Desktop, printers: &Printers) {
         mark,
         "office's job",
         |line| line["printer"] == json!("office") && line["job"].is_number(),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     assert_eq!(
         job["document"],

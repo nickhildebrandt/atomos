@@ -349,6 +349,10 @@ fn into(parent: &File, name: &str) -> Result<(File, bool), Errno> {
 /// `source` written unnamed in the directory `way` leads to, owned by
 /// `owner` and `group`, given `mode`, and only then linked there as `name`:
 /// the file, by its device and inode -- or why not, `to` saying where.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a fixture is placed at the mode the test gave it, set after its owner"
+)]
 fn linked(
     source: &mut File,
     (way, name): (&Way, &str),
@@ -527,8 +531,7 @@ pub(crate) mod tests {
                 let path = layer.join(to.trim_start_matches('/'));
                 std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
                 std::fs::write(&path, content).expect("laid");
-                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(*mode))
-                    .expect("its mode");
+                atomos_testkit::mode::set(&path, *mode).expect("its mode");
             }
             Self {
                 _directory: directory,
@@ -829,11 +832,7 @@ pub(crate) mod tests {
         std::fs::create_dir(machine.at("/srv")).expect("there");
         std::fs::create_dir(machine.at("/srv/shut")).expect("there");
         let shut = || {
-            std::fs::set_permissions(
-                machine.at("/srv/shut"),
-                std::fs::Permissions::from_mode(0o555),
-            )
-            .expect("its mode");
+            atomos_testkit::mode::set(machine.at("/srv/shut"), 0o555).expect("its mode");
         };
         shut();
         let failed = |placing: &Placing, to: &str| {
@@ -915,18 +914,10 @@ pub(crate) mod tests {
             (0o000, "/srv/kept/readings: Permission denied"),
         ] {
             let came = placing.about(&claim("tests:imported"), |_| {
-                std::fs::set_permissions(
-                    machine.at("/srv/kept"),
-                    std::fs::Permissions::from_mode(mode),
-                )
-                .expect("shut");
+                atomos_testkit::mode::set(machine.at("/srv/kept"), mode).expect("shut");
                 Answer::Ok
             });
-            std::fs::set_permissions(
-                machine.at("/srv/kept"),
-                std::fs::Permissions::from_mode(0o755),
-            )
-            .expect("opened again");
+            atomos_testkit::mode::set(machine.at("/srv/kept"), 0o755).expect("opened again");
             let Answer::Failed(why) = came else {
                 panic!("{mode:o}: failed, not {came:?}");
             };

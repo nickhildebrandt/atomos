@@ -18,8 +18,8 @@ use atomos_vault::compartment::{Body, Compartment};
 use atomos_vault::{Runtime, Vault, project};
 
 use super::{
-    Asking, BuiltWith, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT, Reason,
-    anchor_now, beside, carried, check, create, held_to, key_file_from, locked, names,
+    Asking, BuiltWith, Guard, Holder, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
+    Reason, anchor_now, beside, carried, check, create, held_to, key_file_from, locked, names,
     of_the_machine, opened, remove, secret_of, shadow, strong, to_change, witness,
     witnessed_as_kept,
 };
@@ -184,8 +184,134 @@ fn a_vault_s_lock_held_by_another_is_said_by_its_file_when_the_wait_is_over() {
         )),
         "{said}"
     );
+    // And what holds it, by its record: a command, this process.
+    assert!(
+        said.starts_with("another atomos command holds the vault's lock since ")
+            && said.contains(&format!(", process {}): ", std::process::id())),
+        "{said}"
+    );
     drop(held);
     locked(&project, std::time::Duration::ZERO).expect("let go, and taken again");
+}
+
+/// The seconds since the epoch, now.
+fn now_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::SystemTime::UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_secs()
+}
+
+/// The moment `seconds` after the epoch as a refused command says it: its
+/// day, and its hours, minutes and seconds at UTC.
+fn moment(seconds: u64) -> String {
+    let day = atomos_vault::administrator::Day::of(
+        std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds),
+    );
+    let (hours, minutes, rest) = (seconds / 3_600 % 24, seconds / 60 % 60, seconds % 60);
+    format!("{day} {hours:02}:{minutes:02}:{rest:02} UTC")
+}
+
+/// Verifies: REQ-VAULT-287. Technique: state-transition. Oracle:
+/// specification. A command refused the vault's lock while the recovery
+/// ceremony holds it -- its words shown and typed back under the lock --
+/// names the ceremony, the moment it began and its process, beside the
+/// lock's own refusal; let go, the lock's file holds nothing of it, and the
+/// lock is taken again.
+#[test]
+fn a_vault_s_lock_held_by_the_recovery_ceremony_is_said_with_its_start_when_the_wait_is_over() {
+    let (at, project, ..) = a_project_s_vault();
+    let lock = at.path().join("atomos.project.keys/vault.lock");
+    let guard = Guard::taken(&project).expect("taken");
+    let before = now_seconds();
+    guard.held_for(Holder::RecoveryCeremony);
+    let after = now_seconds();
+    let said = format!(
+        "{:#}",
+        locked(&beside(&project), std::time::Duration::ZERO).expect_err("held")
+    );
+    assert!(
+        said.starts_with("the recovery ceremony is open since "),
+        "{said}"
+    );
+    assert!(
+        (before..=after).any(|second| said.contains(&format!("since {} (", moment(second)))),
+        "began between {} and {}: {said}",
+        moment(before),
+        moment(after)
+    );
+    assert!(
+        said.contains(&format!(", process {}): ", std::process::id())),
+        "{said}"
+    );
+    assert!(
+        said.contains(&format!("{} is held by another command", lock.display())),
+        "{said}"
+    );
+    drop(guard);
+    assert_eq!(
+        std::fs::read_to_string(&lock).expect("the lock's file"),
+        "",
+        "the record left behind"
+    );
+    let held = locked(&beside(&project), std::time::Duration::ZERO).expect("taken again");
+    drop(held);
+    assert_eq!(std::fs::read_to_string(&lock).expect("the lock's file"), "");
+}
+
+/// Verifies: REQ-VAULT-287. Technique: partition. Oracle: specification.
+/// The lock's record is advice beside the lock: held by a holder that
+/// wrote none, one cut short, one of another kind, or one left by a process
+/// that is gone, the lock is refused all the same and said by its file
+/// alone; the control, the same record by a process that is there, is said
+/// with its holder.
+#[test]
+fn a_vault_s_lock_whose_record_is_missing_cut_short_or_stale_is_said_without_a_holder() {
+    let (at, project, ..) = a_project_s_vault();
+    let lock = at.path().join("atomos.project.keys/vault.lock");
+    let by = |process: u32| {
+        format!(
+            "atomos vault lock\nholder: recovery-ceremony\nsince: 1798221642\ncommand: atomos \
+             admin recovery-key\nprocess: {process}\n"
+        )
+    };
+    let refused_with = |record: &str| {
+        std::fs::write(&lock, record).expect("the record written");
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&lock)
+            .expect("the lock's file");
+        let held = atomos_syscall_process::locked::Locked::exclusive(file).expect("held");
+        let said = format!(
+            "{:#}",
+            locked(&beside(&project), std::time::Duration::ZERO).expect_err("held")
+        );
+        drop(held);
+        said
+    };
+    // No process is numbered past the kernel's highest, 2^22.
+    for record in [
+        String::new(),
+        "atomos vault lock\nholder: recovery-ceremony\n".to_owned(),
+        by(std::process::id()).replace("recovery-ceremony", "a ceremony"),
+        by(u32::MAX),
+        by(0),
+    ] {
+        let said = refused_with(&record);
+        assert!(
+            said.starts_with(&format!("{} is held by another command", lock.display())),
+            "{record:?}: {said}"
+        );
+    }
+    let said = refused_with(&by(std::process::id()));
+    assert!(
+        said.starts_with(&format!(
+            "the recovery ceremony is open since {} (atomos admin recovery-key, process {}): ",
+            moment(1_798_221_642),
+            std::process::id()
+        )),
+        "{said}"
+    );
 }
 
 /// The second command asks for the lock while the first holds it, and
@@ -661,8 +787,8 @@ fn another_computer(project: &Path) -> (tempfile::TempDir, PathBuf) {
         .tempdir()
         .expect("a directory of the test's own");
     let there = elsewhere.path().join("atomos.project.yaml");
-    std::fs::copy(project, &there).expect("its file");
-    std::fs::copy(beside(project), beside(&there)).expect("its vault");
+    atomos_testkit::mode::copied(project, &there).expect("its file");
+    atomos_testkit::mode::copied(beside(project), beside(&there)).expect("its vault");
     (elsewhere, there)
 }
 
@@ -705,7 +831,7 @@ fn a_merge_that_kept_another_computer_s_first_vault_is_refused_here() {
     let b_s = of_the_machine(&there, &theirs, "gw", &wanted(&["tsig"])).expect("B's");
     assert_ne!(identity_of(&ours), identity_of(&b_s), "two first vaults");
     // The merge keeps B's side.
-    std::fs::copy(beside(&there), beside(&project)).expect("merged");
+    atomos_testkit::mode::copied(beside(&there), beside(&project)).expect("merged");
     let refused = refused_as_another(&project, &theirs);
     assert!(
         refused.contains(&format!(
@@ -740,7 +866,7 @@ fn a_machine_set_up_anew_elsewhere_is_taken_here_once_the_witness_goes() {
     let output = atomos_output::Output::new(false);
     remove(&there, "machines/gw", Some("gw"), &theirs, &output).expect("removed there");
     let anew = of_the_machine(&there, &theirs, "gw", &wanted(&["tsig"])).expect("B's");
-    std::fs::copy(beside(&there), beside(&project)).expect("pulled");
+    atomos_testkit::mode::copied(beside(&there), beside(&project)).expect("pulled");
     refused_as_another(&project, &theirs);
     let witnessed = witness(&project, &Compartment::machine("gw").expect("a machine's"));
     std::fs::remove_file(&witnessed).expect("this computer's witness taken away");
@@ -1135,20 +1261,18 @@ fn a_compartment_whose_vault_does_not_open_by_its_passphrase_is_refused() {
 /// build writes anything or under the lock.
 #[test]
 fn a_witness_that_cannot_be_looked_at_is_said_and_nothing_is_made() {
-    use std::os::unix::fs::PermissionsExt as _;
     let (at, project, theirs, key) = a_project_s_vault();
     // The machine's directory shut, the project's keys directory -- where
     // the vault's lock is -- open.
     let keys = at.path().join("atomos.project.keys");
     std::fs::create_dir_all(keys.join("gw")).expect("its directory");
-    let mode = std::fs::Permissions::from_mode;
-    std::fs::set_permissions(keys.join("gw"), mode(0o000)).expect("shut");
+    atomos_testkit::mode::set(keys.join("gw"), 0o000).expect("shut");
     let early = witnessed_as_kept(&project, "gw", &theirs)
         .map_err(|error| atomos_error::said(error.as_ref()));
     let late = of_the_machine(&project, &theirs, "gw", &wanted(&[]))
         .map(|_| ())
         .map_err(|error| atomos_error::said(error.as_ref()));
-    std::fs::set_permissions(keys.join("gw"), mode(0o700)).expect("open again");
+    atomos_testkit::mode::set(keys.join("gw"), 0o700).expect("open again");
     let looking = format!("looking for {}", keys.join("gw/vault.kept").display());
     for why in [early, late] {
         let why = why.expect_err("not looked at");
@@ -1165,15 +1289,13 @@ fn a_witness_that_cannot_be_looked_at_is_said_and_nothing_is_made() {
 /// nothing a later build refuses.
 #[test]
 fn a_first_build_whose_vault_cannot_be_written_keeps_nothing_and_no_witness() {
-    use std::os::unix::fs::PermissionsExt as _;
     let (at, project, theirs, key) = a_project_s_vault();
     locked(&beside(&project), std::time::Duration::ZERO).expect("the lock's file made");
-    let directory = std::fs::Permissions::from_mode;
-    std::fs::set_permissions(at.path(), directory(0o500)).expect("read-only");
+    atomos_testkit::mode::set(at.path(), 0o500).expect("read-only");
     let stopped = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]))
         .map(|_| ())
         .expect_err("the project's vault is not written");
-    std::fs::set_permissions(at.path(), directory(0o700)).expect("writable again");
+    atomos_testkit::mode::set(at.path(), 0o700).expect("writable again");
     let stopped = atomos_error::said(stopped.as_ref());
     assert!(stopped.contains("writing the vault at"), "{stopped}");
     assert!(compartment_of(&project, &key, "gw").is_empty(), "{stopped}");

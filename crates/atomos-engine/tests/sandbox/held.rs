@@ -142,13 +142,10 @@ fn hold(
         }
         (parts, program)
     };
-    let patience = atomos_testkit::timeout::Timeout::Start.duration();
+    let patience = atomos_testkit::timeout::Timeout::Start;
     let holding = format!("held {carried} {hold_mark}");
     assert!(
-        log.awaited(
-            |line| line.trim() == holding,
-            std::time::Instant::now() + patience
-        ),
+        log.awaited(|line| line.trim() == holding, patience),
         "the program has not said it holds its pipe within {patience:?}"
     );
     let (_, Some(program)) = read(processes()) else {

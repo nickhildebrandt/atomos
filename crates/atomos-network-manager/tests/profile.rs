@@ -301,7 +301,7 @@ fn a_person_s_own_profile_never_holds_their_secret() {
     assert_eq!(
         refusal_of(&secretive),
         "the profile is a person's own and holds its passphrase: a person's secret is kept by \
-         their Secret Service, never here"
+       their Secret Service, never here"
     );
     let mut tunnel = wireguard();
     tunnel.owner = Owner::User(1000);
@@ -314,7 +314,7 @@ fn a_person_s_own_profile_never_holds_their_secret() {
     assert_eq!(
         refusal_of(&tunnel),
         "the profile is a person's own and holds its private key: a person's secret is kept by \
-         their Secret Service, never here"
+       their Secret Service, never here"
     );
     // Everyone's holds it, and the station is given it; a person's own is
     // given what their Secret Service holds.
@@ -549,6 +549,7 @@ fn a_profile_is_kept_whole_and_readable_by_the_reconciler_alone() {
 }
 
 #[test]
+
 fn a_listing_says_a_broken_file_and_passes_over_what_is_no_profile() {
     let directory = tempfile::tempdir().expect("a directory");
     let profiles = Profiles::new(directory.path());
@@ -703,11 +704,12 @@ fn renderings(secret: &str) -> Vec<String> {
 }
 
 proptest! {
-    // Requirement (the coordinator, 2026-12-22, decision 0156): a Wi-Fi
-    // secret is never rendered. Oracle: the secret's text is in no
-    // rendering; secrets of 12 or more characters, which no rendering
-    // holds by chance, printable or of any script.
-    #![proptest_config(atomos_testkit::properties::with_cases(256))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        256,
+        "Requirement (the coordinator, 2026-12-22, decision 0156): a Wi-Fi secret is never \
+        rendered. Oracle: the secret's text is in no rendering; secrets of 12 or more \
+        characters, which no rendering holds by chance, printable or of any script."
+    ))]
 
     #[test]
     fn a_wi_fi_secret_is_never_rendered(secret in "[!-~]{12,63}|\\PC{12,40}") {

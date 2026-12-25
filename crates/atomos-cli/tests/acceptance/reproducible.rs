@@ -4,7 +4,6 @@
 //! the same bytes, every account made on the archive's day.
 
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use super::building::{atomos_build_answered, output};
 use crate::common::summary::report_line;
@@ -23,10 +22,12 @@ pub(crate) fn every_account_was_made_on_the_archive_s_day(at: &Path) {
     // The system the build wrote beside the UKI, for its slot (decision
     // 0061): the squashfs the machine mounts.
     let file = output(at, "root.raw");
+    // A file read out of the whole system image: longer than an answer.
     let out = atomos_testkit::run::command("/usr/bin/unsquashfs")
         .args(["-cat"])
         .arg(&file)
         .arg("etc/shadow")
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .expect("unsquashfs runs");
     assert!(
@@ -62,10 +63,6 @@ pub(crate) fn every_account_was_made_on_the_archive_s_day(at: &Path) {
         );
     }
 }
-
-/// How long a build may take whose every step is in its cache (round 16): the
-/// flagship's took 1.4 s here, and one step run again takes longer than this.
-const AGAIN_WITHIN: Duration = Duration::from_mins(1);
 
 /// What the build at `at` recorded, read as JSON.
 pub(crate) fn record_of(at: &Path) -> serde_json::Value {
@@ -122,9 +119,13 @@ pub(crate) fn archive_state(record: &serde_json::Value) -> &serde_json::Value {
 }
 
 /// The flagship, its machine's file `configuration`, built once more where
-/// it was just built, as a person builds again (round 16): every step from the cache, within [`AGAIN_WITHIN`], into
-/// the image it was the first time -- a cache that serves a wrong layer makes
-/// another.
+/// it was just built, as a person builds again (round 16): every step from
+/// the cache, into the image it was the first time -- a cache that serves a
+/// wrong layer makes another. That nothing ran is counted -- the report's
+/// steps run and the record's steps, each from the cache -- never timed:
+/// the minute a kept build was held to (the flagship's took 1.4 s) stood
+/// for "no step ran again" and failed for the machine's load, not the
+/// build's (CONTRIBUTING rule 45); the build's own liveness is its run's category.
 ///
 /// Every step from the first one that installs is kept under the archive's
 /// state as well as its key (Q-079), so a publication of Debian's between the
@@ -135,11 +136,9 @@ pub(crate) fn the_same_build_again_is_its_cache_s(at: &Path, configuration: &str
     let mut before = record_of(at);
     let mut built = built.to_vec();
     for _ in 0..2 {
-        let started = Instant::now();
         let out = atomos_build_answered(at, configuration)
             .output()
             .expect("atomos runs");
-        let took = started.elapsed();
         let said = format!(
             "{}{}",
             String::from_utf8_lossy(&out.stdout),
@@ -184,11 +183,6 @@ pub(crate) fn the_same_build_again_is_its_cache_s(at: &Path, configuration: &str
         assert!(
             steps.iter().all(|step| step["from_cache"] == true),
             "the record says the same: {steps:?}"
-        );
-        assert!(
-            took < AGAIN_WITHIN,
-            "a build from its cache took {took:?}, over {AGAIN_WITHIN:?}; the load it met: {}\n{said}",
-            atomos_testkit::contention::Contention::now()
         );
         assert!(
             image == built,

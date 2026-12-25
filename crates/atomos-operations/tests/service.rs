@@ -25,7 +25,6 @@ use std::fs;
 use std::io;
 use std::num::NonZeroU32;
 use std::os::fd::{AsFd as _, OwnedFd};
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -126,8 +125,7 @@ impl Gated {
     /// Waits while `call` is closed, and as long as a test is waited for
     /// at the most.
     fn pass(&self, call: &'static str) {
-        let started = Instant::now();
-        let mut closed = self.closed();
+        let closed = self.closed();
         if closed.contains(call) {
             self.reached
                 .lock()
@@ -135,22 +133,21 @@ impl Gated {
                 .insert(call);
             self.arrived.notify_all();
         }
-        while closed.contains(call) && started.elapsed() < PATIENCE {
-            closed = self
-                .opened
-                .wait_timeout(closed, PATIENCE)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0;
-        }
+        let _opened =
+            atomos_testkit::waited::notified(&self.opened, closed, Timeout::Answer, |closed| {
+                closed.contains(call)
+            })
+            .unwrap_or_else(PoisonError::into_inner);
     }
 
     /// Waits until a job has come to `call` while it is closed, since the
     /// last wait for it, as long as a test is waited for at the most.
     fn reach(&self, call: &'static str) {
         let reached = self.reached.lock().unwrap_or_else(PoisonError::into_inner);
-        let (mut reached, _) = self
-            .arrived
-            .wait_timeout_while(reached, PATIENCE, |reached| !reached.contains(call))
+        let (mut reached, _) =
+            atomos_testkit::waited::notified(&self.arrived, reached, Timeout::Answer, |reached| {
+                !reached.contains(call)
+            })
             .unwrap_or_else(PoisonError::into_inner);
         assert!(reached.remove(call), "no job came to {call}");
     }
@@ -688,7 +685,7 @@ fn eventually(what: &str, folder: &Path, check: impl Fn() -> bool) {
                 | WatchFlags::DELETE
                 | WatchFlags::MOVED_FROM
                 | WatchFlags::MOVED_TO,
-            PATIENCE,
+            Timeout::Answer,
             check,
         ),
         "{what}"
@@ -1539,9 +1536,9 @@ fn journals_that_cannot_be_written_are_said_and_refuse_what_needs_them() {
         .open(&torn_path)
         .and_then(|mut file| io::Write::write_all(&mut file, b"torn"))
         .expect("torn");
-    fs::set_permissions(&torn_path, fs::Permissions::from_mode(0o400)).expect("read-only");
+    atomos_testkit::mode::set(&torn_path, 0o400).expect("read-only");
     fs::write(place.journals().join("0000000000000003.journal"), b"none").expect("written");
-    fs::set_permissions(place.journals(), fs::Permissions::from_mode(0o500)).expect("read-only");
+    atomos_testkit::mode::set(place.journals(), 0o500).expect("read-only");
     let (mut service, mut ends) = self::service(&place, &runner, BOOT);
     let _ = service.recover(Vec::new());
     idle(&mut service, &mut ends);
@@ -1602,7 +1599,7 @@ fn journals_that_cannot_be_written_are_said_and_refuse_what_needs_them() {
     assert_eq!(state_of(&mut service, &torn), "interrupted");
     idle(&mut service, &mut ends);
     assert_eq!(place.copied(), Vec::<String>::new());
-    fs::set_permissions(place.journals(), fs::Permissions::from_mode(0o700)).expect("writable");
+    atomos_testkit::mode::set(place.journals(), 0o700).expect("writable");
 }
 
 /// Verifies: REQ-OPS-14. Technique: error guessing. Oracle: specification
@@ -2475,7 +2472,7 @@ fn journals_that_refuse_writing_are_said_as_a_work_is_cancelled_discarded_or_int
     let running = copy(&mut service, &place);
     let waiting = copy(&mut service, &place);
     let journal = |id: &str| place.journals().join(format!("{id}.journal"));
-    fs::set_permissions(journal(&waiting), fs::Permissions::from_mode(0o400)).expect("read-only");
+    atomos_testkit::mode::set(journal(&waiting), 0o400).expect("read-only");
     let refused = ask(&mut service, "Cancel", vec![waiting.as_str().into()]);
     assert_eq!(refused, Err("org.freedesktop.DBus.Error.Failed".to_owned()));
     assert_eq!(state_of(&mut service, &waiting), "queued");
@@ -2491,7 +2488,7 @@ fn journals_that_refuse_writing_are_said_as_a_work_is_cancelled_discarded_or_int
     idle(&mut service, &mut ends);
     // Discarded with its journals' folder read-only: its staging removed,
     // its journal not, and it stays shown as left.
-    fs::set_permissions(place.journals(), fs::Permissions::from_mode(0o500)).expect("read-only");
+    atomos_testkit::mode::set(place.journals(), 0o500).expect("read-only");
     discard(&mut service, &place, &running).expect("discarded");
     idle(&mut service, &mut ends);
     let listed = listed(&mut service);
@@ -2504,7 +2501,7 @@ fn journals_that_refuse_writing_are_said_as_a_work_is_cancelled_discarded_or_int
         left.2.ends_with(": its journal could not be removed"),
         "{left:?}"
     );
-    fs::set_permissions(place.journals(), fs::Permissions::from_mode(0o700)).expect("writable");
+    atomos_testkit::mode::set(place.journals(), 0o700).expect("writable");
 }
 
 /// Verifies: REQ-OPS-13. Technique: attack (an app whose own confinement

@@ -2673,11 +2673,7 @@ mod tests {
         );
         // One the unit may not open is one ZFS in it cannot open either:
         // passed.
-        std::fs::set_permissions(
-            faked.device("sdy"),
-            std::os::unix::fs::PermissionsExt::from_mode(0o000),
-        )
-        .expect("closed");
+        atomos_testkit::mode::set(faked.device("sdy"), 0o000).expect("closed");
         if std::fs::File::open(faked.device("sdy")).is_err() {
             assert_eq!(
                 asked(&faked).ok(),

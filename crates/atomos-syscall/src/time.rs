@@ -542,6 +542,7 @@ mod tests {
 
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::process::{Pid, Signal};
+    use atomos_testkit::timeout::Timeout;
 
     use super::{
         ClockId, ClockState, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
@@ -1022,7 +1023,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(processor_time(waiting_pid), slept);
         waiting.kill().expect("killed");
-        waiting.wait().expect("reaped");
+        atomos_testkit::run::reaped(&mut waiting, Timeout::Answer).expect("reaped");
         // And one that works and ends by itself: its clock, read once it has
         // ended and before it is reaped, holds its work -- a hundred thousand
         // rounds of a shell's loop, well past a millisecond.
@@ -1039,7 +1040,11 @@ mod tests {
         .expect("ended");
         let worked = processor_time(working_pid);
         assert!(worked > 1_000_000, "{worked} ns");
-        assert!(working.wait().expect("reaped").success());
+        assert!(
+            atomos_testkit::run::reaped(&mut working, Timeout::Answer)
+                .expect("reaped")
+                .success()
+        );
         // A process that is gone has no clock.
         assert_eq!(
             super::clock_gettime(ClockId::ProcessCpuTime(working_pid)),

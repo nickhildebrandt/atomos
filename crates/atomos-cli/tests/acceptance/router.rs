@@ -64,8 +64,8 @@ const WORLD_CARD: &str = "52:54:00:00:01:04";
 pub(crate) const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[(
     "networks:aggregated/private",
     "the router's daemon asks before the client on the other end of the bond has booted, so \
-         no partner has answered yet; the client, booted after it, claims the same of its bond \
-         and proves the two agreed",
+        no partner has answered yet; the client, booted after it, claims the same of its bond \
+        and proves the two agreed",
 )];
 
 /// The router's project copied into `router_at` with its vault made, as an
@@ -135,13 +135,12 @@ pub(crate) fn router_client_and_world_built(
         // is no change of a directory.
         let keys = project.join("atomos.project.keys");
         let root = keys.join("ca-root.crt");
-        let deadline = std::time::Instant::now() + Timeout::Start.duration();
         let made = |path: &Path| {
             let directory = path.parent().expect("a name in a directory");
             atomos_testkit::watched::until(
                 directory,
                 WatchFlags::CREATE | WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE,
-                deadline.saturating_duration_since(std::time::Instant::now()),
+                Timeout::Start,
                 || path.exists() || router.is_finished(),
             )
         };
@@ -276,7 +275,7 @@ pub(crate) fn on_wires_alone(machines: &[&machine::Machine]) {
         assert!(
             outside.is_empty(),
             "the cards {outside:?} of the machine started in {} go out by QEMU's user network, \
-             past the world the test serves",
+            past the world the test serves",
             described.directory.display()
         );
     }
@@ -322,7 +321,7 @@ pub(crate) fn settings_binding(
 /// cables out, the network over them is down; put back, and after a reset,
 /// every claim holds again.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
-    let settled = router.ask_again(Timeout::Scenario.duration());
+    let settled = router.ask_again(Timeout::Scenario);
     every_answer_the_summary_counts(&settled);
     every_claim_it_makes_about_itself(&settled, &[], 30);
 
@@ -331,7 +330,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, false)
             .unwrap_or_else(|why| panic!("pulling the cable of card {card}: {why}"));
     }
-    let pulled = router.ask_again(Timeout::Scenario.duration());
+    let pulled = router.ask_again(Timeout::Scenario);
     every_answer_the_summary_counts(&pulled);
     assert!(
         reported(&pulled)
@@ -345,7 +344,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, true)
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
-    let back = router.ask_again(Timeout::Scenario.duration());
+    let back = router.ask_again(Timeout::Scenario);
     every_answer_the_summary_counts(&back);
     every_claim_it_makes_about_itself(&back, &[], 30);
 
@@ -357,6 +356,6 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
     router
         .reset()
         .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
-    let again = reported_at(router, start, Timeout::Scenario.duration());
+    let again = reported_at(router, start, Timeout::Scenario);
     every_claim_it_makes_about_itself(&again, &[], 30);
 }

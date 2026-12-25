@@ -546,15 +546,13 @@ mod tests {
 
     #[test]
     fn a_store_that_cannot_keep_the_shell_costs_a_download_and_says_why() {
-        use std::os::unix::fs::PermissionsExt as _;
         let busybox = elf(1, 62);
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
         let (temporary, cache) = cache("unkept");
         let root = temporary.path();
         let writable = |mode| {
             for entry in walk(root) {
-                std::fs::set_permissions(&entry, std::fs::Permissions::from_mode(mode))
-                    .expect("a mode");
+                atomos_testkit::mode::set(&entry, mode).expect("a mode");
             }
         };
         writable(0o555);

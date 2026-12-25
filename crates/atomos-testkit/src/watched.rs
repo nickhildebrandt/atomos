@@ -27,6 +27,8 @@ use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
+use crate::timeout::Timeout;
+
 /// Whether `holds` holds within `within`: looked at once, and again each
 /// time the kernel says one of `changes` happened in `directory`.
 ///
@@ -37,13 +39,24 @@ use atomos_syscall_process::process::Pid;
 pub fn until(
     directory: &Path,
     changes: WatchFlags,
-    within: Duration,
+    within: Timeout,
+    holds: impl FnMut() -> bool,
+) -> bool {
+    until_by(directory, changes, within.duration(), holds)
+}
+
+/// [`until`] with a bound of any length: its tests show a bound of none,
+/// which no category is.
+fn until_by(
+    directory: &Path,
+    changes: WatchFlags,
+    bound: Duration,
     mut holds: impl FnMut() -> bool,
 ) -> bool {
     let Some(watch) = Watch::on(directory, changes) else {
         return holds();
     };
-    let deadline = Instant::now() + within;
+    let deadline = Instant::now() + bound;
     while !holds() {
         if !watch.awaited(deadline) {
             return false;
@@ -113,12 +126,18 @@ fn drained(watch: &OwnedFd) {
 ///
 /// As [`until`]; and where `path` names nothing in a directory.
 #[must_use]
-pub fn made(path: &Path, within: Duration) -> bool {
+pub fn made(path: &Path, within: Timeout) -> bool {
+    made_by(path, within.duration())
+}
+
+/// [`made`] with a bound of any length: its tests show a bound of none,
+/// which no category is.
+fn made_by(path: &Path, bound: Duration) -> bool {
     let directory = path.parent().expect("a path in a directory");
-    until(
+    until_by(
         directory,
         WatchFlags::CREATE | WatchFlags::MOVED_TO,
-        within,
+        bound,
         || path.exists(),
     )
 }
@@ -218,7 +237,7 @@ pub fn made_with_parents(path: &Path, within: Duration) -> bool {
     missing
         .into_iter()
         .rev()
-        .all(|at| made(at, deadline.saturating_duration_since(Instant::now())))
+        .all(|at| made_by(at, deadline.saturating_duration_since(Instant::now())))
 }
 
 /// A file a test reads as another process writes it -- QEMU writing a
@@ -345,7 +364,7 @@ mod tests {
     use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{Growth, Openings, Watch, made, made_with_parents, until};
+    use super::{Growth, Openings, Watch, made, made_by, made_with_parents, until, until_by};
     use crate::timeout::Timeout;
 
     /// State transitions, oracle `inotify(7)`: a state that holds at the
@@ -359,45 +378,38 @@ mod tests {
             crate::shallow::directory("watched").expect("a directory of the test's own");
         let at = directory.path().to_owned();
         let file = at.join("written");
-        assert!(until(&at, WatchFlags::CLOSE_WRITE, Duration::ZERO, || true));
-        assert!(!until(&at, WatchFlags::CLOSE_WRITE, Duration::ZERO, || {
-            file.exists()
-        }));
+        assert!(until_by(
+            &at,
+            WatchFlags::CLOSE_WRITE,
+            Duration::ZERO,
+            || true
+        ));
+        assert!(!until_by(
+            &at,
+            WatchFlags::CLOSE_WRITE,
+            Duration::ZERO,
+            || file.exists()
+        ));
         // The file is written only once the first look has not found it,
         // so that the wait is woken by the change, not by the first look.
         let mut looks = 0;
         let mut writer = None;
-        assert!(until(
-            &at,
-            WatchFlags::CLOSE_WRITE,
-            Timeout::Answer.duration(),
-            || {
-                looks += 1;
-                if looks == 1 {
-                    let writing = file.clone();
-                    writer = Some(std::thread::spawn(move || {
-                        std::fs::write(writing, "x").expect("written");
-                    }));
-                    return false;
-                }
-                file.exists()
+        assert!(until(&at, WatchFlags::CLOSE_WRITE, Timeout::Answer, || {
+            looks += 1;
+            if looks == 1 {
+                let writing = file.clone();
+                writer = Some(std::thread::spawn(move || {
+                    std::fs::write(writing, "x").expect("written");
+                }));
+                return false;
             }
-        ));
+            file.exists()
+        }));
         writer.expect("started").join().expect("the writer ended");
         assert!(looks >= 2, "looked at again after the change: {looks}");
         let gone = at.join("gone");
-        assert!(!until(
-            &gone,
-            WatchFlags::CREATE,
-            Timeout::Answer.duration(),
-            || false
-        ));
-        assert!(until(
-            &gone,
-            WatchFlags::CREATE,
-            Timeout::Answer.duration(),
-            || true
-        ));
+        assert!(!until(&gone, WatchFlags::CREATE, Timeout::Answer, || false));
+        assert!(until(&gone, WatchFlags::CREATE, Timeout::Answer, || true));
     }
 
     /// Decision table, oracle `inotify(7)`: a file another thread creates
@@ -411,7 +423,7 @@ mod tests {
         let created = at.join("created");
         let target = created.clone();
         let creator = std::thread::spawn(move || std::fs::write(target, "x"));
-        assert!(made(&created, Timeout::Answer.duration()));
+        assert!(made(&created, Timeout::Answer));
         creator.join().expect("ended").expect("created");
         let aside = at.join("aside");
         std::fs::write(&aside, "x").expect("written aside");
@@ -424,9 +436,9 @@ mod tests {
                 Existing::Replaced,
             )
         });
-        assert!(made(&arrived, Timeout::Answer.duration()));
+        assert!(made(&arrived, Timeout::Answer));
         renaming.join().expect("ended").expect("moved in");
-        assert!(!made(&at.join("never"), Duration::ZERO));
+        assert!(!made_by(&at.join("never"), Duration::ZERO));
     }
 
     /// Verifies: STD-TEST-12. Technique: fault-injection. Oracle:
@@ -605,7 +617,11 @@ mod tests {
         let far = Instant::now() + Timeout::Answer.duration();
         assert!(!growth.awaited(far), "ended: nothing more");
         assert!(Instant::now() < far, "answered at once, not at the bound");
-        assert!(child.wait().expect("cat ended").success());
+        assert!(
+            crate::run::reaped(&mut child, crate::timeout::Timeout::Answer)
+                .expect("cat ended")
+                .success()
+        );
         let mut gone = Growth::watched(&file, Some(child.id()));
         assert!(!gone.awaited(far), "a reaped writer has ended");
         assert!(Instant::now() < far, "answered at once, not at the bound");

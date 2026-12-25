@@ -778,17 +778,34 @@ impl Running {
         patience: Duration,
         answered: impl Fn(&str) -> bool,
     ) -> Result<String, Error> {
+        let found = |since: &str| since.lines().find(|line| answered(line)).map(str::to_owned);
+        let since = self.told_through(line, patience, &|since| found(since).is_some())?;
+        found(&since).ok_or_else(|| anyhow::anyhow!("{line:?} was answered and then not"))
+    }
+
+    /// Say `line` to its daemon, and wait until the whole lines it says
+    /// after it was said hold what `answered` recognises -- an answer of
+    /// several lines among them: those lines.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::told`].
+    pub(crate) fn told_through(
+        &mut self,
+        line: &str,
+        patience: Duration,
+        answered: &dyn Fn(&str) -> bool,
+    ) -> Result<String, Error> {
         let from = self.said()?.len();
         self.tell(line)?;
-        let found = |said: &str| -> Option<String> {
-            let since = said.get(from..)?;
-            let whole = &since[..since.rfind('\n').map_or(0, |end| end + 1)];
-            whole.lines().find(|line| answered(line)).map(str::to_owned)
+        let since = |said: &str| -> String {
+            let since = said.get(from..).unwrap_or_default();
+            since[..since.rfind('\n').map_or(0, |end| end + 1)].to_owned()
         };
         let said = self.until(&format!("an answer to {line:?}"), patience, |said| {
-            found(said).is_some()
+            answered(&since(said))
         })?;
-        found(&said).ok_or_else(|| anyhow::anyhow!("{line:?} was answered and then not"))
+        Ok(since(&said))
     }
 
     /// Say `line` to its daemon (docs/boot/testd.md, "Asked on its line"):
@@ -1223,7 +1240,7 @@ pub(crate) fn past_their_staged_starts(mut running: Vec<Running>) -> Result<Vec<
 /// Whether `said` shows a start after the stand-in for atomos Setup staged
 /// the vault's seal: `atomos-init` speaking after its line.
 pub(crate) fn started_again_after_staging(said: &str) -> bool {
-    said.find(atomos_engine::deliver::SETUP_STAGED)
+    said.find(atomos_test_image::fitting::SETUP_STAGED)
         .is_some_and(|at| said[at..].contains("atomos-init: "))
 }
 
@@ -1258,6 +1275,10 @@ impl Drop for Running {
 impl Emulator {
     /// Stopped -- or found ended already, as QEMU let go of it -- and its
     /// state taken away. Once done, done again is nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn stopped(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
@@ -1354,6 +1375,10 @@ fn logged(tpm: &Tpm) -> Result<File, Error> {
 ///
 /// It did not start, it ended otherwise, or `patience` ran out: with what it
 /// said in `log`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 fn ended(
     started: Result<Child, std::io::Error>,
     log: &Path,

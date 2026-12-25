@@ -599,10 +599,7 @@ fn emptying_the_trash_deletes_everything_and_says_how_much() {
 fn a_trash_that_cannot_be_read_says_so() {
     let (root, trash) = home(&[("a", Node::File(b"a".to_vec(), 0o644))]);
     sure(trash.put(&root.path().join("home/a"), &when()));
-    sure(fs::set_permissions(
-        trash.files(),
-        fs::Permissions::from_mode(0o300),
-    ));
+    sure(atomos_testkit::mode::set(trash.files(), 0o300));
     let listed = trash.list(10);
     let Err(error) = listed else {
         panic!("unreadable")
@@ -630,16 +627,10 @@ fn a_trash_that_cannot_be_read_says_so() {
         ),
         "{emptied:?}"
     );
-    sure(fs::set_permissions(
-        trash.files(),
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(trash.files(), 0o700));
     // An information folder that keeps its files: the information of what
     // goes cannot go.
-    sure(fs::set_permissions(
-        trash.info(),
-        fs::Permissions::from_mode(0o500),
-    ));
+    sure(atomos_testkit::mode::set(trash.info(), 0o500));
     let emptied = trash.empty(&AtomicBool::new(false));
     assert!(
         matches!(
@@ -654,10 +645,7 @@ fn a_trash_that_cannot_be_read_says_so() {
         ),
         "{emptied:?}"
     );
-    sure(fs::set_permissions(
-        trash.info(),
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(trash.info(), 0o700));
 }
 
 #[test]
@@ -728,10 +716,7 @@ fn a_trash_that_cannot_be_written_says_so() {
     ]);
     let a = sure(trash.put(&root.path().join("home/a"), &when()));
     // No information file can be made: nothing is put.
-    sure(fs::set_permissions(
-        trash.info(),
-        fs::Permissions::from_mode(0o500),
-    ));
+    sure(atomos_testkit::mode::set(trash.info(), 0o500));
     let put = trash.put(&root.path().join("home/b"), &when());
     assert!(
         matches!(&put, Err(Error::Io { step: Step::Put, path, .. }) if path.starts_with(trash.info())),
@@ -746,15 +731,12 @@ fn a_trash_that_cannot_be_written_says_so() {
         "{kept:?}"
     );
     assert_eq!(sure(fs::read(root.path().join("home/a"))), b"a");
-    sure(fs::set_permissions(
-        trash.info(),
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(trash.info(), 0o700));
     // Its folder closed, it stays in the trash.
     let b = sure(trash.put(&root.path().join("home/closed/b"), &when()));
-    sure(fs::set_permissions(
+    sure(atomos_testkit::mode::set(
         root.path().join("home/closed"),
-        fs::Permissions::from_mode(0o555),
+        0o555,
     ));
     let refused = trash.restore(&b);
     assert!(
@@ -768,16 +750,10 @@ fn a_trash_that_cannot_be_written_says_so() {
 fn a_file_the_trash_cannot_let_go_is_said_when_emptying() {
     let (root, trash) = home(&[("a", Node::File(b"a".to_vec(), 0o644))]);
     let a = sure(trash.put(&root.path().join("home/a"), &when()));
-    sure(fs::set_permissions(
-        trash.files(),
-        fs::Permissions::from_mode(0o500),
-    ));
+    sure(atomos_testkit::mode::set(trash.files(), 0o500));
     let emptied = trash.empty(&AtomicBool::new(false));
     let kept = a.file.exists() && a.info.exists();
-    sure(fs::set_permissions(
-        trash.files(),
-        fs::Permissions::from_mode(0o700),
-    ));
+    sure(atomos_testkit::mode::set(trash.files(), 0o700));
     assert!(
         matches!(
             &emptied,

@@ -1415,8 +1415,7 @@ mod tests {
         // A directory it cannot rename in.
         std::fs::write(linux.join("atomos_20261110T0800Z.efi"), b"MZ").expect("written");
         let mode = |mode| {
-            std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
-                .expect("set");
+            atomos_testkit::mode::set(&linux, mode).expect("set");
         };
         mode(0o555);
         let refused = esp.ranked_below("20261110T0800Z");
@@ -1518,8 +1517,7 @@ mod tests {
         );
         // A directory that does not list.
         let mode = |mode| {
-            std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
-                .expect("set");
+            atomos_testkit::mode::set(&linux, mode).expect("set");
         };
         mode(0o300);
         let unlisted = read("atomos_2+0-1.efi");
@@ -1590,8 +1588,7 @@ mod tests {
         std::fs::remove_file(&aside).expect("taken away");
         std::fs::write(linux.join("atomos_20261110T0800Z+3-0.efi"), b"MZ").expect("written");
         let mode = |mode| {
-            std::fs::set_permissions(&linux, std::os::unix::fs::PermissionsExt::from_mode(mode))
-                .expect("set");
+            atomos_testkit::mode::set(&linux, mode).expect("set");
         };
         mode(0o555);
         let tidied = esp.tidied(["20261201T0800Z", "20261201T0800Z"]);
@@ -1643,11 +1640,7 @@ mod tests {
         let shut = directory.path().join("shut");
         std::fs::create_dir_all(shut.join(super::REFUSED_IN)).expect("a directory");
         let mode = |mode| {
-            std::fs::set_permissions(
-                shut.join(super::REFUSED_IN),
-                std::os::unix::fs::PermissionsExt::from_mode(mode),
-            )
-            .expect("a mode");
+            atomos_testkit::mode::set(shut.join(super::REFUSED_IN), mode).expect("a mode");
         };
         mode(0o500);
         let unwritten = Esp::at(&shut).refuse("20261213T1200Z");

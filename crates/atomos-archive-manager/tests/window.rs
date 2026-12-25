@@ -19,8 +19,6 @@
 //! linked under the reader's name, is the reader (`main`), confined as the
 //! installed one confines itself; linked under the program's name, it is
 //! the Archive Manager as a person starts it, reading by that reader.
-
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::SystemTime;
@@ -487,7 +485,7 @@ fn laid_out(root: &Path) -> PathBuf {
             .open(&path)
             .and_then(|file| {
                 file.set_modified(changed())?;
-                file.set_permissions(std::fs::Permissions::from_mode(FILE_MODE))
+                atomos_testkit::mode::set_open(&file, FILE_MODE)
             })
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
@@ -499,7 +497,7 @@ fn laid_out(root: &Path) -> PathBuf {
         std::fs::File::open(project.join(folder))
             .and_then(|opened| {
                 opened.set_modified(changed())?;
-                opened.set_permissions(std::fs::Permissions::from_mode(FOLDER_MODE))
+                atomos_testkit::mode::set_open(&opened, FOLDER_MODE)
             })
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }

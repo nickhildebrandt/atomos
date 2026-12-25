@@ -424,7 +424,7 @@ fn tree(unit: &str, drop_in: Option<&str>) -> tempfile::TempDir {
     let root = temporary.path();
     let units = root.join("usr/lib/systemd/system");
     std::fs::create_dir_all(&units).expect("made");
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(format!("tests/fixtures/units/{unit}")),
         units.join(unit),
@@ -967,11 +967,7 @@ fn accounts_beside_the_machine_s(at: &std::path::Path, account: &str) {
             });
         std::fs::write(at.join("etc").join(file), format!("{machine}{added}")).expect("written");
     }
-    std::fs::set_permissions(
-        at,
-        <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755),
-    )
-    .expect("its mode");
+    atomos_testkit::mode::set(at, 0o755).expect("its mode");
 }
 
 /// Requirement: the units that drive the resolver reach its control socket

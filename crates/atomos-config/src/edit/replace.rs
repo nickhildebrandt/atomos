@@ -787,9 +787,9 @@ mod tests {
             at.path().join("old"),
         );
         std::fs::write(&project, "name: office\n").expect("written");
-        std::fs::set_permissions(&project, std::fs::Permissions::from_mode(0o640)).expect("mode");
+        atomos_testkit::mode::set(&project, 0o640).expect("mode");
         std::fs::write(&widened, "sealed").expect("written");
-        std::fs::set_permissions(&widened, std::fs::Permissions::from_mode(0o664)).expect("mode");
+        atomos_testkit::mode::set(&widened, 0o664).expect("mode");
         std::fs::write(&gone, "x").expect("written");
         replaced(&[
             Replacement::of(
@@ -1340,7 +1340,7 @@ mod tests {
         let at = directory_of_its_own();
         let closed = at.path().join("closed");
         std::fs::create_dir(&closed).expect("made");
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o600)).expect("closed");
+        atomos_testkit::mode::set(&closed, 0o600).expect("closed");
         let replacement = Replacement {
             path: closed.join("a"),
             before: None,
@@ -1348,7 +1348,7 @@ mod tests {
             mode: 0o644,
         };
         let refused = replaced(&[replacement]);
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("opened");
+        atomos_testkit::mode::set(&closed, 0o700).expect("opened");
         // Root searches it all the same.
         let root = std::fs::metadata(at.path()).expect("there").uid() == 0;
         assert_eq!(refused.is_ok(), root);
@@ -1456,17 +1456,12 @@ mod tests {
     fn stopped(at: &Path, mut ended: impl FnMut() -> bool) {
         use atomos_syscall::fs::inotify::WatchFlags;
         use atomos_testkit::watched::until;
-        let stopped = until(
-            at,
-            WatchFlags::CLOSE_WRITE,
-            Timeout::Start.duration(),
-            || {
-                at.join("stopped").exists() || {
-                    assert!(!ended(), "the writer ended unstopped");
-                    false
-                }
-            },
-        );
+        let stopped = until(at, WatchFlags::CLOSE_WRITE, Timeout::Start, || {
+            at.join("stopped").exists() || {
+                assert!(!ended(), "the writer ended unstopped");
+                false
+            }
+        });
         // A writer that ended unstopped writes nothing here: said first.
         assert!(stopped || !ended(), "the writer ended unstopped");
         assert!(stopped, "the writer never stopped");
@@ -1513,9 +1508,11 @@ mod tests {
             .stderr(std::process::Stdio::null())
             .spawn()
             .expect("the writer");
-        stopped(at.path(), || writer.try_wait().expect("asked").is_some());
+        stopped(at.path(), || {
+            atomos_testkit::run::has_ended(&writer).expect("asked")
+        });
         writer.kill().expect("killed");
-        writer.wait().expect("ended");
+        atomos_testkit::run::reaped(&mut writer, Timeout::Answer).expect("ended");
         let keyring = stopped_keyring(at.path());
         half_written(&files, &keyring);
         let finished = recovered_on(&System, &keyring, &files).expect("finished");
@@ -1657,7 +1654,7 @@ mod tests {
         let at = directory_of_its_own();
         let (config, lock) = (at.path().join("config"), at.path().join("config.lock"));
         std::fs::write(&config, "[core]\n").expect("written");
-        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o640)).expect("mode");
+        atomos_testkit::mode::set(&config, 0o640).expect("mode");
         replaced_under_lock(&config, &lock, Some("[core]\n"), "[core]\n[user]\n", 0o644)
             .expect("replaced");
         assert_eq!(

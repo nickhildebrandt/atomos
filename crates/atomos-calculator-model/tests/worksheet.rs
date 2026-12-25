@@ -352,7 +352,7 @@ fn a_new_file_that_cannot_be_made_leaves_the_file_as_it_was() {
     let before = fs::read_to_string(&path).ok();
     // A directory no new file can be made in.
     let permitted = |mode| {
-        fs::set_permissions(&folder, fs::Permissions::from_mode(mode))
+        atomos_testkit::mode::set(&folder, mode)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     };
     permitted(0o500);
@@ -457,9 +457,11 @@ fn side() -> impl Strategy<Value = i32> {
 }
 
 proptest! {
-    // Fewer than the tier's count: each case writes a file of up to
-    // three windows and 420 tabs on disk and reads it back.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Fewer than the tier's count: each case writes a file of up to three windows and 420 \
+        tabs on disk and reads it back."
+    ))]
 
     #[test]
     fn what_the_writer_takes_the_reader_reads_back(
@@ -743,7 +745,7 @@ fn a_file_that_cannot_be_read_or_written_is_reported() {
     );
     let locked = directory.path().join("locked");
     fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o500))
+    atomos_testkit::mode::set(&locked, 0o500)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let error = worksheet::write_windows(&locked.join("windows"), &[]).err();
     assert!(

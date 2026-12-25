@@ -352,17 +352,9 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
     }
 
     let closed = Workspace::new("manual-closed");
-    std::fs::set_permissions(
-        &*closed,
-        std::os::unix::fs::PermissionsExt::from_mode(0o500),
-    )
-    .expect("closed");
+    atomos_testkit::mode::set(&*closed, 0o500).expect("closed");
     let out = ran(&["__manual", &closed.display().to_string()]);
-    std::fs::set_permissions(
-        &*closed,
-        std::os::unix::fs::PermissionsExt::from_mode(0o700),
-    )
-    .expect("opened again");
+    atomos_testkit::mode::set(&*closed, 0o700).expect("opened again");
     assert!(
         !out.status.success() && stderr(&out).contains("writing the manual page "),
         "a directory it cannot write into: {}",

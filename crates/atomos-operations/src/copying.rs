@@ -712,6 +712,10 @@ impl<S: Storage + ?Sized> Copier<'_, S> {
 
     /// The barrier, while the walk and the streams write: a checkpoint each
     /// interval, until they are done.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the copy's barrier, a checkpoint each interval its settings give, woken at once as the copy finishes"
+    )]
     fn barrier(&self, shared: &Shared) {
         let Some(interval) = self.task.settings.barrier else {
             return;

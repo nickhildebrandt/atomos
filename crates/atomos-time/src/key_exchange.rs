@@ -75,6 +75,10 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error`], at the step that failed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the time service's own connection to a key exchange, bounded by the patience its caller keeps -- a product's bound, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 pub fn exchange(
     client: &NtsClient,
     name: &str,

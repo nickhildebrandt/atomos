@@ -84,16 +84,16 @@ impl Shared {
     }
 
     /// Whether `text` was said within `within`, each write waited for.
-    fn said_within(&self, text: &str, within: Duration) -> bool {
+    fn said_within(&self, text: &str, within: Timeout) -> bool {
         let (written, told) = &*self.0;
         let unsaid = |bytes: &mut Vec<u8>| !String::from_utf8_lossy(bytes).contains(text);
-        let (_said, waited) = told
-            .wait_timeout_while(
-                written.lock().unwrap_or_else(PoisonError::into_inner),
-                within,
-                unsaid,
-            )
-            .unwrap_or_else(PoisonError::into_inner);
+        let (_said, waited) = atomos_testkit::waited::notified(
+            told,
+            written.lock().unwrap_or_else(PoisonError::into_inner),
+            within,
+            unsaid,
+        )
+        .unwrap_or_else(PoisonError::into_inner);
         !waited.timed_out()
     }
 }
@@ -186,8 +186,12 @@ impl World {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let datagrams = UdpSocket::bind((loopback, 0)).expect("a port of the loopback");
         let streams = TcpListener::bind((loopback, 0)).expect("a port of the loopback");
-        let ntp = datagrams.local_addr().expect("its address");
-        let key_exchange = streams.local_addr().expect("its address");
+        let ntp = atomos_testkit::port::Port::of_datagrams(&datagrams)
+            .expect("its address")
+            .address();
+        let key_exchange = atomos_testkit::port::Port::of_listener(&streams)
+            .expect("its address")
+            .address();
         let copies = (
             datagrams.try_clone().expect("a copy"),
             streams.try_clone().expect("a copy"),
@@ -254,7 +258,7 @@ impl World {
     /// Waits until its journal says `text`.
     fn until_said(&self, text: &str) {
         assert!(
-            self.journal.said_within(text, Timeout::Answer.duration()),
+            self.journal.said_within(text, Timeout::Answer),
             "{}",
             self.journal.said()
         );
@@ -789,7 +793,9 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
     // unit): it serves NTP all the same.
     let (_place, interface, _serving) = interfaced(&keeping(0));
     let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-    let ntp = socket.local_addr().expect("its address");
+    let ntp = atomos_testkit::port::Port::of_datagrams(&socket)
+        .expect("its address")
+        .address();
     let copy = socket.try_clone().expect("a copy");
     let journal = Shared::default();
     let shared = Arc::new(Journal::new(Box::new(journal.clone())));
@@ -797,7 +803,7 @@ fn a_server_handed_no_stream_socket_reads_no_credentials_and_answers_ntp() {
         serve::run(Ok(vec![OwnedFd::from(socket)]), None, &interface, &shared)
     });
     assert!(
-        journal.said_within("following the time service at ", Timeout::Answer.duration()),
+        journal.said_within("following the time service at ", Timeout::Answer),
         "{}",
         journal.said()
     );

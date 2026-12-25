@@ -154,7 +154,7 @@ pub fn reached(
     patience: Timeout,
 ) -> Result<Duration, Box<Unreached>> {
     let said = machine
-        .try_waiting_for(patience.duration(), |said| {
+        .try_waiting_for(patience, |said| {
             stamped(&crate::qemu::plain(said), marker).is_some()
         })
         .unwrap_or_else(|unheard| unheard.said);

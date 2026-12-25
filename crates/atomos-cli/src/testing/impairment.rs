@@ -364,7 +364,7 @@ pub(crate) fn beyond_the_link(claims: &str, impairment: Impairment) -> BTreeMap<
                     (within < there_and_back).then(|| {
                         format!(
                             "a connection made within {} ms, where the link alone may take {} \
-                             ms there and back",
+                           ms there and back",
                             milliseconds(within),
                             milliseconds(there_and_back)
                         )
@@ -421,9 +421,11 @@ mod tests {
     const Z: f64 = 6.1;
 
     proptest! {
-        // Each case draws 40,000 frames: the binomial bound below is tight
-        // enough to tell 1 % from 0.9 % or 1.1 % only over that many.
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            64,
+            "Each case draws 40,000 frames: the binomial bound below is tight enough to tell \
+            1 % from 0.9 % or 1.1 % only over that many."
+        ))]
 
         /// Loss (3GPP's packet error loss rate): over a stream
         /// of any spacing and any seed, the share of frames delivered lies
@@ -717,7 +719,7 @@ mod tests {
             [(
                 "tests:fast".to_owned(),
                 "a connection made within 259 ms, where the link alone may take 260 ms there \
-                 and back (ITU-T Y.1541 class 0)"
+               and back (ITU-T Y.1541 class 0)"
                     .to_owned()
             )],
             "a page's second is more than three round trips"
@@ -728,13 +730,13 @@ mod tests {
                 (
                     "tests:clock".to_owned(),
                     "one time request, never sent again: a lost request or answer fails it \
-                     (3GPP TS 23.203 QCI 1)"
+                   (3GPP TS 23.203 QCI 1)"
                         .to_owned()
                 ),
                 (
                     "tests:page".to_owned(),
                     "a page given 1000 ms, where the link alone may take 1000 ms of it (3GPP TS \
-                     23.203 QCI 1)"
+                   23.203 QCI 1)"
                         .to_owned()
                 ),
             ],

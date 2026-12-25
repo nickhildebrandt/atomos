@@ -754,34 +754,53 @@ fn a_plan_knows_whether_any_of_its_steps_installs() {
     );
 }
 
+/// What a build says it began and ended, in order: a stage's place, and
+/// whether it began.
+struct Stages(std::sync::Mutex<Vec<(usize, bool)>>);
+
+impl atomos_engine::progress::Progress for Stages {
+    fn began(&self, stage: usize) {
+        self.0.lock().unwrap().push((stage, true));
+    }
+
+    fn ended(&self, stage: usize, _: atomos_engine::progress::Ended) {
+        self.0.lock().unwrap().push((stage, false));
+    }
+}
+
+/// State transition of a build: the sandbox asked for first, and refused
+/// there. Oracle: §13, both paths -- a build whose first package step
+/// cannot run says so before anything is downloaded. Counted in the stages
+/// the build says it began (§5d rule 45), never on the clock: the archive's
+/// release file and indexes, the steps and everything after are stages of
+/// their own, so a refusal with one stage begun -- the sandbox's question,
+/// never ended -- is one said before the archive was asked.
 #[test]
 fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     // §13, both paths: the first package step is where a missing sandbox used
     // to be found -- after the steps before it ran. Asked first now, so this test needs no network: it never gets as far
     // as asking a registry.
     let config = common::config("");
-    // Counted in the thread's own time, which a registry's answer waited
-    // for would fill and a loaded machine's run queue does not (§5d rule
-    // 45).
-    let (refused, took) = atomos_testkit::own_time::own_time(|| {
-        atomos_engine::build::assemble(
-            (&config, &three(), &Sources::new("/nonexistent")),
-            (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
-            &Cache::none(),
-            &atomos_engine::material::Given::new(),
-            &atomos_engine::progress::Silent,
-        )
-        .err()
-    });
+    let stages = Stages(std::sync::Mutex::new(Vec::new()));
+    let refused = atomos_engine::build::assemble(
+        (&config, &three(), &Sources::new("/nonexistent")),
+        (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
+        &Cache::none(),
+        &atomos_engine::material::Given::new(),
+        &stages,
+    )
+    .err();
     let Some(error) = refused else {
         panic!("a build that installs packages with no sandbox cannot succeed");
     };
     let said = atomos_error::said(&error);
     assert!(said.contains("sandbox"), "{said}");
     assert!(said.contains("installs packages"), "{said}");
+    let heard = stages.0.into_inner().unwrap();
     assert!(
-        took < std::time::Duration::from_secs(5),
-        "and it took no registry's time to say so: {took:?}"
+        matches!(heard.as_slice(), [(_, true)]),
+        "the sandbox's question alone began, and the build failed in it -- no archive asked, \
+         no step run: {heard:?}"
     );
 }
 
@@ -789,18 +808,15 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
 fn an_answer_the_cache_cannot_keep_is_said() {
     // A later build that cannot ask would have nothing to fall back on, and
     // that has a reason somebody should see (§6a).
-    use std::os::unix::fs::PermissionsExt as _;
 
     let workspace = common::directory("unkept-answer");
     let cache = common::cache(workspace.path());
     let steps = workspace.path().join("steps");
-    std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
-        .expect("a directory the cache cannot write into");
+    atomos_testkit::mode::set(&steps, 0o500).expect("a directory the cache cannot write into");
     let registry = registry_of(archive());
 
     let (asked, unkept) = ask(&registry, &cache, &MORNING_FILE);
-    std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
-        .expect("and back, so the workspace can go");
+    atomos_testkit::mode::set(&steps, 0o700).expect("and back, so the workspace can go");
     assert!(matches!(asked, Asked::Answered { .. }), "{asked:?}");
     let unkept = unkept.expect("said");
     assert!(

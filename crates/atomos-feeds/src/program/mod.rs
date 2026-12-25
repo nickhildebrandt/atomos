@@ -1894,8 +1894,7 @@ mod tests {
         // directory closed to writing for one run.
         let state = world.state();
         let mode = |bits| {
-            std::fs::set_permissions(&state, std::os::unix::fs::PermissionsExt::from_mode(bits))
-                .expect("a mode");
+            atomos_testkit::mode::set(&state, bits).expect("a mode");
         };
         mode(0o555);
         let (_, said) = world.run(60);

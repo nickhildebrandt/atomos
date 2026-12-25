@@ -545,6 +545,10 @@ fn proven(world: &str) -> Result<Vec<String>, Error> {
 /// and a file of its own mode holds where a directory is copied or kept
 /// elsewhere. One handed before under the name is replaced, not reopened,
 /// so that it cannot keep a wider mode it was made with.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a file handed to a test run is made new, its owner's alone at 0600"
+)]
 fn hand(run: &Path, name: &str, text: &str) -> Result<PathBuf, Error> {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;
@@ -698,7 +702,7 @@ mod tests {
             "operator secret\n"
         );
         // One left with a wider mode is replaced, not reopened with it.
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).expect("widened");
+        atomos_testkit::mode::set(&file, 0o644).expect("widened");
         let again = hand(run, "logins", "another\n").expect("handed again");
         assert_eq!(mode(&again), 0o600);
         assert_eq!(std::fs::read_to_string(&again).expect("read"), "another\n");

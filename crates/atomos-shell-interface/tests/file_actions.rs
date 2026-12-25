@@ -11,7 +11,6 @@
 //! The installed entries are `tests/fixtures/file-actions/applications/`,
 //! a data directory the harness puts before the system's.
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -451,10 +450,7 @@ fn labels_of_a_menu() {
 fn file_of(folder: &Path, name: &str, mode: u32) -> gio::File {
     let path = folder.join(name);
     ok(std::fs::write(&path, "text\n"));
-    ok(std::fs::set_permissions(
-        &path,
-        std::fs::Permissions::from_mode(mode),
-    ));
+    ok(atomos_testkit::mode::set(&path, mode));
     gio::File::for_path(path)
 }
 

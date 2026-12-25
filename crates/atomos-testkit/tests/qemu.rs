@@ -362,11 +362,11 @@ impl Debian {
         match &heard.asked {
             Asked::Remembered { why, .. } => println!(
                 "Debian's archive could not be asked ({why}): the parts booted are those of its \
-                 last answer here"
+               last answer here"
             ),
             Asked::Unknown { why, .. } => panic!(
                 "Debian's archive could not be asked ({why}), and has never answered here: there \
-                 are no parts to boot"
+               are no parts to boot"
             ),
             Asked::Nothing | Asked::Answered { .. } | Asked::Recorded { .. } => {}
         }
@@ -956,7 +956,7 @@ fn boot(at: &Path, disk: &Path) -> String {
     );
     // This guest says `PROBE done` when its script is done and powers itself
     // off on the host's word, given once that line has come whole.
-    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its script:\n{said}"
@@ -1266,8 +1266,8 @@ fn atomos_init_brings_up_the_overlay_and_hands_over() {
     assert!(
         probe.contains_key("namespaces"),
         "a user namespace was refused: the root was entered as a chroot rather than moved \
-         onto /, and the kernel refuses user namespaces to a chrooted process -- every \
-         rootless sandbox and PrivateUsers= with them:\n{said}"
+       onto /, and the kernel refuses user namespaces to a chrooted process -- every \
+       rootless sandbox and PrivateUsers= with them:\n{said}"
     );
 }
 
@@ -1289,7 +1289,7 @@ fn a_boot_that_cannot_continue_says_so_and_stops() {
         said.matches("cannot start this system").count(),
         1,
         "no message a person could act on, or the same one twice -- the console is the \
-         init's standard error as well:\n{said}"
+       init's standard error as well:\n{said}"
     );
     // Every machine reads its system from its slot (decision 0063), and the
     // command line names none.
@@ -1338,7 +1338,7 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     let said = plain(&machine.until_asked(
         SHELL_PROMPT,
         &["no shell to start", "Kernel panic"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     assert!(
         said.contains("A rescue shell was asked for"),
@@ -1468,7 +1468,7 @@ fn a_firmware_s_load_options_end_at_systemd_boot_and_the_image_s_line_holds() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     handed_over_with(&said, &line);
 }
 
@@ -1502,7 +1502,7 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
     );
     let said = plain(&machine.until_any(
         &["reboot: System halted", "PROBE done", "Kernel panic"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     for needle in [
         "while: holding the kernel's command line to the image's own",
@@ -1539,7 +1539,7 @@ fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     handed_over_with(&said, &line);
 }
 
@@ -1606,7 +1606,7 @@ fn boot_expecting_failure(at: &Path, until: &[&str]) -> String {
     );
     // Long enough for firmware, kernel and a failing init; short enough that a
     // hang is a failed test rather than a stopped pipeline.
-    plain(&machine.until_any(until, Timeout::Boot.duration()))
+    plain(&machine.until_any(until, Timeout::Boot))
 }
 
 // --- the vm target -------------------------------------------------------
@@ -1666,7 +1666,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     let probe = reported(&said);
 
     assert!(
@@ -1995,9 +1995,11 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
 }
 
 proptest::proptest! {
-    // Each case starts QEMU and swtpm: a few dozen are what a run of the
-    // acceptance stage affords, against proptest's 256.
-    #![proptest_config(atomos_testkit::properties::with_cases(24))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        24,
+        "Each case starts QEMU and swtpm: a few dozen are what a run of the acceptance stage \
+        affords, against proptest's 256."
+    ))]
 
     #[test]
     fn every_machine_described_is_one_qemu_takes_with_each_device_in_its_slot(

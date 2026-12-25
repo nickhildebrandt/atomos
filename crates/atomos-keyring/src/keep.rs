@@ -311,6 +311,13 @@ mod tests {
 
     use super::{handed_over, serve_from};
 
+    /// Partition of a keyring gone wrong: one that never reads, one that
+    /// reads all and never answers, against the bound under test (50 ms).
+    /// Oracle: [`handed_over`]'s contract -- its writes are bounded as its
+    /// read is, and either wait past the bound ends as a timeout that says
+    /// which. The bound is held by its cause, never by how soon it came
+    /// (§5d rule 45): the keyring's end of each pair neither reads nor
+    /// writes, so no load can make anything taken or answered within it.
     #[test]
     fn a_keyring_that_takes_nothing_or_answers_nothing_is_waited_for_within_the_bound() {
         let within = Duration::from_millis(50);

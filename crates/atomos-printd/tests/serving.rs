@@ -41,7 +41,7 @@ fn end_of(
     serving: &Receiver<Result<Ended, Errno>>,
     within: Timeout,
 ) -> Option<Result<Ended, Errno>> {
-    serving.recv_timeout(within.duration()).ok()
+    atomos_testkit::waited::received(serving, within).ok()
 }
 
 /// Verifies: M12.72 (the service started by its socket ends once nobody
@@ -304,7 +304,7 @@ fn a_body_announced_with_expect_is_asked_for_and_a_caller_gone_ends_the_connecti
     std::io::Write::write_all(&mut ours, head.as_bytes()).expect("sent");
     drop(ours);
     assert_eq!(
-        ended.recv_timeout(Timeout::Answer.duration()),
+        atomos_testkit::waited::received(&ended, Timeout::Answer),
         Err(RecvTimeoutError::Disconnected),
         "the connection did not end"
     );

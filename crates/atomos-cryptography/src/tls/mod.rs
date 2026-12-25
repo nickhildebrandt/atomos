@@ -521,6 +521,7 @@ pub(crate) mod tests {
     use std::process::{Child, Stdio};
     use std::sync::mpsc;
 
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Client, Error, Uninterrupted, trust};
@@ -731,8 +732,7 @@ pub(crate) mod tests {
                     }
                 }
             });
-            let address = heard
-                .recv_timeout(Timeout::Start.duration())
+            let address = atomos_testkit::waited::received(&heard, Timeout::Start)
                 .expect("s_server says where it listens");
             let port = address
                 .rsplit_once(':')
@@ -750,8 +750,7 @@ pub(crate) mod tests {
 
     impl Drop for Server {
         fn drop(&mut self) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+            atomos_testkit::run::stopped(&mut self.child);
         }
     }
 
@@ -920,7 +919,8 @@ pub(crate) mod tests {
         );
         // A stream that is no server's is said as OpenSSL's refusal.
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let bound = Port::of_listener(&listener).expect("its port");
+        let port = bound.number();
         std::thread::spawn(move || {
             let (mut accepted, _) = listener.accept().expect("a connection");
             let _ = accepted.write_all(b"SSH-2.0-OpenSSH_10.0\r\n");
@@ -1081,10 +1081,9 @@ pub(crate) mod tests {
         let child = command.spawn().expect("the test again");
         let (said, heard) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = said.send(child.wait_with_output());
+            let _ = said.send(atomos_testkit::run::finished(child, Timeout::Answer));
         });
-        let ran = heard
-            .recv_timeout(Timeout::Start.duration())
+        let ran = atomos_testkit::waited::received(&heard, Timeout::Start)
             .expect("the test run again ends within a minute")
             .expect("its output");
         let stdout = String::from_utf8_lossy(&ran.stdout);

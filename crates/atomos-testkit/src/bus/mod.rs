@@ -315,11 +315,11 @@ impl Bus {
     /// within [`Timeout::Answer`].
     #[must_use]
     pub fn ending(&self) -> Option<(PeerId, Ending)> {
-        self.endings
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .recv_timeout(Timeout::Answer.duration())
-            .ok()
+        crate::waited::received(
+            &self.endings.lock().unwrap_or_else(PoisonError::into_inner),
+            Timeout::Answer,
+        )
+        .ok()
     }
 
     /// Ends the bus, under every connection to it: they see their socket
@@ -340,7 +340,7 @@ impl Bus {
             return;
         };
         let ended = ended.into_inner().unwrap_or_else(PoisonError::into_inner);
-        match ended.recv_timeout(Timeout::Answer.duration()) {
+        match crate::waited::received(&ended, Timeout::Answer) {
             Ok(Ok(())) => {}
             failed => panic!(
                 "the bus's loop failed, or did not end within {:?} when told to: {failed:?}",
@@ -803,7 +803,7 @@ mod tests {
         let socket = std::path::PathBuf::from(std::fs::read_to_string(&told).expect("read"));
         assert!(UnixStream::connect(&socket).is_ok(), "the bus listened");
         killed.kill().expect("killed");
-        killed.wait().expect("reaped");
+        crate::run::reaped(&mut killed, crate::timeout::Timeout::Answer).expect("reaped");
         // Its socket refuses at once: no process of the test's is left to
         // listen on it.
         let refused = UnixStream::connect(&socket).expect_err("refused");

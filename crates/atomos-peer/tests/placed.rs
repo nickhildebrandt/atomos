@@ -17,7 +17,7 @@ use atomos_peer::unit::{Placement, holder, placed, system};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::peers::own_uid;
-use atomos_testkit::run::{ended, test_started};
+use atomos_testkit::run::{ended, reaped, test_started};
 use atomos_testkit::timeout::Timeout;
 
 /// The variable the child runs with: it runs the test that tells this
@@ -100,7 +100,11 @@ fn a_process_that_ended_is_not_placed_though_its_file_says_where() {
         Err(Refusal::Gone)
     ));
     let mut child = child;
-    assert!(child.wait().expect("waited for").success());
+    assert!(
+        reaped(&mut child, Timeout::Answer)
+            .expect("waited for")
+            .success()
+    );
 }
 
 /// What a system unit's process's group file says.
@@ -256,5 +260,9 @@ fn a_process_that_ended_is_not_the_system_unit_its_file_says() {
         Err(Refusal::Gone)
     ));
     let mut child = child;
-    assert!(child.wait().expect("waited for").success());
+    assert!(
+        reaped(&mut child, Timeout::Answer)
+            .expect("waited for")
+            .success()
+    );
 }

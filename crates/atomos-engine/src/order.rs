@@ -616,10 +616,11 @@ mod tests {
         }
 
         proptest! {
-            // Cheap enough to ask many times: a wrong urgency shows only in the
-            // few graphs where a program and a step that touches nothing are
-            // otherwise unrelated.
-            #![proptest_config(atomos_testkit::properties::with_cases(4096))]
+            #![proptest_config(atomos_testkit::properties::with_cases(
+                4096,
+                "Cheap enough to ask many times: a wrong urgency shows only in the few graphs \
+                where a program and a step that touches nothing are otherwise unrelated."
+            ))]
 
             #[test]
             fn the_order_keeps_every_edge_puts_programs_first_and_is_the_same_every_time(

@@ -57,6 +57,10 @@ pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 /// continue of the checker is no finding: a server that takes it and says
 /// nothing fails the claim then, as one that is not there fails it at once.
 pub(crate) fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a server that does not answer the connection within WITHIN fails the claim, the checker's own patience"
+    )]
     let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
         .map_err(|error| format!("{address}: {}", said(&error)))?;
     Ok(Uninterrupted::new(stream, WITHIN))
@@ -459,6 +463,7 @@ mod tests {
 
     use atomos_http::{Head as _, Limits, Response};
     use atomos_testkit::listening;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Served, findings, named, strict};
@@ -531,8 +536,7 @@ mod tests {
                     }
                 }
             });
-            let port = heard
-                .recv_timeout(Timeout::Start.duration())
+            let port = atomos_testkit::waited::received(&heard, Timeout::Start)
                 .ok()
                 .and_then(|address| address.rsplit_once(':')?.1.parse().ok())
                 .expect("s_server says where it listens within thirty seconds");
@@ -546,8 +550,7 @@ mod tests {
 
     impl Drop for Server {
         fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
+            atomos_testkit::run::stopped(&mut self.0);
         }
     }
 
@@ -680,7 +683,11 @@ mod tests {
             ))
         );
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port of its own");
-        let Ok(std::net::SocketAddr::V4(at)) = listener.local_addr() else {
+        // The number alone is kept: the server's end, which closes the
+        // client's connection, is the listener's own.
+        let std::net::SocketAddr::V4(at) =
+            Port::of_listener(&listener).expect("its port").address()
+        else {
             panic!("an IPv4 address");
         };
         let closing = std::thread::spawn(move || drop(listener.accept()));
@@ -957,7 +964,8 @@ mod tests {
         // dropped after the connection looks like. Each ask gives up after
         // its time and says it failed; none waits on, and none holds.
         let silent = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let at = match silent.local_addr().expect("its address") {
+        let bound = Port::of_listener(&silent).expect("its port");
+        let at = match bound.address() {
             std::net::SocketAddr::V4(at) => at,
             std::net::SocketAddr::V6(at) => panic!("{at} is no IPv4 address"),
         };
@@ -1200,8 +1208,8 @@ mod tests {
         ] {
             let server = Server::self_certified("site.test").expect("a server");
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-            let port = listener.local_addr().expect("its address").port();
-            let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+            let bound = Port::of_listener(&listener).expect("its port");
+            let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, bound.number());
             let serving = std::thread::spawn(move || {
                 let (stream, _) = listener.accept().expect("a client");
                 let mut tls = server.accept(stream).expect("a handshake");

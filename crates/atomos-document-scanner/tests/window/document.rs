@@ -172,8 +172,7 @@ fn saved_over() {
     let directory = scratch("saved-over-");
     let path = directory.path().join("letter.pdf");
     saved_at(&window, &path);
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_testkit::mode::set(&path, 0o600).unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, "win.rotate-right", None);
     assert!(window.changed());
     saved_at(&window, &path);

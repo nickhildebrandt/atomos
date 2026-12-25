@@ -507,10 +507,18 @@ fn what_the_modules_say_reaches_the_greeter() {
 }
 
 /// Verifies: REQ-LOGIN-44. Technique: fault-injection. Oracle: specification.
+///
+/// Boundary of the daemon's wait for PAM's next step, 500 ms, the bound
+/// under test: a module that has not returned when it ends. Oracle: the
+/// daemon fails closed (desktop-quality SE-24) -- a step that does not come
+/// within its time is the system's failure, said as `Unavailable`. The
+/// module is held by the test until the verdict is in (`HELD`), so that
+/// only the bound can have ended the wait, by its cause, however loaded
+/// the machine (§5d rule 45); nothing is to arrive before it.
 #[test]
 fn a_module_that_takes_too_long_fails_closed() {
     let bed = Bed::new(&Made {
-        stack: "auth required pam_exec.so quiet SLEEPER\n",
+        stack: "auth required pam_exec.so quiet HELD\n",
         step_within: Duration::from_millis(500),
         ..Made::default()
     });
@@ -519,9 +527,18 @@ fn a_module_that_takes_too_long_fails_closed() {
         greeter.refused("Begin", &json!({"account": "alice"})),
         "de.ts13.atomos.Login.Unavailable"
     );
+    bed.release();
 }
 
 /// Verifies: REQ-LOGIN-44, REQ-LOGIN-45. Technique: fault-injection. Oracle: specification.
+///
+/// Boundary of the daemon's wait for a person's answer, 200 ms, the bound
+/// under test: an answer sent once the transaction has ended for want of
+/// it. Oracle: the daemon fails closed (desktop-quality SE-24), and an
+/// answer it never judged spends no guess. The transaction ends only once
+/// the bound has ended its wait for the answer, and the answer is sent only
+/// once the daemon counts it ended: late by construction, never by a pause
+/// taken to be long enough (§5d rule 45).
 #[test]
 fn an_answer_that_comes_too_late_fails_closed() {
     let bed = Bed::new(&Made {
@@ -580,14 +597,25 @@ fn a_guess_that_cannot_be_counted_is_not_made() {
 }
 
 /// Verifies: REQ-LOGIN-49. Technique: partition. Oracle: specification.
+///
+/// State transition of a connection's silence, idle and under way. Oracle:
+/// the daemon's contract (`server`'s connection) -- an idle connection is
+/// kept however long it is silent, and one silent past an answer's and a
+/// step's time with an authentication under way is closed and its place
+/// given back. The idle pause is the subject, a lower bound that load only
+/// lengthens. Under way, the bound under test is the silence the daemon
+/// keeps, held by its cause -- the daemon's close, which the test reads
+/// until -- never by how soon it came (§5d rule 45): its step's time is a
+/// category, so that the first prompt comes within it however loaded the
+/// machine, and the client waits past the silence.
 #[test]
 fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
-    let bed = Bed::new(&Made {
+    let idle = Bed::new(&Made {
         answer_within: Duration::from_millis(100),
         step_within: Duration::from_millis(100),
         ..Made::default()
     });
-    let mut greeter = bed.connect(Caller::Greeter);
+    let mut listing = idle.connect(Caller::Greeter);
     // Idle -- the greeter on its list -- for several times an answer's and
     // a step's time, the connection is still served: the compositor
     // handed the greeter the one it has.
@@ -596,9 +624,17 @@ fn an_idle_connection_is_kept_and_one_silent_under_way_is_closed() {
         reason = "idle for several times an answer's and a step's time: the idle connection kept is the test's subject"
     )]
     std::thread::sleep(Duration::from_millis(600));
-    assert!(greeter.call("ListPeople", &json!({})).is_ok());
+    assert!(listing.call("ListPeople", &json!({})).is_ok());
     // Silent past an answer's and a step's time with an authentication
     // under way, the daemon ends it, and its place is free again.
+    let bed = Bed::new(&Made {
+        answer_within: Duration::from_millis(100),
+        step_within: atomos_testkit::timeout::Timeout::Answer.duration(),
+        ..Made::default()
+    });
+    let mut greeter = bed
+        .connect(Caller::Greeter)
+        .waiting(atomos_testkit::timeout::Timeout::Start);
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(greeter.reply(), None);
     assert!(
@@ -674,12 +710,21 @@ fn a_frame_longer_than_the_daemon_reads_ends_the_connection() {
 }
 
 /// Verifies: REQ-LOGIN-47. Technique: boundary. Oracle: specification.
+///
+/// Boundary of the transactions running at once, `MOST_RUNNING`: one more
+/// Begin than the most, each given up while its module blocks. Oracle: the
+/// authentication's contract -- a transaction given up runs on until its
+/// module returns, at most `MOST_RUNNING` run, and a further one is not
+/// begun. The modules are held by the test until the count is read
+/// (`HELD`), so that every one begun still runs then, however long the
+/// Begins took (§5d rule 45); the step's time, 50 ms, only keeps the test
+/// short, as no step is to come within it.
 #[test]
 fn no_more_transactions_run_than_the_most() {
     // A module that blocks: each Begin is given up while its transaction
     // runs on, and a client that begins anew leaves it behind.
     let bed = Bed::new(&Made {
-        stack: "auth required pam_exec.so quiet SLEEPER\n",
+        stack: "auth required pam_exec.so quiet HELD\n",
         step_within: Duration::from_millis(50),
         ..Made::default()
     });
@@ -696,6 +741,7 @@ fn no_more_transactions_run_than_the_most() {
         atomos_login::authentication::MOST_RUNNING
     );
     // Their modules return, their places are given back.
+    bed.release();
     assert!(
         bed.daemon
             .running
@@ -777,6 +823,15 @@ fn the_greeter_keeps_a_place_that_lock_screens_cannot_take() {
 }
 
 /// Verifies: REQ-LOGIN-14, REQ-LOGIN-44. Technique: fault-injection. Oracle: specification.
+///
+/// State transition of a guess: counted when the answer is handed on, and
+/// kept where the verdict never comes. Oracle: the throttle of decision
+/// 0270 -- an answer that may have been judged spends its guess. The module
+/// after the judging one is held by the test until the verdict is in
+/// (`HELD`), so that only the daemon's wait for the step can have ended it,
+/// by its cause, however loaded the machine (§5d rule 45); that wait is a
+/// category, so that the first prompt comes within it too, and the client
+/// waits past it.
 #[test]
 fn a_verdict_that_never_comes_keeps_the_guess_counted() {
     // The right password, and then a module that outlasts the daemon's
@@ -784,18 +839,21 @@ fn a_verdict_that_never_comes_keeps_the_guess_counted() {
     let bed = Bed::new(&Made {
         stack: "auth [success=1 default=ignore] pam_exec.so expose_authtok quiet CHECKER\n\
                 auth requisite pam_deny.so\n\
-                auth required pam_exec.so quiet SLEEPER\n\
+                auth required pam_exec.so quiet HELD\n\
                 account required pam_permit.so\n",
-        step_within: Duration::from_millis(500),
+        step_within: atomos_testkit::timeout::Timeout::Answer.duration(),
         ..Made::default()
     });
-    let mut greeter = bed.connect(Caller::Greeter);
+    let mut greeter = bed
+        .connect(Caller::Greeter)
+        .waiting(atomos_testkit::timeout::Timeout::Start);
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(
         greeter.refused("Answer", &json!({"answer": "right"})),
         "de.ts13.atomos.Login.Unavailable"
     );
     assert_eq!(bed.attempts(), format!("alice 1 {}\n", common::NOW));
+    bed.release();
 }
 
 /// Verifies: REQ-LOGIN-46. Technique: state-transition. Oracle: specification.

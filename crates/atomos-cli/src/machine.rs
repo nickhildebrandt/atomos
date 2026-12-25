@@ -66,7 +66,7 @@ pub(crate) fn settings_for(
                 ),
                 Some(&wiring.network),
                 "one place per network (Q-119): leave its `socket:` out of this file, or its \
-                 entry out of the settings' `networks`",
+               entry out of the settings' `networks`",
             ));
         }
     }
@@ -269,7 +269,7 @@ pub(crate) fn every_network_is_bound(
         },
         related: Vec::new(),
         remedy: "nothing installs a stateless image, so nothing would bind it later: give each \
-                 a `socket:` here, or build with `--settings` naming its socket"
+               a `socket:` here, or build with `--settings` naming its socket"
             .to_owned(),
     }
     .at())
@@ -620,7 +620,7 @@ fn usable(path: &std::path::Path, settings: &Settings) -> atomos_output::Summary
                 Some(native) => format!("tagged, on top of {native}"),
                 // The socket rule's one exception, which the image decides.
                 None => "tagged, on a socket with no network of its own: only PPPoE sessions \
-                         may be (Q-121), which the image says"
+                       may be (Q-121), which the image says"
                     .to_owned(),
             }
         } else if settings.bond(&wiring.socket).is_some() {
@@ -733,7 +733,7 @@ mod tests {
                 "gw",
                 &format!(
                     "bonds:\n  - name: trunk\n    mode: {}\n    sockets: \
-                     [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+                   [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
                     mode.word()
                 ),
             )
@@ -756,7 +756,7 @@ mod tests {
             "gw",
             &format!(
                 "networks:\n  - network: external\n{pppoe}{rest}    socket: a4:bb:6d:00:1f:09\n    \
-                 tagged: true\n{}",
+               tagged: true\n{}",
                 if session {
                     "vault:\n  unlock: passphrase\n"
                 } else {
@@ -774,7 +774,7 @@ mod tests {
         let config = joining("    vlan: 30\n", "");
         let file = Settings::read(
             "hostname: gw01\nnetworks:\n  - network: lan\n    socket: a4:bb:6d:00:1f:01\n    \
-             tagged: true\n",
+           tagged: true\n",
         )
         .expect("what the file alone cannot tell");
         let said = format!(
@@ -924,7 +924,7 @@ mod tests {
         let acknowledge = |subject: &str, digest: &str| {
             format!(
                 "acknowledge:\n  - warning: pppoe-password-in-the-clear\n    subject: \
-                 {subject}\n    digest: {digest}\n    because: the provider takes PAP alone\n"
+               {subject}\n    digest: {digest}\n    because: the provider takes PAP alone\n"
             )
         };
         let acknowledged = match acknowledgement {
@@ -935,8 +935,8 @@ mod tests {
         };
         let source = format!(
             "networks:\n  - network: {network}\n    pppoe:\n      username: isp\n      \
-             password: vault:isp\n{written}    socket: a4:bb:6d:00:1f:09\n    tagged: \
-             true\nvault:\n  unlock: passphrase\n{acknowledged}"
+           password: vault:isp\n{written}    socket: a4:bb:6d:00:1f:09\n    tagged: \
+           true\nvault:\n  unlock: passphrase\n{acknowledged}"
         );
         let word_acknowledged = acknowledgement == "this network";
         // What builds: CHAP alone, and PAP acknowledged for the network;
@@ -1066,7 +1066,7 @@ mod tests {
                     let _ = write!(
                         bonds,
                         "  - name: uplink{index}\n    mode: lacp\n    sockets: \
-                         [a4:bb:6d:00:2{index}:01, a4:bb:6d:00:2{index}:02]\n"
+                       [a4:bb:6d:00:2{index}:01, a4:bb:6d:00:2{index}:02]\n"
                     );
                     (format!("uplink{index}"), true)
                 }
@@ -1078,7 +1078,7 @@ mod tests {
             let _ = write!(
                 source,
                 "  - network: {network}\n    pppoe:\n      username: isp\n      password: \
-                 vault:isp\n{written}    socket: {socket}\n    tagged: {tagged}\n{priority}"
+               vault:isp\n{written}    socket: {socket}\n    tagged: {tagged}\n{priority}"
             );
             let digest = match session.acknowledged {
                 Acknowledged::No => continue,
@@ -1088,14 +1088,14 @@ mod tests {
             let _ = write!(
                 acknowledge,
                 "  - warning: pppoe-password-in-the-clear\n    subject: {network}\n    digest: \
-                 {digest}\n    because: the provider takes PAP alone\n"
+               {digest}\n    because: the provider takes PAP alone\n"
             );
         }
         source.push_str("vault:\n  unlock: passphrase\n");
         if shared {
             bonds.push_str(
                 "  - name: trunk\n    mode: lacp\n    sockets: [a4:bb:6d:00:3f:01, \
-                 a4:bb:6d:00:3f:02]\n",
+               a4:bb:6d:00:3f:02]\n",
             );
         }
         if !bonds.is_empty() {
@@ -1108,10 +1108,12 @@ mod tests {
     }
 
     proptest::proptest! {
-        // Each case assembles, checks and binds a whole machine of up to
-        // three sessions; 64 of them reach every binding and every
-        // acknowledgement of each network within a test's time.
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            64,
+            "Each case assembles, checks and binds a whole machine of up to three sessions; \
+            64 of them reach every binding and every acknowledgement of each network within \
+            a test's time."
+        ))]
 
         /// REQ: A-7, M4.29, Q-547's answer -- on a machine of one to three
         /// PPPoE sessions, each bound untagged, tagged, on a bond of its own
@@ -1242,7 +1244,7 @@ mod tests {
             "networks:\n  - name: lan\n    internet: none\n  - name: wan\n    internet: none\n",
             "gw",
             "networks:\n  - network: lan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n  - \
-             network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n",
+           network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n",
         )
         .expect("it assembles");
         let said = settings_for("gw.yaml", &config, None)
@@ -1419,7 +1421,7 @@ mod tests {
             "dsl",
             "a4:bb:6d:00:1f:04",
             "tagged, on a socket with no network of its own: only PPPoE sessions may be \
-             (Q-121), which the image says",
+           (Q-121), which the image says",
         ]);
         expected.section("Pools");
         expected.row([
@@ -1448,7 +1450,7 @@ mod tests {
             "networks:\n  - name: lan\n    internet: none\n  - name: wan\n    internet: none\n",
             "gw",
             "networks:\n  - network: lan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n  - \
-             network: wan\n",
+           network: wan\n",
         )
         .expect("it assembles");
         let said = settings_for("gw.yaml", &config, Some(&file))
@@ -1462,7 +1464,7 @@ mod tests {
         let config = joining(
             "",
             "    socket: uplink\n    tagged: false\nbonds:\n  - name: uplink\n    mode: lacp\n    sockets: \
-             [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+           [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
         );
         // Alone, the configuration's bond is the settings', as it says it.
         let own = settings_for("gw.yaml", &config, None)
@@ -1481,8 +1483,8 @@ mod tests {
         );
         let file = Settings::read(
             "hostname: gw\nbonds:\n  - name: uplink\n    sockets: [52:54:00:12:34:56, \
-             52:54:00:12:34:57]\nnetworks:\n  - network: lan\n    socket: uplink\n    \
-             tagged: false\n",
+           52:54:00:12:34:57]\nnetworks:\n  - network: lan\n    socket: uplink\n    \
+           tagged: false\n",
         )
         .expect("settings");
         let said = settings_for("gw.yaml", &config, Some(&file))
@@ -1511,7 +1513,7 @@ mod tests {
         let persistent = joining(
             "",
             "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
-             name: srv\n        path: /srv\n",
+           name: srv\n        path: /srv\n",
         );
         every_network_is_bound("gw.yaml", &persistent, None).expect("the installer's");
     }
@@ -1520,12 +1522,12 @@ mod tests {
     fn a_wireguard_network_of_its_own_is_on_no_socket_and_is_declared_a_tunnel() {
         let config = on(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    internet: exposed\n  - name: vpn\n    \
-             range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        - name: \
-             sensor-hall\n          address: 10.99.0.2\n          key: \
-             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+           range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        - name: \
+           sensor-hall\n          address: 10.99.0.2\n          key: \
+           AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             "gw",
             "networks:\n  - network: lan\n  - network: vpn\n    role: provider\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\nvault:\n  unlock: passphrase\n",
+           [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\nvault:\n  unlock: passphrase\n",
         )
         .expect("it assembles");
         every_network_is_bound("gw.yaml", &config, Some(&settings("gw", "lan")))
@@ -1568,12 +1570,12 @@ mod tests {
     fn a_network_with_a_wire_an_access_joins_has_its_tunnel_beside_it() {
         let config = on(
             "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    \
-             vlan: 10\n    range: 192.168.10.0/24\n    wireguard:\n      peers:\n        - name: \
-             branch-office\n          address: 192.168.10.201\n          key: \
-             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+           vlan: 10\n    range: 192.168.10.0/24\n    wireguard:\n      peers:\n        - name: \
+           branch-office\n          address: 192.168.10.201\n          key: \
+           AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             "gw",
             "networks:\n  - network: wan\n  - network: lan\n    role: provider\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\nvault:\n  unlock: passphrase\n",
+           [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\nvault:\n  unlock: passphrase\n",
         )
         .expect("it assembles");
         let declared = declared(&config);
@@ -1602,7 +1604,7 @@ mod tests {
     fn settings(hostname: &str, network: &str) -> Settings {
         Settings::read(&format!(
             "hostname: {hostname}\nnetworks:\n  - network: {network}\n    socket: \
-             52:54:00:12:34:56\n    tagged: false\n"
+           52:54:00:12:34:56\n    tagged: false\n"
         ))
         .expect("settings")
     }
@@ -1612,7 +1614,7 @@ mod tests {
     fn desk(instances: &str) -> atomos_config::schema::Config {
         let source = format!(
             "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: \
-             lan\n    internet: none\nmachines:\n  - name: desk\n    instances: {instances}\n"
+           lan\n    internet: none\nmachines:\n  - name: desk\n    instances: {instances}\n"
         );
         atomos_config::recommended::machine(&source, "desk", "networks:\n  - network: lan\n")
             .expect("it assembles")
@@ -1637,7 +1639,7 @@ mod tests {
     fn wired(hostname: Option<&str>) -> String {
         format!(
             "{}networks:\n  - network: lan\n    socket: pci-0000:00:10.0\n    tagged: \
-             false\npools:\n  - pool: data\n    disks: [S3Z8NB0KA12345]\n    adopt: false\n",
+           false\npools:\n  - pool: data\n    disks: [S3Z8NB0KA12345]\n    adopt: false\n",
             hostname.map_or_else(String::new, |name| format!("hostname: {name}\n"))
         )
     }
@@ -1760,14 +1762,14 @@ mod tests {
     fn every_network_is_declared_as_what_it_is() {
         let config = on(
             "domain: home.arpa\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    \
-             country: DE\nnetworks:\n  - name: private\n    vlan: 10\n    range: 192.168.10.0/24\n  - name: \
-             external\n    internet: exposed\n  - name: office\n    internet: none\n    wifi:\n      \
-             ssid: Office\n      passphrase: vault:wifi\n",
+           country: DE\nnetworks:\n  - name: private\n    vlan: 10\n    range: 192.168.10.0/24\n  - name: \
+           external\n    internet: exposed\n  - name: office\n    internet: none\n    wifi:\n      \
+           ssid: Office\n      passphrase: vault:wifi\n",
             "gw",
             "networks:\n  - network: private\n    role: provider\n  - network: external\n    \
-             pppoe:\n      username: isp\n      password: vault:isp\n  - network: office\n\
+           pppoe:\n      username: isp\n      password: vault:isp\n  - network: office\n\
              hardware: [wifi]\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
-             passphrase\n",
+           passphrase\n",
         )
         .expect("it assembles");
         let declared = declared(&config);
@@ -1809,7 +1811,7 @@ mod tests {
         // its place derives (Q-272).
         let several = on(
             "networks:\n  - name: home\n    internet: outbound\n  - name: lte\n    internet: \
-             outbound\n",
+           outbound\n",
             "desk",
             "networks:\n  - network: home\n    priority: 2\n  - network: lte\n    priority: 1\n",
         )
@@ -1837,7 +1839,7 @@ mod tests {
             "networks:\n  - name: home\n    internet: outbound\n",
             "desk",
             "networks:\n  - network: home\n    address: 192.168.1.20/24\n    gateway: \
-             192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n",
+           192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n",
         )
         .expect("it assembles");
         assert_eq!(super::declared(&fixed)[0].resolvers, Vec::<String>::new());

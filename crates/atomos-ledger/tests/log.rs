@@ -158,11 +158,10 @@ fn every_entry_appended_is_read_back_and_proven_in_every_later_head() {
 }
 
 proptest! {
-    // Each case signs a checkpoint per append with ML-DSA-87 and P-384 and
-    // writes its tiles synced: a tenth of the tier's cases covers the
-    // shapes of a few hundred leaves.
     #![proptest_config(atomos_testkit::properties::with_cases(
-        (atomos_testkit::properties::configuration().cases / 10).max(8)
+        (atomos_testkit::properties::configuration().cases / 10).max(8),
+        "Each case signs a checkpoint per append with ML-DSA-87 and P-384 and writes its \
+        tiles synced: a tenth of the tier's cases covers the shapes of a few hundred leaves."
     ))]
     #[test]
     fn appending_never_changes_an_earlier_leaf_and_every_two_heads_are_consistent(

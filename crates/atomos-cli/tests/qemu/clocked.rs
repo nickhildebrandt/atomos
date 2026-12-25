@@ -96,23 +96,23 @@ const REFUSED_A_STEP: &str = "refused a step of ";
 /// result, the target's state, and what the time service says. The order
 /// they started in is the journal's (`UNITS`).
 const BOOT_ORDER: &str = "echo \"waiter $(systemctl show -P Result atomos-time-wait.service)\"; \
-                          echo \"target $(systemctl show -P ActiveState time-sync.target)\"; \
-                          /usr/lib/atomos/atomos-time status";
+                        echo \"target $(systemctl show -P ActiveState time-sync.target)\"; \
+                        /usr/lib/atomos/atomos-time status";
 
 /// The time service's units, whose journal is the oracle.
 const UNITS: &str = "--unit=atomos-time-steer.service --unit=atomos-time.service \
-                     --unit=atomos-time-wait.service";
+                   --unit=atomos-time-wait.service";
 
 /// What the journal holds of the boot, read whatever the step did to it:
 /// the boots it lists, its files with their first and last entries' wall
 /// clock and whether sealed, journald's own lines, and the boot's first
 /// entries.
 const ACROSS_THE_STEP: &str = "journalctl --list-boots --no-pager; ls -l --time-style=full-iso \
-                               /var/log/journal/*/ /run/log/journal/*/ 2>&1; journalctl --header \
-                               --no-pager | grep -E '^(File path|State|Compatible flags|Head \
-                               realtime|Tail realtime|Entry objects)'; journalctl --boot \
-                               --no-pager --output=short-full --unit=systemd-journald.service; \
-                               journalctl --boot --no-pager --output=short-full | head -n 5";
+                             /var/log/journal/*/ /run/log/journal/*/ 2>&1; journalctl --header \
+                             --no-pager | grep -E '^(File path|State|Compatible flags|Head \
+                             realtime|Tail realtime|Entry objects)'; journalctl --boot \
+                             --no-pager --output=short-full --unit=systemd-journald.service; \
+                             journalctl --boot --no-pager --output=short-full | head -n 5";
 
 /// What the synchronising process says of a server whose certificate it
 /// took as lapsed (`atomos_time::synchronise`).
@@ -251,9 +251,9 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         &root,
         &format!(
             "journalctl --boot --no-pager --output=short-monotonic {UNITS}; echo \"time-sync.target \
-             $(systemctl show -P ActiveEnterTimestampMonotonic time-sync.target)\"; \
-             /usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0 && echo \
-             'waited synchronised'"
+           $(systemctl show -P ActiveEnterTimestampMonotonic time-sync.target)\"; \
+           /usr/lib/atomos/atomos-time status; /usr/lib/atomos/atomos-time wait 0 && echo \
+           'waited synchronised'"
         ),
     );
     eprintln!("the time service's journal and status:\n{journal}");
@@ -341,9 +341,9 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
     let changed = days.map_or_else(String::new, |days| {
         format!(
             " && set -- $(systemctl cat {unit} | sed -n 's/^ExecStart=//p') && program=$1 \
-             role=$2 && shift 3 && mkdir -p $(dirname {dropped}) && printf \
-             '[Service]\\nExecStart=\\nExecStart=%s %s %s %s\\n' \"$program\" \"$role\" {days} \
-             \"$*\" > {dropped} && systemctl daemon-reload"
+           role=$2 && shift 3 && mkdir -p $(dirname {dropped}) && printf \
+           '[Service]\\nExecStart=\\nExecStart=%s %s %s %s\\n' \"$program\" \"$role\" {days} \
+           \"$*\" > {dropped} && systemctl daemon-reload"
         )
     });
     as_root(
@@ -351,7 +351,7 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
         root,
         &format!(
             "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
-             '^ExecStart=' >&2; systemctl start {unit}; journalctl --sync"
+           '^ExecStart=' >&2; systemctl start {unit}; journalctl --sync"
         ),
     );
     let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));
@@ -360,7 +360,7 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
         root,
         &format!(
             "journalctl --no-pager --output=cat _SYSTEMD_INVOCATION_ID=$(systemctl show -P \
-             InvocationID {unit})"
+           InvocationID {unit})"
         ),
     );
     (result.trim().to_owned(), lines)
@@ -408,7 +408,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         root,
         &format!(
             "systemd-analyze cat-config systemd/journald.conf | grep -E \
-             '^(MaxRetentionSec|MaxFileSec|SystemMaxFiles)='; systemctl is-active {RETENTION}.timer"
+           '^(MaxRetentionSec|MaxFileSec|SystemMaxFiles)='; systemctl is-active {RETENTION}.timer"
         ),
     );
     assert!(
@@ -426,7 +426,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
             port,
             root,
             "cat /proc/uptime; du --bytes --all /var/log/journal; du --all /var/log/journal; \
-             journalctl --disk-usage"
+           journalctl --disk-usage"
         )
     );
     // The timer stopped while the unit is run by hand, so that no run of
@@ -468,7 +468,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
     let boot = as_root(port, root, "cat /proc/sys/kernel/random/boot_id").replace('-', "");
     let recorded = format!(
         "atomos-time: the running boot {}'s clock was set by the time service: stepped by {step} \
-         nanoseconds",
+       nanoseconds",
         boot.trim()
     );
     assert!(
@@ -486,7 +486,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         port,
         root,
         "journalctl --rotate && journalctl --verify --quiet \
-         --file='/var/log/journal/*/*@*.journal' 2>&1; echo \"verified $?\"",
+       --file='/var/log/journal/*/*@*.journal' 2>&1; echo \"verified $?\"",
     );
     eprintln!("the journal verified:\n{verified}");
     assert!(
@@ -500,7 +500,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         root,
         &format!(
             "journalctl --no-pager --output=cat --file='/var/log/journal/*/*@*.journal' \
-             --unit=atomos-time-steer.service | grep -F '{STEPPED}{step} nanoseconds'"
+           --unit=atomos-time-steer.service | grep -F '{STEPPED}{step} nanoseconds'"
         ),
     );
     assert!(
@@ -571,7 +571,7 @@ fn drift_while_kept(port: u16, key: &Path) -> Watched {
     let (unslewed, unslewed_within) = slewed_over(&kept, &control);
     eprintln!(
         "set, the wall clock ran {:e} faster than the log's clock, within {:e}; over a second \
-         window it moved {unslewed} ns past that, within {unslewed_within} ns",
+       window it moved {unslewed} ns past that, within {unslewed_within} ns",
         kept.rate(),
         kept.within_rate()
     );
@@ -623,8 +623,8 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
         assert!(
             Instant::now() < seen_within,
             "the clock was not seen {behind_at_least} ns behind and unsynchronised within \
-             {patience:?} of \
-             the pause:\n{asked}"
+           {patience:?} of \
+           the pause:\n{asked}"
         );
         #[expect(
             clippy::disallowed_methods,
@@ -645,8 +645,8 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     let (fell, fell_within) = slewed_over(&kept, &slewing);
     eprintln!(
         "after {SLEWING:?} of slewing, the wall clock ran {:e} faster than the log's clock, \
-         within {:e}: the offset to the host's clock fell by {fell} ns past the drift's, within \
-         {fell_within} ns; the host's clock less the machine's is {still} ns, within {within} ns",
+       within {:e}: the offset to the host's clock fell by {fell} ns past the drift's, within \
+       {fell_within} ns; the host's clock less the machine's is {still} ns, within {within} ns",
         slewing.rate(),
         slewing.within_rate()
     );
@@ -672,7 +672,7 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
     assert!(
         slewed(fell, fell_within, &slewing) && fell_at_most,
         "the offset to the host's clock fell by {fell} ns past the drift's, within {fell_within} \
-         ns, over {} ns: no slew towards the hypervisor's clock, or one past the steerer's bound",
+       ns, over {} ns: no slew towards the hypervisor's clock, or one past the steerer's bound",
         slewing.logged
     );
     // Slewed, not stepped: behind still, by most of the pause.
@@ -984,8 +984,8 @@ fn read_beside_the_log(port: u16, key: &Path, n: u32) -> (i128, i128, i128) {
         key,
         &format!(
             "bash -c 'for i in $(seq {READINGS}); do before=$EPOCHREALTIME; echo \"<7>{mark}$i\" > \
-             /dev/kmsg; after=$EPOCHREALTIME; echo $i $before $after; done'; dmesg | grep -F \
-             {mark}"
+           /dev/kmsg; after=$EPOCHREALTIME; echo $i $before $after; done'; dmesg | grep -F \
+           {mark}"
         ),
     );
     let read: Vec<(String, i128, i128)> = said
@@ -1092,14 +1092,14 @@ fn the_waiter_starts_before_the_time_service_and_is_released_once_it_says_the_cl
     assert!(
         waiter < synchroniser,
         "the waiter started at {waiter} s, after the synchronising process at {synchroniser} \
-         s:\n{journal}"
+       s:\n{journal}"
     );
     // And it waited on the socket for the process: released only after the
     // process started, which answered it.
     assert!(
         synchroniser < released,
         "the waiter was released at {released} s, before the synchronising process started \
-         at {synchroniser} s:\n{journal}"
+       at {synchroniser} s:\n{journal}"
     );
     for line in ["waiter success", "target active", "clock synchronised"] {
         assert!(
@@ -1271,7 +1271,7 @@ fn saved_started(
             },
         )
     });
-    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
+    let answered = reported_at(&machine, 0, Timeout::Boot);
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, answered)
@@ -1344,7 +1344,7 @@ fn started_again_with_its_battery_dead(saved: Off) {
         &root,
         &format!(
             "journalctl --boot --no-pager --output=short-monotonic {UNITS}; \
-             /usr/lib/atomos/atomos-time status"
+           /usr/lib/atomos/atomos-time status"
         ),
     );
     let read = the_world_s(ahead);
@@ -1392,7 +1392,7 @@ fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration)
             ..described(prober_at)
         },
     );
-    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wire:\n{}",
@@ -1479,10 +1479,10 @@ fn saved_and_moved(
     assert!(
         moved >= epoch + i128::try_from(AFTER_THE_IMAGE.as_nanos()).expect("it fits"),
         "the time saved, {moved} ns, lies less than {AFTER_THE_IMAGE:?} after the image's date, \
-         {epoch} ns: the world was dated too early"
+       {epoch} ns: the world was dated too early"
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     (moved_to, moved, epoch)
 }
@@ -1543,7 +1543,7 @@ fn started_at_the_image_s_date_alone(port: u16, root: &Path) {
         port,
         root,
         "journalctl --boot --no-pager --output=short-unix --identifier=systemd \
-         | sed -n 's/^[^ ]* [^ ]* systemd\\[1\\]: \\(System time .*\\)$/\\1/p'",
+       | sed -n 's/^[^ ]* [^ ]* systemd\\[1\\]: \\(System time .*\\)$/\\1/p'",
     );
     let lines: Vec<&str> = said
         .lines()
@@ -1675,7 +1675,7 @@ fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), e
         assert!(
             near(*jump, step) || raised.is_some_and(|by| near(*jump, by)) || to_the_image_s_date,
             "the wall clock jumped by {jump} ns at {said:?}: neither the step of {step} ns, the \
-             raise {raised:?} nor PID 1's start at the image's date"
+           raise {raised:?} nor PID 1's start at the image's date"
         );
     }
 }
@@ -1789,7 +1789,7 @@ fn kept_by_the_world(
             ..described(&prober_at)
         },
     );
-    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until_answered(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wire:\n{}",
@@ -1821,7 +1821,7 @@ fn kept_by_the_world(
         },
     );
     let latest = SystemTime::now();
-    let answered = reported_at(&skewed, 0, Timeout::Scenario.duration());
+    let answered = reported_at(&skewed, 0, Timeout::Scenario);
     let said = plain(&skewed.said());
     drop(skewed);
     // The world's time servers are atomos-time serve itself, its sockets

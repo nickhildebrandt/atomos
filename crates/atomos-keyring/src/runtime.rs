@@ -67,8 +67,8 @@ pub enum Failure {
     /// A name is in both halves, which one of them must give up.
     #[error(
         "{names} {verb} both in the vault this image was built with and in this machine's \
-         runtime vault, and a name is in one half or the other (Q-128): take it out of the \
-         vault the configuration is built with",
+       runtime vault, and a name is in one half or the other (Q-128): take it out of the \
+       vault the configuration is built with",
         names = names.join(", "),
         verb = if names.len() == 1 { "is" } else { "are" },
     )]

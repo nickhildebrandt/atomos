@@ -219,10 +219,9 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
     assert_eq!(said.code, Some(1), "{said:?}");
     // One that cannot be written.
     {
-        use std::os::unix::fs::PermissionsExt as _;
-        std::fs::set_permissions(&phases, std::fs::Permissions::from_mode(0o444)).expect("set");
+        atomos_testkit::mode::set(&phases, 0o444).expect("set");
         let said = judged_by(&fixture, &asked, b"t 345 ok\n", None);
-        std::fs::set_permissions(&phases, std::fs::Permissions::from_mode(0o644)).expect("set");
+        atomos_testkit::mode::set(&phases, 0o644).expect("set");
         assert_eq!(said.code, Some(1), "{said:?}");
         assert!(said.errors.contains("phases.tsv"), "{said:?}");
     }

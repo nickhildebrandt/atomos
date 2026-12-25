@@ -17,11 +17,12 @@
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread::JoinHandle;
 
 use atomos_testkit::own_time::Within;
+use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
 
 /// Which of a program's streams is followed.
@@ -123,7 +124,7 @@ impl Followed {
             return Err(read);
         };
         loop {
-            match lines.recv_timeout(within.bound()) {
+            match atomos_testkit::waited::received(lines, Timeout::Answer) {
                 Ok(line) if wanted(&line) => return Ok(line),
                 Ok(line) => read.push(line),
                 Err(RecvTimeoutError::Timeout) => {}
@@ -141,7 +142,8 @@ impl Drop for Followed {
     /// the end the program's end makes.
     fn drop(&mut self) {
         let _ = self.child.kill();
-        let _ = self.child.wait();
+        let _ =
+            atomos_testkit::run::reaped(&mut self.child, atomos_testkit::timeout::Timeout::Answer);
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
         }

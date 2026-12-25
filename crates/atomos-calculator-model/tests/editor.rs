@@ -1353,8 +1353,10 @@ fn a_long_paste_and_a_digit_typed_after_it() {
 }
 
 proptest! {
-    // Each case edits a display of tens of thousands of characters.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Each case edits a display of tens of thousands of characters."
+    ))]
 
     /// Requirement: the display groups the digits of every number as the
     /// locale's rule writes them, typed or pasted. Technique: property over
@@ -1706,9 +1708,11 @@ impl Visible {
 }
 
 proptest! {
-    // Each case edits a display of 65,536 characters up to eight times:
-    // 256 cases took 158 s in a debug build on atomos-build12.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Each case edits a display of 65,536 characters up to eight times: 256 cases took \
+        158 s in a debug build on atomos-build12."
+    ))]
 
     /// Requirement: no edit from a display within the bound leaves one
     /// beyond it, and a refused edit changes nothing, its history included

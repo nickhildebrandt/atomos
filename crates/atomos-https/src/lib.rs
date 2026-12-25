@@ -693,6 +693,7 @@ mod tests {
     use atomos_cryptography::tls::{self, Uninterrupted};
     use atomos_http::{Head as _, Limits, Request};
     use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
     use ureq::unversioned::transport::{
         Buffers, Connector as _, LazyBuffers, NextTimeout, Transport, time,
@@ -808,8 +809,7 @@ mod tests {
                     }
                 }
             });
-            let address = heard
-                .recv_timeout(Timeout::Start.duration())
+            let address = atomos_testkit::waited::received(&heard, Timeout::Start)
                 .expect("s_server says where it listens");
             let port = address
                 .rsplit_once(':')
@@ -821,8 +821,7 @@ mod tests {
 
     impl Drop for Server {
         fn drop(&mut self) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+            atomos_testkit::run::stopped(&mut self.child);
         }
     }
 
@@ -1199,7 +1198,7 @@ mod tests {
         let confirmed = server.fingerprint();
         let pem = server.certificate().to_owned();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             let (socket, _) = listener.accept().expect("a connection");
             let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
@@ -1493,7 +1492,10 @@ mod tests {
         let server = tls::Server::self_certified("scanner").expect("a device");
         let confirmed = server.fingerprint();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .map(|port| port.address())
+            .expect("its address")
+            .port();
         let device = std::thread::spawn(move || {
             let (mut connections, mut answered) = (0, 0);
             while answered < 2 {
@@ -1807,7 +1809,8 @@ mod tests {
         // gets a byte well inside its bound. The handshake ends all the
         // same once the agent's 300 ms are over -- not 16 384 bytes later.
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let listening = Port::of_listener(&listener).expect("its port");
+        let port = listening.number();
         let dripping = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("a connection");
             let started = std::time::Instant::now();
@@ -1874,7 +1877,7 @@ mod tests {
     /// joined to the target its `CONNECT` names, at the loopback.
     fn tunnelling(answer: &'static str) -> (u16, std::thread::JoinHandle<String>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let within = Timeout::Answer.duration();
@@ -1916,7 +1919,7 @@ mod tests {
     /// sent, answered with `answer`.
     fn heard_once(answer: &'static str) -> (u16, std::thread::JoinHandle<String>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
@@ -1932,7 +1935,7 @@ mod tests {
     /// kept; then the head its next connection sends.
     fn forwarding(requests: usize) -> (u16, std::thread::JoinHandle<(Vec<String>, String)>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             let within = Timeout::Answer.duration();
             let (client, _) = listener.accept().expect("a connection");
@@ -2367,7 +2370,8 @@ mod tests {
     #[test]
     fn a_proxy_that_does_not_answer_in_time_is_the_requests_timeout() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let listening = Port::of_listener(&listener).expect("its port");
+        let port = listening.number();
         let silent = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
@@ -2763,7 +2767,7 @@ mod tests {
         )
         .expect("a server");
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its port").number();
         let thread = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let mut stream = server

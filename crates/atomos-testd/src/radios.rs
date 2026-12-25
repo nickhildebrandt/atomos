@@ -223,6 +223,10 @@ fn stand(index: usize, count: usize, point: &Point) -> Result<String, String> {
 
     // Root's alone, as the list it came from is.
     let file = told(index);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the radio's configuration is root's alone at 0600, as the list it came from is"
+    )]
     {
         use std::io::Write as _;
         use std::os::unix::fs::OpenOptionsExt as _;
@@ -431,7 +435,11 @@ mod tests {
         // Asked, and gone within its time.
         let mut child = started();
         assert_eq!(stopped(&file, &seconds(10)), Ok(()));
-        assert!(!child.wait().expect("reaped").success());
+        assert!(
+            !atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+                .expect("reaped")
+                .success()
+        );
         // Stopped already: the signal waits, and so does its end, past the
         // time it is given.
         let mut child = started();
@@ -455,7 +463,11 @@ mod tests {
             ))
         );
         pidfd_send_signal(&process, Signal::CONT).expect("continued");
-        assert!(!child.wait().expect("reaped").success());
+        assert!(
+            !atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+                .expect("reaped")
+                .success()
+        );
         // A file that names no process, and none at all.
         std::fs::write(&file, "air\n").expect("written");
         assert_eq!(
