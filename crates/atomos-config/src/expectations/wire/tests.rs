@@ -1779,6 +1779,10 @@ fn asked_of_a_command() -> Vec<Check> {
             needle: String::new(),
         },
         Check::CommandSucceeds { argv: Vec::new() },
+        Check::CommandReports {
+            argv: Vec::new(),
+            report: String::new(),
+        },
         Check::CommandRefused {
             argv: Vec::new(),
             needle: String::new(),

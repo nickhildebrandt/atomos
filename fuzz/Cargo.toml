@@ -413,6 +413,10 @@ atomos-openraster = { path = "../crates/atomos-openraster" }
 # atomos's one XML reader, under every document a scanner or a project file
 # holds (`read_xml`).
 atomos-xml = { path = "../crates/atomos-xml" }
+# The reports people's own suites write -- JUnit's XML, CTRF and TAP -- as
+# the test daemon reads them for their cases (`read_junit_report`,
+# `read_ctrf_report`, `read_tap_report`, decision 0277 §5).
+atomos-suite-report = { path = "../crates/atomos-suite-report" }
 # The decode helper's messages and requests (`read_picture_message`), and
 # a picture worked as the helper works it, JPEG and PNG
 # (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).
@@ -2058,3 +2062,15 @@ path = "targets/read_unit_presets.rs"
 [[bin]]
 name = "derive_claim_programs"
 path = "targets/derive_claim_programs.rs"
+
+[[bin]]
+name = "read_junit_report"
+path = "targets/read_junit_report.rs"
+
+[[bin]]
+name = "read_ctrf_report"
+path = "targets/read_ctrf_report.rs"
+
+[[bin]]
+name = "read_tap_report"
+path = "targets/read_tap_report.rs"

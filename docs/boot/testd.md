@@ -123,6 +123,7 @@ unescaped is part of the field it is in.
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
+| `command-reports` | the report's absolute path, then the argument vector; a person's suite and the report it writes (decision 0277 §5, M3.153). The daemon removes a regular file left at the report's place first, without following a link (a place that holds anything else fails the claim unasked), so that what it reads is this run's; runs the command; and reads the report whole, at most 16 MiB, as JUnit's XML, CTRF 0.4 or TAP 14 by what the file is -- its first character past a byte-order mark and white space, `<` JUnit, `{` CTRF, anything else TAP -- never by its name (`atomos-suite-report`). The claim holds where the command exited with status 0, the report was read and no case of it failed; each case is said on a line of its own after the claim's ([What it says](#what-it-says)), and a report that holds no case answers `skipped`, "the report holds no case" -- nothing was asked -- where the command did not fail; a report the readers refuse, a command that failed or a case that failed fails the claim: a failed case said first, by the first, by its name as the suite wrote it, as a suite's runner exits otherwise where a case failed; then the command's exit, where the report holds no failed case or none was read; then why the report was refused. The daemon opens the report without following a link and without waiting on what is no file, and says a case by its name cut to 256 characters |
 | `journal`, `journal-not` | unit, a severity by `journalctl`'s name or `-`, a message identifier or `-`, and a text where a line is to hold one (M3.150); the claim is that the unit logged a line since the machine started -- every line `journalctl --boot --unit` shows, the unit's own and systemd's about it -- that is of that severity or more severe, carries that `MESSAGE_ID` and holds the text, or, `journal-not`, that none did. The journal is read whole, as every read of it is: one that left a file out fails, because a line not shown is no line absent. Said once logged: never broken |
 | `command-refused` | needle, then the argument vector; the claim is that it fails and what it complained of -- its standard error, never its output -- holds the needle: a refusal, as the system bus's `Access denied` is said by `busctl`. A command that worked was refused nothing, and one that failed with other words, a program missing among them, is no answer about the refusal |
 | `port-open` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
@@ -624,7 +625,7 @@ The answer's line, word by word (`atomos_test_world::answer`, the one
 definition the daemon writes it by and `atomos test` reads it by):
 
 - `TESTD `, then `probed ` where [the prober](#as-the-prober) says it, then
-  the verdict: `ok`, `failed`, `elsewhere` or `unbuilt`;
+  the verdict: `ok`, `failed`, `elsewhere`, `unbuilt` or `skipped`;
 - the claim's id, which holds no space, and its origin in brackets, as the
   claims file has it: `<field path>:<line>`, `<field path>:<line>:<column>`
   where the column is known -- always for the operator's own tests -- or
@@ -670,6 +671,28 @@ where it did too. Every other kind says its reason alone -- `file-contains`
 among them, on purpose: a file's contents may hold what the machine keeps
 secret, and its answer says that no line matched the needle without
 printing what the file holds.
+
+**A suite's cases.** A `command-reports` claim is said on its line, and
+each case its report holds on a line of its own right after it, in the
+report's order: the case's verdict -- `ok` for a case that passed,
+`failed` for one that failed, `skipped` for one the suite did not run --
+its id -- the claim's, a `/` and the
+case's name as the suite says it, every `%`, `#`, space and control character
+in it written as `%` and its two hexadecimal digits (RFC 3986, §2.1), and
+`#2`, `#3` after a name the report has said before -- the claim's origin, the
+case's message as the reason and its time as `took`. A case the suite did
+not run -- a TAP `# SKIP` or `not ok # TODO`, a JUnit `<skipped>`, a CTRF
+`skipped`, `pending` or `other` -- is `skipped`, with what the suite said: neither a
+pass nor a failure, which the record says `not_asked`. `skipped` is said of
+such a case, and of a suite whose report holds no case -- "the report holds
+no case" -- which asked nothing; the summary counts neither among its four.
+
+```
+TESTD failed tests:suite [tests.report:9:7]	2 of 3 cases failed, the first login page: expected 200	took=8123
+TESTD ok tests:suite/test_api.test_health [tests.report:9:7]		took=12
+TESTD failed tests:suite/login%20page [tests.report:9:7]	expected 200	took=93
+TESTD skipped tests:suite/slow [tests.report:9:7]	nightly only	took=0
+```
 
 A line of the claims file it cannot read is a failure of its own,
 `TESTD failed <line 7>` and why; a claims file it cannot open is

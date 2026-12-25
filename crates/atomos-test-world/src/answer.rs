@@ -112,11 +112,21 @@ pub enum Verdict {
     Elsewhere,
     /// About something not built yet, and it does not hold: `unbuilt`.
     Unbuilt,
+    /// A case of a person's suite the suite itself did not run -- skipped,
+    /// or a failure it expects -- and what it said: `skipped`. Neither a
+    /// pass nor a failure (decision 0277 §5).
+    Skipped,
 }
 
 impl Verdict {
     /// Every verdict.
-    pub const ALL: [Self; 4] = [Self::Ok, Self::Failed, Self::Elsewhere, Self::Unbuilt];
+    pub const ALL: [Self; 5] = [
+        Self::Ok,
+        Self::Failed,
+        Self::Elsewhere,
+        Self::Unbuilt,
+        Self::Skipped,
+    ];
 
     /// The word the line says it by.
     #[must_use]
@@ -126,6 +136,7 @@ impl Verdict {
             Self::Failed => "failed",
             Self::Elsewhere => "elsewhere",
             Self::Unbuilt => "unbuilt",
+            Self::Skipped => "skipped",
         }
     }
 
@@ -309,6 +320,33 @@ impl Answer {
         }
         Some(())
     }
+}
+
+/// The id of a case of a person's suite, which the claim `claim` ran and
+/// whose report says it (decision 0277 §5): the claim's id, `/` and the
+/// case's name as the suite says it -- each `%`, `#`, space and control
+/// character in it written as `%` and its two hexadecimal digits, byte by
+/// byte (RFC 3986, §2.1), so that the id holds no space, as every id does,
+/// and reads back as the name -- and, for the `occurrence`th case of one
+/// name from the second on, `#` and that number: a report may say one name
+/// twice, and each case is a result of its own.
+#[must_use]
+pub fn case(claim: &str, name: &str, occurrence: usize) -> String {
+    let mut id = format!("{claim}/");
+    for character in name.chars() {
+        if matches!(character, '%' | '#' | ' ') || character.is_control() {
+            let mut bytes = [0; 4];
+            for byte in character.encode_utf8(&mut bytes).bytes() {
+                let _ = write!(id, "%{byte:02X}");
+            }
+        } else {
+            id.push(character);
+        }
+    }
+    if occurrence > 1 {
+        let _ = write!(id, "#{occurrence}");
+    }
+    id
 }
 
 /// A whole number written in decimal digits alone, as `took` is.
@@ -544,8 +582,64 @@ mod tests {
             )
     }
 
+    #[test]
+    fn a_case_s_id_is_its_claim_s_and_its_name_with_what_would_break_the_line_encoded() {
+        // Technique: partition over the characters a name holds -- plain,
+        // the three the id reserves, a control character, one beyond ASCII
+        // -- and over a name said once and again. Oracle: RFC 3986 §2.1's
+        // percent-encoding of each byte, upper-case hexadecimal; decision
+        // 0277 §5's `tests:<name>/<case>`.
+        assert_eq!(
+            super::case("tests:suite", "test_api.test_health[1-2]", 1),
+            "tests:suite/test_api.test_health[1-2]"
+        );
+        assert_eq!(
+            super::case("tests:suite", "login page 100% #3", 1),
+            "tests:suite/login%20page%20100%25%20%233"
+        );
+        assert_eq!(
+            super::case("tests:suite", "a\tb\u{7f}", 1),
+            "tests:suite/a%09b%7F"
+        );
+        assert_eq!(
+            super::case("tests:suite", "\u{85}", 1),
+            "tests:suite/%C2%85"
+        );
+        assert_eq!(
+            super::case("tests:suite", "Gr\u{fc}\u{df}e \u{203a} x", 1),
+            "tests:suite/Gr\u{fc}\u{df}e%20\u{203a}%20x"
+        );
+        assert_eq!(
+            super::case("tests:suite", "again", 2),
+            "tests:suite/again#2"
+        );
+        assert_eq!(super::case("tests:suite", "", 1), "tests:suite/");
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Technique: property over any name and occurrence. Oracle: the
+        /// invariant that a case's id is an id the line carries -- no space
+        /// or control character -- and that no two (name, occurrence) pairs
+        /// give one id: the encoding decodes back to the name, and `#` is
+        /// never the name's own.
+        #[test]
+        fn a_case_s_id_is_one_the_line_carries_and_names_one_case(
+            name in "(?s).{0,24}",
+            other in "(?s).{0,24}",
+            occurrence in 1_usize..4,
+            again in 1_usize..4,
+        ) {
+            let id = super::case("tests:suite", &name, occurrence);
+            prop_assert!(!id.contains(' ') && !id.chars().any(char::is_control));
+            let line = Answer::new(Speaker::Machine, Verdict::Ok, &id, "tests.command:1:1").written();
+            prop_assert_eq!(Answer::read(&line).map(|answer| answer.id), Some(id.clone()));
+            if (name.as_str(), occurrence) != (other.as_str(), again) {
+                prop_assert_ne!(id, super::case("tests:suite", &other, again));
+            }
+        }
+
         /// Technique: property over generated answers. Oracle: the
         /// invariant that a line is one line, and says what it was written
         /// from.

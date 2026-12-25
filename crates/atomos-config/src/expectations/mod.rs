@@ -417,6 +417,18 @@ pub enum Check {
         /// Argument vector, without a shell.
         argv: Vec<String>,
     },
+    /// Running this command exits with status 0, and the report it wrote of
+    /// a person's suite -- JUnit's XML, CTRF or TAP, by what the file is --
+    /// is read and holds no failed case: each case said as a result of its
+    /// own, `<id>/<case>` (decision 0277 §5). The test daemon removes a
+    /// report left at the place before it runs the command, so that what it
+    /// reads is this run's.
+    CommandReports {
+        /// Argument vector, without a shell.
+        argv: Vec<String>,
+        /// The report's absolute path on the machine.
+        report: String,
+    },
     /// Running this command fails, and what it complained of -- its standard
     /// error, never its output -- contains this substring.
     ///

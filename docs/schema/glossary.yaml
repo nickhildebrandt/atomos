@@ -1633,7 +1633,7 @@ keys:
     reference: IEEE 802.1Q
 
   - word: target
-    sense: How the image reaches the machine it runs on, `installation` by the installer or `vm` as a virtual machine's disk.
+    sense: How the image reaches the machine it runs on, `installation` by the installer or `vm` as a virtual machine's disk, or `test_world` for a machine that exists in the project's test world alone.
     form: singular
     shape: value
     source: atomos
@@ -2137,6 +2137,14 @@ values:
     keys: [holds]
     source: english
     not: [data, persistence]
+
+  - value: test_world
+    sense: A machine exists in the project's test world alone, booted by `atomos test` as a virtual machine's disk, and nothing that ships depends on it (decision 0277).
+    form: singular
+    keys: [target]
+    source: atomos
+    reason: The project's test world is atomos's own word for the machines and services a test runs against, which no standard names.
+    not: [test_only, lab]
 
   - value: text
     sense: A kiosk shows its application on the text console.

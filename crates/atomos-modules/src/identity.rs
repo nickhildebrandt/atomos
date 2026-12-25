@@ -55,7 +55,7 @@
 //!
 //! ## And how it reaches its machine
 //!
-//! `/etc/atomos/target` says `installation` or `vm`: how the image reached
+//! `/etc/atomos/target` says `installation`, `vm` or `test_world`: how the image reached
 //! its machine. Whether the **first boot** is remembered is not
 //! in it — that is the pools' (Q-114), decided when the image is built — but
 //! what an installer or an update may assume of the machine is.

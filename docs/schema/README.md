@@ -85,8 +85,8 @@ is reached by naming the network it reaches into (Q-336).
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the application protocols it `speaks` ([the catalogue](protocols.md)) with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`graphical`, the default, or `text`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `desktop` | map | A desktop session on the machine's screen: `users`, the people who sit at it, persons' accounts `users` declares. The browser comes with it, Chromium, the default for web pages, and the atomos Manual, whose pages every app's Help opens in it, offline. Refused beside a `kiosk`. Absent means nothing graphical of its own ([a desktop session](#a-desktop-session-is-for-the-people-it-names)) |
-| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command` (with `logged_by` and `contains`), `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
-| `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). A choice written on every machine, `installation` the recommendation and `vm` for a virtual machine's disk; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command` (with `logged_by` and `contains`, or `report`, the file a person's suite writes, each of its cases a result of its own), `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `target` | `installation` \| `vm` \| `test_world` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). A choice written on every machine, `installation` the recommendation, `vm` for a virtual machine's disk, and `test_world` for a machine of the project's test world alone, which `atomos test` boots and nothing delivers ([machines of the test world alone](#machines-of-the-test-world-alone)); whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `updates` | block | How a new version reaches the machine, where its project admits an administrator: `reachable_from`, the networks the machine's receiver answers on, where the administrator's `atomos publish` pushes it over mutual TLS -- the receiver needs a vault that opens at boot (`unbuilt-receiver` where there is none). A choice, written on a single machine on the project's networks where the project admits an administrator ([decision 0100](../decisions/0100-no-implicit-choices.md)): what decision 0098 derived -- the networks the project runs that the machine is on, but one the internet reaches into, one whose DHCP pool hands an address to any device -- a network for guests, until `for: guests` names one -- and one kept apart that the machine takes its address on by DHCP or from a session -- is its recommendation. `reachable_from: []`: by its installer stick alone, nothing listening for a push -- the warning `updates-by-stick-alone`, acknowledged with why. A class runs no receiver (`unbuilt-receiver`) and refuses the field; so does a project with no administrator ([updates](../modules/updates.md#parameters)) |
 | `acknowledge` | list | Findings the configuration knows it raises, each of which holds the build until it is here: each a `warning`, the identifier it is said with; `subject`, which of its findings, where the entry raises one for each pool, network, account or port -- required there and refused elsewhere; `digest`, the digest of the facts it answers, as the refusal of the finding says it to copy -- required of every finding of the configuration, which an acknowledgement without one answers nothing of; `expires`, its last day where it has one; and `because`, the reason the configuration is right anyway — required, a sentence. Only a finding about the configuration's described state may be acknowledged, never one about an operation ([the findings](../warnings/README.md#acknowledging-a-finding), decision 0154) |
 
@@ -2278,12 +2278,17 @@ tests:
     journal: sensor.service
     severity: err
     holds: false
+  - name: office-suite
+    command: [/usr/lib/office/selftest, --tap, /var/tmp/office.tap]
+    report: /var/tmp/office.tap
+    timeout: 5min
 ```
 
 | Kind | Holds where |
 | --- | --- |
 | `command` | The program -- by its absolute path, its words a list, no shell reading them -- ends with 0 within `timeout` (ten seconds unless written, ten minutes at most) |
 | `command`, `logged_by` and `contains` | The program ends with 0, and then the unit `logged_by` names logs a line holding `contains`: the test daemon takes the journal's cursor before the program and waits for the line after it, all within `timeout`, as journald reads a unit's line from its stream after the program has gone on. A program that reads the journal itself -- `journalctl` in it -- is refused for this form: a read of its own raced journald for the line, and missed one in a file rotated under it. `holds: false` beside `logged_by` is refused: no wait shows that a line was not logged |
+| `command` and `report` | A person's suite: the program ends with 0, and the report it wrote at `report` -- an absolute path on the machine -- holds no case that failed. The report is JUnit's XML, [CTRF](https://ctrf.io) or [TAP](https://testanything.org) 14, read by what the file is, never by its name; each case of it is a result of its own in the record, `tests:<name>/<case>`, with its outcome, message and time, a case the suite skipped not asked. A report left at the place is removed before the program runs, so that what is read is this run's; one the suite did not write, or that no reader takes, fails the test. Turned round (`holds: false`) and beside `logged_by` it is refused: every case says its own outcome |
 | `file` | The file is there; with `contains`, it holds that text |
 | `directory` | The directory is there |
 | `mount` | Something is mounted on the path |
@@ -2312,6 +2317,59 @@ is the machine's way to it ([the world's pages](../boot/testd.md#the-worlds-page
 An application's request -- `method`, `body`, `json` -- is therefore no
 test a machine asks: the world would answer it, not the application. It is
 asked from outside, of the machine that serves it.
+
+### Machines of the test world alone
+
+A project may declare machines that exist in its test world alone
+(decision 0277 §5): `target: test_world` in the machine's file. Such a
+machine is built like every machine and booted by `atomos test` alone, as a
+virtual machine on the segments of its networks -- a client that runs your
+own suites against the machines under test, so that their images carry none
+of the suites' tools. Its image is held to what every image is held to: no
+script a program of the system runs (CONTRIBUTING §3), so a suite that is an
+interpreter's script -- pytest, Playwright, bats -- is refused when the
+client is built, and a suite compiled to a program of its own runs: a Go
+suite compiled with `go test -c`, a Rust test binary, handed to the client as
+the test's file. Whether an image nothing delivers may carry an interpreter
+waits for the owner's decision. A test the
+project file says it asks (`by`) is its own test, of every kind its own file
+could ask -- a `command` with its `report` above all -- and `on` names the
+machine the suite is a test of. In the project's file:
+
+```yaml
+machines:
+  - name: files
+    instances: one
+  - name: client
+    instances: one
+tests:
+  - name: wiki-suite
+    by: client
+    on: files
+    files:
+      - from: wiki.test
+        to: /srv/suite/wiki.test
+    command: [/srv/suite/wiki.test, -report, /var/tmp/wiki.xml]
+    report: /var/tmp/wiki.xml
+    timeout: 5min
+```
+
+Here `wiki.test` is the suite `go test -c` compiled, whose own flag
+`-report` names where it writes JUnit's XML.
+
+And in the client's own, `client.atomos.yaml`:
+
+```yaml
+target: test_world
+networks:
+  - network: lan
+```
+
+Nothing delivers it: `atomos publish`, `atomos installer write` and
+`atomos install` refuse it, and an installer medium of the project leaves it
+out. Nothing that ships rests on it either, which `validate` holds: it
+provides no network, holds no site's backups and is no plane, and no link,
+recorded host key or administrator's right names it.
 
 What is asked from outside is asked by the prober, the machine `atomos test`
 stands on every wire with, from the network `from` names:

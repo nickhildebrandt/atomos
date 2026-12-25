@@ -748,7 +748,7 @@ fn persistence(config: &Config) -> Decision {
     let target = config.target.value;
     let named = format!("`target: {}`", target.word());
     if let Some(pool) = config.state_holder().filter(|_| config.is_persistent()) {
-        let on = if target == Target::Vm {
+        let on = if target.virtual_machine() {
             "a data partition the build makes for it"
         } else {
             "a pool"
@@ -1245,6 +1245,11 @@ fn output(config: &Config) -> Decision {
                 "`target: vm`, line {line}: a virtual machine boots its UKI, which the installer \
                  lays onto its disk, the one raw image every hypervisor imports (`atomos \
                  installer write <file>.img <machine>`)"
+            ),
+            Target::TestWorld => format!(
+                "`target: test_world`, line {line}: a machine of the test world alone boots its \
+                 UKI in the test's QEMU, on a disk the test lays around it, and is never \
+                 delivered (decision 0277 §5)"
             ),
         },
     }

@@ -812,6 +812,7 @@ dependencies = [
  "atomos-shell-model",
  "atomos-signer",
  "atomos-sound-recorder-model",
+ "atomos-suite-report",
  "atomos-syscall",
  "atomos-system-monitor-model",
  "atomos-system-settings-model",
@@ -1860,6 +1861,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-suite-report"
+version = "0.1.0"
+dependencies = [
+ "atomos-xml",
+ "atomos-yaml",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
@@ -1949,6 +1961,7 @@ dependencies = [
  "atomos-peer",
  "atomos-secret",
  "atomos-signer",
+ "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",

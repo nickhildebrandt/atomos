@@ -25,6 +25,7 @@ pub(crate) use running::{
 
 mod kernel_setting;
 mod running;
+mod suite;
 mod systemd_setting;
 
 /// What came of asking.
@@ -46,6 +47,13 @@ pub(crate) enum Answer {
     /// About something not built yet, which the claim says, and it does not
     /// hold: neither a pass nor a failure.
     Unbuilt(String),
+    /// Nothing was asked, and this is why: a person's suite whose report
+    /// holds no case -- neither a pass nor a failure (`skipped`).
+    Skipped(String),
+    /// A person's suite: the claim's own answer, and each case its report
+    /// holds, said on a line of its own after the claim's
+    /// (`command-reports`).
+    Reported(Box<suite::Suite>),
 }
 
 /// A value a claim expects, the one the machine was found to hold, and
@@ -77,11 +85,13 @@ impl Answer {
     /// The word that goes in the report.
     pub(crate) fn word(&self) -> &'static str {
         match self {
+            Self::Reported(suite) => suite.answer.word(),
             Self::Ok | Self::Measured(_) => "ok",
             Self::Compared(compared) if compared.holds => "ok",
             Self::Failed(_) | Self::Compared(_) => "failed",
             Self::Elsewhere(_) => "elsewhere",
             Self::Unbuilt(_) => "unbuilt",
+            Self::Skipped(_) => "skipped",
         }
     }
 
@@ -90,7 +100,8 @@ impl Answer {
         match self {
             Self::Ok | Self::Measured(_) => true,
             Self::Compared(compared) => compared.holds,
-            Self::Failed(_) | Self::Elsewhere(_) | Self::Unbuilt(_) => false,
+            Self::Reported(suite) => suite.answer.holds(),
+            Self::Failed(_) | Self::Elsewhere(_) | Self::Unbuilt(_) | Self::Skipped(_) => false,
         }
     }
 
@@ -103,8 +114,11 @@ impl Answer {
     pub(crate) fn detail(&self) -> &str {
         match self {
             Self::Ok => "",
-            Self::Failed(why) | Self::Unbuilt(why) | Self::Measured(why) => why,
+            Self::Failed(why) | Self::Unbuilt(why) | Self::Measured(why) | Self::Skipped(why) => {
+                why
+            }
             Self::Compared(compared) => &compared.why,
+            Self::Reported(suite) => suite.answer.detail(),
             Self::Elsewhere(why) => why,
         }
     }
@@ -113,11 +127,13 @@ impl Answer {
     pub(crate) fn values(&self) -> Option<(&str, &str)> {
         match self {
             Self::Compared(compared) => Some((&compared.expected, &compared.found)),
+            Self::Reported(suite) => suite.answer.values(),
             Self::Ok
             | Self::Measured(_)
             | Self::Failed(_)
             | Self::Elsewhere(_)
-            | Self::Unbuilt(_) => None,
+            | Self::Unbuilt(_)
+            | Self::Skipped(_) => None,
         }
     }
 
@@ -135,10 +151,11 @@ impl Answer {
             "ok" => answer::Verdict::Ok,
             "failed" => answer::Verdict::Failed,
             "elsewhere" => answer::Verdict::Elsewhere,
+            "skipped" => answer::Verdict::Skipped,
             _ => answer::Verdict::Unbuilt,
         };
         let (expected, found) = self.values().unzip();
-        answer::Answer {
+        let mut line = answer::Answer {
             reason: self.detail().to_owned(),
             from: from.map(str::to_owned),
             took: Some(u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
@@ -146,7 +163,23 @@ impl Answer {
             found: found.map(str::to_owned),
             ..answer::Answer::new(speaker, verdict, &claim.id, &claim.origin)
         }
-        .written()
+        .written();
+        // A suite's cases, each on a line of its own after the claim's, of
+        // the claim's origin (`docs/boot/testd.md`, "A suite's cases").
+        if let Self::Reported(suite) = self {
+            for case in &suite.cases {
+                line.push('\n');
+                line.push_str(
+                    &answer::Answer {
+                        reason: case.message.clone(),
+                        took: case.took,
+                        ..answer::Answer::new(speaker, case.verdict, &case.id, &claim.origin)
+                    }
+                    .written(),
+                );
+            }
+        }
+        line
     }
 }
 
@@ -185,6 +218,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
         return answer;
     }
     if let Some(answer) = systemd_setting::about(Path::new("/"), kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = suite::about(&claim.id, kind, &fields) {
         return answer;
     }
     if let Some(answer) = about_the_room(kind, &fields) {

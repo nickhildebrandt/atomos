@@ -484,6 +484,7 @@ dependencies = [
  "atomos-security-documents",
  "atomos-settings",
  "atomos-signer",
+ "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",
@@ -2924,6 +2925,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-suite-report"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-report-oracles",
+ "atomos-testkit",
+ "atomos-xml",
+ "atomos-yaml",
+ "hex",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
@@ -3087,6 +3104,7 @@ dependencies = [
  "atomos-reflect",
  "atomos-secret",
  "atomos-signer",
+ "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",

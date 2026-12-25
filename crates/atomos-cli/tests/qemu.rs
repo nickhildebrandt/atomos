@@ -121,6 +121,10 @@ mod protection;
 // JSON answer, its certificate's horizon and its journal (roadmap M3.150).
 #[path = "qemu/applied.rs"]
 mod applied;
+// A person's own suite, run by a machine of the test world alone, its report
+// imported case by case (roadmap M3.153).
+#[path = "qemu/suited.rs"]
+mod suited;
 
 // Two machines of one project, one build of everything they share
 // (decision 0318).

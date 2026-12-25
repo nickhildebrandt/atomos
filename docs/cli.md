@@ -2462,7 +2462,7 @@ it, as its summary says. Each entry holds:
 
 | Field | |
 | --- | --- |
-| `id` | The claim's id, the same from one run to the next: `tests:<name>` for the project's own tests, a derived claim's otherwise |
+| `id` | The claim's id, the same from one run to the next: `tests:<name>` for the project's own tests, `tests:<name>/<case>` for each case of a suite a test ran and read the report of (`report`, decision 0277 §5; [a suite's cases](boot/testd.md#what-it-says)) -- held, failed, or `not_asked` where the suite skipped it -- a derived claim's otherwise |
 | `machine`, `whose` | The machine it is about; `project` for one of the project's own tests, `atomos` for one atomos derived |
 | `kind` | The kind of check, as the claims file names it (`port-open`, `file-equals`) |
 | `place` | Where it was declared: the file, the field, the line and -- for the project's own tests -- the column; no line for a default nobody wrote |
@@ -2940,7 +2940,10 @@ $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images buil
   whose target is an installation goes onto the medium, in the project's
   order; naming one machine names its project. A virtual machine is no
   machine a medium carries: naming one writes its disk, and a project of
-  virtual machines alone has no medium -- the command says to name one.
+  virtual machines alone has no medium -- the command says to name one. A
+  machine of the test world alone (`target: test_world`, decision 0277 §5)
+  is never written: a medium leaves it out, and naming it is refused, as
+  `atomos install` and `atomos publish` refuse it.
 - **What each build is, is held to its record** before anything is
   written, as [`atomos install`](#atomos-install-config---settings-file)
   holds it: the record beside the UKI is the machine's, every file it names
@@ -3146,6 +3149,8 @@ the machine ID written here, and said meanwhile by its class's name. A
 virtual machine is refused before anything is built: its disk is written
 into a file by [`atomos installer write`](#a-virtual-machines-disk), one way
 for each delivery.
+A machine of the test world alone (`target: test_world`, decision 0277 §5)
+is refused the same way: `atomos test` boots it, and nothing installs it.
 
 A machine whose vault its TPM opens (`vault: { unlock: tpm }`) is refused as
 well, by `install`, `install --beside` and an installer medium's `installer
@@ -3322,6 +3327,8 @@ it to the machine's writer over mutual TLS, through the machine's receiver,
 which writes it into the free slot and starts the machine again into it
 ([updates](modules/updates.md)).
 Then it waits until the machine runs it, proven and marked good.
+A machine of the test world alone (`target: test_world`, decision 0277 §5)
+is refused: nothing is published to it.
 
 ```
 $ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.example.com

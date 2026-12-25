@@ -286,7 +286,7 @@ pub fn reached(config: &super::Config) -> Option<Vec<&str>> {
 /// (round 16, M5.7) -- which only the machine running finds out.
 #[must_use]
 pub fn reads_the_hypervisor_clock(config: &super::Config) -> bool {
-    config.target.value == super::Target::Vm
+    config.target.value.virtual_machine()
 }
 
 /// Whether anything can set this machine's clock: a time server it has a

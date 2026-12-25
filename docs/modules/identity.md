@@ -30,7 +30,7 @@ What it decides without a field:
 | `/usr/lib/os-release` | Written whole: `NAME="atomos"`, `ID=atomos`, `VERSION_ID=<release>`, `PRETTY_NAME="atomos <release>"`, `IMAGE_ID=<name>` and `HOME_URL`, the project's home page. The release is the one every program of atomos says (`atomos --version`); `/etc/os-release` is a link to it | The system names itself atomos with atomos's version (the owner, 2026-12-23 04:09). Nothing the packages' base said of itself is kept: no `ID_LIKE`, no codename, no Debian line |
 | `/etc/issue` | `\S \n \l`: the system's name, the host name and the terminal | What `agetty` shows above a console's login. `\S` is `PRETTY_NAME`, read from `os-release` as the login is shown, so the two cannot say different things |
 | `/etc/issue.net` | `atomos <release>` | What a remote login's server shows where it is told to; it takes no escape, so it says the name itself |
-| `/etc/atomos/target` | `installation` or `vm` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
+| `/etc/atomos/target` | `installation`, `vm` or `test_world` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
 | `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: systemd makes an ID for the boot and does not take it for a first boot, which an absent file would be at every start (`machine-id(5)`) |
 | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id`, where something made the file | D-Bus's copy of the same identity, made by a maintainer script inside the build sandbox |
 
@@ -211,7 +211,7 @@ is refused as two answers in one file; to `/etc/os-release` always.
 that replaces `/etc/issue` itself says `replaces_atomos: true`, and the
 machine then makes no `identity:issue` claim.
 
-**`target` is a closed list.** `installation` or `vm`; anything else is
+**`target` is a closed list.** `installation`, `vm` or `test_world`; anything else is
 refused when the file is read:
 
 ```yaml refused syntax

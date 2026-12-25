@@ -18,6 +18,7 @@ mod links;
 mod network_plan;
 mod pair;
 pub mod plane;
+mod test_world;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,6 +48,7 @@ pub use introduce::{NamedBy, Neighbour, Reached, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
 pub use network_plan::{AddressFromName, HeldBefore};
 pub use pair::{FAILOVER_PORT, Member, Membership, Pair, Shared, awaiting_vrrp};
+pub(crate) use test_world::of_the_test_world;
 
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
@@ -906,11 +908,11 @@ impl Project {
                     "name the machine of the project's `machines` that asks the test",
                 ));
             }
+            // What the machine that asks it may ask, its `target` says, which
+            // its own file holds: held to it as every machine is assembled
+            // ([`asked_as_their_machines_ask`]).
             let asked_from_a_machine = self.asked_from_a_machine(test).is_some();
             self.no_pair_named(path, test)?;
-            if asked_from_a_machine {
-                crate::schema::operator_tests::validate_asked(path, test)?;
-            }
             let Some(on) = &test.on else {
                 if asked_from_a_machine {
                     continue;
@@ -1532,6 +1534,7 @@ fn assemble_one(
     (entry, machine, chosen): (&Entry, MachineFile, crate::choices::Chosen),
     path: &str,
     (named, management): (Vec<network_plan::FromAName>, plane::Management),
+    alone: &[String],
 ) -> Result<Config, Error> {
     let many = entry.instances.value == Instances::Many;
     pair::held(project, path, entry, &machine)?;
@@ -1539,7 +1542,13 @@ fn assemble_one(
     let (networks, derived) = networks(project, path, machine.networks, many, named)?;
     let pair = pair::shared(entry, shared, &networks);
     let wireguard = tunnel_ends(project, &networks);
-    let ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
+    let mut ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
+    // A machine of the test world alone is no host of the field's
+    // (decision 0277 §5).
+    ssh_hosts
+        .machines
+        .retain(|machine| !alone.contains(machine));
+    let target = chosen.target.value;
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
@@ -1558,7 +1567,7 @@ fn assemble_one(
         hardware: machine.hardware,
         dns: machine.dns,
         firewall: machine.firewall,
-        tests: with_the_project_s(machine.tests, project, entry),
+        tests: with_the_project_s(machine.tests, project, entry, target),
         kiosk: machine.kiosk,
         desktop: machine.desktop,
         ssh: machine.ssh,
@@ -1580,7 +1589,11 @@ fn assemble_one(
         from_the_project: Vec::new(),
         written_empty: None,
         trust: None,
-        asks: asked_by(project, entry).cloned().collect(),
+        asks: if target == crate::schema::Target::TestWorld {
+            Vec::new()
+        } else {
+            asked_by(project, entry).cloned().collect()
+        },
         links: links::of(project, entry),
         published: published(project, project_path),
         updates: machine.updates,
@@ -1593,7 +1606,7 @@ fn assemble_one(
         brake: project.brake.clone(),
         passwords: project.passwords.clone(),
         administration: administration(project, project_path),
-        scale: scale(project),
+        scale: scale(project, alone),
         // Derived once every machine is assembled (`single_points::derived`).
         single_points: Vec::new(),
         pair,
@@ -1670,8 +1683,9 @@ pub struct Administration {
 /// headcount is required, and one not written is refused before any machine
 /// is assembled ([`crate::choices`]) -- and its machines, each one, a pair's
 /// two members two and a class's devices none of their own: they are its
-/// people's, counted as people.
-pub(crate) fn scale(project: &Project) -> crate::risk::Scale {
+/// people's, counted as people. A machine of the test world alone, of
+/// `alone`, is none of the field's (decision 0277 §5).
+pub(crate) fn scale(project: &Project, alone: &[String]) -> crate::risk::Scale {
     crate::risk::Scale {
         people: project
             .sites
@@ -1682,6 +1696,7 @@ pub(crate) fn scale(project: &Project) -> crate::risk::Scale {
         machines: project
             .machines
             .iter()
+            .filter(|entry| !alone.contains(&entry.name.value))
             .map(|entry| match entry.instances.value {
                 Instances::One => 1,
                 Instances::Pair => 2,
@@ -1762,21 +1777,61 @@ fn named_as_a_class(config: &mut Config, entry: &Entry) -> FromTheProject {
 
 /// A machine's tests, `own`, and the project's of it, each as its own -- its
 /// `on` said, and that it is written in the project file, whose directory
-/// its files' sources are relative to.
+/// its files' sources are relative to. A machine of the test world alone
+/// (`target`) asks the project's tests it is named to ask (`by`) as its
+/// own, of every kind its own file could ask, a person's suite among them
+/// (decision 0277 §5): nothing it asks ships, so it is no client held to
+/// what a client of the field asks; the machine `on` names, the one its
+/// suite is of, is the person's to say.
 fn with_the_project_s(
     own: Vec<crate::schema::operator_tests::Test>,
     project: &Project,
     entry: &Entry,
+    target: crate::schema::Target,
 ) -> Vec<crate::schema::operator_tests::Test> {
+    let asked = (target == crate::schema::Target::TestWorld)
+        .then(|| asked_by(project, entry))
+        .into_iter()
+        .flatten();
     own.into_iter()
-        .chain(
-            of_the_project(project, entry).map(|test| crate::schema::operator_tests::Test {
+        .chain(of_the_project(project, entry).chain(asked).map(|test| {
+            crate::schema::operator_tests::Test {
                 on: None,
+                by: None,
                 in_the_project: true,
                 ..test.clone()
-            }),
-        )
+            }
+        }))
         .collect()
+}
+
+/// Each of the project's tests a machine asks (`by`) held to what that
+/// machine may ask, by the `target` its own file, read in `read`, writes:
+/// a machine of the field what a client asks of another
+/// ([`crate::schema::operator_tests::validate_asked`]), a machine of the
+/// test world alone every kind its own file could ask, held as its own are
+/// once it is assembled.
+fn asked_as_their_machines_ask(
+    project: &Project,
+    project_path: &str,
+    read: &[(&Entry, String, MachineFile)],
+) -> Result<(), Error> {
+    for test in &project.tests {
+        let Some(asking) = &test.by else {
+            continue;
+        };
+        let of_the_test_world = read.iter().any(|(entry, _, machine)| {
+            entry.name.value == asking.value
+                && machine
+                    .target
+                    .as_ref()
+                    .is_some_and(|target| target.value == crate::schema::Target::TestWorld)
+        });
+        if !of_the_test_world {
+            crate::schema::operator_tests::validate_asked(project_path, test)?;
+        }
+    }
+    Ok(())
 }
 
 /// The project's tests of the machine `entry` is, asked on it or by the
@@ -2460,6 +2515,8 @@ pub fn assemble_every<'p>(
     project_path: &str,
     read: Vec<(&'p Entry, String, MachineFile)>,
 ) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
+    asked_as_their_machines_ask(project, project_path, &read)?;
+    test_world::nothing_that_ships_depends_on_it(project, project_path, &read)?;
     one_provider_each(&read)?;
     every_variable_used(project, project_path, &read)?;
     // Every choice written where it applies, every one missing said at once
@@ -2488,13 +2545,25 @@ pub fn assemble_every<'p>(
             .collect();
         plane::managed(project, &files)
     };
+    let alone: Vec<String> =
+        test_world::of_the_test_world(read.iter().map(|(entry, _, machine)| (*entry, machine)))
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
     let mut assembled = read
         .into_iter()
         .zip(named.into_iter().zip(management))
         .zip(settled.machines)
         .map(|(((entry, path, machine), told), chosen)| {
-            assemble_one(project, project_path, (entry, machine, chosen), &path, told)
-                .map(|config| (entry, path, config))
+            assemble_one(
+                project,
+                project_path,
+                (entry, machine, chosen),
+                &path,
+                told,
+                &alone,
+            )
+            .map(|config| (entry, path, config))
         })
         .collect::<Result<Vec<_>, _>>()?;
     network_plan::addresses_held_once(project, project_path, &assembled)?;

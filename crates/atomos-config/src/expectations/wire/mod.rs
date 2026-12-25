@@ -448,7 +448,7 @@ pub fn world(config: &Config) -> String {
 /// pool gives it, or the least a pool is, which a test lays on the disk it
 /// starts the machine from as the installer lays it (§14a, decision 0141).
 fn pools_on_disks(out: &mut String, config: &Config) {
-    if config.target.value == crate::schema::Target::Vm {
+    if config.target.value.virtual_machine() {
         for partition in config.virtual_partitions() {
             world_line(
                 out,
@@ -798,6 +798,7 @@ fn check(check: &Check) -> Vec<String> {
             listed("command-excludes", Some(needle), argv)
         }
         Check::CommandSucceeds { argv } => listed("command-succeeds", None, argv),
+        Check::CommandReports { argv, report } => listed("command-reports", Some(report), argv),
         Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
         Check::PortReachableFrom { network, on, port } => {
             three("port-open", network, &port.written(), on)
