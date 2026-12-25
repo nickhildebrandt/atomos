@@ -4,6 +4,11 @@
 //! and the standalone page, on the fixed clock (Tuesday, 5 March 2024,
 //! 09:41 in Berlin).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a test reads the stacks of an app's templates (rulebook R20.8)"
+)]
+
 use adw::prelude::*;
 use atomos_clocks::binding;
 use atomos_clocks::clock::Clock;
