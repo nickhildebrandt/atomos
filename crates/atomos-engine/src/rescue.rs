@@ -32,16 +32,16 @@ pub enum Error {
     #[error(transparent)]
     Unfetched(#[from] Unfetched),
     /// What was fetched is not the package the index names.
-    #[error("{url} is not the package the archive's index names")]
+    #[error("{path} is not the package the archive's index names")]
     NotNamed {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the archives' root.
+        path: String,
     },
     /// The package holds no program that can be used.
-    #[error("{url}")]
+    #[error("{path}")]
     Unusable {
-        /// Where it was fetched from.
-        url: String,
+        /// Its path below the archives' root.
+        path: String,
         /// Why not.
         #[source]
         why: Unusable,
@@ -126,7 +126,7 @@ pub fn shell(
         version: version.to_owned(),
         architecture: ARCHITECTURE.to_owned(),
         sha256: Some(entry.sha256.clone()),
-        url: Some(entry.url.clone()),
+        path: Some(entry.path.clone()),
         built_from: None,
         // As the index names them: what a vulnerability of the rescue shell
         // is filed against -- `busybox` at its own version, which a
@@ -142,7 +142,7 @@ pub fn shell(
     };
     let digest =
         Digest::read(&format!("sha256:{}", entry.sha256)).map_err(|_| Error::NotNamed {
-            url: entry.url.clone(),
+            path: entry.path.clone(),
         })?;
     if let Some(program) = cache.rescue_shell(&entry.sha256) {
         // The package it was taken out of is what the build is made of
@@ -153,7 +153,7 @@ pub fn shell(
     // Held to the size the index names, as the pool holds every package.
     let (deb, mut unkept) =
         match cache.download(Retention::Collected, &digest, Some(entry.size), || {
-            fetch(&entry.url)
+            fetch(&entry.path)
         }) {
             Ok(Downloaded { bytes, unkept }) => (
                 bytes,
@@ -168,12 +168,12 @@ pub fn shell(
             Err(Undownloaded::Unfetched(error)) => return Err(error.into()),
             Err(Undownloaded::Mismatched { .. }) => {
                 return Err(Error::NotNamed {
-                    url: entry.url.clone(),
+                    path: entry.path.clone(),
                 });
             }
         };
     let program = program(&deb).map_err(|why| Error::Unusable {
-        url: entry.url.clone(),
+        path: entry.path.clone(),
         why,
     })?;
     // A store that cannot keep it costs the next build a download; the build
@@ -351,7 +351,7 @@ mod tests {
         let busybox = elf(1, 62);
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
         let (root, cache) = cache("kept");
-        let url = format!("{ARCHIVE}/{FILE}");
+        let path = format!("{ARCHIVE}/{FILE}");
         let fetched = std::sync::Mutex::new(Vec::new());
         let fetch = |asked: &str| {
             fetched
@@ -363,7 +363,7 @@ mod tests {
         let (first, unkept) = shell(&catalogue(&deb), &cache, &fetch).expect("a shell");
         assert_eq!(first.program, busybox);
         assert_eq!(first.package.version, "1:1.37.0-6+b9");
-        assert_eq!(first.package.url.as_deref(), Some(url.as_str()));
+        assert_eq!(first.package.path.as_deref(), Some(path.as_str()));
         // Its source as the index names it, not the binary-only upload's
         // version, and the C library linked into it.
         let named =
@@ -393,10 +393,10 @@ mod tests {
         assert!(unkept.is_empty(), "{unkept:?}");
         assert_eq!(
             *fetched.lock().expect("held by nobody"),
-            std::slice::from_ref(&url)
+            std::slice::from_ref(&path)
         );
         // The next build: from the store, nothing fetched.
-        let nothing = |url: &str| Err(unfetched(url, "nothing is fetched"));
+        let nothing = |path: &str| Err(unfetched(path, "nothing is fetched"));
         let warm = Cache::at(root.path()).expect("the same cache");
         let (again, _) = shell(&catalogue(&deb), &warm, &nothing).expect("kept");
         assert_eq!(again, first);
@@ -422,7 +422,7 @@ mod tests {
     #[test]
     fn no_shell_is_taken_that_the_index_does_not_name_as_it_is() {
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &elf(1, 62))]);
-        let url = format!("{ARCHIVE}/{FILE}");
+        let path = format!("{ARCHIVE}/{FILE}");
         let refused = |catalogue: &Catalogue, served: &[u8]| {
             let refused = shell(catalogue, &Cache::none(), &|_: &str| Ok(served.to_vec()))
                 .map(|_| ())
@@ -439,14 +439,14 @@ mod tests {
         changed[last] ^= 1;
         assert_eq!(
             refused(&catalogue(&deb), &changed),
-            format!("{url} is not the package the archive's index names")
+            format!("{path} is not the package the archive's index names")
         );
         // The package of the hash the index names, of another size than it
         // names -- nought among them: refused, as the pool refuses it.
         for size in [0, deb.len() - 1] {
             assert_eq!(
                 refused(&sized(&deb, size), &deb),
-                format!("{url} is not the package the archive's index names"),
+                format!("{path} is not the package the archive's index names"),
                 "{size}"
             );
         }
@@ -463,36 +463,36 @@ mod tests {
         )
         .expect("a kept table");
         assert_eq!(
-            shell(&unhashed, &Cache::none(), &|url: &str| Err(unfetched(
-                url,
+            shell(&unhashed, &Cache::none(), &|path: &str| Err(unfetched(
+                path,
                 "asked for, though nothing could be held to it"
             )))
             .map(|_| ())
             .map_err(|error| error.to_string()),
             Err(format!(
-                "{url} is not the package the archive's index names"
+                "{path} is not the package the archive's index names"
             ))
         );
         let empty = package(&[("./usr/share/doc/busybox-static/copyright", b'0', b"text")]);
         assert_eq!(
             refused(&catalogue(&empty), &empty),
-            format!("{url}: there is no {PROGRAM} in it")
+            format!("{path}: there is no {PROGRAM} in it")
         );
         // What fetching said, said as it was.
         assert_eq!(
-            shell(&catalogue(&deb), &Cache::none(), &|url: &str| Err(
-                unfetched(url, "the archive did not answer")
+            shell(&catalogue(&deb), &Cache::none(), &|path: &str| Err(
+                unfetched(path, "the archive did not answer")
             ))
             .map(|_| ())
             .map_err(|error| error.to_string()),
-            Err(format!("{url}: the archive did not answer"))
+            Err(format!("{path}: the archive did not answer"))
         );
     }
 
-    /// What fetching `url` says when it gets nothing, in `words`.
-    fn unfetched(url: &str, words: &str) -> crate::upstream::Unfetched {
+    /// What fetching `path` says when it gets nothing, in `words`.
+    fn unfetched(path: &str, words: &str) -> crate::upstream::Unfetched {
         atomos_oci::fetch::Error::Unfetched {
-            url: url.to_owned(),
+            url: path.to_owned(),
             why: words.to_owned(),
         }
         .into()

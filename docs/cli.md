@@ -1557,6 +1557,18 @@ starts. It is for two builds that must be two versions however fast they
 are -- an update and the version it updates, in a test of the update. The
 record still says when the build was made.
 
+Debian's archive is reached at the mirror `ATOMOS_MIRROR` names,
+`debian=<address>` (`debian=http://mirror.example/debian`), standing
+alone and warned of where it is more than a week behind; where it names
+none, the build races Debian's network against the official mirror of the
+time zone's country and keeps the winner for a week. `debian-security` is
+asked of Debian's network, and naming a mirror of it is refused. A variable that
+does not read is refused before the build starts, withholding an address
+with credentials. The summary's `Mirror` row says which, and how it was
+chosen ([from the nearest
+mirror](../manual/src/concepts/how-a-build-fetches.md#from-the-nearest-mirror),
+decision 0357).
+
 **What it needs:** a network, once, for Debian's packages -- the root's,
 laid first from Debian's essential and required packages (Q-375), and those
 the configuration asks for. No image starts from a base image. It is the one

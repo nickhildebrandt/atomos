@@ -229,6 +229,7 @@ entered by the block that adds it.
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
+| [0357](../decisions/0357-the-archive-mirror-is-the-build-machine-s.md) | - | in force | owed: BUILD, DOCS |
 
 ## Settled questions
 
@@ -1901,7 +1902,7 @@ entered by the block that adds it.
 | M15.55 | amended 2026-12-22 | in force | owed: BUILD, CLI |
 | M15.56 | amended 2026-12-20 | in force | owed: BUILD |
 | M15.57 | amended 2026-12-22 | in force | REQ-LOGIN-64; owed: IMAGE |
-| M15.58 | amended 2026-12-20 | in force | owed: BUILD, CONFIG |
+| M15.58 | amended 2026-12-25 | in force | owed: BUILD, CONFIG |
 | M15.60 | amended 2026-12-22 | in force | owed: BUILD, IMAGE |
 | M15.61 | - | in force | owed: BUILD |
 | M15.62 | - | in force | owed: BUILD, IMAGE |

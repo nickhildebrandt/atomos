@@ -131,6 +131,7 @@ fn built_into(at: &Path, locking: &Locking) -> Built {
             cache: &cache,
             sandbox: &sandbox,
             download: &downloaded,
+            mirrors: &atomos_engine::mirror::Mirrors::network(),
             packages: &atomos_oci::fetch::Fetcher::default(),
             lay: &atomos_modules::apt::lay_environment,
             progress: &atomos_engine::progress::Silent,

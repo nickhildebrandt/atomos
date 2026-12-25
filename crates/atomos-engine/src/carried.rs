@@ -418,9 +418,7 @@ mod tests {
             version: version.to_owned(),
             architecture: "amd64".to_owned(),
             sha256: Some(sha256.to_owned()),
-            url: Some(format!(
-                "https://deb.debian.org/debian/pool/main/{name}_{version}_amd64.deb"
-            )),
+            path: Some(format!("debian/pool/main/{name}_{version}_amd64.deb")),
             built_from: None,
             source: Some(Source {
                 name: name.to_owned(),
@@ -525,12 +523,12 @@ mod tests {
         record.packages = vec![package("libc6", "2.41-12", "aa")];
         record.initramfs = vec![package("busybox", "1:1.37.0-6", "bb")];
         let mut built = package("atomos-openzfs", "2.4.0", "cc");
-        built.url = None;
+        built.path = None;
         built.built_from =
             Some("https://github.com/openzfs/zfs/releases/zfs-2.4.0.tar.gz".to_owned());
         let mut unnamed = package("local", "1", "dd");
         unnamed.sha256 = None;
-        unnamed.url = None;
+        unnamed.path = None;
         unnamed.source = None;
         let mut sourceless = package("rescue", "1", "ee");
         sourceless.source = None;
