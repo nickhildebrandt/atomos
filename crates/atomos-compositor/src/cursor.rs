@@ -22,7 +22,7 @@ use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
-use atomos_wayland::output::Scale;
+use atomos_display_scale::Scale;
 
 /// The theme.
 pub const THEME: &str = "Adwaita";
@@ -112,13 +112,11 @@ impl Theme {
 }
 
 /// The size, in pixels, of the cursor's [`SIZE`] logical pixels on an
-/// output of `scale`: rounded to the nearest, never below one.
+/// output of `scale`, rounded to the nearest: at least [`SIZE`], since no
+/// scale is below 1.
 #[must_use]
-pub fn size_at(scale: Scale) -> u32 {
-    let in_120ths = u64::from(SIZE) * u64::from(scale.in_120ths());
-    u32::try_from(in_120ths.saturating_add(60) / 120)
-        .unwrap_or(u32::MAX)
-        .max(1)
+pub const fn size_at(scale: Scale) -> u32 {
+    (SIZE * scale.in_120ths() + 60) / 120
 }
 
 /// A length `pixels` of an image made for `nominal` pixels, at the size an
@@ -200,7 +198,7 @@ pub fn read(bytes: &[u8]) -> Result<Theme, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_wayland::output::Scale;
+    use atomos_display_scale::Scale;
 
     use super::{Error, FILE_BYTES, load_file, read, scaled, size_at};
 
@@ -229,8 +227,11 @@ mod tests {
         assert_eq!(scaled(4, 32, scale(180)), 5);
         assert_eq!(scaled(24, 24, scale(240)), 48);
         assert_eq!(scaled(7, 24, scale(240)), 14);
-        // The smallest scale still draws a pixel.
-        assert_eq!(size_at(scale(1)), 1);
+        // The scales' ends, 1 and 4, rounded to the nearest between.
+        assert_eq!(size_at(Scale::ONE), 24);
+        assert_eq!(size_at(Scale::LARGEST), 96);
+        assert_eq!(size_at(scale(121)), 24);
+        assert_eq!(size_at(scale(123)), 25);
     }
 
     /// An X cursor of one image per size in `sizes`, each `side` pixels
