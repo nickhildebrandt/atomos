@@ -4,10 +4,10 @@
 //! a claim -- which would ask the machine the test runs on: to `--version`
 //! the one line every atomos program says (decision 0068); to `list` its
 //! claims; to a command line that does not read, why, with exit code 2.
-//! And what it is linked against: the C library's own parts alone -- libc,
-//! its maths library and GCC's unwinder, which every Debian 13 machine has
-//! -- so that the one file runs on any of them it is copied to (decision
-//! 0263).
+//! And what it is linked against: the C library's own parts -- libc, its
+//! maths library and GCC's unwinder -- and OpenSSL's libcrypto and libssl,
+//! which every Debian 13 machine has, so that the one file runs on any of
+//! them it is copied to (decision 0263).
 
 use atomos_testkit::run::Run;
 
@@ -38,7 +38,7 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
+        "suspend\npower\nthermal\ngpu\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\nboot-authority\nunlock-policy\ntpm-parameters\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
