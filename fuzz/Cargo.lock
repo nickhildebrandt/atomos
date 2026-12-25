@@ -315,6 +315,7 @@ dependencies = [
  "atomos-encoding",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-matching",
  "atomos-uri",
  "thiserror",
 ]
@@ -1132,7 +1133,6 @@ dependencies = [
  "atomos-journal",
  "atomos-matching",
  "atomos-mounts",
- "atomos-name-order",
  "atomos-search-interface",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1569,6 +1569,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-json",
+ "atomos-matching",
  "atomos-namespace",
  "serde",
  "thiserror",
@@ -1695,8 +1696,8 @@ version = "0.1.0"
 name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-matching",
  "atomos-metadata",
- "atomos-name-order",
  "atomos-statistics",
  "thiserror",
 ]
@@ -2232,13 +2233,6 @@ name = "atomos-multiprecision"
 version = "0.1.0"
 dependencies = [
  "thiserror",
-]
-
-[[package]]
-name = "atomos-name-order"
-version = "0.1.0"
-dependencies = [
- "unicode-normalization",
 ]
 
 [[package]]
