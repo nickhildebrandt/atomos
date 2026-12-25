@@ -1,0 +1,3 @@
+net/ipv4/conf/eth0.10/rp_filter
+eth0.10
+32768	60999

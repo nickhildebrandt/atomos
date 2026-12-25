@@ -90,8 +90,8 @@ fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
     assert_eq!(
         scaled.breaker,
         Breaker::Commands {
-            breaks: "sysctl -q -w net.core.rmem_max=16777216".to_owned(),
-            mends: "sysctl -q -w net.core.rmem_max=212992".to_owned(),
+            breaks: "echo '16777216' > '/proc/sys/net/core/rmem_max'".to_owned(),
+            mends: "echo '212992' > '/proc/sys/net/core/rmem_max'".to_owned(),
         }
     );
     // No port of the network the machine serves is proxied.
@@ -217,27 +217,33 @@ fn the_tracker_s_table_is_claimed_as_the_machine_works_it_out() {
     assert!(argv[2].starts_with("entries=131072; test"), "{}", argv[2]);
     // Where the SYN proxy answers, no connection taken up in its middle;
     // and where connections are carried, a routed one kept the kernel's
-    // five days -- broken by the translator's, as it once was everywhere.
-    for (id, value) in [
-        ("firewall:tracking/whole", "0\n."),
-        ("firewall:tracking/routed", "432000\n."),
+    // five days -- each a kernel setting, broken as its kind is.
+    for (id, name, value) in [
+        (
+            "firewall:tracking/whole",
+            "net.netfilter.nf_conntrack_tcp_loose",
+            "0",
+        ),
+        (
+            "firewall:tracking/routed",
+            "net.netfilter.nf_conntrack_tcp_timeout_established",
+            "432000",
+        ),
     ] {
-        let Check::CommandSucceeds { argv } = &claim(&claims, id).check else {
-            panic!("a command");
-        };
-        assert!(
-            argv[2].ends_with(&format!("'{value}'")),
-            "{id}: {}",
-            argv[2]
+        let tracking = claim(&claims, id);
+        assert_eq!(
+            tracking.check,
+            Check::KernelSetting {
+                name: name.to_owned(),
+                value: value.to_owned(),
+                held: true,
+            }
         );
+        assert_eq!(tracking.breaker, Breaker::OfItsKind, "{id}");
         // Neither on a machine that carries and proxies nothing: the
         // kernel's own there, a connection forgotten taken up again.
         assert!(!ids(&alone).contains(&id), "{id}");
     }
-    assert_eq!(
-        breaks(claim(&claims, "firewall:tracking/routed")),
-        "sysctl -q -w net.netfilter.nf_conntrack_tcp_timeout_established=7440"
-    );
     // Nothing translated without a route out.
     assert!(!ids(&claims).contains(&"firewall:tracking/translated"));
     // A router that proxies nothing keeps loose pickup; one that routes out

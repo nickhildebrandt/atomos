@@ -1,0 +1,7 @@
+Coredump	Storage
+# atomos keeps nothing of a crash
+[Coredump]
+Storage=external
+; a later assignment overrides
+Storage = none
+ProcessSizeMax=0

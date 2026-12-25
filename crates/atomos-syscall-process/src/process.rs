@@ -121,6 +121,8 @@ bitflags! {
     pub struct WaitIdOptions: u32 {
         /// `WEXITED`: a child that ended.
         const EXITED = libc::WEXITED as u32;
+        /// `WSTOPPED`: a child a signal stopped.
+        const STOPPED = libc::WSTOPPED as u32;
         /// `WNOWAIT`: left to be waited for again; the child stays a zombie
         /// until it is.
         const NOWAIT = libc::WNOWAIT as u32;

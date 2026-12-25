@@ -609,8 +609,12 @@ const FACTORS: &[Factor] = &[
         name: "kiosk",
         levels: &[
             ("none", nothing),
+            // Its program installed with `packages`, as a kiosk's command
+            // is (Q-113): `top` is procps's, which no image carries of
+            // itself since the hardening module left it (M4.133).
             ("console", |d| {
                 d.users.push("  - name: kiosk\n    service: true\n".into());
+                d.packages.insert("procps");
                 d.top.push(
                     "kiosk:\n  user: kiosk\n  command: [/usr/bin/top, -b]\n  display: text\n"
                         .into(),
@@ -1154,6 +1158,42 @@ mod tests {
                 && !variant.machine.contains("dns:")
         });
         assert!(offline.is_some(), "no row is a machine with no way out");
+    }
+
+    /// A console kiosk's program comes from a package its machine lists, as
+    /// the build's audit holds every unit's program to (v3's refusal of
+    /// 2026-12-27: `/usr/bin/top` in no image once procps left the hardening
+    /// module, M4.133). Technique: partition (a console kiosk, and none). Oracle:
+    /// the machine's file read directly.
+    #[test]
+    fn a_console_kiosk_lists_the_package_its_program_comes_from() {
+        let listed = |machine: &str| {
+            machine.lines().any(|line| {
+                line.strip_prefix("packages: [")
+                    .and_then(|rest| rest.strip_suffix(']'))
+                    .is_some_and(|names| names.split(", ").any(|name| name == "procps"))
+            })
+        };
+        let (console, other): (Vec<Variant>, Vec<Variant>) = rows()
+            .into_iter()
+            .partition(|variant| variant.levels.contains("kiosk=console"));
+        assert!(!console.is_empty(), "no row has a console kiosk");
+        for variant in &console {
+            assert!(
+                variant.machine.contains("command: [/usr/bin/top, -b]") && listed(&variant.machine),
+                "{}: {}",
+                variant.name,
+                variant.machine
+            );
+        }
+        for variant in &other {
+            assert!(
+                !listed(&variant.machine),
+                "{}: {}",
+                variant.name,
+                variant.machine
+            );
+        }
     }
 
     #[test]

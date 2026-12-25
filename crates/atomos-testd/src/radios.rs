@@ -15,6 +15,7 @@
 //! vault holds, which the machine's keyring gives NetworkManager. An image
 //! that ships has neither the list nor this daemon.
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -35,8 +36,8 @@ const BRIDGE: &str = "bridge";
 /// and what the access points are found by again to take them off the air.
 const LIST: &str = "/usr/lib/atomos/test-radios";
 
-/// How long an access point taken off the air is given to stop.
-const STOPPING: Duration = Duration::from_secs(10);
+/// How long an access point taken off the air is given to stop, in seconds.
+const STOPPING_SECONDS: i64 = 10;
 
 /// The access point of one WLAN.
 #[derive(PartialEq, Eq)]
@@ -308,30 +309,49 @@ fn radio_of(index: usize) -> Result<String, String> {
         .ok_or_else(|| format!("no radio in {namespace}"))
 }
 
-/// The `index`th access point off the air: its process stopped, and gone.
+/// The `index`th access point off the air: its process asked to stop, and
+/// gone ([`stopped`]).
 fn off_the_air(index: usize) -> Result<(), String> {
-    let file = pid_of(index);
-    let pid = std::fs::read_to_string(&file)
-        .map_err(|error| format!("{file}: {}", atomos_error::said(&error)))?
+    stopped(
+        Path::new(&pid_of(index)),
+        &atomos_syscall::time::Timespec {
+            tv_sec: STOPPING_SECONDS,
+            tv_nsec: 0,
+        },
+    )
+}
+
+/// The process the file `pid` names asked to stop by its pidfd, which
+/// names it whatever takes its number meanwhile, and waited for `within`
+/// until that descriptor says it has ended (`pidfd_open(2)`).
+fn stopped(pid: &Path, within: &atomos_syscall::time::Timespec) -> Result<(), String> {
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
+    use atomos_syscall_process::process::{Pid, Signal};
+
+    let failed = |what: &str, error: &dyn std::error::Error| {
+        format!("{}: {what}: {}", pid.display(), atomos_error::said(error))
+    };
+    let said = std::fs::read_to_string(pid).map_err(|error| failed("read", &error))?;
+    let named = said
         .trim()
-        .to_owned();
-    run(&["kill", &pid])?;
-    let started = std::time::Instant::now();
-    while std::path::Path::new(&format!("/proc/{pid}")).exists() {
-        if started.elapsed() > STOPPING {
-            return Err(format!(
-                "the access point {index} did not stop within {} seconds",
-                STOPPING.as_secs()
-            ));
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of /proc/<pid> until the access point's process is gone; the event \
-                      would be its pidfd turning readable (pidfd_open(2), poll(2))"
-        )]
-        std::thread::sleep(Duration::from_millis(100));
+        .parse::<i32>()
+        .ok()
+        .and_then(Pid::from_raw)
+        .ok_or_else(|| format!("{} names no process: {:?}", pid.display(), said.trim()))?;
+    let process = pidfd_open(named, PidfdFlags::empty())
+        .map_err(|error| failed(&format!("process {}", said.trim()), &error))?;
+    pidfd_send_signal(&process, Signal::TERM).map_err(|error| failed("told to stop", &error))?;
+    let mut ended = [PollFd::new(&process, PollFlags::IN)];
+    match poll(&mut ended, Some(within)) {
+        Ok(0) => Err(format!(
+            "{}: its process did not stop within {} seconds",
+            pid.display(),
+            within.tv_sec
+        )),
+        Ok(_) => Ok(()),
+        Err(error) => Err(failed("its end waited for", &error)),
     }
-    Ok(())
 }
 
 /// Every access point the test stands for taken off the air, or put back
@@ -390,7 +410,65 @@ pub(crate) fn air(arguments: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Point, configuration, read, simulated, starting};
+    use super::{Point, configuration, read, simulated, starting, stopped};
+
+    #[test]
+    fn an_access_point_s_process_is_stopped_by_its_pidfd_and_waited_for() {
+        use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
+        use atomos_syscall_process::process::{Pid, Signal, WaitId, WaitIdOptions, waitid};
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("air0.pid");
+        let seconds = |tv_sec| atomos_syscall::time::Timespec { tv_sec, tv_nsec: 0 };
+        let started = || {
+            let child = atomos_testkit::run::command("sleep")
+                .arg("60")
+                .spawn()
+                .expect("started");
+            std::fs::write(&file, format!("{}\n", child.id())).expect("written");
+            child
+        };
+        // Asked, and gone within its time.
+        let mut child = started();
+        assert_eq!(stopped(&file, &seconds(10)), Ok(()));
+        assert!(!child.wait().expect("reaped").success());
+        // Stopped already: the signal waits, and so does its end, past the
+        // time it is given.
+        let mut child = started();
+        let named = Pid::from_raw(i32::try_from(child.id()).expect("a number")).expect("a pid");
+        let process = pidfd_open(named, PidfdFlags::empty()).expect("its pidfd");
+        pidfd_send_signal(&process, Signal::STOP).expect("stopped");
+        // Stopped indeed before it is told to end: a stop still on its way
+        // when the end comes lets the end in first.
+        assert_eq!(
+            waitid(
+                WaitId::Pid(named),
+                WaitIdOptions::STOPPED | WaitIdOptions::NOWAIT
+            ),
+            Ok(Some(named))
+        );
+        assert_eq!(
+            stopped(&file, &seconds(1)),
+            Err(format!(
+                "{}: its process did not stop within 1 seconds",
+                file.display()
+            ))
+        );
+        pidfd_send_signal(&process, Signal::CONT).expect("continued");
+        assert!(!child.wait().expect("reaped").success());
+        // A file that names no process, and none at all.
+        std::fs::write(&file, "air\n").expect("written");
+        assert_eq!(
+            stopped(&file, &seconds(1)),
+            Err(format!("{} names no process: \"air\"", file.display()))
+        );
+        let gone = directory.path().join("air1.pid");
+        let why = stopped(&gone, &seconds(1)).expect_err("no file");
+        assert!(
+            why.starts_with(&format!("{}: read: ", gone.display())),
+            "{why}"
+        );
+    }
 
     fn point(ssid: &str, passphrase: &str) -> Point {
         Point {

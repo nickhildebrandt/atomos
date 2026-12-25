@@ -135,6 +135,31 @@ fn every_member_is_told_the_cluster_and_the_first_founds_it() {
     assert_eq!(told("desk"), None);
 }
 
+/// That the claim of the kernel setting `key` among `claims` is broken by
+/// its kind, and holds a count above one: what the test daemon gives it
+/// instead, one less, is a count the kernel takes.
+fn broken_by_one_less(claims: &[atomos_config::expectations::Expectation], key: &str) {
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == format!("hardening:{key}"))
+        .expect("claimed");
+    assert!(
+        matches!(
+            &claim.breaker,
+            atomos_config::expectations::Breaker::OfItsKind
+        ),
+        "{:?}",
+        claim.breaker
+    );
+    let atomos_config::expectations::Check::KernelSetting { value, .. } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    assert!(
+        value.parse::<u64>().is_ok_and(|held| held > 1),
+        "{key}: {value}"
+    );
+}
+
 #[test]
 fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
     let files = members();
@@ -163,23 +188,12 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
             "kernel.keys.root_maxbytes",
         ]
     );
-    // Each broken by a value the kernel takes: the keyring's counts by one,
-    // as none of either it refuses.
+    // Each broken by its kind: the test daemon gives a count one less
+    // (`atomos_testd::setting::another`), which neither refuses while the
+    // count held is above one.
     let claims = atomos_config::expectations::derive(node);
     for key in ["kernel.keys.root_maxkeys", "kernel.keys.root_maxbytes"] {
-        let claim = claims
-            .iter()
-            .find(|claim| claim.id == format!("hardening:{key}"))
-            .expect("claimed");
-        assert!(
-            matches!(
-                &claim.breaker,
-                atomos_config::expectations::Breaker::Commands { breaks, .. }
-                    if *breaks == format!("sysctl -q -w '{key}=1'")
-            ),
-            "{:?}",
-            claim.breaker
-        );
+        broken_by_one_less(&claims, key);
     }
     let desk = machines
         .iter()

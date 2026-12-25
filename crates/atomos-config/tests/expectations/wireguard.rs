@@ -559,9 +559,10 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     // The wire answers for the peers.
     assert_eq!(
         check_of(&claims, "wireguard:proxied/headquarters"),
-        Check::FileEquals {
-            path: "/proc/sys/net/ipv4/conf/headquarters/proxy_arp".to_owned(),
-            content: "1".to_owned(),
+        Check::KernelSetting {
+            name: "net/ipv4/conf/headquarters/proxy_arp".to_owned(),
+            value: "1".to_owned(),
+            held: true,
         }
     );
     // Up, with the machine's address on the network and not the network's
