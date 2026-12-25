@@ -297,18 +297,21 @@ pub const PUBLIC_TIME: Category = Category {
           another",
     measured: Measured {
         on: "2026-12-29",
-        agreed: "X25519 alone, under TLS 1.3, with each of the six atomos recommends; so did 19 \
-                 more public NTS servers of PTB, Netnod, SIDN, Cloudflare, System76, NIC.br, FAU \
-                 and others, while two run by private persons, time.txryan.com and \
-                 ntp1.glypnod.com, agreed SecP384r1MLKEM1024",
+        agreed: "X25519 alone, under TLS 1.3, with each of the seven atomos recommends -- PTB's \
+                 two, Netnod's in Stockholm and Gothenburg, BEV's two and Cloudflare's, asked again \
+                 the same day as BEV's and Cloudflare's took TimeNL's place, whose two agreed \
+                 X25519 alone as well; so did 19 more public NTS servers of PTB, Netnod, SIDN, \
+                 Cloudflare, System76, NIC.br, FAU and others, while two run by private persons, \
+                 time.txryan.com and ntp1.glypnod.com, agreed SecP384r1MLKEM1024",
     },
     servers: &[
         "ptbtime1.ptb.de",
         "ptbtime4.ptb.de",
         "sth1.nts.netnod.se",
-        "sth2.nts.netnod.se",
-        "ntppool3.time.nl",
-        "ntppool4.time.nl",
+        "gbg1.nts.netnod.se",
+        "bevtime1.metrologie.at",
+        "bevtime2.metrologie.at",
+        "time.cloudflare.com",
     ],
     port: 4460,
 };
