@@ -630,12 +630,16 @@ record keeps both
 A stolen administrator key, or an administrator's own mistake, does its harm
 by doing much at once: every administrator replaced in an hour, every backup
 deleted in a day. The project's `brake` block (decision 0097) says how many
-acts of each class one administrator may make within an hour and within a
-day before the machine that carries them out blocks the next, until an
-approval releases it (`atomos approve`), and how many all of them together
-may (under `project`). Known bulk work is planned instead: approved before,
-naming every act (`atomos publish --planned`, then `atomos approve
---machine`).
+acts of each class one actor may make within an hour and within a day,
+and how many all of them together may (under `project`). Past a limit, the
+executor that carries the acts out blocks the next of anyone who does not
+hold full rights, until an approval releases it (`atomos approve`); an
+owner, who holds `full`, is never blocked by a number -- the act is carried
+out, said, recorded and alerted to every other administrator until a
+second acknowledges it (`atomos approve`; the owner, 2026-12-24). Known
+bulk work is planned instead: approved before, naming every act (`atomos
+publish --planned`, then `atomos approve --machine`), and raises no
+alert.
 
 ```yaml
 # atomos.project.yaml

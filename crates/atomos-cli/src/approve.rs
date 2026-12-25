@@ -2,12 +2,20 @@
 
 //! `atomos approve` (decision 0097): an approval of what the velocity brake
 //! holds -- a publication a machine blocked, or one `atomos publish` held
-//! back -- naming every act it covers.
+//! back -- or of what it alerts of -- a publication an owner, whom no count
+//! blocks, made past a limit (the owner, 2026-12-24 14:52) -- naming every
+//! act it covers. For the last it is the acknowledgement that closes the
+//! alert: signed by a second person -- an administrator who is not its
+//! signer and whom the signer did not add in the last day, or the recovery
+//! key -- never by its signer, and handed to the machine with the next push.
 //!
 //! What is approved is named by a statement a machine said it blocked, the
 //! SHA-256 of a manifest, or by a machine: its publication held back where
 //! it has one, its publication pushed otherwise -- each as the versions
-//! kept of the machine hold it ([`crate::publish::store`]). Each is counted
+//! kept of the machine hold it ([`crate::publish::store`]) -- or by a
+//! statement a machine's record holds past a limit and open, kept or
+//! replaced since: its acts as the record holds them, which the machine
+//! names it by too, held to the administrators of the version in place. Each is counted
 //! as the machine counts it, against the manifest published before it --
 //! kept beside as `manifest.before`, or held back's the one published -- or
 //! the one `--against` names, for a machine that missed versions. The approval
@@ -39,6 +47,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error};
 use atomos_brake::approval::{self, Approval, Named, Refusal, Statement};
 use atomos_brake::decision::Decided;
+use atomos_brake::ledger::Record;
 use atomos_output::{Output, Summary};
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
 use atomos_update::manifest::{Declared, Signed};
@@ -90,14 +99,35 @@ struct Target {
     machine: String,
     /// Where its versions are kept.
     directory: PathBuf,
-    /// Whether it is held back.
-    planned: bool,
-    /// Its manifest's bytes, as kept.
-    bytes: Vec<u8>,
-    /// What they say.
-    signed: Signed,
+    /// Where it is.
+    held: Held,
+    /// The SHA-256 of its manifest.
+    statement: [u8; 32],
+    /// Its manifest's bytes, as kept, and what they say: none for one the
+    /// record holds open and no longer kept.
+    publication: Option<(Vec<u8>, Signed)>,
     /// What the version the machine runs declares.
     before: Declared,
+}
+
+impl Target {
+    /// It as an approval says it: the machine, the statement, and whether
+    /// it is held back.
+    fn said(&self, statement: [u8; 32]) -> (String, [u8; 32], bool) {
+        (self.machine.clone(), statement, self.held == Held::Planned)
+    }
+}
+
+/// Where a publication to approve is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// Held back.
+    Planned,
+    /// In place: pushed, or to be.
+    Published,
+    /// Replaced since, and held open by the machine's record: past a limit,
+    /// not acknowledged.
+    Open([u8; 32]),
 }
 
 /// What an approval came to.
@@ -112,6 +142,9 @@ pub(crate) struct Approved {
     pub(crate) signed: Vec<String>,
     /// For each machine not yet approved for, what it still needs.
     pub(crate) needs: Vec<(String, String)>,
+    /// The machines whose publication, made past a limit, the approval
+    /// acknowledged: its alert closed.
+    pub(crate) acknowledged: Vec<String>,
 }
 
 impl Approved {
@@ -136,6 +169,9 @@ impl Approved {
                     match (planned, self.complete()) {
                         (true, true) => ", held back and now published",
                         (true, false) => ", held back until complete",
+                        (false, _) if self.acknowledged.contains(machine) => {
+                            ", past a limit and now acknowledged"
+                        }
                         (false, _) => "",
                     }
                 ),
@@ -205,7 +241,12 @@ pub(crate) fn approved(
              now: take it away to approve these"
         );
     }
-    shown(&proposed(&targets, &statements, (&because, there.as_ref())))?;
+    let asked = (
+        targets.as_slice(),
+        forecasts.as_slice(),
+        statements.as_slice(),
+    );
+    shown(&proposed(asked, (&because, there.as_ref())))?;
     let (key, held) = signing_key(
         arguments,
         (&administrators, recovery.as_ref()),
@@ -254,23 +295,28 @@ pub(crate) fn approved(
     for (target, forecast) in targets.iter().zip(&forecasts) {
         written(&target.directory, forecast.statement, &signed.text())?;
     }
-    if needs.is_empty() {
-        completed(project, (&targets, &forecasts), released, now)?;
-    }
+    let acknowledged = needs
+        .is_empty()
+        .then(|| completed(project, (&targets, &forecasts), released, now))
+        .transpose()?
+        .unwrap_or_default();
     Ok(Approved {
         machines: targets
             .iter()
             .zip(&forecasts)
-            .map(|(target, forecast)| (target.machine.clone(), forecast.statement, target.planned))
+            .map(|(target, forecast)| target.said(forecast.statement))
             .collect(),
         because,
         signed: signers,
         needs,
+        acknowledged,
     })
 }
 
 /// Each of `targets` counted as its machine counts it, against the
-/// project's record of it as of `now`, its signer one of `administrators`.
+/// project's record of it as of `now`, its signer one of `administrators`
+/// -- or, where the record holds it past a limit and open, as the record
+/// holds it.
 ///
 /// # Errors
 ///
@@ -284,10 +330,23 @@ fn forecasts(
     let verifier = atomos_update::verifier::Ed25519 { administrators };
     let mut forecasts = Vec::with_capacity(targets.len());
     for target in targets {
+        let ledger = brake::record(project, &target.machine)?;
+        let open = ledger
+            .unacknowledged()
+            .iter()
+            .any(|acted| acted.statement == target.statement);
+        let Some((bytes, publication)) = target.publication.as_ref().filter(|_| !open) else {
+            forecasts.push(brake::open(
+                &ledger,
+                target.statement,
+                (&target.before.limits, now),
+            ));
+            continue;
+        };
         let signer = verifier
             .authenticated(
-                target.signed.manifest.statement().as_bytes(),
-                &target.signed.signatures,
+                publication.manifest.statement().as_bytes(),
+                &publication.signatures,
             )
             .with_context(|| {
                 format!(
@@ -296,10 +355,9 @@ fn forecasts(
                     project.display()
                 )
             })?;
-        let ledger = brake::record(project, &target.machine)?;
         forecasts.push(brake::forecast(
             &ledger,
-            (Some(&target.before), &target.signed.manifest, &target.bytes),
+            (Some(&target.before), &publication.manifest, bytes),
             &signer.name,
             now,
         ));
@@ -371,13 +429,23 @@ fn needed(refusal: Refusal) -> Result<(Vec<String>, String), Refusal> {
                  last day"
             ),
         )),
+        Refusal::Unacknowledged { signed, actor } => Ok((
+            signed,
+            format!(
+                "a second person's signature: an administrator neither {actor} nor one {actor} \
+                 added in the last day, or the recovery key's, `atomos approve --recovery`"
+            ),
+        )),
         refusal => Err(refusal),
     }
 }
 
 /// An approval complete for `targets`: each held back put in place, and
 /// each recorded as planned or released by those `released` names, as of
-/// `now`.
+/// `now` -- or, where the project's record holds it executed past a limit
+/// and open, as acknowledged by them: the machines whose publication it
+/// acknowledged. The machine acknowledges it as its next push hands the
+/// approval over, and says why where it does not.
 ///
 /// # Errors
 ///
@@ -387,34 +455,50 @@ fn completed(
     (targets, forecasts): (&[Target], &[Forecast]),
     released: Vec<Vec<String>>,
     now: atomos_brake::clock::Reading,
-) -> Result<(), Error> {
+) -> Result<Vec<String>, Error> {
+    let mut acknowledged = Vec::new();
     for ((target, forecast), by) in targets.iter().zip(forecasts).zip(released) {
-        if target.planned {
+        let planned = target.held == Held::Planned;
+        if planned {
             published(&target.directory)?;
         }
         let mut ledger = brake::record(project, &target.machine)?;
-        let decided = if target.planned {
-            Decided::Planned(by)
+        if forecast.open {
+            ledger
+                .append(
+                    now,
+                    Record::Acknowledged {
+                        statement: forecast.statement,
+                        by,
+                    },
+                )
+                .context("recording the acknowledgement in the project's record of the brake")?;
+            acknowledged.push(target.machine.clone());
         } else {
-            Decided::Released(by)
-        };
-        forecast.recorded(&mut ledger, now, &decided)?;
+            let decided = if planned {
+                Decided::Planned(by)
+            } else {
+                Decided::Released(by)
+            };
+            forecast.recorded(&mut ledger, now, &decided)?;
+        }
         brake::keep(project, &target.machine, &ledger)?;
     }
-    Ok(())
+    Ok(acknowledged)
 }
 
 /// The publications `arguments` names, of the project `name` whose file is
-/// `project`, as the versions kept of each machine hold them, each with
-/// what the machine runs: the statements first, then the machines, each
-/// machine once.
+/// `project`, as the versions kept of each machine hold them -- or, for a
+/// statement none is, as a machine's record holds it open -- each with what
+/// the machine runs: the statements first, then the machines, each machine
+/// once.
 ///
 /// # Errors
 ///
 /// Nothing named, a statement that is none, or that no publication kept
-/// is; a machine with nothing to approve; a publication of another project
-/// or machine; `--against` or `--keys` for more than one; or one with
-/// nothing to count against.
+/// is and no record holds open; a machine with nothing to approve; a
+/// publication of another project or machine; `--against` or `--keys` for
+/// more than one; or one with nothing to count against.
 fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<Vec<Target>, Error> {
     anyhow::ensure!(
         !(arguments.statements.is_empty() && arguments.machines.is_empty()),
@@ -429,38 +513,25 @@ fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<V
             .map(|(_, directory)| directory.clone())
             .with_context(|| format!("{machine} is no machine of {}", project.display()))
     };
-    let mut found: Vec<(String, &'static str)> = Vec::new();
+    let mut found: Vec<(String, Held)> = Vec::new();
     for statement in &arguments.statements {
-        let digest = hex::decode(statement)
-            .ok()
-            .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
-            .with_context(|| {
-                format!(
-                    "{statement:?} is no statement: the SHA-256 of a manifest, 64 hexadecimal \
-                     digits, as a machine says it"
-                )
-            })?;
-        let held = holding(&stores, digest)?.with_context(|| {
-            format!(
-                "no publication kept is {statement}: it was replaced since, or published from \
-                 elsewhere"
-            )
-        })?;
-        found.push(held);
+        found.push(held(project, &stores, statement)?);
     }
     for machine in &arguments.machines {
         let directory = store(machine)?;
-        let file = if directory.join(PLANNED).is_file() {
-            PLANNED
+        let held = if directory.join(PLANNED).is_file() {
+            Held::Planned
         } else {
-            MANIFEST
+            Held::Published
         };
-        found.push((machine.clone(), file));
+        found.push((machine.clone(), held));
     }
-    let mut seen: Vec<String> = Vec::new();
-    found.retain(|(machine, _)| {
-        let new = !seen.contains(machine);
-        seen.push(machine.clone());
+    // Each machine once, but for statements open on it, each its own.
+    let mut seen: Vec<(String, Held)> = Vec::new();
+    found.retain(|(machine, held)| {
+        let key = (machine.clone(), *held);
+        let new = !seen.contains(&key);
+        seen.push(key);
         new
     });
     anyhow::ensure!(
@@ -470,47 +541,107 @@ fn targets(project: &Path, name: &str, arguments: &ApproveArguments) -> Result<V
         found.len()
     );
     let mut targets = Vec::with_capacity(found.len());
-    for (machine, file) in found {
+    for (machine, held) in found {
         let directory = store(&machine)?;
-        let (bytes, signed) = brake::manifest_in(&directory, file)?.with_context(|| {
-            format!(
-                "{machine} has no publication kept in {} to approve",
-                directory.display()
-            )
-        })?;
-        anyhow::ensure!(
-            (
-                signed.manifest.project.as_str(),
-                signed.manifest.machine.as_str()
-            ) == (name, machine.as_str()),
-            "{} is of {} of {}, and is approved only as {machine} of {name}",
-            directory.join(file).display(),
-            signed.manifest.machine,
-            signed.manifest.project
-        );
-        let before = counted_against((&machine, &directory, file), arguments.against.as_deref())?;
+        let (statement, publication) = match held {
+            Held::Open(statement) => (statement, None),
+            Held::Planned | Held::Published => {
+                let file = if held == Held::Planned {
+                    PLANNED
+                } else {
+                    MANIFEST
+                };
+                let (bytes, signed) = brake::manifest_in(&directory, file)?.with_context(|| {
+                    format!(
+                        "{machine} has no publication kept in {} to approve",
+                        directory.display()
+                    )
+                })?;
+                anyhow::ensure!(
+                    (
+                        signed.manifest.project.as_str(),
+                        signed.manifest.machine.as_str()
+                    ) == (name, machine.as_str()),
+                    "{} is of {} of {}, and is approved only as {machine} of {name}",
+                    directory.join(file).display(),
+                    signed.manifest.machine,
+                    signed.manifest.project
+                );
+                (
+                    atomos_cryptography::digest::sha256(&bytes),
+                    Some((bytes, signed)),
+                )
+            }
+        };
+        // One open is held to what the machine runs now, the version in
+        // place, as the machine holds its acknowledgement.
+        let open = brake::record(project, &machine)?
+            .unacknowledged()
+            .iter()
+            .any(|acted| acted.statement == statement);
+        let trusting = if open { Held::Open(statement) } else { held };
+        let before = counted_against(
+            (&machine, &directory, trusting),
+            arguments.against.as_deref(),
+        )?;
         targets.push(Target {
             machine,
             directory,
-            planned: file == PLANNED,
-            bytes,
-            signed,
+            held,
+            statement,
+            publication,
             before,
         });
     }
     Ok(targets)
 }
 
-/// What the publication kept as `file` in `directory`, of `machine`, is
-/// counted against: the manifest `against` names, or else the one published
-/// before it -- the one in place where it is held back, the one kept
-/// before where it is in place.
+/// The machine and place of the publication `statement` names among
+/// `stores`: held back or published, or held open by the machine's record
+/// in the project whose file is `project`.
+///
+/// # Errors
+///
+/// A statement that is none, or that no publication kept is and no record
+/// holds open; a manifest or a record that cannot be read.
+fn held(
+    project: &Path,
+    stores: &[(String, PathBuf)],
+    statement: &str,
+) -> Result<(String, Held), Error> {
+    let digest = hex::decode(statement)
+        .ok()
+        .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
+        .with_context(|| {
+            format!(
+                "{statement:?} is no statement: the SHA-256 of a manifest, 64 hexadecimal \
+                 digits, as a machine says it"
+            )
+        })?;
+    if let Some(held) = holding(stores, digest)? {
+        return Ok(held);
+    }
+    let machine = open_in(project, stores, digest)?.with_context(|| {
+        format!(
+            "no publication kept is {statement}, and no machine's record holds it open: it was \
+             replaced since, or published from elsewhere"
+        )
+    })?;
+    Ok((machine, Held::Open(digest)))
+}
+
+/// What the publication `held` in `directory`, of `machine`, is counted
+/// against: the manifest `against` names, or else the one published before
+/// it -- the one in place where it is held back, the one kept before where
+/// it is in place -- or, for one the record holds open and replaced since,
+/// the one in place, whose administrators the machine holds an
+/// acknowledgement to.
 ///
 /// # Errors
 ///
 /// `against` unread, or nothing published before.
 fn counted_against(
-    (machine, directory, file): (&str, &Path, &str),
+    (machine, directory, held): (&str, &Path, Held),
     against: Option<&Path>,
 ) -> Result<Declared, Error> {
     if let Some(against) = against {
@@ -521,7 +652,11 @@ fn counted_against(
             .manifest
             .declared);
     }
-    let before = if file == PLANNED { MANIFEST } else { BEFORE };
+    let before = if held == Held::Published {
+        BEFORE
+    } else {
+        MANIFEST
+    };
     Ok(brake::manifest_in(directory, before)?
         .with_context(|| {
             format!(
@@ -569,7 +704,7 @@ fn stores(project: &Path, arguments: &ApproveArguments) -> Result<Vec<(String, P
         .collect())
 }
 
-/// The machine and file among `stores` whose manifest's SHA-256 is
+/// The machine and place among `stores` whose manifest's SHA-256 is
 /// `digest`: held back or published.
 ///
 /// # Errors
@@ -578,17 +713,43 @@ fn stores(project: &Path, arguments: &ApproveArguments) -> Result<Vec<(String, P
 fn holding(
     stores: &[(String, PathBuf)],
     digest: [u8; 32],
-) -> Result<Option<(String, &'static str)>, Error> {
+) -> Result<Option<(String, Held)>, Error> {
     for (machine, directory) in stores {
-        for file in [PLANNED, MANIFEST] {
+        for (file, held) in [(PLANNED, Held::Planned), (MANIFEST, Held::Published)] {
             let at = directory.join(file);
             if at.is_file()
                 && atomos_cryptography::digest::sha256(
                     &std::fs::read(&at).with_context(|| format!("reading {}", at.display()))?,
                 ) == digest
             {
-                return Ok(Some((machine.clone(), file)));
+                return Ok(Some((machine.clone(), held)));
             }
+        }
+    }
+    Ok(None)
+}
+
+/// The machine among `stores` whose record, in the project whose file is
+/// `project`, holds the statement `digest` executed past a limit and open
+/// -- what its alert asks `atomos approve` for, whether or not a version
+/// was published since (the security review, finding 2).
+///
+/// # Errors
+///
+/// A record that does not read.
+fn open_in(
+    project: &Path,
+    stores: &[(String, PathBuf)],
+    digest: [u8; 32],
+) -> Result<Option<String>, Error> {
+    for (machine, _) in stores {
+        let ledger = brake::record(project, machine)?;
+        if ledger
+            .unacknowledged()
+            .iter()
+            .any(|acted| acted.statement == digest)
+        {
+            return Ok(Some(machine.clone()));
         }
     }
     Ok(None)
@@ -631,25 +792,25 @@ fn beside(targets: &[Target], forecasts: &[Forecast]) -> Result<Option<approval:
 }
 
 /// What is to be signed, for the person to read before: each publication, its
-/// signer and every act -- what, how many, and the consent it wants -- the
-/// reason, and who signed it already.
+/// signer and every act -- what, how many, and the consent it wants -- each
+/// act past a limit, as its forecast judges it -- how many, past which
+/// limit, since when -- and that the signature acknowledges it, the reason,
+/// and who signed it already (the review of brakeadmins, finding 3).
 fn proposed(
-    targets: &[Target],
-    statements: &[Statement],
+    (targets, forecasts, statements): (&[Target], &[Forecast], &[Statement]),
     (because, there): (&str, Option<&approval::Signed>),
 ) -> Summary {
     let mut summary = Summary::new("To be approved");
-    for (target, statement) in targets.iter().zip(statements) {
-        summary.section(format!(
-            "{}, {} {}",
-            target.machine,
-            target.signed.manifest.version,
-            if target.planned {
-                "held back"
-            } else {
-                "published"
+    for ((target, forecast), statement) in targets.iter().zip(forecasts).zip(statements) {
+        summary.section(match (&target.publication, target.held) {
+            (Some((_, signed)), Held::Planned) => {
+                format!("{}, {} held back", target.machine, signed.manifest.version)
             }
-        ));
+            (Some((_, signed)), _) => {
+                format!("{}, {} published", target.machine, signed.manifest.version)
+            }
+            (None, _) => format!("{}, past a limit and replaced since", target.machine),
+        });
         summary
             .row(["Statement".to_owned(), hex::encode(statement.digest)])
             .row(["Signed by", &statement.actor]);
@@ -657,6 +818,23 @@ fn proposed(
             summary.row([
                 "Act".to_owned(),
                 format!("{} {}: {}", act.weight, act.class, act.objects.join(", ")),
+            ]);
+        }
+        for judgement in forecast.exceeded() {
+            summary.row(["Past its limit".to_owned(), judgement.passed()]);
+            summary.row(["Counted".to_owned(), judgement.to_string()]);
+        }
+        if forecast.open {
+            summary.row([
+                "Acknowledges",
+                "its alert, open since it was executed past its limit: a second person's \
+                 signature closes it",
+            ]);
+        } else if forecast.exceeded().next().is_some() {
+            summary.row([
+                "Acknowledges",
+                "that it goes past its limit: with a second person's signature it passes \
+                 planned, and raises no alert",
             ]);
         }
     }
@@ -712,8 +890,9 @@ fn signing_key(
 
 /// Who `signed` is signed by, as the machine `target` names counts it --
 /// held to the administrators and the recovery key the version it runs
-/// declares, and to the consent its acts want: those it releases with, or
-/// why not.
+/// declares, and to the consent its acts want -- and, for one open or to
+/// be executed past a limit, to a second person's acknowledgement: those
+/// it releases or acknowledges with, or why not.
 fn consented(
     signed: &approval::Signed,
     (project, target, forecast): (&str, &Target, &Forecast),
@@ -727,12 +906,20 @@ fn consented(
         running.recovery.as_ref(),
         today,
     )?;
-    approvers.consent(
-        forecast.wants(),
-        &forecast.signer,
-        running.administrators.len(),
-        &ledger.granted(&forecast.signer, now),
-    )?;
+    let granted = ledger.granted(&forecast.signer, now);
+    if !forecast.open {
+        approvers.consent(
+            forecast.wants(),
+            &forecast.signer,
+            running.administrators.len(),
+            &granted,
+        )?;
+    }
+    // Open, or to be executed past a limit: a second person's, as the
+    // machine asks it (the security review's second pass, finding 1).
+    if forecast.open || forecast.exceeded().next().is_some() {
+        approvers.acknowledge(&forecast.signer, &granted)?;
+    }
     Ok(approvers.recorded())
 }
 
@@ -784,7 +971,103 @@ fn published(directory: &Path) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_brake::approval::LONGEST_REASON;
+    use std::path::PathBuf;
+
+    use atomos_brake::approval::{Approval, LONGEST_REASON, Named, Refusal, Statement};
+    use atomos_brake::class::Class;
+    use atomos_brake::clock::Reading;
+    use atomos_brake::ledger::{Acted, Ledger, Outcome, Record};
+    use atomos_brake::limits::{Limit, Limits, Scope};
+    use atomos_vault::administrator::{Administrator, PrivateKey};
+
+    use super::{Held, Target, consented};
+
+    /// Requirement: the owner, 2026-12-24 14:52; REQ-UPDATE-192 -- a
+    /// publication that goes past a limit is planned only by a second
+    /// person's signature, as the machine asks it: its signer alone, the
+    /// one administrator, plans nothing; with the recovery key it is
+    /// planned (the security review's second pass, finding 1). Technique:
+    /// decision table over who signed. Oracle: the machine's rule
+    /// (`atomos_update::braked`).
+    #[test]
+    fn a_publication_to_go_past_a_limit_is_planned_only_by_a_second_person() {
+        let (ada, recovery) = (
+            PrivateKey::generate().expect("a key"),
+            PrivateKey::generate().expect("a key"),
+        );
+        let administrator = Administrator {
+            name: "ada".to_owned(),
+            key: ada.public().expect("public"),
+            created: "2026-12-01".parse().expect("a day"),
+            expires: "2027-12-01".parse().expect("a day"),
+        };
+        let mut manifest = crate::brake::tests::manifest("20261204T0000Z", &[administrator]);
+        manifest.declared.limits =
+            Limits::default().with(Class::Publications, Scope::Actor, Limit { hour: 1, day: 9 });
+        manifest.declared.recovery = Some(recovery.public().expect("public"));
+        let now = Reading {
+            wall: 1_766_000_000_000,
+            synchronised: true,
+            boot: None,
+            tpm: None,
+        };
+        // One publication this hour already.
+        let mut ledger = Ledger::default();
+        ledger
+            .append(
+                now,
+                Record::Act(Acted {
+                    class: Class::Publications,
+                    actor: "ada".to_owned(),
+                    weight: 1,
+                    objects: vec!["20261203T0000Z".to_owned()],
+                    statement: [3; 32],
+                    outcome: Outcome::Executed,
+                }),
+            )
+            .expect("appended");
+        let before = manifest.declared.clone();
+        let forecast = crate::brake::forecast(
+            &ledger,
+            (Some(&before), &manifest, b"held back"),
+            "ada",
+            &now,
+        );
+        assert_eq!(forecast.exceeded().count(), 1);
+        let target = Target {
+            machine: "gw".to_owned(),
+            directory: PathBuf::new(),
+            held: Held::Planned,
+            statement: forecast.statement,
+            publication: None,
+            before,
+        };
+        let mut signed = Approval {
+            project: "office".to_owned(),
+            because: "the yearly rebuild".to_owned(),
+            statements: vec![Statement {
+                digest: forecast.statement,
+                actor: "ada".to_owned(),
+                acts: forecast.acts.iter().map(Named::of).collect(),
+            }],
+        }
+        .signed(&ada)
+        .expect("signed");
+        let today = "2026-12-10".parse().expect("a day");
+        let asked = ("office", &target, &forecast);
+        assert_eq!(
+            consented(&signed, asked, (&ledger, &now), today),
+            Err(Refusal::Unacknowledged {
+                signed: vec!["ada".to_owned()],
+                actor: "ada".to_owned(),
+            })
+        );
+        signed.cosign(&recovery).expect("co-signed");
+        assert_eq!(
+            consented(&signed, asked, (&ledger, &now), today),
+            Ok(vec!["ada".to_owned(), "+recovery".to_owned()])
+        );
+    }
 
     #[test]
     fn a_reason_no_machine_reads_is_refused_before_it_is_signed() {

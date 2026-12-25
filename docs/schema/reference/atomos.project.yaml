@@ -336,11 +336,13 @@ passwords:
 
 # The velocity brake (decision 0097): for each class of security-critical
 # acts, how many one administrator may make in an hour and in a day, and
-# how many every administrator together may (under `project`), before the
-# machine that executes them blocks the next until an approval names it
-# (`atomos approve`): two administrators', the one's where the project has
-# one, or the recovery key's. Bulk work is such an approval, made before
-# publishing. Each class takes a list of rates, a count of acts `/h`, `/d`
+# how many every administrator together may (under `project`). Past one,
+# the machine that executes them blocks the next of anyone but an owner
+# until an approval names it (`atomos approve`): two administrators', the
+# one's where the project has one, or the recovery key's. An owner's act
+# past one is executed and alerted, open until a second person
+# acknowledges it -- another administrator, or the recovery key. Bulk work
+# is such an approval, made before publishing. Each class takes a list of rates, a count of acts `/h`, `/d`
 # or both; a window left out keeps atomos's default, an hour's held to a
 # day written below it. A limit lowered takes effect at once; one raised
 # above its default is the warning brake-raised, and each machine holds the

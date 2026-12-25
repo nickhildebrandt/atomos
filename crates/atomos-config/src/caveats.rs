@@ -751,12 +751,12 @@ const SOLE_OWNER_FROM: crate::risk::Tier = crate::risk::Tier::Large;
 /// 2026-12-23 02:48, amending decision 0097): appropriate for one person, a
 /// household, a handful of people or machines or an enterprise short of
 /// large, and a finding only from [`SOLE_OWNER_FROM`]. Its own impact is
-/// its entry's -- the whole administration: what the velocity brake
-/// blocks, that one person releases alone, and their key lost or stolen is
-/// every machine's -- against the project's tier ([`crate::risk::severity`]),
-/// and no machine's exposure raises it: it is the project's, said at its
-/// line with one severity and one digest on every machine, and acknowledged
-/// once in its file.
+/// its entry's -- the whole administration: no count of the velocity brake
+/// stops that one person, only the recovery key closes its alerts, and
+/// their key lost or stolen is every machine's -- against the project's
+/// tier ([`crate::risk::severity`]), and no machine's exposure raises it:
+/// it is the project's, said at its line with one severity and one digest
+/// on every machine, and acknowledged once in its file.
 fn sole_owner(config: &Config) -> Option<Warning> {
     let administration = config.administration.as_ref()?;
     let [only] = administration.administrators.as_slice() else {
@@ -775,11 +775,11 @@ fn sole_owner(config: &Config) -> Option<Warning> {
             format!("owners: 1 ({only}); tier: {}", tier.word()),
             format!(
                 "{only} is the one administrator who holds `full` of a project of {} -- {} by \
-                 the European Commission's measure: what the velocity brake blocks, {only} or \
-                 the recovery key releases alone, and {only}'s key lost or stolen is the whole \
-                 administration -- a second owner, `atomos admin init` by them and `atomos \
-                 admin add --right full` by {only} with the recovery key's signature, brings \
-                 four eyes to every approval",
+                 the European Commission's measure: no count of the velocity brake stops \
+                 {only}, only the recovery key closes its alerts, and {only}'s key lost or \
+                 stolen is the whole administration -- a second owner, `atomos admin init` by \
+                 them and `atomos admin add --right full` by {only} with the recovery key's \
+                 signature, brings four eyes to every approval",
                 config.scale.said(),
                 tier.word()
             ),
