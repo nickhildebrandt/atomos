@@ -98,9 +98,8 @@ impl Legacy for Users {
         // key is what an operator changes most about an account, and on its
         // own it is a step the plan can put last, where changing it runs
         // nothing else again (Q-106).
-        // Every account's id, from its name and the names of the others
-        // (Q-125): in the step, because a different id is a different account.
-        let planned = atomos_config::accounts::planned(&config.users);
+        // Each account's id, of its entry alone (Q-125, amended 2026-12-24):
+        // in the step, because a different id is a different account.
         let mut steps: Vec<Step> = in_order(&config.users)?
             .into_iter()
             .map(|user| {
@@ -141,12 +140,7 @@ impl Legacy for Users {
                         },
                     )
                     .with("shell", user.login_shell())
-                    .with(
-                        "id",
-                        planned
-                            .get(&user.name.value)
-                            .map_or_else(String::new, u32::to_string),
-                    )
+                    .with("id", atomos_config::accounts::id(user).to_string())
                     .with(
                         "groups",
                         user.groups
@@ -322,6 +316,7 @@ mod tests {
             groups: groups.iter().map(|group| at(group)).collect(),
             shell: None,
             service: Spanned::new(true, Location::new(1, 1, 0)),
+            uid: None,
         }
     }
 

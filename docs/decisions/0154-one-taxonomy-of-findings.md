@@ -216,3 +216,18 @@ table against the entries.
 > nobody besides. A wireless network keeps its clients apart through the
 > access point's isolation and `proxy_arp_pvlan`; no machine of atomos's
 > provides one (Q-348, Q-573).
+
+> **Amended 2026-12-24** (roadmap M4.190, the brief idskept; Q-125 as
+> amended that day): `account-id-displaced` is gone. Two declared accounts
+> whose names lead to one id are no longer one given another -- which moved
+> it whenever an account was declared or removed, and gave the files a pool
+> or a mounted home keeps of one person to another -- but refused by the
+> check, naming both and the `uid` that parts them; there is nothing left to
+> acknowledge. `account-id-held-by-the-image` is gone too (the
+> coordinator's ruling on the review of idskept, 2026-12-24): a declared
+> account whose id an account the image already has holds is refused by the
+> build where a pool or a mounted filesystem (`mounts`) keeps files that
+> outlive the image, naming who holds it and the `uid` to write -- a finding
+> acknowledged would have let the id pass to another account with the next
+> version that changed who holds it. No held finding is known from the tree
+> alone any more.
