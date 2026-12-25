@@ -26,7 +26,7 @@ use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{self, Request};
 use atomos_archive_manager_model::time::Utc;
 use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
-use atomos_syscall::thread::UnshareFlags;
+use atomos_syscall_process::thread::UnshareFlags;
 use libtest_mimic::{Arguments, Failed, Trial};
 
 use common::{opened, said, scratch, tree};
@@ -62,7 +62,7 @@ fn namespaces() -> Result<(), String> {
         atomos_syscall::process::geteuid().as_raw(),
         atomos_syscall::process::getegid().as_raw(),
     );
-    atomos_syscall::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNS)
+    atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNS)
         .map_err(|errno| format!("unshare: {}", said(&errno)))?;
     for (file, written) in [
         ("/proc/self/setgroups", "deny".to_owned()),

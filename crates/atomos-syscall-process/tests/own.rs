@@ -2,19 +2,24 @@
 
 //! The calls whose effect is the whole process's, each held in a process of
 //! its own (§5d rule 36): its signals' handlers, its mask of permissions,
-//! the descriptors it hands on, the orphans it takes in, and the end of its
-//! parent it hears. A test of a
-//! harness runs beside others on threads of one process; this is a program
-//! of its own, run once, that panics on the first claim that fails.
+//! the descriptors it hands on, the orphans it takes in, the end of its
+//! parent it hears, and the user and network namespaces it enters, whose
+//! loopback it brings up. A test of a harness runs beside others on threads
+//! of one process; this is a program of its own, run once, that panics on
+//! the first claim that fails.
 
 use std::io::{BufRead as _, BufReader, Read as _};
+use std::net::UdpSocket;
+use std::os::unix::fs::MetadataExt as _;
 use std::process::Stdio;
 use std::time::Duration;
 
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::netdevice::{self, InterfaceFlags};
 use atomos_syscall_process::process::{
     self, Pid, Signal, WaitId, WaitIdOptions, kill_process, note_signals, noted_signal,
 };
+use atomos_syscall_process::thread::{self, UnshareFlags};
 
 /// What a child of this program is to be: the role it is started in.
 const ROLE: &str = "ATOMOS_SYSCALL_PROCESS_ROLE";
@@ -32,11 +37,112 @@ fn main() {
         inheritor();
         return;
     }
+    if std::env::var_os(ROLE).is_some_and(|role| role == "namespaced") {
+        namespaced();
+        return;
+    }
     a_noted_signal_is_kept_rather_than_ending_the_process();
     the_mask_is_set_and_the_one_before_handed_back();
     the_signal_a_parent_s_end_sends_is_set_and_taken_away();
     every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now();
+    a_network_of_its_own_has_its_loopback_brought_up_by_its_flags();
     an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end();
+}
+
+/// The role of a child that enters a user and a network namespace of its
+/// own, as the CI's driver starts a test program (decision 0200): one
+/// thread, as a program is at its start, the one a user namespace is
+/// granted to. Its user and group mapped to themselves, it holds
+/// `CAP_NET_ADMIN` in the network it made, whose loopback is down -- the
+/// network has no route, so nothing reaches the loopback's address --
+/// until its flags are set with `UP`; then a datagram sent to that address
+/// arrives. It panics on the first claim that fails, and its status says
+/// so.
+fn namespaced() {
+    // Read before the user namespace is entered, where they are unmapped.
+    let ours = std::fs::metadata("/proc/self").expect("this process");
+    let (user, group) = (ours.uid(), ours.gid());
+    thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNET).expect("unshared");
+    std::fs::write("/proc/self/setgroups", "deny").expect("setgroups denied");
+    std::fs::write("/proc/self/uid_map", format!("{user} {user} 1")).expect("user mapped");
+    std::fs::write("/proc/self/gid_map", format!("{group} {group} 1")).expect("group mapped");
+    let ours = std::fs::metadata("/proc/self").expect("this process");
+    assert_eq!(
+        (ours.uid(), ours.gid()),
+        (user, group),
+        "mapped to themselves"
+    );
+
+    let socket = UdpSocket::bind("0.0.0.0:0").expect("a socket");
+    let down = netdevice::interface_flags(&socket, "lo").expect("its flags");
+    assert_eq!(down, InterfaceFlags::LOOPBACK, "made down");
+    let unreached = socket
+        .send_to(b"atomos", "127.0.0.1:9")
+        .expect_err("no route while it is down");
+    assert_eq!(
+        Errno::from_io_error(&unreached),
+        Some(Errno::from_raw_os_error(libc::ENETUNREACH))
+    );
+    assert_eq!(
+        netdevice::set_interface_flags(&socket, "atomos-none", down | InterfaceFlags::UP),
+        Err(Errno::NODEV)
+    );
+
+    netdevice::set_interface_flags(&socket, "lo", down | InterfaceFlags::UP).expect("set");
+    let up = netdevice::interface_flags(&socket, "lo").expect("its flags");
+    assert!(
+        up.contains(InterfaceFlags::LOOPBACK | InterfaceFlags::UP),
+        "{up:?}"
+    );
+    let receiver = UdpSocket::bind("127.0.0.1:0").expect("its address once it is up");
+    let to = receiver.local_addr().expect("its port");
+    // The datagram read by a thread of its own and handed over, waited for
+    // until the claim's deadline: a process that ends on a failed claim
+    // ends the thread with it.
+    let (handed, arrival) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut arrived = [0; 16];
+        let _ = handed.send(
+            receiver
+                .recv_from(&mut arrived)
+                .map(|(length, from)| (arrived[..length].to_vec(), from)),
+        );
+    });
+    let sender = UdpSocket::bind("127.0.0.1:0").expect("its address");
+    sender.send_to(b"atomos", to).expect("sent");
+    let (arrived, from) = arrival
+        .recv_timeout(WITHIN)
+        .expect("arrived within the deadline")
+        .expect("read");
+    assert_eq!(
+        (arrived.as_slice(), from),
+        (&b"atomos"[..], sender.local_addr().expect("its port"))
+    );
+
+    // And down again, by the set it read: the flag taken away.
+    netdevice::set_interface_flags(&socket, "lo", up - InterfaceFlags::UP).expect("set");
+    assert!(
+        !netdevice::interface_flags(&socket, "lo")
+            .expect("its flags")
+            .contains(InterfaceFlags::UP)
+    );
+}
+
+fn a_network_of_its_own_has_its_loopback_brought_up_by_its_flags() {
+    // This program again, in the role of the child: a process of one
+    // thread, which this one, with its threads, cannot be.
+    let program = std::env::current_exe().expect("this program");
+    let output = atomos_testkit::run::command(&program)
+        .env(ROLE, "namespaced")
+        .stdin(Stdio::null())
+        .output()
+        .expect("ran");
+    assert!(
+        output.status.success(),
+        "{}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 /// The role of a grandchild: the end of the shell that started it heard as
