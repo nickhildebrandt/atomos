@@ -96,6 +96,22 @@ WantedBy=timers.target
 #
 #  atomos's messages, as journalctl -x explains them (decision 0256).
 
+-- 92a8b61d9b0a4ceda9a547d2fcf64ce6
+Subject: A person's authentication failed
+Defined-By: atomos
+
+The login daemon ran PAM's authentication for an account and it did not succeed. ATOMOS_ACCOUNT names the account, ATOMOS_CALLER who asked, and ATOMOS_STATUS PAM's status, which says why: a wrong password (PAM_AUTH_ERR), an account that may not log in now (PAM_ACCT_EXPIRED, PAM_NEW_AUTHTOK_REQD, PAM_PERM_DENIED), or a stack that could not judge (PAM_SYSTEM_ERR, PAM_AUTHINFO_UNAVAIL), where the daemon fails closed. Shipped to a security receiver as OCSF's Authentication, a logon that failed.
+
+What to do: One failure is a mistyped password. Many for one account in a short time are guesses, which the password policy's throttle slows down: find who asked, and whether the account's password must be changed. A stack that could not judge needs its PAM configuration and the entries around this one read.
+
+-- 87be9985409446bda54ad784726c6c44
+Subject: A person authenticated
+Defined-By: atomos
+
+The login daemon ran PAM's authentication for an account and it succeeded: the person proved they are who the account is. ATOMOS_ACCOUNT names the account, ATOMOS_CALLER who asked -- the greeter, a session's lock screen, or root for a service of the machine's such as the text console's login or polkit. Shipped to a security receiver as OCSF's Authentication, a logon that succeeded.
+
+What to do: Nothing, where the person was meant to log in. Where nobody should have, the account's password is known to someone else: change it, and read the entries of the same account before this one for the guesses that led to it.
+
 -- fdace22a75b84508b6bb5001fb225e10
 Subject: Entries left out for their number
 Defined-By: atomos

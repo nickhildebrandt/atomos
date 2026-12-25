@@ -585,7 +585,8 @@ fn placed_by_tests(out: &mut String, config: &Config) {
 
 /// The receiver `config` ships its journal to (roadmap M7.5), a `telemetry`
 /// line: where the machine ships it, which a vault opened at boot needs --
-/// nowhere else is the shipper built.
+/// nowhere else is the shipper built -- and a `siem` line, the security
+/// receiver, where the project names one (roadmap M7.55).
 fn shipped_to(out: &mut String, config: &Config) {
     if let Some(telemetry) = config
         .telemetry
@@ -593,6 +594,9 @@ fn shipped_to(out: &mut String, config: &Config) {
         .filter(|_| config.ships_its_journal())
     {
         world_line(out, Kind::Telemetry, &[&telemetry.value.to.value]);
+        if let Some(security) = telemetry.value.security() {
+            world_line(out, Kind::Siem, &[&security.to.value]);
+        }
     }
 }
 

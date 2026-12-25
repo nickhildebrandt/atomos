@@ -471,6 +471,24 @@ fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
         assert!(shipping.contains(said), "{said}");
     }
     assert!(!shipping.contains("atomos-testd.service.d"), "no page");
+    assert!(
+        !shipping.contains("atomos-node-security.service.d"),
+        "{shipping}"
+    );
+    // A security receiver beside it (roadmap M7.55): its shipper's unit is
+    // told the same, and its name resolves to the host too.
+    let secured = layer(
+        "telemetry\thttps://telemetry.office.example.com:4318/otlp\n\
+         siem\thttps://siem.office.example.com:6514\n",
+    );
+    for said in [
+        "etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf",
+        "etc/systemd/system/atomos-node-security.service.d/95-atomos-test-world.conf",
+        "127.0.0.1\tlocalhost\n10.0.2.2\ttelemetry.office.example.com\n10.0.2.2\t\
+         siem.office.example.com\n",
+    ] {
+        assert!(secured.contains(said), "{said}");
+    }
     let unshipped = layer("clock\tptbtime1.ptb.de\n");
     assert!(
         !unshipped.contains("atomos-node-journal.service.d")
