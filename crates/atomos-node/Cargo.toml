@@ -87,6 +87,9 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# OCSF's schema read, the oracle every security event is held to
+# (tests/ocsf.rs).
+atomos-json = { workspace = true }
 # The tests of the observer of isolation in a network namespace of their
 # own, entered before any thread is started (`tests/isolation.rs`): the
 # harness of decision 0104.
