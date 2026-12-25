@@ -281,7 +281,7 @@ fn within_an_isolated_network_a_pair_reaches_the_machines_openings_and_none_narr
     // backup's endpoints, each accepted from its peer alone, Q-454).
     // Oracle: R3 -- the same-network pair reaches exactly the first; a
     // line between two machines is no service of the network's.
-    let keeper = pooled("10.0.1.2", "    holds: backups\n", "");
+    let keeper = pooled("10.0.1.2", "    holds: [backups]\n", "");
     let files = pooled("10.0.1.20", "", &ssh_on("a"));
     let config = router_among(&[("keeper", &keeper), ("files", &files)], "");
     // The configuration does narrow the two endpoints: the case is the one

@@ -3,7 +3,7 @@
 //! `backup` ([Q-454], [decision 0058]): a project's machines backed up by ZFS
 //! raw sends, pulled by the backup hub of their site, which holds no key.
 //!
-//! Nobody writes where a machine backs up. A pool that `holds: backups` makes
+//! Nobody writes where a machine backs up. A pool that `holds: [backups]` makes
 //! its machine its site's hub, and every single machine of that site with a
 //! pool is backed up there: the hub pulls each of its datasets' snapshots as
 //! a raw stream -- the blocks as they lie on the disk, encrypted with the
@@ -1071,19 +1071,6 @@ pub fn calendar(days: u64) -> String {
         7 => "weekly".to_owned(),
         _ => format!("*-*-1/{days}"),
     }
-}
-
-/// What a pool holds besides its datasets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Holds {
-    /// The backups of its site's machines: its machine is the site's hub.
-    Backups,
-    /// The machine's own state -- its journal, its runtime vault, what its
-    /// services keep -- where it has several pools: a choice, written on
-    /// one of them (Q-518). On a machine with one pool, its state is there,
-    /// which follows.
-    State,
 }
 
 /// The project's `backup`: how often its machines are backed up, and how

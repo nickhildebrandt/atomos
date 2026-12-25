@@ -804,7 +804,7 @@ fn a_backup_hub_needs_the_machines_it_pulls_and_they_it() {
              datasets:\n      - name: srv\n        path: /srv\n{extra}"
         )
     };
-    let keeper = file("192.168.10.2", "    holds: backups\n");
+    let keeper = file("192.168.10.2", "    holds: [backups]\n");
     let files = file("192.168.10.20", "");
     let machines = machines_of(source, &[("keeper", &keeper), ("files", &files)]);
     let named = |name: &str| {

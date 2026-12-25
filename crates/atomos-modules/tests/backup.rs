@@ -26,7 +26,7 @@ const PUBLIC: &str =
 
 /// `keeper`, the hub, its vault opened at boot.
 const KEEPER: &str = "networks:\n  - network: lab\n    address: 10.9.0.2\nvault:\n  unlock: \
-                      passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: backups\n";
+                      passphrase\npools:\n  - name: backups\n    disks: 2\n    holds: [backups]\n";
 
 /// `files`, its vault opened at boot by `unlock`, with `more` at its end.
 fn files(unlock: &str, more: &str) -> String {

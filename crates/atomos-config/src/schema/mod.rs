@@ -702,17 +702,13 @@ impl Config {
 
     /// The pool that holds the machine's own state -- its journal, its
     /// runtime vault, what its services keep (decision 0100): its one pool,
-    /// and of several, the one that says `holds: state`, which a machine of
+    /// and of several, the one that says `holds: [state]`, which a machine of
     /// several pools writes on one. None without a pool.
     #[must_use]
     pub fn state_holder(&self) -> Option<&storage::Pool> {
         match self.pools.as_slice() {
             [only] => Some(only),
-            pools => pools.iter().find(|pool| {
-                pool.holds
-                    .as_ref()
-                    .is_some_and(|holds| holds.value == backup::Holds::State)
-            }),
+            pools => pools.iter().find(|pool| pool.holds(storage::Holds::State)),
         }
     }
 

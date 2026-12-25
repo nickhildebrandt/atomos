@@ -9,6 +9,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
+use atomos_config::project::placement::{self, Placement};
 use atomos_config::project::plane::{self, Kind, Management, Trigger};
 use atomos_config::project::{self, Entry, MachineFile, Project};
 use proptest::prelude::*;
@@ -122,7 +123,7 @@ fn files_text(written: &[Reason]) -> [String; 3] {
     let mut beta = "networks:\n  - network: lan\n".to_owned();
     if written.contains(&Reason::Backups) {
         beta.push_str(
-            "pools:\n  - name: data\n    disks: 2\n    holds: backups\n    datasets:\n      - \
+            "pools:\n  - name: data\n    disks: 2\n    holds: [backups]\n    datasets:\n      - \
              name: srv\n        path: /srv\n",
         );
     }
@@ -326,7 +327,7 @@ const DESK: &str = "networks:\n  - network: lan\ndesktop:\n  users: [ada]\n";
 
 fn best(machines: &[(&str, &str)]) -> Option<String> {
     let read = placing(machines);
-    plane::best(&read.project, &read.files())
+    placement::best(&read.project, &read.files(), Placement::Plane, None)
 }
 
 /// Verifies: REQ-PLANE-12. Technique: partition. Oracle: specification.

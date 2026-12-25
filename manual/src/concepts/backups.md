@@ -21,7 +21,7 @@ for its own and opens it with its own key.
 
 ## The hub
 
-A pool with `holds: backups` makes its machine the backup hub of its site.
+A pool with `holds: [backups]` makes its machine the backup hub of its site.
 The hub pulls every single machine of the site that has a pool and reaches
 it on a network both share at a fixed address. It never pulls itself, and a
 site has one hub. The project says how often and how long, once for all:

@@ -563,7 +563,7 @@ nothing is written -- does not exist: what was one is now the
   judges what was written, and never turns a field into a required one.
 - **S-CLASS-7 (D7). A choice is written exactly where it applies.** Where
   it applies is itself a consequence of the files: `file_cache` on a
-  machine with a pool, `sleep` on one that provides nothing, `holds: state`
+  machine with a pool, `sleep` on one that provides nothing, `holds: [state]`
   on one with several pools, `updates.reachable_from` on a single machine
   of a project that admits an administrator, the backup's `every` and
   `keep` where a pool of the project holds backups. Where a choice applies
@@ -998,7 +998,7 @@ today, with what ends it.
 | `group` | A group of accounts by its name, the group owning a copied file, `root` where it is not written, or in a test a group the machine is to know. | singular; value; a test's kind | standard: POSIX.1-2017 | `gid` |
 | `groups` | The supplementary groups an account is a member of, by their names; its own group is made regardless. | plural; values | standard: POSIX.1-2017 | `gids`, `memberships` |
 | `hardware` | The coarse categories of hardware the machine has to work with, which bring their drivers and firmware, `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio` or `wifi`. | mass; values | English | `devices`, `drivers`, `firmware` |
-| `holds` | What a pool holds, `backups` or `state`, and in a test whether the asserted property holds or is asked not to. *Departs:* A pool's `holds` and a test's `holds` are two senses of one word; M3.178 renames the pool's `purpose`. The test's stays, the owner's word (Q-337 d) and S-BOOLEAN-6's one stated exception. | verb; value | English |  |
+| `holds` | What a pool holds, a set of `backups`, `state`, `builds` and `tests`, and in a test whether the asserted property holds or is asked not to. *Departs:* A pool's `holds` and a test's `holds` are two senses of one word; M3.178 renames the pool's `purpose`. The test's stays, the owner's word (Q-337 d) and S-BOOLEAN-6's one stated exception. | verb; value | English |  |
 | `host_keys` | Each single machine's SSH host key as an administrator vouched for it, by the machine's name, which the project's SSH host authority certifies. | plural; entries | tool: OpenSSH | `known_hosts`, `fingerprints` |
 | `hostname` | What the machine is called, in its settings file where the file names it, left out for a class's device. | singular; value | standard: RFC 1123 | `name`, `host` |
 | `http` | In a test, a page by its URL that the machine answers with `status`, asked with `method` and `body`, holding `contains` or what `json` selects where the test says so, asked from `from` at the machine's address on `network`. | singular; value | standard: RFC 9110 | `url`, `web`, `page` |
@@ -1174,6 +1174,7 @@ today, with what ends it.
 | `apart` | Two workloads restored each to its own latest instant. | `restore` | adverb | English |  |
 | `backups` | A pool holds the copies a backup hub pulls of other machines. | `holds` | plural | English | `data`, `archive` |
 | `beacondb` | Positions are looked up with BeaconDB, the free service that answers from the networks a device sees. | `lookup` | singular | tool: BeaconDB | `mozilla`, `ichnaea` |
+| `builds` | A pool holds a managed project's builds, the cache its images are built from. | `holds` | plural | English | `ci` |
 | `chap` | A PPP link authenticates by the Challenge Handshake Authentication Protocol. | `authentication` | singular | standard: RFC 1994 |  |
 | `consumer` | A machine joins a network that another machine, of the project or not, runs. | `role` | singular | atomos: No general word names a machine's part on one network both ways without naming what the machine is; "client" and "server" name programs, "router" and "host" what a machine is (Q-465), and the attachment's field yields the word "role" to people's roles when M3.34 is designed. | `client`, `host` |
 | `dhcp` | A machine's address on a network is the one the network's DHCP server hands it, a word no address can spell. | `address` | singular | standard: RFC 2131 | `auto`, `dynamic` |
@@ -1197,6 +1198,7 @@ today, with what ends it.
 | `split` | A tunnel's device sends through the tunnel only what is for the network it joins. | `tunnel` | participle | English | `partial` |
 | `ssh` | In a test of an audit, the machine's SSH server is audited, a word no TLS server name of the test can spell. | `audit` | singular | tool: OpenSSH |  |
 | `state` | A pool holds the machine's own state -- its journal, its runtime vault, what its services keep -- where it has several pools. | `holds` | mass | English | `data`, `persistence` |
+| `tests` | A pool holds a managed project's tests, the simulation and the newest backups restored into it. | `holds` | plural | English | `runner` |
 | `text` | A kiosk shows its application on the text console. | `display` | mass | English | `console`, `tty` |
 | `together` | Two workloads restored to one instant, the one their data was taken at together. | `restore` | adverb | English |  |
 | `tpm` | The vault opens at boot by the machine's Trusted Platform Module, the one regular way (Q-405). | `unlock` | singular | standard: ISO/IEC 11889 | `auto` |

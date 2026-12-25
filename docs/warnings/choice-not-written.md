@@ -24,10 +24,14 @@ error[choice-not-written]: gw01.atomos.yaml: `keyboard` is not written
 ```
 
 Where a choice applies is itself a consequence of the files: `file_cache`
-on a machine with a pool, `sleep` on one that provides nothing, `holds:
-state` on one with several pools, the project's `time.servers` where a
-machine of it takes time from the internet ([the
-rules](../schema/rules.md), D7). A site's `people` is required with
+on a machine with a pool, `sleep` on one that provides nothing, `state`
+in a pool's `holds` on one with several pools, the project's
+`time.servers` where a machine of it takes time from the internet ([the
+rules](../schema/rules.md), D7) -- and, once the plane's scheduler is
+built (roadmap M9.24), `builds` and `tests` in the `holds` of a pool of a
+managed project's single machines, proposed on the machine the placement
+model recommends, in place of the list its pool writes where it writes
+one. A site's `people` is required with
 nothing recommended: the line proposed writes `<count>`, which reads as
 no number until the file writes its own.
 

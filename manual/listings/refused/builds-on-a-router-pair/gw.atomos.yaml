@@ -1,0 +1,32 @@
+# gw -- a router pair: two machines built from this one file, which
+# provide the office together, with a pool that would hold the project's
+# builds.
+
+# How the image reaches its machines: installed on their own disks.
+target: installation
+
+# The keyboard and the language of the console.
+keyboard: gb
+locale: en_GB.UTF-8
+
+# The networks the pair is on: the office it provides, the uplink it goes
+# out by.
+networks:
+  - network: office
+    role: provider
+  - network: uplink
+    role: consumer
+
+# Where the pair asks the names it does not know.
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+# The vault, opened by a passphrase at boot.
+vault:
+  unlock: passphrase
+
+# A pool on the machines' own disks.
+pools:
+  - name: tank
+    disks: 2
+    holds: [builds]

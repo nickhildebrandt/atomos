@@ -512,7 +512,7 @@ fn kept(path: &str, named: &Spanned<String>, config: &Config) -> Result<(), Erro
         return Err(refusal(
             (
                 "a member without a pool that holds its state",
-                "a machine with a pool, or of several the one that `holds: state`",
+                "a machine with a pool, or of several the one that `holds: [state]`",
             ),
             format!("{:?}", named.value),
             "a member keeps etcd's data, the cluster's state, on its pool: a member that lost \

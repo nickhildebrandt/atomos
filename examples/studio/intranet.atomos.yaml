@@ -38,7 +38,7 @@ services:
 pools:
   - name: backups
     disks: 2
-    holds: backups
+    holds: [backups]
 
 # The key it pulls with is kept in the vault, opened at boot by its
 # passphrase until the TPM is (roadmap M8.4).
