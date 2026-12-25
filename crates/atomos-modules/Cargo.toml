@@ -40,6 +40,14 @@ name = "machine_unique"
 required-features = ["network"]
 
 [[test]]
+# A whole build of a machine with nothing of its own, whose image carries no
+# procps: both halves in one binary, as the apt test.
+harness = false
+name = "hardening_built"
+# Debian's packages come from a mirror.
+required-features = ["network"]
+
+[[test]]
 # Both halves in one binary, as the apt test: OpenZFS built for real in the
 # sandbox, against Debian's headers and OpenZFS's own release.
 harness = false
@@ -150,12 +158,20 @@ atomos-namespace = { workspace = true }
 # between the module and the program, as the threats module's is with its
 # fetcher.
 atomos-node = { workspace = true }
+# The names and paths the base modules' constructors declare in, from the
+# leaf of owned objects the composition keys by (decision 0275 point 5,
+# roadmap M3.170).
+atomos-objects = { workspace = true }
 # The slice of a person's session and the name of a part's unit, written
 # by the one function the compositor grants a shell's role by (decision
 # D-20261223-0720-3).
 # An app's unit's name, written by the one function every service that
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
+# The print service (decision 0249): the threads it may run and the path
+# its socket serves at -- one place, the program's own, as the scan
+# service's are.
+atomos-printd = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit
 # writer puts in the unit.
@@ -188,10 +204,6 @@ atomos-template = { workspace = true }
 # format and one set of places between the module and the program
 # (decision 0207), as the telemetry module's are with its shipper.
 atomos-time = { workspace = true }
-# The marker the time service keeps beside its status record while it holds
-# the clock synchronised, which the time module's path unit waits for: its
-# one definition, beside the record's (decision 0207).
-atomos-time-record = { workspace = true }
 # Unbound's control socket, which the resolver's configuration names and the
 # threat feeds' loader tells it over: one place, as the ingress module's
 # names are with its loader (decision 0313).
@@ -277,10 +289,6 @@ atomos-update = { workspace = true }
 # over every mix of links that were there and links an install made.
 proptest = { workspace = true }
 serde_json = { workspace = true }
-# The derivation's source, read as Rust for the strings it writes claims'
-# ids with: the module contract's reverse check, exact where a text search
-# misses ids in helpers and macros (decision 0007).
-syn = { features = ["full", "parsing", "visit"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
