@@ -1,0 +1,302 @@
+# curl 8.24.0: libcurl on OpenSSL 3.5 (D-20261223-0229-4: OpenSSL alone,
+# curl on it), HTTP and HTTPS alone (the coordinator's ruling 5 of
+# 2026-12-24), HTTP/2 through nghttp2, the public suffix list through
+# libpsl's built-in data, gzip/deflate (zlib; zlib-rs's libz.so.1 in the
+# line), brotli and zstd content encodings. Consumers (TSV needed_by,
+# checked): appstream (R2); gst-plugins-bad's curl elements (R3; its
+# FTP/SMTP/SFTP sinks lose their protocols here). The TSV's "OpenZFS
+# keylocation (N2)" is void: D-20261222-2332 builds OpenZFS without
+# libcurl. The curl command is in no image, only the build environment
+# (ruling 5): declared development.
+#
+# Left out: GnuTLS and every other TLS library; GSS-API/Kerberos and SPNEGO;
+# libssh2 and libssh; libidn2 (international host names are lost,
+# debianexit report 1.3); GSASL; HTTP/3 (ngtcp2, nghttp3, quiche); c-ares
+# (the threaded resolver instead). NTLM needs no switch: 8.24.0 removed it
+# (docs/DEPRECATE.md:55, RELEASE-NOTES:12), as SMB (8.23.0), RTMP (8.20.0)
+# and TLS-SRP (8.22.0) before it (docs/DEPRECATE.md:49-54). Every other
+# protocol configure.ac offers is off (configure.ac:784-1100, 5048-5054):
+# FTP, FILE, IPFS, LDAP, LDAPS, RTSP, DICT, TELNET, TFTP, POP3, IMAP, SMTP,
+# GOPHER, MQTT, WebSockets -- `Protocols: http https`.
+#
+# curl records a protocol or feature turned off as a definition MADE --
+# `#define CURL_DISABLE_FTP 1` (configure.ac:820) -- and leaves it
+# undefined where on: those switches name an inverse_define.
+#
+# Trust anchors: OpenSSL's default store (ruling 5). --without-ca-bundle
+# and --without-ca-path keep configure from taking whatever bundle and
+# directory the build host has (acinclude.m4:1081-1144 probes
+# /etc/pki/..., /etc/ssl/certs/ca-certificates.crt, ... and /etc/ssl/certs
+# on the machine that builds); --with-ca-fallback makes libcurl ask OpenSSL
+# for its default locations (X509_STORE_set_default_paths,
+# lib/vtls/openssl.c:3071-3079): with OpenSSL's --openssldir=/etc/ssl
+# (openssl.yaml) the hashed directory /etc/ssl/certs, the trust module's
+# (crates/atomos-cryptography/src/tls/trust.rs:57), /etc/ssl/cert.pem
+# (which nothing lays), and OpenSSL's SSL_CERT_DIR/SSL_CERT_FILE.
+#
+# No static archive: --disable-static, held to the answer configure logs
+# for libtool's check, `whether to build static libraries`, 'no' (curl
+# keeps the choice for curl-config too, in the output variable
+# ENABLE_STATIC, configure.ac:5167-5168). The
+# release's configure is GNU Autoconf 2.71's and takes all five of the
+# line's directories (configure:1744-1747), so `directories` is not
+# written.
+#
+# Laid by make install with no switch or target of the release's own that
+# leaves it out (the top Makefile.am:98 installs lib, docs, src and
+# scripts together): /usr/bin/curl (src/Makefile.am:49), wcurl
+# (scripts/Makefile.am:33, a /bin/sh script), curl-config (Makefile.am:78,
+# a /bin/sh script), libcurl.m4 (docs/libcurl/Makefile.am:36-37) and
+# libtool's .la: all declared development.
+#
+# Check: the release's suite (`make test`, runtests.pl) with TFLAGS=-n,
+# runtests' own "no valgrind" (tests/runtests.pl:2448-2449): on a build
+# host with valgrind, test 3300 (thread-pool unit test) fails under it 4
+# times in 6 with a "possibly lost" thread-local block (glibc's
+# allocate_dtv) and passes 6 in 6 without. The suite needs an `openssl`
+# command to make its certificates (tests/certs/genserv.pl), which the
+# line's OpenSSL recipe provides.
+name: curl
+version: 8.24.0
+tag: curl-8_24_0
+released: 2026-12-09T06:47:27Z
+licence:
+  expression: curl
+  verified_in: [COPYING:1-22]
+source:
+  url: https://curl.se/download/curl-8.24.0.tar.xz
+  sha256: fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
+  size: 3043492
+  signature:
+    url: https://curl.se/download/curl-8.24.0.tar.xz.asc
+    over: file
+    key:
+      file: curl.asc
+      sha256: 611b56d9f0605025f37b18ae517d6e5e44559025ec6de9d14c9b9ec9e3257b9a
+watch:
+  listing: https://curl.se/download/
+  fixes_in: series
+build:
+  autotools:
+    switches:
+      # TLS: OpenSSL alone.
+      - with: openssl
+        verified_in: ["configure.ac:260-270", "m4/curl-openssl.m4:217"]
+        reason: {decision: D-20261223-0229-4}
+        define: USE_OPENSSL
+      - without: gnutls
+        verified_in: ["configure.ac:272-279", "m4/curl-gnutls.m4:103"]
+        reason: {decision: D-20261223-0229-4}
+        define: USE_GNUTLS
+      - without: mbedtls
+        verified_in: ["configure.ac:281-288", "m4/curl-mbedtls.m4:46,73"]
+        reason: {decision: D-20261223-0229-4}
+        define: USE_MBEDTLS
+      - without: wolfssl
+        verified_in: ["configure.ac:290-297", "m4/curl-wolfssl.m4:110"]
+        reason: {decision: D-20261223-0229-4}
+        define: USE_WOLFSSL
+      - without: rustls
+        verified_in: ["configure.ac:299-307", "m4/curl-rustls.m4:99,136,176"]
+        reason: {decision: D-20261223-0229-4}
+        define: USE_RUSTLS
+      # Trust anchors: OpenSSL's default store (header, ruling 5).
+      - without: ca-bundle
+        verified_in: ["acinclude.m4:1026-1036,1148-1153"]
+        reason: {row: M24.18}
+        define: CURL_CA_BUNDLE
+      - without: ca-path
+        verified_in: ["acinclude.m4:1037-1048,1154-1157"]
+        reason: {row: M24.18}
+        define: CURL_CA_PATH
+      - with: ca-fallback
+        verified_in: ["acinclude.m4:1164-1179", "lib/vtls/openssl.c:3071-3079"]
+        reason: {row: M24.18}
+        define: CURL_CA_FALLBACK
+      # HTTP/2; no HTTP/3.
+      - with: nghttp2
+        verified_in: ["configure.ac:3104-3107,3174"]
+        reason: {row: M24.18}
+        define: USE_NGHTTP2
+      - without: ngtcp2
+        verified_in: ["configure.ac:3202-3205,3262"]
+        reason: {decision: D-20261223-0556-4}
+        define: USE_NGTCP2
+      - without: nghttp3
+        verified_in: ["configure.ac:3651-3654,3712"]
+        reason: {decision: D-20261223-0556-4}
+        define: USE_NGHTTP3
+      - without: quiche
+        verified_in: ["configure.ac:3756-3759,3822"]
+        reason: {decision: D-20261223-0556-4}
+        define: USE_QUICHE
+      # Libraries used: the public suffix list, content encodings.
+      - with: libpsl
+        verified_in: ["configure.ac:2274-2277,2324,2340"]
+        reason: {row: M24.18}
+        conditional: USE_LIBPSL
+      - with: zlib
+        verified_in: ["configure.ac:1435-1438,1546"]
+        reason: {row: M24.18}
+        conditional: CURL_HAVE_ZLIB
+      - with: brotli
+        verified_in: ["configure.ac:1557-1560,1619"]
+        reason: {row: M24.18}
+        define: HAVE_BROTLI
+      - with: zstd
+        verified_in: ["configure.ac:1655-1658,1709"]
+        reason: {row: M24.18}
+        define: HAVE_ZSTD
+      # Libraries left out (the removal list, debianexit report 1.3).
+      - without: libidn2
+        verified_in: ["configure.ac:2962-2965,3072"]
+        reason: {row: M24.18}
+        define: HAVE_LIBIDN2
+      - without: libssh2
+        verified_in: ["configure.ac:2421-2427,2482"]
+        reason: {row: M24.18}
+        define: USE_LIBSSH2
+      - without: libssh
+        verified_in: ["configure.ac:2428-2434,2558"]
+        reason: {row: M24.18}
+        define: USE_LIBSSH
+      - without: gssapi
+        verified_in: ["configure.ac:1884-1895,1974"]
+        reason: {decision: D-20261223-0229-4}
+        define: HAVE_GSSAPI
+      - without: libgsasl
+        verified_in: ["configure.ac:2347-2350,2410"]
+        reason: {decision: D-20261223-0556-4}
+        conditional: USE_GSASL
+      # Authentication left out with GSS-API.
+      - disable: kerberos-auth
+        verified_in: ["configure.ac:4520-4526"]
+        reason: {decision: D-20261223-0229-4}
+        inverse_define: CURL_DISABLE_KERBEROS_AUTH
+      - disable: negotiate-auth
+        verified_in: ["configure.ac:4540-4546"]
+        reason: {decision: D-20261223-0229-4}
+        inverse_define: CURL_DISABLE_NEGOTIATE_AUTH
+      # Every protocol but HTTP and HTTPS (ruling 5).
+      - disable: ldap
+        verified_in: ["configure.ac:872-878"]
+        reason: {decision: D-20261223-0229-4}
+        inverse_define: CURL_DISABLE_LDAP
+      - disable: ldaps
+        verified_in: ["configure.ac:892-898"]
+        reason: {decision: D-20261223-0229-4}
+        inverse_define: CURL_DISABLE_LDAPS
+      - disable: dict
+        verified_in: ["configure.ac:970-976"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_DICT
+      - disable: file
+        verified_in: ["configure.ac:830-836"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_FILE
+      - disable: ftp
+        verified_in: ["configure.ac:814-820"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_FTP
+      - disable: gopher
+        verified_in: ["configure.ac:1077-1083"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_GOPHER
+      - disable: imap
+        verified_in: ["configure.ac:1043-1049"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_IMAP
+      - disable: mqtt
+        verified_in: ["configure.ac:1094-1100"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_MQTT
+      - disable: pop3
+        verified_in: ["configure.ac:1026-1032"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_POP3
+      - disable: rtsp
+        verified_in: ["configure.ac:925-931"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_RTSP
+      - disable: smtp
+        verified_in: ["configure.ac:1060-1066"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_SMTP
+      - disable: telnet
+        verified_in: ["configure.ac:987-993"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_TELNET
+      - disable: tftp
+        verified_in: ["configure.ac:1009-1015"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_TFTP
+      - disable: websockets
+        verified_in: ["configure.ac:5048-5054"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_WEBSOCKETS
+      - disable: ipfs
+        verified_in: ["configure.ac:846-852"]
+        reason: {decision: D-20261223-0556-4}
+        inverse_define: CURL_DISABLE_IPFS
+      # Defaults the build host would otherwise decide.
+      - enable: ipv6
+        verified_in: ["configure.ac:1745-1790"]
+        reason: {row: M24.18}
+        define: USE_IPV6
+      - enable: threaded-resolver
+        verified_in: ["m4/curl-confopts.m4:34-70", "configure.ac:4283,4351"]
+        reason: {row: M24.18}
+        define: USE_RESOLV_THREADED
+      - disable: ares
+        verified_in: ["m4/curl-confopts.m4:75-100,460"]
+        reason: {row: M24.18}
+        define: USE_ARES
+      - enable: unix-sockets
+        verified_in: ["configure.ac:4608-4632"]
+        reason: {row: M24.18}
+        define: USE_UNIX_SOCKETS
+      - enable: symbol-hiding
+        verified_in: ["m4/curl-confopts.m4:198-236,383"]
+        reason: {row: M24.18}
+        conditional: DOING_CURL_SYMBOL_HIDING
+      # No documentation (on the web only).
+      - disable: docs
+        verified_in: ["configure.ac:1155-1173,4269"]
+        reason: {decision: D-20261223-0309}
+        conditional: BUILD_DOCS
+      - disable: manual
+        verified_in: ["configure.ac:1132-1146,4280"]
+        reason: {decision: D-20261223-0309}
+        conditional: USE_MANUAL
+      # No static archive, held to libtool's logged answer.
+      - disable: static
+        verified_in: ["m4/ltoptions.m4:214-245", "configure.ac:5167-5168"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
+check:
+  command: [make, test, TFLAGS=-n]
+outputs:
+  runtime:
+    - file: /usr/lib/libcurl.so.4.8.0
+      mode: "0644"
+    - link: /usr/lib/libcurl.so.4
+      target: libcurl.so.4.8.0
+  development:
+    # The curl command: in no image, the build environment's (ruling 5).
+    - file: /usr/bin/curl
+      mode: "0755"
+    - directory: /usr/include/curl
+    - link: /usr/lib/libcurl.so
+      target: libcurl.so.4.8.0
+    - file: /usr/lib/libcurl.la
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libcurl.pc
+      mode: "0644"
+    - file: /usr/share/aclocal/libcurl.m4
+      mode: "0644"
+    - file: /usr/bin/curl-config
+      mode: "0755"
+    # wcurl: a /bin/sh download wrapper, laid with no switch (header).
+    - file: /usr/bin/wcurl
+      mode: "0755"

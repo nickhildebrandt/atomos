@@ -24,11 +24,12 @@
 # x86_64 Clang up to 18.1.8 as checked (mpfr.org/mpfr-4.2.2/,
 # "Platforms"). Not yet reduced to a Clang or an MPFR report.
 #
-# FORMAT GAPS: --with-gmp=<dir> (configure.ac:117-127) is a switch with a
-# value, and --disable-static (libtool, configure.ac:452 LT_INIT) has no
-# conditional, definition or summary line in MPFR's config.log; neither
-# can be written, so the plan as written would also install
-# /usr/lib/libmpfr.a. The evidence build passed both.
+# --disable-static (libtool, configure.ac:452 LT_INIT) is held to the
+# result configure logs for libtool's check, `whether to build static
+# libraries`. GMP is found where the build's environment lays it, as every
+# library a recipe builds against: the evidence build gave its directory
+# by --with-gmp=<dir> (configure.ac:117-127), which the environment makes
+# needless.
 # MPFR installs its Texinfo manual and, as dist_doc_DATA, its AUTHORS,
 # BUGS, COPYING, COPYING.LESSER, NEWS, TODO, FAQ.html and examples
 # (Makefile.am:46-49, doc/Makefile.am:23-25), with no switch to leave
@@ -73,6 +74,14 @@ build:
         verified_in: [configure.ac:280-288, acinclude.m4:795-820]
         reason: {decision: D-20261223-0556-4}
         define: MPFR_WANT_FLOAT128
+      # libtool keeps whether it builds a static archive in its own script
+      # and in the result configure logs for its check, which the switch is
+      # held to: no archive is built, none installed.
+      - disable: static
+        verified_in: ["configure.ac:452", "m4/ltoptions.m4:214-245"]
+        reason: {row: M24.18}
+        checked: whether to build static libraries
+        records: "no"
 compiler:
   gcc: {open: D-20261224-0016}
 check:
@@ -91,9 +100,6 @@ outputs:
     - link: /usr/lib/libmpfr.so
       target: libmpfr.so.6.2.2
     - file: /usr/lib/pkgconfig/mpfr.pc
-      mode: "0644"
-    # The FORMAT GAP above: built because --disable-static cannot be held.
-    - file: /usr/lib/libmpfr.a
       mode: "0644"
     # libtool's archive: no switch leaves it out.
     - file: /usr/lib/libmpfr.la
