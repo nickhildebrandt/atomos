@@ -372,15 +372,19 @@ pub enum Family {
     Pixbuf,
     /// p11-kit's modules.
     P11,
-    /// PipeWire's SPA plugins.
+    /// PipeWire's SPA plugins, by the factories they make.
     Spa,
+    /// PipeWire's modules, which its configuration loads.
+    Pipewire,
+    /// WirePlumber's modules, which its configuration's components load.
+    Wireplumber,
     /// GStreamer's elements.
     Gst,
 }
 
 impl Family {
     /// Every family, once.
-    pub const EVERY: [Self; 12] = [
+    pub const EVERY: [Self; 14] = [
         Self::Pam,
         Self::Nss,
         Self::Gconv,
@@ -392,6 +396,8 @@ impl Family {
         Self::Pixbuf,
         Self::P11,
         Self::Spa,
+        Self::Pipewire,
+        Self::Wireplumber,
         Self::Gst,
     ];
 
@@ -410,7 +416,70 @@ impl Family {
             Self::Pixbuf => "pixbuf",
             Self::P11 => "p11",
             Self::Spa => "spa",
+            Self::Pipewire => "pipewire",
+            Self::Wireplumber => "wireplumber",
             Self::Gst => "gst",
+        }
+    }
+}
+
+impl Slot {
+    /// The slot of GIO's extension point `point`: the point's name without
+    /// GIO's own prefix `gio-`, which the family says -- `gio-tls-backend`
+    /// is `gio:tls-backend`, `gsettings-backend` is `gio:gsettings-backend`.
+    #[must_use]
+    pub fn gio(point: &str) -> Self {
+        Self {
+            family: Family::Gio,
+            key: point.strip_prefix("gio-").unwrap_or(point).to_owned(),
+        }
+    }
+}
+
+/// A role a plugin plays that a need names without naming the plugin
+/// (research depmodel §5.2, §5.6): its slot's members are every package
+/// with a working entry of the role -- a manifest read whose plugin is
+/// held, a module a cache lists, a backend where its loader finds it -- so
+/// that `egl:vendor` is met by any vendor and no need names one driver.
+/// The one place the roles' slots are spelled; a plugin's own slot never
+/// takes a role's key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginRole {
+    /// An EGL vendor glvnd loads: `egl:vendor`.
+    EglVendor,
+    /// A Vulkan driver the loader loads: `vulkan:icd`.
+    VulkanDriver,
+    /// A GBM backend libgbm loads: `gbm:backend`.
+    GbmBackend,
+    /// A PKCS #11 module p11-kit loads: `p11:module`.
+    P11Module,
+    /// A media backend GTK loads: `gtk:media-backend`.
+    GtkMediaBackend,
+}
+
+impl PluginRole {
+    /// Every role, once.
+    pub const EVERY: [Self; 5] = [
+        Self::EglVendor,
+        Self::VulkanDriver,
+        Self::GbmBackend,
+        Self::P11Module,
+        Self::GtkMediaBackend,
+    ];
+
+    /// The role's slot.
+    #[must_use]
+    pub fn slot(self) -> Slot {
+        let (family, key) = match self {
+            Self::EglVendor => (Family::Egl, "vendor"),
+            Self::VulkanDriver => (Family::Vulkan, "icd"),
+            Self::GbmBackend => (Family::Gbm, "backend"),
+            Self::P11Module => (Family::P11, "module"),
+            Self::GtkMediaBackend => (Family::Gtk, "media-backend"),
+        };
+        Slot {
+            family,
+            key: key.to_owned(),
         }
     }
 }
@@ -818,7 +887,7 @@ impl atomos_graph::Canonical for Node {
 mod tests {
     use super::{
         Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node,
-        Package, ResourceIdentity, ResourceKind, Slot, Tree,
+        Package, PluginRole, ResourceIdentity, ResourceKind, Slot, Tree,
     };
     use crate::name::{Invalid, ModuleName, Name, PackageName, UnitName};
     use crate::namespace::{Namespace, Role};
@@ -1177,10 +1246,61 @@ mod tests {
         assert_eq!(
             families,
             [
-                "pam", "nss", "gconv", "egl", "vulkan", "gbm", "gio", "gtk", "pixbuf", "p11",
-                "spa", "gst"
+                "pam",
+                "nss",
+                "gconv",
+                "egl",
+                "vulkan",
+                "gbm",
+                "gio",
+                "gtk",
+                "pixbuf",
+                "p11",
+                "spa",
+                "pipewire",
+                "wireplumber",
+                "gst"
             ]
         );
+    }
+
+    /// Verifies: REQ-IMAGE-336. Technique: partition. Oracle: specification.
+    /// Every role a need names without naming a plugin has its slot spelled
+    /// as research depmodel §5.2 and §5.6 spell it, and each is a node the
+    /// record reads back; GIO's extension points lose GIO's own prefix and
+    /// keep any other. Held to: depmodel's table of typed needs.
+    #[test]
+    fn every_role_s_slot_is_spelled_as_the_needs_name_it() {
+        let slots: Vec<String> = PluginRole::EVERY
+            .into_iter()
+            .map(|role| Node::Interface(Interface::Slot(role.slot())).to_string())
+            .collect();
+        assert_eq!(
+            slots,
+            [
+                "interface:slot:egl:vendor",
+                "interface:slot:vulkan:icd",
+                "interface:slot:gbm:backend",
+                "interface:slot:p11:module",
+                "interface:slot:gtk:media-backend",
+            ]
+        );
+        for text in &slots {
+            assert_eq!(&Node::read(text).expect("a node").to_string(), text);
+        }
+        for (point, key) in [
+            ("gio-tls-backend", "tls-backend"),
+            ("gsettings-backend", "gsettings-backend"),
+            ("gio", "gio"),
+        ] {
+            assert_eq!(
+                Slot::gio(point),
+                Slot {
+                    family: Family::Gio,
+                    key: key.to_owned()
+                }
+            );
+        }
     }
 
     /// One breaker for each way a text spells no node, each said.
