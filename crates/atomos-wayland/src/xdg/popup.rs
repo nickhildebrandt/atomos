@@ -75,8 +75,8 @@ where
                     .with_state(|held| held.parent.clone())
                     .and_then(|parent| crate::xdg::role_state(&parent));
                 if let Some(parent) = parent_popup
-                    && let Kind::Popup(PopupState { grabbed: false, .. }) =
-                        &locked(&parent.inner).kind
+                    && let Kind::Popup(held) = &locked(&parent.inner).kind
+                    && !held.grabbed
                 {
                     popup.post_error(
                         xdg_popup::Error::InvalidGrab,

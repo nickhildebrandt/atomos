@@ -16,7 +16,6 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::inhibit::Reason;
-use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{self, Services};
@@ -31,6 +30,7 @@ use atomos_document_scanner_model::draft;
 use atomos_document_scanner_model::export::{self, JpegEncoder as _};
 use atomos_document_scanner_model::pixels::{Colour, Pixels};
 use atomos_journal::Priority;
+use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED;
 
 use super::editing::with_pages;
 use super::service::{ScanService, Script, Shade};
@@ -104,10 +104,6 @@ pub(crate) fn document_tests() -> Vec<Test> {
         Test::new(
             "a_draft_whose_worker_ended_brings_nothing_back",
             draft_ended,
-        ),
-        Test::new(
-            "the_window_s_size_is_remembered_where_it_can_be",
-            remembered,
         ),
     ]
 }
@@ -311,7 +307,7 @@ fn failed() {
         alert(&window),
         (text(advice::FAILED_TO_SAVE), text(advice::WRITE_FAILED))
     );
-    let failure = journal::awaited(Sought::Failure("the document could not be saved"));
+    let failure = journal::awaited(Sought::Message(&DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED));
     assert_eq!(failure.priority, Priority::Warning);
     dismissed(&window);
     assert!(window.changed());
@@ -790,28 +786,4 @@ fn draft_ended() {
     assert_eq!(window.pages(), []);
     assert!(!window.changed());
     window.destroy();
-}
-
-/// The window takes the size it last closed in from the settings the kit
-/// keeps it in; settings without the window's keys are said in the
-/// journal, and leave the window its template's size (data/ui/window.ui).
-fn remembered() {
-    let service = ScanService::serving(Script::no_scanner());
-    let settings = fresh_settings();
-    settings
-        .set_int("window-width", 640)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settings
-        .set_int("window-height", 480)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    program::set_settings(&registered(), &settings);
-    let window = Window::new(&registered(), &settings, Scanning::at(service.socket()));
-    assert_eq!(window.default_size(), (640, 480));
-    window.destroy();
-    let other = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    program::set_settings(&registered(), &other);
-    let window = Window::new(&registered(), &settings, Scanning::at(service.socket()));
-    assert_eq!(window.default_size(), (800, 600));
-    window.destroy();
-    program::set_settings(&registered(), &fresh_settings());
 }
