@@ -13,6 +13,14 @@ domain = "machine"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
+libraries = [
+    "libc.so.6",
+    "libcrypto.so.3",
+    "libgcc_s.so.1",
+    "liblzma.so.5",
+    "libssl.so.3",
+    "libzstd.so.1",
+]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -78,6 +86,9 @@ liblzma = { workspace = true }
 # fuzz/targets/read_otlp_*.rs (read_otlp_request, read_otlp_metrics,
 # read_otlp_answer) and fuzz/targets/read_journal_entries.rs.
 proptest = { workspace = true }
+# OCSF's schema read, the oracle every security event is held to
+# (tests/ocsf.rs).
+serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

@@ -32,17 +32,6 @@ pub mod server;
 pub mod session;
 pub mod verify;
 
-/// The shared objects the program is linked against, beside the loader:
-/// Debian's, by the names decision 0039 gives them -- PAM's library among
-/// them (DQ-12), and OpenSSL's, whose SHA-256 the list of compromised
-/// passwords is looked up by (decision 0270).
-pub const LINKED: [&str; 4] = [
-    "libc.so.6",
-    "libcrypto.so.3",
-    "libgcc_s.so.1",
-    "libpam.so.0",
-];
-
 /// Says `text` to the journal at `priority`, through the process's
 /// journal (decision 0256), from the line that calls it: the one place the
 /// daemon writes a line (§5d rule 27).

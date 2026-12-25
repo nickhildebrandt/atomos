@@ -41,6 +41,10 @@ atomos-error = { workspace = true }
 # alone (decision 0225): the latency claims are the fluidity harness's
 # measure, taken on hardware.
 atomos-frametrace = { workspace = true }
+# A display's EDID read by the one reader of EDIDs, the compositor's too,
+# and its serials taken out of it for a capture (decision 0263): a leaf of
+# pure Rust, so the program still links the C library alone.
+atomos-hardware = { workspace = true }
 # Each record said to the machine's journal as an entry of the one
 # standard (decision 0256): its catalogue's message, its fields, journald's
 # native protocol written by its one writer.
@@ -82,8 +86,7 @@ atomos-archive-read = { workspace = true }
 # The supplicant's name a test plays, named as wpa_supplicant's (decision
 # 0319).
 atomos-namespace = { workspace = true }
-# The program run to its end, and what it is linked against (decision
-# 0039).
+# The program run to its end.
 atomos-testkit = { workspace = true }
 # A capture's recording read as `libinput replay` reads it, by the
 # workspace's one reader of YAML (decision 0126).

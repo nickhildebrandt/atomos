@@ -10,6 +10,7 @@ description = "The central search's one privileged step: a fanotify group markin
 
 [package.metadata.atomos]
 domain = "desktop/session/search"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
@@ -49,8 +50,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039), and
-# a test's timeouts.
+# A test's timeouts.
 atomos-testkit = { workspace = true }
 # Property tests over a frame and a refusal read (§7: every parser
 # boundary); the afl target is fuzz/targets/read_feed_answers.rs.

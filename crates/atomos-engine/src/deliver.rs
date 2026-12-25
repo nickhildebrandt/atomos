@@ -52,7 +52,10 @@
 
 use std::collections::BTreeMap;
 
-use atomos_config::expectations::{CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE};
+use atomos_config::expectations::{
+    CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE, USB_HOLDING_SHIPPED,
+    USB_HOLDING_UNRELAYED,
+};
 use atomos_config::schema::KEYGEN;
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Profile, Section};
@@ -388,7 +391,11 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
     let screen = SCREEN_COMMAND_LINE.iter().filter(|_| booted.screen);
-    for word in KERNEL_COMMAND_LINE.iter().chain(screen) {
+    for word in KERNEL_COMMAND_LINE
+        .iter()
+        .chain(USB_HOLDING_SHIPPED)
+        .chain(screen)
+    {
         line.push(' ');
         line.push_str(word);
     }
@@ -405,6 +412,22 @@ fn cmdline(booted: Booted<'_>, measured: bool) -> String {
         line.push_str(VM_CONSOLE);
     }
     line
+}
+
+/// The image's own command line `cmdline` refused where it holds a word of
+/// [`USB_HOLDING_UNRELAYED`]: no image carries the switch of decision 0310
+/// before presence reaches its service from a process that is not root
+/// (roadmap M4.176).
+fn unrelayed(cmdline: &str) -> Result<(), Error> {
+    match cmdline
+        .split(' ')
+        .find(|word| USB_HOLDING_UNRELAYED.contains(word))
+    {
+        Some(word) => Err(Error::Unrelayed {
+            word: word.to_owned(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// What a machine's command line says of the machine beyond the words
@@ -434,6 +457,20 @@ const BUILT_IN: &[(&str, &str)] = &[("CONFIG_SQUASHFS_ZSTD", "read this image's 
 /// What can go wrong turning an image into something bootable.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The image's own command line holds the kernel's hold of new USB
+    /// devices before presence reaches the admission service from a
+    /// process that is not root.
+    #[error(
+        "the image's command line holds `{word}`, which no image carries before presence reaches \
+         the USB admission service from a process that is not root: the service hears it as \
+         root with the system bus in reach, a full administrator (decision 0310, \"The unit\"; \
+         roadmap M4.176) -- only a test's fitting adds it"
+    )]
+    Unrelayed {
+        /// The word the line holds.
+        word: String,
+    },
+
     /// The image holds no kernel.
     #[error(
         "the image holds no kernel under /boot, and a Unified Kernel Image needs one: the \
@@ -992,6 +1029,7 @@ pub fn bootable(
     policy: &crate::pcr_policy::PolicyKey,
 ) -> Result<Vec<u8>, Error> {
     let cmdline = cmdline(booted, parts.measurement.is_some());
+    unrelayed(&cmdline)?;
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.
@@ -1542,9 +1580,12 @@ fn configuration(bytes: &[u8]) -> BTreeMap<String, String> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_config::expectations::USB_HOLDING;
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
-    use super::{Booted, SCREEN_COMMAND_LINE, Unmet, cmdline, file, needed, setup_release};
+    use super::{
+        Booted, Error, SCREEN_COMMAND_LINE, Unmet, cmdline, file, needed, setup_release, unrelayed,
+    };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
     /// A program reached by a link searches its `$ORIGIN` where it really is,
@@ -1590,6 +1631,27 @@ mod tests {
             laid("/init"),
             Err(Unmet::Loader(atomos_image::elf::Unmet::Library { library, .. })) if library == "libapp.so"
         ));
+    }
+
+    /// Verifies: REQ-PERIPHERAL-21, decision 0310 ("The unit"), the
+    /// coordinator's ruling of 2026-12-24 10:05. Technique: equivalence
+    /// partitioning of an image's line -- the line every image has, and
+    /// it with the hold of new USB devices. Oracle: the ruling: no image
+    /// carries the switch before roadmap M4.176.
+    #[test]
+    fn an_image_s_line_that_holds_new_usb_devices_is_refused_until_presence_is_relayed() {
+        let booted = Booted {
+            virtual_machine: false,
+            screen: true,
+            verity: "roothash=0",
+        };
+        let line = cmdline(booted, false);
+        assert!(unrelayed(&line).is_ok(), "{line}");
+        let held = format!("{line} {USB_HOLDING}");
+        match unrelayed(&held) {
+            Err(Error::Unrelayed { word }) => assert_eq!(word, USB_HOLDING),
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]
@@ -1654,8 +1716,9 @@ mod tests {
         assert_eq!(super::DECLARATION, atomos_brake::declaration::FIELD);
     }
 
-    /// Verifies: REQ-ENGINE-4, REQ-ENGINE-5. Technique: partition. Oracle:
-    /// specification.
+    /// Verifies: REQ-ENGINE-4, REQ-ENGINE-5, REQ-BOOT-23. Technique: partition.
+    /// Oracle: specification (the kernel's resolution of a path through
+    /// links, dots and a second name).
     #[test]
     fn a_file_is_found_through_links_dots_and_a_second_name_and_a_loop_is_refused() {
         let mut image = Rootfs::new();
@@ -1726,6 +1789,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-18. Technique: partition. Oracle: specification.
     #[test]
     fn setup_s_release_has_no_sort_key_and_adds_nothing_to_the_image_s() {
         // systemd-boot sorts an entry without a sort key -- IMAGE_ID=,
