@@ -207,9 +207,9 @@ impl Parameters {
 
 /// The bytes `text` writes, where it is base64 as the interface writes it:
 /// the one text an encoder writes of them
-/// ([`atomos_cryptography::base64::decode_exact`]).
+/// ([`atomos_cryptography::base64::decode`]).
 fn decoded(text: &str) -> Option<Vec<u8>> {
-    atomos_cryptography::base64::decode_exact(text).ok()
+    atomos_cryptography::base64::decode(text).ok()
 }
 
 /// The answer the issuer's `reply` to the call that asked `asked` gives the

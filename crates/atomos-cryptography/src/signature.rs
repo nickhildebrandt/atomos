@@ -574,7 +574,7 @@ impl PublicKey {
         if text.len() > PUBLIC_KEY_INFO_LEN.div_ceil(3) * 4 {
             return Err(Unreadable::Text);
         }
-        let der = crate::base64::decode_exact(text).map_err(|_| Unreadable::Text)?;
+        let der = crate::base64::decode(text).map_err(|_| Unreadable::Text)?;
         Self::read(&der)
     }
 
@@ -690,7 +690,7 @@ impl Signature {
         if text.len() > SIGNATURE_MAX.div_ceil(3) * 4 {
             return Err(Malformed::Text);
         }
-        let bytes = crate::base64::decode_exact(text).map_err(|_| Malformed::Text)?;
+        let bytes = crate::base64::decode(text).map_err(|_| Malformed::Text)?;
         Self::read(&bytes)
     }
 

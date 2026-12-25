@@ -67,11 +67,11 @@ pub(super) fn decoded(lines: &[&str], kind: &str) -> Result<(Vec<u8>, usize), Er
     Ok((base64(&body)?, at))
 }
 
-/// Standard base64 read exactly ([`atomos_cryptography::base64::decode_exact`]):
+/// Standard base64 read exactly ([`atomos_cryptography::base64::decode`]):
 /// padded, no character outside the alphabet, and the bits the padding
 /// leaves over all zero -- the one text an encoder writes.
 pub(super) fn base64(text: &str) -> Result<Vec<u8>, Error> {
-    atomos_cryptography::base64::decode_exact(text).map_err(|_| {
+    atomos_cryptography::base64::decode(text).map_err(|_| {
         Error::armour("base64 that is not the one text an encoder writes of its bytes".to_owned())
     })
 }

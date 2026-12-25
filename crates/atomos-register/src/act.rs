@@ -614,7 +614,7 @@ impl<'a> Lines<'a> {
 
 /// The bytes `written` says in base64, its one writing, at most `largest`.
 fn base64_of(written: &str, largest: usize) -> Option<Vec<u8>> {
-    base64::decode_exact(written)
+    base64::decode(written)
         .ok()
         .filter(|bytes| !bytes.is_empty() && bytes.len() <= largest)
 }
