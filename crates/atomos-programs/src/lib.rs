@@ -246,6 +246,19 @@ pub struct Program {
     pub profile: &'static str,
 }
 
+/// The one command that builds every program as a release builds it
+/// (decision 0318): the command line, every program beside it, the tools a
+/// release is made with and the atomos Desktop's, in one set, each with its
+/// profile, the revision stated and the source paths written as neutral
+/// ones, and the Desktop's tree gathered beside them in
+/// `target/release/desktop`. The effect stage, the release step and the
+/// README build with it, and every hint that tells a working copy how to
+/// build a program names it, by this constant: a program built alone would
+/// be resolved with other features than the release's (CONTRIBUTING §5,
+/// "One build for every image"). The CI's driver holds that it is its own
+/// task's command line.
+pub const BUILT_BY: &str = "cargo xtask release programs";
+
 /// Where the icons of the `hicolor` theme are (the Icon Theme
 /// Specification's fallback theme).
 pub const ICONS: &str = "/usr/share/icons/hicolor";
@@ -499,7 +512,7 @@ pub fn every_image() -> [&'static Program; 3] {
 mod tests {
     use super::{
         CLOCKS, Datum, HomeBase, Program, Role, SHELL_HOME_PLACES, SYSTEM_SETTINGS, TEXT_EDITOR,
-        applications, beside, closure, desktop, desktop_of, program,
+        applications, beside, closure, desktop, desktop_of, every_image, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -715,5 +728,23 @@ mod tests {
     fn a_program_s_word_is_its_name_without_atomos() {
         assert_eq!(TEXT_EDITOR.word(), "text-editor");
         assert_eq!(SYSTEM_SETTINGS.word(), "system-settings");
+    }
+
+    /// Requirement: every image carries the init, the time service
+    /// (decision 0207) and atomos Setup's install program (roadmap M8.29),
+    /// whatever its configuration, each a program of the crate's own list
+    /// that an image carries. Technique: one case a program. Oracle: the
+    /// three programs, by name.
+    #[test]
+    fn every_image_carries_the_init_the_time_service_and_setup_of_the_list() {
+        let every = every_image();
+        assert_eq!(
+            every.map(|carried| carried.name),
+            ["atomos-init", "atomos-time", "atomos-setup"]
+        );
+        for carried in every {
+            assert_eq!(program(carried.name), Some(carried), "{carried:?}");
+            assert!(carried.carried, "{carried:?}");
+        }
     }
 }
