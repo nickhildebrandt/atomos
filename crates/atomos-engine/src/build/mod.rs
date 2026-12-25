@@ -1359,7 +1359,6 @@ fn starts_within_their_tasks(config: &Config, file: &str, rootfs: &Rootfs) -> Re
     atomos_config::warnings::held(file, config, &said).map_err(|error| Error::Held(Box::new(error)))
 }
 
-
 /// The Debian the image's packages are, out of what `base-files` says in
 /// [`atomos_config::debian::VERSION_FILE`]: the one this atomos builds on,
 /// by its codename, or refused, naming what the file says (round 15's 3.5,
@@ -1476,6 +1475,17 @@ fn fit_the_vault(config: &Config, rootfs: &mut Rootfs, vault: &str) -> Result<()
     rootfs
         .write(VAULT, vault.as_bytes(), 0o600)
         .map_err(|error| Error::Vault(Box::new(error)))
+}
+
+/// What the build's program actions left running as each ended, one
+/// finding each (`command-left-a-process`, roadmap M15.93): ended with the
+/// program, and said, so that a step whose work needed it is seen.
+fn left_running(sandbox: &dyn Sandbox) -> Vec<Warning> {
+    sandbox
+        .left_running()
+        .into_iter()
+        .map(|said| Warning::new(&warnings::COMMAND_LEFT_A_PROCESS, said))
+        .collect()
 }
 
 /// What has to be said when a step that installs packages came from the cache
@@ -1841,6 +1851,7 @@ fn assembled(
         .chain(crate::disabled::notices(config, &plan, registry, &rootfs)?)
         .chain(left)
         .chain(crate::bootstrap::implied(&report.implied))
+        .chain(left_running(sandbox))
         .collect();
 
     Ok(Assembled {

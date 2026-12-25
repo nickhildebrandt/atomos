@@ -56,7 +56,8 @@ What one install does, in order:
    ([the sandbox](../build/sandbox.md#debians-packages-are-kept-between-builds)).
 5. Writes atomos's `/usr/sbin/policy-rc.d`, `exit 101`, so that no
    maintainer script starts, stops or restarts a service (M15.30), and runs
-   `dpkg --install --force-confold`, a batch a call, with no network at all.
+   `dpkg --install --force-confold`, a batch a call, with no network but its
+   own loopback, confined as every program action is (roadmap M15.93).
    Where every package asked for is installed already, dpkg is asked
    `--audit` instead: that none is half-installed, which is what the step
    stands on.
