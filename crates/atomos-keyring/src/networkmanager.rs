@@ -15,6 +15,14 @@
 //! secret: what a person reads to know which network got its password, and
 //! what the claim `networks:secret_from_vault` looks for.
 //!
+//! A `PPPoE` session is let dial by the keyring, once it is registered: its
+//! profile is written not to dial by itself, as NetworkManager asks for its
+//! password only while the provider waits for it, and dials again at once
+//! where no agent gives it -- a session the provider refuses, again and
+//! again, until the vault is open. That the
+//! session waits for its password, and comes up once it is there, is the
+//! claim `networks:pppoe_dials_with_its_password`.
+//!
 //! The bus is asked once ([`agent`]). It ends where the connection to the
 //! bus ended or failed: the bus's daemon died -- the keyring's unit stops
 //! before the system bus, so a machine that stops is not it -- or a message
@@ -388,7 +396,7 @@ pub fn answer(
     let mut lost = 0;
     loop {
         if std::mem::take(&mut arrived) {
-            register(&mut connection, known)?;
+            register(&mut connection, &agent.table, known)?;
         }
         // Messages let go while a call waited -- a stranger's flood -- may
         // have said NetworkManager went or came: the bus is asked again,
@@ -407,28 +415,170 @@ pub fn answer(
 }
 
 /// The keyring made known to NetworkManager, `known` called where it took
-/// it.
+/// it -- and then each `PPPoE` session `table` holds the password of let
+/// dial (`dialled`).
 ///
 /// # Errors
 ///
 /// What failed but NetworkManager's refusal or silence, which is said: it
 /// may be going again already, and whoever holds the name next is asked as
 /// well.
-fn register(connection: &mut Connection, known: &mut dyn FnMut()) -> Result<(), Error> {
+fn register(
+    connection: &mut Connection,
+    table: &Table,
+    known: &mut dyn FnMut(),
+) -> Result<(), Error> {
     let register = Message::method_call(AGENT_MANAGER, "RegisterWithCapabilities")?
         .with_interface(AGENT_MANAGER_INTERFACE)?
         .with_destination(NETWORK_MANAGER)?
         .with_body(vec![IDENTIFIER.into(), 0_u32.into()])?;
     match connection.call(&register, PATIENCE) {
         Ok(_) => known(),
-        Err(error @ (Error::Refused { .. } | Error::TimedOut(_))) => say!(
-            Priority::Error,
-            "NetworkManager did not take the keyring: {}",
-            atomos_error::said(&error)
-        ),
+        Err(error @ (Error::Refused { .. } | Error::TimedOut(_))) => {
+            say!(
+                Priority::Error,
+                "NetworkManager did not take the keyring: {}",
+                atomos_error::said(&error)
+            );
+            return Ok(());
+        }
         Err(error) => return Err(error),
     }
+    for ((uuid, setting), secret) in table {
+        if setting != PPPOE {
+            continue;
+        }
+        match dialled(connection, uuid) {
+            Ok(()) => say!(
+                Priority::Info,
+                "NetworkManager dials {} now: its password is there",
+                secret.network
+            ),
+            Err(
+                error @ (Error::Refused { .. } | Error::TimedOut(_) | Error::Unexpected { .. }),
+            ) => {
+                say!(
+                    Priority::Error,
+                    "NetworkManager was not let dial {}, whose password is there: {}",
+                    secret.network,
+                    atomos_error::said(&error)
+                );
+            }
+            Err(error) => return Err(error),
+        }
+    }
     Ok(())
+}
+
+/// The setting of a `PPPoE` session's profile, which its password is in.
+const PPPOE: &str = "pppoe";
+
+/// Where NetworkManager keeps its profiles, and the interfaces of the
+/// whole and of one.
+const SETTINGS: &str = "/org/freedesktop/NetworkManager/Settings";
+const SETTINGS_INTERFACE: &str = "org.freedesktop.NetworkManager.Settings";
+const PROFILE_INTERFACE: &str = "org.freedesktop.NetworkManager.Settings.Connection";
+
+/// `Update2`'s flag for a change in NetworkManager's memory alone
+/// (`NM_SETTINGS_UPDATE2_FLAG_IN_MEMORY`): the profile's file is the
+/// image's, and at the next start the session waits for the keyring again.
+const IN_MEMORY: u32 = 0x2;
+
+/// The `PPPoE` session of the profile `uuid` let dial, from now on and
+/// every time its line is gone, by `connection.autoconnect` turned on in
+/// NetworkManager's memory -- its profile written with it off.
+///
+/// NetworkManager asks a session's password of its agent only once the
+/// session is dialled -- pppd's plugin asks while the provider waits for
+/// its CHAP response -- and a password no agent gives is a failed session,
+/// dialled again at once, not one that waits for an agent: the session
+/// dialled before the keyring is there is refused by the provider, again
+/// and again, until it is (the QEMU run of 2026-12-25, twenty sessions
+/// refused at CHAP). So the profile does not dial by itself, and is let
+/// dial here, once the password it needs is there: the keyring is
+/// registered, its vault open. Every other setting of the profile as
+/// NetworkManager holds it, read and written back whole, as `Update2`
+/// takes a profile.
+///
+/// # Errors
+///
+/// What the calls fail with: NetworkManager's refusal or silence, and
+/// `Unexpected` for an answer of another shape than its method's.
+fn dialled(connection: &mut Connection, uuid: &str) -> Result<(), Error> {
+    let found = Message::method_call(SETTINGS, "GetConnectionByUuid")?
+        .with_interface(SETTINGS_INTERFACE)?
+        .with_destination(NETWORK_MANAGER)?
+        .with_body(vec![uuid.into()])?;
+    let found = connection.call(&found, PATIENCE)?;
+    let profile = found
+        .body()?
+        .first()
+        .and_then(Value::object_path)
+        .cloned()
+        .ok_or(Error::Unexpected {
+            method: "GetConnectionByUuid",
+        })?;
+    let read = Message::method_call(&profile, "GetSettings")?
+        .with_interface(PROFILE_INTERFACE)?
+        .with_destination(NETWORK_MANAGER)?;
+    let read = connection.call(&read, PATIENCE)?;
+    let settings = read
+        .body()?
+        .first()
+        .and_then(autoconnecting)
+        .ok_or(Error::Unexpected {
+            method: "GetSettings",
+        })?;
+    let none = Array::variant_dictionary(Vec::new());
+    let update = Message::method_call(&profile, "Update2")?
+        .with_interface(PROFILE_INTERFACE)?
+        .with_destination(NETWORK_MANAGER)?
+        .with_body(vec![settings, IN_MEMORY.into(), none.into()])?;
+    connection.call(&update, PATIENCE).map(drop)
+}
+
+/// A profile's `settings` as `GetSettings` answers them, `a{sa{sv}}`, with
+/// `connection.autoconnect` on: every other setting and key as it was.
+/// None where they are not of that shape, or hold no `connection` setting.
+fn autoconnecting(settings: &Value) -> Option<Value> {
+    let settings = settings.array()?;
+    let mut identified = false;
+    let items = settings
+        .items()
+        .iter()
+        .map(|item| {
+            let (name, keys) = item.pair()?;
+            if name.string() != Some("connection") {
+                return Some(item.clone());
+            }
+            identified = true;
+            // In its place where it is there, last where it is not --
+            // NetworkManager leaves out a key at its default.
+            let on = || Value::Variant(Box::new(true.into()));
+            let mut entries: Vec<(Value, Value)> = keys
+                .array()?
+                .entries()
+                .map(|(key, value)| match key.string() {
+                    Some("autoconnect") => (key.clone(), on()),
+                    _ => (key.clone(), value.clone()),
+                })
+                .collect();
+            if !entries
+                .iter()
+                .any(|(key, _)| key.string() == Some("autoconnect"))
+            {
+                entries.push(("autoconnect".into(), on()));
+            }
+            let keys = Array::dictionary(Type::String, Type::Variant, entries).ok()?;
+            Some(Value::DictEntry(Box::new((name.clone(), keys.into()))))
+        })
+        .collect::<Option<Vec<Value>>>()?;
+    if !identified {
+        return None;
+    }
+    Array::new(settings.element().clone(), items)
+        .ok()
+        .map(Value::from)
 }
 
 #[cfg(test)]
@@ -475,6 +625,84 @@ mod tests {
         // Another: registered with.
         assert!(agent.follow(&change("", ":1.7")));
         assert_eq!(agent.network_manager.as_deref(), Some(":1.7"));
+    }
+
+    /// Requirement: a `PPPoE` session dials once its password is there, and
+    /// nothing else of its profile changes -- `Update2` takes the profile
+    /// whole. Technique: equivalence partitioning -- a profile with
+    /// `autoconnect` off, one that names none (NetworkManager leaves out a
+    /// key at its default), and settings of no profile's shape. Oracle:
+    /// NetworkManager's D-Bus API, `GetSettings` and `Update2` of
+    /// `org.freedesktop.NetworkManager.Settings.Connection`, `a{sa{sv}}`.
+    #[test]
+    fn a_profile_is_written_back_whole_with_autoconnect_on() {
+        use atomos_dbus::signature::Type;
+        use atomos_dbus::value::{Array, Value};
+
+        use super::autoconnecting;
+
+        let keys = |entries: Vec<(&str, Value)>| {
+            Value::from(Array::variant_dictionary(
+                entries
+                    .into_iter()
+                    .map(|(key, value)| (key.to_owned(), value)),
+            ))
+        };
+        let profile = |identity: Value| {
+            let pppoe = keys(vec![("username", "office@isp.example".into())]);
+            Value::from(
+                Array::dictionary(
+                    Type::String,
+                    identity.type_of(),
+                    vec![("connection".into(), identity), ("pppoe".into(), pppoe)],
+                )
+                .expect("settings"),
+            )
+        };
+        let read = |settings: &Value, setting: &str, key: &str| {
+            settings
+                .array()
+                .and_then(|settings| settings.entry(setting))
+                .and_then(Value::array)
+                .and_then(|keys| keys.entry(key))
+                .and_then(Value::variant)
+                .cloned()
+        };
+        for identity in [
+            keys(vec![
+                ("id", "wan".into()),
+                ("autoconnect", false.into()),
+                ("uuid", "3d0d1c9b-6892-8022-bd47-be711f58b39b".into()),
+            ]),
+            keys(vec![
+                ("id", "wan".into()),
+                ("uuid", "3d0d1c9b-6892-8022-bd47-be711f58b39b".into()),
+            ]),
+        ] {
+            let settings = profile(identity);
+            let on = autoconnecting(&settings).expect("a profile's settings");
+            assert_eq!(on.type_of(), settings.type_of());
+            assert_eq!(
+                read(&on, "connection", "autoconnect"),
+                Some(Value::Boolean(true))
+            );
+            assert_eq!(read(&on, "connection", "id"), Some("wan".into()));
+            assert_eq!(
+                read(&on, "pppoe", "username"),
+                Some("office@isp.example".into())
+            );
+            assert_eq!(
+                on.array()
+                    .and_then(|settings| settings.entry("connection"))
+                    .and_then(Value::array)
+                    .map(|keys| keys.items().len()),
+                Some(3),
+                "each key once: {on:?}"
+            );
+        }
+        // No profile's: no connection setting, or no dictionary at all.
+        assert_eq!(autoconnecting(&keys(Vec::new())), None);
+        assert_eq!(autoconnecting(&Value::from("wan")), None);
     }
 
     #[test]

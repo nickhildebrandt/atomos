@@ -227,10 +227,13 @@ pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     // NetworkManager took the keyring, asked it for the PPPoE password once
     // the provider answered, and was given it (decision 0032) -- and the
     // session is up, which the provider lets happen with that password
-    // alone.
+    // alone -- dialled only once the keyring had it to give, the vault
+    // opened late in a test image, and never refused by the provider
+    // before it came up.
     "vault:known_to_networkmanager",
     "networks:secret_from_vault/external",
     "networks:pppoe_session/external",
+    "networks:pppoe_dials_with_its_password/external",
     // And the WireGuard access's key, which only the keyring can have
     // given NetworkManager: the tunnel is up with its address, answers
     // on its port, holds a key and lets its peer in (Q-132).
