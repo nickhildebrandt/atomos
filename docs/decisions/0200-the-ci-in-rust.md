@@ -170,6 +170,16 @@ lane gains -- [measurement
 reading, and what a change touched". And in the commit tier a rule that
 judges file by file reads the files a change touched, every rule every
 file in the feature and release tiers, CONTRIBUTING §10.)
+(*Amended 2026-12-25*, block slowesttests, roadmap M0.425: the debug
+profile takes `opt-level = 3` for `atomos-conformance`, syn, proc-macro2 and
+the regular expressions' three crates, which the rules' run over the working
+tree needs -- 219 s against 55 s, [measurement 0387](../measurements/0387-the-slowest-test-programs-of-stage-2.md)
+--. The tooling profile inherits the parser's and the regular expressions'
+level from it, but keeps the rules' own crate at its 1, as oneparse measured
+for a lane that edits a rule (the two met at train J's fold of 2026-12-27).
+Accepted by the coordinator, 2026-12-25, on the whole sum of a cold stage 2
+in that record: 129 s more building in the four build directories, 328 s
+less running.)
 
 ### A run
 
