@@ -160,7 +160,7 @@ fn a_tpm_s_vault_keeps_the_root_of_a_served_clock_and_certifies_it() {
 
 #[test]
 fn a_host_key_is_kept_however_the_vault_opens() {
-    // SSH and a pool: the key is kept in the vault's runtime half, which the
+    // SSH and a pool: the key is kept in the device vault, which the
     // keyring that opens the vault keeps (Q-128), however the vault opens:
     // nothing of SSH is left unbuilt.
     let with = |machine: &str| {

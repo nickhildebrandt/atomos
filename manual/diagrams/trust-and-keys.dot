@@ -27,7 +27,7 @@ digraph "From the project's vault to a service, and what opens each step" {
     subgraph cluster_run {
         label="While it runs";
         keyring [label="atomos-keyring\nopens the machine's vault"];
-        runtime [label="Runtime vault\non the pool", class="store"];
+        device [label="Device vault\non the pool", class="store"];
         services [label="Services\none credential each"];
     }
 
@@ -38,6 +38,6 @@ digraph "From the project's vault to a service, and what opens each step" {
     firmware -> tpm [label="measures"];
     tpm -> keyring [label="unseals its key,\nplanned", class="planned"];
     machine_vault -> keyring [label="in the image"];
-    keyring -> runtime [label="derives its key"];
+    keyring -> device [label="derives its key"];
     keyring -> services [label="hands out"];
 }

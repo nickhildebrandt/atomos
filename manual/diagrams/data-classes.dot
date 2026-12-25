@@ -10,7 +10,7 @@ digraph "Each class of data and the one way it is copied between machines" {
     subgraph cluster_never {
         label="Never copied";
         d [label="D. Stateless workloads\nweb tiers, workers"];
-        e [label="E. A machine's own state\njournal, runtime vault, feeds"];
+        e [label="E. A machine's own state\njournal, device vault, feeds"];
         f [label="F. Scratch\ncaches, indexes, temporary files"];
         none [label="Nothing to copy\nor kept on its machine"];
     }

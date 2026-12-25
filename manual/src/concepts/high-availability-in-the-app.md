@@ -189,7 +189,7 @@ The candidates were each weighed and rejected:
 | A block layer on the S3 store | disks built from objects | a replicated block layer by another name, every block read and written over the network to a store made for whole objects |
 
 What atomos offers instead for an app that cannot cluster is
-described in [Data classes and the runtime-data rule](data-classes.md):
+described in [Data classes and the workload-state rule](data-classes.md):
 it runs once, and atomos copies its volume to other machines by ZFS
 snapshots, with a stated loss.
 
@@ -219,7 +219,7 @@ snapshots, with a stated loss.
 
 ## Related
 
-- [Data classes and the runtime-data rule](data-classes.md)
+- [Data classes and the workload-state rule](data-classes.md)
 - [Replication and failover](replication-and-failover.md)
 - [Leases, self-fencing and generations](leases-and-self-fencing.md)
 - [Planned operations and outages](planned-operations-and-outages.md)

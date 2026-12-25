@@ -18,7 +18,7 @@ clear). Every vault opens at boot, the TPM's too
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)), and gives the units their keys.
 
 **On a machine pulled**, every dataset atomos makes on a pool -- the
-declared ones, the journal's and the runtime vault's -- is
+declared ones, the journal's and the device vault's -- is
 snapshotted by one `zfs snapshot`, at one moment
 ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)), under the
 name `atomos-<UTC moment>`. Each snapshot is bookmarked, and **signed** with
@@ -191,7 +191,7 @@ way into a machine is opened for it. As the machine starts with it:
 **What a restore replaced is kept** until
 **`atomos restore <machine> --confirm`** orders it destroyed, in the next
 image again; nothing else destroys it. The early key's datasets -- the
-journal and the runtime vault -- are sent to the hub as every dataset is,
+journal and the device vault -- are sent to the hub as every dataset is,
 and never put back: a pool made anew has another early key.
 
 A pool lost with its disks is made anew by the installer

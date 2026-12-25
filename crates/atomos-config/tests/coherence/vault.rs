@@ -103,8 +103,8 @@ fn keeping(rest: &str) -> String {
 
 #[test]
 fn a_host_key_kept_is_in_a_vault_that_says_how_it_opens() {
-    // SSH and a pool: the key is made once and kept in the vault's runtime
-    // half, so the vault opens -- as the file says, and refused at the ssh
+    // SSH and a pool: the key is made once and kept in the device
+    // vault, so the vault opens -- as the file says, and refused at the ssh
     // block where it says nothing; opened for that alone it is not a vault
     // nothing reads.
     let c = expect_contradiction_on(LAN, &keeping(""));
@@ -123,11 +123,11 @@ fn a_host_key_kept_is_in_a_vault_that_says_how_it_opens() {
 }
 
 #[test]
-fn the_runtime_vault_s_dataset_is_one_no_configuration_can_declare() {
+fn the_device_vault_s_dataset_is_one_no_configuration_can_declare() {
     // The keyring's dataset is named so that no pool's own can be called the
     // same: `atomos-`, which a configuration's dataset name may not begin
     // with -- and every other dataset of atomos's own begins with it too.
-    let name = atomos_config::schema::vault::RUNTIME_DATASET;
+    let name = atomos_config::schema::vault::DEVICE_VAULT_DATASET;
     let refused = expect_invalid(&pool(&format!(
         "- name: data\n  disks: 1\n  mirrored: false\n  datasets:\n    \
          - name: {name}\n      path: /srv/a\n"
@@ -140,7 +140,7 @@ fn the_runtime_vault_s_dataset_is_one_no_configuration_can_declare() {
     );
     for own in [
         atomos_config::schema::journal::DATASET,
-        atomos_config::schema::vault::RUNTIME_DATASET,
+        atomos_config::schema::vault::DEVICE_VAULT_DATASET,
     ] {
         assert!(own.starts_with("atomos-"), "{own}");
     }
@@ -151,7 +151,7 @@ fn a_virtual_machine_s_pool_has_as_many_datasets_as_an_installed_machine_s() {
     // Decision 0141: the machine creates its pools and their datasets at its
     // first start (Q-370), and the disk the installer writes lays out no
     // filesystem -- so no count bounds a virtual machine's datasets, on the
-    // first pool, which holds the journal's and the runtime vault's beside
+    // first pool, which holds the journal's and the device vault's beside
     // them, or on a second.
     let datasets = |count: usize| {
         use std::fmt::Write as _;

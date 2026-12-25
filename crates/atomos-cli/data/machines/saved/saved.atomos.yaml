@@ -5,7 +5,7 @@
 # and the time it saves on its pool, where it outlives a power cut, raises
 # its clock at the next start. Root logs in from the other network, by the
 # key its build made, to move that time between two starts. SSH on a machine
-# with a pool keeps its host key in the vault's runtime half, on the pool, so
+# with a pool keeps its host key in the device vault, on the pool, so
 # the vault opens at boot: by the passphrase its hypervisor hands it.
 
 target: vm

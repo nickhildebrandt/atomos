@@ -3,7 +3,7 @@
 //! A key from another key: HKDF-SHA-256 (RFC 5869), the policy's
 //! ([`crate::policy::KEY_DERIVATION`]), extract and expand,
 //! with no salt and a label of its own for every use -- `atomos pool
-//! <name>`, `atomos runtime vault` -- so that no two uses of one key ever
+//! <name>`, `atomos device vault` -- so that no two uses of one key ever
 //! give the same bytes (the standard's section 3.1). A P-384 private
 //! scalar comes from a seed here too, by the one function every P-384 key
 //! made from a seed is made by (roadmap M4.31): HKDF-SHA-384's bytes under

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the keyring keeps for the machine (Q-016, Q-128): an entry a unit
-//! hands it, in the machine's runtime vault -- the first of them the SSH host
+//! hands it, in the device vault -- the first of them the SSH host
 //! key Debian's `sshd-keygen` makes on the first boot.
 //!
 //! A unit connects, writes the entry's name, a line break and the secret,
@@ -26,7 +26,7 @@ use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
 use crate::credentials::Table;
-use crate::runtime::Kept;
+use crate::device_vault::Kept;
 use crate::say;
 
 /// Where a unit hands the keyring something to keep.
@@ -46,7 +46,7 @@ pub struct Keeper {
     pub table: Table,
     /// The vault the image carries: a name it holds is not kept as well.
     pub vault: Arc<Vault>,
-    /// The machine's runtime vault.
+    /// The device vault.
     pub kept: Arc<Mutex<Kept>>,
     /// Where the kernel's processes are read, the unit a process is in
     /// among them: [`crate::PROCESSES`] -- or, where a test is the one
@@ -172,11 +172,11 @@ enum Error {
         /// The entry.
         entry: String,
     },
-    /// The runtime vault did not take it; said with every cause under it.
+    /// The device vault did not take it; said with every cause under it.
     #[error("{}", atomos_error::said(why))]
     Unkept {
-        /// What the runtime vault said.
-        why: crate::runtime::Failure,
+        /// What the device vault said.
+        why: crate::device_vault::Failure,
     },
 }
 

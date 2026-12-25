@@ -4,7 +4,7 @@
 //! compressed memory, zRAM, and a bound on what a login may hold (Q-229).
 //!
 //! Everything an image writes without a pool lands in memory: `atomos-init`
-//! lays a RAM overlay over the read-only root, and the journal, the runtime
+//! lays a RAM overlay over the read-only root, and the journal, the device
 //! vault, `/tmp` and every login's files are there too. Those are the pages
 //! zRAM compresses well -- configuration, logs, text -- so half the memory is
 //! a compressed swap device that the kernel moves what is not used to, and a

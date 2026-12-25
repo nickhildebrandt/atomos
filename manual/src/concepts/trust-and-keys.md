@@ -10,7 +10,7 @@ host key its SSH server answers with. atomos keeps what a project gives in one
 sealed file per project, the vault, and lets each machine open only what it
 uses, only on the hardware it was installed on, and only while it runs the
 image that was signed for it; what a machine makes for itself, such as its
-SSH host key, it keeps in its runtime vault or seals to its TPM. This page explains the chain that makes this so: who opens the vault,
+SSH host key, it keeps in its device vault or seals to its TPM. This page explains the chain that makes this so: who opens the vault,
 how a secret reaches a machine, and what the firmware and the TPM add.
 
 ## The chain at a glance
@@ -106,7 +106,7 @@ hands each service the secrets that service names, one credential each, as
 systemd's `LoadCredential=` passes them, and nothing else.
 
 What a machine with a pool makes for itself, such as its SSH host key, it
-keeps in a runtime vault on that pool, sealed under a key derived from the
+keeps in a device vault on that pool, sealed under a key derived from the
 machine's vault with HKDF; a machine whose vault keeps no such key seals it to
 its TPM instead ([The SSH host key](#the-ssh-host-key)). A vault that does not open stops the machine and says why: a
 machine that starts without its secrets would serve without them.
@@ -122,7 +122,7 @@ accept a changed key, so every atomos machine keeps one host key for its life:
 1. **Made on the machine, never in the image.** A key in the image would be
    the same on every machine built from one configuration. On its first start
    the machine makes one Ed25519 key.
-2. **Kept.** A machine whose runtime vault opens at boot, on its pool, keeps
+2. **Kept.** A machine whose device vault opens at boot, on its pool, keeps
    it there. Every other machine -- one without a pool -- seals it to its
    TPM and keeps the sealed copy
    on its EFI System Partition, beside its machine ID: the signed policy of

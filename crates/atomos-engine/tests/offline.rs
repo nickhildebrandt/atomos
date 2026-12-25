@@ -53,7 +53,7 @@ const STALE: &str = "acknowledge:\n  - warning: account-id-displaced\n    subjec
 const DIALLED: &str = "networks:\n  - name: wan\n    internet: exposed\n";
 
 /// A machine whose vault opens at boot, for its provider's password, and
-/// keeps its runtime half on its pool.
+/// keeps its device vault on its pool.
 const VAULTED: &str = "networks:\n  - network: wan\n    pppoe:\n      \
                        username: atomos\n      password: vault:isp\npools:\n  \
                        - name: data\n    disks: 1\n    mirrored: false\n    \

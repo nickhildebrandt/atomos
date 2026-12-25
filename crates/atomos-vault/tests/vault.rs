@@ -11,7 +11,7 @@
 
 use atomos_cryptography::password::Cost;
 use atomos_secret::SecretBox;
-use atomos_vault::{Error, Runtime, SECRET_LENGTHS, Vault, random_passphrase, random_secret};
+use atomos_vault::{DeviceVault, Error, SECRET_LENGTHS, Vault, random_passphrase, random_secret};
 
 /// A passphrase, as the type that will not print itself.
 fn phrase(text: &str) -> SecretBox<str> {
@@ -432,11 +432,11 @@ fn what_the_default_cost_costs() {
     );
 }
 
-// --- the runtime half (Q-128) -----------------------------------------------
+// --- the device vault (Q-128) -----------------------------------------------
 
-/// What comes out of a runtime vault, as bytes a test can look at.
-fn kept(runtime: &Runtime, name: &str) -> Vec<u8> {
-    runtime
+/// What comes out of a device vault, as bytes a test can look at.
+fn kept(device_vault: &DeviceVault, name: &str) -> Vec<u8> {
+    device_vault
         .get(name)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)))
         .expose_secret()
@@ -444,27 +444,28 @@ fn kept(runtime: &Runtime, name: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_machine_s_runtime_vault_opens_with_the_vault_it_was_built_with() {
+fn a_machine_s_device_vault_opens_with_the_vault_it_was_built_with() {
     // Made on a first boot with the key the image's vault gives, and opened
     // on every boot after with the key the same vault file gives again --
     // a rebuild from it, opened anew.
     let (vault, written) = two_entries();
-    let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
-    runtime
+    let mut device_vault =
+        DeviceVault::create(vault.device_vault_key().expect("a key")).expect("a vault");
+    device_vault
         .put("ssh_host_ed25519_key", &secret(b"the host key"))
         .expect("a name and a secret");
-    runtime.put("gone", &secret(b"soon")).expect("put");
-    assert!(runtime.remove("gone"));
-    assert!(!runtime.remove("gone"), "it was already gone");
-    let kept_file = runtime.written().expect("written");
+    device_vault.put("gone", &secret(b"soon")).expect("put");
+    assert!(device_vault.remove("gone"));
+    assert!(!device_vault.remove("gone"), "it was already gone");
+    let kept_file = device_vault.written().expect("written");
     assert!(
-        kept_file.starts_with("atomos runtime vault\n"),
+        kept_file.starts_with("atomos device vault\n"),
         "{kept_file}"
     );
 
     let rebuilt = Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
-    let opened =
-        Runtime::open(&kept_file, rebuilt.runtime_key().expect("a key")).expect("it opens");
+    let opened = DeviceVault::open(&kept_file, rebuilt.device_vault_key().expect("a key"))
+        .expect("it opens");
     assert_eq!(kept(&opened, "ssh_host_ed25519_key"), b"the host key");
     assert_eq!(opened.names().collect::<Vec<_>>(), ["ssh_host_ed25519_key"]);
     assert!(opened.holds("ssh_host_ed25519_key") && !opened.holds("wlan_office"));
@@ -472,7 +473,7 @@ fn a_machine_s_runtime_vault_opens_with_the_vault_it_was_built_with() {
     // Another vault -- another configuration's, or one made again -- does
     // not, and says which kind of wrong that is.
     let (other, _) = two_entries();
-    let Err(error) = Runtime::open(&kept_file, other.runtime_key().expect("a key")) else {
+    let Err(error) = DeviceVault::open(&kept_file, other.device_vault_key().expect("a key")) else {
         panic!("another vault's key opened it");
     };
     assert!(
@@ -483,19 +484,19 @@ fn a_machine_s_runtime_vault_opens_with_the_vault_it_was_built_with() {
 }
 
 #[test]
-fn a_runtime_vault_is_sealed_whole_as_the_vault_is() {
+fn a_device_vault_is_sealed_whole_as_the_vault_is() {
     let (vault, _) = two_entries();
-    let key = || vault.runtime_key().expect("a key");
-    let mut runtime = Runtime::create(key()).expect("a vault");
-    runtime
+    let key = || vault.device_vault_key().expect("a key");
+    let mut device_vault = DeviceVault::create(key()).expect("a vault");
+    device_vault
         .put("ssh_host_ed25519_key", &secret(b"the first key"))
         .expect("put");
-    let first = runtime.written().expect("written");
-    runtime
+    let first = device_vault.written().expect("written");
+    device_vault
         .put("ssh_host_ed25519_key", &secret(b"the second key"))
         .expect("put");
-    runtime.put("another", &secret(b"x")).expect("put");
-    let second = runtime.written().expect("written");
+    device_vault.put("another", &secret(b"x")).expect("put");
+    let second = device_vault.written().expect("written");
 
     // An entry put back from the first file into the second, a line taken
     // away, and the seal taken away: none of them open.
@@ -518,8 +519,8 @@ fn a_runtime_vault_is_sealed_whole_as_the_vault_is() {
         .filter(|line| !line.starts_with("another\t"))
         .collect();
     for edited in [put_back, without_one] {
-        let Err(error) = Runtime::open(&edited, key()) else {
-            panic!("an edited runtime vault opened:\n{edited}");
+        let Err(error) = DeviceVault::open(&edited, key()) else {
+            panic!("an edited device vault opened:\n{edited}");
         };
         assert!(
             matches!(error, Error::Unsealed),
@@ -532,20 +533,21 @@ fn a_runtime_vault_is_sealed_whole_as_the_vault_is() {
         .filter(|line| !line.starts_with("sealed "))
         .collect();
     assert!(matches!(
-        Runtime::open(&unsealed, key()),
+        DeviceVault::open(&unsealed, key()),
         Err(Error::Damaged { .. })
     ));
-    let opened = Runtime::open(&second, key()).expect("the file as written opens");
+    let opened = DeviceVault::open(&second, key()).expect("the file as written opens");
     assert_eq!(kept(&opened, "ssh_host_ed25519_key"), b"the second key");
 }
 
 #[test]
 fn one_half_is_never_read_as_the_other() {
     let (vault, written) = two_entries();
-    let runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
-    let kept_file = runtime.written().expect("written");
+    let device_vault =
+        DeviceVault::create(vault.device_vault_key().expect("a key")).expect("a vault");
+    let kept_file = device_vault.written().expect("written");
     assert!(matches!(
-        Runtime::open(&written, vault.runtime_key().expect("a key")),
+        DeviceVault::open(&written, vault.device_vault_key().expect("a key")),
         Err(Error::Damaged { .. })
     ));
     assert!(matches!(
@@ -559,22 +561,26 @@ fn one_half_is_never_read_as_the_other() {
 }
 
 #[test]
-fn the_runtime_key_is_the_vault_s_own_and_no_other() {
+fn the_device_vault_key_is_the_vault_s_own_and_no_other() {
     // One vault gives one key, however often it is asked and however it was
     // opened; two vaults give two. Seen through what each key opens, as the
     // key itself is never shown.
     let (vault, written) = two_entries();
-    let runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
-    let kept_file = runtime.written().expect("written");
+    let device_vault =
+        DeviceVault::create(vault.device_vault_key().expect("a key")).expect("a vault");
+    let kept_file = device_vault.written().expect("written");
     for _ in 0..2 {
         let reopened = Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
-        assert!(Runtime::open(&kept_file, reopened.runtime_key().expect("a key")).is_ok());
+        assert!(DeviceVault::open(&kept_file, reopened.device_vault_key().expect("a key")).is_ok());
     }
     assert_eq!(
-        format!("{:?}", vault.runtime_key().expect("a key")),
-        "RuntimeKey"
+        format!("{:?}", vault.device_vault_key().expect("a key")),
+        "DeviceVaultKey"
     );
-    assert_eq!(format!("{runtime:?}"), "Runtime { entries: 0, .. }");
+    assert_eq!(
+        format!("{device_vault:?}"),
+        "DeviceVault { entries: 0, .. }"
+    );
 }
 
 #[test]
@@ -582,7 +588,7 @@ fn a_pool_s_key_is_the_vault_s_own_for_that_pool_and_no_other() {
     // Q-131, Q-369: thirty-two bytes, the raw key ZFS takes; the same for
     // one vault and one pool however often it is asked and however the vault
     // was opened -- the keyring derives it again at every boot -- and another
-    // for another pool, another vault, or the runtime vault.
+    // for another pool, another vault, or the device vault.
     let (vault, written) = two_entries();
     let key = |vault: &Vault, pool: &str| *vault.pool_key(pool).expect("a key").expose_secret();
     let data = key(&vault, "data");
@@ -600,7 +606,7 @@ fn a_pool_s_key_is_the_vault_s_own_for_that_pool_and_no_other() {
 #[test]
 fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
     // The shadow a test opens (Q-170): every entry, and the key the machine's
-    // runtime vault is wrapped with, as the operator's vault has them -- and
+    // device vault is wrapped with, as the operator's vault has them -- and
     // only the run's passphrase opens it, never the operator's.
     let (vault, written) = two_entries();
     let shadow = vault
@@ -634,15 +640,16 @@ fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
     assert_eq!(cost(&shadow), cost(&written));
     assert_ne!(header(&shadow), header(&written));
 
-    // The runtime vault a machine built with the operator's vault keeps is
+    // The device vault a machine built with the operator's vault keeps is
     // the one the shadow opens.
-    let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
-    runtime
+    let mut device_vault =
+        DeviceVault::create(vault.device_vault_key().expect("a key")).expect("a vault");
+    device_vault
         .put("ssh_host_ed25519_key", &secret(b"the host key"))
         .expect("a name and a secret");
-    let kept_file = runtime.written().expect("written");
+    let kept_file = device_vault.written().expect("written");
     let reopened =
-        Runtime::open(&kept_file, opened.runtime_key().expect("a key")).expect("it opens");
+        DeviceVault::open(&kept_file, opened.device_vault_key().expect("a key")).expect("it opens");
     assert_eq!(kept(&reopened, "ssh_host_ed25519_key"), b"the host key");
 }
 
@@ -711,11 +718,12 @@ const KNOWN: &str = "the passphrase of a vault written before the move";
 #[test]
 fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     // Known answers in the format this atomos writes (fixtures/known/): an
-    // operator's vault, its runtime vault and an early key, written once and
-    // never by the tree they test. Every entry opens as it was sealed, and
-    // every key derived -- the passphrase's by Argon2id, the runtime key,
-    // each pool's by HKDF under its label -- is the one
-    // pinned: a changed label, cost or derivation fails here.
+    // operator's vault, its device vault and an early key, written once and
+    // never by the tree they test (the device vault by the tree before its
+    // rename, its README says how). Every entry opens as it was sealed, and
+    // every key derived -- the passphrase's by Argon2id, the device vault's
+    // key, each pool's by HKDF under its label -- is the one pinned: a
+    // changed label, cost or derivation fails here.
 
     let keys: std::collections::BTreeMap<&str, &str> = include_str!("fixtures/known/operator.keys")
         .lines()
@@ -732,13 +740,13 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
         hex::encode(vault.pool_key("tank").expect("a key").expose_secret()),
         keys["pool tank"]
     );
-    let runtime = Runtime::open(
-        include_str!("fixtures/known/operator.runtime"),
-        vault.runtime_key().expect("a key"),
+    let device_vault = DeviceVault::open(
+        include_str!("fixtures/known/operator.device"),
+        vault.device_vault_key().expect("a key"),
     )
     .expect("it opens");
     assert_eq!(
-        runtime
+        device_vault
             .get("wireguard")
             .expect("the entry")
             .expose_secret()

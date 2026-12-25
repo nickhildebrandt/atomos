@@ -16,7 +16,7 @@ kind = "own"
 
 [dependencies]
 # The seal, the passphrase's derivation and its cost, the derivation of the
-# runtime vault's and the pools' keys, randomness and base64; the
+# device vault's and the pools' keys, randomness and base64; the
 # administrators' keys, their key files and signatures, the vault's key
 # wrapped to them, and the internal CA's keys and certificates: the
 # policy's (decision 0074).

@@ -2117,7 +2117,7 @@ values:
     reference: OpenSSH
 
   - value: state
-    sense: A pool holds the machine's own state -- its journal, its runtime vault, what its services keep -- where it has several pools.
+    sense: A pool holds the machine's own state -- its journal, its device vault, what its services keep -- where it has several pools.
     form: mass
     keys: [holds]
     source: english

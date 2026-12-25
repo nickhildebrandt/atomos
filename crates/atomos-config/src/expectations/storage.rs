@@ -15,7 +15,7 @@
 //! test can answer.
 //!
 //! An encrypted state pool claims its early key besides (Q-399): the
-//! runtime vault's and the journal's datasets encrypted, each its own
+//! device vault's and the journal's datasets encrypted, each its own
 //! encryption root, the key sealed where the pool keeps it and in no file,
 //! and the order the machine opened them in -- the early key first, then
 //! those two mounted, then the vault, then every other key of the pools.
@@ -42,7 +42,7 @@ use crate::schema::storage::{
     Pool, RECORD, ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
 };
 use crate::schema::units::Share;
-use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
+use crate::schema::vault::{DEVICE_VAULT_MOUNT, EARLY_DIRECTORY, EARLY_UNIT};
 
 /// Why a pool's being imported is not broken: everything mounted from it is
 /// mounted from what is imported. Imported is the pool of its name whose GUID
@@ -83,11 +83,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(pool_claims(pool, &own));
         out.extend(health_claims(pool));
     }
-    // Where the runtime vault is kept on the pool: the early key that
+    // Where the device vault is kept on the pool: the early key that
     // encrypts it, opened the way the vault opens.
     if let Some(pool) = config
         .early_key_pool()
-        .filter(|_| config.runtime_vault_pool().is_some())
+        .filter(|_| config.device_vault_pool().is_some())
     {
         out.extend(early_claims(config, pool));
     }
@@ -102,7 +102,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// The room the journal's, the runtime vault's and the kept state's
+/// The room the journal's, the device vault's and the kept state's
 /// datasets keep on the state pool (Q-287, decision 0094), the rule stated whole: each a `reservation` of at
 /// least what it is sized to -- where the machine sizes the journal's from
 /// what `zpool get size` says, [`crate::schema::storage::journal_reservation`]
@@ -379,7 +379,7 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
         Expectation {
             breaker: Breaker::Unbreakable(
                 Why::Data,
-                "whether the runtime vault's and the journal's datasets are encrypted, which \
+                "whether the device vault's and the journal's datasets are encrypted, which \
                  only writing each again changes",
             ),
             id: format!("storage:early_encrypted/{name}"),
@@ -449,7 +449,7 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
 
 /// The order the machine opened its pools' keys in, as systemd says when
 /// each unit got there, as a script `sh` runs: the early key opened, then
-/// loaded, then the journal's and the runtime vault's datasets mounted, then
+/// loaded, then the journal's and the device vault's datasets mounted, then
 /// the vault open -- the keyring ready -- and only then every key the vault
 /// derives loaded. Each moment is this boot's, in microseconds since it
 /// started, and one never reached is nought, which fails.
@@ -462,14 +462,17 @@ fn early_order(config: &Config) -> String {
         )
     };
     let entered = "ActiveEnterTimestampMonotonic";
-    // Both: claimed only where the machine keeps a runtime vault, on this
+    // Both: claimed only where the machine keeps a device vault, on this
     // pool.
     let mounted = [
         at(
             &format!("{}.mount", escaped_path(crate::schema::journal::DIRECTORY)),
             entered,
         ),
-        at(&format!("{}.mount", escaped_path(RUNTIME_MOUNT)), entered),
+        at(
+            &format!("{}.mount", escaped_path(DEVICE_VAULT_MOUNT)),
+            entered,
+        ),
     ];
     let mut keyed: Vec<String> = config
         .datasets()

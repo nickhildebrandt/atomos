@@ -78,7 +78,7 @@ const TAKEN: [(u32, u32); 21] = [
 ];
 
 /// A project's contact key: 32 random bytes, made with the project, which
-/// every device of it holds in its runtime vault and no image file holds.
+/// every device of it holds in its device vault and no image file holds.
 pub struct ContactKey(SecretBox<[u8; LENGTH]>);
 
 impl std::fmt::Debug for ContactKey {

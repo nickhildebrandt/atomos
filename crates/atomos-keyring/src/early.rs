@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The early key (Q-399): what opens the datasets of the first pool that
-//! are needed before the vault is -- the runtime vault's and the journal's
+//! are needed before the vault is -- the device vault's and the journal's
 //! -- on a machine whose pool is encrypted.
 //!
 //! `atomos-keyring early <way> <file>` is a unit of its own,
