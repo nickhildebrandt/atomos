@@ -17,7 +17,7 @@ an image `gw` whose packages the feeds say things of:
 - linux 6.12.57-1, carried by the signed kernel: CVE-2026-3, fixed at
   6.12.58-1, scored 5.3 in CVSS 4.0.
 - zlib: CVE-2023-45853, never in trixie.
-- busybox, in the initramfs: CVE-2026-4, which only OSV knows.
+- dbus 1.16.2-2: CVE-2026-4, which only OSV knows.
 - golang-1.24 1.24.4-1, linked statically into containerd: CVE-2026-5, fixed at
   1.24.6-1.
 - atomos-openzfs, which atomos built from OpenZFS 2.4.5: matched as Debian's
@@ -120,10 +120,10 @@ records = {
              "ecosystem_specific": {"urgency": "high"}}]},
     "CVE-2026-4.json": {
         "id": "CVE-2026-4", "schema_version": "1.6.0", "modified": "2026-12-01T00:00:00Z",
-        "summary": "busybox's wget follows a redirect to a file.",
+        "summary": "dbus-daemon lets one connection hold another's file descriptors.",
         "affected": [
-            {"package": {"name": "busybox", "ecosystem": "Debian:13"},
-             "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1:1.37.0-7"}]}]}]},
+            {"package": {"name": "dbus", "ecosystem": "Debian:13"},
+             "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.16.2-3"}]}]}]},
     "DSA-5724-1.json": {
         "id": "DSA-5724-1", "schema_version": "1.6.0", "modified": "2024-07-01T13:00:00Z",
         "summary": "openssh - security update",
@@ -275,7 +275,7 @@ bill = {
         package("linux-image-6.12.57+deb13-amd64", "6.12.57-1", "linux-signed-amd64", "6.12.57+1",
                 built_using=[("linux", "6.12.57-1")]),
         package("zlib1g", "1:1.3.dfsg+really1.3.1-1+b1", "zlib", "1:1.3.dfsg+really1.3.1-1"),
-        package("busybox-static", "1:1.37.0-6+b9", "busybox", "1:1.37.0-6", part="initramfs"),
+        package("dbus", "1.16.2-2", "dbus", "1.16.2-2"),
         package("containerd", "1.7.24-1", "containerd", "1.7.24-1",
                 static_built_using=[("golang-1.24", "1.24.4-1")]),
         # As the build writes a package atomos built (Q-084): no supplier,
