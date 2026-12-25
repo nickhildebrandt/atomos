@@ -37,7 +37,7 @@ use std::net::IpAddr;
 use atomos_ip_address::{Family, Prefix};
 use atomos_network_plan::{
     Addressing, BondMode, InterfaceName, Link, LinkKind, Network, Plan, Route, Rule,
-    SecretReference, Session, VlanId, WayOut,
+    SecretReference, Session, Veto, VlanId, WayOut,
 };
 
 use crate::profiles::{
@@ -62,8 +62,9 @@ const A_VAULT_ENTRY: &str =
 const A_VLAN_ID: &str = "a VLAN id, 1 to 4094 (IEEE 802.1Q reserves 0 and 4095)";
 
 /// The network plan that binds these networks to this machine: its links,
-/// networks, addresses, routes, rules, sessions and wireless networks, each
-/// table in an order of its own.
+/// networks, addresses, routes, rules, sessions and wireless networks, and
+/// `vetoes`, the units of the image whose run defers a session's renewal
+/// (roadmap M21.33) -- each table in an order of its own.
 ///
 /// # Errors
 ///
@@ -71,7 +72,7 @@ const A_VLAN_ID: &str = "a VLAN id, 1 to 4094 (IEEE 802.1Q reserves 0 and 4095)"
 /// situations, [`Unbound::Unplannable`] for a value of the configuration
 /// that is not of the shape the plan holds it in, and [`Unbound::Unheld`]
 /// for a plan the Network Manager's reader refuses.
-pub fn plan(declared: &[Declared], settings: &Settings) -> Result<Plan, Unbound> {
+pub fn plan(declared: &[Declared], vetoes: &[Veto], settings: &Settings) -> Result<Plan, Unbound> {
     let machine = named(declared, settings)?;
     // Every network bound before any is planned: a binding the profiles
     // refuse is refused here first, as they refuse it.
@@ -81,6 +82,7 @@ pub fn plan(declared: &[Declared], settings: &Settings) -> Result<Plan, Unbound>
         .collect::<Result<Vec<_>, _>>()?;
     let mut plan = Plan {
         machine: machine.to_owned(),
+        vetoes: vetoes.to_vec(),
         ..Plan::default()
     };
     for (network, binding) in bindings {
@@ -157,6 +159,7 @@ fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<()
             username,
             authentication,
             entry,
+            renewal,
         } => {
             plan.sessions.push(Session {
                 network: own.clone(),
@@ -164,6 +167,7 @@ fn planned(plan: &mut Plan, network: &Declared, binding: Bound<'_>) -> Result<()
                 username: username.clone(),
                 authentication: *authentication,
                 password: secret(name, entry)?,
+                renewal: *renewal,
             });
             Addressing::Session
         }
@@ -389,6 +393,7 @@ fn canonical(plan: &mut Plan) {
         .sort_by(|one, other| one.network.cmp(&other.network));
     plan.wlans
         .sort_by(|one, other| one.network.cmp(&other.network));
+    plan.vetoes.sort_by(|one, other| one.unit.cmp(&other.unit));
 }
 
 /// How a bond's sockets share the traffic, as the plan says it.
