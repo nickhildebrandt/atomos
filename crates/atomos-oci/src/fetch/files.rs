@@ -223,7 +223,7 @@ pub(super) fn held(wanted: &Wanted) -> Option<File> {
     let mut hasher = Sha256::new();
     let fits = metadata.is_file()
         && metadata.len() == wanted.size
-        && std::io::copy(&mut file, &mut hasher).is_ok()
+        && hasher.update_from(&mut file).is_ok()
         && hex::encode(hasher.finish()) == wanted.sha256;
     if !fits {
         if let Ok(Some(_lock)) = locked(wanted)
@@ -247,7 +247,7 @@ pub(super) fn hashed_prefix(
 ) -> Result<(), Error> {
     let copied = file
         .rewind()
-        .and_then(|()| std::io::copy(&mut file.take(length), hasher))
+        .and_then(|()| hasher.update_from(&mut file.take(length)))
         .map_err(|error| io(path, error))?;
     if copied != length {
         return Err(io(
