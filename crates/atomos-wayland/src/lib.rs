@@ -27,7 +27,10 @@
 //! alone; [`session_lock`] the lock screen, [`activation`] one window
 //! handing another the focus, [`presentation`] when a frame was shown,
 //! [`viewporter`] a surface's crop and scale, [`fractional_scale`] the
-//! scale a surface is asked to draw at, and [`security_context`] the
+//! scale a surface is asked to draw at, [`fifo`] and [`commit_timing`]
+//! the constraints that hold a content update in its surface's queue until
+//! a refresh or a time, [`tearing_control`] whether a surface may be shown
+//! torn, and [`security_context`] the
 //! sandboxes' own sockets. [`access`] decides which client sees which of
 //! them: the public socket sees no privileged global, and each privileged
 //! one belongs to the roles of the shell its table names (rules R22.34).
@@ -56,8 +59,10 @@
 pub mod access;
 pub mod activation;
 pub mod clients;
+pub mod commit_timing;
 pub mod compositor;
 pub mod data_device;
+pub mod fifo;
 pub mod fractional_scale;
 pub mod geometry;
 #[cfg(feature = "harness")]
@@ -77,6 +82,7 @@ pub mod session_lock;
 pub mod shell;
 pub mod shm;
 pub mod socket;
+pub mod tearing_control;
 pub mod text_input;
 pub mod viewporter;
 pub mod virtual_keyboard;

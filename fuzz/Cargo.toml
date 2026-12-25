@@ -1252,6 +1252,10 @@ name = "drive_presentation"
 path = "targets/drive_presentation.rs"
 
 [[bin]]
+name = "drive_pacing"
+path = "targets/drive_pacing.rs"
+
+[[bin]]
 name = "drive_viewporter"
 path = "targets/drive_viewporter.rs"
 

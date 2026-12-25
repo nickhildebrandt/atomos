@@ -222,7 +222,7 @@ where
                 // A commit a role's protocol refuses -- xdg-shell's, the
                 // lock's, a viewport's -- ends the client with its error.
                 if crate::compositor::pre_commit(surface) {
-                    commit(surface, |applied| state.commit(applied));
+                    commit(surface, client, handle, state);
                 }
             }
             // Its work is the resource's destructor's.
@@ -234,7 +234,7 @@ where
         data.alive.store(false, Ordering::Release);
         // What the surface would have shown never will be.
         crate::presentation::surface_destroyed(surface);
-        let (parent, children) = {
+        let (parent, children, waiting) = {
             let mut inner = locked(&data.inner);
             // Its buffers are let go of -- pending, waiting in the cache,
             // current -- though a handle of the surface may outlive it:
@@ -245,6 +245,8 @@ where
                 cached.state.finish();
             }
             inner.current.finish();
+            let waiting = std::mem::take(&mut inner.queue.waiting);
+            inner.queue.barrier = false;
             let mut layers = std::mem::take(&mut inner.pending_stack);
             layers.append(&mut inner.current_stack);
             let children: Vec<WlSurface> = layers
@@ -254,8 +256,11 @@ where
                     Layer::Itself => None,
                 })
                 .collect();
-            (inner.parent.take(), children)
+            (inner.parent.take(), children, waiting)
         };
+        // Its updates that waited are given up, and what they claimed of
+        // its subsurfaces waits in their caches again.
+        super::queue::surface_destroyed(waiting, state);
         // A destroyed parent leaves its subsurfaces unmapped and orphaned.
         for child in children {
             with_inner(&child, |inner| inner.parent = None);

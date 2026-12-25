@@ -76,6 +76,9 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter::interface(),
         atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1::interface(),
         atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1::interface(),
+        atomos_wayland_protocols::fifo::server::wp_fifo_manager_v1::WpFifoManagerV1::interface(),
+        atomos_wayland_protocols::commit_timing::server::wp_commit_timing_manager_v1::WpCommitTimingManagerV1::interface(),
+        atomos_wayland_protocols::tearing_control::server::wp_tearing_control_manager_v1::WpTearingControlManagerV1::interface(),
     ]
 }
 
@@ -911,5 +914,59 @@ mod tests {
             driver.run(&corpus("drive_fractional_scale", "second-object.bin")),
             Ending::Ended(Some(("wp_fractional_scale_manager_v1".to_owned(), 0)))
         );
+    }
+
+    /// Verifies: R22.62. Technique: state-transition. Oracle:
+    /// specification -- the seeds of `drive_pacing` reach what each is
+    /// named for: a barrier that a frame cleared set again, and an update
+    /// held behind it; one held for a time far ahead; a whole second of
+    /// nanoseconds refused; and the async presentation hint applied with
+    /// its commit.
+    #[test]
+    fn the_pacing_seeds_reach_their_states() {
+        use atomos_wayland_protocols::tearing_control::server::wp_tearing_control_v1::PresentationHint;
+        let corpus = |seed: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/drive_pacing/{seed}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let pacing = [
+            "wl_compositor",
+            "wl_subcompositor",
+            "wl_shm",
+            "wp_fifo_manager_v1",
+            "wp_commit_timing_manager_v1",
+            "wp_tearing_control_manager_v1",
+        ];
+        let run_seed = |seed: &str| {
+            let mut driver = Driver::new(Access::Public, &pacing).expect("the harness");
+            let ending = driver.run(&corpus(seed));
+            (driver, ending)
+        };
+        let (driver, ending) = run_seed("barrier-waited.bin");
+        assert_eq!(ending, Ending::Served);
+        let waiting = crate::compositor::waiting(&driver.harness().surfaces[0]);
+        assert_eq!((waiting.updates, waiting.barrier), (1, true));
+        let (driver, ending) = run_seed("timed.bin");
+        assert_eq!(ending, Ending::Served);
+        let waiting = crate::compositor::waiting(&driver.harness().surfaces[0]);
+        assert_eq!(waiting.updates, 1);
+        assert_eq!(
+            waiting.target,
+            Some(std::time::Duration::from_secs(u64::from(u32::MAX)))
+        );
+        let (_, ending) = run_seed("invalid-timestamp.bin");
+        assert_eq!(
+            ending,
+            Ending::Ended(Some(("wp_commit_timer_v1".to_owned(), 0)))
+        );
+        let (driver, ending) = run_seed("async-hint.bin");
+        assert_eq!(ending, Ending::Served);
+        let hint = crate::compositor::with_state(&driver.harness().surfaces[0], |state| {
+            state.presentation_hint
+        });
+        assert_eq!(hint, Some(PresentationHint::Async));
     }
 }

@@ -1632,6 +1632,25 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   after 1.0, it lives in its own crate and process with its
   `ATTRIBUTION.md`.
 
+**Presentation pacing**
+
+- **R22.62** *(decision D-20261224-0540, Wayland compatibility fully
+  stable; desktopcompat G13, A13, B9)* A surface's content updates wait
+  in a queue of their own, as `wl_surface.commit` in wayland.xml 1.26
+  describes it, and apply in order: fifo-v1's barrier holds an update
+  until the primary output's next frame has latched the one that set it
+  -- one refresh at the most, and not at all for a surface no frame
+  shows -- and commit-timing-v1's time holds it until the first frame
+  presented at or after that time, the session waking for it with
+  nothing else to draw; a synchronised subsurface's commits wait with
+  their parent's update. At most `quota::CONTENT_UPDATES` updates wait a
+  surface; one more ends its client with `no_memory` (R22.33).
+  tearing-control-v1's hint is kept with its commit and every frame
+  waits for the vertical blank until a fullscreen surface's own buffer
+  is scanned out (direct scanout, M22.70): an asynchronous flip of a
+  composed frame would carry no other plane's change and refuse the
+  cursor's commits while it is in flight.
+
 ## 23. Interaction patterns
 
 *(extends §6b and §8; the owner, 2026-12-20: one user experience across

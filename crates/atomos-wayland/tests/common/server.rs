@@ -9,8 +9,10 @@ use std::sync::{Arc, Mutex};
 
 use atomos_wayland::access::{self, Privilege};
 use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
-use atomos_wayland::compositor::{self, CompositorHandler, CompositorState};
+use atomos_wayland::commit_timing::CommitTimingState;
+use atomos_wayland::compositor::{self, CompositorHandler, CompositorState, Pace};
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
+use atomos_wayland::fifo::FifoState;
 use atomos_wayland::fractional_scale::FractionalScaleState;
 use atomos_wayland::geometry::{Buffer, Point, Size, Transform};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
@@ -27,6 +29,7 @@ use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::{LockSurface, SessionLockState, SessionLocker};
 use atomos_wayland::shell::{Area, ShellHandler, ShellState};
 use atomos_wayland::shm::ShmState;
+use atomos_wayland::tearing_control::TearingControlState;
 use atomos_wayland::text_input::Sent;
 use atomos_wayland::viewporter::ViewporterState;
 use atomos_wayland::virtual_keyboard::{VirtualKeyboardHandler, VirtualKeyboardManagerState};
@@ -150,6 +153,16 @@ pub(crate) enum Grants {
     Nothing,
 }
 
+/// Whether the tests' compositor shows the surfaces, as a frame finds
+/// them seen or not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Seen {
+    /// Every surface is shown.
+    Shown,
+    /// None is: covered, minimised, or on a workspace not shown.
+    Hidden,
+}
+
 /// The compositor of the tests: every handler, each call it is told of kept
 /// for the test to read.
 pub(crate) struct Server {
@@ -242,6 +255,11 @@ pub(crate) struct Server {
     /// compositor shows it: its protocol is tested with its own compositor
     /// (`atomos_shell`).
     pub(crate) shell: ShellState,
+    /// Whether every surface is shown: a fifo barrier is waited for only
+    /// then.
+    pub(crate) seen: Seen,
+    /// Each surface told paced, in the order it first was.
+    pub(crate) paced: Vec<WlSurface>,
 }
 
 impl Served for Server {
@@ -254,6 +272,9 @@ impl Served for Server {
         let _ = PresentationState::new::<Self>(handle);
         let _ = ViewporterState::new::<Self>(handle);
         let _ = FractionalScaleState::new::<Self>(handle);
+        let _ = FifoState::new::<Self>(handle);
+        let _ = CommitTimingState::new::<Self>(handle);
+        let _ = TearingControlState::new::<Self>(handle);
         let seat = seat::<Self>(handle, serials.clone());
         // The input method's globals, shown by the access table as the
         // compositor shows them: their protocol is tested with its own
@@ -321,6 +342,8 @@ impl Served for Server {
             refusing: None,
             importing: true,
             shell: ShellState::new::<Self>(handle),
+            seen: Seen::Shown,
+            paced: Vec::new(),
         }
     }
 }
@@ -332,6 +355,21 @@ impl CompositorHandler for Server {
 
     fn commit(&mut self, surface: &WlSurface) {
         self.committed.push(surface.clone());
+    }
+
+    fn pace(&self, _surface: &WlSurface) -> Pace {
+        Pace {
+            now: std::time::Duration::from_micros(
+                u64::try_from(self.now_us).expect("a time after the clock's start"),
+            ),
+            shown: self.seen == Seen::Shown,
+        }
+    }
+
+    fn paced(&mut self, surface: &WlSurface) {
+        if !self.paced.contains(surface) {
+            self.paced.push(surface.clone());
+        }
     }
 
     fn destroyed(&mut self, surface: &WlSurface) {
@@ -470,6 +508,8 @@ impl Served for Quiet {
     fn made(handle: &DisplayHandle) -> Self {
         let _ = screen().create_global::<Self>(handle);
         let serials = Arc::new(SerialCounter::new());
+        // fifo-v1 served, its pacing left to the handlers' defaults.
+        let _ = FifoState::new::<Self>(handle);
         Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
@@ -543,6 +583,10 @@ macro_rules! served {
 
 served!(Server);
 served!(Quiet);
+atomos_wayland::delegate_fifo!(Server);
+atomos_wayland::delegate_fifo!(Quiet);
+atomos_wayland::delegate_commit_timing!(Server);
+atomos_wayland::delegate_tearing_control!(Server);
 atomos_wayland::delegate_input_method!(Server);
 atomos_wayland::delegate_virtual_keyboard!(Server);
 

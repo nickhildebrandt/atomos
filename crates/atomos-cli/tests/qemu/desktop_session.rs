@@ -18,7 +18,9 @@
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); a secret an app keeps that no monitor of the
 //! session bus reads (decision 0242); the pointer on a virtio GPU's
-//! cursor plane, moved without a frame (decision 0289); the scan
+//! cursor plane, moved without a frame (decision 0289); a Vulkan client
+//! in FIFO mode paced by fifo-v1's barriers and never held on a workspace
+//! not shown (rules R22.62); the scan
 //! service finding ten scanners behind the machine, scanning, cancelling
 //! and outliving a lost network (decision 0224, roadmap M22.96); an app's
 //! unsaved work holding the session's end (decision 0209); and the desktop
@@ -709,6 +711,19 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// Verifies: R22.62. Technique: scenario. Oracle: observation -- vkcube in
+/// FIFO mode on the software Vulkan waits for a barrier at each present
+/// and ends, on the screen and with its window on a workspace not shown,
+/// where no frame answers a hidden surface's frame callbacks (R22.29) and
+/// a client waiting for them waits for good (D-20261224-0540); covered,
+/// it presents no faster than the screen's refresh, its times held to.
+#[test]
+fn a_vulkan_client_in_fifo_mode_waits_for_barriers_and_runs_to_its_end_covered() {
+    let at = workspace();
+    let (machine, port, key) = acceptance::pacing::a_desktop_machine_with_the_cube(&at);
+    acceptance::pacing::a_cube_in_fifo_mode_runs_to_its_end_shown_and_covered(&machine, port, &key);
 }
 
 /// The most the host's processors may have been wanted, in per cent of the

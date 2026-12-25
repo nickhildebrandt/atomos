@@ -2018,8 +2018,10 @@ at the rates that measurement assumes.
 | crates/atomos-wayland/src/access.rs | critical | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | decides which privileged globals a client sees by how it connected, so an error gives any client the lock, the virtual keyboard or the security contexts |
 | crates/atomos-wayland/src/activation.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | xdg-activation's tokens |
 | crates/atomos-wayland/src/clients/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | dispatches each client on its own, so one client's fault ends that client alone |
+| crates/atomos-wayland/src/commit_timing.rs | major | M22.5 | a commit's target time; a fault shows a frame early or late, visibly |
 | crates/atomos-wayland/src/compositor/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | surfaces, regions and subsurfaces |
 | crates/atomos-wayland/src/data_device.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | copy and paste's bookkeeping; nothing is offered to a client here |
+| crates/atomos-wayland/src/fifo.rs | major | M22.5 | a surface's barrier, which a FIFO client waits for; a fault shows a frame early or holds a client, visibly |
 | crates/atomos-wayland/src/fractional_scale.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | the preferred scale |
 | crates/atomos-wayland/src/geometry.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | points, sizes and rectangles in three spaces |
 | crates/atomos-wayland/src/harness/ | minor | CONTRIBUTING §7 | the reference compositor of the fuzz targets, built only with the harness feature |
@@ -2040,6 +2042,7 @@ at the rates that measurement assumes.
 | crates/atomos-wayland/src/shell/ | major | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | the shell's private protocol, seen by the shell's roles alone through access.rs |
 | crates/atomos-wayland/src/shm.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | shared-memory buffers, read and never mapped |
 | crates/atomos-wayland/src/socket.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | the listening socket |
+| crates/atomos-wayland/src/tearing_control.rs | major | M22.5 | a surface's tearing hint, kept and not yet acted on |
 | crates/atomos-wayland/src/text_input.rs | major | [0222](../decisions/0222-input-methods.md) | a client's text field as the input method sees it |
 | crates/atomos-wayland/src/viewporter.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | cropping and scaling |
 | crates/atomos-wayland/src/virtual_keyboard.rs | major | [0222](../decisions/0222-input-methods.md) | keys typed by the input method, whose global access.rs gives that role alone |

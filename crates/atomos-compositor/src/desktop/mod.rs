@@ -66,6 +66,7 @@ mod lock;
 mod occlusion;
 mod outputs;
 mod overview;
+mod pacing;
 pub mod place;
 mod pointer;
 mod popup;
@@ -87,11 +88,13 @@ use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Tex
 use atomos_journal::Priority;
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
+use atomos_wayland::commit_timing::CommitTimingState;
 use atomos_wayland::compositor::{
     Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Operation, Role,
     buffer_size, layers, role, surface_tree, with_state,
 };
 use atomos_wayland::data_device::DataDeviceState;
+use atomos_wayland::fifo::FifoState;
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
@@ -105,6 +108,7 @@ use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::SessionLockState;
 use atomos_wayland::shell::ShellState;
 use atomos_wayland::shm::{self, ShmState};
+use atomos_wayland::tearing_control::TearingControlState;
 use atomos_wayland::text_input::TextInputState;
 use atomos_wayland::viewporter::{self, ViewporterState};
 use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
@@ -112,11 +116,11 @@ use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland::{
-    delegate_activation, delegate_compositor, delegate_data_device, delegate_fractional_scale,
-    delegate_input_method, delegate_linux_dmabuf, delegate_output, delegate_presentation,
-    delegate_primary_selection, delegate_seat, delegate_security_context, delegate_session_lock,
-    delegate_shm, delegate_text_input, delegate_viewporter, delegate_virtual_keyboard,
-    delegate_xdg_shell,
+    delegate_activation, delegate_commit_timing, delegate_compositor, delegate_data_device,
+    delegate_fifo, delegate_fractional_scale, delegate_input_method, delegate_linux_dmabuf,
+    delegate_output, delegate_presentation, delegate_primary_selection, delegate_seat,
+    delegate_security_context, delegate_session_lock, delegate_shm, delegate_tearing_control,
+    delegate_text_input, delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
@@ -470,6 +474,9 @@ pub struct Desktop {
     /// The clients asked whether they answer, and those that did not
     /// (`liveness`).
     unanswered: liveness::Unanswered,
+    /// The surfaces whose content updates wait or whose fifo barrier
+    /// stands ([`pacing`]).
+    pacing: pacing::Pacing,
 }
 
 /// Whose windows a desktop lays out.
@@ -659,11 +666,18 @@ impl Desktop {
             close_button: chrome::CloseButton::default(),
             profile: Profile::Desktop,
             unanswered: liveness::Unanswered::default(),
+            pacing: pacing::Pacing::default(),
         };
         // The primary selection: public, offered as the clipboard is
         // (`transfer`, D-10). Made last, so that every global before it is
         // announced at the place it had.
         let _primary_selection = PrimarySelectionState::new::<Self>(display).global();
+        // The pacing of a client's frames, which Vulkan's swapchains and
+        // games ask for: public, made after every global before them
+        // (`pacing`).
+        let _fifo = FifoState::new::<Self>(display).global();
+        let _commit_timing = CommitTimingState::new::<Self>(display).global();
+        let _tearing_control = TearingControlState::new::<Self>(display).global();
         desktop
     }
 
@@ -851,13 +865,15 @@ impl Desktop {
     /// frame callback since the last frame, which that frame answers where
     /// it shows the surface and sets waiting where it does not; or a
     /// callback is to be answered at the next frame whatever it shows --
-    /// of a window told it is suspended, or past [`HELD_CALLBACKS`]. What
-    /// moves asks for its own ([`Self::moving_areas`]).
+    /// of a window told it is suspended, or past [`HELD_CALLBACKS`]; or a
+    /// fifo barrier stands that no frame has latched ([`Self::wants_latch`]).
+    /// What moves asks for its own ([`Self::moving_areas`]).
     #[must_use]
     pub fn wants_frame(&self) -> bool {
         self.changed != Changed::Nothing
             || !self.callbacks.is_empty()
             || !self.occlusion.released.is_empty()
+            || self.wants_latch()
     }
 
     /// When the desktop next has something to do of its own, in
@@ -2098,6 +2114,14 @@ impl CompositorHandler for Desktop {
         }
     }
 
+    fn pace(&self, surface: &WlSurface) -> atomos_wayland::compositor::Pace {
+        self.pace_of(surface)
+    }
+
+    fn paced(&mut self, surface: &WlSurface) {
+        self.keep_paced(surface);
+    }
+
     fn subsurface_destroyed(&mut self, surface: &WlSurface) {
         // It left its parent's tree: what was drawn of it goes.
         if self.contents.contains_key(&surface.id()) {
@@ -2362,6 +2386,9 @@ delegate_activation!(Desktop);
 delegate_security_context!(Desktop);
 delegate_presentation!(Desktop);
 delegate_viewporter!(Desktop);
+delegate_fifo!(Desktop);
+delegate_commit_timing!(Desktop);
+delegate_tearing_control!(Desktop);
 delegate_fractional_scale!(Desktop);
 atomos_wayland::delegate_shell!(Desktop);
 

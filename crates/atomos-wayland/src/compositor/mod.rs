@@ -48,6 +48,7 @@
 //!   released a buffer per commit, so a subsurface's cache, or a buffer on
 //!   two surfaces, let go of a buffer still on the screen.
 
+mod queue;
 mod region;
 mod subsurface;
 mod surface;
@@ -57,6 +58,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
+use atomos_wayland_protocols::tearing_control::server::wp_tearing_control_v1::PresentationHint;
 use atomos_wayland_protocols::wayland::interfaces::WL_DISPLAY_INTERFACE;
 use atomos_wayland_protocols::wayland::server::wl_buffer::WlBuffer;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
@@ -74,6 +76,8 @@ use crate::shm::BufferData;
 use crate::viewporter::Viewport;
 use crate::xdg::RoleState;
 
+pub(crate) use queue::Constraints;
+pub use queue::{Pace, Waiting, clear_barrier, release, waiting};
 pub use region::{Operation, Region, RegionData};
 pub use subsurface::SubsurfaceData;
 pub use surface::{Inert, SurfaceData};
@@ -317,6 +321,10 @@ pub struct SurfaceState {
     /// Feedback to send once a frame drawn with this state is shown, or
     /// its content replaced unseen (`wp_presentation.feedback`).
     pub presentation_feedback: Vec<WpPresentationFeedback>,
+    /// How the surface's content may be shown: tear-free, or as soon as
+    /// it is ready, torn where need be
+    /// (`wp_tearing_control_v1.set_presentation_hint`).
+    pub presentation_hint: PresentationHint,
 }
 
 impl Default for SurfaceState {
@@ -336,6 +344,7 @@ impl Default for SurfaceState {
             max_size: Size::default(),
             viewport: Viewport::default(),
             presentation_feedback: Vec::new(),
+            presentation_hint: PresentationHint::Vsync,
         }
     }
 }
@@ -361,6 +370,7 @@ impl SurfaceState {
             max_size: self.max_size,
             viewport: self.viewport,
             presentation_feedback: std::mem::take(&mut self.presentation_feedback),
+            presentation_hint: self.presentation_hint,
         }
     }
 
@@ -398,6 +408,7 @@ impl SurfaceState {
         into.min_size = self.min_size;
         into.max_size = self.max_size;
         into.viewport = self.viewport;
+        into.presentation_hint = self.presentation_hint;
         crate::presentation::superseded(
             &mut into.presentation_feedback,
             self.presentation_feedback,
@@ -465,6 +476,28 @@ pub trait CompositorHandler {
     /// current, to be taken with [`with_state`].
     fn commit(&mut self, surface: &WlSurface);
 
+    /// How `surface`'s content updates are judged now ([`Pace`]): the time
+    /// on `CLOCK_MONOTONIC`, and whether the surface is shown, which a
+    /// fifo barrier is waited for only then. A compositor that paces
+    /// nothing leaves it: every time has come, and no surface is shown, so
+    /// that every update applies as it is committed.
+    fn pace(&self, surface: &WlSurface) -> Pace {
+        let _ = surface;
+        Pace {
+            now: std::time::Duration::MAX,
+            shown: false,
+        }
+    }
+
+    /// `surface` has a content update that waits, or a fifo barrier that
+    /// stands: the compositor clears its barrier after the next refresh
+    /// that latches it ([`clear_barrier`]) and releases what waits
+    /// ([`release`]) as its constraints are met. Told once per update that
+    /// waits and per barrier set; told again of a surface it holds already.
+    fn paced(&mut self, surface: &WlSurface) {
+        let _ = surface;
+    }
+
     /// `surface` was destroyed.
     fn destroyed(&mut self, surface: &WlSurface) {
         let _ = surface;
@@ -519,6 +552,8 @@ pub(crate) struct Inner {
     /// The scale the compositor prefers for the surface, and its
     /// `wp_fractional_scale_v1` while one lives.
     pub(crate) scale: crate::fractional_scale::ScaleState,
+    /// The surface's content updates and what paces them ([`queue`]).
+    pub(crate) queue: queue::Queue,
 }
 
 impl Default for Inner {
@@ -541,6 +576,7 @@ impl Default for Inner {
             viewport: None,
             attached_size: None,
             scale: crate::fractional_scale::ScaleState::default(),
+            queue: queue::Queue::default(),
         }
     }
 }
@@ -564,6 +600,8 @@ pub(crate) struct Committed {
     pub(crate) state: SurfaceState,
     stack: Vec<Layer>,
     places: Vec<(WlSurface, Point<Logical>)>,
+    /// When it may apply, and whether it sets the fifo barrier.
+    pub(crate) constraints: Constraints,
 }
 
 impl Committed {
@@ -573,6 +611,7 @@ impl Committed {
         later.state.merge_into(&mut self.state);
         self.stack = later.stack;
         self.places = later.places;
+        self.constraints.absorb(later.constraints);
     }
 }
 
@@ -782,12 +821,25 @@ pub(crate) fn post_display_error(client: &ClientId, handle: &DisplayHandle, code
     }
 }
 
-/// Where a commit goes: into the cache, or applied with every synchronised
-/// child's cached commit, each surface applied handed to `applied` parent
-/// first.
-pub(crate) fn commit(surface: &WlSurface, mut applied: impl FnMut(&WlSurface)) {
-    let Some((state, stack)) = with_inner(surface, |inner| {
-        (inner.pending.take_commit(), inner.pending_stack.clone())
+/// Where a commit goes: a synchronised surface's into its cache, to apply
+/// with its parent's next content update; any other's, with what its cache
+/// held, into its queue of content updates ([`queue`]), from which it
+/// applies -- at once where nothing waits in front of it and its
+/// constraints are met -- with the cached commits of its synchronised
+/// subsurfaces it claims, each surface applied handed to `state` a parent
+/// first ([`CompositorHandler::commit`]). `client` committed it.
+pub(crate) fn commit<D: CompositorHandler>(
+    surface: &WlSurface,
+    client: &Client,
+    handle: &DisplayHandle,
+    state: &mut D,
+) {
+    let Some((surface_state, stack, mut constraints)) = with_inner(surface, |inner| {
+        (
+            inner.pending.take_commit(),
+            inner.pending_stack.clone(),
+            std::mem::take(&mut inner.queue.pending),
+        )
     }) else {
         return;
     };
@@ -798,10 +850,16 @@ pub(crate) fn commit(surface: &WlSurface, mut applied: impl FnMut(&WlSurface)) {
             (child, place)
         })
         .collect();
+    if is_synchronised(surface) {
+        // fifo-v1: the wait "must be ignored if the surface is a subsurface
+        // in synchronized mode"; it applies with its parent's update.
+        constraints.wait_barrier = false;
+    }
     let mut commit = Committed {
-        state,
+        state: surface_state,
         stack,
         places,
+        constraints,
     };
     if is_synchronised(surface) {
         with_inner(surface, |inner| match inner.cached.as_mut() {
@@ -816,60 +874,25 @@ pub(crate) fn commit(surface: &WlSurface, mut applied: impl FnMut(&WlSurface)) {
         cached.absorb(commit);
         commit = cached;
     }
-    apply(surface, commit, &mut applied);
+    queue::enqueue(surface, client, commit, handle, state);
 }
 
-/// What waited in `surface`'s cache applied, now that the surface no longer
-/// waits: what `wl_subsurface.set_desync` does, as wayland.xml says. Its
-/// pending state stays pending.
-pub(crate) fn apply_cached(surface: &WlSurface, mut applied: impl FnMut(&WlSurface)) {
+/// What waited in `surface`'s cache made a content update of its own, now
+/// that the surface no longer waits for its parent: what
+/// `wl_subsurface.set_desync` does, as wayland.xml says. It applies as any
+/// update does ([`queue`]), behind what of the surface an ancestor's
+/// waiting update claimed. Its pending state stays pending. `client` asked.
+pub(crate) fn apply_cached<D: CompositorHandler>(
+    surface: &WlSurface,
+    client: &Client,
+    handle: &DisplayHandle,
+    state: &mut D,
+) {
     if is_synchronised(surface) {
         return;
     }
     if let Some(cached) = with_inner(surface, |inner| inner.cached.take()).flatten() {
-        apply(surface, cached, &mut applied);
-    }
-}
-
-/// `commit` applied to `surface`, and with it each subsurface's commit that
-/// waited for it, each surface handed to `applied` parent first.
-fn apply(surface: &WlSurface, commit: Committed, applied: &mut impl FnMut(&WlSurface)) {
-    let mut work = vec![(surface.clone(), commit)];
-    while let Some((next, commit)) = work.pop() {
-        let Committed {
-            state,
-            mut stack,
-            places,
-        } = commit;
-        // A subsurface that left since the commit -- its surface or its
-        // wl_subsurface destroyed, or it made another's -- leaves the order,
-        // and its place is no longer this surface's to set.
-        let ours = |child: &WlSurface| parent(child).as_ref() == Some(&next);
-        stack.retain(|layer| match layer {
-            Layer::Itself => true,
-            Layer::Child(child) => ours(child),
-        });
-        for (child, place) in places {
-            if ours(&child) {
-                with_inner(&child, |inner| inner.position = place);
-            }
-        }
-        let children = children(&stack);
-        with_inner(&next, |inner| {
-            if let Some(assignment) = &state.buffer {
-                inner.buffer_applied = matches!(assignment, BufferAssignment::New(_));
-            }
-            state.merge_into(&mut inner.current);
-            inner.current_stack = stack;
-        });
-        applied(&next);
-        // The work list is a stack: push the top child first so the bottom
-        // one is applied first.
-        for child in children.into_iter().rev() {
-            if let Some(cached) = with_inner(&child, |inner| inner.cached.take()).flatten() {
-                work.push((child, cached));
-            }
-        }
+        queue::enqueue(surface, client, cached, handle, state);
     }
 }
 
@@ -999,14 +1022,32 @@ mod tests {
         assert_ne!(attached, held);
     }
 
+    /// A compositor that counts the surfaces applied.
+    struct Counting(usize);
+
+    impl super::CompositorHandler for Counting {
+        fn commit(&mut self, _surface: &WlSurface) {
+            self.0 += 1;
+        }
+
+        fn paced(&mut self, _surface: &WlSurface) {}
+    }
+
     #[test]
     fn a_surface_of_no_client_s_commits_nothing() {
         let display = Display::<()>::new().expect("a display");
-        let surface =
-            WlSurface::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
-        let mut applied = 0;
-        commit(&surface, |_| applied += 1);
-        assert_eq!(applied, 0);
+        let mut handle = display.handle();
+        let (theirs, _ours) = UnixStream::pair().expect("a socket pair");
+        let client = handle
+            .insert_client(theirs, Arc::new(()))
+            .expect("a client");
+        let surface = WlSurface::from_id(&handle, ObjectId::null()).expect("an inert object");
+        let mut applied = Counting(0);
+        commit(&surface, &client, &handle, &mut applied);
+        assert_eq!(applied.0, 0);
+        // Its cache is none to make an update of either.
+        super::apply_cached(&surface, &client, &handle, &mut applied);
+        assert_eq!(applied.0, 0);
     }
 
     fn rectangle(x: i32) -> Damage {

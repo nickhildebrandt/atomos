@@ -2,14 +2,18 @@
 
 //! The client side of the protocols beyond the core and xdg-shell: the
 //! session lock, and the public globals a toolkit uses -- presentation
-//! times, viewports, fractional scale, activation -- and the launcher's
+//! times and their pacing, viewports, fractional scale, activation -- and the launcher's
 //! security contexts. What each is told lands in [`Told`].
 
 use atomos_compositor::session::Screen;
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
+use atomos_wayland_protocols::commit_timing::client::{
+    wp_commit_timer_v1, wp_commit_timing_manager_v1,
+};
 use atomos_wayland_protocols::ext_session_lock::client::{
     ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
 };
+use atomos_wayland_protocols::fifo::client::{wp_fifo_manager_v1, wp_fifo_v1};
 use atomos_wayland_protocols::fractional_scale::client::{
     wp_fractional_scale_manager_v1, wp_fractional_scale_v1,
 };
@@ -18,6 +22,9 @@ use atomos_wayland_protocols::presentation_time::client::{
 };
 use atomos_wayland_protocols::security_context::client::{
     wp_security_context_manager_v1, wp_security_context_v1,
+};
+use atomos_wayland_protocols::tearing_control::client::{
+    wp_tearing_control_manager_v1, wp_tearing_control_v1,
 };
 use atomos_wayland_protocols::viewporter::client::{wp_viewport, wp_viewporter};
 use atomos_wayland_protocols::xdg_activation::client::{
@@ -192,6 +199,12 @@ delegate_noop!(Told: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1)
 delegate_noop!(Told: xdg_activation_v1::XdgActivationV1);
 delegate_noop!(Told: wp_security_context_manager_v1::WpSecurityContextManagerV1);
 delegate_noop!(Told: wp_security_context_v1::WpSecurityContextV1);
+delegate_noop!(Told: wp_fifo_manager_v1::WpFifoManagerV1);
+delegate_noop!(Told: wp_fifo_v1::WpFifoV1);
+delegate_noop!(Told: wp_commit_timing_manager_v1::WpCommitTimingManagerV1);
+delegate_noop!(Told: wp_commit_timer_v1::WpCommitTimerV1);
+delegate_noop!(Told: wp_tearing_control_manager_v1::WpTearingControlManagerV1);
+delegate_noop!(Told: wp_tearing_control_v1::WpTearingControlV1);
 
 /// `atomos_shell_v1`'s events, a line each in what the seat's devices are
 /// heard in, `shell ` before each: what a component of the shell is told.

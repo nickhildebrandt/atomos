@@ -46,8 +46,10 @@ crates/atomos-openssl/src/raw/macros.rs	6	repetition: the DER and PEM readers an
 crates/atomos-output/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-syscall/src/drm/mod.rs	1	repetition: the test that holds each ioctl structure's fields to the kernel's header lists every field's name, offset and size, offset_of! taking a field by name alone
 crates/atomos-wayland/src/activation.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for xdg-activation's interfaces
+crates/atomos-wayland/src/commit_timing.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for commit-timing's interfaces
 crates/atomos-wayland/src/compositor/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the compositor's interfaces, on the state type a compositor names
 crates/atomos-wayland/src/data_device.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the data device's interfaces
+crates/atomos-wayland/src/fifo.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for fifo's interfaces
 crates/atomos-wayland/src/fractional_scale.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for fractional-scale's interfaces
 crates/atomos-wayland/src/input_method.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for input-method-v2's interfaces
 crates/atomos-wayland/src/linux_dmabuf/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for linux-dmabuf's interfaces and the wl_buffers made of them
@@ -59,6 +61,7 @@ crates/atomos-wayland/src/security_context.rs	1	generated: the dispatch delegati
 crates/atomos-wayland/src/session_lock.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for ext-session-lock's interfaces
 crates/atomos-wayland/src/shell/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for atomos_shell_v1
 crates/atomos-wayland/src/shm.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for wl_shm and its pools
+crates/atomos-wayland/src/tearing_control.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for tearing-control's interfaces
 crates/atomos-wayland/src/text_input.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for text-input-v3
 crates/atomos-wayland/src/viewporter.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for viewporter's interfaces
 crates/atomos-wayland/src/virtual_keyboard.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for virtual-keyboard-v1
