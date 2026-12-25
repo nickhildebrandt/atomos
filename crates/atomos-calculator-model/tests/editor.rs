@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use atomos_calculator_model::budget::{Budget, Limits};
 use atomos_calculator_model::editor::{CursorGravity, Editor, NumberMode};
 use atomos_calculator_model::equation::{Effect, Settings};
-use atomos_calculator_model::number::Number;
+use atomos_calculator_model::number::{MAXIMUM_PRECISION, Number};
 use atomos_calculator_model::serialiser::{Format, Serialiser};
 use proptest::prelude::*;
 
@@ -935,7 +935,7 @@ fn typing_is_bounded_at_what_an_evaluation_reads() {
 }
 
 #[test]
-fn a_drop_over_a_selection_is_weighed_without_what_it_replaces() {
+fn a_drop_over_a_selection_is_bounded_without_what_it_replaces() {
     // Requirement: every way in is bounded by the evaluation's
     // input_characters (archreview-r31 R31-10).
     // Technique: boundary values of a drop, which replaces the selection.
@@ -1013,7 +1013,7 @@ fn the_buttons_the_command_line_and_an_answer_are_bounded_alike() {
     editor.insert_exponent("10");
     assert_eq!(editor.equation().chars().count(), BOUND);
     assert_eq!(status_words(&editor), "Expression is too long");
-    // A selected integer made an exponent is weighed as what replaces it.
+    // A selected integer made an exponent is judged as what replaces it.
     editor.set(&"1".repeat(BOUND - 1));
     editor.select(0, 2);
     editor.insert_exponent("");
@@ -1148,6 +1148,160 @@ fn a_logarithm_around_a_selection_inside_the_answer_is_refused_whole() {
     assert_eq!(editor.equation().chars().count(), BOUND);
 }
 
+#[test]
+fn a_replacement_of_a_digit_group_s_separator_stays_within_the_bound() {
+    // Requirement: no edit passes the bound, and a refused one changes
+    // nothing (calculatorbound; QA, 2026-12-24: the property's minimal case,
+    // seed cc c8fd4d60f573...). Technique: the minimal case, a digit group's
+    // separator replaced by text that ends in an operator, the text and the
+    // text one character shorter. A replacement is a deletion and an
+    // insertion, each regrouped, so that what it leaves is known only once
+    // both are made: the test asks the bound of the outcome, not which
+    // outcome it is, since the separator the regrouping leaves outside a
+    // number is an open defect (calculator.md §13.1 item 21) whose mend
+    // changes the count. Oracle: the evaluation's measure of the equation,
+    // and the display before for an edit the bound refused.
+    let text = "+ 0  + +.0 ..00.  ++";
+    let shown = || {
+        let mut editor = grouping_editor();
+        editor.replace_text(0..0, &"1".repeat(BOUND - 20));
+        assert_eq!(editor.display().chars().nth(14), Some(','));
+        editor
+    };
+    let mut editor = shown();
+    let before = editor.display();
+    editor.replace_text(14..15, text);
+    assert!(editor.equation().chars().count() <= BOUND);
+    if status_words(&editor) == "Expression is too long" {
+        assert_eq!(editor.display(), before);
+    } else {
+        assert_eq!(editor.status(), None);
+        assert!(editor.display().contains(text));
+    }
+    let mut editor = shown();
+    editor.replace_text(14..15, &text[1..]);
+    assert_eq!(editor.status(), None);
+    assert!(editor.display().contains(&text[1..]));
+    assert!(editor.equation().chars().count() <= BOUND);
+}
+
+#[test]
+fn a_refused_edit_leaves_undo_and_redo_as_they_were() {
+    // Requirement: a refused edit changes nothing, its history included
+    // (archreview-r31 R31-10; the editor's bound). Technique: a refusal
+    // between an undo and its redo, which an admitted edit would forget.
+    // Oracle: redo and undo answer as they would without the refused edit.
+    let mut editor = blank_editor();
+    editor.set(&"1".repeat(BOUND - 1));
+    editor.insert("2");
+    editor.undo();
+    assert!(editor.has_redo());
+    editor.paste("34");
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.display(), "1".repeat(BOUND - 1));
+    assert!(editor.has_redo());
+    editor.redo();
+    assert_eq!(editor.display(), format!("{}2", "1".repeat(BOUND - 1)));
+    editor.undo();
+    editor.undo();
+    assert!(editor.is_empty());
+    assert!(!editor.has_undo());
+}
+
+#[test]
+fn a_deletion_that_makes_the_answer_plain_is_bounded_too() {
+    // Requirement: no edit passes the bound, a deletion included: one
+    // inside the answer makes it plain text, its digits characters of the
+    // expression (math-equation.vala:1686-1763). Technique: boundary values
+    // of a backspace inside an answer of seven digits. Oracle: the
+    // equation's length, and the display before a refused edit.
+    let shown = |pluses: usize| {
+        let mut editor = blank_editor();
+        editor.set_number(&whole_number(1_234_567));
+        editor.replace_text(7..7, &"+".repeat(pluses));
+        editor.place_cursor(4);
+        editor
+    };
+    let mut editor = shown(BOUND - 6 + 1);
+    let before = editor.display();
+    editor.backspace();
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.display(), before);
+    assert_eq!(editor.answer_span(), Some(0..7));
+    let mut editor = shown(BOUND - 6);
+    editor.backspace();
+    assert_eq!(editor.status(), None);
+    assert_eq!(editor.answer_span(), None);
+    assert!(editor.display().starts_with("123567+"));
+    assert_eq!(editor.equation().chars().count(), BOUND);
+}
+
+#[test]
+fn past_the_bound_after_a_new_base_an_edit_may_shorten_but_not_lengthen() {
+    // Requirement: a new base, a setting, is not judged, and may leave an
+    // expression past the bound; every edit then may shorten it, and none
+    // lengthen it, undo included (the editor's bound). Technique: the longest number a
+    // new base writes, a hexadecimal one of 65,535 bits and a half, negative,
+    // at the highest precision, made binary: two characters past the bound.
+    // Oracle: the fixed format's digits of that value, and the equation's
+    // length.
+    let settings = Settings {
+        base: 16,
+        precision: MAXIMUM_PRECISION,
+        ..Settings::default()
+    };
+    let mut editor = Editor::new(settings, Serialiser::new(Format::Automatic, 16, 9));
+    editor.set(&format!("\u{2212}7{}.8", "F".repeat(16_383)));
+    editor.set_base(2);
+    let binary = format!("\u{2212}{}.1", "1".repeat(65_535));
+    assert_eq!(editor.display(), binary);
+    assert_eq!(editor.equation().chars().count(), BOUND + 2);
+    editor.insert_digit(1);
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.display(), binary);
+    editor.backspace();
+    assert_eq!(editor.status(), None);
+    assert_eq!(editor.equation().chars().count(), BOUND + 1);
+    editor.insert_digit(1);
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.equation().chars().count(), BOUND + 1);
+    // Undo too is an edit the bound judges: it would lengthen the
+    // expression past the bound again, and redo stays as it was.
+    editor.undo();
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.equation().chars().count(), BOUND + 1);
+    assert!(!editor.has_redo());
+}
+
+#[test]
+fn a_text_longer_than_the_bound_is_refused_whole_and_its_separators_are_no_characters() {
+    // Requirement: a text longer than the bound is refused whole, however
+    // it comes -- a paste, typing, a text set whole -- and a text whose
+    // separators are what makes it longer is admitted (the editor's bound;
+    // that the refusal comes before the text is taken in is the unit test's
+    // in `editor::bound`). Technique: boundary values of each way in, and a
+    // grouped text of the bound's digits. Oracle: the display and the
+    // history before, and the equation's length of what is admitted.
+    let mut editor = typed_into(grouping_editor(), "12");
+    editor.paste(&"3".repeat(BOUND + 1));
+    assert_eq!(status_words(&editor), "Expression is too long");
+    assert_eq!(editor.display(), "12");
+    editor.replace_text(2..2, &"3".repeat(BOUND + 1));
+    editor.set(&"3".repeat(BOUND + 1));
+    assert_eq!(editor.display(), "12");
+    assert!(!editor.has_redo());
+    editor.undo();
+    editor.undo();
+    assert!(editor.is_empty());
+    let mut grouped = grouping_editor();
+    grouped.replace_text(0..0, &"1".repeat(BOUND));
+    let mut editor = grouping_editor();
+    editor.paste(&grouped.display());
+    assert_eq!(editor.status(), None);
+    assert_eq!(editor.display(), grouped.display());
+    assert_eq!(editor.equation().chars().count(), BOUND);
+}
+
 /// The lengths measurement 0244 measures: from a long paste to the bound
 /// of 64 Ki characters and past it.
 const LENGTHS: [usize; 5] = [1_000, 10_000, 30_000, 65_535, 100_000];
@@ -1255,23 +1409,6 @@ proptest! {
         prop_assert_eq!(before, place + pasted.len());
     }
 
-    /// Requirement: no edit from a display within the bound leaves one
-    /// beyond it. Technique: property over edits of every kind near the
-    /// bound. Oracle: the equation's length against the bound.
-    #[test]
-    fn no_edit_passes_the_bound(
-        start in 0usize..48,
-        length in 0usize..8,
-        text in "[0-9+,. ]{0,40}",
-        grouping in any::<bool>(),
-    ) {
-        let mut editor = if grouping { grouping_editor() } else { blank_editor() };
-        editor.replace_text(0..0, &"1".repeat(BOUND - 20));
-        editor.replace_text(start..start + length, &text);
-        prop_assert!(editor.equation().chars().count() <= BOUND);
-        editor.paste(&text);
-        prop_assert!(editor.equation().chars().count() <= BOUND);
-    }
 }
 
 /// The cases the first and last properties below draw since their classes
@@ -1357,6 +1494,274 @@ proptest! {
         prop_assert!(editor.cursor() <= count);
         if let Some(span) = editor.answer_span() {
             prop_assert!(span.start < span.end && span.end <= count);
+        }
+    }
+}
+
+/// An operation the display can be given: every one that changes its text,
+/// its cursor or its history, and the digits' grouping, a setting.
+#[derive(Debug, Clone)]
+enum Edit {
+    /// The view's replacement of characters from an offset, counted from
+    /// the start or from the end: typing, a drop, a deletion, a cut.
+    Replace(usize, bool, usize, String),
+    /// A paste.
+    Paste(String),
+    /// A button's text.
+    Insert(String),
+    /// A digit, in the number mode's script.
+    Digit(u32),
+    /// The radix.
+    Point,
+    /// Text around the selection.
+    Between(String, String),
+    /// A bracket.
+    Brackets,
+    /// A function, with brackets forced or not.
+    Function(bool),
+    /// A symbol, after the selection or before it.
+    Symbol(bool),
+    /// A name.
+    Alpha,
+    /// A square.
+    Square,
+    /// A root.
+    Root,
+    /// A logarithm.
+    Logarithm,
+    /// An exponent after a base, or none.
+    Exponent(String),
+    /// A minus.
+    Subtract,
+    /// A number put in, as from the history or a conversion.
+    Number(i64),
+    /// A text set whole, as from the command line or the history: ones to
+    /// within a few characters of the bound, and a text after them.
+    Set(usize, String),
+    /// An answer of seven to the power of this, shown.
+    Answer(u32),
+    /// A number shown as typed input.
+    AsInput(i64),
+    /// The character before the cursor or the selection deleted.
+    Backspace,
+    /// The character after the cursor deleted.
+    DeleteNext,
+    /// The display emptied.
+    Clear,
+    /// The spaces before the cursor deleted.
+    TrailingSpaces,
+    /// Undo.
+    Undo,
+    /// Redo.
+    Redo,
+    /// A selection, its ends counted from the start or from the end.
+    Select(usize, usize, bool),
+    /// A bit of the number shown flipped.
+    ToggleBit(u32),
+    /// The number mode.
+    Mode(u8),
+    /// Digits grouped or not.
+    Grouping(bool),
+}
+
+/// A text an edit puts in: digits, operators, separators, radixes, names
+/// and the characters upstream rewrites.
+fn edit_text() -> impl Strategy<Value = String> {
+    "[0-9a-f+,. _()\u{d7}<>\u{2212}\u{b2}]{0,24}"
+}
+
+/// Every edit, each about as often.
+fn edits() -> impl Strategy<Value = Edit> {
+    prop_oneof![
+        (0usize..48, any::<bool>(), 0usize..8, edit_text()).prop_map(
+            |(place, from_end, length, text)| Edit::Replace(place, from_end, length, text)
+        ),
+        edit_text().prop_map(Edit::Paste),
+        edit_text().prop_map(Edit::Insert),
+        (0u32..17).prop_map(Edit::Digit),
+        Just(Edit::Point),
+        (edit_text(), edit_text()).prop_map(|(start, end)| Edit::Between(start, end)),
+        Just(Edit::Brackets),
+        any::<bool>().prop_map(Edit::Function),
+        any::<bool>().prop_map(Edit::Symbol),
+        Just(Edit::Alpha),
+        Just(Edit::Square),
+        Just(Edit::Root),
+        Just(Edit::Logarithm),
+        "(10)?".prop_map(Edit::Exponent),
+        Just(Edit::Subtract),
+        any::<i64>().prop_map(Edit::Number),
+        (0usize..48, edit_text()).prop_map(|(short, text)| Edit::Set(short, text)),
+        (1u32..400).prop_map(Edit::Answer),
+        any::<i64>().prop_map(Edit::AsInput),
+        Just(Edit::Backspace),
+        Just(Edit::DeleteNext),
+        Just(Edit::Clear),
+        Just(Edit::TrailingSpaces),
+        Just(Edit::Undo),
+        Just(Edit::Redo),
+        (0usize..48, 0usize..48, any::<bool>())
+            .prop_map(|(cursor, bound, from_end)| Edit::Select(cursor, bound, from_end)),
+        (0u32..64).prop_map(Edit::ToggleBit),
+        (0u8..3).prop_map(Edit::Mode),
+        any::<bool>().prop_map(Edit::Grouping),
+    ]
+}
+
+/// An offset `place` characters from the display's start or its end.
+fn offset(editor: &Editor, place: usize, from_end: bool) -> usize {
+    let length = editor.display().chars().count();
+    if from_end {
+        length.saturating_sub(place)
+    } else {
+        place.min(length)
+    }
+}
+
+/// Makes an edit.
+fn make(editor: &mut Editor, edit: &Edit) {
+    match edit {
+        Edit::Replace(place, from_end, length, text) => {
+            let start = offset(editor, *place, *from_end);
+            editor.replace_text(start..start + length, text);
+        }
+        Edit::Paste(text) => editor.paste(text),
+        Edit::Insert(text) => editor.insert(text),
+        Edit::Digit(digit) => editor.insert_digit(*digit),
+        Edit::Point => editor.insert_numeric_point(),
+        Edit::Between(start, end) => editor.insert_between(start, end, CursorGravity::End),
+        Edit::Brackets => editor.insert_brackets('(', ')'),
+        Edit::Function(forced) => editor.insert_function("sin", *forced),
+        Edit::Symbol(after) => editor.insert_symbol("!", *after),
+        Edit::Alpha => editor.insert_alpha("x"),
+        Edit::Square => editor.insert_square(),
+        Edit::Root => editor.insert_nth_root(),
+        Edit::Logarithm => editor.insert_logarithm(),
+        Edit::Exponent(base) => editor.insert_exponent(base),
+        Edit::Subtract => editor.insert_subtract(),
+        Edit::Number(value) => editor.insert_number(&whole_number(*value)),
+        Edit::Set(short, text) => editor.set(&format!("{}{text}", "1".repeat(BOUND - short))),
+        Edit::Answer(power) => {
+            let mut budget = Budget::new(Limits::interactive());
+            let answer = whole_number(7)
+                .power_integer(i64::from(*power), &mut budget)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            editor.set_number(&answer);
+        }
+        Edit::AsInput(value) => editor.set_number_as_input(&whole_number(*value)),
+        Edit::Backspace => editor.backspace(),
+        Edit::DeleteNext => editor.delete_next(),
+        Edit::Clear => editor.clear(),
+        Edit::TrailingSpaces => editor.remove_trailing_spaces(),
+        Edit::Undo => editor.undo(),
+        Edit::Redo => editor.redo(),
+        Edit::Select(cursor, bound, from_end) => {
+            let cursor = offset(editor, *cursor, *from_end);
+            let bound = offset(editor, *bound, *from_end);
+            editor.select(cursor, bound);
+        }
+        Edit::ToggleBit(bit) => editor.toggle_bit(*bit),
+        Edit::Mode(mode) => editor.set_number_mode(match mode {
+            0 => NumberMode::Normal,
+            1 => NumberMode::Superscript,
+            _ => NumberMode::Subscript,
+        }),
+        Edit::Grouping(grouping) => editor.set_show_separators(*grouping),
+    }
+}
+
+/// What a refused edit must leave as it was: the text, the cursor, the
+/// selection, the answer's span, the number mode and the history's ends.
+#[derive(Debug, PartialEq)]
+struct Visible {
+    /// The text.
+    display: String,
+    /// The cursor.
+    cursor: usize,
+    /// The selection.
+    selection: Option<std::ops::Range<usize>>,
+    /// The answer's span.
+    answer: Option<std::ops::Range<usize>>,
+    /// What the digit buttons write.
+    number_mode: NumberMode,
+    /// Whether undo has a step.
+    has_undo: bool,
+    /// Whether redo has a step.
+    has_redo: bool,
+}
+
+impl Visible {
+    /// What `editor` shows.
+    fn of(editor: &Editor) -> Self {
+        Self {
+            display: editor.display(),
+            cursor: editor.cursor(),
+            selection: editor.selection(),
+            answer: editor.answer_span(),
+            number_mode: editor.number_mode(),
+            has_undo: editor.has_undo(),
+            has_redo: editor.has_redo(),
+        }
+    }
+}
+
+proptest! {
+    // Each case edits a display of 65,536 characters up to eight times:
+    // 256 cases took 158 s in a debug build on atomos-build12.
+    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+
+    /// Requirement: no edit from a display within the bound leaves one
+    /// beyond it, and a refused edit changes nothing, its history included
+    /// (archreview-r31 R31-10; calculatorbound). Technique: property over
+    /// sequences of every edit there is, from displays at a few characters
+    /// below the bound -- ones or an answer and operators after it, grouped
+    /// or not. Oracle: the evaluation's measure of the equation against the
+    /// bound; for a refused edit, the display as it was and an undo that
+    /// answers as one made on a copy taken before the edit.
+    #[test]
+    fn no_edit_passes_the_bound(
+        grouping in any::<bool>(),
+        answer in any::<bool>(),
+        short in 0usize..24,
+        sequence in proptest::collection::vec(edits(), 1..8),
+    ) {
+        let mut editor = if grouping { grouping_editor() } else { blank_editor() };
+        if answer {
+            editor.set_number(&whole_number(1_234_567));
+            let end = editor.display().chars().count();
+            editor.replace_text(end..end, &"+".repeat(BOUND - 2 - short));
+        } else {
+            editor.replace_text(0..0, &"1".repeat(BOUND - short));
+        }
+        prop_assert_eq!(editor.equation().chars().count(), BOUND - short);
+        prop_assert_eq!(editor.answer_span().is_some(), answer);
+        for edit in &sequence {
+            let before = editor.clone();
+            make(&mut editor, edit);
+            prop_assert!(
+                editor.equation().chars().count() <= BOUND,
+                "{edit:?} left {} characters",
+                editor.equation().chars().count()
+            );
+            // An admitted edit that changes the text takes a snapshot, which
+            // empties the status line, so that "Expression is too long"
+            // after it is its refusal, a second one in a row too, or no
+            // change at all. Undo and redo show the status their snapshot
+            // holds, which may be an earlier refusal's, and a selection, the
+            // number mode and the grouping leave the status as it was: their
+            // refusals, where they have any, are the unit tests'.
+            let keeps_status = matches!(
+                edit,
+                Edit::Undo | Edit::Redo | Edit::Select(..) | Edit::Mode(_) | Edit::Grouping(_)
+            );
+            let refused = !keeps_status && status_words(&editor) == "Expression is too long";
+            if refused {
+                prop_assert_eq!(Visible::of(&editor), Visible::of(&before), "{:?} refused", edit);
+                let mut undone = before.clone();
+                undone.undo();
+                editor.undo();
+                prop_assert_eq!(Visible::of(&editor), Visible::of(&undone), "undo after {:?}", edit);
+            }
         }
     }
 }

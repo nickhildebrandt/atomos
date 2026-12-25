@@ -65,14 +65,36 @@ const FRACTIONS: [(char, i64, i64); 15] = [
     ('\u{215e}', 7, 8),
 ];
 
-/// The value of a decimal digit of any script (`g_unichar_digit_value`).
+/// Whether each run of ten begins after the one before it ends: the order
+/// [`decimal_digit`]'s binary search reads the runs in.
+const fn runs_ascend(zeros: &[u32]) -> bool {
+    let mut index = 1;
+    while index < zeros.len() {
+        if zeros[index] < zeros[index - 1] + 10 {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+const _: () = assert!(
+    runs_ascend(&DIGIT_ZEROS),
+    "the runs of decimal digits are in ascending order"
+);
+
+/// The value of a decimal digit of any script (`g_unichar_digit_value`):
+/// the run the character falls in, found by a binary search of the runs'
+/// first code points -- the editor asks it of every character of a
+/// display of tens of thousands at each keystroke.
 #[must_use]
 pub fn decimal_digit(character: char) -> Option<u32> {
     let code = u32::from(character);
-    DIGIT_ZEROS
-        .iter()
-        .find(|zero| (**zero..**zero + 10).contains(&code))
-        .map(|zero| code - zero)
+    let run = DIGIT_ZEROS
+        .partition_point(|zero| *zero <= code)
+        .checked_sub(1)?;
+    let value = code - DIGIT_ZEROS.get(run)?;
+    (value < 10).then_some(value)
 }
 
 /// Whether it is a decimal digit of any script (`g_unichar_isdigit`).
@@ -321,5 +343,46 @@ fn read_sexagesimal(text: &str, precision: u32) -> Result<Number, Malformed> {
         Ok(degrees)
     } else {
         Err(Malformed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DIGIT_ZEROS, decimal_digit, runs_ascend};
+
+    #[test]
+    fn the_runs_ascend_where_each_begins_after_the_one_before_ends() {
+        // Requirement: the binary search reads the runs of ten in ascending
+        // order, which the compiler checks of the table by `runs_ascend`.
+        // Technique: boundary values -- no run, one, two adjacent, two
+        // overlapping by one, two out of order -- and the table itself.
+        // Oracle: runs of ten that touch ascend, runs that overlap do not.
+        assert!(runs_ascend(&DIGIT_ZEROS));
+        assert!(runs_ascend(&[]));
+        assert!(runs_ascend(&[0x30]));
+        assert!(runs_ascend(&[0x30, 0x3a]));
+        assert!(!runs_ascend(&[0x30, 0x39]));
+        assert!(!runs_ascend(&[0x660, 0x30]));
+    }
+
+    #[test]
+    fn every_code_point_reads_as_the_run_of_ten_it_falls_in() {
+        // Requirement: a decimal digit of any script is read by its value
+        // (`g_unichar_digit_value`), every other character is none.
+        // Technique: exhaustive, every Unicode scalar value. Oracle: the
+        // runs' table read one run at a time, the definition the binary
+        // search must answer as.
+        for character in (0..=u32::from(char::MAX)).filter_map(char::from_u32) {
+            let code = u32::from(character);
+            let expected = DIGIT_ZEROS
+                .iter()
+                .find(|zero| (**zero..**zero + 10).contains(&code))
+                .map(|zero| code - zero);
+            assert_eq!(decimal_digit(character), expected, "{code:#x}");
+        }
+        assert_eq!(decimal_digit('7'), Some(7));
+        assert_eq!(decimal_digit('\u{1fbf9}'), Some(9));
+        assert_eq!(decimal_digit('\u{2f}'), None);
+        assert_eq!(decimal_digit('\u{3a}'), None);
     }
 }

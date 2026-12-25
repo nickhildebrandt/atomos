@@ -14,7 +14,7 @@
 
 use std::ops::Range;
 
-use super::{Editor, HistoryEntry};
+use super::{Editor, HistoryEntry, Step};
 use crate::budget::{Budget, Limits};
 use crate::equation::Effect;
 use crate::error::Error;
@@ -25,15 +25,38 @@ use crate::text::{self, Text};
 impl Editor {
     /// Runs an operation as one command: the first of nested operations
     /// begins a new step of the history (upstream's idle callback that
-    /// cleared `in_delete`, :1742).
+    /// cleared `in_delete`, :1742), and the bound judges it once it is made
+    /// (the editor's bound): one that leaves the expression too long is
+    /// taken back whole.
     pub(super) fn command<R>(&mut self, body: impl FnOnce(&mut Self) -> R) -> R {
-        if self.step.depth == 0 {
-            self.step.after_delete = false;
-            self.step.pushed = false;
+        self.run(true, body)
+    }
+
+    /// Runs a change of a setting as one command, which the bound does not
+    /// judge (the editor's bound).
+    pub(super) fn setting<R>(&mut self, body: impl FnOnce(&mut Self) -> R) -> R {
+        self.run(false, body)
+    }
+
+    /// Runs an operation, the first of nested ones as a command, judged
+    /// where `judged` says; the nested ones are part of it.
+    fn run<R>(&mut self, judged: bool, body: impl FnOnce(&mut Self) -> R) -> R {
+        if self.step.depth > 0 {
+            self.step.depth += 1;
+            let result = body(self);
+            self.step.depth -= 1;
+            return result;
         }
-        self.step.depth += 1;
+        self.step = Step {
+            depth: 1,
+            ..Step::default()
+        };
+        let checkpoint = judged.then(|| self.checkpoint());
         let result = body(self);
-        self.step.depth -= 1;
+        self.step.depth = 0;
+        if let Some(checkpoint) = checkpoint {
+            self.judge(checkpoint);
+        }
         result
     }
 
@@ -115,14 +138,14 @@ impl Editor {
     /// delete, a cut and a drop come this way, through upstream's
     /// overrides; the buttons and the keys upstream handled itself call the
     /// operations of their own. An edit that would leave an expression
-    /// longer than an evaluation reads is refused whole (the editor's bound
-    /// on input).
+    /// longer than an evaluation reads is refused whole (the editor's
+    /// bound).
     pub fn replace_text(&mut self, range: Range<usize>, text: &str) {
-        let characters: Vec<char> = text.chars().collect();
-        let (start, end) = (range.start.min(range.end), range.start.max(range.end));
-        if !self.admits(&self.replacement(start..end, characters.len())) {
+        if self.refuses_outright(text) {
             return;
         }
+        let characters: Vec<char> = text.chars().collect();
+        let (start, end) = (range.start.min(range.end), range.start.max(range.end));
         self.command(|editor| {
             editor.delete_range(start, end);
             editor.insert_text(start, &characters);
@@ -142,9 +165,9 @@ impl Editor {
 
     /// Shows a text, without an answer in it (`set`): an equation from the
     /// command line or the history view (`display_selected`). A text longer
-    /// than an evaluation reads is refused (the editor's bound on input).
+    /// than an evaluation reads is refused (the editor's bound).
     pub fn set(&mut self, text: &str) {
-        if !self.admits(&self.replacement(0..self.buffer.length(), text.chars().count())) {
+        if self.refuses_outright(text) {
             return;
         }
         self.command(|editor| {
