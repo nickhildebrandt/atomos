@@ -17,6 +17,7 @@
 //! placeholder says to its translator what the placeholder stands for
 //! ([`note`]).
 
+use atomos_calculator_model::form::Form;
 use atomos_calculator_model::text::Text;
 use atomos_desktop_kit::translation;
 use atomos_gettext::Message;
@@ -269,11 +270,34 @@ pub const SHORTCUT_NEXT: Message = Message::in_context(SHORTCUTS, "Next Equation
 pub const SHORTCUT_CLEAR: Message = Message::in_context(SHORTCUTS, "Clear Display");
 /// Factorising.
 pub const SHORTCUT_FACTORISE: Message = Message::in_context(SHORTCUTS, "Factorize");
+/// Switching the result between a decimal and fractions (new in the port,
+/// Q-601, as every message below).
+pub const SHORTCUT_SWITCH_FORM: Message =
+    Message::in_context(SHORTCUTS, "Show Result as Fraction or Decimal");
+
+/// The switch of the result's form, where it shows the decimal next.
+pub const SHOW_AS_DECIMAL: Message = Message::new("Show as Decimal");
+/// The switch of the result's form, where it shows the improper fraction
+/// next.
+pub const SHOW_AS_FRACTION: Message = Message::new("Show as Fraction");
+/// The switch of the result's form, where it shows the mixed number next.
+pub const SHOW_AS_MIXED_NUMBER: Message = Message::new("Show as Mixed Number");
+
+/// What switching the result shows it as, when the next form is `form`:
+/// the switch's tooltip and accessible name, translated.
+#[must_use]
+pub fn switch_label(form: Form) -> String {
+    translated(match form {
+        Form::Decimal => SHOW_AS_DECIMAL,
+        Form::ImproperFraction => SHOW_AS_FRACTION,
+        Form::MixedNumber => SHOW_AS_MIXED_NUMBER,
+    })
+}
 
 /// Every message of this module, for the translation template.
 #[must_use]
 pub fn all() -> Vec<Message> {
-    vec![
+    let mut messages = vec![
         CALCULATOR,
         ABOUT,
         SUMMARY,
@@ -323,6 +347,15 @@ pub fn all() -> Vec<Message> {
         DEFINED_VARIABLES,
         IN,
         TO,
+    ];
+    messages.extend(shortcut_messages());
+    messages.extend([SHOW_AS_DECIMAL, SHOW_AS_FRACTION, SHOW_AS_MIXED_NUMBER]);
+    messages
+}
+
+/// The messages of the keyboard shortcuts dialog: its sections and its rows.
+fn shortcut_messages() -> [Message; 50] {
+    [
         SECTION_GENERAL,
         SHORTCUT_NEW_WINDOW,
         SHORTCUT_NEW_TAB,
@@ -372,6 +405,7 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_NEXT,
         SHORTCUT_CLEAR,
         SHORTCUT_FACTORISE,
+        SHORTCUT_SWITCH_FORM,
     ]
 }
 
