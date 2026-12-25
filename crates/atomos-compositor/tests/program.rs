@@ -15,6 +15,7 @@ use std::process::{ChildStderr, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_compositor::ending;
+use atomos_compositor::lock_record;
 use atomos_compositor::starting;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
@@ -32,6 +33,7 @@ use atomos_wayland::{clients, quota};
 
 use common::logind::{Keeping, LogindStandIn, system_bus};
 use common::manager::{manager, stop_as_the_test};
+use common::record::{holding, holds};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
 
@@ -1547,13 +1549,17 @@ fn a_restarted_desktop_compositor_takes_back_its_lock_s_record_and_starts_as_it_
     assert_eq!(told_to(&systemd), ["FDSTORE=1\nFDNAME=session-lock (1)"]);
     // As systemd starts its successor: the process's own ID in
     // `LISTEN_PID`, which only the process itself knows before it runs the
-    // program -- a shell that executes it in its place keeps it.
+    // program -- a shell that executes it in its place keeps it --, the
+    // program as the image lays it for its person, which the kernel starts
+    // undumpable.
+    let laid = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let program = laid_for_the_person(laid.path(), atomos_programs::COMPOSITOR.mode());
     let runtime = atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
     let mut child = atomos_testkit::run::command("/bin/sh")
         .args([
             OsStr::new("-c"),
             OsStr::new("LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" --headless 3</dev/null"),
-            OsStr::new(PROGRAM),
+            program.as_os_str(),
         ])
         .env("RUNTIME_DIRECTORY", runtime.path())
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
@@ -1598,12 +1604,33 @@ fn no_other_process_of_the_person_s_reaches_the_lock_s_record() {
     ]);
     // The record was made and stored, a descriptor the compositor holds.
     assert_eq!(told_to(&systemd), ["FDSTORE=1\nFDNAME=session-lock (1)"]);
-    let process = format!("/proc/{}", program.child.0.id());
+    let id = program.child.0.id();
+    let process = format!("/proc/{id}");
     let refused = |result: std::io::Result<()>| result.map_err(|error| error.kind());
     assert_eq!(
         refused(std::fs::read_dir(format!("{process}/fd")).map(drop)),
         Err(std::io::ErrorKind::PermissionDenied)
     );
+    // Nor its memory, nor a copy of a descriptor of its by its pidfd: both
+    // ask what `ptrace(2)`'s attaching asks.
+    assert_eq!(
+        refused(
+            std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(format!("{process}/mem"))
+                .map(drop)
+        ),
+        Err(std::io::ErrorKind::PermissionDenied)
+    );
+    let pidfd = pidfd_of(id);
+    for number in 3..64 {
+        assert_eq!(
+            atomos_syscall::process::pidfd_getfd(&pidfd, number).map(drop),
+            Err(Errno::PERM),
+            "{number}"
+        );
+    }
     for number in 3..64 {
         let descriptor = format!("{process}/fd/{number}");
         assert_eq!(
@@ -1746,6 +1773,297 @@ fn descriptors_a_greeter_was_handed_and_could_not_take_are_said() {
         ))
         .expect("the daemon's absence said");
     assert!(handed < ended, "{said}");
+}
+
+#[test]
+fn a_restart_s_record_is_out_of_the_person_s_reach_from_the_compositor_s_exec_on() {
+    // The attack of lane lockrecord: systemd hands the record in at 3 before
+    // the program's first instruction, so a compositor that makes itself
+    // undumpable by a call of its own leaves a moment in which another
+    // process of the person's opens it anew through `/proc/<pid>/fd`,
+    // writes it unlocked, and kills the compositor. Here that moment is
+    // held open: the compositor's dynamic loader waits on a named pipe for
+    // the test, before any instruction of the program's own. Laid as the
+    // image lays it -- executable, not readable by its person -- the kernel
+    // started it undumpable: every way in is refused, the record is as
+    // systemd kept it, and the compositor starts locked. Each way is shown
+    // to succeed by the breaker below, with the program readable.
+    // Technique: state, the moment between exec and the program's first
+    // step. Oracle: the kernel's ptrace access modes (`ptrace(2)`, "Ptrace
+    // access mode checking"; `prctl(2)`, `PR_SET_DUMPABLE`).
+    let laid = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let program = laid_for_the_person(laid.path(), atomos_programs::COMPOSITOR.mode());
+    let record = holding(lock_record::LOCKED);
+    let mut held = Held::start(&program, &record);
+    for (way, outcome) in ways_in(held.child.0.id()) {
+        assert_eq!(outcome, Err(std::io::ErrorKind::PermissionDenied), "{way}");
+    }
+    held.release();
+    held.said_up_to(STARTS_LOCKED);
+    assert_eq!(holds(&record), [lock_record::LOCKED]);
+    let (succeeded, said) = held.stopped();
+    assert!(succeeded, "{said}");
+}
+
+#[test]
+fn a_record_handed_to_a_compositor_its_person_could_reach_is_in_doubt_and_not_served() {
+    // The breaker of the record's reach: the program laid as it was before
+    // lane lockrecord, readable by all (`0755`). The kernel starts it
+    // dumpable, and in the moment before it could make itself undumpable,
+    // a process of the person's -- the test -- opens the record anew for
+    // writing through `/proc/<pid>/fd/3` and writes it unlocked: what the
+    // compositor before this one left locked would read unlocked, and the
+    // descriptor the attacker keeps could write it so again after any
+    // later lock. The compositor reads at its first step that the kernel
+    // started it dumpable, and serves no session on that record: in doubt.
+    // Every other way the test above finds refused succeeds here too, so
+    // that none of its refusals is another guard's (Yama's `ptrace_scope`
+    // above 1 would refuse the memory and `pidfd_getfd(2)` whatever the
+    // program's mode). Technique: breaker. Oracle: the kernel's ptrace
+    // access modes, as above.
+    let laid = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let program = laid_for_the_person(laid.path(), 0o755);
+    let record = holding(lock_record::LOCKED);
+    let mut held = Held::start(&program, &record);
+    for (way, outcome) in ways_in(held.child.0.id()) {
+        assert_eq!(outcome, Ok(()), "{way}");
+    }
+    let attacker = std::fs::OpenOptions::new()
+        .write(true)
+        .open(format!("/proc/{}/fd/3", held.child.0.id()))
+        .expect("the record opened anew by another process of the person's");
+    std::os::unix::fs::FileExt::write_all_at(&attacker, &[lock_record::UNLOCKED], 0)
+        .expect("written unlocked");
+    assert_eq!(holds(&record), [lock_record::UNLOCKED]);
+    held.release();
+    let child = &mut held.child.0;
+    assert!(run::ended(child, Timeout::Answer).expect("its end waited for"));
+    let status = child.wait().expect("its status");
+    let said = said_to_the_end(&mut held.lines, Instant::now() + Timeout::Answer.duration());
+    assert_eq!(status.code(), Some(1), "{said}");
+    assert!(
+        said.contains(
+            "<3>the lock's record systemd handed back is in doubt: the compositor was started \
+             dumpable, its program readable by its person's other processes, which could reach \
+             the record before it made itself undumpable (atomos lays the program executable \
+             alone, 0711); the session is not served without it\n"
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("<6>serving "), "{said}");
+    assert!(!said.contains("the session starts"), "{said}");
+}
+
+#[test]
+fn a_compositor_killed_before_its_first_step_is_followed_by_one_that_starts_locked() {
+    // Killed at the worst moment, by a process of the person's: after
+    // systemd handed the record in and before the program could read it
+    // or anything else. The record is systemd's still, as it was -- locked
+    // -- and the compositor systemd starts in its place, handed the same
+    // record, starts locked. Technique: state transition, the kill in the
+    // moment held open. Oracle: S3, a restart starts as the record says.
+    let laid = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let program = laid_for_the_person(laid.path(), atomos_programs::COMPOSITOR.mode());
+    let record = holding(lock_record::LOCKED);
+    let mut held = Held::start(&program, &record);
+    let process = Pid::from_raw(i32::try_from(held.child.0.id()).expect("a pid")).expect("a pid");
+    kill_process(process, Signal::KILL).expect("killed");
+    let child = &mut held.child.0;
+    assert!(run::ended(child, Timeout::Answer).expect("its end waited for"));
+    assert!(!child.wait().expect("its status").success());
+    assert_eq!(holds(&record), [lock_record::LOCKED]);
+    let mut successor = Held::start(&program, &record);
+    successor.release();
+    successor.said_up_to(STARTS_LOCKED);
+    assert_eq!(holds(&record), [lock_record::LOCKED]);
+    let (succeeded, said) = successor.stopped();
+    assert!(succeeded, "{said}");
+}
+
+/// What a compositor says that starts locked, by its record.
+const STARTS_LOCKED: &str = "<5>the session starts locked: its compositor before this one left it \
+                             locked, or not known to be unlocked\n";
+
+/// The compositor's program as an image lays it for its person, owned by
+/// root with `mode`: a copy of the test's build in `directory` whose bits
+/// for its owner, group and others are each the others' of `mode` -- the
+/// person's, to whom a file of root's is another's --, so that the test's
+/// own user, its owner here, may read and execute it exactly as the person
+/// may the image's.
+fn laid_for_the_person(directory: &std::path::Path, mode: u32) -> std::path::PathBuf {
+    let path = directory.join("atomos-compositor");
+    // Written by a process of its own, so that no descriptor of the file
+    // open for writing is inherited by a child another test starts
+    // meanwhile, which would leave the copy busy at its exec (`ETXTBSY`).
+    let person = mode & 0o7;
+    atomos_testkit::executable::write(
+        &path,
+        std::fs::read(PROGRAM).expect("the program read"),
+        person * 0o111,
+    );
+    path
+}
+
+/// Every way another process of the person's has to the record a
+/// compositor `id` holds at 3, each tried and named with what came of it:
+/// its descriptors listed, the record opened anew for writing, the record's
+/// mode changed through its descriptor, its memory opened, and the
+/// descriptor taken by `pidfd_getfd(2)`.
+fn ways_in(id: u32) -> [(&'static str, Result<(), std::io::ErrorKind>); 5] {
+    let process = format!("/proc/{id}");
+    let descriptor = format!("{process}/fd/3");
+    let outcome = |result: std::io::Result<()>| result.map_err(|error| error.kind());
+    [
+        (
+            "its descriptors listed",
+            outcome(std::fs::read_dir(format!("{process}/fd")).map(drop)),
+        ),
+        (
+            "the record opened anew for writing",
+            outcome(
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&descriptor)
+                    .map(drop),
+            ),
+        ),
+        (
+            "the record's mode changed through its descriptor",
+            outcome(std::fs::set_permissions(
+                &descriptor,
+                std::os::unix::fs::PermissionsExt::from_mode(0o666),
+            )),
+        ),
+        (
+            "its memory opened",
+            outcome(
+                std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(format!("{process}/mem"))
+                    .map(drop),
+            ),
+        ),
+        (
+            "its descriptor taken",
+            atomos_syscall::process::pidfd_getfd(pidfd_of(id), 3)
+                .map(drop)
+                .map_err(Errno::kind),
+        ),
+    ]
+}
+
+/// A process's descriptor, `pidfd_open(2)`.
+fn pidfd_of(id: u32) -> std::os::fd::OwnedFd {
+    atomos_syscall::process::pidfd_open(
+        Pid::from_raw(i32::try_from(id).expect("a pid")).expect("a pid"),
+        atomos_syscall::process::PidfdFlags::empty(),
+    )
+    .expect("its pidfd")
+}
+
+/// A compositor started as systemd starts the one after a crash, held in
+/// the moment between its `execve(2)` and its first instruction of its own.
+struct Held {
+    child: Killed,
+    lines: BufReader<ChildStderr>,
+    /// The named pipe's end the dynamic loader waits on, until it goes.
+    pipe: Option<std::fs::File>,
+    _runtime: tempfile::TempDir,
+    _directory: tempfile::TempDir,
+}
+
+impl Held {
+    /// `program` started headless, handed `record` at 3 under the record's
+    /// name -- `LISTEN_PID` its own, which only the process knows before it
+    /// runs the program: a shell executes it in its place -- and held
+    /// before its first instruction: its dynamic loader opens the named
+    /// pipe `LD_PRELOAD` names for the one library it is to load first,
+    /// and waits there for the pipe's other end, which the test opens and
+    /// keeps until [`Held::release`]. The shell has run its own loader
+    /// before it names the pipe.
+    fn start(program: &std::path::Path, record: &std::fs::File) -> Self {
+        let directory = atomos_testkit::shallow::directory("held").expect("a directory");
+        let pipe = directory.path().join("pipe");
+        atomos_syscall::fs::mknodat(
+            atomos_syscall::fs::CWD,
+            &pipe,
+            atomos_syscall::fs::FileType::Fifo,
+            atomos_syscall::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .expect("a named pipe");
+        let runtime =
+            atomos_testkit::shallow::directory("compositor").expect("a runtime directory");
+        let child = atomos_testkit::run::command("/bin/sh")
+            .args([
+                OsStr::new("-c"),
+                OsStr::new(
+                    "LISTEN_PID=$$; LD_PRELOAD=\"$1\"; export LISTEN_PID LD_PRELOAD; \
+                     exec \"$0\" --headless 3<&0 0</dev/null",
+                ),
+                program.as_os_str(),
+                pipe.as_os_str(),
+            ])
+            .env("RUNTIME_DIRECTORY", runtime.path())
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .env("LISTEN_FDS", "1")
+            .env("LISTEN_FDNAMES", lock_record::NAME)
+            .stdin(Stdio::from(record.try_clone().expect("the record")))
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the program started");
+        // Killed and waited for however the test ends, its wait below too.
+        let mut child = Killed(child);
+        let lines = BufReader::new(child.0.stderr.take().expect("its lines"));
+        // Opening the pipe for writing returns once the loader opened it to
+        // read: the program has been executed, and runs nothing of its own.
+        let (opened, waited) = std::sync::mpsc::channel();
+        let path = pipe.clone();
+        std::thread::spawn(move || {
+            let _sent = opened.send(std::fs::OpenOptions::new().write(true).open(path));
+        });
+        let pipe = waited
+            .recv_timeout(Timeout::Start.duration())
+            .expect("the loader opened the pipe")
+            .expect("the pipe opened");
+        Self {
+            child,
+            lines,
+            pipe: Some(pipe),
+            _runtime: runtime,
+            _directory: directory,
+        }
+    }
+
+    /// The pipe closed: the loader reads its end, passes the library over
+    /// as it says, and the program runs.
+    fn release(&mut self) {
+        drop(self.pipe.take());
+    }
+
+    /// What the program says up to `line`, which it must say.
+    fn said_up_to(&mut self, line: &str) -> String {
+        let deadline = Instant::now() + Timeout::Start.duration();
+        let mut said = String::new();
+        while !said.contains(line) {
+            next_line(&mut self.lines, &mut said, deadline, line);
+        }
+        said
+    }
+
+    /// Stopped by SIGTERM: whether it succeeded, and what it said to its
+    /// end.
+    fn stopped(mut self) -> (bool, String) {
+        let process =
+            Pid::from_raw(i32::try_from(self.child.0.id()).expect("a pid")).expect("a pid");
+        kill_process(process, Signal::TERM).expect("stopped");
+        let child = &mut self.child.0;
+        assert!(run::ended(child, Timeout::Answer).expect("its end waited for"));
+        let status = child.wait().expect("its status");
+        let said = said_to_the_end(&mut self.lines, Instant::now() + Timeout::Answer.duration());
+        (status.success(), said)
+    }
 }
 
 /// What `systemd` was told of a record since the last call, each message

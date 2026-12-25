@@ -104,10 +104,8 @@ pub(crate) struct Laid {
     pub(crate) contents: Vec<u8>,
 }
 
-/// The mode of a program in the bundle.
-const PROGRAM: u32 = 0o755;
-
-/// The mode of everything else.
+/// The mode of everything but the programs, each of which has its own
+/// ([`Program::mode`]).
 const DATA: u32 = 0o644;
 
 /// The file of `po/` that names the languages an app ships.
@@ -165,10 +163,7 @@ fn tree_of(
 ) -> Result<BTreeMap<PathBuf, Laid>, Error> {
     let mut tree = BTreeMap::new();
     for laid in programs {
-        tree.insert(
-            relative(Path::new(laid.path)),
-            program(target, laid.profile, laid.name)?,
-        );
+        tree.insert(relative(Path::new(laid.path)), program(target, laid)?);
         let crate_dir = crates.join(laid.package);
         let data = crate_dir.join("data");
         let identifier = laid.identifier.unwrap_or_default();
@@ -266,17 +261,18 @@ fn destination(into: &Path, target: &Path) -> Result<(), Error> {
 }
 
 /// A program of the release, read from the directory of the profile it is
-/// built with in `target`, cargo's target directory.
-fn program(target: &Path, profile: &'static str, name: &str) -> Result<Laid, Error> {
-    let path = target.join(profile).join(name);
+/// built with in `target`, cargo's target directory, with the mode the
+/// image is to have it with ([`Program::mode`]).
+fn program(target: &Path, laid: &Program) -> Result<Laid, Error> {
+    let path = target.join(laid.profile).join(laid.name);
     match std::fs::read(&path) {
         Ok(contents) => Ok(Laid {
-            mode: PROGRAM,
+            mode: laid.mode(),
             contents,
         }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(Error::Unbuilt {
-            program: name.to_owned(),
-            profile,
+            program: laid.name.to_owned(),
+            profile: laid.profile,
             path,
         }),
         Err(error) => Err(failed("reading", &path)(error)),
@@ -376,10 +372,10 @@ pub(crate) mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_config::schema::desktop::SCHEMAS;
-    use atomos_programs::{Datum, Program, Role, desktop};
+    use atomos_programs::{Datum, Program, Reach, Role, desktop};
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{DATA, Error, PROGRAM, entry, languages, tree, tree_of, write};
+    use super::{DATA, Error, entry, languages, tree, tree_of, write};
 
     /// The apps the Desktop root takes.
     fn apps() -> Vec<&'static Program> {
@@ -523,7 +519,7 @@ pub(crate) mod tests {
             let internal = &tree[&PathBuf::from(&laid.path[1..])];
             assert_eq!(
                 (internal.mode, internal.contents.as_slice()),
-                (PROGRAM, laid.name.as_bytes())
+                (laid.mode(), laid.name.as_bytes())
             );
         }
         // Each activation file a program declares, as its crate holds it.
@@ -543,7 +539,7 @@ pub(crate) mod tests {
             let program = &tree[&PathBuf::from("usr/bin").join(app.name)];
             assert_eq!(
                 (program.mode, program.contents.as_slice()),
-                (PROGRAM, app.name.as_bytes())
+                (app.mode(), app.name.as_bytes())
             );
             let entry = &tree[&PathBuf::from(format!(
                 "usr/share/applications/{}.desktop",
@@ -968,9 +964,9 @@ pub(crate) mod tests {
         data: &[Datum::Schema, Datum::Catalogue, Datum::Activation],
         desktop: true,
         needs: &[],
-        carried: true,
-        tested_on_machines: false,
+        reach: Reach::Carried,
         profile: "release",
+        undumpable: false,
     };
 
     #[test]
@@ -1013,7 +1009,7 @@ pub(crate) mod tests {
                 .map(|(path, laid)| (path.to_string_lossy().into_owned(), laid.mode))
                 .collect::<Vec<_>>(),
             [
-                ("usr/lib/atomos/atomos-example".to_owned(), PROGRAM),
+                ("usr/lib/atomos/atomos-example".to_owned(), SERVICE.mode()),
                 (
                     "usr/share/dbus-1/services/de.ts13.atomos.Example.service".to_owned(),
                     DATA

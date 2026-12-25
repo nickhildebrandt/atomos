@@ -55,7 +55,10 @@
 //! target `--session-target UNIT` names, which comes after the bus
 //! (`starting`). A desktop's keeps whether its session is locked in its
 //! unit's file descriptor store, and one that comes back after a crash
-//! starts locked where the session was locked (`lock_record`). It says
+//! starts locked where the session was locked (`lock_record`); its program
+//! is laid executable alone, so that the kernel starts it undumpable, and
+//! it does not take back a record handed to it where the kernel did not.
+//! It says
 //! its entries through atomos-journal (`journal`, decision 0256): by
 //! journald's native protocol where its standard error is journald's
 //! stream, as `sd-daemon(3)` text elsewhere; Mesa may write its own lines on
@@ -338,22 +341,30 @@ const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
 /// Runs the compositor as it was asked, to its end: its exit status, a
 /// greeter's where it served one.
 fn run() -> Result<u8, Error> {
+    // Before anything else: whether the kernel started the compositor
+    // undumpable -- its program not readable by its person -- so that what
+    // systemd handed it at 3 was out of reach of the person's other
+    // processes from the exec on (`lock_record::FromExec`).
+    let from_exec = lock_record::FromExec::of(atomos_syscall::process::dumpable());
     // First, before any thread or client (decision 0293, rule 2).
     console::refuse_console_switches()?;
     say(Priority::Info, console::REFUSED);
     say(ISOLATION.0, ISOLATION.1);
-    // Undumpable before the lock's record is taken back or made: no other
-    // process of the person's opens it anew through this process's
-    // `/proc/<pid>/fd`, or changes its mode there, nor reads this process's
-    // memory -- as the secret service keeps its own (`lock_record`).
+    // Undumpable before the lock's record is made, whatever the program's
+    // mode: no other process of the person's opens it anew through this
+    // process's `/proc/<pid>/fd`, or changes its mode there, nor reads this
+    // process's memory -- as the secret service keeps its own
+    // (`lock_record`).
     atomos_syscall::process::set_dumpable(false).map_err(Error::Undumpable)?;
     // Then, before anything of the process's makes a descriptor: what
-    // systemd kept for the compositor before this one, its lock's record.
+    // systemd kept for the compositor before this one, its lock's record --
+    // in doubt where the kernel started it dumpable.
     let handed = lock_record::handed(
         std::env::var("LISTEN_PID").ok().as_deref(),
         std::env::var("LISTEN_FDS").ok().as_deref(),
         std::env::var("LISTEN_FDNAMES").ok().as_deref(),
         std::process::id(),
+        from_exec,
     )?;
     // Whatever is served: a kiosk and a greeter keep no record, but what
     // they were handed and could not take is said all the same.

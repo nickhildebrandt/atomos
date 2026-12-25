@@ -1296,7 +1296,8 @@ fn fit_out(
 
 /// Every program of atomos's own the configuration's modules run
 /// ([`Registry::runs`]) written where the table of programs places it, with
-/// the mode its module gives it, and linked against the image's own
+/// the mode its module gives it -- less the bits an undumpable program's own
+/// mode withholds ([`atomos_programs::Program::mode`]) -- and linked against the image's own
 /// libraries (decision 0039) -- or the build stops here rather than the
 /// machine at its first start. A program a module runs and the build was
 /// not handed, or one handed that no module runs, is the caller's mistake,
@@ -1320,8 +1321,11 @@ fn programs_laid(
             .get(name)
             .ok_or_else(|| Error::Program(name.to_owned(), true))?;
         deliver::loadable(rootfs, run.program.path, program, name)?;
+        // The module's mode, less what the program's own needs take away:
+        // an undumpable program is not readable by those who run it
+        // (`Program::mode`, decision 0365).
         rootfs
-            .write(run.program.path, program, run.mode)
+            .write(run.program.path, program, run.mode & run.program.mode())
             .map_err(|error| Error::ProgramLaid(name, Box::new(error)))?;
     }
     Ok(())
@@ -1979,7 +1983,21 @@ mod tests {
 
         /// A module that runs `atomos-pools` for a machine with a pool, root's
         /// alone, as the storage module does, and does nothing else.
-        struct Pooling;
+        const ROOT_S_ALONE: &[Runs] = &[Runs {
+            program: &POOLS,
+            mode: 0o700,
+        }];
+
+        /// `atomos-pools` as an undumpable program would be, run by a module
+        /// that gives it the mode every person may run: the one the
+        /// compositor's is, should a module ever run it.
+        const UNDUMPABLE: atomos_programs::Program = atomos_programs::Program {
+            undumpable: true,
+            ..POOLS
+        };
+
+        /// The module with what it runs: [`ROOT_S_ALONE`], or one of its own.
+        struct Pooling(&'static [Runs]);
 
         impl Module for Pooling {
             fn id(&self) -> atomos_modulekit::module::ModuleId {
@@ -1987,10 +2005,7 @@ mod tests {
             }
 
             fn programs(&self) -> &'static [Runs] {
-                &[Runs {
-                    program: &POOLS,
-                    mode: 0o700,
-                }]
+                self.0
             }
 
             fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
@@ -2022,14 +2037,20 @@ mod tests {
 
         /// The machine `gw` of `source`, with the programs `handed` laid into
         /// `rootfs`.
-        fn laid(
+        fn laid(source: &str, handed: &[(&str, &[u8])], rootfs: Rootfs) -> Result<Rootfs, Error> {
+            laid_by(ROOT_S_ALONE, source, handed, rootfs)
+        }
+
+        /// [`laid`], by a module that runs `runs`.
+        fn laid_by(
+            runs: &'static [Runs],
             source: &str,
             handed: &[(&str, &[u8])],
             mut rootfs: Rootfs,
         ) -> Result<Rootfs, Error> {
             let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", source)
                 .expect("it reads");
-            let registry = Registry::new(vec![Box::new(Pooling)], |_| {
+            let registry = Registry::new(vec![Box::new(Pooling(runs))], |_| {
                 atomos_modulekit::registry::Derived::new(1, false)
             })
             .expect("one module");
@@ -2060,6 +2081,39 @@ mod tests {
             assert_eq!(
                 laid("", &[], Rootfs::new()).expect("laid").entries().len(),
                 0
+            );
+        }
+
+        #[test]
+        fn an_undumpable_program_a_module_runs_is_laid_unreadable_to_those_who_run_it() {
+            // Requirement: an undumpable program is laid executable and not
+            // readable by those who run it, whichever writer lays it
+            // (decision 0365): a module's mode cannot give back the bits the
+            // program's own withholds. Technique: equivalence classes -- an
+            // undumpable program its module gives 0755; a dumpable one at
+            // root's alone, 0700, which the program's mode leaves as it is.
+            // Oracle: the mode laid, owned by root.
+            const EVERYONE_S: &[Runs] = &[Runs {
+                program: &UNDUMPABLE,
+                mode: 0o755,
+            }];
+            let program = program();
+            let rootfs = laid_by(EVERYONE_S, POOLED, &[(POOLS.name, &program)], Rootfs::new())
+                .expect("laid");
+            assert_eq!(
+                rootfs
+                    .entries()
+                    .get(&POOLS.path[1..])
+                    .map(|entry| (entry.mode, entry.owner)),
+                Some((0o711, atomos_modulekit::rootfs::Owner::ROOT))
+            );
+            let rootfs = laid(POOLED, &[(POOLS.name, &program)], Rootfs::new()).expect("laid");
+            assert_eq!(
+                rootfs
+                    .entries()
+                    .get(&POOLS.path[1..])
+                    .map(|entry| entry.mode),
+                Some(0o700)
             );
         }
 

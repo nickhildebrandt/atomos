@@ -32,18 +32,21 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
 use crate::acceptance::booted::{
-    every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,
+    claim_held, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
+    reported, tail,
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
     a_desktop_built, a_desktop_machine, a_desktop_machine_showing, a_desktop_started,
-    a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks, dmabuf_line,
     every_app_draws, from_power_on, handed_over_from_the_firmware, her_settings_for_the_pictures,
     its_hardware, served, spread, the_compositor_s_cost, timed_by_fences,
 };
 use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
+use crate::acceptance::desktop_lock_record::{
+    a_killed_compositor_takes_its_lock_s_record_back, no_program_of_hers_reaches_the_lock_s_record,
+};
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::the_graphics_device_is_the_compositor_s_alone;
 use crate::acceptance::help::the_manual_and_its_browser_answered;
@@ -63,11 +66,12 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     // screen is read as fast as QEMU answers, and the times and the
     // compositor's cost are said for measurement 0187. Then its compositor
     // is killed once, and comes back as its lock's record kept by systemd
-    // says (S3). Then the session is made to fail for good, and the
-    // consoles take the screen: no failure leaves the logo standing -- and
-    // started anew with a drawing unit that fails, as a GPU's driver
-    // crashing in it would, the consoles take it again, the compositor
-    // never run.
+    // says (S3); ada, whose process it is, then tries every way to the
+    // record the compositor holds at 3 and to the session's seat (decision
+    // 0365). Then the session is made to fail for good, and the consoles
+    // take the screen: no failure leaves the logo standing -- and started
+    // anew with a drawing unit that fails, as a GPU's driver crashing in it
+    // would, the consoles take it again, the compositor never run.
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
     let watched = from_power_on(&machine, std::time::Instant::now(), &at);
@@ -75,6 +79,7 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     the_screen_s_console_claimed(&machine);
     the_compositor_s_cost(&watched, port, &at.join("keys/ssh-root"));
     a_killed_compositor_takes_its_lock_s_record_back(&machine, port, &key);
+    no_program_of_hers_reaches_the_lock_s_record(port, &key);
     a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
     acceptance::desktop_shell::a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
         &machine,
@@ -520,12 +525,16 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     timed_by_fences(&said);
     it_handed_over(&said);
     // A machine with a session for people never carries the kiosk's login
-    // (M22.15): its unit is no unit systemd knows, held by the machine itself.
-    let no_kiosk = reported(&said)
-        .into_iter()
-        .find(|line| line.starts_with("TESTD ok desktop:no-kiosk "))
-        .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(&said)));
-    println!("{no_kiosk}");
+    // (M22.15): its unit is no unit systemd knows. And its compositor's
+    // program is laid so that the kernel starts it undumpable (decision
+    // 0365) -- its mode, and root its owner. Each held by the machine itself.
+    for claim in [
+        "desktop:no-kiosk",
+        "desktop:compositor/undumpable",
+        "desktop:compositor/owner",
+    ] {
+        assert!(claim_held(&said, claim), "{claim} failed");
+    }
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);

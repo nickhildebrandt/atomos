@@ -193,6 +193,85 @@ fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one(
     );
 }
 
+/// Requirement: the compositor's program on a desktop's machine is
+/// executable and not readable by those who run it, so that the kernel
+/// starts the session's compositor undumpable and no other process of the
+/// person's reaches the lock's record it is handed (lane lockrecord).
+/// Technique: example of the one desktop claim of a file's mode, and its
+/// breaker. Oracle: `0711`, the mode the decision gives the program, and
+/// the breaker's own words: a readable copy bound over it, and taken away.
+#[test]
+fn a_desktop_s_machine_claims_its_compositor_executable_and_unreadable_and_breaks_it_readable() {
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:compositor/undumpable")
+        .unwrap_or_else(|| panic!("no claim of the compositor's mode"));
+    let Check::FileMode { path, bits } = claim.check else {
+        panic!("a file's mode: {:?}", claim.check);
+    };
+    assert_eq!(path, "/usr/lib/atomos/atomos-compositor");
+    assert_eq!(bits, 0o711);
+    let Breaker::Commands { breaks, mends } = claim.breaker else {
+        panic!("a breaker of commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "cp /usr/lib/atomos/atomos-compositor /run/atomos-broken-compositor && chmod 0755 \
+         /run/atomos-broken-compositor && mount --bind /run/atomos-broken-compositor \
+         /usr/lib/atomos/atomos-compositor"
+    );
+    assert_eq!(
+        mends,
+        "umount /usr/lib/atomos/atomos-compositor && rm /run/atomos-broken-compositor"
+    );
+    // A machine without a desktop lays no compositor of a session, and
+    // claims none.
+    assert!(
+        !claims("users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n")
+            .iter()
+            .any(|expectation| expectation.id == "desktop:compositor/undumpable")
+    );
+}
+
+/// Requirement: the compositor's program on a desktop's machine is owned by
+/// root, for its mode keeps it from its person's reading only where the
+/// person is not its owner (decision 0365). Technique: example of the one
+/// desktop claim of a file's owner, and its breaker. Oracle: `root`, and
+/// the breaker's own words: a copy of the mode the decision gives,
+/// `0711`, owned by another user, bound over it and taken away.
+#[test]
+fn a_desktop_s_machine_claims_its_compositor_root_s_and_breaks_it_another_s() {
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:compositor/owner")
+        .unwrap_or_else(|| panic!("no claim of the compositor's owner"));
+    let Check::FileOwner { path, owner } = claim.check else {
+        panic!("a file's owner: {:?}", claim.check);
+    };
+    assert_eq!(
+        (path.as_str(), owner.as_str()),
+        ("/usr/lib/atomos/atomos-compositor", "root")
+    );
+    let Breaker::Commands { breaks, mends } = claim.breaker else {
+        panic!("a breaker of commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "cp /usr/lib/atomos/atomos-compositor /run/atomos-broken-compositor-owner && chmod 0711 \
+         /run/atomos-broken-compositor-owner && chown nobody /run/atomos-broken-compositor-owner \
+         && mount --bind /run/atomos-broken-compositor-owner /usr/lib/atomos/atomos-compositor"
+    );
+    assert_eq!(
+        mends,
+        "umount /usr/lib/atomos/atomos-compositor && rm /run/atomos-broken-compositor-owner"
+    );
+    assert!(
+        !claims("users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n")
+            .iter()
+            .any(|expectation| expectation.id == "desktop:compositor/owner")
+    );
+}
+
 /// Requirement: what is claimed of the scan service follows whether the
 /// machine runs it (`schema::desktop::scans`): a desktop machine's claims
 /// name it where the Desktop root takes it, and not while it is not carried

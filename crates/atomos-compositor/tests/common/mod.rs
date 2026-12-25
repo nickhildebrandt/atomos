@@ -17,6 +17,7 @@ pub(crate) mod input_method;
 pub(crate) mod keyboard;
 pub(crate) mod logind;
 pub(crate) mod manager;
+pub(crate) mod record;
 pub(crate) mod returns;
 pub(crate) mod screen;
 pub(crate) mod shell;

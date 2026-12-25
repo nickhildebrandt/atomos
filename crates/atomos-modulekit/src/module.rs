@@ -32,7 +32,10 @@ pub struct Runs {
     /// The program, a row of the table.
     pub program: &'static atomos_programs::Program,
     /// Its mode in the image: `0o755`, or `0o700` for a program root's alone
-    /// runs.
+    /// runs -- less the bits the program's own mode withholds
+    /// ([`atomos_programs::Program::mode`]: an undumpable program is not
+    /// readable by those who run it), which the engine takes away as it
+    /// lays it.
     pub mode: u32,
 }
 
