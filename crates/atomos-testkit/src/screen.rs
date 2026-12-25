@@ -167,6 +167,30 @@ impl Picture {
         count(near) / count(self.pixels.len())
     }
 
+    /// The part of it that `region` holds, as a picture of its own: for a
+    /// question of one place on the screen, where the whole would count
+    /// what stands elsewhere in the same colour. What of the region lies
+    /// outside the picture is not in it.
+    #[must_use]
+    pub fn part(&self, region: Region) -> Self {
+        let columns = region.left..self.width.min(region.right.saturating_add(1));
+        let rows = region.top..self.height.min(region.bottom.saturating_add(1));
+        let pixels = self
+            .pixels
+            .iter()
+            .enumerate()
+            .filter(|&(at, _)| {
+                columns.contains(&(at % self.width)) && rows.contains(&(at / self.width))
+            })
+            .map(|(_, &pixel)| pixel)
+            .collect();
+        Self {
+            width: columns.len(),
+            height: rows.len(),
+            pixels,
+        }
+    }
+
     /// The picture as a binary PPM, as QEMU's `screendump` writes one:
     /// what [`Picture::from_ppm`] reads back as this picture.
     #[must_use]
@@ -736,6 +760,27 @@ impl Recent {
 #[cfg(test)]
 mod tests {
     use super::{Picture, Region, qcode};
+
+    #[test]
+    fn a_part_of_a_picture_holds_its_region_s_pixels_alone() {
+        let picture = super::Picture {
+            width: 3,
+            height: 2,
+            pixels: vec![[1; 3], [2; 3], [3; 3], [4; 3], [5; 3], [6; 3]],
+        };
+        let part = picture.part(Region::at(1, 0).joined(Region::at(2, 1)));
+        assert_eq!((part.width, part.height), (2, 2));
+        assert_eq!(part.pixels, [[2; 3], [3; 3], [5; 3], [6; 3]]);
+        // The colour that only the rest of the picture has is not in it.
+        assert!(picture.share_of([4; 3], 0) > 0.0);
+        assert!(part.share_of([4; 3], 0) <= 0.0);
+        // A region that reaches past the picture ends with it; one that
+        // lies outside it holds nothing.
+        let clipped = picture.part(Region::at(2, 1).joined(Region::at(9, 9)));
+        assert_eq!((clipped.width, clipped.height), (1, 1));
+        assert_eq!(clipped.pixels, [[6; 3]]);
+        assert_eq!(picture.part(Region::at(7, 7)).pixels, [[0_u8; 3]; 0]);
+    }
 
     #[test]
     fn a_picture_is_written_as_qemu_writes_it_and_compared_pixel_by_pixel() {
