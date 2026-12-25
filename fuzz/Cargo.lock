@@ -312,11 +312,13 @@ name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-display-scale",
  "atomos-error",
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-journal",
  "atomos-kiosk-options",
+ "atomos-monitor",
  "atomos-motion",
  "atomos-namespace",
  "atomos-palette",
@@ -495,6 +497,10 @@ dependencies = [
  "atomos-publicsuffix",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-display-scale"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-dns"
@@ -737,6 +743,7 @@ dependencies = [
  "atomos-debian",
  "atomos-desktop-entry",
  "atomos-dhcp",
+ "atomos-display-scale",
  "atomos-dns",
  "atomos-document-scanner-model",
  "atomos-dyndns",
@@ -774,6 +781,7 @@ dependencies = [
  "atomos-matching",
  "atomos-mdns",
  "atomos-modulekit",
+ "atomos-monitor",
  "atomos-mounts",
  "atomos-multiprecision",
  "atomos-netlink",
@@ -1140,6 +1148,14 @@ dependencies = [
  "atomos-config",
  "atomos-graph",
  "atomos-programs",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-monitor"
+version = "0.1.0"
+dependencies = [
+ "atomos-display-scale",
  "thiserror",
 ]
 
@@ -2112,6 +2128,7 @@ name = "atomos-wayland"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-display-scale",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",

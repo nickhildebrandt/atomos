@@ -1,0 +1,24 @@
+[package]
+name = "atomos-monitor"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output"
+
+[dependencies]
+# A monitor's scale, the one type of it, which the compositor draws at
+# (decision 0341).
+atomos-display-scale = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The property tests' one configuration, which keeps their failing cases
+# beside them (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true
