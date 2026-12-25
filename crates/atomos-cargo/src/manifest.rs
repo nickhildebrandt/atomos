@@ -28,11 +28,15 @@
 //! links out of an epoch, and every result that depends on it would be
 //! served from before its change.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use toml::Spanned;
+use toml::de::{DeTable, DeValue};
+
 use crate::Error;
-use crate::toml::{Statement, Token, inline, statements, string, strings};
+use crate::document::{Read, has_header, is_inline, strings};
 
 /// What a manifest says of the crates a build links.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -98,35 +102,74 @@ impl Manifest {
     }
 }
 
-/// The tables a manifest is read in, by their headers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Table {
-    /// Before any header: where a dotted `patch.<registry>` key would put a
-    /// table of patches all the same.
-    Root,
-    Linked,
-    /// `[workspace]`, where `members` is.
-    Members,
-    Workspace,
-    /// `[package]`.
-    Package,
-    /// `[[bin]]`.
-    Binary,
-    /// `[package.metadata.atomos]`.
-    Program,
-    /// `[package.metadata.atomos.origin]` and its
-    /// `[[package.metadata.atomos.origin.upstream]]`: the crate's origin,
-    /// no fact of its program.
-    Origin,
-    Other,
+/// The table of the facts a package declares of its program.
+const FACTS: [&str; 3] = ["package", "metadata", "atomos"];
+
+/// The tables of dependencies, by their headers: each of the one form.
+const DEPENDENCIES: [&[&str]; 4] = [
+    &["dependencies"],
+    &["dev-dependencies"],
+    &["build-dependencies"],
+    &["workspace", "dependencies"],
+];
+
+/// The names Cargo reads a table of dependencies under, wherever it stands.
+const DEPENDENCY_TABLES: [&str; 5] = [
+    "dependencies",
+    "dev-dependencies",
+    "build-dependencies",
+    "dev_dependencies",
+    "build_dependencies",
+];
+
+/// What a program's facts outside `[package.metadata.atomos]` are.
+const FACTS_ELSEWHERE: &str = "a program's facts in another table than [package.metadata.atomos]";
+
+/// What a `[patch]` or a `[replace]` is.
+const REPLACED: &str = "a crate put in place of a registry's, which no rule allows";
+
+/// What a name that is no string is.
+const NAMELESS: &str = "a name that is no string";
+
+/// The first refusal of a manifest's text, by its place.
+struct Refusals<'t> {
+    /// The text.
+    text: &'t str,
+    /// The refusal nearest its start: where, and for what form.
+    first: Option<(usize, &'static str)>,
+}
+
+impl Refusals<'_> {
+    /// The form `form` refused at `offset`, if it is the first yet.
+    fn refuse(&mut self, offset: usize, form: &'static str) {
+        if self.first.is_none_or(|(first, _)| offset < first) {
+            self.first = Some((offset, form));
+        }
+    }
+}
+
+/// The entry of `table` whose key is `name`.
+fn entry<'a, 't>(
+    table: &'a DeTable<'t>,
+    name: &str,
+) -> Option<(&'a Spanned<Cow<'t, str>>, &'a Spanned<DeValue<'t>>)> {
+    table.iter().find(|(key, _)| key.get_ref() == name)
+}
+
+/// The table the entry `name` of `table` is, where it is one.
+fn table_at<'a, 't>(table: &'a DeTable<'t>, name: &str) -> Option<&'a DeTable<'t>> {
+    match entry(table, name)?.1.get_ref() {
+        DeValue::Table(inner) => Some(inner),
+        _ => None,
+    }
 }
 
 /// What a manifest says of the crates a build links.
 ///
 /// # Errors
 ///
-/// [`Error`] for a line the reading of TOML cannot place, for a table of
-/// dependencies of a form other than `[dependencies]`,
+/// [`Error::Unparsed`] for a text TOML does not read; [`Error::Line`] for a
+/// table of dependencies of a form other than `[dependencies]`,
 /// `[dev-dependencies]`, `[build-dependencies]` and
 /// `[workspace.dependencies]`, for a `[patch]` or `[replace]` table, for an
 /// entry of `[dependencies]` renamed with `package` or taken by its `path`,
@@ -138,229 +181,351 @@ enum Table {
 /// `[[package.metadata.atomos.origin.upstream]]`, which are read past --
 /// under a dotted key, of another form than a string, `true`, `false`, an
 /// array of strings or an inline table of strings under plain names each
-/// written once, or declared twice.
+/// written once, or declared twice -- the one nearest the text's start.
 pub fn read(text: &str) -> Result<Manifest, Error> {
+    let read = Read::of(text);
+    if let Some(refused) = read.refused() {
+        let said = refused.span.and_then(|span| text.get(span));
+        let fact = facts(text, &read.root).is_some_and(|(facts, region)| {
+            region.contains(&refused.offset)
+                && facts.keys().any(|key| Some(key.get_ref().as_ref()) == said)
+        });
+        if refused.repeated && fact {
+            return Err(Error::at(
+                text,
+                refused.offset,
+                "a program's fact declared twice",
+            ));
+        }
+        // A name written twice within a fact's inline table: no table of
+        // strings each named once, so a fact of another form.
+        let within =
+            facts(text, &read.root).is_some_and(|(_, region)| region.contains(&refused.offset));
+        if refused.repeated && within {
+            return Err(Error::at(
+                text,
+                refused.offset,
+                "a program's fact of another form",
+            ));
+        }
+    }
+    if let Some(error) = read.error(text) {
+        return Err(error);
+    }
+    let mut refusals = Refusals { text, first: None };
     let mut manifest = Manifest::default();
-    let mut table = Table::Root;
-    let mut at: Vec<String> = Vec::new();
-    for statement in statements(text)? {
-        let refused = |line: usize, form| refusal(text, line, form);
-        match statement {
-            Statement::Header { names, array, line } => {
-                at.clone_from(&names);
-                table = table_of(&names, array, (text, line))?;
-            }
-            Statement::Pair { key, value, line } => {
-                if !matches!(table, Table::Program | Table::Origin)
-                    && reaches_the_facts(&at, &key, &value)
-                {
-                    return Err(refused(
-                        line,
-                        "a program's facts in another table than [package.metadata.atomos]",
-                    ));
-                }
-                let name = &key[0];
-                let fields = fields(&key[1..], &value);
-                match table {
-                    Table::Linked => {
-                        if fields.iter().any(|(field, _)| *field == "package") {
-                            return Err(refused(
-                                line,
-                                "a dependency renamed in a crate's own manifest",
-                            ));
-                        }
-                        if fields.iter().any(|(field, _)| *field == "path") {
-                            return Err(refused(
-                                line,
-                                "a dependency taken by its path rather than from the workspace",
-                            ));
-                        }
-                        manifest.linked.push(name.clone());
-                    }
-                    Table::Workspace => {
-                        for (field, value) in fields {
-                            let into = match field {
-                                "package" => None,
-                                "path" => Some(&mut manifest.places),
-                                _ => continue,
-                            };
-                            let Some(said) = string(value) else {
-                                return Err(refused(line, "a path or a package that is no string"));
-                            };
-                            match into {
-                                Some(places) => {
-                                    places.insert(name.clone(), PathBuf::from(said));
-                                }
-                                None => {
-                                    manifest.packages.insert(name.clone(), said.to_owned());
-                                }
-                            }
-                        }
-                    }
-                    Table::Root if matches!(name.as_str(), "patch" | "replace") => {
-                        return Err(refused(
-                            line,
-                            "a crate put in place of a registry's, which no rule allows",
-                        ));
-                    }
-                    Table::Package | Table::Binary | Table::Members | Table::Program => {
-                        described(&mut manifest, table, (&key, &value), (text, line))?;
-                    }
-                    Table::Root | Table::Origin | Table::Other => {}
-                }
-            }
+    headers(&read.root, &[], &mut refusals);
+    for (key, _) in &read.root {
+        if matches!(key.get_ref().as_ref(), "patch" | "replace") {
+            refusals.refuse(key.span().start, REPLACED);
         }
     }
-    Ok(manifest)
-}
-
-/// The table a header opens -- `[names]`, or `[[names]]` where `array` --
-/// or its line `line` of `text` refused for its form.
-fn table_of(names: &[String], array: bool, (text, line): (&str, usize)) -> Result<Table, Error> {
-    let refused = |form| Err(refusal(text, line, form));
-    let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    Ok(match (array, names.as_slice()) {
-        (false, ["dependencies"]) => Table::Linked,
-        (false, ["workspace"]) => Table::Members,
-        (false, ["workspace", "dependencies"]) => Table::Workspace,
-        (false, ["dev-dependencies" | "build-dependencies"]) => Table::Other,
-        (false, ["package"]) => Table::Package,
-        (true, ["bin"]) => Table::Binary,
-        (false, ["package", "metadata", "atomos"]) => Table::Program,
-        (false, ["package", "metadata", "atomos", "origin"])
-        | (true, ["package", "metadata", "atomos", "origin", "upstream"]) => Table::Origin,
-        (_, ["package", "metadata", "atomos", ..]) => {
-            return refused("a program's facts in another table than [package.metadata.atomos]");
-        }
-        (_, ["patch" | "replace", ..]) => {
-            return refused("a crate put in place of a registry's, which no rule allows");
-        }
-        (_, names) if names.iter().any(|name| name.ends_with("dependencies")) => {
-            return refused("a table of dependencies of another form");
-        }
-        _ => Table::Other,
-    })
-}
-
-/// The refusal of line `line` of `text` for the form `form`.
-fn refusal(text: &str, line: usize, form: &'static str) -> Error {
-    Error {
-        line,
-        text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
-        form,
+    program(&read.root, &mut manifest, &mut refusals);
+    package(&read.root, &mut manifest, &mut refusals);
+    workspace(&read.root, &mut manifest, &mut refusals);
+    linked(&read.root, &mut manifest, &mut refusals);
+    match refusals.first {
+        Some((offset, form)) => Err(Error::at(text, offset, form)),
+        None => Ok(manifest),
     }
 }
 
-/// What `key = value` of `table` -- `[package]`, a `[[bin]]`,
-/// `[workspace]` or `[package.metadata.atomos]` -- says of the program a
-/// package builds, put into `manifest`; or its line `line` of `text`
-/// refused for its form.
-fn described(
-    manifest: &mut Manifest,
-    table: Table,
-    (key, value): (&[String], &[Token]),
-    (text, line): (&str, usize),
-) -> Result<(), Error> {
-    let refused = |form| refusal(text, line, form);
-    let one = |field: &str| matches!(key, [only] if only == field);
-    match table {
-        Table::Package if one("name") => {
-            manifest.name = Some(
-                string(value)
-                    .ok_or_else(|| refused("a name that is no string"))?
-                    .to_owned(),
-            );
-        }
-        Table::Binary if one("name") => {
-            let name = string(value).ok_or_else(|| refused("a name that is no string"))?;
-            manifest.binaries.push(name.to_owned());
-        }
-        Table::Members if one("members") => {
-            let members =
-                strings(value).ok_or_else(|| refused("members that are no list of strings"))?;
-            manifest.members = members.into_iter().map(str::to_owned).collect();
-        }
-        Table::Members if one("exclude") => {
-            let excluded =
-                strings(value).ok_or_else(|| refused("an exclude that is no list of strings"))?;
-            manifest.excluded = excluded.into_iter().map(str::to_owned).collect();
-        }
-        Table::Program => {
-            let [fact] = key else {
-                return Err(refused("a program's fact under a dotted key"));
+/// Every table of `table`, at `path`, declared by a header: refused where it
+/// is a table of dependencies of another form than the four, a table of
+/// patches or replacements, or one of a program's facts below theirs.
+fn headers(table: &DeTable<'_>, path: &[&str], refusals: &mut Refusals<'_>) {
+    for (key, value) in table {
+        let names: Vec<&str> = path
+            .iter()
+            .copied()
+            .chain([key.get_ref().as_ref()])
+            .collect();
+        if has_header(refusals.text, value) {
+            let array = matches!(value.get_ref(), DeValue::Array(_));
+            let form = match (array, names.as_slice()) {
+                (
+                    false,
+                    ["package", "metadata", "atomos"] | ["package", "metadata", "atomos", "origin"],
+                )
+                | (true, ["package", "metadata", "atomos", "origin", "upstream"]) => None,
+                (_, ["package", "metadata", "atomos", ..]) => Some(FACTS_ELSEWHERE),
+                (_, ["patch" | "replace", ..]) => Some(REPLACED),
+                (false, header) if DEPENDENCIES.contains(&header) => None,
+                (_, header) if header.iter().any(|name| name.ends_with("dependencies")) => {
+                    Some("a table of dependencies of another form")
+                }
+                _ => None,
             };
-            if PLACE.contains(&fact.as_str()) {
-                return Ok(());
+            if let Some(form) = form {
+                refusals.refuse(value.span().start, form);
             }
-            let read = fact_of(value).ok_or_else(|| refused("a program's fact of another form"))?;
-            if manifest.program.insert(fact.clone(), read).is_some() {
-                return Err(refused("a program's fact declared twice"));
+        } else if matches!(value.get_ref(), DeValue::Table(_))
+            && names
+                .last()
+                .is_some_and(|name| DEPENDENCY_TABLES.contains(name))
+            && !DEPENDENCIES.contains(&names.as_slice())
+        {
+            // A table of dependencies a dotted key or an inline table
+            // declares -- `[target.'cfg(unix)']` `dependencies.x = ...` --
+            // is one of another form all the same.
+            refusals.refuse(key.span().start, "a table of dependencies of another form");
+        }
+        match value.get_ref() {
+            DeValue::Table(inner) => headers(inner, &names, refusals),
+            DeValue::Array(items) => {
+                for item in items {
+                    if let DeValue::Table(inner) = item.get_ref() {
+                        headers(inner, &names, refusals);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `[package.metadata.atomos]`, where the manifest declares it by its
+/// header, and the part of the text it is: from its header to the next
+/// header, or to the end.
+fn facts<'a, 't>(
+    text: &str,
+    root: &'a DeTable<'t>,
+) -> Option<(&'a DeTable<'t>, std::ops::Range<usize>)> {
+    let metadata = table_at(table_at(root, FACTS[0])?, FACTS[1])?;
+    let (_, value) = entry(metadata, FACTS[2])?;
+    let DeValue::Table(facts) = value.get_ref() else {
+        return None;
+    };
+    if !has_header(text, value) {
+        return None;
+    }
+    let start = value.span().start;
+    let mut starts = Vec::new();
+    header_starts(text, root, &mut starts);
+    let end = starts
+        .into_iter()
+        .filter(|at| *at > start)
+        .min()
+        .unwrap_or(text.len());
+    Some((facts, start..end))
+}
+
+/// Where each table of `table` declared by a header begins, into `starts`.
+fn header_starts(text: &str, table: &DeTable<'_>, starts: &mut Vec<usize>) {
+    for (_, value) in table {
+        header_start(text, value, starts);
+    }
+}
+
+/// Where `value` and each table within it declared by a header begin, into
+/// `starts`: a table's and an array's items alike.
+fn header_start(text: &str, value: &Spanned<DeValue<'_>>, starts: &mut Vec<usize>) {
+    match value.get_ref() {
+        DeValue::Table(inner) => {
+            if has_header(text, value) {
+                starts.push(value.span().start);
+            }
+            header_starts(text, inner, starts);
+        }
+        DeValue::Array(items) => {
+            for item in items {
+                header_start(text, item, starts);
             }
         }
         _ => {}
     }
-    Ok(())
 }
 
-/// Whether `key = value`, under the header `at`, writes into
-/// `[package.metadata.atomos]` from outside it: by a dotted key reaching it
-/// (`[package]` `metadata.atomos.role = ...`) or by an inline table holding
-/// it (`[package.metadata]` `atomos = { ... }`). Such a fact would be read as
-/// absent, and its default taken in its stead.
-fn reaches_the_facts(at: &[String], key: &[String], value: &[Token]) -> bool {
-    const FACTS: [&str; 3] = ["package", "metadata", "atomos"];
-    let path: Vec<&str> = at.iter().chain(key).map(String::as_str).collect();
-    let shared = path
+/// What `[package.metadata.atomos]` declares of the program, into
+/// `manifest`: each fact in one of its four forms. Its facts in any other
+/// table -- by a dotted key reaching it, or an inline table holding it --
+/// are refused, which would otherwise be read as absent, and their
+/// defaults taken in their stead.
+fn program(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<'_>) {
+    let text = refusals.text;
+    let Some(metadata) = table_at(root, FACTS[0]).and_then(|package| table_at(package, FACTS[1]))
+    else {
+        return;
+    };
+    let Some((key, value)) = entry(metadata, FACTS[2]) else {
+        return;
+    };
+    let Some((facts, _)) = facts(text, root) else {
+        // Declared by no header of its own: only the parent of tables that
+        // are, each judged by its header ([`headers`]) -- the crate's
+        // origin's read past, any other refused there.
+        if !of_headers(text, value) {
+            refusals.refuse(key.span().start, FACTS_ELSEWHERE);
+        }
+        return;
+    };
+    for (key, value) in facts {
+        if PLACE.contains(&key.get_ref().as_ref()) {
+            continue;
+        }
+        let at = key.span().start;
+        let fact = match value.get_ref() {
+            DeValue::String(said) => Fact::Text(said.to_string()),
+            DeValue::Boolean(truth) => Fact::Truth(*truth),
+            // A table of its own is refused as one below the facts'.
+            DeValue::Table(_) if has_header(text, value) => continue,
+            DeValue::Table(_) if !is_inline(text, value) => {
+                refusals.refuse(at, "a program's fact under a dotted key");
+                continue;
+            }
+            DeValue::Table(inline) => {
+                let Some(pairs) = pairs_of(inline) else {
+                    refusals.refuse(at, "a program's fact of another form");
+                    continue;
+                };
+                Fact::Pairs(pairs)
+            }
+            other => {
+                let Some(texts) = strings(other) else {
+                    refusals.refuse(at, "a program's fact of another form");
+                    continue;
+                };
+                Fact::Texts(texts.into_iter().map(str::to_owned).collect())
+            }
+        };
+        manifest.program.insert(key.get_ref().to_string(), fact);
+    }
+}
+
+/// The strings of an inline table, each under a plain name, by its name:
+/// a fact's fourth form; `None` where a value under it is no string -- one
+/// under a dotted name is a table.
+fn pairs_of(table: &DeTable<'_>) -> Option<BTreeMap<String, String>> {
+    table
         .iter()
-        .zip(FACTS)
-        .take_while(|(written, fact)| **written == *fact)
-        .count();
-    shared == FACTS.len()
-        || (shared == path.len()
-            && value
-                .iter()
-                .any(|token| matches!(token, Token::Word(word) if word == FACTS[2])))
+        .map(|(name, value)| {
+            Some((
+                name.get_ref().to_string(),
+                value.get_ref().as_str()?.to_owned(),
+            ))
+        })
+        .collect()
 }
 
-/// A fact of `[package.metadata.atomos]`, where `value` is one of its four
-/// forms.
-fn fact_of(value: &[Token]) -> Option<Fact> {
-    if let Some(text) = string(value) {
-        return Some(Fact::Text(text.to_owned()));
+/// Whether `value` is a table or an array of tables declared by a header
+/// of its own, or a table that is only the parent of such tables.
+fn of_headers(text: &str, value: &Spanned<DeValue<'_>>) -> bool {
+    has_header(text, value)
+        || matches!(value.get_ref(), DeValue::Table(inner)
+            if inner.iter().all(|(_, value)| of_headers(text, value)))
+}
+
+/// The package's name and its `[[bin]]` targets' names, into `manifest`.
+fn package(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<'_>) {
+    if let Some((key, value)) = table_at(root, "package").and_then(|package| entry(package, "name"))
+    {
+        match value.get_ref().as_str() {
+            Some(name) => manifest.name = Some(name.to_owned()),
+            None => refusals.refuse(key.span().start, NAMELESS),
+        }
     }
-    if let Some(texts) = strings(value) {
-        return Some(Fact::Texts(texts.into_iter().map(str::to_owned).collect()));
-    }
-    if let Some(pairs) = inline(value) {
-        let mut read = BTreeMap::new();
-        for (names, value) in pairs {
-            let ([name], Some(text)) = (names.as_slice(), string(value)) else {
-                return None;
-            };
-            if read.insert((*name).to_owned(), text.to_owned()).is_some() {
-                return None;
+    let Some((_, binaries)) = entry(root, "bin") else {
+        return;
+    };
+    let DeValue::Array(binaries) = binaries.get_ref() else {
+        return;
+    };
+    for binary in binaries {
+        let DeValue::Table(binary) = binary.get_ref() else {
+            continue;
+        };
+        if let Some((key, value)) = entry(binary, "name") {
+            match value.get_ref().as_str() {
+                Some(name) => manifest.binaries.push(name.to_owned()),
+                None => refusals.refuse(key.span().start, NAMELESS),
             }
         }
-        return Some(Fact::Pairs(read));
-    }
-    match value {
-        [Token::Word(word)] if word == "true" => Some(Fact::Truth(true)),
-        [Token::Word(word)] if word == "false" => Some(Fact::Truth(false)),
-        _ => None,
     }
 }
 
 /// The fields of a dependency's entry -- `name = { path = "x" }` and
-/// `name.path = "x"` alike -- each by its first name; none for a version
-/// alone, `name = "1"`.
-fn fields<'a>(rest: &'a [String], value: &'a [Token]) -> Vec<(&'a str, &'a [Token])> {
-    match rest.first() {
-        Some(field) => vec![(field.as_str(), value)],
-        None => inline(value)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(key, value)| (key[0], value))
-            .collect(),
+/// `name.path = "x"` alike -- each by its key; none for a version alone,
+/// `name = "1"`, and none for a table of its own header, which is refused
+/// as a table of dependencies of another form.
+fn fields<'a, 't>(
+    text: &str,
+    value: &'a Spanned<DeValue<'t>>,
+) -> Vec<(&'a Spanned<Cow<'t, str>>, &'a Spanned<DeValue<'t>>)> {
+    match value.get_ref() {
+        DeValue::Table(fields) if !has_header(text, value) => fields.iter().collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The workspace's members and the paths and packages of its
+/// dependencies, into `manifest`.
+fn workspace(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<'_>) {
+    let text = refusals.text;
+    let Some(workspace) = table_at(root, "workspace") else {
+        return;
+    };
+    if let Some((key, value)) = entry(workspace, "members") {
+        match strings(value.get_ref()) {
+            None => refusals.refuse(key.span().start, "members that are no list of strings"),
+            Some(members) => manifest.members = members.into_iter().map(str::to_owned).collect(),
+        }
+    }
+    if let Some((key, value)) = entry(workspace, "exclude") {
+        match strings(value.get_ref()) {
+            None => refusals.refuse(key.span().start, "an exclude that is no list of strings"),
+            Some(excluded) => {
+                manifest.excluded = excluded.into_iter().map(str::to_owned).collect();
+            }
+        }
+    }
+    let Some(dependencies) = table_at(workspace, "dependencies") else {
+        return;
+    };
+    for (name, value) in dependencies {
+        for (field, value) in fields(text, value) {
+            let place = match field.get_ref().as_ref() {
+                "path" => true,
+                "package" => false,
+                _ => continue,
+            };
+            let Some(said) = value.get_ref().as_str() else {
+                refusals.refuse(field.span().start, "a path or a package that is no string");
+                continue;
+            };
+            let name = name.get_ref().to_string();
+            if place {
+                manifest.places.insert(name, PathBuf::from(said));
+            } else {
+                manifest.packages.insert(name, said.to_owned());
+            }
+        }
+    }
+}
+
+/// Every crate `[dependencies]` names, into `manifest`: one renamed in the
+/// crate's own manifest, or taken by its path there, refused.
+fn linked(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<'_>) {
+    let text = refusals.text;
+    let Some(dependencies) = table_at(root, "dependencies") else {
+        return;
+    };
+    for (name, value) in dependencies {
+        let fields = fields(text, value);
+        let named = |wanted: &str| {
+            fields
+                .iter()
+                .find(|(field, _)| field.get_ref() == wanted)
+                .map(|(field, _)| field.span().start)
+        };
+        if let Some(at) = named("package") {
+            refusals.refuse(at, "a dependency renamed in a crate's own manifest");
+        } else if let Some(at) = named("path") {
+            refusals.refuse(
+                at,
+                "a dependency taken by its path rather than from the workspace",
+            );
+        }
+        manifest.linked.push(name.get_ref().to_string());
     }
 }
 
@@ -561,10 +726,16 @@ mod tests {
             ),
             ("[package]\nname = 1\n", 2, "a name that is no string"),
             ("[[bin]]\nname = [\"a\"]\n", 2, "a name that is no string"),
+            (
+                "[package.metadata.atomos]\nrole = \"app\"\n[[bin]]\nname = \"a\"\n\
+                 [package.metadata.atomos.x]\n",
+                5,
+                "a program's facts in another table than [package.metadata.atomos]",
+            ),
         ] {
             assert_eq!(
                 read(text),
-                Err(Error {
+                Err(Error::Line {
                     line,
                     text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
                     form,
@@ -609,7 +780,7 @@ mod tests {
         ] {
             assert_eq!(
                 read(text),
-                Err(Error {
+                Err(Error::Line {
                     line,
                     text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
                     form: "a program's facts in another table than [package.metadata.atomos]",
@@ -619,9 +790,93 @@ mod tests {
         }
     }
 
+    /// Requirement: a program's facts are read beside every other form a
+    /// manifest's tables take, and what names no program is no fact.
+    /// Technique: partition -- the facts beside tables by header and
+    /// inline, an array of inline tables and one of strings; a `[package.metadata]` without them; targets of
+    /// other forms. Oracle: Cargo's manifest format -- a `[[bin]]` without
+    /// a name is one Cargo names itself, and `bin` of another form names no
+    /// program.
+    #[test]
+    fn the_facts_are_read_beside_every_form_of_table_and_nothing_else_is_one() {
+        let text = "bin = [{ name = \"first\" }]\n[package]\nname = \"a\"\nkeywords = [\"x\"]\n\
+                    [package.metadata.atomos]\nrole = \"app\"\n[dependencies]\nb = { workspace = true }\n";
+        let said = read(text).map_err(|refused| atomos_error::said(&refused));
+        assert_eq!(
+            said.as_ref()
+                .map(|read| (&read.binaries, &read.linked, read.program.len())),
+            Ok((&vec!["first".to_owned()], &vec!["b".to_owned()], 1))
+        );
+        let other =
+            read("[package.metadata]\nother = 1\n").map_err(|refused| atomos_error::said(&refused));
+        assert_eq!(other.map(|read| read.program), Ok(BTreeMap::new()));
+        for text in [
+            "bin = \"a\"\n",
+            "bin = [1]\n",
+            "[[bin]]\npath = \"main.rs\"\n",
+        ] {
+            let said = read(text).map_err(|refused| atomos_error::said(&refused));
+            assert_eq!(said.map(|read| read.binaries), Ok(Vec::new()), "{text}");
+        }
+        assert_eq!(
+            read("[package.metadata]\natomos = 1\n"),
+            Err(Error::Line {
+                line: 2,
+                text: "atomos = 1".to_owned(),
+                form: "a program's facts in another table than [package.metadata.atomos]",
+            })
+        );
+    }
+
+    /// Requirement: a key said twice outside the program's facts is TOML's
+    /// refusal, never named a fact declared twice. Technique: boundary --
+    /// the key of a fact repeated in the table after the facts' own.
+    /// Oracle: TOML's own refusal of a duplicate key, at its line.
+    #[test]
+    fn a_key_said_twice_after_the_facts_is_toml_s_refusal() {
+        let text = "[package.metadata.atomos]\nrole = \"app\"\n[dependencies]\nrole = \"1\"\nrole = \"2\"\n";
+        let refused = read(text).expect_err("refused");
+        assert!(
+            matches!(&refused, Error::Unparsed { line: 5, .. }),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    /// Each of `cases` -- a manifest, the line of it refused and the form
+    /// the refusal names -- read as refused there.
+    fn refused_at(cases: &[(&str, usize, &'static str)]) {
+        for &(text, line, form) in cases {
+            assert_eq!(
+                read(text),
+                Err(Error::Line {
+                    line,
+                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
+                    form,
+                }),
+                "{text:?}"
+            );
+        }
+    }
+
     #[test]
     fn a_form_that_could_hide_a_crate_linked_is_refused() {
-        for (text, line, form) in [
+        refused_at(&[
+            (
+                "[target.'cfg(unix)']\ndependencies.atomos-x = { workspace = true }\n",
+                2,
+                "a table of dependencies of another form",
+            ),
+            (
+                "[target.'cfg(unix)']\ndependencies = { atomos-x = { workspace = true } }\n",
+                2,
+                "a table of dependencies of another form",
+            ),
+            (
+                "target.'cfg(unix)'.build-dependencies.x = \"1\"\n",
+                1,
+                "a table of dependencies of another form",
+            ),
             (
                 "[package]\n[target.'cfg(unix)'.dependencies]\n",
                 2,
@@ -637,6 +892,27 @@ mod tests {
                 1,
                 "a table of dependencies of another form",
             ),
+            (
+                "[dependencies]\nours = { package = \"a\", workspace = true }\n",
+                2,
+                "a dependency renamed in a crate's own manifest",
+            ),
+            (
+                "[dependencies]\nours.package = \"a\"\n",
+                2,
+                "a dependency renamed in a crate's own manifest",
+            ),
+            (
+                "[dependencies]\n\nnear = { path = \"../near\" }\n",
+                3,
+                "a dependency taken by its path rather than from the workspace",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn a_crate_put_in_place_of_another_or_a_list_of_another_shape_is_refused() {
+        refused_at(&[
             (
                 "[package]\n\n[patch.crates-io]\na = { path = \"forks/a\" }\n",
                 3,
@@ -668,21 +944,6 @@ mod tests {
                 "a crate put in place of a registry's, which no rule allows",
             ),
             (
-                "[dependencies]\nours = { package = \"a\", workspace = true }\n",
-                2,
-                "a dependency renamed in a crate's own manifest",
-            ),
-            (
-                "[dependencies]\nours.package = \"a\"\n",
-                2,
-                "a dependency renamed in a crate's own manifest",
-            ),
-            (
-                "[dependencies]\n\nnear = { path = \"../near\" }\n",
-                3,
-                "a dependency taken by its path rather than from the workspace",
-            ),
-            (
                 "[workspace.dependencies]\na = { path = 1 }\n",
                 2,
                 "a path or a package that is no string",
@@ -702,18 +963,51 @@ mod tests {
                 3,
                 "an exclude that is no list of strings",
             ),
-            ("[dependencies]\na = \"open\n", 2, "a string never closed"),
+        ]);
+    }
+
+    /// Requirement: a manifest TOML does not read is refused, never read in
+    /// part (decision 0159). Technique: fault injection, a text TOML does
+    /// not read and a key or a table said twice outside the program's
+    /// facts. Oracle: TOML's refusal, by the line it is on.
+    #[test]
+    fn a_text_toml_does_not_read_is_refused_by_its_line() {
+        for (text, line) in [
+            ("[dependencies]\na = \"open\n", 2),
+            ("[dependencies]\na = \"1\"\na = \"2\"\n", 3),
+            ("[package]\nname = \"a\"\n[package]\n", 3),
         ] {
-            assert_eq!(
-                read(text),
-                Err(Error {
-                    line,
-                    text: text.lines().nth(line - 1).unwrap_or_default().to_owned(),
-                    form,
-                }),
-                "{text:?}"
+            let refused = read(text);
+            assert!(
+                matches!(
+                    &refused,
+                    Err(Error::Unparsed { line: at, text: said, source })
+                        if *at == line
+                            && said == text.lines().nth(line - 1).unwrap_or_default()
+                            && !source.message().is_empty()
+                ),
+                "{text:?}: {refused:?}"
             );
         }
+        // TOML's own error is the refusal's cause, never only its text: a
+        // caller walks to it, and `said` says it beneath the line.
+        let refused = read("[dependencies]\na = \"open\n").expect_err("refused");
+        assert_eq!(refused.to_string(), "line 2, \"a = \\\"open\", is no TOML");
+        let cause = std::error::Error::source(&refused)
+            .and_then(|cause| cause.downcast_ref::<Box<toml::de::Error>>())
+            .unwrap_or_else(|| panic!("no TOML error beneath {refused:?}"));
+        assert_eq!(
+            cause
+                .span()
+                .map(|span| span.start >= "[dependencies]\n".len()),
+            Some(true),
+            "{cause:?}"
+        );
+        assert!(
+            atomos_error::said(&refused).contains(cause.message()),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 
     proptest! {
@@ -723,6 +1017,10 @@ mod tests {
             names in prop::collection::vec("[a-z][a-z0-9_-]{0,8}", 0..12),
             noise in any::<String>(),
         ) {
+            // A key said twice is no TOML: each name once, in its order.
+            let mut names = names;
+            let mut seen = std::collections::BTreeSet::new();
+            names.retain(|name| seen.insert(name.clone()));
             let mut text = String::from("[dependencies]\n");
             for name in &names {
                 text.push_str(name);

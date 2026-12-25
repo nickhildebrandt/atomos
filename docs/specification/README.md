@@ -345,12 +345,12 @@ at the rates that measurement assumes.
 | crates/atomos-camera/src/window/ | major | [0223](../decisions/0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md); M22.91 | part of the Camera's interface and pipeline; a fault is visible and recoverable |
 | crates/atomos-cargo/ | major | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md) | Cargo's files, the leaf the cache epochs, the CI's driver and the image programs' build read with |
 | crates/atomos-cargo/src/configuration.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md) | the one reader of Cargo's configuration, every unknown line refused; a fault refuses a build, visibly |
+| crates/atomos-cargo/src/document.rs | critical | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md); [0286](../decisions/0286-source-form-named-errors-and-tested-preconditions.md) | the one reading of TOML beneath the manifest, the lock, Cargo's configuration and rustup's toolchain file; a misread drops a dependency from an epoch or passes a configuration unread |
 | crates/atomos-cargo/src/lib.rs | major | CONTRIBUTING §13 | the crate's surface |
 | crates/atomos-cargo/src/lock.rs | critical | CONTRIBUTING §13 | the versions Cargo.lock pins for the crates a build links; a crate missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/manifest.rs | critical | CONTRIBUTING §13 | the crates a manifest links and their paths; a source missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/members.rs | critical | CONTRIBUTING §13 | the workspace's members as Cargo finds them from its globs; a member missed leaves its change out of the epoch |
 | crates/atomos-cargo/src/resolved.rs | critical | CONTRIBUTING §13 | the features cargo resolves in each build root; a feature missed leaves its change out of the epoch |
-| crates/atomos-cargo/src/toml.rs | critical | CONTRIBUTING §13 | reads Cargo's manifests and lock into statements; a misread drops a dependency from the epoch |
 | crates/atomos-cargo/src/vendored.rs | critical | CONTRIBUTING §13; [0200](../decisions/0200-the-ci-in-rust.md); M24.4 | the checksum file of a crate laid as cargo's directory source; a fault lets cargo hold the crate to another checksum than its lock's, or refuse it |
 | crates/atomos-cargo/src/tree.rs | critical | CONTRIBUTING §13; M24.66 | the one reader of what `cargo tree` prints, each crate with its features: the CI's resolved features the cache epochs read, and a cargo recipe's effective features; a misread drops a feature from the epoch or holds a recipe to features it did not take |
 | crates/atomos-catalogue/ | major | [0154](../decisions/0154-one-taxonomy-of-findings.md) | the shape of the catalogue of findings and the one severity |
@@ -763,6 +763,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/change.rs | critical | CONTRIBUTING §10; REQ-CI-24 | the rules over a change against its base; a misread base lets the gate pass what the change broke |
 | crates/atomos-conformance/src/character_database.rs | major | REQ-OUT-4 | generates the width table from the database's files and holds the tree's table to it; a false pass lets a table edited by hand miscount columns |
 | crates/atomos-conformance/src/checksums.rs | major | CONTRIBUTING §7; REQ-CI-669 | the rule that every fuzz target says whether its format carries checksums and recomputes them; a false pass leaves code behind a checksum unfuzzed |
+| crates/atomos-conformance/src/closure.rs | critical | CONTRIBUTING §5; REQ-CI-783 | the rule of the CI's driver's closure, held to decision 0200's table; a false pass lets the driver link the product, and a commit whose product does not build could not be made |
 | crates/atomos-conformance/src/commits.rs | critical | CONTRIBUTING §9; REQ-CI-23 | what the commit stage says of a message; a false pass lets the gate pass a message the rules refuse |
 | crates/atomos-conformance/src/cryptography/ | critical | CONTRIBUTING §4; REQ-CI-39 | the cryptography audit's rules; a false pass lets a choice below the standard through |
 | crates/atomos-conformance/src/data_places.rs | critical | CONTRIBUTING §5d; REQ-CI-50 | the rule of where a crate's files lie; a false pass lets the gate pass a file out of its place |

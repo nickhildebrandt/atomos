@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn a_file_its_reader_refuses_is_said_apart_from_a_missing_root() {
         let refused = rooted("inputs\tabc\nrelease\tserde 1.0.0\tstd\n").expect_err("refused");
-        assert_eq!(refused.line, 1);
+        assert_eq!(refused.line(), 1);
         assert!(rooted("").is_err());
     }
 
