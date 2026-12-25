@@ -48,7 +48,9 @@ atomos-confinement = { workspace = true }
 # program alone enables it, which the `deps` stage's rule C-CRYPTO-2
 # holds (decision 0074).
 atomos-cryptography = { features = ["audit"], workspace = true }
-# The system bus, which systemd's manager is asked on (`service-manager`).
+# The system bus, which systemd's manager is asked on (`service-manager`),
+# and on which a wait for a unit is told its changes once subscribed
+# (src/unit_state.rs).
 atomos-dbus = { workspace = true }
 # A desktop entry and a `mimeapps.list` read as GIO reads them, and an
 # entry's Exec read as atomos's launcher reads it, by the one reader of
@@ -78,6 +80,11 @@ atomos-escl-simulator = { workspace = true }
 # cluster's etcd by its one reader, the updater's (`quorum`, decision 0148
 # amended 2026-12-26).
 atomos-etcd = { workspace = true }
+# The daemon's `SIGIO`, which tells it its line's harness came back, blocked
+# and read by atomos's one source of signals; and the provider's record
+# waited for by the one watch of files (`probe::provider`): the event loop
+# (CONTRIBUTING §5d rule 44).
+atomos-event-loop = { workspace = true }
 # The kernel's trace through tracefs, by the project's one recorder
 # (decision 0225): a desktop's rest traced in the guest as `trace-rest`,
 # its wakeups and frames -- test code, never shipped, as this program is.

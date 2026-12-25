@@ -8,17 +8,18 @@
 //! of the boot's assessment, the service manager's times, a unit's run
 //! that ended and what it said at the error level, a card's unit's runs
 //! refused by the links' pins' directory unwritable and the refusals the
-//! units state, a
-//! card taken off its bus and found again, and the capabilities of
-//! atomos's units' processes; and the live program run once on a frame of
-//! the daemon's; and the daemon started again to make runs of its own,
-//! stopped and continued by `SIGSTOP` and `SIGCONT` and its state read in
-//! `/proc`. Every
+//! units state, a card taken off its bus and found again, and the
+//! capabilities of atomos's units' processes; and the live program run
+//! once on a frame of the daemon's; and the daemon started again to make
+//! runs of its own, stopped and continued by `SIGSTOP` and `SIGCONT`, its
+//! stops told by the kernel and where it stopped read in `/proc`. Every
 //! call acts on the kernel or the service manager of the booted machine
 //! and needs root, `CAP_BPF` among it, which the daemon has there; so no
 //! test outside a machine reaches it, and the file is on
 //! `ci/coverage-machines.tsv`, measured in the gateway's machine of an
-//! acceptance test (M0.101). It decides nothing: the verdicts and their
+//! acceptance test (M0.101) -- but for the waits for a change of links or
+//! units, which its tests drive on a socket and a service manager of their
+//! own. It decides nothing: the verdicts and their
 //! judging are `ingress`', the stopped runs' -- what they are told, how
 //! a stop is waited for and where it fell, every deadline, what they say
 //! and come to -- `stopped`'s, this file only the calls of its `Child`,
@@ -40,12 +41,12 @@ use atomos_ingress_definition::budgets::Class;
 use atomos_ingress_definition::layout::{LINKS, OBJECT, PINS};
 use atomos_ingress_definition::protected::{CARDS, DIRECTORY, FILE};
 
-use super::stopped::asking::{self, Child, Signal};
+use super::stopped::asking::{self, Child, Signal, Stop, Stops};
 use super::stopped::serving::{self, Runs};
 use super::stopped::{self, Stopped};
-use super::units::{Ended, Held, Kea, Process, Units, cursor_in, machine_s_unit};
+use super::units::{Ended, Held, Kea, Process, Told, Units, cursor_in, machine_s_unit};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
-use crate::answer::{Running, output_within, talk_to};
+use crate::answer::{Running, failed, output_within, talk_to};
 use crate::probe::itself;
 
 /// How long `ip` is given.
@@ -73,8 +74,35 @@ const OWNER_WRITES: u32 = 0o200;
 /// `CAP_SYS_ADMIN` and `CAP_BPF`.
 const BPF_RIGHTS: [u32; 2] = [21, 39];
 
-/// The machine the daemon runs on.
-pub(super) struct Machine;
+/// The machine the daemon runs on: and, once a check waits for a change,
+/// the kernel's announcements of its links and the service manager's of
+/// its units, heard from then on.
+#[derive(Default)]
+pub(super) struct Machine {
+    links: Option<std::os::fd::OwnedFd>,
+    manager: Option<crate::unit_state::Manager>,
+}
+
+/// rtnetlink's group of announcements of links (`RTMGRP_LINK`,
+/// rtnetlink(7)).
+const LINK_ANNOUNCEMENTS: u32 = 1;
+
+/// Every datagram waiting on `socket` read away: whether one was, or
+/// datagrams were lost to a burst (`ENOBUFS`), which may have told a change
+/// too.
+fn drained(socket: &std::os::fd::OwnedFd) -> Result<bool, String> {
+    use atomos_syscall::net::RecvFlags;
+
+    let mut datagram = vec![0_u8; 64 * 1024];
+    let mut any = false;
+    loop {
+        match atomos_syscall::net::recv(socket, &mut datagram, RecvFlags::DONTWAIT) {
+            Ok(_) | Err(atomos_syscall_process::Errno::NOBUFS) => any = true,
+            Err(atomos_syscall_process::Errno::AGAIN) => return Ok(any),
+            Err(error) => return Err(failed("the kernel's announcements of links")(error)),
+        }
+    }
+}
 
 /// The image's object, loaded afresh.
 fn loaded() -> Result<Loaded, String> {
@@ -157,6 +185,7 @@ struct Runner {
     running: Running,
     told: Box<dyn Write + Send>,
     pid: atomos_syscall_process::process::Pid,
+    stops: Stops,
 }
 
 impl Runner {
@@ -180,10 +209,15 @@ impl Runner {
                 }
             }
         });
+        // Opened while it is not reaped: its number is still its own.
+        let pidfd =
+            atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+                .map_err(failed("the runs' process's pidfd was not opened"))?;
         let runner = Self {
             running,
             told: Box::new(told),
             pid,
+            stops: Stops::of(pidfd),
         };
         Ok((runner, lines))
     }
@@ -203,6 +237,10 @@ impl Child for Runner {
         };
         atomos_syscall_process::process::kill_process(self.pid, signal)
             .map_err(|error| format!("the runs' process was not sent {name}: {}", said(&error)))
+    }
+
+    fn stopped(&mut self, by: std::time::Instant) -> Result<Stop, String> {
+        self.stops.by(by)
     }
 
     fn proc(&mut self, file: &str) -> Result<String, String> {
@@ -415,6 +453,61 @@ fn pids() -> Result<Vec<String>, String> {
 impl Units for Machine {
     fn index(&mut self, interface: &str) -> Option<u32> {
         number_of(interface, "ifindex")
+    }
+
+    fn watch(&mut self, told: Told) -> Result<(), String> {
+        match told {
+            Told::Links => {
+                if self.links.is_none() {
+                    use atomos_syscall::net::netlink::{ROUTE, SocketAddrNetlink, socket};
+                    let heard = socket(ROUTE, atomos_syscall::net::Waiting::Returns)
+                        .and_then(|heard| {
+                            atomos_syscall::net::bind(
+                                &heard,
+                                &SocketAddrNetlink::new(0, LINK_ANNOUNCEMENTS),
+                            )
+                            .map(|()| heard)
+                        })
+                        .map_err(failed("the kernel's announcements of links"))?;
+                    self.links = Some(heard);
+                }
+                // What was told before is passed: the look to come reads it.
+                self.links.as_ref().map_or(Ok(false), drained).map(drop)
+            }
+            Told::Units => {
+                let manager = match self.manager.take() {
+                    Some(manager) => manager,
+                    None => {
+                        crate::unit_state::Manager::subscribed(atomos_dbus::address::SYSTEM_BUS)?
+                    }
+                };
+                // What was told before is passed: the look to come reads it.
+                let manager = self.manager.insert(manager);
+                while manager.changed(None, std::time::Instant::now())? {}
+                Ok(())
+            }
+            Told::Nobody => Ok(()),
+        }
+    }
+
+    fn changed(&mut self, told: Told, deadline: std::time::Instant) -> Result<bool, String> {
+        match (told, self.links.as_ref(), self.manager.as_mut()) {
+            (Told::Links, Some(links), _) => {
+                use atomos_syscall::event::{PollFd, PollFlags, poll_until};
+                let ready = poll_until(&mut [PollFd::new(links, PollFlags::IN)], Some(deadline))
+                    .map_err(failed("the kernel's announcements of links"))?;
+                if ready == 0 {
+                    return Ok(false);
+                }
+                drained(links)
+            }
+            (Told::Units, _, Some(manager)) => {
+                let told = manager.changed(None, deadline)?;
+                while told && manager.changed(None, std::time::Instant::now())? {}
+                Ok(told)
+            }
+            _ => Err(format!("no change of {told:?} was asked to be told")),
+        }
     }
 
     fn port(&mut self, interface: &str) -> Option<u32> {
@@ -672,3 +765,85 @@ impl Units for Machine {
 
 /// DHCP's server port (RFC 2131, 4.1).
 const DHCP_SERVER: u16 = 67;
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixDatagram;
+    use std::time::Instant;
+
+    use atomos_syscall_process::Errno;
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{Machine, Told, Units, drained};
+    use crate::answer::failed;
+    use crate::unit_state::Manager;
+    use crate::unit_state::tests::Standing;
+
+    /// The unit the manager of the test's own is asked about.
+    const UNIT: &str = "/org/freedesktop/systemd1/unit/atomos_2dkea_40lan_2eservice";
+
+    /// State transition of a wait for links, on a socket of the test's own in
+    /// rtnetlink's place: what was told before the watch is passed; nothing
+    /// told by the deadline is no change; a burst told is one, read away
+    /// whole, so that the next wait finds none; a descriptor that is no
+    /// socket is said as the kernel answered.
+    #[test]
+    fn a_change_of_links_is_what_the_announcements_tell_after_the_watch() {
+        let (heard, kernel) = UnixDatagram::pair().expect("a pair");
+        let mut machine = Machine {
+            links: Some(OwnedFd::from(heard)),
+            manager: None,
+        };
+        kernel.send(b"before").expect("told");
+        assert_eq!(machine.watch(Told::Links), Ok(()));
+        assert_eq!(machine.changed(Told::Links, Instant::now()), Ok(false));
+        kernel.send(b"come").expect("told");
+        kernel.send(b"gone").expect("told");
+        let bound = Instant::now() + Timeout::Answer.duration();
+        assert_eq!(machine.changed(Told::Links, bound), Ok(true));
+        assert_eq!(machine.changed(Told::Links, Instant::now()), Ok(false));
+        let (piped, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(
+            drained(&OwnedFd::from(piped)),
+            Err(failed("the kernel's announcements of links")(
+                Errno::NOTSOCK
+            ))
+        );
+    }
+
+    /// State transition of a wait for units, on a service manager of the
+    /// test's own: none told by the deadline is no change; the change it
+    /// tells once it answered the unit's state is one.
+    #[test]
+    fn a_change_of_units_is_what_the_manager_tells_after_the_watch() {
+        let standing = Standing::start(&["activating", "active"]);
+        let mut machine = Machine {
+            links: None,
+            manager: Some(Manager::subscribed(standing.address()).expect("subscribed")),
+        };
+        assert_eq!(machine.watch(Told::Units), Ok(()));
+        assert_eq!(machine.changed(Told::Units, Instant::now()), Ok(false));
+        let asked = machine
+            .manager
+            .as_mut()
+            .map(|manager| manager.active_state(UNIT));
+        assert_eq!(asked, Some(Ok("activating".to_owned())));
+        let bound = Instant::now() + Timeout::Answer.duration();
+        assert_eq!(machine.changed(Told::Units, bound), Ok(true));
+    }
+
+    /// Equivalence partitioning of who tells: a look nobody tells watches
+    /// nothing, and a change waited for of who was never watched is said.
+    #[test]
+    fn a_change_of_who_was_never_watched_is_said() {
+        let mut machine = Machine::default();
+        assert_eq!(machine.watch(Told::Nobody), Ok(()));
+        for told in [Told::Links, Told::Units, Told::Nobody] {
+            assert_eq!(
+                machine.changed(told, Instant::now()),
+                Err(format!("no change of {told:?} was asked to be told"))
+            );
+        }
+    }
+}

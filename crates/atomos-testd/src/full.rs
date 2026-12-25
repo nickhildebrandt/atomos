@@ -827,7 +827,7 @@ mod tests {
                  systemctl show --property=Result,ExecMainStatus,InvocationID {UNIT}\n\
                  journalctl --sync\n\
                  journalctl --quiet --output=cat --priority=warning..warning \
-                 _SYSTEMD_INVOCATION_ID={RUN}1\n\
+                 _SYSTEMD_INVOCATION_ID={RUN}1 --show-cursor\n\
                  zpool sync data\n\
                  zpool wait -t free data\n\
                  systemctl show --property=Result,ExecMainStatus,InvocationID {UNIT}\n\
@@ -1125,11 +1125,9 @@ mod tests {
                     format!("TESTD full emptied data\t{why}")
                 ]
             );
-            assert!(
-                standing
-                    .asked()
-                    .ends_with(&format!("_SYSTEMD_INVOCATION_ID={RUN}1\n{asked}"))
-            );
+            assert!(standing.asked().ends_with(&format!(
+                "_SYSTEMD_INVOCATION_ID={RUN}1 --show-cursor\n{asked}"
+            )));
         }
         // A dataset of the daemon's not made: nothing filled, so nothing
         // settled or said.

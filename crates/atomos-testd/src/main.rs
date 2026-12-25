@@ -101,6 +101,7 @@ mod radios;
 mod read_cost;
 mod rest_trace;
 mod restricted;
+mod rotation;
 mod scanners;
 mod service_manager;
 mod settling;
@@ -113,6 +114,7 @@ mod tls;
 mod tracked;
 mod transcript;
 mod translated;
+mod unit_state;
 mod unsynchronised;
 mod way;
 mod wireguard;
@@ -204,6 +206,10 @@ fn main() -> ExitCode {
     if let Some(ended) = subcommand(&arguments) {
         return ended;
     }
+    // The port's harness's end coming back, told by `SIGIO`: blocked first
+    // of all, while the daemon runs its one thread, so that every thread it
+    // makes after blocks it too.
+    let returns = asked::told();
     // Every line the daemon says from here on is a record of its
     // transcript too, where whoever runs the machine gave it the port:
     // made here, once, and handed to whatever says a line.
@@ -275,8 +281,10 @@ fn main() -> ExitCode {
     // test's wait.
     let under_test = matches!(handed, Ok(None));
     let told = under_test && handed_deferred;
-    let (deferred, opened) =
-        asked::deferred(told, told.then(asked::opened).flatten(), asked::pause, &say);
+    // The port opened once, here where the round is deferred, and handed
+    // on to be served; a refusal said, and the daemon ends failed.
+    let port = asked::handed_on(told, returns.clone());
+    let (deferred, port) = asked::deferred_on(told, port, &say);
     let (held, failed) = first_round(
         &rounded,
         (&unreadable, &failing, attacking, unasked),
@@ -306,7 +314,7 @@ fn main() -> ExitCode {
     // could only say was asked elsewhere.
     let probed = probe::probed(
         handed,
-        |handed| probe::run_handed(handed, &transcript),
+        |handed| probe::run_handed(handed, &transcript, returns),
         &transcript,
     );
 
@@ -329,8 +337,8 @@ fn main() -> ExitCode {
         alone: &alone::MACHINE,
         transcript: &transcript,
     };
-    asked::serve(opened, |command| on_the_line(command, &mut line));
-    if failed == 0 && probed && broke {
+    let served = asked::serve(port, |command| on_the_line(command, &mut line));
+    if failed == 0 && probed && broke && served.is_ok() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -499,13 +507,18 @@ fn rebooted(reboot: &[&str], transcript: &transcript::Transcript) {
 fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
     let verb = arguments.get(1).map(String::as_str);
-    if let Some(ended) =
-        verb.and_then(|verb| kernel_refusal(verb, rest).or_else(|| manager_verb(verb, rest)))
-    {
+    if let Some(ended) = verb.and_then(|verb| {
+        kernel_refusal(verb, rest)
+            .or_else(|| manager_verb(verb, rest))
+            .or_else(|| reflector_verb(verb, rest))
+    }) {
         return Some(ended);
     }
     Some(match verb {
         Some("serve-dhcp") => serving(rest),
+        // Whether a frame came by a wire, as a machine's arrival beyond a
+        // provider is waited for (`probe::arrival`).
+        Some("await-frame") => probe::arrival::awaiting(rest),
         Some("listen") => listening(rest),
         Some("serve-dns") => answering(rest),
         Some("serve-update") => updating(rest),
@@ -605,29 +618,6 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // host on the VLAN sends them, from the card that carries the
         // port's untagged network, and what answers them (roadmap M5.270).
         Some("ask-from-vlan") => probe::alone::asked_from_vlan(rest),
-        // A device's announcements by multicast DNS or SSDP, what the
-        // machine's reflector sends a client on another network, and a
-        // flood of one device's announcements (roadmap M5.68).
-        Some("announce") => exited(
-            "announce",
-            probe::reflect::announce(rest, &probe::reflect::ON_THE_WIRE),
-        ),
-        Some("hear-reflections") => exited(
-            "hear-reflections",
-            probe::reflect::hear_reflections(
-                rest,
-                &probe::reflect::ON_THE_WIRE,
-                &mut std::io::stdout(),
-            ),
-        ),
-        Some("flood-announcements") => exited(
-            "flood-announcements",
-            probe::reflect::flood_announcements(
-                rest,
-                &probe::reflect::ON_THE_WIRE,
-                &mut std::io::stdout(),
-            ),
-        ),
         // What reading the system from its slot costs, for a measurement
         // (measurement 0196).
         Some("read-cost") => read_cost::read_cost(rest),
@@ -674,6 +664,30 @@ fn kernel_refusal(verb: &str, rest: &[String]) -> Option<ExitCode> {
     Some(match verb {
         "confinement" => exited(verb, confinement::asked(rest)),
         "io-uring" => exited(verb, io_uring::asked(rest)),
+        _ => return None,
+    })
+}
+
+/// A device's announcements by multicast DNS or SSDP, what the machine's
+/// reflector sends a client on another network, and a flood of one
+/// device's announcements (roadmap M5.68): the reflector's verbs, or none
+/// where `verb` is another's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
+)]
+fn reflector_verb(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    let wire = &probe::reflect::ON_THE_WIRE;
+    Some(match verb {
+        "announce" => exited(verb, probe::reflect::announce(rest, wire)),
+        "hear-reflections" => exited(
+            verb,
+            probe::reflect::hear_reflections(rest, wire, &mut std::io::stdout()),
+        ),
+        "flood-announcements" => exited(
+            verb,
+            probe::reflect::flood_announcements(rest, wire, &mut std::io::stdout()),
+        ),
         _ => return None,
     })
 }
@@ -1013,14 +1027,26 @@ fn told(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration
     )
 }
 
-/// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
+/// `serve-dhcp <device> <own> <address> <prefix>`: each lease reported on
+/// its standard output as the client takes it ([`dhcp::serve`]).
 #[expect(
     clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+    clippy::disallowed_methods,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b): its leases to the prober's pipe, or a breaker's unit's journal"
 )]
 fn serving(arguments: &[String]) -> ExitCode {
-    let parsed = match arguments {
-        [device, own, address, prefix, taken] => own
+    let Some((device, offer)) = offered(arguments) else {
+        eprintln!("serve-dhcp <device> <own address> <address handed out> <prefix>");
+        return ExitCode::FAILURE;
+    };
+    exited("serve-dhcp", dhcp::serve(device, offer, std::io::stdout()))
+}
+
+/// `serve-dhcp`'s arguments read: the device it serves on and what it
+/// hands out -- none where they are not the four it takes.
+fn offered(arguments: &[String]) -> Option<(&str, dhcp::Offer)> {
+    match arguments {
+        [device, own, address, prefix] => own
             .parse()
             .ok()
             .zip(address.parse().ok())
@@ -1033,27 +1059,18 @@ fn serving(arguments: &[String]) -> ExitCode {
                         address,
                         prefix,
                     },
-                    taken,
                 )
             }),
         _ => None,
-    };
-    let Some((device, offer, taken)) = parsed else {
-        eprintln!(
-            "serve-dhcp <device> <own address> <address handed out> <prefix> <file it is written \
-             to>"
-        );
-        return ExitCode::FAILURE;
-    };
-    exited(
-        "serve-dhcp",
-        dhcp::serve(device, offer, std::path::Path::new(taken)),
-    )
+    }
 }
 
-/// `listen <address> <tcp/port or udp/port>...`.
+/// `listen <address> <tcp/port or udp/port>...`: and, once it listens on
+/// every port, [`probe::crossing::LISTENING`] said on its standard output,
+/// which the prober waits for.
 #[expect(
     clippy::print_stderr,
+    clippy::disallowed_methods,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn listening(arguments: &[String]) -> ExitCode {
@@ -1064,7 +1081,10 @@ fn listening(arguments: &[String]) -> ExitCode {
         eprintln!("listen <address> <tcp/port or udp/port>...");
         return ExitCode::FAILURE;
     };
-    exited("listen", probe::crossing::listen(address, ports))
+    exited(
+        "listen",
+        probe::crossing::listen(address, ports, std::io::stdout().lock()),
+    )
 }
 
 /// `ask-time <address>`: whether the clock there answers a time request,
@@ -1697,6 +1717,7 @@ mod tests {
         // say so before they bind.
         for command in [
             "serve-dhcp",
+            "await-frame",
             "listen",
             "serve-dns",
             "serve-update",
@@ -1751,7 +1772,6 @@ mod tests {
                 "10.0.0.1",
                 "10.0.0.2",
                 "24",
-                "/nonexistent/taken",
             ]))
             .map(exit),
             Some(exit(std::process::ExitCode::FAILURE))

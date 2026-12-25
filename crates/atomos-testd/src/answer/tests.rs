@@ -7,6 +7,23 @@
 #![cfg(test)]
 
 #[test]
+fn a_failed_call_says_what_was_not_done_and_why() {
+    // Equivalence partitions of the error: the kernel's number, and the
+    // standard library's.
+    assert_eq!(
+        super::failed("its pidfd was not opened")(atomos_syscall_process::Errno::SRCH),
+        format!(
+            "its pidfd was not opened: {}",
+            atomos_error::said(&atomos_syscall_process::Errno::SRCH)
+        )
+    );
+    let why = super::failed(format_args!("{} was not read", "the record"))(std::io::Error::from(
+        std::io::ErrorKind::BrokenPipe,
+    ));
+    assert!(why.starts_with("the record was not read: "), "{why}");
+}
+
+#[test]
 fn a_program_talked_to_hears_and_answers_a_line_at_a_time_and_says_how_it_ended() {
     use std::io::{BufRead, Read, Write};
     let mut cat = super::talk_to(&["cat"]).expect("cat started");
@@ -1253,7 +1270,10 @@ fn an_absence_is_not_shown_by_a_journal_read_that_left_a_file_out_every_time() {
         "echo 'present'; echo 'An error was encountered while opening journal file or \
              directory /run/log/journal/x, ignoring file: Permission denied' >&2",
     );
-    let absent = super::about_a_command("command-excludes", &["absent", &journalctl])
+    // The journal's directory the reads watch for a rotation, the test's.
+    let journal = tempfile::tempdir().expect("a directory");
+    let directory = format!("--directory={}", journal.path().display());
+    let absent = super::about_a_command("command-excludes", &["absent", &journalctl, &directory])
         .expect("a claim about a command");
     let super::Answer::Failed(why) = absent else {
         panic!("an absence held on an incomplete read: {absent:?}")
@@ -1262,7 +1282,7 @@ fn an_absence_is_not_shown_by_a_journal_read_that_left_a_file_out_every_time() {
         why.contains("left a journal file out in each of its 3 reads"),
         "{why}"
     );
-    let present = super::about_a_command("command-contains", &["present", &journalctl])
+    let present = super::about_a_command("command-contains", &["present", &journalctl, &directory])
         .expect("a claim about a command");
     assert!(matches!(present, super::Answer::Ok(_)), "{present:?}");
 }

@@ -67,6 +67,11 @@ fn answer_of(call: &Message) -> Message {
             "org.freedesktop.systemd1.NoSuchUnit",
             "Unit absent.service not loaded.",
         ),
+        "LoadUnit" => Message::method_return(call).and_then(|reply| {
+            reply.with_body(vec![Value::ObjectPath(
+                ObjectPath::read("/org/freedesktop/systemd1/unit/a_2eservice").expect("a unit"),
+            )])
+        }),
         "FreezeUnit" => error("org.freedesktop.DBus.Error.AccessDenied", "Access denied"),
         "ThawUnit" => error(
             "org.freedesktop.DBus.Error.InteractiveAuthorizationRequired",
@@ -129,6 +134,13 @@ fn over_the_bus_each_answer_is_read_and_each_refusal_is_its_error() {
         .on(&mut connection, Timeout::Answer.duration())
         .expect("a job");
     assert_eq!(job.path().to_string(), JOB);
+    assert_eq!(
+        made(
+            manager::load_unit("a.service").expect("a call"),
+            &mut connection
+        ),
+        Ok(UnitPath::of("a.service"))
+    );
     assert!(matches!(
         manager::unit("absent.service")
             .expect("a call")
@@ -862,6 +874,52 @@ fn a_service_s_main_process_ended_is_heard_from_the_manager_alone() {
     .and_then(|signal| signal.with_body(vec![service.into()]))
     .expect("a signal");
     assert_eq!(MainEnded::read(&shapeless, ":1.1"), None);
+}
+
+/// Equivalence partitioning of the signals a wait for a unit's state
+/// hears, oracle org.freedesktop.systemd1(5): the manager's change of a
+/// unit's own interface names the unit, and a change of another interface,
+/// from another sender, of another member or of no unit's object names
+/// none.
+#[test]
+fn a_unit_s_change_is_heard_from_the_manager_alone() {
+    assert_eq!(
+        unit::changes().expect("a rule").to_string(),
+        "type='signal',sender='org.freedesktop.systemd1',interface='org.freedesktop.DBus.Properties',member='PropertiesChanged',arg0='org.freedesktop.systemd1.Unit'"
+    );
+    let own = "org.freedesktop.systemd1.Unit";
+    assert_eq!(
+        unit::changed(&changed(":1.1", own, 0, 1), ":1.1"),
+        Some(UnitPath::of("a.service"))
+    );
+    assert_eq!(
+        unit::changed(
+            &changed(":1.1", "org.freedesktop.systemd1.Service", 0, 1),
+            ":1.1"
+        ),
+        None
+    );
+    assert_eq!(unit::changed(&changed(":1.1", own, 0, 1), ":1.2"), None);
+    let other = |path: &str, member: &str| {
+        Message::signal(path, PROPERTIES, member)
+            .and_then(|signal| signal.with_sender(":1.1"))
+            .and_then(|signal| signal.with_body(vec![own.into()]))
+            .expect("a signal")
+    };
+    assert_eq!(
+        unit::changed(
+            &other("/org/freedesktop/systemd1/unit/a_2eservice", "Other"),
+            ":1.1"
+        ),
+        None
+    );
+    assert_eq!(
+        unit::changed(
+            &other("/org/freedesktop/systemd1", "PropertiesChanged"),
+            ":1.1"
+        ),
+        None
+    );
 }
 
 #[test]

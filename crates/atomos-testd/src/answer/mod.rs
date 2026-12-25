@@ -22,7 +22,8 @@ use running::{dated, output_of};
 pub(crate) use atomos_test_world::answer::Said;
 pub(crate) use atomos_test_world::patience::PATIENCE;
 pub(crate) use running::{
-    Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
+    Heard, Ran, Running, WEIGHED, output_within, ran_once, start, start_saying, talk_to,
+    weighed_run, weighing,
 };
 
 mod attack;
@@ -1624,6 +1625,16 @@ fn cut(value: &str, limit: usize) -> String {
     }
     let kept: String = value.chars().take(limit).collect();
     format!("{kept}…")
+}
+
+/// What a call that failed says, given to `map_err`: `what` was not done,
+/// then why, as [`atomos_error::said`] says it -- `its pidfd was not opened:
+/// No such process (os error 3)`. The one place a call's error is put into
+/// words, so that a call no test can make fail says it as one that can.
+pub(crate) fn failed<E: std::error::Error>(
+    what: impl std::fmt::Display,
+) -> impl FnOnce(E) -> String {
+    move |error| format!("{what}: {}", said(&error))
 }
 
 #[cfg(test)]

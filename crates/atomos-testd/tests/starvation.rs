@@ -53,7 +53,7 @@ ip link set wire up
 s ip address add 10.30.0.1/24 dev lan; s ip link set lan up
 echo 'transmitting: wire'; read -r _
 s ip route add default dev lan
-s "$testd" serve-dhcp lan 10.30.0.1 10.30.0.50 24 /dev/null &
+s "$testd" serve-dhcp lan 10.30.0.1 10.30.0.50 24 > /dev/null &
 tries=0
 until s grep -q ':0043 00000000:0000 07' /proc/net/udp; do
     tries=$((tries + 1)); [ $tries -lt 200 ] || { echo "no server"; exit 1; }; sleep 0.05

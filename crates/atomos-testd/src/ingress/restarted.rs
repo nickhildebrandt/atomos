@@ -43,7 +43,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use super::held::throughout;
-use super::units::{Kea, PACE, Pace, Units, answered, undisturbed, within};
+use super::units::{Kea, PACE, Pace, Told, Units, answered, undisturbed, within};
 use crate::answer::Answer;
 
 /// The kind it answers.
@@ -223,7 +223,7 @@ fn make(
         .run(scripts.taking_down)
         .map_err(|why| format!("{interface} was not taken down: {why}"))?;
     made.down = true;
-    within(&waited, || {
+    within(&waited, Told::Links, units, |units| {
         Ok(units.index(interface).is_none().then_some(()))
     })
     .map_err(|why| format!("{interface} was not gone once taken down: {why}"))?;
@@ -233,7 +233,7 @@ fn make(
     units
         .run(scripts.beside.starting)
         .map_err(|why| format!("the Kea of {beside} was not started with its port held: {why}"))?;
-    within(&waited, || {
+    within(&waited, Told::Nobody, units, |units| {
         Ok(units.logged(beside, &cursor, TRIED)?.then_some(()))
     })
     .map_err(|why| {
@@ -243,7 +243,9 @@ fn make(
         .run(scripts.bringing_up)
         .map_err(|why| format!("{interface} was not brought up again: {why}"))?;
     made.down = false;
-    let (index, invocation) = within(&waited, || {
+    // The Kea starts on the interface once it is there: its start, told by
+    // the service manager, comes after the interface's.
+    let (index, invocation) = within(&waited, Told::Units, units, |units| {
         let Some(now) = units.index(interface).filter(|now| *now != index) else {
             return Ok(None);
         };
@@ -342,7 +344,7 @@ fn settled(
     unready: impl Fn(&BTreeMap<String, Kea>) -> Option<String>,
 ) -> Result<Settled, String> {
     let mut waiting = None;
-    within(pace, || {
+    within(pace, Told::Nobody, units, |units| {
         let keas = units.keas()?;
         let indices = indices(units, &keas, named)?;
         waiting = apart(&keas, &indices)?.or_else(|| unready(&keas));

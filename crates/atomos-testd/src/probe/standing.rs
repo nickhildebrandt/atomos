@@ -7,7 +7,6 @@
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
-use std::time::Duration;
 
 use super::clock::Keeping;
 use super::lookup::{a_card, found_by_card, looked_up};
@@ -16,7 +15,7 @@ use super::world::{Beyond, timekept, zone};
 use super::{
     ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, port, run,
 };
-use crate::answer::start;
+use crate::answer::{Running, start_saying};
 use crate::asked::Service;
 use crate::claim::Claim;
 
@@ -280,7 +279,7 @@ impl Prober {
     ///
     /// [`arrival`]: super::arrival
     fn taken(&mut self) {
-        let (sides, targets) = (&self.sides, &self.targets);
+        let (sides, targets, served) = (&self.sides, &self.targets, &mut self.served);
         let absent = arrival::waited(
             sides.iter().map(|side| {
                 (
@@ -288,13 +287,7 @@ impl Prober {
                     targets.get(&side.network.name).copied(),
                 )
             }),
-            |network| {
-                sides
-                    .iter()
-                    .filter(|side| side.network.name == network)
-                    .all(|side| arrival::arrived(side, targets.get(network).copied()))
-            },
-            &atomos_monotonic::Monotonic,
+            |network, until| arrival::everywhere(sides, network, (targets, served), until),
             ARRIVING,
         );
         self.absent = absent;
@@ -334,27 +327,51 @@ impl Prober {
     }
 
     /// A listener in every namespace where the prober has an address
-    /// ([`listener`]).
+    /// ([`listener`]) -- each waited for until it says it listens on all
+    /// of its ports ([`super::crossing::LISTENING`]): a listener that is not
+    /// listening yet is a route that looks closed.
     fn listening(&mut self, claims: &[Claim]) -> Result<(), String> {
         let itself = itself()?;
+        let mut started = Vec::new();
         for side in self.sides.clone() {
             let Some(own) = self.own.get(&side.network.name).copied() else {
                 continue;
             };
             let listener = listener(&side, own, claims, &itself);
             let listener: Vec<&str> = listener.iter().map(String::as_str).collect();
-            self.running.push(start(&listener)?);
+            started.push((side.namespace, start_saying(&listener)?));
         }
-        // A listener that is not listening yet is a route that looks closed.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of the listeners' readiness, by one fixed pause; the event would be \
-                      each listener's word that it listens, or the kernel accepting a connection \
-                      to each of its ports"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-        Ok(())
+        heard_listening(started, crate::answer::PATIENCE, &mut self.running)
     }
+}
+
+/// Each of `started` -- a listener, by the namespace it listens in --
+/// waited for, `within` from now at most, until it says it listens
+/// ([`super::crossing::LISTENING`]), and kept in `running` whatever it said.
+///
+/// # Errors
+///
+/// The first that said something else, or nothing by then, or ended.
+fn heard_listening(
+    started: Vec<(String, Running)>,
+    within: std::time::Duration,
+    running: &mut Vec<Running>,
+) -> Result<(), String> {
+    let deadline = std::time::Instant::now() + within;
+    for (namespace, mut listener) in started {
+        let said = listener.first_line(deadline);
+        running.push(listener);
+        match said {
+            Ok(word) if word == super::crossing::LISTENING => {}
+            Ok(word) => {
+                return Err(format!(
+                    "the listener in {namespace} said {word:?}, not that it listens"
+                ));
+            }
+            Err(why) => return Err(format!("the listener in {namespace}: {why}")),
+        }
+    }
+    Ok(())
 }
 
 /// The sides the prober stands on, by their index, in the two turns it takes
@@ -432,6 +449,60 @@ pub(super) fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), String> {
 #[cfg(test)]
 mod tests {
     use crate::claim::Claim;
+
+    #[test]
+    fn listeners_are_waited_for_until_each_says_it_listens_and_kept_whatever_they_said() {
+        // Equivalence partitions of what a listener says: that it listens
+        // (waited for, then the next); another word; nothing, as it ended.
+        // Each is kept to be stopped with the rest, the one that failed
+        // among them.
+        use super::heard_listening;
+        use crate::answer::start_saying;
+
+        let within = atomos_testkit::timeout::Timeout::Start.duration();
+        let listener = |says: &str| {
+            let said = format!("echo {says}; exec sleep 60");
+            (
+                format!("ns-{says}"),
+                start_saying(&["sh", "-c", &said]).expect("started"),
+            )
+        };
+        let mut running = Vec::new();
+        assert_eq!(
+            heard_listening(
+                vec![listener("listening"), listener("listening")],
+                within,
+                &mut running
+            ),
+            Ok(())
+        );
+        assert_eq!(running.len(), 2);
+        assert_eq!(
+            heard_listening(
+                vec![
+                    listener("listening"),
+                    listener("refused"),
+                    listener("listening")
+                ],
+                within,
+                &mut running
+            ),
+            Err("the listener in ns-refused said \"refused\", not that it listens".to_owned())
+        );
+        assert_eq!(running.len(), 4, "the last never waited for, nor kept");
+        let ended = (
+            "ns-ended".to_owned(),
+            start_saying(&["true"]).expect("started"),
+        );
+        assert_eq!(
+            heard_listening(vec![ended], within, &mut running),
+            Err(
+                "the listener in ns-ended: it ended before it said a line: exit status: 0"
+                    .to_owned()
+            )
+        );
+        assert_eq!(running.len(), 5);
+    }
 
     #[test]
     fn the_machine_is_looked_for_only_where_the_network_handed_the_prober_a_lease() {

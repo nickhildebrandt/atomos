@@ -219,7 +219,7 @@ pub(crate) const STOPPED_RUNS: &str = stopped::COMMAND;
 /// How it is called, where `arguments` are not an interface and two
 /// scripts, or what was not as it is to be.
 pub(crate) fn held_back(arguments: &[String]) -> Result<(), String> {
-    held::verb(arguments, &mut kernel::Machine)
+    held::verb(arguments, &mut kernel::Machine::default())
 }
 
 /// The command [`held_back`] answers to.
@@ -236,7 +236,11 @@ pub(crate) const HELD_BACK: &str = held::COMMAND;
 /// How it is called, where `arguments` are not an interface, a number, a
 /// VLAN and a socket, or what was not as it is to be.
 pub(crate) fn card_returned(arguments: &[String]) -> Result<(), String> {
-    returned::verb(arguments, &mut kernel::Machine, &mut kernel::Machine)
+    returned::verb(
+        arguments,
+        &mut kernel::Machine::default(),
+        &mut kernel::Machine::default(),
+    )
 }
 
 /// The command [`card_returned`] answers to.
@@ -276,7 +280,7 @@ pub(crate) fn verb(verb: &str, arguments: &[String]) -> Result<(), String> {
         CARRY | UNCARRY => uncarried::verb(
             verb == CARRY,
             arguments,
-            &mut kernel::Machine,
+            &mut kernel::Machine::default(),
             &mut pinned(),
         ),
         other => Err(format!("{other} is no command of the ingress program's")),
@@ -287,17 +291,25 @@ pub(crate) fn verb(verb: &str, arguments: &[String]) -> Result<(), String> {
 /// none of them.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
     match kind {
-        restarted::KIND => restarted::about(fields, &mut kernel::Machine),
-        served::KIND => served::about(fields, &mut kernel::Machine),
-        late::KIND => late::about(fields, &mut kernel::Machine, &mut kernel::Machine),
-        remade::KIND => remade::about(fields, &mut kernel::Machine, &mut kernel::Machine),
-        judged::KIND => judged::about(fields, &mut kernel::Machine),
-        uncarried::KIND => uncarried::about(fields, &mut kernel::Machine, &mut pinned()),
-        unheld::KIND => unheld::about(fields, &mut kernel::Machine),
+        restarted::KIND => restarted::about(fields, &mut kernel::Machine::default()),
+        served::KIND => served::about(fields, &mut kernel::Machine::default()),
+        late::KIND => late::about(
+            fields,
+            &mut kernel::Machine::default(),
+            &mut kernel::Machine::default(),
+        ),
+        remade::KIND => remade::about(
+            fields,
+            &mut kernel::Machine::default(),
+            &mut kernel::Machine::default(),
+        ),
+        judged::KIND => judged::about(fields, &mut kernel::Machine::default()),
+        uncarried::KIND => uncarried::about(fields, &mut kernel::Machine::default(), &mut pinned()),
+        unheld::KIND => unheld::about(fields, &mut kernel::Machine::default()),
         "xdp-verdicts" | "xdp-attached" => about_with(
             kind,
             fields,
-            &mut kernel::Machine,
+            &mut kernel::Machine::default(),
             &atomos_monotonic::Monotonic,
         ),
         _ => None,

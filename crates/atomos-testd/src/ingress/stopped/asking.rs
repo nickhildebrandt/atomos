@@ -19,10 +19,6 @@ const BEGUN: Duration = Duration::from_millis(5);
 /// next stop, while it makes runs of one.
 const PACE: Duration = Duration::from_millis(1);
 
-/// How often the state of a process sent a stop is looked at, until it is
-/// stopped.
-const LOOKED_AT_EACH: Duration = Duration::from_micros(100);
-
 /// The fewest stops that must fall into runs of one for their never being
 /// cut short to say anything: rounds of them are asked until as many did.
 pub(crate) const FEWEST_STOPS: u32 = 10;
@@ -48,6 +44,85 @@ pub(crate) enum Signal {
     Continue,
 }
 
+/// What became of a process sent `SIGSTOP`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stop {
+    /// It stopped.
+    Stopped,
+    /// It ended instead.
+    Ended,
+    /// Neither, by the time it was waited for.
+    Running,
+}
+
+/// A child's stops and its end as the kernel tells them to its parent
+/// (`waitid(2)` with `WSTOPPED`, `WEXITED` and `WNOWAIT`), on a thread of
+/// their own, so that a wait for one is bounded: the thread waits on the
+/// kernel each time it is asked, and the asker waits on the thread's answer
+/// until its deadline. Each is left to be waited for again -- the end
+/// above all, which the child's own reaper takes. The thread ends with the
+/// child, or once this is dropped and it is asked nothing more.
+pub(crate) struct Stops {
+    ask: std::sync::mpsc::Sender<()>,
+    told: Receiver<Result<Option<atomos_syscall_process::process::Signal>, String>>,
+}
+
+impl Stops {
+    /// The stops of the child `pidfd` names -- one of this process's, not
+    /// yet reaped -- waited for from now on. The daemon installs no signal
+    /// handler, so that no wait of the kernel's is interrupted (`EINTR`).
+    pub(crate) fn of(pidfd: std::os::fd::OwnedFd) -> Self {
+        let (ask, asked) = std::sync::mpsc::channel::<()>();
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            while asked.recv().is_ok() {
+                let waited = waited(atomos_syscall::process::waitid_pidfd_stopped(&pidfd));
+                let ended = !matches!(waited, Ok(Some(_)));
+                if tell.send(waited).is_err() || ended {
+                    break;
+                }
+            }
+        });
+        Self { ask, told }
+    }
+
+    /// What became of the child, sent `SIGSTOP`, by `by`. One found
+    /// running leaves the thread's wait standing, whose answer is then the
+    /// next asking's: no caller asks again, a run whose process did not
+    /// stop ending the asking (`Asking::stop_and_continue`).
+    ///
+    /// # Errors
+    ///
+    /// Why the kernel did not wait for it.
+    pub(crate) fn by(&self, by: Instant) -> Result<Stop, String> {
+        if self.ask.send(()).is_err() {
+            return Ok(Stop::Ended);
+        }
+        match self
+            .told
+            .recv_timeout(by.saturating_duration_since(Instant::now()))
+        {
+            Ok(Ok(Some(_))) => Ok(Stop::Stopped),
+            Ok(Ok(None)) | Err(RecvTimeoutError::Disconnected) => Ok(Stop::Ended),
+            Ok(Err(why)) => Err(why),
+            Err(RecvTimeoutError::Timeout) => Ok(Stop::Running),
+        }
+    }
+}
+
+/// What a wait for a child's stop answered, as [`Stops`] tells it: the
+/// signal that stopped it, none for its end, or why the kernel did not wait.
+fn waited(
+    answered: Result<
+        Option<atomos_syscall_process::process::Signal>,
+        atomos_syscall_process::Errno,
+    >,
+) -> Result<Option<atomos_syscall_process::process::Signal>, String> {
+    answered.map_err(crate::answer::failed(
+        "the runs' process's stop was not waited for",
+    ))
+}
+
 /// The process the runs are made in, as the daemon reaches it: each a
 /// call to the kernel, nothing decided.
 pub(crate) trait Child {
@@ -64,6 +139,14 @@ pub(crate) trait Child {
     ///
     /// Why the kernel did not send it.
     fn signal(&mut self, signal: Signal) -> Result<(), String>;
+
+    /// What became of it, sent `SIGSTOP`, by `by`: stopped, ended, or
+    /// neither yet.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not waited for.
+    fn stopped(&mut self, by: Instant) -> Result<Stop, String>;
 
     /// What `/proc/<pid>/<file>` says of it.
     ///
@@ -146,26 +229,14 @@ impl Asking<'_> {
     /// runs the program on a frame.
     fn stop_and_continue(&mut self) -> Result<bool, String> {
         self.child.signal(Signal::Stop)?;
-        loop {
-            match state(&self.child.proc("stat")?) {
-                Some('T') => break,
-                Some('Z') | None => return Err(self.ended()),
-                Some(state) if Instant::now() >= self.by => {
-                    return Err(format!(
-                        "the runs' process, sent SIGSTOP, was still in the state {state} after \
-                         {:?}",
-                        self.within
-                    ));
-                }
-                Some(_) => {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/polls.tsv): a poll of the process's state until SIGSTOP has stopped it; \
-                                  the event would be waitid(2) with WSTOPPED and WNOWAIT, the \
-                                  stop its parent is told of"
-                    )]
-                    std::thread::sleep(LOOKED_AT_EACH);
-                }
+        match self.child.stopped(self.by)? {
+            Stop::Stopped => {}
+            Stop::Ended => return Err(self.ended()),
+            Stop::Running => {
+                return Err(format!(
+                    "the runs' process, sent SIGSTOP, had not stopped within {:?}",
+                    self.within
+                ));
             }
         }
         let landed = in_a_run(&self.child.proc("syscall")?)?;
@@ -266,13 +337,6 @@ fn unwanted(line: &str) -> String {
     format!("the runs' process said {line:?} out of turn")
 }
 
-/// The state `/proc/<pid>/stat` gives a process: the letter after its
-/// command's name, which is in parentheses and may hold any of them.
-fn state(stat: &str) -> Option<char> {
-    let (_, after) = stat.rsplit_once(')')?;
-    after.trim_start().chars().next()
-}
-
 /// Whether a stopped process stopped in a run: `/proc/<pid>/syscall` names
 /// the `bpf` call, and its first argument the command that runs a program
 /// on a frame. A process stopped from the code of its own says `-1` there;
@@ -305,7 +369,7 @@ mod tests {
     use std::sync::mpsc::{Receiver, Sender, channel};
     use std::time::Duration;
 
-    use super::{Child, FEWEST_STOPS, Signal, WITHIN, asked, in_a_run, state};
+    use super::{Child, FEWEST_STOPS, Signal, Stop, Stops, WITHIN, asked, in_a_run};
     use crate::ingress::PASS;
     use crate::ingress::stopped::{MANY, ONES};
 
@@ -323,15 +387,17 @@ mod tests {
     /// as the process does: a run of many at once, `many`'s next line or
     /// `ran 2 1`; a round of runs of one once it was stopped and continued
     /// `ones_after` times, at once where that is none. Without, the test has said its lines for it.
-    /// What is read of it, in turn -- its state, then where it stopped --
-    /// whether it takes what it is told and each signal, how it ended, and
-    /// what it was told and sent.
+    /// What becomes of each stop, in turn -- stopped where none is left --,
+    /// where it stopped, whether it takes what it is told and each signal,
+    /// how it ended, and what it was told and sent, a wait for its stop
+    /// counted in `sent` as the stop it waits for.
     struct Stand {
         says: Option<Sender<Result<String, String>>>,
         many: VecDeque<&'static str>,
         ones_after: u32,
         continued: Option<u32>,
-        stats: VecDeque<Result<String, String>>,
+        stops: VecDeque<Result<Stop, String>>,
+        waited: Vec<usize>,
         syscalls: VecDeque<Result<String, String>>,
         deaf: bool,
         refused: Option<Signal>,
@@ -348,7 +414,8 @@ mod tests {
                 many: VecDeque::new(),
                 ones_after: 0,
                 continued: None,
-                stats: VecDeque::new(),
+                stops: VecDeque::new(),
+                waited: Vec::new(),
                 syscalls: VecDeque::new(),
                 deaf: false,
                 refused: None,
@@ -412,12 +479,16 @@ mod tests {
             Ok(())
         }
 
+        fn stopped(&mut self, _by: std::time::Instant) -> Result<Stop, String> {
+            self.waited.push(self.sent.len());
+            self.stops.pop_front().unwrap_or(Ok(Stop::Stopped))
+        }
+
         fn proc(&mut self, file: &str) -> Result<String, String> {
-            let (read, otherwise) = match file {
-                "stat" => (&mut self.stats, "812 (atomos-testd) T 1"),
-                _ => (&mut self.syscalls, IN_A_RUN),
-            };
-            read.pop_front().unwrap_or_else(|| Ok(otherwise.to_owned()))
+            assert_eq!(file, "syscall", "only where it stopped is read");
+            self.syscalls
+                .pop_front()
+                .unwrap_or_else(|| Ok(IN_A_RUN.to_owned()))
         }
 
         fn ended(&mut self) -> Option<(String, String)> {
@@ -482,30 +553,30 @@ mod tests {
     }
 
     #[test]
-    fn a_process_is_waited_for_until_it_is_stopped() {
+    fn a_process_is_continued_only_once_its_stop_is_told() {
         let (mut child, said) = Stand::answering(FEWEST_STOPS);
-        // Running, then traced: neither is stopped.
-        child.stats = VecDeque::from([
-            Ok("812 (atomos-testd) R 1".to_owned()),
-            Ok("812 (atomos-testd) t 1".to_owned()),
-        ]);
         let stopped = asked(&mut child, said, WITHIN).expect("asked");
         assert_eq!(stopped.stops, (FEWEST_STOPS, FEWEST_STOPS));
-        assert!(child.stats.is_empty());
-        assert_eq!(child.sent[..2], [Signal::Stop, Signal::Continue]);
+        // Each stop waited for right after it was sent, and before the
+        // continue that follows it.
+        assert_eq!(child.waited.len() * 2, child.sent.len());
+        for sent in &child.waited {
+            assert_eq!(child.sent[sent - 1], Signal::Stop, "{:?}", child.sent);
+            assert_eq!(child.sent.get(*sent), Some(&Signal::Continue));
+        }
     }
 
     #[test]
     fn a_process_that_ends_is_unreadable_or_is_not_stopped_is_said_so() {
         let mut gone = Stand::new();
-        gone.stats = VecDeque::from([Ok("812 (atomos-testd) Z 1".to_owned())]);
+        gone.stops = VecDeque::from([Ok(Stop::Ended)]);
         gone.ended = Some(("signal: 9 (SIGKILL)".to_owned(), String::new()));
         assert_eq!(
             ended_asking(&mut gone, &["running"], WITHIN),
             "the runs' process ended: signal: 9 (SIGKILL)"
         );
         let mut gone = Stand::new();
-        gone.stats = VecDeque::from([Ok(String::new())]);
+        gone.stops = VecDeque::from([Ok(Stop::Ended)]);
         gone.ended = Some((
             "exit status: 1".to_owned(),
             "xdp-stopped: /usr/lib/atomos/xdp/ingress.o: not there\n".to_owned(),
@@ -515,30 +586,28 @@ mod tests {
             "the runs' process ended: exit status: 1: xdp-stopped: \
              /usr/lib/atomos/xdp/ingress.o: not there"
         );
-        for (stat, syscall, why) in [
+        let unwaited =
+            "the runs' process's stop was not waited for: No child processes (os error 10)";
+        for (stop, syscall, why) in [
+            (Err(unwaited), Ok(IN_A_RUN), unwaited),
             (
-                Err("/proc/812/stat: gone"),
-                Ok(IN_A_RUN),
-                "/proc/812/stat: gone",
-            ),
-            (
-                Ok("812 (x) T"),
+                Ok(Stop::Stopped),
                 Err("/proc/812/syscall: Permission denied"),
                 "/proc/812/syscall: Permission denied",
             ),
             (
-                Ok("812 (x) T"),
+                Ok(Stop::Stopped),
                 Ok("running"),
                 "/proc/<pid>/syscall of the runs' process said \"running\"",
             ),
             (
-                Ok("812 (x) T"),
+                Ok(Stop::Stopped),
                 Ok("321 10"),
                 "/proc/<pid>/syscall of the runs' process said \"321 10\"",
             ),
         ] {
             let mut unread = Stand::new();
-            unread.stats = VecDeque::from([stat.map(str::to_owned).map_err(str::to_owned)]);
+            unread.stops = VecDeque::from([stop.map_err(str::to_owned)]);
             unread.syscalls = VecDeque::from([syscall.map(str::to_owned).map_err(str::to_owned)]);
             assert_eq!(ended_asking(&mut unread, &["running"], WITHIN), why);
         }
@@ -550,13 +619,75 @@ mod tests {
                 "No such process (os error 3)"
             );
         }
-        // Never stopped, and no time left.
+        // Not stopped by the deadline.
         let mut running = Stand::new();
-        running.stats = VecDeque::from([Ok("812 (atomos-testd) R 1".to_owned())]);
+        running.stops = VecDeque::from([Ok(Stop::Running)]);
         assert_eq!(
             ended_asking(&mut running, &["running"], Duration::ZERO),
-            "the runs' process, sent SIGSTOP, was still in the state R after 0ns"
+            "the runs' process, sent SIGSTOP, had not stopped within 0ns"
         );
+    }
+
+    /// A process that is no child of this one is no stop's to wait for:
+    /// the kernel's refusal is said, and the wait ends.
+    #[test]
+    fn a_process_that_is_no_child_is_said_unwaited() {
+        let myself = atomos_syscall::process::pidfd_open(
+            atomos_syscall::process::getpid().expect("this process"),
+            atomos_syscall::process::PidfdFlags::empty(),
+        )
+        .expect("its pidfd");
+        let stops = Stops::of(myself);
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        assert_eq!(
+            stops.by(std::time::Instant::now() + bound),
+            Err(
+                "the runs' process's stop was not waited for: No child processes (os error 10)"
+                    .to_owned()
+            )
+        );
+        assert_eq!(stops.by(std::time::Instant::now() + bound), Ok(Stop::Ended));
+    }
+
+    /// State transition, oracle `waitid(2)`: a child sent `SIGSTOP` is told
+    /// stopped as soon as it stops, long before the bound, and left to be
+    /// told again; continued, it is told running at the bound; ended, it
+    /// is told ended, and its end is left to its reaper.
+    #[test]
+    fn a_child_s_stop_and_its_end_are_told_by_the_kernel_within_a_bound() {
+        use std::time::Instant;
+
+        use atomos_syscall_process::process::{Pid, Signal as Sent, kill_process};
+        use atomos_testkit::timeout::Timeout;
+
+        let mut child = atomos_testkit::run::command("sleep")
+            .arg("60")
+            .spawn()
+            .expect("started");
+        let pid = Pid::from_child(child.id()).expect("an ID");
+        let pidfd =
+            atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+                .expect("its pidfd");
+        let stops = Stops::of(pidfd);
+        let bound = Timeout::Answer.duration();
+        kill_process(pid, Sent::STOP).expect("stopped");
+        let began = Instant::now();
+        assert_eq!(stops.by(began + bound), Ok(Stop::Stopped));
+        assert!(began.elapsed() < bound, "woken by the stop");
+        assert_eq!(
+            stops.by(Instant::now() + bound),
+            Ok(Stop::Stopped),
+            "told again"
+        );
+        kill_process(pid, Sent::CONT).expect("continued");
+        let short = Duration::from_millis(50);
+        let began = Instant::now();
+        assert_eq!(stops.by(began + short), Ok(Stop::Running));
+        assert!(began.elapsed() >= short, "{:?}", began.elapsed());
+        kill_process(pid, Sent::KILL).expect("killed");
+        assert_eq!(stops.by(Instant::now() + bound), Ok(Stop::Ended));
+        assert_eq!(stops.by(Instant::now() + bound), Ok(Stop::Ended));
+        assert!(!child.wait().expect("reaped by its reaper").success());
     }
 
     #[test]
@@ -665,14 +796,5 @@ mod tests {
             in_a_run(""),
             Err("/proc/<pid>/syscall of the runs' process said \"\"".to_owned())
         );
-    }
-
-    #[test]
-    fn a_process_s_state_is_the_letter_after_its_name() {
-        assert_eq!(state("812 (atomos-testd) T 1 812 812 0"), Some('T'));
-        // A name may hold parentheses and spaces.
-        assert_eq!(state("9 (a) b (c) R 1"), Some('R'));
-        assert_eq!(state("9 (a)"), None);
-        assert_eq!(state(""), None);
     }
 }

@@ -127,6 +127,21 @@ pub fn unit(name: &str) -> Result<Call<UnitPath>, Error> {
     })
 }
 
+/// `LoadUnit`: the object of the unit `name`, loaded where the manager
+/// has it not -- so that a caller that waits for a unit's change knows
+/// the object it comes from before the unit is started.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made; the call's answer
+/// is [`Error::NoSuchUnit`] where the manager knows no such unit.
+pub fn load_unit(name: &str) -> Result<Call<UnitPath>, Error> {
+    manager_call("LoadUnit", vec![name.into()], |body| match body {
+        [Value::ObjectPath(path)] => UnitPath::read(path),
+        _ => None,
+    })
+}
+
 /// `GetUnitByPIDFD`: the unit the process of `pidfd` runs in. The
 /// descriptor goes with the call; whoever must keep it passes a copy.
 ///

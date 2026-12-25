@@ -3230,6 +3230,7 @@ dependencies = [
  "atomos-error",
  "atomos-escl-simulator",
  "atomos-etcd",
+ "atomos-event-loop",
  "atomos-frametrace",
  "atomos-gettext",
  "atomos-hardware",

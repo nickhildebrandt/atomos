@@ -530,6 +530,11 @@ mod tests {
         // takes the kernel's away (decision 0149's amendment of
         // 2026-12-27; the coordinator's grant on filewatch's review).
         "inotify_rm_watch",
+        // a file's readiness signalled to one thread (`F_SETOWN_EX` with
+        // `F_OWNER_TID`, fcntl(2)): testd's serving thread told by
+        // `SIGIO` of the host's return to its virtio console
+        // (CONTRIBUTING §5d rule 44, roadmap M0.185).
+        "fcntl_setown_ex",
     ];
 
     #[test]

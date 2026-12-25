@@ -13,7 +13,7 @@
 //! image's program runs where the network's frames are judged.
 
 use super::late::back;
-use super::units::{PACE, Pace, Units, answered, undisturbed, within};
+use super::units::{PACE, Pace, Told, Units, answered, undisturbed, within};
 use super::{Kernel, program_on};
 use crate::answer::Answer;
 
@@ -58,7 +58,7 @@ fn remade(
     units
         .run(remaking)
         .map_err(|why| format!("{interface} was not made again: {why}"))?;
-    let again = within(pace, || {
+    let again = within(pace, Told::Links, units, |units| {
         Ok(units.index(interface).filter(|now| *now != index))
     })
     .map_err(|why| format!("{interface} was not made again as another interface: {why}"))?;

@@ -25,7 +25,7 @@
 
 pub(crate) mod alone;
 pub(crate) mod announcing;
-mod arrival;
+pub(crate) mod arrival;
 mod audits;
 mod beside;
 pub(crate) mod clock;
@@ -61,7 +61,7 @@ use self::lookup::resolved;
 use self::provider::kept;
 use self::tunnels::devices;
 use self::world::world;
-use crate::answer::{Answer, Running, output_within, start};
+use crate::answer::{Answer, Running, output_within, start, start_saying};
 use crate::asked::Service;
 use crate::claim::Claim;
 use crate::settling;
@@ -550,19 +550,23 @@ fn card(mac: &str) -> Result<String, String> {
 }
 
 impl Prober {
-    /// Start a server of the world's, kept as one a disturbance takes away.
+    /// Start a server of the world's, kept as one a disturbance takes away:
+    /// saying on its standard output what it is waited for by -- a DHCP
+    /// server each lease, which the machine's arrival is ([`arrival`]) --
+    /// and why, where it fails. One given back is not waited for again
+    /// ([`Prober::served`]).
     fn serving(&mut self, service: Service, argv: &[&str]) -> Result<(), String> {
         self.served.push(Served {
             service,
             argv: argv.iter().map(|word| (*word).to_owned()).collect(),
-            running: Some(start(argv)?),
+            running: Some(start_saying(argv)?),
         });
         Ok(())
     }
 
     /// Every server of `service` taken away, or given back -- started as it
-    /// was, so that a DHCP server hands out from the leases it kept: how
-    /// many there are.
+    /// was, so that a DHCP server hands out the address it handed before,
+    /// what it says read by nobody: how many there are.
     fn served(&mut self, service: Service, there: bool) -> Result<usize, String> {
         let mut count = 0;
         for served in self
@@ -1337,9 +1341,14 @@ fn stood_for_and_asked(contents: &str, left_out: &str) -> (Vec<Claim>, Vec<Claim
 /// Stand on the wires and answer every claim that is asked from a network,
 /// printing each answer as the daemon prints its own, after `probed` -- and
 /// then stay there, the world the machine asks, until stopped: asked again on
-/// its line, where it has one. False where it could not stand on them. Each
-/// line said into `transcript`.
-pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transcript) -> bool {
+/// its line, where it has one, told of its harness's end by `returns`.
+/// False where it could not stand on them. Each line said into
+/// `transcript`.
+pub(crate) fn run_handed(
+    handed: &Handed,
+    transcript: &crate::transcript::Transcript,
+    returns: crate::asked::Told,
+) -> bool {
     let (every, claims) = stood_for_and_asked(&handed.claims, &handed.left_out);
     let prober = handed
         .written
@@ -1392,7 +1401,9 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
     // asked again once it is mended (docs/boot/testd.md, "Asked on its
     // line").
     let mut rounds = 1;
-    crate::asked::serve(None, |command| {
+    // A line that could not be served is said in the journal: the prober
+    // stays the world all the same.
+    let _ = crate::asked::serve(crate::asked::Port::Unopened(returns), |command| {
         let (id, when) = match command {
             crate::asked::Command::Round => {
                 rounds += 1;
