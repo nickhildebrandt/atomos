@@ -34,11 +34,14 @@ msgstr "രഹസ്യവാക്ക്"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "ക്ഷമിക്കണം, അതു ശരിയല്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "തിരിച്ചറിയല്‍ ലഭ്യമല്ല: തിരിച്ചറിയല്‍ സേവനത്തിലേക്ക് എത്താന്‍ സാധിക്കുന്നില്ല."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "ഈ ഉത്തരം നല്‍കാന്‍ സാധിക്കില്ല: ഇത് വളരെ നീളമുള്ളതാണ് അല്ലെങ്കില്‍ ഇതില്‍ ഒരു വരിമാറ്റം ഉണ്ട്."
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Identity"
-msgstr ""
+msgstr "തിരിച്ചറിയല്‍"

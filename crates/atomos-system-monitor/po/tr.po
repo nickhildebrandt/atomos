@@ -144,17 +144,19 @@ msgstr "_Bellek Eşlemler"
 msgid "_Open Files"
 msgstr "_Açık Dosyalar"
 
-msgid "_Pause…"
+msgid "P_ause…"
 msgstr "_Duraklat…"
 
 msgid "_Resume"
 msgstr "_Sürdür"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_End…"
-msgstr "_Sonlandır…"
+msgstr "S_onlandır…"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Force Stop…"
-msgstr "_Durmaya Zorla…"
+msgstr "Durmaya _Zorla…"
 
 msgid "Search processes and users"
 msgstr "Süreç ve kullanıcı ara"
@@ -220,8 +222,9 @@ msgstr "Belleği Logaritmik Ölçekte Göster"
 msgid "Show _All File Systems"
 msgstr "_Tüm Dosya Sistemlerini Göster"
 
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Refresh"
-msgstr "_Yenile"
+msgstr "Y_enile"
 
 msgid "System Monitor"
 msgstr "Sistem Gözlemcisi"
@@ -383,8 +386,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Klavye Kısayolları"
 
 msgid "translator-credits"
 msgstr ""
@@ -400,92 +404,118 @@ msgstr "_Klavye Kısayolları"
 msgid "_Help"
 msgstr "_Yardım"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos Masaüstü’nün bir parçasıdır."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Bu program kesinlikle hiçbir garanti vermez. <a href=\"%1$s\">%2$s</a> koşulları altında onu paylaşabilir ve değiştirebilirsiniz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "<a href=\"%1$s\">%2$s</a> altında lisanslanmıştır. atomos Masaüstü onu %3$s yılında değiştirmiştir ve değiştirilmiş sürüm <a href=\"%4$s\">%5$s</a> altında lisanslanmıştır."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Lisansları ve yazarları <a href=\"%s\">telif hakkı dosyasında</a> belirtilmiştir."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s Yazarları"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Genel Kamu Lisansı, sürüm 2 ya da sonrası"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Genel Kamu Lisansı, sürüm 3 ya da sonrası"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Kütüphane Genel Kamu Lisansı, sürüm 2 ya da sonrası"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "Kısıtlı GNU Genel Kamu Lisansı, sürüm 2.1 ya da sonrası"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "Kısıtlı GNU Genel Kamu Lisansı, sürüm 3 ya da sonrası"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache Lisansı, Sürüm 2.0"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Kılavuz kurulu değil"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Kılavuz açılamadı"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "İşlemler"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "İptal"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Bitti"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "İptal Edildi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
+msgstr[0] "%d işlem sona erdi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "İşlemler sürüyor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
+msgstr[0] "İşlem Hâlâ Sürüyor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
+msgstr[0] "Pencere kapandıktan sonra da sürebilir ve bittiğinde bir bildirim bunu haber verir."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Sürmesine İzin Ver"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
+msgstr[0] "İşlemi _İptal Et"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "_Geri"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Konum"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Görünüm Seçenekleri"
 
 msgid "View current processes and monitor system state"
 msgstr "Çalışan süreçleri ve sistem durumunu gösterir"
@@ -493,8 +523,9 @@ msgstr "Çalışan süreçleri ve sistem durumunu gösterir"
 msgid "_About System Monitor"
 msgstr "Sistem Gözlemcisi _Hakkında"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Sürüm bilgisini yazdır ve çık"
 
 msgid "Show the Processes tab"
 msgstr "Süreçler sekmesini göster"
@@ -512,12 +543,14 @@ msgstr "Bilgi Alanları"
 msgid "%s (PID %u)"
 msgstr "%s (PID %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "Süreç sona erdi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "Süreç okunamıyor: %s"
 
 msgid "Memory Maps"
 msgstr "Bellek Eşlemler"
@@ -588,9 +621,10 @@ msgstr "Önbellek %s"
 msgid "not available"
 msgstr "kullanılabilir değil"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%3$s içinden %1$s (%%%2$s)"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -602,23 +636,29 @@ msgstr "_Kapat"
 msgid "_Cancel"
 msgstr "İ_ptal"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "Sistemin durumu okunamadı"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "Tüm süreçler listelenmiyor: listenin tutabileceğinden fazlası çalışıyor"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "MİB Geçmişi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "Bellek ve Takas Alanı Geçmişi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "Ağ Geçmişi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "Disk Geçmişi"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -733,8 +773,9 @@ msgstr "Sistem kaynaklarını görüntüle ve yönet"
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "Sistem Gözlemcisi; çekici, kullanımı kolay arayüzlü süreç görüntüleyici ve sistem izleyicisidir."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "Sistem Gözlemcisi; bilgisayarınızın işlemcisini ya da belleğini hangi uygulamaların kullandığını bulmanıza yardım edebilir, çalışan uygulamaları yönetebilir, yanıt vermeyen süreçleri durmaya zorlayabilir ve var olan süreçlerin durumunu değiştirebilir."
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "Kaynak grafiği; ağın, belleğin ve işlemcinin kullanımıyla ve sisteminizde ne olup bittiğiyle ilgili hızlı bakış sunar."
@@ -742,20 +783,23 @@ msgstr "Kaynak grafiği; ağın, belleğin ve işlemcinin kullanımıyla ve sist
 msgid "Saves the currently viewed tab"
 msgstr "Şu an gösterilen sekmeleri kaydet"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "Pencere açıldığında gösterilen sayfa: resources, processes ya da disks (dosya sistemleri). Komut satırının istediği bir sayfa, burada kaydedilmeden gösterilir."
 
 msgid "Determines which processes to show."
 msgstr "Hangi süreçlerin gösterileceğini belirler."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "Tüm süreçler (all), kişinin kendi süreçleri (user) ya da son güncellemeden bu yana çalışmış olanlar (active)."
 
 msgid "Show process dependencies in tree form"
 msgstr "Süreç bağımlılıklarını ağaç yapısında göster"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "Süreçlerin düz bir liste yerine, her biri onu başlatan sürecin altında olacak biçimde ağaç olarak listelenip listelenmeyeceği."
 
 msgid "Solaris mode for CPU percentage"
 msgstr "MİB yüzdesi için Solaris kipi"
@@ -766,44 +810,51 @@ msgstr "Eğer TRUE yapılırsa sistem gözlemcisi bir görevin mib kullanımı t
 msgid "Show memory in IEC"
 msgstr "Belleği IEC biçiminde göster"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Süreçlerin belleğinin ondalık birimler (kB, MB, GB) yerine ikili birimlerle (KiB, MiB, GiB) yazılıp yazılmayacağı."
 
 msgid "Enable/Disable smooth refresh"
 msgstr "Yumuşak yenilemeyi etkinleştir/kapat"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "Süreçleri güncellemek Sistem Gözlemcisi’ne bir işlemcinin beşte birinden fazlasına mal olurken süreçlerin güncelleme aralığının ayarlananın iki katına dek uzayıp uzamayacağı ve bu durum sona erince yeniden kısalıp kısalmayacağı."
 
 msgid "Show warning dialog when killing processes"
 msgstr "Süreçler öldürülürken uyarı iletisi göster"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "Süreçleri sonlandırmadan ya da durmaya zorlamadan önce sorulup sorulmayacağı."
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "Milisaniye olarak süreç görüntüleme güncellemeleri arasında geçen zaman"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "Süreç listesinin milisaniye cinsinden ne sıklıkla yeniden okunduğu."
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "Milisaniye olarak grafiklerin güncellenmesi arasında geçen zaman"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "Grafiklerin milisaniye cinsinden ne sıklıkla nokta aldığı."
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "Milisaniye olarak aygıt listesi güncellemeleri arasında geçen zaman"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "Dosya sistemleri listesinin milisaniye cinsinden ne sıklıkla yeniden okunduğu."
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "Kaynak grafiklerdeki veri noktalarının zaman ölçüsü"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "Her grafiğin kaç nokta tuttuğu: güncelleme sayısı cinsinden genişliği."
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "Tüm dosya sistemleriyle ilgili bilgilerin gösterilmesi"
@@ -826,125 +877,150 @@ msgstr "Eğer TRUE yapılırsa sistem gözlemcisi MİB grafiğini çizgi grafiğ
 msgid "Show memory and swap in IEC"
 msgstr "Bellek ve takas alanını IEC biçiminde göster"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Kaynaklar sayfasının bellek ve takas alanını ondalık birimler (kB, MB, GB) yerine ikili birimlerle (KiB, MiB, GiB) yazıp yazmayacağı."
 
 msgid "Show memory in logarithmic scale"
 msgstr "Belleği logaritmik ölçekte göster"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "Bellek ve takas alanı grafiğinin, küçük bir kullanım büyük bir bütünün yanında görülebilsin diye logaritmik ölçekte çizilip çizilmeyeceği."
 
 msgid "Show network traffic in bits"
 msgstr "Ağ trafiğini bit türünden göster"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "Ağ hızlarının bayt yerine saniyede bit olarak yazılıp yazılmayacağı."
 
 msgid "Show network totals in bits"
 msgstr "Ağ toplamlarını bit türünden göster"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "Ağın alınan ve gönderilen toplamlarının bayt yerine bit olarak yazılıp yazılmayacağı."
 
 msgid "CPU colors"
 msgstr "MİB renkleri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "Her işlemcinin çizgisinin rengi, işlemcilerin sırasıyla ve CSS’nin renk yazdığı biçimde; listenin ötesindeki bir işlemci, paletteki kendi rengiyle çizilir."
 
 msgid "Default graph memory color"
 msgstr "Bellek grafiği öntanımlı rengi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "Bellek çizgisinin rengi, CSS’nin renk yazdığı biçimde."
 
 msgid "Default graph swap color"
 msgstr "Öntanımlı takas grafik rengi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "Takas alanı çizgisinin rengi, CSS’nin renk yazdığı biçimde."
 
 msgid "Default graph incoming network traffic color"
 msgstr "Öntanımlı gelen ağ trafiği grafik rengi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "Ağın aldıklarını gösteren çizginin rengi, CSS’nin renk yazdığı biçimde."
 
 msgid "Default graph outgoing network traffic color"
 msgstr "Öntanımlı giden ağ trafiği grafik rengi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "Ağın gönderdiklerini gösteren çizginin rengi, CSS’nin renk yazdığı biçimde."
 
 msgid "Default graph disk read color"
 msgstr "Öntanımlı disk okuma grafik rengi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "Disklerin okuduklarını gösteren çizginin rengi, CSS’nin renk yazdığı biçimde."
 
 msgid "Default graph disk write color"
 msgstr "Öntanımlı disk yazma grafik rengi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "Disklerin yazdıklarını gösteren çizginin rengi, CSS’nin renk yazdığı biçimde."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Pencere genişliği"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Ana pencerenin son kapatıldığında, ekranı kaplamadığı durumdaki genişliği; hiç kapatılmadıysa -1."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Pencere yüksekliği"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Ana pencerenin son kapatıldığında, ekranı kaplamadığı durumdaki yüksekliği; hiç kapatılmadıysa -1."
 
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Window maximized"
-msgstr ""
+msgstr "Pencere ekranı kapladı"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Ana pencerenin son kapatıldığında ekranı kaplayıp kaplamadığı."
 
 msgid "Process view columns order"
 msgstr "Süreç görünümü sütun düzeni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "Süreç listesinin gösterdiği sütunlar, gösterildikleri sırayla ve her biri kendi sözcüğüyle: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "Sütun genişlikleri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "Bir kişinin yeniden boyutlandırdığı her sütunun, kendi sözcüğüyle birlikte piksel cinsinden genişliği; pencere kapandığında yazılır. Adı geçmeyen bir sütun, içeriğinin istediği genişliği alır."
 
 msgid "Process view sort column"
 msgstr "Süreç görünümü sıralama sütunu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "Süreç listesinin sıralandığı sütun, kendi sözcüğüyle."
 
 msgid "Process view sort order"
 msgstr "Süreç görünümü sıralama düzeni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "Süreç listesinin en büyük değerden başlayarak azalan sırada sıralanıp sıralanmayacağı."
 
 msgid "Disk view columns order"
 msgstr "Disk görünümü sütun düzeni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "Dosya sistemleri listesinin gösterdiği sütunlar, gösterildikleri sırayla ve her biri kendi sözcüğüyle: device, directory, type, total, free, available, used."
 
 msgid "Disk view sort column"
 msgstr "Disk görünümü sıralama sütunu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "Dosya sistemleri listesinin sıralandığı sütun, kendi sözcüğüyle."
 
 msgid "Disk view sort order"
 msgstr "Disk görünümü sıralama düzeni"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "Dosya sistemleri listesinin en büyük değerden başlayarak azalan sırada sıralanıp sıralanmayacağı."

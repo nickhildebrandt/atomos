@@ -144,8 +144,9 @@ msgstr "_Memoriaren mapak"
 msgid "_Open Files"
 msgstr "Ireki _fitxategiak"
 
-msgid "_Pause…"
-msgstr "_Pausatu…"
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "P_ause…"
+msgstr "Pa_usatu…"
 
 msgid "_Resume"
 msgstr "_Jarraitu"
@@ -386,8 +387,9 @@ msgstr "%u:%02u:%02u"
 msgid "%u:%02u.%02u"
 msgstr "%u:%02u.%02u"
 
+# Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"
-msgstr ""
+msgstr "Laster-teklak"
 
 msgid "translator-credits"
 msgstr "translator-credits"
@@ -401,96 +403,122 @@ msgstr "Las_ter-teklak"
 msgid "_Help"
 msgstr "_Laguntza"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Part of the atomos Desktop."
-msgstr ""
+msgstr "atomos mahaigainaren parte."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
 msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
-msgstr ""
+msgstr "Programa honek ez du inolako bermerik. Parteka eta alda dezakezu lizentzia honen baldintzen arabera: <a href=\"%1$s\">%2$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
 msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
-msgstr ""
+msgstr "Lizentzia: <a href=\"%1$s\">%2$s</a>. atomos mahaigainak %3$s urtean aldatu zuen, eta aldatutako bertsioaren lizentzia hau da: <a href=\"%4$s\">%5$s</a>."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
 msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
-msgstr ""
+msgstr "Haren lizentziak eta egileak <a href=\"%s\">haren copyright fitxategian</a> daude zerrendatuta."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
 msgid "Authors of %s"
-msgstr ""
+msgstr "%s proiektuaren egileak"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 2 or later"
-msgstr ""
+msgstr "GNUren Lizentzia Publiko Orokorra, 2 bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU General Public License, version 3 or later"
-msgstr ""
+msgstr "GNUren Lizentzia Publiko Orokorra, 3 bertsioa edo berriagoa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "GNU Library General Public License, version 2 or later"
-msgstr ""
+msgstr "GNU Liburutegien Lizentzia Publiko Orokorra, 2. bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 2.1 or later"
-msgstr ""
+msgstr "GNU Hedadura Txikiagoko Lizentzia Publiko Orokorra, 2.1. bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "GNU Lesser General Public License, version 3 or later"
-msgstr ""
+msgstr "GNU Hedadura Txikiagoko Lizentzia Publiko Orokorra, 3. bertsioa edo berriagoa"
 
+# Taken from GNOME's gtk catalogue (main, 9fae511e7704).
 msgid "Apache License, Version 2.0"
-msgstr ""
+msgstr "Apache lizentzia, 2.0 bertsioa"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual is not installed"
-msgstr ""
+msgstr "Eskuliburua ez dago instalatuta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The manual could not be opened"
-msgstr ""
+msgstr "Ezin izan da eskuliburua ireki"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations"
-msgstr ""
+msgstr "Eragiketak"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Cancel"
-msgstr ""
+msgstr "Utzi"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Finished"
-msgstr ""
+msgstr "Amaitua"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "Cancelled"
-msgstr ""
+msgstr "Bertan behera utzita"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %d is how many operations ended while no window of the app was open
 msgid "%d operation has ended"
 msgid_plural "%d operations have ended"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Eragiketa %d amaitu da"
+msgstr[1] "%d eragiketa amaitu dira"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operations are running"
-msgstr ""
+msgstr "Eragiketak exekutatzen ari dira"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Operation Still Running"
 msgid_plural "Operations Still Running"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Eragiketa exekutatzen ari da oraindik"
+msgstr[1] "Eragiketak exekutatzen ari dira oraindik"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "It can keep running after the window closes, and a notification tells when it has ended."
 msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "Leihoa itxi ondoren ere exekutatzen jarrai dezake, eta jakinarazpen batek esango du noiz amaitu den."
+msgstr[1] "Leihoa itxi ondoren ere exekutatzen jarrai dezakete, eta jakinarazpen batek esango du noiz amaitu diren."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Keep Running"
-msgstr ""
+msgstr "_Jarraitu exekutatzen"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Cancel Operation"
 msgid_plural "_Cancel Operations"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "_Utzi eragiketa"
+msgstr[1] "_Utzi eragiketak"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "_Back"
-msgstr ""
+msgstr "At_zera"
 
+# Taken from GNOME's evince catalogue (main, b35c4777bd3d).
 msgid "Location"
-msgstr ""
+msgstr "Kokalekua"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "View Options"
-msgstr ""
+msgstr "Ikusteko aukerak"
 
 msgid "View current processes and monitor system state"
 msgstr "Ikusi uneko prozesuak eta monitorizatu sistemaren egoera"
@@ -498,8 +526,9 @@ msgstr "Ikusi uneko prozesuak eta monitorizatu sistemaren egoera"
 msgid "_About System Monitor"
 msgstr "Sitemaren monitoreari _buruz"
 
+# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
 msgid "Print version information and exit"
-msgstr ""
+msgstr "Erakutsi bertsioaren informazioa eta irten"
 
 msgid "Show the Processes tab"
 msgstr "Erakutsi prozesuen fitxa"
@@ -517,12 +546,14 @@ msgstr "Informazio-eremuak"
 msgid "%s (PID %u)"
 msgstr "%s (PIDa: %u)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The process has ended"
-msgstr ""
+msgstr "Prozesua amaitu da"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is why the process cannot be read, as the system says it.
 msgid "The process cannot be read: %s"
-msgstr ""
+msgstr "Ezin da prozesua irakurri: %s"
 
 msgid "Memory Maps"
 msgstr "Memoria-mapak"
@@ -593,9 +624,10 @@ msgstr "%s cachea"
 msgid "not available"
 msgstr "ez dago erabilgarri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %1$s is the size of the memory used, %2$s its percentage of the whole, %3$s the whole.
 msgid "%1$s (%2$s%%) of %3$s"
-msgstr ""
+msgstr "%3$s(e)tik %1$s (%% %2$s)"
 
 #. Translators: color picker title, %s is CPU, Memory, Swap, Receiving, Sending
 msgid "Pick a Color for “%s”"
@@ -607,23 +639,29 @@ msgstr "It_xi"
 msgid "_Cancel"
 msgstr "_Utzi"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The system's state could not be read"
-msgstr ""
+msgstr "Ezin izan da sistemaren egoera irakurri"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Not every process is listed: more run than the list holds"
-msgstr ""
+msgstr "Ez dira prozesu guztiak zerrendatzen: zerrendak har ditzakeenak baino gehiago exekutatzen ari dira"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "CPU History"
-msgstr ""
+msgstr "PUZaren historia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Memory and Swap History"
-msgstr ""
+msgstr "Memoriaren eta trukatze-espazioaren historia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Network History"
-msgstr ""
+msgstr "Sarearen historia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Disk History"
-msgstr ""
+msgstr "Diskoaren historia"
 
 msgctxt "shortcuts dialog"
 msgid "Processes"
@@ -738,8 +776,9 @@ msgstr "Ikusi eta kudeatu sistemaren baliabideak"
 msgid "System Monitor is a process viewer and system monitor with an attractive, easy-to-use interface."
 msgstr "Prozesuen ikustaile eta sistema monitore bat da erabilera errazeko interfaze itxuroso batekin."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "System Monitor can help you find out what applications are using the processor or the memory of your computer, can manage the running applications, force stop processes not responding, and change the state of existing processes."
-msgstr ""
+msgstr "Sistemaren monitoreak zein aplikazio ari diren ordenagailuaren prozesadorea edo memoria erabiltzen jakiten lagun diezazuke, exekutatzen ari diren aplikazioak kudeatu, erantzuten ez duten prozesuak gelditzera behartu eta dauden prozesuen egoera aldatu."
 
 msgid "The resource graphs feature shows you a quick overview of what is going on with your computer displaying recent network, memory and processor usage."
 msgstr "Baliabideen grafikoen eginbideak ordenagailuan zer gertatzen ari den buruzko ikuspegi orokor azkar bat erakutsiko dizu, sarearen, memoriaren eta prozesadorearen azken erabilera bistaratuz."
@@ -747,20 +786,23 @@ msgstr "Baliabideen grafikoen eginbideak ordenagailuan zer gertatzen ari den bur
 msgid "Saves the currently viewed tab"
 msgstr "Gorde unean fitxan ikusten dena"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The page the window shows when it opens: resources, processes or disks (the file systems). A page the command line asks for is shown without being saved here."
-msgstr ""
+msgstr "Leihoak irekitzean erakusten duen orria: baliabideak (resources), prozesuak (processes) edo diskoak (disks, fitxategi-sistemak). Komando-lerroak eskatutako orria hemen gorde gabe erakusten da."
 
 msgid "Determines which processes to show."
 msgstr "Zer prozesu erakutsi zehazten du."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Every process (all), the person's own (user), or those that ran since the last update (active)."
-msgstr ""
+msgstr "Prozesu guztiak (all), pertsonaren beraren prozesuak (user), edo azken eguneratzetik exekutatu direnak (active)."
 
 msgid "Show process dependencies in tree form"
 msgstr "Erakutsi prozesuaren mendekotasunak zuhaitz eran"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes are listed as a tree, each under the process that started it, rather than as a flat list."
-msgstr ""
+msgstr "Prozesuak zuhaitz gisa zerrendatzen diren ala ez, bakoitza abiarazi duen prozesuaren azpian, zerrenda lau baten ordez."
 
 msgid "Solaris mode for CPU percentage"
 msgstr "Solaris moduaren PUZ ehunekoa"
@@ -771,44 +813,51 @@ msgstr "TRUE (egia) bada, sistemaren monitorea ”Solaris moduan” funtzionatuk
 msgid "Show memory in IEC"
 msgstr "Erakutsi memoria IEC moduan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' memory is written in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Prozesuen memoria unitate bitarretan (KiB, MiB, GiB) idazten den ala ez, unitate hamartarretan (kB, MB, GB) idatzi beharrean."
 
 msgid "Enable/Disable smooth refresh"
 msgstr "Gaitu/desgaitu freskatze leuna"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the processes' update interval grows, up to twice the one set, while updating them takes the System Monitor more than a fifth of a processor, and shrinks back once it does not."
-msgstr ""
+msgstr "Prozesuen eguneratze-tartea handitzen den ala ez, ezarritakoaren bikoitzeraino, prozesuak eguneratzeak Sistemaren monitoreari prozesadore baten bosten bat baino gehiago hartzen dion bitartean, eta berriro txikitzen den hori gertatzen ez denean."
 
 msgid "Show warning dialog when killing processes"
 msgstr "Erakutsi abisuko elkarrizketa-koadroa prozesuak hiltzean"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether ending or force stopping processes asks first."
-msgstr ""
+msgstr "Prozesuak amaitu edo gelditzera behartu aurretik galdetzen den ala ez."
 
 msgid "Time in milliseconds between updates of the process view"
 msgstr "Prozesuen ikuspegia eguneratzeko tartearen denbora (milisegundotan)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of processes is read anew, in milliseconds."
-msgstr ""
+msgstr "Prozesuen zerrenda zenbatero irakurtzen den berriro, milisegundotan."
 
 msgid "Time in milliseconds between updates of the graphs"
 msgstr "Grafikoak eguneratzeko denbora-tartea (milisegundotan)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the graphs take a point, in milliseconds."
-msgstr ""
+msgstr "Grafikoek zenbatero hartzen duten puntu bat, milisegundotan."
 
 msgid "Time in milliseconds between updates of the devices list"
 msgstr "Gailuen zerrendaren eguneratzeko tartearen denbora (milisegundotan)"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How often the list of file systems is read anew, in milliseconds."
-msgstr ""
+msgstr "Fitxategi-sistemen zerrenda zenbatero irakurtzen den berriro, milisegundotan."
 
 msgid "Time amount of data points in the resource graphs"
 msgstr "Datu-puntuen denbora-tartea baliabideen grafikoetan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "How many points each graph holds: its width in updates."
-msgstr ""
+msgstr "Grafiko bakoitzak zenbat puntu dituen: haren zabalera eguneratzetan."
 
 msgid "Whether information about all file systems should be displayed"
 msgstr "Fitxategi-sistema guztiei buruzko informazioa bistaratu behar den ala ez"
@@ -831,125 +880,150 @@ msgstr "TRUE (egia) bada, sistemaren monitoreak PUZaren diagrama metatutako aree
 msgid "Show memory and swap in IEC"
 msgstr "Erakutsi memorian eta trukatze-espazioa IECn"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the Resources page writes memory and swap in binary units (KiB, MiB, GiB) rather than decimal ones (kB, MB, GB)."
-msgstr ""
+msgstr "Baliabideak orriak memoria eta trukatze-espazioa unitate bitarretan (KiB, MiB, GiB) idazten dituen ala ez, unitate hamartarretan (kB, MB, GB) idatzi beharrean."
 
 msgid "Show memory in logarithmic scale"
 msgstr "Erakutsi memoria eskala logaritmikoan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the memory and swap graph is drawn on a logarithmic scale, so that a small use is seen beside a large whole."
-msgstr ""
+msgstr "Memoriaren eta trukatze-espazioaren grafikoa eskala logaritmikoan marrazten den ala ez, erabilera txiki bat osotasun handi baten ondoan ikus dadin."
 
 msgid "Show network traffic in bits"
 msgstr "Erakutsi sareko trafikoa bitetan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's speeds are written in bits a second rather than bytes."
-msgstr ""
+msgstr "Sarearen abiadurak bit segundoko idazten diren ala ez, byte-tan idatzi beharrean."
 
 msgid "Show network totals in bits"
 msgstr "Erakutsi sareko guztizkoak bitetan"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the network's totals received and sent are written in bits rather than bytes."
-msgstr ""
+msgstr "Sarean jasotako eta bidalitako guztizkoak bitetan idazten diren ala ez, byte-tan idatzi beharrean."
 
 msgid "CPU colors"
 msgstr "PUZen koloreak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of each processor's line, in the processors' order, as CSS writes a colour; a processor beyond the list is drawn in the palette's colour for it."
-msgstr ""
+msgstr "Prozesadore bakoitzaren marraren kolorea, prozesadoreen ordenan, CSSk kolore bat idazten duen moduan; zerrendatik kanpoko prozesadore bat paletak hari dagokion kolorearekin marrazten da."
 
 msgid "Default graph memory color"
 msgstr "Memoriaren grafikoaren kolore lehenetsia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the memory's line, as CSS writes a colour."
-msgstr ""
+msgstr "Memoriaren marraren kolorea, CSSk kolore bat idazten duen moduan."
 
 msgid "Default graph swap color"
 msgstr "Swap-aren grafikoaren kolore lehenetsia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the swap's line, as CSS writes a colour."
-msgstr ""
+msgstr "Trukatze-espazioaren marraren kolorea, CSSk kolore bat idazten duen moduan."
 
 msgid "Default graph incoming network traffic color"
 msgstr "Sareko sarrerako grafikoaren kolore lehenetsia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network received, as CSS writes a colour."
-msgstr ""
+msgstr "Sareak jasotakoaren marraren kolorea, CSSk kolore bat idazten duen moduan."
 
 msgid "Default graph outgoing network traffic color"
 msgstr "Sareko irteerako grafikoaren kolore lehenetsia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the network sent, as CSS writes a colour."
-msgstr ""
+msgstr "Sareak bidalitakoaren marraren kolorea, CSSk kolore bat idazten duen moduan."
 
 msgid "Default graph disk read color"
 msgstr "Diskoaren irakurketaren grafikoaren kolore lehenetsia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks read, as CSS writes a colour."
-msgstr ""
+msgstr "Diskoek irakurritakoaren marraren kolorea, CSSk kolore bat idazten duen moduan."
 
 msgid "Default graph disk write color"
 msgstr "Diskoaren idazketaren grafikoaren kolore lehenetsia"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
-msgstr ""
+msgstr "Diskoek idatzitakoaren marraren kolorea, CSSk kolore bat idazten duen moduan."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window width"
-msgstr ""
+msgstr "Leihoaren zabalera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Leiho nagusiaren zabalera azken aldiz itxi zenean, maximizatu gabe; -1 inoiz itxi ez bada."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Window height"
-msgstr ""
+msgstr "Leihoaren altuera"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr ""
+msgstr "Leiho nagusiaren altuera azken aldiz itxi zenean, maximizatu gabe; -1 inoiz itxi ez bada."
 
+# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
 msgid "Window maximized"
-msgstr ""
+msgstr "Leihoa maximizatuta"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the main window was maximised when it was last closed."
-msgstr ""
+msgstr "Leiho nagusia maximizatuta zegoen ala ez azken aldiz itxi zenean."
 
 msgid "Process view columns order"
 msgstr "Prozesu-ikuspegiko zutabeak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of processes shows, in the order shown, each by its word: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
-msgstr ""
+msgstr "Prozesuen zerrendak erakusten dituen zutabeak, erakusten diren ordenan, bakoitza bere hitzarekin: name, user, status, virtual-memory, resident-memory, writable-memory, shared-memory, cpu, cpu-time, started, nice, pid, security-context, command-line, memory, waiting-channel, control-group, disk-read-total, disk-write-total, disk-read, disk-write, priority."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns' widths"
-msgstr ""
+msgstr "Zutabeen zabalerak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The width in pixels of each column a person resized, by its word, written when the window closes; a column not named takes the width its content asks."
-msgstr ""
+msgstr "Pertsona batek tamainaz aldatutako zutabe bakoitzaren zabalera pixeletan, bere hitzarekin, leihoa ixtean idatzia; izendatzen ez den zutabe batek bere edukiak eskatzen duen zabalera hartzen du."
 
 msgid "Process view sort column"
 msgstr "Prozesuen ikuspegi-ordena zutabea"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of processes is sorted by, by its word."
-msgstr ""
+msgstr "Prozesuen zerrenda ordenatzeko erabiltzen den zutabea, bere hitzarekin."
 
 msgid "Process view sort order"
 msgstr "Prozesuen ikuspegiaren ordena"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of processes is sorted from the largest value down."
-msgstr ""
+msgstr "Prozesuen zerrenda baliorik handienetik behera ordenatzen den ala ez."
 
 msgid "Disk view columns order"
 msgstr "Disko-ikuspegiko zutabeak"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The columns the list of file systems shows, in the order shown, each by its word: device, directory, type, total, free, available, used."
-msgstr ""
+msgstr "Fitxategi-sistemen zerrendak erakusten dituen zutabeak, erakusten diren ordenan, bakoitza bere hitzarekin: device, directory, type, total, free, available, used."
 
 msgid "Disk view sort column"
 msgstr "Diskoen ikuspegi-ordena zutabea"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The column the list of file systems is sorted by, by its word."
-msgstr ""
+msgstr "Fitxategi-sistemen zerrenda ordenatzeko erabiltzen den zutabea, bere hitzarekin."
 
 msgid "Disk view sort order"
 msgstr "Diskoen ikuspegiaren ordena"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether the list of file systems is sorted from the largest value down."
-msgstr ""
+msgstr "Fitxategi-sistemen zerrenda baliorik handienetik behera ordenatzen den ala ez."
