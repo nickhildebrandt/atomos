@@ -217,6 +217,9 @@ msgstr "Se conectează"
 msgid "Disabled"
 msgstr "Dezactivat"
 
+msgid "Cable unplugged"
+msgstr "Cablu neconectat"
+
 msgid "Status unknown"
 msgstr "Stare necunoscută"
 

@@ -209,6 +209,9 @@ msgstr "Kapcsolódás"
 msgid "Disabled"
 msgstr "Letiltva"
 
+msgid "Cable unplugged"
+msgstr "Kábel kihúzva"
+
 msgid "Status unknown"
 msgstr "Ismeretlen állapot"
 

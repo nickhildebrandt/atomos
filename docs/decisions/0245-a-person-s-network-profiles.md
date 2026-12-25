@@ -34,7 +34,8 @@ M21.5's checkpoints):** the profiles are layer U of the model
   address in a network the plan declares an address of or a route to (T0,
   `DeclaredPrefix`).
 - **The automatic profile** (research §4.8): a wired card the plan does not
-  declare, with a carrier (`IFLA_CARRIER`) and nothing joined on it, is
+  declare, with a carrier (`IFF_LOWER_UP`, decision 0217 as amended
+  2026-12-25) and nothing joined on it, is
   joined by the first kept wired profile of that card that joins by itself,
   or else by a profile made for it -- everyone's, named after the card,
   joining by itself, kept in no file, gone with its card. A wireless card's

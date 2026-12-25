@@ -209,6 +209,9 @@ msgstr "S'està connectant"
 msgid "Disabled"
 msgstr "Inhabilitat"
 
+msgid "Cable unplugged"
+msgstr "Cable desconnectat"
+
 msgid "Status unknown"
 msgstr "Estat desconegut"
 

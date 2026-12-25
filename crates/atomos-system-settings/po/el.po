@@ -211,6 +211,9 @@ msgstr "Σύνδεση"
 msgid "Disabled"
 msgstr "Απενεργοποιήθηκε"
 
+msgid "Cable unplugged"
+msgstr "Το καλώδιο αποσυνδέθηκε"
+
 msgid "Status unknown"
 msgstr "Άγνωστη κατάσταση"
 

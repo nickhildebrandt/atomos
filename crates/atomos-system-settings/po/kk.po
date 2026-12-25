@@ -209,6 +209,9 @@ msgstr "Қосылуда"
 msgid "Disabled"
 msgstr "Сөндірулі"
 
+msgid "Cable unplugged"
+msgstr "Кабель ажыратылған"
+
 msgid "Status unknown"
 msgstr "Қалып-күйі белгісіз"
 
