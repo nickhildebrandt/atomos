@@ -859,6 +859,7 @@ mod tests {
         (filter, 16 * 7)
     }
 
+    /// Verifies: REQ-TIME-239. Technique: boundary, state-transition. Oracle: specification.
     #[test]
     fn the_first_eight_measurements_start_the_filter_from_their_mean() {
         let start = NtpInstant::now();
@@ -886,7 +887,7 @@ mod tests {
         assert!((filter.observe().offset.to_seconds() - 0.15).abs() < 1e-6);
     }
 
-    /// Verifies: M5.197. Technique: state-transition. Oracle: specification.
+    /// Verifies: REQ-TIME-239. Technique: partition. Oracle: specification.
     #[test]
     fn a_starting_filter_s_offset_is_as_uncertain_as_half_its_longest_round_trip() {
         // RFC 5905 section 8's bound, taken as the standard deviation: half
@@ -916,6 +917,7 @@ mod tests {
         assert!((initial_variance(0.2) - 0.01).abs() < 1e-15);
     }
 
+    /// Verifies: REQ-TIME-17. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_long_round_trip_is_passed_over_once_and_not_after_a_good_one() {
         let start = NtpInstant::now();
@@ -936,6 +938,7 @@ mod tests {
         assert!(filter.handle_measurement(long(last + 48)).is_none());
     }
 
+    /// Verifies: REQ-TIME-221. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_clock_moved_by_another_starts_the_filter_again() {
         let start = NtpInstant::now();
@@ -947,6 +950,7 @@ mod tests {
         assert_eq!(filter.observe().uncertainty, NtpDuration::MAX);
     }
 
+    /// Verifies: REQ-TIME-180. Technique: partition. Oracle: specification.
     #[test]
     fn a_measurement_from_before_the_estimate_is_not_taken() {
         let start = NtpInstant::now();
@@ -962,6 +966,7 @@ mod tests {
         assert_eq!(stable.last_measurement.stratum, 2);
     }
 
+    /// Verifies: REQ-TIME-240. Technique: partition, state-transition. Oracle: specification.
     #[test]
     fn steps_and_frequency_changes_move_the_estimates_with_the_clock() {
         let start = NtpInstant::now();
@@ -985,6 +990,7 @@ mod tests {
         assert!((stable.state.frequency() + 1e-5).abs() < 1e-9);
     }
 
+    /// Verifies: REQ-TIME-241. Technique: scenario. Oracle: specification.
     #[test]
     fn measurements_that_teach_little_lengthen_the_poll_and_a_jump_shortens_it() {
         let start = NtpInstant::now();
@@ -1015,6 +1021,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TIME-241. Technique: boundary, state-transition. Oracle: specification.
     #[test]
     fn the_poll_and_wander_scores_move_by_their_hysteresis() {
         let start = NtpInstant::now();
@@ -1051,6 +1058,7 @@ mod tests {
         assert_eq!(stable.poll_score, 0);
     }
 
+    /// Verifies: REQ-TIME-242. Technique: partition. Oracle: specification.
     #[test]
     fn the_noise_estimators_say_what_they_hold() {
         let mut buffer = AveragingBuffer::default();
@@ -1082,6 +1090,7 @@ mod tests {
         assert!((fixed.reset().accuracy - 2.0).abs() < f64::EPSILON);
     }
 
+    /// Verifies: REQ-TIME-242. Technique: boundary. Oracle: specification.
     #[test]
     fn the_chi_squared_tail_falls_from_one_to_nought() {
         assert!((chi_1(0.0) - 1.0).abs() < 1e-6);
@@ -1090,6 +1099,7 @@ mod tests {
         assert!(chi_1(100.0) < 1e-20);
     }
 
+    /// Verifies: REQ-TIME-180. Technique: partition. Oracle: specification.
     #[test]
     fn an_estimate_is_not_moved_back_in_time() {
         let state = KalmanState {
@@ -1105,6 +1115,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-21. Technique: property. Oracle: invariant.
         #[test]
         fn uncertainty_is_never_negative_and_grows_without_measurements(
             variance in floats::within(0.0..1.0f64),
@@ -1135,6 +1146,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-TIME-16. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_step_in_doubt_starts_the_filter_again_whatever_it_had() {
         let start = NtpInstant::now();

@@ -21,6 +21,7 @@ fn stderr(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).expect("text")
 }
 
+/// Verifies: REQ-TIME-23. Technique: partition, syntax. Oracle: specification.
 #[test]
 fn a_call_that_names_no_role_is_refused_with_its_usage() {
     for words in [
@@ -46,6 +47,7 @@ fn a_call_that_names_no_role_is_refused_with_its_usage() {
     }
 }
 
+/// Verifies: REQ-TIME-254. Technique: scenario. Oracle: specification.
 #[test]
 fn the_version_is_said_by_the_program_s_name() {
     let output = called(&["--version"]);
@@ -57,6 +59,7 @@ fn the_version_is_said_by_the_program_s_name() {
     );
 }
 
+/// Verifies: REQ-TIME-23, REQ-TIME-176. Technique: scenario. Oracle: specification.
 #[test]
 fn a_configuration_file_named_is_checked() {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
@@ -75,6 +78,7 @@ fn a_configuration_file_named_is_checked() {
     assert!(stderr(&output).starts_with("<6>atomos-time: "));
 }
 
+/// Verifies: REQ-TIME-23, REQ-TIME-88. Technique: scenario. Oracle: specification.
 #[test]
 fn the_machine_s_roles_read_the_machine_s_places() {
     // What the machine's files say differs from host to host; each role
