@@ -23,6 +23,7 @@ use atomos_calculator_model::editor::{self, Editor as Display, NumberMode as Mod
 use atomos_calculator_model::equation::{Effect, Settings};
 use atomos_calculator_model::error::Error;
 use atomos_calculator_model::financial::Calculation;
+use atomos_calculator_model::form::{Form, Shown};
 use atomos_calculator_model::functions::user::Definition;
 use atomos_calculator_model::number::{AngleUnit, Number, RandomStream};
 use atomos_calculator_model::serialiser::{Format, Serialiser};
@@ -292,6 +293,39 @@ impl Editor {
         write(&serialiser, number)
     }
 
+    /// A number shown as the display shows it, in a base and a form: the
+    /// form where the number offers it, else the decimal, and marked where
+    /// its text is not its value; zero, exactly, where it cannot be.
+    pub(crate) fn shown(&self, number: &Number, base: u32, form: Form) -> Shown {
+        self.display().shown_in_base(number, base, form)
+    }
+
+    /// The forms a number offers as the display shows it, in a base.
+    pub(crate) fn forms_of(&self, number: &Number, base: u32) -> Vec<Form> {
+        self.display().forms_in_base(number, base)
+    }
+
+    /// The forms the display's result can be switched between; none where
+    /// the display shows no result.
+    pub(crate) fn forms(&self) -> Vec<Form> {
+        self.display().forms()
+    }
+
+    /// The form the display shows its answer in.
+    pub(crate) fn form(&self) -> Form {
+        self.display().form()
+    }
+
+    /// Whether the display shows a result whose text is not its value.
+    pub(crate) fn is_approximate(&self) -> bool {
+        self.display().is_approximate()
+    }
+
+    /// Switches the display's result to its next form.
+    pub(crate) fn switch_form(&mut self) {
+        self.display_mut().switch_form();
+    }
+
     /// A number written in the fixed format, at the accuracy, in a base.
     pub(crate) fn written_fixed(&self, number: &Number, base: u32) -> String {
         write(&self.fixed(base), number)
@@ -515,6 +549,7 @@ impl Editor {
             equation: entry.equation,
             number: entry.answer,
             base: entry.representation_base,
+            solve: entry.solve,
         });
         if job.is_none() {
             let pending = self.pending.take();
@@ -626,6 +661,11 @@ impl Editor {
     /// The last answer.
     pub(crate) fn answer(&self) -> Number {
         self.display().answer().clone()
+    }
+
+    /// The solve whose answer the display shows as its result.
+    pub(crate) fn shown_solve(&self) -> Option<u64> {
+        self.display().shown_solve()
     }
 
     /// The person's variables, by name.
