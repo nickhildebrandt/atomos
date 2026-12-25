@@ -45,11 +45,12 @@ pub(crate) fn restart_not_left(text: impl Display) {
     say(Priority::Error, &update::RESTART_NOT_LEFT, text);
 }
 
-/// The clock's state could not be read: a warning, as what is judged by
-/// the clock is then judged without it.
+/// The clock's state could not be read, at `priority`: a warning where
+/// what is judged by the clock is then judged without it, an alert where a
+/// push is refused or fails for it.
 #[track_caller]
-pub(crate) fn clock_state_unread(text: impl Display) {
-    say(Priority::Warning, &update::CLOCK_STATE_UNREAD, text);
+pub(crate) fn clock_state_unread(priority: Priority, text: impl Display) {
+    say(priority, &update::CLOCK_STATE_UNREAD, text);
 }
 
 /// The minimum version the TPM holds could not be read.
@@ -180,4 +181,19 @@ pub(crate) fn rejoin_short(priority: Priority, text: impl Display) {
 #[track_caller]
 pub(crate) fn on_quorum_word_unread(text: impl Display) {
     say(Priority::Warning, &update::ON_QUORUM_WORD_UNREAD, text);
+}
+
+/// The velocity brake's ledger could not be kept, at `priority`: an error,
+/// or an alert where the ESP has no room for it or the clock is not
+/// believed.
+#[track_caller]
+pub(crate) fn brake_ledger_not_kept(priority: Priority, text: impl Display) {
+    say(priority, &update::BRAKE_LEDGER_NOT_KEPT, text);
+}
+
+/// How the updater's question to the time service for the clock ended, at
+/// `priority`.
+#[track_caller]
+pub(crate) fn clock_waited(priority: Priority, text: impl Display) {
+    say(priority, &update::CLOCK_WAITED, text);
 }
