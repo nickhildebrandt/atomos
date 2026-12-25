@@ -51,7 +51,7 @@ use crate::machine_id::{self, Modules};
 
 /// Why the try was not given back.
 #[derive(Debug, thiserror::Error)]
-enum Error {
+pub(crate) enum Error {
     /// The firmware's variable could not be read: whether the start was
     /// counted is not known.
     #[error("systemd-boot's LoaderBootCountPath could not be read")]
@@ -120,19 +120,27 @@ pub(crate) fn give_back(root: &Path, setup: bool) {
 /// refused: the try systemd-boot counted for it kept, and said, for the
 /// person who chose Setup and sees why it stopped -- the version on trial
 /// has one try fewer when the system starts next. Nothing at any other
-/// start, nor at one systemd-boot counted no try for.
-pub(crate) fn kept(setup: bool) {
+/// start, nor at one systemd-boot counted no try for. The count is read by
+/// `counted` ([`counted`] on a machine), at Setup's start alone, and the
+/// line given to `say` -- on a machine [`crate::last_words`], on the
+/// console at once, before the sentence that follows it, as a line of the
+/// kernel's log comes there in its own time.
+pub(crate) fn kept(
+    setup: bool,
+    counted: impl FnOnce() -> Result<Option<Vec<u8>>, Error>,
+    say: impl FnOnce(&str),
+) {
     if !setup {
         return;
     }
-    if let Some((priority, said)) = kept_said(&counted()) {
-        crate::say(priority, &said);
+    if let Some((_, said)) = kept_said(&counted()) {
+        say(&said);
     }
 }
 
 /// systemd-boot's `LoaderBootCountPath`, as efivarfs gives it, read with
 /// the disks' drivers: nothing where the start counted no try.
-fn counted() -> Result<Option<Vec<u8>>, Error> {
+pub(crate) fn counted() -> Result<Option<Vec<u8>>, Error> {
     Modules::of(Path::new(atomos_init::boot::MODULE_DIRECTORY))
         .and_then(|modules| machine_id::variable(&modules, slot::LOADER_BOOT_COUNT_PATH))
         .map_err(Error::Unread)
@@ -259,7 +267,7 @@ mod tests {
 
     use atomos_journal::Priority;
 
-    use super::{Error, Given, given_back, kept_said, renamed, said};
+    use super::{Error, Given, given_back, kept, kept_said, renamed, said};
 
     /// `path` as efivarfs gives `LoaderBootCountPath` holding it: four
     /// bytes of attributes, then UTF-16 ended by a nought.
@@ -481,6 +489,43 @@ mod tests {
                     .to_owned()
             ))
         );
+    }
+
+    /// Setup's start that stops says its try stays counted, before the one
+    /// sentence (decision 0283). Technique: decision table
+    /// over Setup's start or another and a try counted or none. Oracle: the
+    /// line [`kept_said`] makes, given to the console as it is.
+    #[test]
+    fn setup_s_stop_says_its_kept_try_and_no_other_start_reads_the_count() {
+        let mut said = Vec::new();
+        kept(
+            true,
+            || {
+                Ok(Some(variable(
+                    "\\EFI\\Linux\\atomos_20261213T0000Z+2-1.efi",
+                )))
+            },
+            |line| said.push(line.to_owned()),
+        );
+        assert_eq!(
+            said,
+            [kept_said(&Ok(Some(variable(
+                "\\EFI\\Linux\\atomos_20261213T0000Z+2-1.efi"
+            ))))
+            .map(|(_, line)| line)
+            .expect("a line")]
+        );
+        // A start that counted no try says nothing.
+        kept(true, || Ok(None), |line| said.push(line.to_owned()));
+        assert_eq!(said.len(), 1);
+        // The system's start, not Setup's: its own try, the count not even
+        // read.
+        kept(
+            false,
+            || unreachable!("the count is read at Setup's start alone"),
+            |line| said.push(line.to_owned()),
+        );
+        assert_eq!(said.len(), 1);
     }
 
     #[test]
