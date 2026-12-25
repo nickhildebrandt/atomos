@@ -1055,7 +1055,17 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
     port: u16,
     key: &Path,
 ) {
-    let before = settled(machine, "the session before its compositor is killed");
+    // The session's own picture before the kill, waited for and not
+    // waited to settle: the session starts every app of the kit, each
+    // window centred, in the order they map, and where the System
+    // Monitor's Resources page lies above every window wide enough to
+    // cover its graphs, they show, redrawn each second, and the screen
+    // never stands still.
+    let before = first_screen_that(
+        machine,
+        "the session's own picture before its compositor is killed",
+        |picture| picture.commonest().1 < 0.95,
+    );
     let kept = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read");
     for line in [
         "FileDescriptorStoreMax=1",
@@ -1095,10 +1105,6 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
     // commonest is not compared: the windows are laid out anew, and the
     // background and a window's may cover near the same share.
     let (colour_before, share_before) = before.commonest();
-    assert!(
-        share_before < 0.95,
-        "only {colour_before:?} was shown: {share_before}"
-    );
     let (colour, share) = first_screen_that(
         machine,
         "the session's own picture once its compositor was killed and is back",
@@ -1474,17 +1480,18 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
         "the compositor started again\n{}",
         tail(&console)
     );
-    let survived = settled(machine, "the session after the hostile clients");
+    // Waited for, not waited to settle: every app of the kit is open, and
+    // the System Monitor's graphs, where no wider window lies above it,
+    // show, redrawn each second.
+    let survived = first_screen_that(
+        machine,
+        "the session's apps after the hostile clients",
+        |picture| picture.share_of(BACKGROUND, 2) < 0.95,
+    );
     let picture = at.join("survived.ppm");
     std::fs::write(&picture, survived.ppm()).expect("the picture kept");
     println!(
         "the session after the hostile clients: {}",
-        picture.display()
-    );
-    assert!(
-        survived.share_of(BACKGROUND, 2) < 0.95,
-        "the session's apps are gone from the screen: mostly {:?}, kept at {}",
-        survived.commonest(),
         picture.display()
     );
 }
