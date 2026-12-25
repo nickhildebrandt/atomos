@@ -406,24 +406,26 @@ pub struct Provider {
     /// What of the machine's `/run` it reads, alone of `/run`: a directory
     /// another service makes, which may not be there yet.
     pub reads: &'static [&'static str],
+    /// The sockets of other services of the machine it asks, shown in its
+    /// `/run` beside what it reads and reached over local sockets alone:
+    /// none, and it reaches no socket at all but the connection it answers.
+    pub asks: &'static [&'static str],
 }
 
 /// The velocity brake's families (decision 0097), read from its ledger
 /// and the clocks it counts by, as `atomos-update brake` reads them: those
-/// its clock unit leaves in `/run/atomos-brake`, and the mark the floor's
-/// unit leaves in `/run/atomos-update-floor` at every boot that the
-/// machine's clock was synchronised -- without which every act would count
-/// in every window.
+/// its clock unit leaves in `/run/atomos-brake`, and whether the clock is
+/// set, as the time service says it over its interface
+/// ([`super::time::INTERFACE`]; D-20261224-1329-4, D-20261225-0926-5) --
+/// without which every act would count in every window.
 pub const BRAKE: Provider = Provider {
     interface: atomos_brake::metrics::INTERFACE,
     unit: "atomos-brake-metrics",
     description: "Answer the velocity brake's metrics for the machine's telemetry",
     command: &[super::update::PROGRAM, "brake", "metrics"],
     account: Account::Updater,
-    reads: &[
-        atomos_brake::clock::DIRECTORY,
-        atomos_image::floor::DIRECTORY,
-    ],
+    reads: &[atomos_brake::clock::DIRECTORY],
+    asks: &[super::time::INTERFACE],
 };
 
 /// What the firewall's sets hold (decision 0092), read from the record the
@@ -435,6 +437,7 @@ pub const SETS: Provider = Provider {
     command: &[crate::threats::PROGRAM, "metrics"],
     account: Account::Named(crate::threats::SETS),
     reads: &["/run/atomos-feeds-sets"],
+    asks: &[],
 };
 
 /// Every provider atomos declares.
