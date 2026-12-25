@@ -24,8 +24,12 @@ oneparse, 2026-12-24), in which the rules that judge file by file read
 what a change touched, stage 1 spends 81.4 to 110.8 s as the build VM is
 and 121.1 to 126.3 s with every processor busy, and the bound was **155 s**
 ("One reading, and what a change touched"); on line H with the blocks laid
-on it, 90.6 to 116.1 s, and the bound is **140 s** ("On line H, with the
-blocks laid on it"). On line J (dc72c38ca), before
+on it, 90.6 to 116.1 s, and the bound was 140 s ("On line H, with the
+blocks laid on it"). Over a train's change of 2,394 paths those two
+lowerings did not hold: 104.3 to 105.4 s as the VM was and 155.0 to
+157.6 s with every processor busy, so the train withdrew them and the
+bound stays develop's **230 s** ("On a train's change, two loads apart").
+On line J (dc72c38ca), before
 those rules joined, stage 1 spent 55.6 to 86.9 s and the bound was 115 s
 ("On the driver's own jobs"). Before the stages became the driver's
 own, stage 1 spent about 204 s on develop 0442d3ba5, three and a half
@@ -400,8 +404,61 @@ it started.
 | 6 | every processor busy | 55.6 s | 113.7 s | 40.8 s | 6.4 s | 20.7 s |
 
 Their level, the median of the six, 108.85 s; one robust spread 8.75 s.
-**The bound is the level and three spreads, 135.1 s, written as 140 s**,
-the next 5 s up: above the most any run spent, idle or loaded.
+The bound was the level and three spreads, 135.1 s, written as 140 s,
+the next 5 s up: above the most any run spent, idle or loaded. It was
+measured over a change of 366 paths, and was withdrawn (below).
+
+## On a train's change, two loads apart
+
+The train that carried line H's bound, foldtrain4, laid on foldv
+(900a90cc4d) on 2026-12-25, ran over 140 s in four stage 1 runs of five on
+loaded build VMs (145.3 and 155.6 s among them). Its tree (598051cd3e),
+stage 1 by the driver itself (`ci/run-all.sh --tier commit` through
+`vm-run.sh`, the change read against 23bfd9a950 as the gate reads it:
+2,394 paths, 30 rules of a file's reach reading them, 7 of them every file,
+the change having touched what they judge by -- 366 paths and 3 on line H),
+six times on atomos-build10 between 08:13 and 08:37 CET after one run to
+warm it (105.2 s): three times as the VM was, at a load of 46 to 70 on
+its 64 processors, and three times with every logical processor busy
+besides, a loop of `bash` on each of its 64 at nice 19 started by
+`vm-run.sh`, the load 70 to 90 as each run began. `vm-gate.sh` refused the
+tree, based below a commit QA had refolded: the runs are a measurement, no
+verdict, they count for the bound alone, and no gate of the train cites
+them.
+
+| Run | Load | Clock | Processor | lint/rules | unsafe/rules | format/rustfmt |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | as it was | 39.7 s | 105.4 s | 39.7 s | 5.3 s | 13.8 s |
+| 2 | as it was | 39.0 s | 104.3 s | 38.9 s | 5.4 s | 14.0 s |
+| 3 | as it was | 39.0 s | 105.0 s | 39.0 s | 5.4 s | 14.0 s |
+| 4 | every processor busy | 81.2 s | 157.6 s | 62 s | 8.2 s | 24.1 s |
+| 5 | every processor busy | 85.5 s | 157.3 s | 63 s | 8.1 s | 24.0 s |
+| 6 | every processor busy | 69.2 s | 155.0 s | 62 s | 8.1 s | 23.3 s |
+
+The job's columns are its processor time. The runs fall in two groups,
+each within 1.5 s: the job did not vary, the load did. Their median,
+130.2 s, lies between the groups, and the median distance from it, 25.55 s,
+is half the distance between them: one robust spread 37.9 s, the level
+and three spreads 243.8 s. Over two loads the method measures the
+distance between the loads, not the job. The two lowerings to 155 s and
+140 s were measured over small changes, and a large stack broke them
+under load by its size alone, so the train withdrew them and the bound
+stays develop's 230 s. The next lowering is its own step of M0.213, on one
+load, the busy one, as QA's machines run: by these runs about 160 to
+175 s.
+
+Where the time went, by the line `lint/rules` says since this train (the
+rules' sum on their thread and the costliest eight; the first rule to
+parse a file pays for it): 35.2 to 36.0 s as the VM was, 61.7 to 78.7 s
+busy; `C-OWNERS-1` 3.5 s (6.0 to 9.1 s busy), `C-PROCESS-3` 2.7 s (4.4 to
+6.5 s), `C-NAMES-1` 2.5 s (5.0 to 6.1 s), `C-DATA-1` 2.1 s, `C-DIGEST-1`
+and `C-PROCESS-2` 1.7 to 1.8 s each. No rule dominates, and no file is
+read twice since the fold: the shared reading lexes and parses each once,
+the change rule of makeshifts the one parse beside it, of a few files.
+`C-PROCESS-3`, a rule of the tree's reach though what it finds in a file
+rests on the file and the Shell's, was made one of a file's reach; over
+this change it still read every file, the change having touched the
+Shell's.
 
 ## Limitations
 
