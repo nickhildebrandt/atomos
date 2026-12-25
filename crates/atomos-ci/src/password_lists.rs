@@ -441,7 +441,12 @@ fn held(
                 )))
             })
             .and_then(|()| {
-                std::fs::rename(&fetching, &path).map_err(|error| {
+                atomos_syscall_process::replacement::moved(
+                    atomos_syscall_process::replacement::Name::path(&fetching),
+                    atomos_syscall_process::replacement::Name::path(&path),
+                    atomos_syscall_process::replacement::Existing::Replaced,
+                )
+                .map_err(|error| {
                     Unheld::Failed(format!(
                         "{} could not be put in its place: {}",
                         path.display(),
