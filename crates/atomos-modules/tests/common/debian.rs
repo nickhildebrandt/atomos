@@ -5,6 +5,7 @@
 //! from them (Q-375) -- there is no base image to start from.
 
 use atomos_engine::index::Catalogue;
+use atomos_engine::mirror::{self, Mirrors};
 use atomos_engine::upstream::Unfetched;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::Error;
@@ -37,14 +38,16 @@ impl Debian {
         let registry = atomos_modules::registry().expect("it registers");
         let cache = atomos_engine::store::Cache::none();
         let heard = atomos_engine::upstream::ask(
-            &registry,
-            &cache,
+            (&registry, &cache),
             true,
+            (&Mirrors::network(), &[]),
             &fetch,
             std::time::SystemTime::now(),
         );
-        let (catalogue, _) =
-            atomos_engine::index::read(&heard.indexes, &cache, &fetch).expect("the indexes");
+        let (catalogue, _) = atomos_engine::index::read(&heard.indexes, &cache, &|path: &str| {
+            fetch(&mirror::address(path))
+        })
+        .expect("the indexes");
         Self {
             catalogue,
             epoch: heard.asked.epoch(),
@@ -52,9 +55,12 @@ impl Debian {
         }
     }
 
-    /// A package's file, at `url`, of `size` bytes.
-    pub(crate) fn fetch(&self, url: &str, size: u64) -> Result<Vec<u8>, Unfetched> {
-        self.client.bytes(url, size).map_err(Unfetched::from)
+    /// A package's file, at `path` below the archives' root, of `size`
+    /// bytes: from Debian's network.
+    pub(crate) fn fetch(&self, path: &str, size: u64) -> Result<Vec<u8>, Unfetched> {
+        self.client
+            .bytes(&mirror::address(path), size)
+            .map_err(Unfetched::from)
     }
 }
 

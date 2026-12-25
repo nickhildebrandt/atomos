@@ -6,5 +6,5 @@ archive 0bf084a89cd70184dbbd24ac19dadd8214ea67370c4b5d0a255a140a7adb4514
 release http://deb.dRelease 1789199741
 index main/biges aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 56620099
 index main/binary-hurd-amd64/Packages absent
-release http://deb.debian.org/debian-nRelease 1791300000
+release debian-nRelease 1791300000
 index main/binary-amd64/Packages bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb t

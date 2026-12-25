@@ -5,6 +5,7 @@
 //! snapshot.debian.org's imports of it -- with nothing that reaches the
 //! network.
 
+use atomos_engine::mirror::Mirrors;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked};
 use atomos_modulekit::build::Build;
@@ -13,9 +14,15 @@ use atomos_modulekit::registry::Registry;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Release, Upstream};
 
-/// Where the fixtures' release files are, in Debian's archives.
-pub(crate) const TRIXIE: &str = "http://deb.debian.org/debian/dists/trixie/InRelease";
-pub(crate) const SECURITY: &str =
+/// Where the fixtures' release files are, below the root of Debian's
+/// archives.
+pub(crate) const TRIXIE: &str = "debian/dists/trixie/InRelease";
+pub(crate) const SECURITY: &str = "debian-security/dists/trixie-security/InRelease";
+
+/// And where Debian's network serves them, which a build machine that
+/// names no mirror asks.
+pub(crate) const TRIXIE_AT: &str = "http://deb.debian.org/debian/dists/trixie/InRelease";
+pub(crate) const SECURITY_AT: &str =
     "http://deb.debian.org/debian-security/dists/trixie-security/InRelease";
 
 /// A module that installs from Debian's archive, as the apt module does: its
@@ -42,8 +49,8 @@ impl Module for Debian {
         Ok(())
     }
     fn upstream(&self) -> Option<Upstream> {
-        let release = |url: &str| Release {
-            url: url.to_owned(),
+        let release = |path: &str| Release {
+            path: path.to_owned(),
             indexes: vec![
                 "main/binary-amd64/Packages".to_owned(),
                 // Named by no release file: said to be absent, and in the state as such.
@@ -65,12 +72,19 @@ impl Module for Debian {
 pub(crate) fn answered(trixie: &'static str) -> Asked {
     let fetch = move |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
         match url {
-            TRIXIE => Ok(super::fixture("openpgp", trixie)),
-            SECURITY => Ok(super::fixture("openpgp", "trixie-security.InRelease")),
+            TRIXIE_AT => Ok(super::fixture("openpgp", trixie)),
+            SECURITY_AT => Ok(super::fixture("openpgp", "trixie-security.InRelease")),
             other => Err(not_found(other)),
         }
     };
-    upstream::ask(&with_debian(), &Cache::none(), true, &fetch, super::then()).asked
+    upstream::ask(
+        (&with_debian(), &Cache::none()),
+        true,
+        (&Mirrors::network(), &[]),
+        &fetch,
+        super::then(),
+    )
+    .asked
 }
 
 /// Where snapshot.debian.org keeps an archive's import.

@@ -482,7 +482,8 @@ fn ready(
     })?;
     // The invocation's one fetch scheduler, which every build of it shares.
     let prepared = as_recorded(prepared, recorded.zip(record), (&display, &read), route)?
-        .fetching(crate::fetching::shared()?);
+        .fetching(crate::fetching::shared()?)
+        .reaching(crate::fetching::reaching()?);
     Ok(Ready {
         display,
         read,
@@ -1190,6 +1191,9 @@ fn summary(
     }
     if let Some(archive) = archive_said(&built.upstream) {
         summary.row(["Archive", &archive]);
+    }
+    if let Some(mirror) = &built.mirror {
+        summary.row(["Mirror", mirror]);
     }
     summary.row([
         "Steps",
@@ -2006,6 +2010,11 @@ mod tests {
             bytes: 1,
             material: Material::default(),
             fetched: atomos_oci::fetch::Totals::default(),
+            mirror: Some(
+                "http://ftp.de.debian.org/debian, the first of 2 candidates whose answer held, \
+                 in 0.20 s"
+                    .to_owned(),
+            ),
             manifest: manifest::Manifest {
                 steps: vec![
                     step("Add users", "1", outcomes[0].clone()),
@@ -2158,10 +2167,28 @@ mod tests {
             "at least 0.0 s: the steps one after another took 0.0 s; their programs' processor \
              time is not known: a test of the summary",
             "signed with the db key in keys",
+            "http://ftp.de.debian.org/debian, the first of 2 candidates whose answer held",
             "Files",
         ] {
             assert!(said.contains(row), "{row:?} in {said}");
         }
+        // A build that installed nothing reached no mirror, and says none.
+        let unreached = format!(
+            "{:?}",
+            super::summary(
+                &display,
+                &named,
+                &read,
+                &Built {
+                    mirror: None,
+                    ..built()
+                },
+                std::path::Path::new("keys"),
+                &route,
+            )
+        );
+        assert!(!unreached.contains("Mirror"), "{unreached}");
+        assert!(unreached.contains("Build complete"), "{unreached}");
     }
 
     #[test]

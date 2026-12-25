@@ -79,7 +79,7 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
                 version: "13.8+deb13u1".to_owned(),
                 architecture: "amd64".to_owned(),
                 sha256: None,
-                url: None,
+                path: None,
                 built_from: None,
                 source: Some(source("base-files", "13.8+deb13u1")),
                 built_using: Vec::new(),
@@ -90,7 +90,7 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
                 version: "1.7.24-1".to_owned(),
                 architecture: "amd64".to_owned(),
                 sha256: None,
-                url: None,
+                path: None,
                 built_from: None,
                 source: Some(source("containerd", "1.7.24-1")),
                 built_using: Vec::new(),
@@ -104,7 +104,7 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
                 version: "6.12.57-1".to_owned(),
                 architecture: "amd64".to_owned(),
                 sha256: None,
-                url: None,
+                path: None,
                 built_from: None,
                 source: Some(source("linux-signed-amd64", "6.12.57+deb13u1")),
                 built_using: vec![source("linux", "6.12.57-1")],
@@ -115,7 +115,7 @@ fn what_dpkg_says_is_installed_is_what_the_record_lists() {
                 version: "1:1.3.dfsg+really1.3.1-1+b1".to_owned(),
                 architecture: "amd64".to_owned(),
                 sha256: None,
-                url: None,
+                path: None,
                 built_from: None,
                 source: Some(source("zlib", "1:1.3.dfsg+really1.3.1-1")),
                 built_using: Vec::new(),
@@ -174,7 +174,7 @@ fn a_package_atomos_built_is_recorded_by_its_file_and_the_source_it_was_built_fr
             version: "2.4.5".to_owned(),
             architecture: "amd64".to_owned(),
             sha256: Some("ab".repeat(32)),
-            url: None,
+            path: None,
             built_from: Some(source.to_owned()),
             source: Some(manifest::Source {
                 name: "atomos-openzfs".to_owned(),
@@ -351,8 +351,8 @@ fn the_archive_is_recorded_as_the_build_knew_it() {
 
 /// trixie's release file and trixie-security's, as a build verified them.
 fn releases(snapshot: Option<&str>) -> Vec<ReleaseFile> {
-    let release = |url: &str, date| ReleaseFile {
-        url: url.to_owned(),
+    let release = |path: &str, date| ReleaseFile {
+        path: path.to_owned(),
         date,
         indexes: vec![Named {
             path: "main/binary-amd64/Packages".to_owned(),
@@ -362,12 +362,9 @@ fn releases(snapshot: Option<&str>) -> Vec<ReleaseFile> {
         snapshot: snapshot.map(str::to_owned),
     };
     vec![
+        release("debian/dists/trixie/InRelease", 1_791_360_562),
         release(
-            "http://deb.debian.org/debian/dists/trixie/InRelease",
-            1_791_360_562,
-        ),
-        release(
-            "http://deb.debian.org/debian-security/dists/trixie-security/InRelease",
+            "debian-security/dists/trixie-security/InRelease",
             1_791_400_000,
         ),
     ]
