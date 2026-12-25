@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The memory a machine is given, reserved before it starts from the run
+//! that admits the tests beside it: admission by reservation.
+//!
+//! A host that runs many machines at once -- the CI's acceptance tests,
+//! each booting machines of its own -- has to know what each machine
+//! holds before it starts, not after: a machine's memory is given it by the
+//! host as its kernel first touches it, and atomos's kernel touches all of
+//! it as it starts (`init_on_free=1` clears every page it frees, and at boot
+//! it frees them all). A run that admitted its tests by what each held the
+//! last time let twenty-one start in 241.9 GiB whose machines then asked
+//! for more than that together, and the host's kernel killed one at random
+//! (atomos-build17, 2026-12-24, after a plane machine's floor became 16 GiB,
+//! Q-513).
+//!
+//! So both sides that start machines reserve their memory first
+//! ([`Reservation::named_by`]) where their run names a broker of the host's
+//! memory in their environment ([`BROKER`], and the test's account at it in
+//! [`ACCOUNT`]), and hold the reservation until the machines have ended:
+//! `atomos test` the memory of every machine a boot of its starts, in one
+//! request before the first of them, and the acceptance tests' harness each
+//! machine's as it starts it. The broker answers when the memory is free:
+//! machines whose memory does not fit beside the others wait for room
+//! instead of starting. Where no broker is named -- a person running
+//! `atomos test`, a test run by itself -- nothing is reserved, and the
+//! machines start at once.
+//!
+//! ## The protocol
+//!
+//! A reservation is one connection to the broker's Unix socket, a stream:
+//! the machine's side writes one line, `reserve <account> <mebibytes>`,
+//! and reads one line back, `granted` once the memory is its, or
+//! `refused <why>` where it never can be. A granted reservation is held
+//! for as long as the connection is open; closing it -- the
+//! [`Reservation`] dropped, or the process ending however it ends -- gives
+//! the memory back. Its other side is the CI's driver
+//! (`atomos_ci::admission`).
+
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+
+/// The variable that names the broker's socket.
+pub const BROKER: &str = "ATOMOS_MEMORY_BROKER";
+
+/// The variable that names the account the test's machines are reserved
+/// under, at the broker [`BROKER`] names.
+pub const ACCOUNT: &str = "ATOMOS_MEMORY_ACCOUNT";
+
+/// The word a request starts with.
+pub const RESERVE: &str = "reserve";
+
+/// The broker's answer to a request it granted.
+pub const GRANTED: &str = "granted";
+
+/// The word the broker's answer to a request it refused starts with.
+pub const REFUSED: &str = "refused";
+
+/// Why the memory of a machine could not be reserved.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// A broker is named, and no account at it.
+    #[error("{BROKER} names a broker of the host's memory, and {ACCOUNT} no account at it")]
+    Unaccounted,
+    /// The broker could not be reached, or the request not written.
+    #[error("the broker of the host's memory at {} could not be asked", broker.display())]
+    Unreachable {
+        /// Its socket.
+        broker: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The broker ended the connection without an answer.
+    #[error("the broker of the host's memory at {} ended before it answered", broker.display())]
+    Unanswered {
+        /// Its socket.
+        broker: PathBuf,
+    },
+    /// The broker refused the reservation.
+    #[error("the broker of the host's memory refused {mebibytes} MiB: {why}")]
+    Refused {
+        /// What was asked.
+        mebibytes: u64,
+        /// What it said.
+        why: String,
+    },
+    /// The broker answered what no broker answers.
+    #[error("the broker of the host's memory answered {answer:?}")]
+    Unread {
+        /// What it answered.
+        answer: String,
+    },
+}
+
+/// The memory of machines, reserved -- held until this is dropped -- or
+/// none where no broker was named.
+#[derive(Debug)]
+pub struct Reservation {
+    /// The connection the reservation is held by.
+    held: Option<UnixStream>,
+}
+
+impl Reservation {
+    /// `mebibytes` -- what the machines about to start are given together
+    /// -- reserved at the broker the environment's variables name
+    /// ([`BROKER`], [`ACCOUNT`]), each read by `variable` -- the process's
+    /// own, `std::env::var_os`, as its caller starts machines: once the
+    /// broker grants them, which is when they are free; at once and nothing
+    /// reserved where no broker is named. One set empty names nothing, and
+    /// an account that is no UTF-8 none.
+    ///
+    /// # Errors
+    ///
+    /// As [`Reservation::taken`].
+    pub fn named_by(
+        mebibytes: u64,
+        variable: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Self, Error> {
+        let named = |name: &str| variable(name).filter(|value| !value.is_empty());
+        Self::taken(
+            mebibytes,
+            named(BROKER).map(PathBuf::from).as_deref(),
+            named(ACCOUNT).and_then(|account| account.into_string().ok()),
+        )
+    }
+
+    /// `mebibytes` reserved at `broker` under `account`, waited for until
+    /// the broker grants them; nothing reserved where `broker` is none.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unaccounted`] where a broker is named without an account,
+    /// [`Error::Unreachable`] where it cannot be asked, [`Error::Refused`]
+    /// where it refuses, [`Error::Unanswered`] where it ends without an
+    /// answer, and [`Error::Unread`] where it answers what no broker does.
+    pub fn taken(
+        mebibytes: u64,
+        broker: Option<&Path>,
+        account: Option<String>,
+    ) -> Result<Self, Error> {
+        let Some(broker) = broker else {
+            return Ok(Self { held: None });
+        };
+        let account = account.ok_or(Error::Unaccounted)?;
+        let unreachable = |source| Error::Unreachable {
+            broker: broker.to_path_buf(),
+            source,
+        };
+        let mut stream = UnixStream::connect(broker).map_err(unreachable)?;
+        stream
+            .write_all(format!("{RESERVE} {account} {mebibytes}\n").as_bytes())
+            .map_err(unreachable)?;
+        let mut answer = String::new();
+        BufReader::new(&stream)
+            .read_line(&mut answer)
+            .map_err(unreachable)?;
+        let answer = answer.strip_suffix('\n').ok_or(Error::Unanswered {
+            broker: broker.to_path_buf(),
+        })?;
+        if answer == GRANTED {
+            return Ok(Self { held: Some(stream) });
+        }
+        match answer.strip_prefix(REFUSED) {
+            Some(why) => Err(Error::Refused {
+                mebibytes,
+                why: why.trim_start().to_owned(),
+            }),
+            None => Err(Error::Unread {
+                answer: answer.to_owned(),
+            }),
+        }
+    }
+
+    /// Whether memory is held: none where no broker was named.
+    #[must_use]
+    pub fn held(&self) -> bool {
+        self.held.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    use std::os::unix::net::UnixListener;
+    use std::path::Path;
+
+    use super::{Error, GRANTED, Reservation};
+
+    /// A broker at `socket` that answers its first request `answer`, and
+    /// then says how long the connection was held: what it read, and
+    /// whether the reservation's side closed it.
+    fn broker(socket: &Path, answer: &'static str) -> std::thread::JoinHandle<(String, bool)> {
+        let listener = UnixListener::bind(socket).expect("a socket of the test's own");
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("a reservation connects");
+            let mut reader = BufReader::new(&stream);
+            let mut request = String::new();
+            reader.read_line(&mut request).expect("a request");
+            (&stream).write_all(answer.as_bytes()).expect("answered");
+            // Its side ended once it answered, so that a machine waiting
+            // for an answer it never gives reads the end.
+            stream
+                .shutdown(std::net::Shutdown::Write)
+                .expect("its side ended");
+            let mut rest = Vec::new();
+            let closed = reader.read_to_end(&mut rest).is_ok() && rest.is_empty();
+            (request, closed)
+        })
+    }
+
+    /// Verifies: REQ-CI-641. Technique: state transition. Oracle:
+    /// specification (the protocol in the module's documentation).
+    #[test]
+    fn a_granted_reservation_is_held_until_it_is_dropped_and_asks_by_its_account() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let socket = directory.path().join("broker");
+        let broker = broker(&socket, "granted\n");
+        let reservation =
+            Reservation::taken(16_384, Some(&socket), Some("7".to_owned())).expect("granted");
+        assert!(reservation.held());
+        drop(reservation);
+        let (request, closed) = broker.join().expect("the broker ran");
+        assert_eq!(request, "reserve 7 16384\n");
+        assert!(closed, "the reservation's end is the connection's");
+        assert_eq!(GRANTED, "granted");
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition. Oracle:
+    /// specification: no broker named, nothing reserved.
+    #[test]
+    fn without_a_broker_nothing_is_reserved_and_the_machine_starts_at_once() {
+        let reservation = Reservation::taken(16_384, None, None).expect("nothing to ask");
+        assert!(!reservation.held());
+        let none = Reservation::named_by(16_384, |_| None).expect("none named");
+        assert!(!none.held());
+        let empty = Reservation::named_by(16_384, |_| Some(OsString::new())).expect("empty");
+        assert!(!empty.held(), "a variable set empty names no broker");
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition. Oracle: specification:
+    /// what the machines are given is what is reserved, under the account
+    /// the environment names.
+    #[test]
+    fn machines_reserve_what_they_are_given_under_the_account_their_environment_names() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let socket = directory.path().join("broker");
+        let broker = broker(&socket, "granted\n");
+        let reservation = Reservation::named_by(17_920, |name| match name {
+            super::BROKER => Some(socket.clone().into_os_string()),
+            super::ACCOUNT => Some(OsString::from("3")),
+            _ => None,
+        })
+        .expect("granted");
+        drop(reservation);
+        let (request, _) = broker.join().expect("the broker ran");
+        assert_eq!(request, "reserve 3 17920\n");
+        let unaccounted = Reservation::named_by(17_920, |name| {
+            (name == super::BROKER).then(|| socket.clone().into_os_string())
+        })
+        .expect_err("a broker without an account");
+        assert!(matches!(unaccounted, Error::Unaccounted));
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition over the
+    /// broker's answers. Oracle: specification.
+    #[test]
+    fn a_refusal_an_end_without_an_answer_and_a_foreign_answer_are_each_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let asked = |name: &str, answer: &'static str| {
+            let socket = directory.path().join(name);
+            let broker = broker(&socket, answer);
+            let taken = Reservation::taken(512, Some(&socket), Some("1".to_owned()));
+            drop(broker.join());
+            taken.map(|_| ())
+        };
+        let refused = asked("refused", "refused nothing will free\n").expect_err("refused");
+        assert!(
+            matches!(&refused, Error::Refused { mebibytes: 512, why } if why == "nothing will free"),
+            "{refused:?}"
+        );
+        let unanswered = asked("unanswered", "").expect_err("no answer");
+        assert!(
+            matches!(unanswered, Error::Unanswered { .. }),
+            "{unanswered:?}"
+        );
+        let unread = asked("unread", "perhaps\n").expect_err("no broker's word");
+        assert!(
+            matches!(&unread, Error::Unread { answer } if answer == "perhaps"),
+            "{unread:?}"
+        );
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the broker of the host's memory refused 512 MiB: nothing will free"
+        );
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition. Oracle:
+    /// specification: a broker named is asked, or the start fails.
+    #[test]
+    fn a_broker_named_without_an_account_or_out_of_reach_fails_the_start() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let socket = directory.path().join("nobody");
+        let unaccounted = Reservation::taken(1, Some(&socket), None).expect_err("no account");
+        assert!(matches!(unaccounted, Error::Unaccounted));
+        let unreachable =
+            Reservation::taken(1, Some(&socket), Some("1".to_owned())).expect_err("nobody listens");
+        assert!(
+            atomos_error::said(&unreachable).starts_with(&format!(
+                "the broker of the host's memory at {} could not be asked",
+                socket.display()
+            )),
+            "{unreachable:?}"
+        );
+    }
+}
