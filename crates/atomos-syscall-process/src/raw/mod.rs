@@ -381,6 +381,13 @@ mod tests {
             // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
             "sysinfo",
             "Zeroable for sysinfo",
+            // a range of a file made to share another's blocks, by which a
+            // system is laid into a disk's file without a byte copied
+            // (roadmap M15.121, measurement 0370).
+            "ioctl_ficlonerange",
+            // a file's extents, by which a disk's file is seen to share its
+            // system's blocks (roadmap M15.121).
+            "ioctl_fiemap",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the

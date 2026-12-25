@@ -720,9 +720,11 @@ impl<'w, W: Write> Hashing<'w, W> {
 }
 
 /// How much has to be written at once before it is hashed on a thread of its
-/// own while it is written: an image goes through in one piece, and a thread
-/// for a header is more work than hashing the header.
-const TOGETHER: usize = 1 << 20;
+/// own while it is written: an image goes through in one piece, a stream
+/// copied through it in pieces of [`atomos_cryptography::digest::PIECE`],
+/// each one, and a thread for a header is more work than hashing the
+/// header.
+const TOGETHER: usize = atomos_cryptography::digest::PIECE;
 
 impl<W: Write> Write for Hashing<'_, W> {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -759,16 +761,15 @@ pub(crate) fn digest(bytes: &[u8]) -> String {
 }
 
 /// The SHA-256 of all `read` holds, spelled as [`Output::sha256`] is, read a
-/// stretch at a time: a system image is gigabytes.
+/// piece at a time ([`Sha256::update_from`]): a system image is gigabytes.
 ///
 /// # Errors
 ///
 /// What reading it said.
 pub fn digest_of(read: &mut dyn std::io::Read) -> Result<String, std::io::Error> {
-    let mut sink = std::io::sink();
-    let mut hashing = Hashing::new(&mut sink);
-    std::io::copy(read, &mut hashing)?;
-    Ok(hashing.sha256())
+    let mut hasher = Sha256::new();
+    hasher.update_from(read)?;
+    Ok(hex::encode(hasher.finish()))
 }
 
 /// What a finished build is held to before it is installed from (`atomos

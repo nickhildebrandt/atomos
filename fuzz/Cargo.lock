@@ -936,6 +936,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-secret",
  "atomos-syscall",
+ "atomos-syscall-process",
  "thiserror",
  "ureq",
  "ureq-proto",

@@ -14,17 +14,19 @@
 //! the deadline what `ureq` says is left of its timeout makes, however
 //! slowly a peer takes or gives its bytes.
 //!
-//! The addresses are tried in the resolver's order -- the C library's, A
-//! and AAAA as RFC 6724 sorts them -- and share the time to connect as
-//! `ureq` and curl share it: the first given 2^(n-1)/(2^n-1) of what is
-//! left, more than half, the next as much of what is left then, never less
-//! than 10 ms. Where an address fails early, the later ones inherit what it
-//! did not use, which `ureq`'s fixed shares gave up. Any failure moves on
-//! to the next address -- `ureq` stopped at one it did not take for the
-//! address's own, such as `EPERM` or `EACCES`, yet that is what a firewall
-//! of the machine's says when it refuses one family, and one that is no
-//! address's fails at once for each, costing nothing. The last failure is
-//! said.
+//! The addresses race by Happy Eyeballs (RFC 8305): in the resolver's
+//! order -- the C library's, A and AAAA as RFC 6724 sorts them -- the two
+//! families taking turns from the first's, each attempt begun 250 ms after
+//! the one before it, or at once where an attempt has just failed, and
+//! none given up while a later one is tried: the first connection made is
+//! kept, the others closed. A family whose network takes SYNs and never
+//! answers -- IPv6 on a build host whose route to it is broken -- so costs
+//! a quarter of a second, not the time to connect. The attempts share one
+//! deadline, the time to connect `ureq` names. Any failure moves on to the
+//! next address -- `ureq` stopped at one it did not take for the address's
+//! own, such as `EPERM` or `EACCES`, yet that is what a firewall of the
+//! machine's says when it refuses one family, and one that is no address's
+//! fails at once for each, costing nothing. The last failure is said.
 //!
 //! A proxy is taken only where the agent was handed one
 //! ([`crate::agent_through`]) for the scheme of the address asked for, and
@@ -50,10 +52,16 @@
 use std::fmt;
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
+use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::fs::OFlags;
+use atomos_syscall::net::{AddressFamily, SocketType};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{
     Buffers, ConnectionDetails, Connector, LazyBuffers, NextTimeout, Transport, time,
@@ -203,11 +211,7 @@ impl Connector for TcpConnector {
             None => details.addrs.clone(),
         };
         let within = ends.map(|ends| ends.saturating_duration_since(Instant::now()));
-        let stream = connected(&addresses, within, |address, share| match share {
-            Some(share) => TcpStream::connect_timeout(address, share),
-            None => TcpStream::connect(address),
-        })
-        .map_err(|error| {
+        let stream = raced(&addresses, within, ATTEMPT_DELAY).map_err(|error| {
             timed(
                 unreached(through.map(|(proxy, _)| proxy), error),
                 details.timeout,
@@ -433,56 +437,145 @@ fn timed(error: std::io::Error, timeout: NextTimeout) -> ureq::Error {
     }
 }
 
-/// The least share of the time to connect an address is given, as `ureq`
-/// gives it: enough for a SYN and its answer on a link nearby.
-const LEAST_SHARE: Duration = Duration::from_millis(10);
+/// How long an attempt to connect is given alone before the next address's
+/// begins beside it: RFC 8305's Connection Attempt Delay, at the 250 ms it
+/// recommends (section 5).
+const ATTEMPT_DELAY: Duration = Duration::from_millis(250);
 
-/// The share of `left` the first of `untried` addresses is given:
-/// 2^(n-1)/(2^n-1) of it, the first term of a halving series that sums to
-/// the whole -- all of it for the last address, more than half for any
-/// other -- never under [`LEAST_SHARE`], never over `left`.
-fn share(left: Duration, untried: usize) -> Duration {
-    // Past 64 addresses the share is half of what is left to the
-    // nanosecond; u128 holds a century's nanoseconds times 2^63.
-    let terms = u32::try_from(untried).unwrap_or(u32::MAX).clamp(1, 64);
-    let whole = (1_u128 << terms) - 1;
-    let first = 1_u128 << (terms - 1);
-    let nanos = left.as_nanos() * first / whole;
-    Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX))
-        .max(LEAST_SHARE)
-        .min(left)
-}
-
-/// The first of `addresses` that `connect` makes a connection to, each
-/// given its [`share`] of what is left of `within`, or as long as it takes
-/// where there is no bound; or the last failure.
-fn connected(
-    addresses: &[SocketAddr],
-    within: Option<Duration>,
-    mut connect: impl FnMut(&SocketAddr, Option<Duration>) -> Result<TcpStream, std::io::Error>,
-) -> Result<TcpStream, std::io::Error> {
-    let deadline = within.map(|within| Instant::now() + within);
-    let mut failed = std::io::Error::new(ErrorKind::AddrNotAvailable, "no address to connect to");
-    for (tried, address) in addresses.iter().enumerate() {
-        let given = match deadline {
-            None => None,
-            Some(deadline) => {
-                let left = deadline.saturating_duration_since(Instant::now());
-                if left.is_zero() {
-                    return Err(std::io::Error::new(
-                        ErrorKind::TimedOut,
-                        format!("no address of {} taken in time", addresses.len()),
-                    ));
-                }
-                Some(share(left, addresses.len() - tried))
-            }
-        };
-        match connect(address, given) {
-            Ok(stream) => return Ok(stream),
-            Err(error) => failed = error,
+/// `addresses` in the order they are tried (RFC 8305, section 4): the
+/// resolver's, the two families taking turns from the first's -- one
+/// address of a family, then one of the other, while both have any left --
+/// so that a family whose network does not answer holds up no more than
+/// every other attempt.
+fn interleaved(addresses: &[SocketAddr]) -> Vec<SocketAddr> {
+    let Some(first) = addresses.first() else {
+        return Vec::new();
+    };
+    let (preferred, other): (Vec<SocketAddr>, Vec<SocketAddr>) = addresses
+        .iter()
+        .partition(|address| address.is_ipv4() == first.is_ipv4());
+    let mut ordered = Vec::with_capacity(addresses.len());
+    let (mut preferred, mut other) = (preferred.into_iter(), other.into_iter());
+    loop {
+        match (preferred.next(), other.next()) {
+            (None, None) => return ordered,
+            (one, another) => ordered.extend(one.into_iter().chain(another)),
         }
     }
-    Err(failed)
+}
+
+/// A connection begun to `address` on a socket that does not wait for it:
+/// it is made once the socket is writable and holds no error.
+///
+/// # Errors
+///
+/// What the kernel answered at once: no route, no such family, a firewall
+/// of the machine's refusing it.
+fn begun(address: &SocketAddr) -> Result<OwnedFd, std::io::Error> {
+    let family = if address.is_ipv4() {
+        AddressFamily::INET
+    } else {
+        AddressFamily::INET6
+    };
+    let socket = atomos_syscall::net::socket(family, SocketType::STREAM, None)?;
+    atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK)?;
+    match atomos_syscall::net::connect(&socket, address) {
+        Ok(()) | Err(Errno::INPROGRESS) => Ok(socket),
+        Err(errno) => Err(errno.into()),
+    }
+}
+
+/// The first of `addresses` that takes a connection, by Happy Eyeballs
+/// (RFC 8305, section 5): tried in [`interleaved`] order, each begun
+/// `delay` after the one before it, or at once where an attempt has just
+/// failed, and none given up while another is tried -- the first made, the
+/// earliest begun of those that answer together, is kept and the others
+/// closed. All of it within `within`, or as long as
+/// it takes where there is no bound; else the last failure.
+///
+/// # Errors
+///
+/// No address taken in time, or the last failure where every address
+/// failed.
+fn raced(
+    addresses: &[SocketAddr],
+    within: Option<Duration>,
+    delay: Duration,
+) -> Result<TcpStream, std::io::Error> {
+    let deadline = within.map(|within| Instant::now() + within);
+    let ordered = interleaved(addresses);
+    let mut untried = ordered.iter().peekable();
+    let mut racing: Vec<OwnedFd> = Vec::new();
+    let mut failed = std::io::Error::new(ErrorKind::AddrNotAvailable, "no address to connect to");
+    let mut next = Instant::now();
+    loop {
+        let now = Instant::now();
+        if deadline.is_some_and(|deadline| now >= deadline) {
+            return Err(std::io::Error::new(
+                ErrorKind::TimedOut,
+                format!("no address of {} taken in time", addresses.len()),
+            ));
+        }
+        if racing.is_empty() || now >= next {
+            match untried.next() {
+                Some(address) => {
+                    match begun(address) {
+                        Ok(socket) => {
+                            racing.push(socket);
+                            next = now + delay;
+                        }
+                        Err(error) => {
+                            failed = error;
+                            next = now;
+                        }
+                    }
+                    continue;
+                }
+                None if racing.is_empty() => return Err(failed),
+                None => {}
+            }
+        }
+        let until = [untried.peek().map(|_| next), deadline]
+            .into_iter()
+            .flatten()
+            .min();
+        let mut waited: Vec<PollFd<'_>> = racing
+            .iter()
+            .map(|socket| PollFd::new(socket, PollFlags::OUT))
+            .collect();
+        atomos_syscall::io::retry_on_intr(|| {
+            let left =
+                until.map(|until| Timespec::from(until.saturating_duration_since(Instant::now())));
+            atomos_syscall::event::poll(&mut waited, left.as_ref())
+        })?;
+        let answered: Vec<usize> = waited
+            .iter()
+            .enumerate()
+            .filter(|(_, waited)| !waited.revents().is_empty())
+            .map(|(index, _)| index)
+            .collect();
+        drop(waited);
+        // The earliest begun first, as the resolver prefers it: the first
+        // made among those that answered is kept, and every one failed goes.
+        let mut gone = Vec::new();
+        for index in answered {
+            match atomos_syscall::net::sockopt::socket_error(&racing[index])? {
+                None => {
+                    let stream = TcpStream::from(racing.swap_remove(index));
+                    stream.set_nonblocking(false)?;
+                    return Ok(stream);
+                }
+                Some(errno) => {
+                    failed = errno.into();
+                    next = Instant::now();
+                    gone.push(index);
+                }
+            }
+        }
+        for index in gone.into_iter().rev() {
+            drop(racing.remove(index));
+        }
+    }
 }
 
 /// A TCP connection, its socket read and written within what `ureq` says
@@ -600,8 +693,8 @@ mod tests {
     use ureq::unversioned::transport::{LazyBuffers, NextTimeout, Transport as _};
 
     use super::{
-        Forwarding, LEAST_SHARE, TcpTransport, bound, connected, nagled_as, open, origin, share,
-        timed, unproxied,
+        ATTEMPT_DELAY, Forwarding, TcpTransport, bound, interleaved, nagled_as, open, origin,
+        raced, timed, unproxied,
     };
 
     /// The timeout `ureq` names for an answer, `after` from now; none where
@@ -722,58 +815,235 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_first_address_that_takes_a_connection_is_kept_each_given_a_share() {
-        // An AAAA record whose network is not there, an A record that
-        // refuses, a firewall of the machine's refusing a third, and the
-        // fourth listening: each moves on, in the resolver's order.
-        let listener = TcpListener::bind(address(0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        let unreachable = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 1));
-        let addresses = [unreachable, address(2), address(3), address(port)];
-        let mut given = Vec::new();
-        let stream = connected(&addresses, Some(Duration::from_secs(3)), |at, share| {
-            given.push((*at, share.expect("a share")));
-            match at.port() {
-                1 => Err(std::io::Error::from(ErrorKind::NetworkUnreachable)),
-                2 => Err(std::io::Error::from(ErrorKind::ConnectionRefused)),
-                3 => Err(std::io::Error::from(ErrorKind::PermissionDenied)),
-                _ => TcpStream::connect(at),
-            }
-        })
-        .expect("the fourth taken");
-        assert_eq!(stream.peer_addr().expect("its peer").port(), port);
-        assert_eq!(
-            given.iter().map(|(at, _)| *at).collect::<Vec<_>>(),
-            addresses
-        );
-        // The first is given 8/15 of the three seconds; each later one,
-        // what was left as the first of fewer -- all of it, the last.
-        let shares: Vec<_> = given.iter().map(|(_, share)| *share).collect();
-        assert!(shares[0] <= Duration::from_secs(3) * 8 / 15, "{shares:?}");
-        assert!(shares[0] > Duration::from_secs(1), "{shares:?}");
-        assert!(shares[1] > shares[0], "{shares:?}");
-        assert!(shares[2] > shares[1], "{shares:?}");
-        assert!(shares[3] > Duration::from_secs(2), "{shares:?}");
+    /// A port of the loopback address `at` names, of its family, bound and
+    /// held by the test and listened on by nothing: a SYN to it is answered
+    /// with a reset, and no other test takes the port while it is held.
+    fn refusing(at: SocketAddr) -> (std::os::fd::OwnedFd, SocketAddr) {
+        use atomos_syscall::net::{AddressFamily, SocketType};
+        let family = if at.is_ipv4() {
+            AddressFamily::INET
+        } else {
+            AddressFamily::INET6
+        };
+        let held = atomos_syscall::net::socket(family, SocketType::STREAM, None).expect("a socket");
+        atomos_syscall::net::bind(&held, &at).expect("bound");
+        let at = atomos_syscall::net::getsockname(&held)
+            .and_then(SocketAddr::try_from)
+            .expect("its address");
+        (held, at)
+    }
+
+    /// A loopback listener that takes SYNs and never answers them: its
+    /// queue of one is full -- two connections, Linux's backlog and one
+    /// more -- so the kernel drops every SYN after them, as a network that
+    /// swallows a family does. Held for as long as the value lives.
+    fn silent() -> (std::os::fd::OwnedFd, [TcpStream; 2], SocketAddr) {
+        use atomos_syscall::net::{AddressFamily, SocketType};
+        let listener = atomos_syscall::net::socket(AddressFamily::INET, SocketType::STREAM, None)
+            .expect("a socket");
+        atomos_syscall::net::bind(&listener, &address(0)).expect("bound");
+        atomos_syscall::net::listen(&listener, 1).expect("listening");
+        let at = atomos_syscall::net::getsockname(&listener)
+            .and_then(SocketAddr::try_from)
+            .expect("its address");
+        let filled = [
+            TcpStream::connect(at).expect("the first in its queue"),
+            TcpStream::connect(at).expect("the second in its queue"),
+        ];
+        (listener, filled, at)
     }
 
     #[test]
-    fn a_share_is_the_first_of_a_halving_series_never_under_ten_milliseconds() {
-        let ten = Duration::from_secs(10);
-        assert_eq!(share(ten, 1), ten);
-        assert_eq!(share(ten, 2), ten * 2 / 3);
-        // A registry's eight A records: the first given more than half,
-        // where an equal share gave it 1.25 s -- one lost SYN's
-        // retransmission.
-        assert_eq!(share(ten, 8), Duration::from_nanos(5_019_607_843));
-        assert_eq!(share(ten, 100), ten / 2);
-        assert_eq!(share(ten, usize::MAX), ten / 2);
-        assert_eq!(share(Duration::from_millis(15), 8), LEAST_SHARE);
-        assert_eq!(
-            share(Duration::from_millis(4), 2),
-            Duration::from_millis(4),
-            "never more than is left"
+    fn an_address_that_fails_hands_over_to_the_next_at_once() {
+        // Requirement: a failed attempt starts the next one without the
+        // attempt delay (RFC 8305, section 5). Technique: a delay longer
+        // than the whole time to connect, an address the kernel refuses as it is asked (the limited
+        // broadcast, ENETUNREACH), one that answers with a reset, and a
+        // listener. Oracle: the listener's connection, within the time.
+        let listener = TcpListener::bind(address(0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let (_held, refusing) = refusing(address(0));
+        let broadcast = SocketAddr::from(([255, 255, 255, 255], 80));
+        let stream = raced(
+            &[broadcast, refusing, address(port)],
+            Some(Timeout::Answer.duration()),
+            // Longer than the bound: waited for, it would fail the test.
+            Timeout::Answer.duration() * 2,
+        )
+        .expect("the third taken");
+        assert_eq!(stream.peer_addr().expect("its peer").port(), port);
+        // A socket whose calls wait, as every one this step hands on is.
+        let flags = atomos_syscall::fs::fcntl_getfl(&stream).expect("its flags");
+        assert!(
+            !flags.contains(atomos_syscall::fs::OFlags::NONBLOCK),
+            "{flags:?}"
         );
+    }
+
+    #[test]
+    fn an_address_that_never_answers_is_raced_by_the_next_after_the_delay() {
+        // Requirement: an attempt that neither succeeds nor fails holds the
+        // next one up by the attempt delay alone (RFC 8305, section 5).
+        // Technique: a listener whose queue drops every SYN, first; a
+        // listener that answers, second. Oracle: the second's connection,
+        // made no sooner than the delay.
+        let (_listener, _filled, silent) = silent();
+        let answering = TcpListener::bind(address(0)).expect("a port");
+        let port = answering.local_addr().expect("its address").port();
+        let started = std::time::Instant::now();
+        let stream = raced(
+            &[silent, address(port)],
+            Some(Timeout::Answer.duration()),
+            ATTEMPT_DELAY,
+        )
+        .expect("the second taken");
+        assert!(
+            started.elapsed() >= ATTEMPT_DELAY,
+            "{:?}",
+            started.elapsed()
+        );
+        assert_eq!(stream.peer_addr().expect("its peer").port(), port);
+    }
+
+    /// How long a connection takes to a name whose first family's
+    /// addresses take SYNs and never answer -- IPv6 on a host whose route
+    /// to it is broken -- and whose other family's answer: one of each, and
+    /// two of each, the silent family first as RFC 6724 sorts IPv6 first.
+    /// The time to connect of the OCI client's agent, 10 s, bounds it.
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when measurement 0370 is taken again, alone, in a release build"]
+    fn a_connection_where_one_family_never_answers() {
+        const RUNS: usize = 21;
+        let (_one, _filled_one, first) = silent();
+        let (_two, _filled_two, second) = silent();
+        let answering = TcpListener::bind(address(0)).expect("a port");
+        let port = answering.local_addr().expect("its address").port();
+        // The silent family stands in for IPv6 here: the loopback's IPv4
+        // listeners are interleaved as the other family's would be.
+        println!("addresses\tfastest ms\tmedian ms\tslowest ms");
+        for (named, addresses) in [
+            ("one silent, one answering", vec![first, address(port)]),
+            (
+                "two silent, then two answering",
+                vec![first, second, address(port), address(port)],
+            ),
+        ] {
+            let mut runs = Vec::new();
+            for _ in 0..RUNS {
+                let started = std::time::Instant::now();
+                // Taken in the order given: what interleaving would do with
+                // two families is the measurement's second row by hand.
+                let ordered: Vec<SocketAddr> = match addresses.as_slice() {
+                    [one, two, three, four] => vec![*one, *three, *two, *four],
+                    other => other.to_vec(),
+                };
+                let stream = raced(&ordered, Some(Duration::from_secs(10)), ATTEMPT_DELAY)
+                    .expect("connected");
+                runs.push(started.elapsed());
+                drop(stream);
+                drop(answering.accept().expect("accepted"));
+            }
+            runs.sort_unstable();
+            let milliseconds = |run: Duration| run.as_secs_f64() * 1e3;
+            println!(
+                "{named}\t{:.1}\t{:.1}\t{:.1}",
+                milliseconds(runs[0]),
+                milliseconds(runs[RUNS / 2]),
+                milliseconds(runs[RUNS - 1])
+            );
+        }
+    }
+
+    #[test]
+    fn an_earlier_attempt_still_racing_is_waited_for_once_the_last_has_failed() {
+        // Requirement: no attempt is given up while another is tried (RFC
+        // 8305, section 5): once every address is begun and the last
+        // fails, the earlier one still racing is waited for to the end.
+        // Technique: a silent IPv4 listener first, then an IPv6 loopback
+        // port that refuses, the families taking turns. Oracle: the
+        // deadline's timeout, not the refusal, said last.
+        let (_listener, _filled, silent) = silent();
+        let (_held, refusing) = refusing(SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 0)));
+        let waited = raced(&[silent, refusing], Some(ATTEMPT_DELAY * 3), ATTEMPT_DELAY)
+            .expect_err("never answered");
+        assert_eq!(waited.kind(), ErrorKind::TimedOut);
+        assert_eq!(waited.to_string(), "no address of 2 taken in time");
+    }
+
+    #[test]
+    fn once_the_time_to_connect_has_passed_no_address_is_tried_or_waited_for() {
+        let late = raced(&[address(1)], Some(Duration::ZERO), ATTEMPT_DELAY).expect_err("too late");
+        assert_eq!(late.kind(), ErrorKind::TimedOut);
+        assert_eq!(late.to_string(), "no address of 1 taken in time");
+        // One begun and never answered: given up at the deadline.
+        let (_listener, _filled, silent) = silent();
+        let given_up =
+            raced(&[silent], Some(ATTEMPT_DELAY), ATTEMPT_DELAY).expect_err("never answered");
+        assert_eq!(given_up.kind(), ErrorKind::TimedOut);
+        assert_eq!(given_up.to_string(), "no address of 1 taken in time");
+    }
+
+    #[test]
+    fn with_no_bound_each_address_takes_as_long_as_it_takes_and_the_last_failure_is_said() {
+        let (_first, one) = refusing(address(0));
+        let (_second, other) = refusing(address(0));
+        let failed = raced(&[one, other], None, ATTEMPT_DELAY).expect_err("none taken");
+        assert_eq!(failed.kind(), ErrorKind::ConnectionRefused);
+        let none = raced(&[], None, ATTEMPT_DELAY).expect_err("no address");
+        assert_eq!(none.kind(), ErrorKind::AddrNotAvailable);
+        assert_eq!(none.to_string(), "no address to connect to");
+    }
+
+    #[test]
+    fn the_families_take_turns_from_the_first_s() {
+        let v6 = |port| SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, port));
+        assert_eq!(
+            interleaved(&[v6(1), v6(2), v6(3), address(4), address(5)]),
+            [v6(1), address(4), v6(2), address(5), v6(3)]
+        );
+        assert_eq!(
+            interleaved(&[address(1), v6(2), v6(3), v6(4)]),
+            [address(1), v6(2), v6(3), v6(4)]
+        );
+        assert_eq!(interleaved(&[]), []);
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        #[test]
+        fn an_interleaving_keeps_every_address_and_each_family_s_order(
+            families in proptest::collection::vec(proptest::bool::ANY, 0..24),
+        ) {
+            // Technique: property over every sequence of families; oracle:
+            // RFC 8305 section 4 -- the same addresses, the first first,
+            // each family in the resolver's order, and the two alternating
+            // for as long as both have addresses left.
+            let addresses: Vec<SocketAddr> = families
+                .iter()
+                .zip(1_u16..)
+                .map(|(v4, port)| if *v4 {
+                    address(port)
+                } else {
+                    SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, port))
+                })
+                .collect();
+            let ordered = interleaved(&addresses);
+            let mut sorted = ordered.clone();
+            sorted.sort_by_key(SocketAddr::port);
+            proptest::prop_assert_eq!(&sorted, &addresses);
+            proptest::prop_assert_eq!(ordered.first(), addresses.first());
+            for family in [true, false] {
+                let ports = |list: &[SocketAddr]| -> Vec<u16> {
+                    list.iter().filter(|at| at.is_ipv4() == family).map(SocketAddr::port).collect()
+                };
+                proptest::prop_assert_eq!(ports(&ordered), ports(&addresses));
+            }
+            let fewer = families.iter().filter(|v4| **v4).count()
+                .min(families.iter().filter(|v4| !**v4).count());
+            for pair in ordered.windows(2).take((2 * fewer).saturating_sub(1)) {
+                proptest::prop_assert_ne!(pair[0].is_ipv4(), pair[1].is_ipv4());
+            }
+        }
     }
 
     #[test]
@@ -798,28 +1068,6 @@ mod tests {
             refused.to_string(),
             "io: atomos connects without a proxy, and a request names http://proxy.invalid:3128/"
         );
-    }
-
-    #[test]
-    fn with_no_bound_each_address_takes_as_long_as_it_takes_and_the_last_failure_is_said() {
-        let failed = connected(&[address(1), address(2)], None, |at, share| {
-            assert_eq!(share, None);
-            Err(std::io::Error::other(format!("refused at {}", at.port())))
-        })
-        .expect_err("none taken");
-        assert_eq!(failed.to_string(), "refused at 2");
-        let none = connected(&[], None, |_, _| unreachable!("no address")).expect_err("no address");
-        assert_eq!(none.kind(), ErrorKind::AddrNotAvailable);
-        assert_eq!(none.to_string(), "no address to connect to");
-    }
-
-    #[test]
-    fn once_the_time_to_connect_has_passed_no_address_is_tried() {
-        let passed = Some(Duration::ZERO);
-        let late = connected(&[address(1)], passed, |_, _| unreachable!("late"));
-        let late = late.expect_err("too late");
-        assert_eq!(late.kind(), ErrorKind::TimedOut);
-        assert_eq!(late.to_string(), "no address of 1 taken in time");
     }
 
     #[test]

@@ -190,6 +190,75 @@ pub fn ioctl_ficlone(to: impl AsFd, from: impl AsFd) -> Result<(), Errno> {
     raw::fs::ioctl_ficlone(to.as_fd(), from.as_fd())
 }
 
+/// `ioctl(FICLONERANGE)`: the `length` bytes of `to` from `to_offset` made
+/// those of `from` from `from_offset`, sharing their blocks -- no byte
+/// copied, and none of the disk taken twice. Each offset, and the length
+/// unless it reaches `from`'s end, a multiple of the file system's block.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::OPNOTSUPP`] or [`Errno::XDEV`] where
+/// the file systems cannot, [`Errno::INVAL`] for a range not on its
+/// blocks.
+pub fn ioctl_ficlonerange(
+    (to, to_offset): (impl AsFd, u64),
+    (from, from_offset): (impl AsFd, u64),
+    length: u64,
+) -> Result<(), Errno> {
+    raw::fs::ioctl_ficlonerange(to.as_fd(), to_offset, from.as_fd(), from_offset, length)
+}
+
+/// One extent of a file: a run of its bytes that lie together on its disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Extent {
+    /// Where in the file it begins, in bytes.
+    pub logical: u64,
+    /// How long it is, in bytes.
+    pub length: u64,
+    /// Whether its blocks are shared with another file's
+    /// (`FIEMAP_EXTENT_SHARED`): a reflink's, a snapshot's.
+    pub shared: bool,
+}
+
+/// `FIEMAP_FLAG_SYNC`: what was written made to reach the disk first, so
+/// that every extent is placed.
+const FIEMAP_FLAG_SYNC: u32 = 0x1;
+/// `FIEMAP_EXTENT_LAST`: the file's last extent.
+const FIEMAP_EXTENT_LAST: u32 = 0x1;
+/// `FIEMAP_EXTENT_SHARED`.
+const FIEMAP_EXTENT_SHARED: u32 = 0x2000;
+
+/// `ioctl(FS_IOC_FIEMAP)`: the extents of `file` among the `length` bytes
+/// from `start`, in order -- a hole is none -- what was written made to
+/// reach the disk first.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::OPNOTSUPP`] where the file system
+/// maps no extents (tmpfs), [`Errno::NOTTY`] for no regular file.
+pub fn ioctl_fiemap(file: impl AsFd, start: u64, length: u64) -> Result<Vec<Extent>, Errno> {
+    let end = start.saturating_add(length);
+    let mut extents = Vec::new();
+    let mut from = start;
+    while from < end {
+        let map = raw::fs::ioctl_fiemap(file.as_fd(), from, end - from, FIEMAP_FLAG_SYNC)?;
+        let mapped = &map.extents[..map.extents.len().min(map.mapped as usize)];
+        let Some(last) = mapped.last() else {
+            break;
+        };
+        extents.extend(mapped.iter().map(|extent| Extent {
+            logical: extent.logical,
+            length: extent.length,
+            shared: extent.flags & FIEMAP_EXTENT_SHARED != 0,
+        }));
+        if last.flags & FIEMAP_EXTENT_LAST != 0 {
+            break;
+        }
+        from = last.logical.saturating_add(last.length);
+    }
+    Ok(extents)
+}
+
 /// `syncfs(2)`: everything written to the file system an open file is on
 /// -- every file's data and every folder's names -- on its disk: one call
 /// for many files, where an `fsync(2)` each would wait for the disk once a
@@ -477,7 +546,80 @@ mod tests {
         let from = in_memory("from");
         let to = in_memory("to");
         assert_eq!(super::ioctl_ficlone(&to, &from), Err(Errno::OPNOTSUPP));
+        assert_eq!(
+            super::ioctl_ficlonerange((&to, 0), (&from, 0), 4096),
+            Err(Errno::OPNOTSUPP)
+        );
         let (reader, _writer) = std::io::pipe().expect("a pipe");
         assert!(super::ioctl_ficlone(&to, &reader).is_err());
+        assert!(super::ioctl_ficlonerange((&to, 0), (&reader, 0), 4096).is_err());
+        // `include/uapi/linux/fs.h`: one `__s64` and three `__u64`.
+        assert_eq!(size_of::<libc::file_clone_range>(), 32);
+    }
+
+    #[test]
+    fn a_file_s_extents_are_mapped_in_order_however_many_answers_they_take() {
+        const BYTES: u64 = 40;
+        const APART: u64 = 64 << 10;
+        // Requirement: every extent of a range is said, in order, with
+        // whether its blocks are shared, however many requests of
+        // `EXTENTS_AT_ONCE` it takes; a file system that maps none refuses.
+        // Technique: a file beside this test's program, in the build's
+        // directory (a file system that maps extents, as tmpfs does not),
+        // with a byte every 64 KiB written from its end back -- no write
+        // past its end, so that nothing is allocated ahead -- and holes
+        // between them. Oracle: one extent at each byte's block, none
+        // shared; tmpfs's refusal.
+        // `include/uapi/linux/fiemap.h`: `struct fiemap_extent` five
+        // `__u64`, two of them reserved, and four `__u32`, three reserved;
+        // `struct fiemap` two `__u64` and four `__u32` before its extents.
+        assert_eq!(size_of::<crate::raw::fs::FileExtent>(), 56);
+        assert_eq!(
+            size_of::<crate::raw::fs::ExtentMap>(),
+            32 + 56 * crate::raw::fs::EXTENTS_AT_ONCE as usize
+        );
+        assert_eq!(
+            super::ioctl_fiemap(in_memory("mapped"), 0, 4096),
+            Err(Errno::OPNOTSUPP)
+        );
+        let program = std::env::current_exe().expect("this test's program");
+        let directory =
+            tempfile::tempdir_in(program.parent().expect("its directory")).expect("a directory");
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(directory.path().join("holes"))
+            .expect("made");
+        file.set_len(BYTES * APART).expect("its length");
+        for at in (0..BYTES).rev() {
+            std::os::unix::fs::FileExt::write_all_at(&file, b"x", at * APART).expect("written");
+        }
+        let extents = match super::ioctl_fiemap(&file, 0, BYTES * APART) {
+            // A build directory on a file system that maps no extents --
+            // OpenZFS, tmpfs -- has nothing more to show here.
+            Err(Errno::OPNOTSUPP) => return,
+            extents => extents.expect("mapped"),
+        };
+        assert_eq!(
+            extents
+                .iter()
+                .map(|extent| extent.logical)
+                .collect::<Vec<_>>(),
+            (0..BYTES)
+                .map(|at| at * APART - at * APART % 4096)
+                .collect::<Vec<_>>(),
+            "{extents:?}"
+        );
+        assert!(
+            extents
+                .iter()
+                .all(|extent| !extent.shared && extent.length < APART)
+        );
+        // A range after the last byte: no extent.
+        assert_eq!(
+            super::ioctl_fiemap(&file, BYTES * APART, 4096).expect("mapped"),
+            []
+        );
     }
 }

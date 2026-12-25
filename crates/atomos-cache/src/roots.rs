@@ -50,7 +50,7 @@
 //! it or the root after it, never half of one.
 
 use std::collections::BTreeSet;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -188,17 +188,12 @@ pub enum Holding {
     Not,
 }
 
-/// The SHA-256 of the file at `path`, read a mebibyte at a time.
+/// The SHA-256 of the file at `path`, read a piece at a time
+/// ([`atomos_cryptography::digest::Sha256::update_from`]).
 fn digest_of(path: &Path) -> Result<[u8; DIGEST], std::io::Error> {
-    let mut file = std::fs::File::open(path)?;
     let mut hash = atomos_cryptography::digest::Sha256::new();
-    let mut buffer = vec![0u8; 1 << 20];
-    loop {
-        match file.read(&mut buffer)? {
-            0 => return Ok(hash.finish()),
-            read => hash.update(&buffer[..read]),
-        }
-    }
+    hash.update_from(&mut std::fs::File::open(path)?)?;
+    Ok(hash.finish())
 }
 
 /// The project a root is of: its file, as the cache names it, and the name

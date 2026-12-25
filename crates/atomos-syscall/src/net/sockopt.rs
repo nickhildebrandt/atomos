@@ -561,6 +561,18 @@ pub fn socket_type(socket: impl AsFd) -> Result<SocketType, Errno> {
     Ok(SocketType::from_raw(kind))
 }
 
+/// `getsockopt(SO_ERROR)`: the error the socket holds, cleared as it is
+/// read -- how a connection begun without waiting (`EINPROGRESS`) says,
+/// once the socket is writable, whether it was made: nothing where it was.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOTSOCK` for a descriptor of no socket.
+pub fn socket_error(socket: impl AsFd) -> Result<Option<Errno>, Errno> {
+    let held: libc::c_int = raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_ERROR)?;
+    Ok((held != 0).then(|| Errno::from_raw_os_error(held)))
+}
+
 /// `getsockopt(SO_ACCEPTCONN)`: whether the socket listens for
 /// connections -- `listen(2)` was called on it.
 ///
@@ -1344,5 +1356,43 @@ mod tests {
         let not_a_socket = Errno::from_raw_os_error(libc::ENOTSOCK);
         assert_eq!(super::socket_type(&pipe), Err(not_a_socket));
         assert_eq!(super::socket_is_listening(&pipe), Err(not_a_socket));
+        assert_eq!(super::socket_error(&pipe), Err(not_a_socket));
+    }
+
+    #[test]
+    fn a_connection_begun_without_waiting_says_its_end_once_and_then_nothing() {
+        // Requirement: a connection begun without waiting says, once the
+        // socket is writable, whether it was made. Technique: one to a
+        // loopback port bound and held by the test but listened on by
+        // nothing -- refused at once by the kernel, and no other test's --
+        // and one to a listener. Oracle: ECONNREFUSED, read once; nothing
+        // for the one made.
+        let begun = |address: std::net::SocketAddr| {
+            let socket =
+                super::super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+            crate::fs::fcntl_setfl(&socket, crate::fs::OFlags::NONBLOCK).expect("not waiting");
+            assert_eq!(
+                super::super::connect(&socket, &address),
+                Err(Errno::INPROGRESS)
+            );
+            let mut waited = [PollFd::new(&socket, PollFlags::OUT)];
+            crate::event::poll(&mut waited, None).expect("answered");
+            socket
+        };
+        let held =
+            super::super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        super::super::bind(&held, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let closed = super::super::getsockname(&held)
+            .and_then(std::net::SocketAddr::try_from)
+            .expect("its address");
+        let refused = begun(closed);
+        assert_eq!(
+            super::socket_error(&refused),
+            Ok(Some(Errno::from_raw_os_error(libc::ECONNREFUSED)))
+        );
+        assert_eq!(super::socket_error(&refused), Ok(None));
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let made = begun(listener.local_addr().expect("its address"));
+        assert_eq!(super::socket_error(&made), Ok(None));
     }
 }

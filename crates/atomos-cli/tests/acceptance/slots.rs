@@ -953,7 +953,7 @@ fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
     let held_of = |ending: &str| {
         let mut file = std::fs::File::open(output(at, ending)).expect("the part");
         let mut hasher = atomos_cryptography::digest::Sha256::new();
-        let bytes = std::io::copy(&mut file, &mut hasher).expect("read");
+        let bytes = hasher.update_from(&mut file).expect("read");
         Held {
             bytes,
             sha256: hasher.finish(),

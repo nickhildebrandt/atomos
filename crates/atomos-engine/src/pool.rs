@@ -327,10 +327,9 @@ fn held(kept: &Path, sha256: &str, size: u64) -> Option<File> {
     if !metadata.is_file() || metadata.len() != size {
         return None;
     }
-    let mut hasher = atomos_cryptography::digest::Sha256::new();
-    std::io::copy(&mut file, &mut hasher).ok()?;
+    let found = crate::manifest::digest_of(&mut file).ok()?;
     std::io::Seek::rewind(&mut file).ok()?;
-    (hex::encode(hasher.finish()) == sha256).then_some(file)
+    (found == sha256).then_some(file)
 }
 
 /// Put a package at `handed`, a file of this build's own, written by `fill`.

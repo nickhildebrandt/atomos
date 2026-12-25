@@ -443,27 +443,111 @@ pub(crate) fn raw_into(file: &mut std::fs::File, at: &Path, laid: &Laid<'_>) -> 
         .with_context(|| format!("making sure it reached {}", at.display()))
 }
 
-/// `stream`'s bytes written into `file` where it goes, read through what
-/// was opened when it was verified and hashed as they are written: every
-/// one of them, as many as it held then, and the bytes it was verified by
-/// -- a file shorter now, or written to since, is refused.
+/// `stream`'s bytes placed in `file` where it goes, from what was opened
+/// when it was verified, and held to what it was verified by: every one of
+/// them, as many as it held then, and the bytes it was verified by -- a
+/// file shorter now, or written to since, is refused.
+///
+/// Placed by sharing the source's blocks where the file system can
+/// ([`blocks_shared`]: XFS, Btrfs, ZFS's block cloning) -- no byte copied, and
+/// none of the disk taken twice -- the rest of a block read and written,
+/// and what lies there then read back from `file` and hashed. Where it
+/// cannot -- ext4, tmpfs, files of two file systems -- read and written a
+/// piece at a time, each hashed on its way ([`by_reading`]). A copy within
+/// the kernel (`copy_file_range(2)`) is no third way: what it copies would
+/// be read back to be hashed, which reading and writing does at once and
+/// faster (measurement 0370).
 fn streamed(file: &mut std::fs::File, stream: &Stream<'_>) -> Result<(), Error> {
     let held = stream.from;
-    std::io::Seek::rewind(&mut &held.file)?;
-    file.seek(SeekFrom::Start(stream.at))?;
-    let mut hashing = atomos_engine::manifest::Hashing::new(file);
-    let copied = std::io::copy(&mut (&held.file).take(held.bytes), &mut hashing)?;
-    if copied != held.bytes {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::UnexpectedEof,
-            format!(
-                "{copied} bytes of the {} it held when it was verified",
-                held.bytes
-            ),
-        )
-        .into());
+    let sha256 = if let Some(shared) = blocks_shared(&held.file, file, stream.at, held.bytes) {
+        // The rest of a block written alone: the read back below is the
+        // only hash that proves what lies in the disk.
+        file.seek(SeekFrom::Start(stream.at + shared))?;
+        let rest = copied((&held.file, shared), file, held.bytes - shared)?;
+        all_of(shared + rest, held)?;
+        file.seek(SeekFrom::Start(stream.at))?;
+        atomos_engine::manifest::digest_of(&mut (&mut *file).take(held.bytes))?
+    } else {
+        let (copied, sha256) = by_reading((&held.file, 0), file, stream.at, held.bytes)?;
+        all_of(copied, held)?;
+        sha256
+    };
+    held.unchanged(&sha256)
+}
+
+/// Refused where `copied` bytes are fewer than `held` held when it was
+/// verified: a file shorter now is never padded.
+///
+/// # Errors
+///
+/// Fewer bytes.
+fn all_of(copied: u64, held: &Held) -> Result<(), std::io::Error> {
+    if copied == held.bytes {
+        return Ok(());
     }
-    held.unchanged(&hashing.sha256())
+    Err(std::io::Error::new(
+        std::io::ErrorKind::UnexpectedEof,
+        format!(
+            "{copied} bytes of the {} it held when it was verified",
+            held.bytes
+        ),
+    ))
+}
+
+/// How many of the first `bytes` of `from` were made `into`'s at `at` by
+/// sharing their blocks (`FICLONERANGE`): every whole block of `from`'s
+/// file system among them. Nothing where it shares none -- a file system
+/// that cannot, another file system's file, `at` on no block's start, a
+/// source shorter now -- and every refusal is the same: the bytes are then
+/// read and written, which says any fault of the files themselves.
+fn blocks_shared(from: &std::fs::File, into: &std::fs::File, at: u64, bytes: u64) -> Option<u64> {
+    let block = from.metadata().ok()?.blksize();
+    let whole = bytes - bytes.checked_rem(block)?;
+    if whole == 0 || !at.is_multiple_of(block) {
+        return None;
+    }
+    atomos_syscall::fs::ioctl_ficlonerange((into, at), (from, 0), whole)
+        .ok()
+        .map(|()| whole)
+}
+
+/// `bytes` of `from` read from its offset and written into `into` at `at` a
+/// piece at a time ([`copied`]), each hashed as it is written --
+/// [`Hashing`] hashes a whole piece on a thread of its own while it is
+/// written: how many there were, fewer where `from` ends first, and their
+/// SHA-256.
+///
+/// [`Hashing`]: atomos_engine::manifest::Hashing
+///
+/// # Errors
+///
+/// What reading or writing said.
+fn by_reading(
+    from: (&std::fs::File, u64),
+    into: &mut std::fs::File,
+    at: u64,
+    bytes: u64,
+) -> Result<(u64, String), std::io::Error> {
+    into.seek(SeekFrom::Start(at))?;
+    let mut hashing = atomos_engine::manifest::Hashing::new(into);
+    let copied = copied(from, &mut hashing, bytes)?;
+    Ok((copied, hashing.sha256()))
+}
+
+/// `bytes` of `from` read from its offset and written into `into` where it
+/// stands, a piece at a time ([`atomos_cryptography::digest::in_pieces`]):
+/// how many there were, fewer where `from` ends first.
+///
+/// # Errors
+///
+/// What reading or writing said.
+fn copied(
+    (mut from, offset): (&std::fs::File, u64),
+    into: &mut dyn std::io::Write,
+    bytes: u64,
+) -> Result<u64, std::io::Error> {
+    from.seek(SeekFrom::Start(offset))?;
+    atomos_cryptography::digest::in_pieces(&mut from.take(bytes), |piece| into.write_all(piece))
 }
 
 /// A whole disk, opened to be written by this program alone once
@@ -1648,6 +1732,362 @@ pub(crate) mod tests {
             said.contains("5 bytes of the 8 it held when it was verified"),
             "{said}"
         );
+    }
+
+    /// A file of a build held as [`crate::install::finished::Held`] holds
+    /// one, `bytes`, in a memory file: on a file system of its own, between
+    /// which and any other the kernel copies nothing (`EXDEV`).
+    fn held_in_memory(bytes: &[u8]) -> crate::install::finished::Held {
+        let mut file = std::fs::File::from(
+            atomos_syscall::fs::memfd_create("held", atomos_syscall::fs::MemfdFlags::CLOEXEC)
+                .expect("a memory file"),
+        );
+        std::io::Write::write_all(&mut file, bytes).expect("written");
+        crate::install::finished::Held {
+            path: "held.raw".into(),
+            file,
+            bytes: bytes.len() as u64,
+            sha256: hex::encode(atomos_cryptography::digest::sha256(bytes)),
+        }
+    }
+
+    #[test]
+    fn a_stream_whose_blocks_cannot_be_shared_is_read_and_written_and_held_the_same() {
+        // Requirement: a system streamed from a file whose blocks the disk's
+        // file cannot share -- another file system's -- is written whole and
+        // held to the bytes it was verified by, as a shared one is.
+        // Technique: a memory file as the source, whose FICLONERANGE into a
+        // file of the test's directory is refused. Oracle: the bytes, and
+        // the refusal of a changed source.
+        let directory = tempfile::tempdir().expect("a directory");
+        let into = directory.path().join("disk.raw");
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&into)
+            .expect("made");
+        // More than two pieces, so that the source is read and written more
+        // than once, the whole of each hashed on a thread of its own.
+        let system: Vec<u8> = (0..atomos_cryptography::digest::PIECE * 5 / 2)
+            .map(|at| u8::try_from(at % 253).expect("under 253"))
+            .collect();
+        let held = held_in_memory(&system);
+        assert_eq!(super::blocks_shared(&held.file, &file, 0, held.bytes), None);
+        super::streamed(
+            &mut file,
+            &super::Stream {
+                at: 4096,
+                from: &held,
+            },
+        )
+        .expect("written");
+        let written = std::fs::read(&into).expect("there");
+        assert_eq!(&written[4096..], system.as_slice());
+        // Written to since it was verified: refused by what was written.
+        let mut changed = held_in_memory(b"a system");
+        changed.sha256 = hex::encode(atomos_cryptography::digest::sha256(b"another"));
+        let said = atomos_error::said(
+            super::streamed(
+                &mut file,
+                &super::Stream {
+                    at: 0,
+                    from: &changed,
+                },
+            )
+            .expect_err("changed")
+            .as_ref(),
+        );
+        assert!(
+            said.contains("held.raw changed after it was held to its record"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_disk_s_file_that_cannot_be_written_shares_nothing_and_is_said() {
+        // Requirement: a refusal to share blocks sends the stream to be read
+        // and written, which says the fault of the files themselves.
+        // Technique: a disk's file opened for reading alone, which
+        // FICLONERANGE refuses and a write refuses as no file to write
+        // (EBADF). Oracle: nothing shared, and the write's error.
+        let directory = tempfile::tempdir().expect("a directory");
+        let from = directory.path().join("system.raw");
+        std::fs::write(&from, vec![7_u8; 8192]).expect("written");
+        let held = crate::install::finished::Held::opened(&from).expect("opened");
+        let into = directory.path().join("disk.raw");
+        std::fs::write(&into, b"").expect("made");
+        let mut file = std::fs::File::open(&into).expect("opened");
+        assert_eq!(super::blocks_shared(&held.file, &file, 0, held.bytes), None);
+        let refused = super::streamed(&mut file, &super::Stream { at: 0, from: &held })
+            .expect_err("not open for writing");
+        assert_eq!(
+            refused
+                .downcast_ref::<std::io::Error>()
+                .and_then(std::io::Error::raw_os_error),
+            Some(atomos_syscall_process::Errno::BADF.raw_os_error())
+        );
+    }
+
+    #[test]
+    fn the_rest_of_a_shared_stream_is_written_from_its_offset_as_far_as_it_reaches() {
+        // Requirement: the part of a system after its shared blocks is
+        // written from where they end, and no further than asked or than
+        // the source reaches. Technique: a source of known bytes, copied
+        // from an offset within it and past its end. Oracle: the bytes
+        // written, and their count.
+        let source = held_in_memory(b"0123456789");
+        let mut written = Vec::new();
+        let copied = super::copied((&source.file, 4), &mut written, 3).expect("copied");
+        assert_eq!((copied, written.as_slice()), (3, &b"456"[..]));
+        let mut written = Vec::new();
+        let copied = super::copied((&source.file, 8), &mut written, 5).expect("copied");
+        assert_eq!((copied, written.as_slice()), (2, &b"89"[..]));
+    }
+
+    #[test]
+    fn a_stream_on_a_file_system_that_shares_blocks_is_placed_by_them_and_read_back() {
+        // Requirement: a system streamed into a disk's file on the file
+        // system of its build is placed by sharing its whole blocks, the
+        // rest of a block written, and held to the bytes it was verified by
+        // as they lie in the disk's file. Technique: the files beside this
+        // test's own program, in the build's directory -- XFS with reflinks
+        // on the build machines, where the blocks are shared; elsewhere read
+        // and written -- a system of two blocks and a part of a third, at a
+        // block's start and off one. Oracle: whether the file system shares
+        // at all (`FICLONE` asked of two files of its own), the extents the
+        // kernel maps as shared (`FS_IOC_FIEMAP`), the bytes, and the
+        // refusal of a source written to since it was verified, by what lies
+        // in the disk's file.
+        let program = std::env::current_exe().expect("this test's program");
+        let beside = program.parent().expect("its directory");
+        let directory = tempfile::tempdir_in(beside).expect("a directory beside it");
+        let from = directory.path().join("system.raw");
+        let system: Vec<u8> = (0..2 * 4096 + 100)
+            .map(|at| u8::try_from(at % 251).expect("under 251"))
+            .collect();
+        std::fs::write(&from, &system).expect("written");
+        let into = directory.path().join("disk.raw");
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&into)
+            .expect("made");
+        let held = crate::install::finished::Held::opened(&from).expect("opened");
+        // Whether this file system shares blocks at all, asked of the
+        // kernel with two files of its own: the oracle of what is shared.
+        let probe = directory.path().join("probe");
+        std::fs::write(&probe, vec![1_u8; 4096]).expect("written");
+        let shares = atomos_syscall::fs::ioctl_ficlone(
+            std::fs::File::create(directory.path().join("probed")).expect("made"),
+            std::fs::File::open(&probe).expect("opened"),
+        )
+        .is_ok();
+        // The whole blocks shared at a block's start -- two of XFS's and
+        // Btrfs's 4 KiB -- the rest written; off a block's start, none.
+        let block =
+            std::os::unix::fs::MetadataExt::blksize(&held.file.metadata().expect("its size"));
+        assert_eq!(
+            super::blocks_shared(&held.file, &file, 1 << 20, held.bytes),
+            shares
+                .then_some(held.bytes - held.bytes % block)
+                .filter(|whole| *whole > 0)
+        );
+        assert_eq!(
+            super::blocks_shared(&held.file, &file, 3 * 4096 + 512, held.bytes),
+            None
+        );
+        for at in [1 << 20, 3 * 4096 + 512] {
+            super::streamed(&mut file, &super::Stream { at, from: &held }).expect("placed");
+            if shares && at == 1 << 20 {
+                // What the stream placed by sharing lies in the disk's file
+                // as the source's blocks: every extent of its whole blocks
+                // shared, as the kernel maps them.
+                let whole = held.bytes - held.bytes % block;
+                match atomos_syscall::fs::ioctl_fiemap(&file, at, whole) {
+                    // OpenZFS clones blocks but maps no extents: what it
+                    // shared cannot be seen.
+                    Err(atomos_syscall_process::Errno::OPNOTSUPP) => {}
+                    extents => {
+                        let extents = extents.expect("its extents");
+                        assert!(
+                            !extents.is_empty() && extents.iter().all(|extent| extent.shared),
+                            "{extents:?}"
+                        );
+                        assert!(
+                            extents.iter().map(|extent| extent.length).sum::<u64>() >= whole,
+                            "{extents:?}"
+                        );
+                    }
+                }
+            }
+            let written = std::fs::read(&into).expect("there");
+            let at = usize::try_from(at).expect("small");
+            assert_eq!(&written[at..at + system.len()], system.as_slice());
+        }
+        // Written to since it was verified, the same length: what lies in
+        // the disk's file is the new bytes, and refused.
+        std::fs::write(&from, vec![0_u8; system.len()]).expect("written over");
+        let said = atomos_error::said(
+            super::streamed(
+                &mut file,
+                &super::Stream {
+                    at: 1 << 20,
+                    from: &held,
+                },
+            )
+            .expect_err("changed")
+            .as_ref(),
+        );
+        assert!(
+            said.contains("system.raw changed after it was held to its record"),
+            "{said}"
+        );
+    }
+
+    /// A system of a gibibyte streamed into a disk's file on the file
+    /// system of `TMPDIR`, and made to reach its disk as [`super::raw_into`]
+    /// makes it: placed by sharing its blocks ([`super::streamed`]), read
+    /// and written ([`super::by_reading`]), and -- the way measurement 0370
+    /// refused, kept here alone so that its rows can be taken again --
+    /// copied within the kernel ([`copied_within_the_kernel`]) and read back,
+    /// the three taken in turn, the one first changing every round -- each
+    /// way's time and the space it took: the bytes of the disk's file that
+    /// it alone holds, its extents not shared (`FS_IOC_FIEMAP`, which other
+    /// writers to the file system cannot change; none where the file system
+    /// maps none), and how far the file system's free blocks fell, signed,
+    /// each reading after `syncfs(2)` has made the file system settle what
+    /// it frees (`du` counts a shared block for every file it is in).
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when measurement 0370 is taken again, alone, in a release build"]
+    fn a_gibibyte_system_streamed_by_shared_blocks_and_read_and_written() {
+        const ROUNDS: usize = 9;
+        const WAYS: [&str; 3] = [
+            "shared, read back",
+            "read and written",
+            "copied in the kernel, read back",
+        ];
+        let directory = tempfile::tempdir().expect("a directory");
+        let system = directory.path().join("system.raw");
+        let block: Vec<u8> = (0..1 << 20)
+            .map(|at: usize| {
+                u8::try_from(at.wrapping_mul(2_654_435_761) >> 24 & 0xff).expect("a byte")
+            })
+            .collect();
+        let mut written = std::fs::File::create(&system).expect("made");
+        for _ in 0..1024 {
+            std::io::Write::write_all(&mut written, &block).expect("written");
+        }
+        written.sync_all().expect("on its disk");
+        let held = crate::install::finished::Held::opened(&system).expect("held");
+        let settled = std::fs::File::open(directory.path()).expect("its directory");
+        let free = || {
+            atomos_syscall::fs::syncfs(&settled).expect("settled");
+            let status = atomos_syscall::fs::statvfs(directory.path()).expect("its status");
+            i128::from(status.f_bfree * status.f_frsize)
+        };
+        let own = |file: &std::fs::File| {
+            atomos_syscall::fs::ioctl_fiemap(file, 0, u64::MAX)
+                .ok()
+                .map(|extents| {
+                    extents
+                        .iter()
+                        .filter(|extent| !extent.shared)
+                        .map(|extent| extent.length)
+                        .sum::<u64>()
+                })
+        };
+        let mut runs = [Vec::new(), Vec::new(), Vec::new()];
+        let mut owned = [Vec::new(), Vec::new(), Vec::new()];
+        let mut fallen = [Vec::new(), Vec::new(), Vec::new()];
+        for round in 0..ROUNDS {
+            for turn in 0..WAYS.len() {
+                let way = (turn + round) % WAYS.len();
+                let into = directory.path().join("disk.raw");
+                let mut file = std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create_new(true)
+                    .open(&into)
+                    .expect("made");
+                let before = free();
+                let started = std::time::Instant::now();
+                placed_by(way, &held, &mut file);
+                file.sync_all().expect("on its disk");
+                runs[way].push(started.elapsed());
+                owned[way].push(own(&file));
+                fallen[way].push((before - free()) >> 20);
+                drop(file);
+                std::fs::remove_file(&into).expect("removed");
+            }
+        }
+        println!(
+            "way\tfastest ms\tmedian ms\tits own MiB, by its extents (median)\tfree blocks fallen MiB (median)"
+        );
+        for (way, ((runs, owned), fallen)) in WAYS
+            .iter()
+            .zip(runs.iter_mut().zip(owned.iter_mut()).zip(fallen.iter_mut()))
+        {
+            runs.sort_unstable();
+            owned.sort_unstable();
+            fallen.sort_unstable();
+            println!(
+                "{way}\t{:.1}\t{:.1}\t{}\t{}",
+                runs[0].as_secs_f64() * 1e3,
+                runs[ROUNDS / 2].as_secs_f64() * 1e3,
+                owned[ROUNDS / 2]
+                    .map_or_else(|| "--".to_owned(), |bytes| (bytes >> 20).to_string()),
+                fallen[ROUNDS / 2],
+            );
+        }
+    }
+
+    /// A gibibyte's system `held` placed in `file` at 1 MiB the way
+    /// numbered `way` of the measurement above, and held to its hash.
+    fn placed_by(way: usize, held: &crate::install::finished::Held, file: &mut std::fs::File) {
+        if way == 0 {
+            super::streamed(
+                file,
+                &super::Stream {
+                    at: 1 << 20,
+                    from: held,
+                },
+            )
+            .expect("placed");
+        } else if way == 1 {
+            let (copied, sha256) =
+                super::by_reading((&held.file, 0), file, 1 << 20, held.bytes).expect("copied");
+            assert_eq!(copied, held.bytes);
+            held.unchanged(&sha256).expect("as verified");
+        } else {
+            copied_within_the_kernel(&held.file, file, 1 << 20, held.bytes);
+            std::io::Seek::seek(file, std::io::SeekFrom::Start(1 << 20)).expect("its start");
+            let sha256 =
+                atomos_engine::manifest::digest_of(&mut std::io::Read::take(file, held.bytes))
+                    .expect("read back");
+            held.unchanged(&sha256).expect("as verified");
+        }
+    }
+
+    /// `bytes` of `from` copied within the kernel into `into` at `at`
+    /// (`copy_file_range(2)`, which XFS answers by sharing blocks): the
+    /// first design's step, which measurement 0370 refused and which the
+    /// measurement above keeps for its rows alone.
+    fn copied_within_the_kernel(from: &std::fs::File, into: &std::fs::File, at: u64, bytes: u64) {
+        let (mut from_offset, mut to_offset) = (0, at);
+        while from_offset < bytes {
+            let length = usize::try_from(bytes - from_offset).unwrap_or(usize::MAX);
+            let copied = atomos_syscall::fs::copy_file_range(
+                from,
+                &mut from_offset,
+                into,
+                &mut to_offset,
+                length,
+            )
+            .expect("copied");
+            assert_ne!(copied, 0, "{from_offset} of {bytes} bytes copied");
+        }
     }
 
     #[test]

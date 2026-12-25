@@ -43,9 +43,9 @@ use crate::raw;
 use crate::time::Timespec;
 
 pub use descriptor::{
-    copy_file_range, fadvise, fallocate, fcntl_add_seals, fcntl_get_seals, fcntl_getfl,
-    fcntl_setfl, ioctl_blksszget, ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_vt_openqry,
-    memfd_create, seek, syncfs,
+    Extent, copy_file_range, fadvise, fallocate, fcntl_add_seals, fcntl_get_seals, fcntl_getfl,
+    fcntl_setfl, ioctl_blksszget, ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange,
+    ioctl_fiemap, ioctl_vt_openqry, memfd_create, seek, syncfs,
 };
 pub use directory::{Dir, DirEntry};
 pub use flags::{

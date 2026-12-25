@@ -100,15 +100,10 @@ crates/atomos-hotplug/tests/common/logind.rs	Duration::from_millis(20)	how long 
 crates/atomos-https/src/lib.rs	Duration::from_millis(20)	how often a peer under test gives or takes a byte, well inside each read's bound
 crates/atomos-https/src/lib.rs	Duration::from_millis(300)	the agent's timeout under test, which a dripping server outlasts
 crates/atomos-https/src/lib.rs	Duration::from_millis(50)	the deadline under test, which a scripted peer's bytes outlast
-crates/atomos-https/src/tcp.rs	Duration::from_millis(15)	a time to connect too short to share above the least share
 crates/atomos-https/src/tcp.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	a window: nothing is to arrive within it
-crates/atomos-https/src/tcp.rs	Duration::from_millis(4)	a time to connect shorter than the least share, which it is never given more than
 crates/atomos-https/src/tcp.rs	Duration::from_millis(5)	a value the code under test hands on
-crates/atomos-https/src/tcp.rs	Duration::from_nanos(5_019_607_843)	the share of ten seconds the first of eight addresses is given, computed
-crates/atomos-https/src/tcp.rs	Duration::from_secs(1)	what ureq makes of a timeout that has passed, and a share of the time to connect
-crates/atomos-https/src/tcp.rs	Duration::from_secs(10)	the time to connect the shares are computed from, which no connection waits
-crates/atomos-https/src/tcp.rs	Duration::from_secs(2)	the least the last of four addresses is left of three seconds, which no connection waits
-crates/atomos-https/src/tcp.rs	Duration::from_secs(3)	the time to connect the shares are made of, which no connection waits
+crates/atomos-https/src/tcp.rs	Duration::from_secs(1)	what ureq makes of a timeout that has passed
+crates/atomos-https/src/tcp.rs	Duration::from_secs(10)	the OCI client's time to connect, which the measurement 0370 bounds its connections by and none waits
 crates/atomos-keyring/tests/runtime.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-keyring/tests/runtime.rs	Duration::from_hours(365 * 24)	how much earlier one authority was made than the other, so that it ends first
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(500)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts
