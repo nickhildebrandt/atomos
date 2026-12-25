@@ -1,0 +1,6 @@
+protocol rfc2136
+server ns1.example.net
+key_name k.example
+tls_1_2 ns1.example.net
+domain d.example
+interface uplink
