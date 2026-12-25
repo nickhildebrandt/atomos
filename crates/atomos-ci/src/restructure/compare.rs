@@ -1087,6 +1087,7 @@ mod tests {
             ),
             structure: Map::new(pairs(&[("crates/a", "crates/x/a")]), pairs(&[])),
             left: Vec::new(),
+            climbs: Vec::new(),
             steps: Steps {
                 structure: true,
                 tests: true,

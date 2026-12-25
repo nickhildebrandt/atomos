@@ -27,6 +27,7 @@ use std::collections::BTreeMap;
 
 use regex::Regex;
 
+use crate::domains::in_crate;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph.
@@ -218,10 +219,12 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
         }
         listed.insert(entry.to_owned(), false);
     }
-    for (path, bytes) in tree.under(&["crates/"]) {
-        let Some((krate, inside)) = path["crates/".len()..].split_once('/') else {
-            continue;
-        };
+    // A path under crates/ in no crate -- a component's own file -- holds
+    // no crate's data.
+    let in_crates = tree.under(&["crates/"]).filter_map(|(path, bytes)| {
+        in_crate(path).map(|found| (path, bytes, found.folder, found.within))
+    });
+    for (path, bytes, krate, inside) in in_crates {
         let rust = crate::syntax::is_rust(path);
         if let Some(why) = misplaced(inside, rust) {
             finding(path, 0, why.to_owned());

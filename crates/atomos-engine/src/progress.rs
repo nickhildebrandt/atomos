@@ -25,7 +25,7 @@ use crate::watchdog::Bound;
 /// downloads, at least its bytes at one mebibyte a second, and one request
 /// lost on the way besides ([`fetching`]) ([measurement 0082]).
 ///
-/// [measurement 0082]: ../../../../docs/measurements/0082-how-long-a-step-takes.md
+/// [measurement 0082]: ../../../docs/measurements/0082-how-long-a-step-takes.md
 mod limits {
     use atomos_modulekit::limit::Limit;
 
@@ -39,7 +39,7 @@ mod limits {
     /// and the release files' 30 seconds alone ended a build while one
     /// waited ([measurement 0082], 2026-12-24).
     ///
-    /// [measurement 0082]: ../../../../docs/measurements/0082-how-long-a-step-takes.md
+    /// [measurement 0082]: ../../../docs/measurements/0082-how-long-a-step-takes.md
     pub(super) fn fetching(limit: Limit) -> Limit {
         limit.and(atomos_oci::fetch::Settings::default().unanswered())
     }

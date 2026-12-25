@@ -137,13 +137,13 @@ fn conformance(tree: &Tree) -> Vec<Finding> {
     findings
 }
 
-/// Whether `path` is an app's `crates/<app>/po/<name>` with the name
-/// matching `name`.
+/// The app whose `po/<name>` `path` is, the name matching `name`: its
+/// crate's folder, `crates/<app>/po/<name>` before the move and
+/// `crates/<place>/<app>/po/<name>` after it.
 fn in_po(path: &str, name: impl Fn(&str) -> bool) -> Option<&str> {
-    let rest = path.strip_prefix("crates/")?;
-    let (app, rest) = rest.split_once('/')?;
-    let file = rest.strip_prefix("po/")?;
-    (!file.contains('/') && name(file)).then_some(app)
+    let app = crate::domains::in_crate(path)?;
+    let file = app.within.strip_prefix("po/")?;
+    (!file.contains('/') && name(file)).then_some(app.folder)
 }
 
 /// Every app shipping no language whose port document does not say why,

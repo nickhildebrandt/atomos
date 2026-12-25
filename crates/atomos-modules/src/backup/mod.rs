@@ -64,8 +64,8 @@
 //! - **Without a vault, nothing is written**: nothing would give the units
 //!   their keys.
 //!
-//! [Q-454]: ../../../docs/QUESTIONS.md
-//! [decision 0058]: ../../../docs/decisions/0058-the-backup-role.md
+//! [Q-454]: ../../../../docs/QUESTIONS.md
+//! [decision 0058]: ../../../../docs/decisions/0058-the-backup-role.md
 
 pub mod programs;
 

@@ -86,8 +86,9 @@ release_build_config() {
 # the acceptance tests hand each command (atomos-cli's tests/released.rs
 # holds their table to it), the identity check asks for its version, the
 # README's check holds its `cargo build` to and the release step packs. An asset is cargo-deb's either way, a list of three or
-# a table with its `source`. Exit 1 where an asset names a program no
-# package of the workspace builds, or where the list comes out empty: every
+# a table with its `source`. Exit 1 where no crate of the workspace is
+# atomos-cli, wherever it lies, where an asset names a program no package
+# of the workspace builds, or where the list comes out empty: every
 # consumer reads the same refusal.
 #
 #   . ci/release-flags.sh; release_programs <checkout>
@@ -96,16 +97,34 @@ release_programs() {
 import pathlib, sys, tomllib
 
 root = pathlib.Path(sys.argv[1])
+
+
+def manifests(directory):
+    """Each crate's manifest below `directory`: the outermost Cargo.toml on
+    every path down, wherever under crates/ a crate lies -- crates/ itself,
+    or its domain's folder after the repository's move (roadmap M3.81); one
+    beneath a crate's is that crate's data."""
+    for child in sorted(directory.iterdir()):
+        if (child / "Cargo.toml").is_file():
+            yield child / "Cargo.toml"
+        elif child.is_dir():
+            yield from manifests(child)
+
+
 built = {}
-for manifest in sorted(root.glob("crates/*/Cargo.toml")):
+deb = None
+for manifest in manifests(root / "crates"):
     read = tomllib.loads(manifest.read_text())
     package = read["package"]["name"]
+    if package == "atomos-cli":
+        deb = read
     names = [target["name"] for target in read.get("bin", [])]
     if not names and (manifest.parent / "src" / "main.rs").is_file():
         names = [package]
     for name in names:
         built[name] = package
-deb = tomllib.loads((root / "crates/atomos-cli/Cargo.toml").read_text())
+if deb is None:
+    sys.exit("no crate of the workspace is atomos-cli, whose manifest says what the Debian package ships")
 shipped = []
 for asset in deb["package"]["metadata"]["deb"]["assets"]:
     source = asset[0] if isinstance(asset, list) else asset.get("source", "")

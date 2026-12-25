@@ -15,6 +15,7 @@
 //! it [`due_again`].
 
 mod catalogue;
+mod comments;
 mod cut;
 mod links;
 mod modules;
@@ -33,6 +34,10 @@ pub use cut::due_again;
 /// §8: every internal link, anchor, reference and reference definition of
 /// every page resolves.
 pub(crate) const LINKS: Rule = links::RULE;
+
+/// §8: every link of every documentation comment to a path of the
+/// repository resolves from its file.
+pub(crate) const COMMENT_LINKS: Rule = comments::RULE;
 
 /// §6a: every entry of the warnings' catalogue has its page, listed, and is
 /// raised; every page is an entry's.

@@ -67,6 +67,7 @@ pub mod order;
 pub mod owners;
 mod pages;
 mod panics;
+pub mod pathspec;
 mod pauses;
 mod preconditions;
 mod processor;
@@ -317,7 +318,8 @@ pub enum Set {
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
     Unsafe,
-    /// The `docs` stage's: the documentation's structure.
+    /// The `docs` stage's: the documentation's structure, the links of the
+    /// code's documentation comments among it.
     Docs,
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
     /// configuration, as the index holds them, and the direction between
@@ -371,6 +373,7 @@ pub const RULES: &[Rule] = &[
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
+    documents::COMMENT_LINKS,
     documents::CATALOGUE,
     documents::API_STANDARD,
     documents::DATABASE_STANDARDS,
@@ -581,18 +584,16 @@ mod tests {
     ];
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
-    /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
-    /// the stages names them: the `deps` stage's among them.
+    /// The `docs` stage runs the rules CONTRIBUTING's table of the stages
+    /// names for it, the links of the code's documentation comments among
+    /// them.
     #[test]
-    fn each_stage_s_set_is_the_rules_that_name_it() {
-        // The oracle: the paragraphs each stage holds, as CONTRIBUTING's
-        // table of the stages names them.
-        assert_eq!(paragraphs(Set::Lint), LINT);
-        assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
+    fn the_docs_stage_s_set_is_the_rules_that_name_it() {
         assert_eq!(
             paragraphs(Set::Docs),
             [
                 "\u{a7}8",
+                "\u{a7}8 comments",
                 "\u{a7}6a",
                 "Q-355",
                 "\u{a7}12g",
@@ -601,6 +602,17 @@ mod tests {
                 "C-DOCS-1"
             ]
         );
+    }
+
+    /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
+    /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
+    /// the stages names them: the `deps` stage's among them.
+    #[test]
+    fn each_stage_s_set_is_the_rules_that_name_it() {
+        // The oracle: the paragraphs each stage holds, as CONTRIBUTING's
+        // table of the stages names them.
+        assert_eq!(paragraphs(Set::Lint), LINT);
+        assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);
         assert_eq!(
             paragraphs(Set::Deps),
             [

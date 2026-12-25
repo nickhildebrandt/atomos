@@ -31,13 +31,16 @@ use std::fs::File;
 use std::path::Path;
 
 use atomos_conformance::commits::{self as rules, ListChange, Verdict};
+use atomos_conformance::domains::InCrate;
 
 use crate::repository::{self, Error};
 use crate::run::Outcome;
 
-/// The apps' language lists, as a pathspec: `*` one directory, never more
-/// (Git's own `*` crosses `/`, and would take a test's fixture for an app).
-pub const LISTS: &str = ":(glob)crates/*/po/LINGUAS";
+/// The apps' language lists, as a pathspec: every `po/LINGUAS` under
+/// `crates/`, at any depth, since a crate lies under its place after the
+/// move; of what it matches, an app's list is one directly in a crate's
+/// `po/`, never a test's fixture, as the stage reads each path it names.
+pub const LISTS: &str = ":(glob)crates/**/po/LINGUAS";
 
 /// What the stage said: a line each, and how many of them are findings.
 #[derive(Debug, Default)]
@@ -353,12 +356,11 @@ fn changes(root: &Path, before: &str, after: Option<&str>) -> Result<Vec<ListCha
     arguments.extend(["--", LISTS]);
     let mut changes = Vec::new();
     for path in repository::names(&repository::asked(root, &arguments, None)?) {
-        let app = path
-            .strip_prefix("crates/")
-            .and_then(|rest| rest.split('/').next())
-            .unwrap_or_default()
-            .to_owned();
-        let app_remains = tracked(root, after, &format!("crates/{app}/Cargo.toml"))?;
+        let Some(krate) = list_of(&path) else {
+            continue;
+        };
+        let app = krate.folder.to_owned();
+        let app_remains = tracked(root, after, &format!("{}/Cargo.toml", krate.directory))?;
         changes.push(ListChange {
             before: listed(root, Some(before), &path)?,
             after: listed(root, after, &path)?,
@@ -427,11 +429,17 @@ fn revision(root: &Path, said: &mut Said, name: &str) -> Option<String> {
     }
 }
 
-/// Whether `path` is an app's list of languages, `crates/<app>/po/LINGUAS`:
-/// one directory under `crates/`, as [`LISTS`] matches it.
+/// The app whose list of languages `path` is, where it is one: its crate,
+/// whose `po/LINGUAS` it is -- `crates/<app>/po/LINGUAS`, or
+/// `crates/<place>/<app>/po/LINGUAS` after the move
+/// ([`atomos_conformance::domains::in_crate`]).
+fn list_of(path: &str) -> Option<InCrate<'_>> {
+    atomos_conformance::domains::in_crate(path).filter(|krate| krate.within == "po/LINGUAS")
+}
+
+/// Whether `path` is an app's list of languages ([`list_of`]).
 fn is_list(path: &str) -> bool {
-    let parts: Vec<&str> = path.split('/').collect();
-    matches!(parts.as_slice(), ["crates", app, "po", "LINGUAS"] if !app.is_empty())
+    list_of(path).is_some()
 }
 
 /// The commit `name` names, short, where it names one.
@@ -646,6 +654,50 @@ mod tests {
         let said = last(root);
         assert!(
             said.lines[0].starts_with("  FAIL  breaker: drops de fr it from "),
+            "{}",
+            text(&said)
+        );
+    }
+
+    /// Verifies: REQ-CI-23, roadmap M3.82. Technique: partition (an app's
+    /// list under its place, a test's fixture list beneath the app).
+    /// Oracle: specification.
+    /// R9.5 after the move: an app's list under its place is judged as a
+    /// flat one is -- a drop its trailer names by the app's folder passes,
+    /// one named nowhere is a finding at the list's path -- and a fixture's
+    /// list beneath it is no app's.
+    #[test]
+    fn an_app_s_list_under_its_place_is_judged_as_a_flat_one_is() {
+        let directory = repository();
+        let root = directory.path();
+        let app = "crates/desktop/apps/alpha/atomos-alpha";
+        let write = |path: &str, text: &str| {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+            std::fs::write(at, text).expect("written");
+        };
+        write(&format!("{app}/Cargo.toml"), "");
+        write(&format!("{app}/po/LINGUAS"), "de\nfr\n");
+        write(&format!("{app}/tests/fixture/po/LINGUAS"), "eo\n");
+        git(root, &["add", "-A"]);
+        commit(root, "feat: an app under its place");
+        write(&format!("{app}/po/LINGUAS"), "de\n");
+        write(&format!("{app}/tests/fixture/po/LINGUAS"), "");
+        git(root, &["add", "-A"]);
+        commit(
+            root,
+            &format!("fix: fr out\n\nIts catalogue is incomplete.\n\n{TRAILER}: atomos-alpha fr\n"),
+        );
+        assert_eq!(last(root).findings, 0, "{}", text(&last(root)));
+        write(&format!("{app}/po/LINGUAS"), "");
+        git(root, &["add", "-A"]);
+        commit(root, "fix: de out\n\nThe de catalogue is incomplete.\n");
+        let said = last(root);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with(&format!(
+                "  FAIL  breaker: drops de from {app}/po/LINGUAS, and its message"
+            )),
             "{}",
             text(&said)
         );

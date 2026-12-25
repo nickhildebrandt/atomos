@@ -931,12 +931,15 @@ fn key(mutant: &Mutant) -> (String, String) {
     (field(path, MUTATION), field(mutation, MUTATION))
 }
 
-/// The crate a path counts to: `crates/<name>`, or its first part.
+/// The crate a path counts to: its crate's directory, `crates/<name>` or
+/// `crates/<place>/<name>` after the move
+/// ([`atomos_conformance::domains::in_crate`]), or its first part where it
+/// is in no crate.
 fn crate_of(path: &str) -> String {
-    match path.strip_prefix("crates/") {
-        Some(rest) => format!("crates/{}", rest.split('/').next().unwrap_or_default()),
-        None => path.split('/').next().unwrap_or_default().to_owned(),
-    }
+    atomos_conformance::domains::in_crate(path).map_or_else(
+        || path.split('/').next().unwrap_or_default().to_owned(),
+        |krate| krate.directory.to_owned(),
+    )
 }
 
 /// The fuzzing job's state, from its campaigns.
@@ -1945,6 +1948,15 @@ mod tests {
     #[test]
     fn a_mutation_the_table_did_not_list_is_a_find() {
         assert_eq!(super::crate_of("crates/a/src/x.rs"), "crates/a");
+        // After the move, a crate's directory under its place.
+        assert_eq!(
+            super::crate_of("crates/foundation/atomos-a/src/x.rs"),
+            "crates/foundation/atomos-a"
+        );
+        assert_eq!(
+            super::crate_of("crates/desktop/apps/clocks/atomos-clocks/src/x.rs"),
+            "crates/desktop/apps/clocks/atomos-clocks"
+        );
         assert_eq!(super::crate_of("xtask/src/main.rs"), "xtask");
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path();

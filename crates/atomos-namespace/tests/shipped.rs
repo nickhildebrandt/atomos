@@ -25,7 +25,7 @@ use std::path::Path;
 use atomos_namespace::{REVERSE_DOMAIN, Standard, is_within};
 
 /// The workspace's crates, whose `data/` directories hold what each ships.
-const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
 
 /// The name the description `text` declares: what follows `interface ` on
 /// its first line that is neither empty nor a comment.
@@ -37,9 +37,15 @@ fn declared(text: &str) -> Option<&str> {
         .map(str::trim)
 }
 
-/// The crate `path` is shipped by: its element after `crates/`.
-fn crate_of(path: &str) -> &str {
-    path.split('/').nth(1).unwrap_or(path)
+/// A file a crate ships: the crate's folder and the file's path, each from
+/// the repository's root, and its text. The crate is the one the file was
+/// found in, never read back from its path, which a component's `data/`
+/// (roadmap M3.252) would make another's.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Shipped {
+    path: String,
+    krate: String,
+    text: String,
 }
 
 /// The last element of `path`, the file's own name.
@@ -50,12 +56,13 @@ fn file_name(path: &str) -> &str {
 /// What is wrong with the names of `files`, each by its path from the
 /// repository's root and its text: one line for each description and each
 /// socket's path that is not as the module says.
-fn faults(files: &[(String, String)]) -> Vec<String> {
+fn faults(files: &[Shipped]) -> Vec<String> {
     let mut faults = Vec::new();
     let mut names = BTreeSet::new();
     let mut serving = BTreeSet::new();
-    for (path, text) in files.iter().filter(|(path, _)| path.ends_with(".varlink")) {
-        serving.insert(crate_of(path));
+    for Shipped { path, krate, text } in files.iter().filter(|file| file.path.ends_with(".varlink"))
+    {
+        serving.insert(krate.as_str());
         let Some(name) = declared(text) else {
             faults.push(format!("{path} declares no interface first"));
             continue;
@@ -70,8 +77,9 @@ fn faults(files: &[(String, String)]) -> Vec<String> {
         }
         names.insert(name);
     }
-    let varlink_s = |path: &str| path.ends_with(".socket") && serving.contains(crate_of(path));
-    for (path, text) in files.iter().filter(|(path, _)| varlink_s(path)) {
+    let varlink_s =
+        |file: &Shipped| file.path.ends_with(".socket") && serving.contains(file.krate.as_str());
+    for Shipped { path, text, .. } in files.iter().filter(|file| varlink_s(file)) {
         let program = file_name(path)
             .trim_end_matches(".socket")
             .trim_end_matches('@');
@@ -97,49 +105,67 @@ fn faults(files: &[(String, String)]) -> Vec<String> {
     faults
 }
 
-/// Every `.varlink` and `.socket` file under `directory`, by its path from
-/// the repository's root -- `crates/` and its path from `crates` -- with
-/// its text, into `files`.
-fn read(crates: &Path, directory: &Path, files: &mut Vec<(String, String)>) {
+/// The path of `path`, beneath `crates`, from the repository's root:
+/// `crates/` and its path from `crates`.
+fn from_root(crates: &Path, path: &Path) -> String {
+    format!(
+        "crates/{}",
+        path.strip_prefix(crates)
+            .expect("under the crates")
+            .to_string_lossy()
+    )
+}
+
+/// Every `.varlink` and `.socket` file under `directory`, of the crate
+/// `krate`, into `files`.
+fn read(crates: &Path, krate: &str, directory: &Path, files: &mut Vec<Shipped>) {
     for entry in std::fs::read_dir(directory).expect("a directory") {
         let path = entry.expect("an entry").path();
         if path.is_dir() {
-            read(crates, &path, files);
+            read(crates, krate, &path, files);
         } else if path
             .extension()
             .is_some_and(|extension| extension == "varlink" || extension == "socket")
         {
-            let name = format!(
-                "crates/{}",
-                path.strip_prefix(crates)
-                    .expect("under the crates")
-                    .to_string_lossy()
-            );
-            files.push((name, std::fs::read_to_string(&path).expect("a text")));
+            files.push(Shipped {
+                path: from_root(crates, &path),
+                krate: krate.to_owned(),
+                text: std::fs::read_to_string(&path).expect("a text"),
+            });
         }
     }
 }
 
 /// Every description and socket unit the workspace's crates ship, each
 /// under its crate's `data/`, in the order of their paths.
-fn shipped() -> Vec<(String, String)> {
+fn shipped() -> Vec<Shipped> {
     let crates = Path::new(CRATES);
     let mut files = Vec::new();
-    for entry in std::fs::read_dir(crates).expect("the crates") {
-        let data = entry.expect("a crate").path().join("data");
+    for directory in
+        atomos_testkit::workspace::crate_directories(crates).expect("the crates listed")
+    {
+        let data = directory.join("data");
         if data.is_dir() {
-            read(crates, &data, &mut files);
+            read(crates, &from_root(crates, &directory), &data, &mut files);
         }
     }
     files.sort();
     files
 }
 
-/// `files` written out as a case: each path and its text.
-fn case(files: &[(&str, &str)]) -> Vec<(String, String)> {
+/// `files` written out as a case: each path and its text, laid as a
+/// crate's `data/` is, the crate its folder before `/data/`.
+fn case(files: &[(&str, &str)]) -> Vec<Shipped> {
     files
         .iter()
-        .map(|(path, text)| ((*path).to_owned(), (*text).to_owned()))
+        .map(|(path, text)| Shipped {
+            path: (*path).to_owned(),
+            krate: path
+                .split_once("/data/")
+                .map_or(*path, |(krate, _)| krate)
+                .to_owned(),
+            text: (*text).to_owned(),
+        })
         .collect()
 }
 
@@ -149,7 +175,7 @@ fn case(files: &[(&str, &str)]) -> Vec<(String, String)> {
 #[test]
 fn every_description_and_socket_unit_a_crate_ships_is_named_within_the_namespace() {
     let files = shipped();
-    let paths: Vec<&str> = files.iter().map(|(path, _)| path.as_str()).collect();
+    let paths: Vec<&str> = files.iter().map(|file| file.path.as_str()).collect();
     for read in [
         "crates/atomos-forecasts/data/atomos-forecasts.socket",
         "crates/atomos-forecasts/data/de.ts13.atomos.Forecasts.varlink",
@@ -251,6 +277,59 @@ fn each_name_outside_the_namespace_or_its_place_is_found() {
     ] {
         assert_eq!(faults(&case(&files)), [found]);
     }
+}
+
+/// Verifies: REQ-NAMESPACE-6, roadmap M3.82. Technique: partition (a crate
+/// serving Varlink and one serving none, both in one component under its
+/// place). Oracle: specification, decision 0319's sockets.
+/// After the repository's move, a socket is its own crate's -- the
+/// directory before its `data/`, under its place -- so that the socket of a
+/// crate serving Varlink is held to its interface and a neighbour's is not.
+#[test]
+fn a_socket_is_its_own_crate_s_under_its_place() {
+    let files = case(&[
+        (
+            "crates/desktop/apps/a/atomos-a/data/de.ts13.atomos.A.varlink",
+            "interface de.ts13.atomos.A\n",
+        ),
+        (
+            "crates/desktop/apps/a/atomos-a/data/atomos-a.socket",
+            "[Socket]\nListenStream=/run/atomos-a/socket\n",
+        ),
+        (
+            "crates/desktop/apps/a/atomos-b/data/atomos-b.socket",
+            "[Socket]\nListenStream=/run/atomos-b/socket\n",
+        ),
+    ]);
+    assert_eq!(
+        faults(&files),
+        [
+            "crates/desktop/apps/a/atomos-a/data/atomos-a.socket listens at /run/atomos-a/socket, \
+          not at /run/atomos-a/<interface>"
+        ]
+    );
+}
+
+/// Verifies: REQ-NAMESPACE-6, roadmap M3.252. Technique: partition (two
+/// crates of one component, their files in the component's `data/`, as the
+/// lift lays them). Oracle: specification -- a socket is held to the
+/// interfaces of the crate it was found in, never of another crate whose
+/// files lie in the same folder.
+#[test]
+fn a_file_is_its_own_crate_s_wherever_its_data_lies() {
+    let files = [
+        Shipped {
+            path: "crates/desktop/apps/a/data/de.ts13.atomos.A.varlink".to_owned(),
+            krate: "crates/desktop/apps/a/atomos-a".to_owned(),
+            text: "interface de.ts13.atomos.A\n".to_owned(),
+        },
+        Shipped {
+            path: "crates/desktop/apps/a/data/atomos-b.socket".to_owned(),
+            krate: "crates/desktop/apps/a/atomos-b".to_owned(),
+            text: "[Socket]\nListenStream=/run/atomos-b/socket\n".to_owned(),
+        },
+    ];
+    assert_eq!(faults(&files), Vec::<String>::new());
 }
 
 /// Verifies: REQ-NAMESPACE-6. Technique: partition, each valid class of a

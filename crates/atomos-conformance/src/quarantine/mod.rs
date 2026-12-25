@@ -319,8 +319,9 @@ pub fn guarded(krate: &str, target: &str, test: &str) -> Option<&'static Guarded
 /// The normal form of a failure's cause, by which both a row's signature
 /// and a failure the driver sees are written: the panic's `site`,
 /// `<file>:<line>:<column>`, reduced to `<file>:<line>` with the file made
-/// relative to its crate -- everything up to the last `crates/<name>/`
-/// taken off -- then `: ` and the first line of `message`, trimmed, in
+/// relative to its crate -- everything up to the last `crates/<name>/`,
+/// or `crates/<place>/<name>/` after the move, taken off -- then `: ` and
+/// the first line of `message`, trimmed, in
 /// [`normalised`]'s form.
 #[must_use]
 pub fn signature(site: &str, message: &str) -> String {
@@ -343,10 +344,10 @@ fn reduced(site: &str) -> &str {
     let start = site
         .match_indices("crates/")
         .filter(|(at, _)| *at == 0 || site[..*at].ends_with('/'))
-        .filter_map(|(at, said)| {
-            let after = at + said.len();
-            let (name, _) = site[after..].split_once('/')?;
-            (!name.is_empty()).then_some(after + name.len() + 1)
+        .filter_map(|(at, _)| {
+            // The crate's directory, flat or under its place, taken off.
+            let krate = crate::domains::in_crate(&site[at..])?;
+            (!krate.within.is_empty()).then_some(at + krate.directory.len() + 1)
         })
         .last();
     start.map_or(site, |at| &site[at..])

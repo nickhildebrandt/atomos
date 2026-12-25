@@ -118,13 +118,10 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
     configurations(&here.join("../../examples"), &mut found);
     // The reference project, every field written (M3.8).
     configurations(&here.join("../../docs/schema/reference"), &mut found);
-    for crate_directory in std::fs::read_dir(here.join("../../crates"))
-        .expect("the crates are there")
-        .flatten()
-    {
+    for crate_directory in common::crate_directories() {
         // What two crates' tests read is the data of the crate that owns
         // it (§5d rule 7): atomos-cli's machines, and the prober's image.
-        configurations(&crate_directory.path().join("data"), &mut found);
+        configurations(&crate_directory.join("data"), &mut found);
     }
     found.sort();
     assert!(
@@ -450,13 +447,9 @@ fn every_configuration_a_booting_test_builds_is_a_file_the_check_reads() {
     // the check's reach above: refused by coherence, it is found only when
     // the slowest tier builds it. So every one is a file of a crate's
     // `data/`, which the check reads, and a booting test includes it.
-    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = Vec::new();
-    for crate_directory in std::fs::read_dir(here.join("../../crates"))
-        .expect("the crates are there")
-        .flatten()
-    {
-        booting(&crate_directory.path().join("tests"), &mut found);
+    for crate_directory in common::crate_directories() {
+        booting(&crate_directory.join("tests"), &mut found);
     }
     found.retain(|path| path.is_file());
     found.sort();

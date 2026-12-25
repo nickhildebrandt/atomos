@@ -12,6 +12,9 @@ description = "One namespace for every name atomos coins (Q-417, decision 0319):
 domain = "foundation"
 
 [dev-dependencies]
+# The workspace's crates found wherever they lie, by the one walk of a test
+# of the repository itself.
+atomos-testkit = { workspace = true }
 # Every name of the grammar a suffix can make, and every string that
 # is not within the namespace (§7).
 proptest = { workspace = true }

@@ -248,11 +248,12 @@ fn type_words(ty: &syn::Type) -> Words {
 }
 
 /// The name a path of the crate the file at `path` is in begins with: its
-/// directory's under `crates/`, as Rust writes it. A fuzz target's is no
-/// row's.
+/// folder's under `crates/`, flat or under its place
+/// ([`crate::domains::in_crate`]), as Rust writes it. A fuzz target's is
+/// no row's.
 fn crate_of(path: &str) -> Option<String> {
-    let (directory, _) = path.strip_prefix("crates/")?.split_once('/')?;
-    Some(directory.replace('-', "_"))
+    let krate = crate::domains::in_crate(path).filter(|krate| !krate.within.is_empty())?;
+    Some(krate.folder.replace('-', "_"))
 }
 
 /// The word `ident` is, read as the compiler reads it: `r#fork` as `fork`.

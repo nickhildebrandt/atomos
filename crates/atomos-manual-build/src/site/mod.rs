@@ -18,7 +18,7 @@
 
 mod audit;
 mod claims;
-mod facts;
+pub(crate) mod facts;
 mod figures;
 mod mark;
 mod pages;

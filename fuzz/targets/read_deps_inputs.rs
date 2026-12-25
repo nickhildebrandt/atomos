@@ -68,13 +68,17 @@ fn exercise(data: &[u8]) {
             }
         }
         _ => {
+            // The command line's crate where the tree has it, flat before
+            // the move and under its place after it: the one manifest and
+            // program the assets can name.
             let mut tree = Tree::new();
-            tree.insert("crates/atomos-cli/Cargo.toml", input);
-            tree.insert("crates/atomos-cli/src/main.rs", "fn main() {}\n");
+            let directory = shipped::CLI.trim_end_matches("/Cargo.toml");
+            tree.insert(shipped::CLI, input);
+            tree.insert(format!("{directory}/src/main.rs"), "fn main() {}\n");
             if let Ok(programs) = shipped::programs(&tree) {
                 assert!(!programs.is_empty(), "a program at least");
                 for program in &programs {
-                    assert_eq!(program.manifest, "crates/atomos-cli/Cargo.toml");
+                    assert_eq!(program.manifest, shipped::CLI);
                 }
             }
         }

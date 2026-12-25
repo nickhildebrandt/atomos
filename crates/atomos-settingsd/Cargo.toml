@@ -13,9 +13,10 @@ description = "The settings daemon of the atomos Desktop: a person's session's p
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 carried = false
-# The settings daemon's component (decision 0215); its folder says the
-# product, its crate keeps the name the decision gave it.
+# The settings daemon's component (decision 0215), named as its component
+# from the repository's move (the coordinator's ruling C1, 2026-12-23).
 domain = "desktop/session/settings-daemon"
+renamed = "atomos-settings-daemon"
 role = "service"
 
 [dependencies]

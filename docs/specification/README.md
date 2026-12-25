@@ -691,6 +691,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/owners/ | critical | CONTRIBUTING §7a; REQ-CI-57; REQ-CI-59 | the one owner table and the refusals it generates; a false pass lets a refused method or crate through |
 | crates/atomos-conformance/src/pages.rs | critical | CONTRIBUTING §8 | the rule that every page is reached by links; a false pass lets a page fall out of the brain |
 | crates/atomos-conformance/src/panics.rs | critical | CONTRIBUTING §6; REQ-CI-42 | the rule of no unwrap and no expect outside the tests; a false pass lets a panic into the product |
+| crates/atomos-conformance/src/pathspec.rs | critical | CONTRIBUTING §10; REQ-CI-24; REQ-CI-384 | a rule's places read as Git reads them; a misread place hides files from the rules, or names a link that hides them |
 | crates/atomos-conformance/src/pauses.rs | critical | CONTRIBUTING §5d; REQ-CI-547 | the rule that every pause of a test and poll of a program is a listed debt; a false pass lets a timed wait through |
 | crates/atomos-conformance/src/preconditions.rs | critical | CONTRIBUTING §3 | the rule that no unsafe stands without a test pinning its precondition; a false pass lets unchecked unsafe code through |
 | crates/atomos-conformance/src/processor.rs | critical | CONTRIBUTING §5; REQ-CI-44 | the processor level the workspace builds for; a false pass lets a build for another level through |
@@ -1795,6 +1796,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/variants.rs | minor | CONTRIBUTING §7a | the configuration's pairwise variants |
 | crates/atomos-testkit/src/watched.rs | minor | CONTRIBUTING §5d | a state of the file system a test waits for |
 | crates/atomos-testkit/src/wire.rs | minor | CONTRIBUTING §7 | the Wayland wire spoken by hand |
+| crates/atomos-testkit/src/workspace.rs | minor | CONTRIBUTING §7 | the workspace's crates a test of the repository itself finds, wherever they lie |
 | crates/atomos-testkit/src/zfs_answers.rs | minor | CONTRIBUTING §7 | what OpenZFS answered to each kind of call the backup programs make, recorded for their tests |
 | crates/atomos-text-editor-model/ | major | M22.3 | the Text Editor's model; its session and drafts are critical and named below |
 | crates/atomos-text-editor-model/src/arguments.rs | major | M22.3 | the command line's files |

@@ -14,7 +14,7 @@
 //! concentrator, Naked once, asked for PAP again: a concentrator that takes
 //! either gets CHAP. MS-CHAPv1 and EAP-MD5 are never agreed to, nor parsed
 //! (M4.29); MS-CHAPv2 and every other method are not spoken here
-//! ([Q-547](../../../../docs/QUESTIONS.md)'s answer). A suggestion is never
+//! ([Q-547](../../../docs/QUESTIONS.md)'s answer). A suggestion is never
 //! a weaker method than the one refused: it is CHAP with MD5, always.
 //!
 //! A refusal the concentrator persists in ends as a [`Failure`] naming the

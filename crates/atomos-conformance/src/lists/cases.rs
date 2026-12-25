@@ -550,8 +550,53 @@ const WHOLE: (&str, &str) = (
      crates/a/src/v.rs\tlines: 3-4\tuntil: 2027-01-31\trow: M0.8\twhy\n",
 );
 
+/// A crate's gaps before the repository's move: flat, its manifest
+/// declaring its place and the name the move gives it.
+const BEFORE_THE_MOVE: [(&str, &str); 3] = [
+    (
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"crates/atomos-a\"]\n",
+    ),
+    (
+        "crates/atomos-a/Cargo.toml",
+        "[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos]\ndomain = \"foundation\"\n\
+         renamed = \"atomos-alpha\"\n",
+    ),
+    (
+        "ci/coverage-gaps.tsv",
+        "# kind: exceptions\n# columns:\tpath\t#lines\ncrates/atomos-a/src/x.rs\t3\n",
+    ),
+];
+
+/// The same crate after the move, in its place under its new name.
+const AFTER_THE_MOVE: [(&str, &str); 2] = [
+    (
+        "Cargo.toml",
+        "[workspace]\nmembers = [\"crates/foundation/atomos-alpha\"]\n",
+    ),
+    (
+        "crates/foundation/atomos-alpha/Cargo.toml",
+        "[package]\nname = \"atomos-alpha\"\n",
+    ),
+];
+
 /// The breakers of [`super::BASE`].
 pub(super) const BASE_BREAKERS: &[Pair] = &[
+    Pair {
+        name: "a crate's lines risen across the repository's move",
+        says: "raises the lines of crates/foundation/atomos-alpha from 3 to 4 against the base",
+        base: &BEFORE_THE_MOVE,
+        tree: &[
+            AFTER_THE_MOVE[0],
+            AFTER_THE_MOVE[1],
+            (
+                "ci/coverage-gaps.tsv",
+                "# kind: exceptions\n# columns:\tpath\t#lines\n\
+                 crates/foundation/atomos-alpha/src/x.rs\t4\n",
+            ),
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "a quarantine's last day moved later on its standing grant",
         says: "moves the last day of a from 2026-12-29 to 2026-12-30 against the base",
@@ -978,6 +1023,28 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
 
 /// The passers of [`super::BASE`].
 pub(super) const BASE_PASSERS: &[Pair] = &[
+    Pair {
+        name: "a crate's lines kept while its manifest first declares the name the move gives it",
+        says: "",
+        base: &[BEFORE_THE_MOVE[2]],
+        tree: &BEFORE_THE_MOVE,
+        today: TODAY,
+    },
+    Pair {
+        name: "a crate's lines kept across the repository's move, which renames it",
+        says: "",
+        base: &BEFORE_THE_MOVE,
+        tree: &[
+            AFTER_THE_MOVE[0],
+            AFTER_THE_MOVE[1],
+            (
+                "ci/coverage-gaps.tsv",
+                "# kind: exceptions\n# columns:\tpath\t#lines\n\
+                 crates/foundation/atomos-alpha/src/x.rs\t3\n",
+            ),
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "the quarantine grown by its standing grant, which its base cites",
         says: "",

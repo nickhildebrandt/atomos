@@ -5,7 +5,7 @@
 //! The one place with network load on the build machine (§14): this crate
 //! downloads what a build fetches, images here and Debian's archive in
 //! `archive` -- every download atomos makes is listed in
-//! [docs/downloads.md](../../../docs/downloads.md). (`validate` also knocks
+//! [docs/downloads.md](../../../../docs/downloads.md). (`validate` also knocks
 //! once on each resolver the configuration names, to say which do not
 //! answer; that is a question, not a download.) Everything above it — naming
 //! an image, reading what came back, checking a blob against its digest — is

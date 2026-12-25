@@ -2,7 +2,7 @@
 
 //! The C library's message domains, bound: a domain to the directory its
 //! catalogues are under, and its messages to UTF-8 ([decision
-//! 0120](../../docs/decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md)).
+//! 0120](../../../docs/decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md)).
 //!
 //! An app of the atomos Desktop looks its messages up through GLib, which
 //! asks the C library in the app's own domain; GtkBuilder translates an

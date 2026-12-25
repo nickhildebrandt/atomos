@@ -557,7 +557,7 @@ pub enum Kind {
 /// positively, as [`Service::leaves_nothing`]; [`install`] refuses one that
 /// does not, and one that makes a dataset whatever it says.
 ///
-/// [§12b]: ../../../CONTRIBUTING.md
+/// [§12b]: ../../../../CONTRIBUTING.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum User {
     /// A user systemd makes up for the life of the service and takes away
@@ -791,8 +791,8 @@ impl Root {
 /// somebody reading the image finds the exception rather than wondering why
 /// one unit is shorter than the others.
 ///
-/// [§12]: ../../../CONTRIBUTING.md
-/// [§5a]: ../../../CONTRIBUTING.md
+/// [§12]: ../../../../CONTRIBUTING.md
+/// [§5a]: ../../../../CONTRIBUTING.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exception {
     /// A web browser (Q-109). It compiles the pages' scripts while it runs,
@@ -1318,7 +1318,7 @@ impl Service {
     /// nothing. Every field a caller does not set stays at the closed end,
     /// which is [§12]'s default rather than a convenience.
     ///
-    /// [§12]: ../../../CONTRIBUTING.md
+    /// [§12]: ../../../../CONTRIBUTING.md
     #[must_use]
     pub fn new(name: impl Into<String>, description: impl Into<String>) -> Self {
         Self {
@@ -1441,7 +1441,7 @@ impl Service {
 /// like a capability ([`Device`]), and lives in the caller's description
 /// where a reviewer can see it (§12).
 ///
-/// [§12]: ../../../CONTRIBUTING.md
+/// [§12]: ../../../../CONTRIBUTING.md
 const BASELINE: &[(&str, &str)] = &[
     // The one that makes the others hold: no child of this can gain rights
     // the parent did not have.

@@ -15,8 +15,8 @@ use super::{Error, failed};
 /// What was counted, each number as a page shows it.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Facts {
-    /// The workspace's crates: the directories of `crates/` with a
-    /// `Cargo.toml`.
+    /// The workspace's crates: the directories beneath `crates/` with a
+    /// `Cargo.toml` ([`crate_directories`]).
     pub(super) crates: usize,
     /// The lines of every `.rs` file beneath `crates/`.
     pub(super) rust_lines: usize,
@@ -41,12 +41,43 @@ pub(super) struct Facts {
     pub(super) examples: usize,
 }
 
+/// Every crate's directory beneath `crates`, the workspace's directory of
+/// crates, in the order of their paths: each outermost directory that
+/// holds a `Cargo.toml`, found by descending through the directories that
+/// hold none -- the crates directly in `crates` before the repository's
+/// move (roadmap M3.82), under their places after it. Its folder's name is
+/// its package's.
+///
+/// # Errors
+///
+/// A directory that could not be listed, as `failed` makes the error of
+/// its path.
+pub(crate) fn crate_directories<E>(
+    crates: &Path,
+    failed: &impl Fn(&Path, std::io::Error) -> E,
+) -> Result<Vec<PathBuf>, E> {
+    let entries = std::fs::read_dir(crates).map_err(|source| failed(crates, source))?;
+    let mut paths = Vec::new();
+    for entry in entries {
+        paths.push(entry.map_err(|source| failed(crates, source))?.path());
+    }
+    paths.sort();
+    let mut found = Vec::new();
+    for path in paths {
+        if path.join("Cargo.toml").is_file() {
+            found.push(path);
+        } else if path.is_dir() {
+            found.extend(crate_directories(&path, failed)?);
+        }
+    }
+    Ok(found)
+}
+
 /// The repository at `workspace`, counted.
 pub(super) fn counted(workspace: &Path) -> Result<Facts, Error> {
-    let crates: Vec<PathBuf> = listed(&workspace.join("crates"))?
-        .into_iter()
-        .filter(|directory| directory.join("Cargo.toml").is_file())
-        .collect();
+    let crates = crate_directories(&workspace.join("crates"), &|path, source| {
+        failed("listing", path)(source)
+    })?;
     let mut sources = Vec::new();
     for directory in &crates {
         sources.extend(
@@ -231,6 +262,53 @@ mod tests {
                 modules: 1,
                 examples: 1,
             }
+        );
+    }
+
+    /// Requirement: the site counts every crate wherever it lies, directly
+    /// under `crates/` before the repository's move and under its place
+    /// after it (roadmap M3.82). Technique: equivalence partitioning (a
+    /// crate flat, under a domain, under a component; a fixture's manifest
+    /// beneath a crate; a place's own file). Oracle: the files laid.
+    #[test]
+    fn a_crate_is_counted_flat_or_under_its_place() {
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let root = workspace.path();
+        put(root, "crates/one/Cargo.toml", "");
+        put(root, "crates/one/src/lib.rs", "#![forbid(unsafe_code)]\n");
+        put(root, "crates/foundation/two/Cargo.toml", "");
+        put(root, "crates/foundation/two/src/main.rs", "fn main() {}\n");
+        put(
+            root,
+            "crates/foundation/two/tests/fixtures/inner/Cargo.toml",
+            "",
+        );
+        put(root, "crates/desktop/apps/clocks/three/Cargo.toml", "");
+        put(
+            root,
+            "crates/desktop/apps/clocks/three/src/lib.rs",
+            "#[test]\nfn a() {}\n",
+        );
+        put(root, "crates/desktop/apps/clocks/README.md", "");
+        for directory in [
+            "fuzz/targets",
+            "docs/decisions",
+            "docs/measurements",
+            "docs/modules",
+            "examples",
+        ] {
+            std::fs::create_dir_all(root.join(directory)).expect("made");
+        }
+        let facts = counted(root).expect("counted");
+        assert_eq!(
+            (
+                facts.crates,
+                facts.programs,
+                facts.safe_crates,
+                facts.tests,
+                facts.rust_lines
+            ),
+            (3, 1, 1, 1, 4)
         );
     }
 
