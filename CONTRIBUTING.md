@@ -1211,6 +1211,8 @@ can test.
 | `atomos-palette` | The atomos Desktop's colours drawn without a stylesheet: libadwaita's accent colours, the overview's backdrop and the background where no window is, as sRGB bytes -- a leaf on nothing, which the compositor draws by, the portal tells apps, and the tests look for |
 | `atomos-label-colour` | The desktop's label colours (decision 0267, R23.16): libadwaita's nine accent colours by their words, the colour a person gives an item they name -- a leaf on nothing, which the kit draws, an app's model keeps and the shell's model reads from a provider's live item |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for; a leaf on nothing |
+| `atomos-openapi` | An OpenAPI 3.2 document of the atomos API Standard's profile, read (Q-355): an I-JSON text into a typed model of the specification's objects and the JSON Schema keywords the standard's rules use, what the standard forbids -- a webhook, a PUT, a discriminator, an extension it does not name -- refused where it stands by its rule; the one reader of an API's description, on atomos-error and the workspace's one matcher of patterns |
+| `atomos-ecmascript-pattern` | The regular expression of a JSON Schema's pattern keyword, ECMA-262's Pattern in Unicode mode: read, every construct it does not hold refused by name, and matched by a Pike machine that never backtracks, each step granted by its caller -- the workspace's one matcher of that dialect, which CycloneDX's schema and an OpenAPI document's are held to; a leaf on nothing |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
@@ -1485,6 +1487,15 @@ inherited from the workspace, each by the crate it is:
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319).
+- `atomos-openapi` depends on `atomos-error`, which says a malformed
+  text's reason whole, and on `atomos-ecmascript-pattern`, which reads a
+  schema's patterns: the one reader of an API's description, which
+  `atomos-conformance`'s lint of the API Standard reads by, as the
+  standard's diff and the APIs' builders will (Q-355).
+- `atomos-ecmascript-pattern` depends on nothing of this project: the
+  workspace's one matcher of ECMA-262's patterns, which JSON Schema asks a
+  `pattern` to be read as, so that CycloneDX's schema and an API's
+  description mean one thing by a pattern (decision 0119, Q-418).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
@@ -2142,8 +2153,10 @@ inherited from the workspace, each by the crate it is:
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
   the harness (decision 0263);
-  `atomos-conformance`, `atomos-cargo` and `atomos-debian` are leaves. None
-  of them links the product, so that the driver compiles in seconds after a
+  `atomos-cargo` and `atomos-debian` are leaves, and `atomos-conformance`
+  links leaves and a reader on leaves alone -- Cargo's configuration, the
+  error, the namespace, the matcher of patterns and the reader of an
+  OpenAPI document. None of them links the product, so that the driver compiles in seconds after a
   change of it and builds while a product crate does not, as the commit-msg
   hook needs (decisions 0059 and 0200), and nothing depends on them. The
   program runs in the repository, or copied into a test guest to record a
@@ -2165,8 +2178,9 @@ inherited from the workspace, each by the crate it is:
   takes a release's XML out of its tarball (roadmap M22.74); nothing
   depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
-- `atomos-cyclonedx` depends on nothing of this project, and nothing
-  depends on it but as a development dependency: `atomos-engine`'s tests
+- `atomos-cyclonedx` depends on nothing of this project but
+  `atomos-ecmascript-pattern`, by which its schema's patterns are read,
+  and nothing depends on it but as a development dependency: `atomos-engine`'s tests
   hold every bill of materials a build writes to CycloneDX's own schema
   through it (decision 0119). It is a check, not the product's, and the
   direction table names it on no crate's line.

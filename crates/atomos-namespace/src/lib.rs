@@ -122,6 +122,12 @@ macro_rules! varlink_socket {
 /// and an interface name.
 pub const LONGEST: usize = 255;
 
+/// The project's one contact address, wherever atomos needs one -- a
+/// package's maintainer, `security.txt`'s contact, an API's `info.contact`
+/// -- and no mailbox per purpose (the owner's F43, Q-420): a mailbox of the
+/// domain [`DOMAIN`] is within.
+pub const ADDRESS: &str = "info@ts13.de";
+
 /// A standard whose names atomos serves, owns or asks for but does not
 /// coin -- a specification, or the project that defines an interface
 /// atomos implements or speaks to -- by the namespace its names are
@@ -374,7 +380,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        DOMAIN, LONGEST, REVERSE_DOMAIN, Refusal, ReverseDomainName, Standard, check, is_within,
+        ADDRESS, DOMAIN, LONGEST, REVERSE_DOMAIN, Refusal, ReverseDomainName, Standard, check,
+        is_within,
     };
 
     /// An element of the grammar: a letter or an underscore, then
@@ -402,6 +409,16 @@ mod tests {
         assert_eq!(reversed.join("."), REVERSE_DOMAIN);
         assert_eq!(REVERSE_DOMAIN, "de.ts13.atomos");
         assert_eq!(DOMAIN, "atomos.ts13.de");
+    }
+
+    /// Verifies: REQ-NAMESPACE-13. Technique: partition, the one address.
+    /// Oracle: specification, Q-420's one mailbox, of the domain the
+    /// project's domain is a label below.
+    #[test]
+    fn the_one_address_is_a_mailbox_of_the_domain_the_namespace_is_within() {
+        let (mailbox, domain) = ADDRESS.split_once('@').expect("an address");
+        assert_eq!(mailbox, "info");
+        assert_eq!(DOMAIN.strip_suffix(domain), Some("atomos."));
     }
 
     /// Verifies: REQ-NAMESPACE-2. Technique: partition, each macro and the

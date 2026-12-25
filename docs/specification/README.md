@@ -67,6 +67,7 @@ source that owes them named in the inventory.
 | SCAN | The vulnerability scan and its feeds | `REQ-SCAN-<n>` | -- | `atomos-scan`, `atomos-feeds` |
 | BUS | D-Bus and Varlink | `REQ-BUS-<n>` | -- | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
 | NAMESPACE | The one namespace every name atomos coins is built from, and the names a program asks a bus for | `REQ-NAMESPACE-<n>` | [namespace.md](namespace.md) | `atomos-namespace` |
+| API | The checks of the atomos API Standard: an API's description read as OpenAPI 3.2 and held to every rule whose check is the lint | `REQ-API-<n>` | [api.md](api.md) | `atomos-openapi`; `crates/atomos-conformance/src/api/` |
 | FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | -- | `atomos-archive`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader` |
 | DATABASE | The PostgreSQL pooler and its protocol | `REQ-DATABASE-<n>` | -- | `atomos-pooler`, `atomos-pgwire` |
 | SYSCALL | The kernel's interface as atomos calls it | `REQ-SYSCALL-<n>` | [syscall.md](syscall.md) | `atomos-syscall`, `atomos-syscall-process` |
@@ -612,6 +613,7 @@ at the rates that measurement assumes.
 | crates/atomos-confinement/src/trace.rs | major | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | traces a helper's calls to make its allow-list, for developers; the list is reviewed and committed |
 | crates/atomos-conformance/ | major | [0200](../decisions/0200-the-ci-in-rust.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | the repository's rules as pure functions, each with its breakers |
 | crates/atomos-conformance/src/accepted.rs | critical | CONTRIBUTING §10; M15.49 | the rule over the slowdowns the bench accepts; a false pass lets the gate pass a slowdown nobody granted |
+| crates/atomos-conformance/src/api/ | major | REQ-API-4; REQ-API-5; REQ-API-6; REQ-API-7; REQ-API-8 | the API Standard's lint; a false pass lets a description through that the API's fuzzing and system tests refuse later, and no API is served yet (M9.17) |
 | crates/atomos-conformance/src/attributes.rs | critical | CONTRIBUTING §5d; REQ-CI-32; REQ-CI-33 | the rules of suppressions' reasons and of the attributes and macros that hide nothing; a false pass lets a suppression without a reason through |
 | crates/atomos-conformance/src/binaries.rs | critical | CONTRIBUTING §10; REQ-CI-52 | the rule that a test starts its crate's binaries as cargo built them; a false pass lets a test run a stale binary |
 | crates/atomos-conformance/src/catalogue.rs | critical | CONTRIBUTING §13; M3.165 | the rule that the behaviour catalogue is of the locked archive state; a false pass lets the gate pass a stale catalogue |
@@ -732,7 +734,6 @@ at the rates that measurement assumes.
 | crates/atomos-cyclonedx/ | major | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md); [0046](../decisions/0046-cyclonedx-only.md) | the checker every bill of materials the build writes is held to by the tests |
 | crates/atomos-cyclonedx/src/format.rs | critical | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | the formats a schema's format keyword names; a format passed over lets an invalid bill of materials pass the tests |
 | crates/atomos-cyclonedx/src/lib.rs | major | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | the crate's surface and the pinned schemas' hashes |
-| crates/atomos-cyclonedx/src/pattern.rs | critical | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | ECMA-262 patterns a schema holds; a pattern matched too loosely passes an invalid document |
 | crates/atomos-cyclonedx/src/reading.rs | critical | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | reads a schema, every keyword it does not hold refused by name; a keyword passed over is a constraint never checked |
 | crates/atomos-cyclonedx/src/schema.rs | critical | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | holds a document to the schema, keyword by keyword; a false pass lets an invalid bill of materials through the gate |
 | crates/atomos-dbus/ | major | [0150](../decisions/0150-atomos-dbus.md) | the D-Bus codec the broker and clients share; most faults refuse a message, visibly |
@@ -817,6 +818,8 @@ at the rates that measurement assumes.
 | crates/atomos-document-scanner/src/settings.rs | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | part of the Document Scanner's interface; a fault is visible and recoverable |
 | crates/atomos-document-scanner/src/window/ | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | part of the Document Scanner's interface; a fault is visible and recoverable |
 | crates/atomos-dyndns/ | major | Q-019; Q-135; [0038](../decisions/0038-the-dyndns-program.md) | keeps the domain pointing at the public address; a failure leaves the record stale, visible and recoverable |
+| crates/atomos-ecmascript-pattern/ | major | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md); REQ-API-8 | the workspace's one matcher of a schema's patterns, CycloneDX's and an API description's |
+| crates/atomos-ecmascript-pattern/src/lib.rs | critical | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md); REQ-API-8 | ECMA-262 patterns read and matched; a pattern matched too loosely passes an invalid document or example |
 | crates/atomos-engine/ | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); [0061](../decisions/0061-the-system-on-partitions-of-its-own.md); CONTRIBUTING §13 | the build's planner, run loop, sandbox and delivery; most faults fail a build, visibly |
 | crates/atomos-engine/src/audit.rs | critical | [0064](../decisions/0064-the-package-free-image.md); Q-402; REQ-PERM-24; REQ-PERM-25; REQ-PERM-39; REQ-PERM-40; REQ-PERM-154 | what a finished image must not contain, asked once before packing; a false pass ships it |
 | crates/atomos-engine/src/bootstrap.rs | critical | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); Q-375 | lays the essential packages' files as data into layer zero; a misplaced file ships a root other than the signed packages |
@@ -1358,6 +1361,7 @@ at the rates that measurement assumes.
 | crates/atomos-oci/src/lib.rs | major | Q-377 | declares the modules and keeps the async runtime inside the crate |
 | crates/atomos-oci/src/manifest.rs | critical | Q-377; REQ-SIGN-41 | reads an index or a manifest, input from outside, held to its digest by client/ |
 | crates/atomos-oci/src/reference.rs | major | Q-377 | parses an image's name into registry, repository and version; a misread fails the fetch |
+| crates/atomos-openapi/ | major | REQ-API-2; REQ-API-3; REQ-API-8 | the one reader of an API's description; its refusals are what the standard forbids, and an error lets the lint judge less than the document says |
 | crates/atomos-openraster/ | major | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); M22.119 | the image editor's project file; reading is strict and bounded on input from anyone, and a refusal is said |
 | crates/atomos-openraster/src/container.rs | critical | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | writes the person's project as its ZIP in one order and resolves every name the stack refers to, so an error silently loses layers of a saved project |
 | crates/atomos-openraster/src/document.rs | major | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | the namespaces and escaping both documents share; an error makes a file the read-back refuses |

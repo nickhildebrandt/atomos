@@ -50,6 +50,8 @@ members = [
     "crates/atomos-version",
     "crates/atomos-motion",
     "crates/atomos-namespace",
+    "crates/atomos-openapi",
+    "crates/atomos-ecmascript-pattern",
     "crates/atomos-palette",
     "crates/atomos-label-colour",
     "crates/atomos-xtask",
@@ -541,6 +543,8 @@ atomos-programs = { path = "crates/atomos-programs", version = "0.1.0" }
 atomos-motion = { path = "crates/atomos-motion", version = "0.1.0" }
 atomos-label-colour = { path = "crates/atomos-label-colour", version = "0.1.0" }
 atomos-namespace = { path = "crates/atomos-namespace", version = "0.1.0" }
+atomos-openapi = { path = "crates/atomos-openapi", version = "0.1.0" }
+atomos-ecmascript-pattern = { path = "crates/atomos-ecmascript-pattern", version = "0.1.0" }
 atomos-notifications = { path = "crates/atomos-notifications", version = "0.1.0" }
 atomos-palette = { path = "crates/atomos-palette", version = "0.1.0" }
 atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }

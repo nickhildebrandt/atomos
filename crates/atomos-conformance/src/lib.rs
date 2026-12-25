@@ -28,6 +28,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accepted;
+mod api;
 mod attributes;
 mod binaries;
 mod catalogue;
@@ -410,6 +411,7 @@ pub const RULES: &[Rule] = &[
     generated::RULE,
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
+    api::RULE,
 ];
 
 /// The rules of `set`, in the order of [`RULES`].
@@ -576,7 +578,8 @@ mod tests {
                 "Q-230 contract",
                 "C-TEST-44",
                 "C-CODE-44",
-                "C-GENERATED-1"
+                "C-GENERATED-1",
+                "Q-355 lint"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5", "C-UNSAFE-2"]);

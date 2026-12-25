@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused"
 
 [dependencies]
+# A schema's patterns, ECMA-262's, by the workspace's one matcher of them:
+# a leaf.
+atomos-ecmascript-pattern = { workspace = true }
 # The documents a schema and a bill are, as atomos-engine writes them.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -20,7 +23,6 @@ atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 hex = { workspace = true }
-proptest = { workspace = true }
 
 [lints]
 workspace = true

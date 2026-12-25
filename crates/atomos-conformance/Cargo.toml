@@ -12,9 +12,19 @@ description = "The repository's rules as pure functions over the tree a commit h
 # Cargo's configuration read by its one reader, held to the processor
 # atomos's baseline names (§5, decision 0301): a leaf.
 atomos-cargo-configuration = { workspace = true }
+# A schema's pattern, ECMA-262's, matched by the workspace's one matcher
+# of it, as the document's reader read it (Q-418): a leaf.
+atomos-ecmascript-pattern = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# The project's one namespace and address, which an API's problem types,
+# its events' types and its contact are built from (Q-417, F43): a leaf.
+atomos-namespace = { workspace = true }
+# An OpenAPI 3.2 document of the API Standard's profile, read into its
+# typed model, which the standard's lint holds to its rules (Q-355, Q-418):
+# on two leaves, the error and the matcher of patterns.
+atomos-openapi = { workspace = true }
 # The calendar a debt's last day is read and counted in: the workspace's
 # one calendar, in place of one written here.
 jiff = { workspace = true }

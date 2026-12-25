@@ -71,6 +71,12 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # (`check_conformance`, decision 0200), and over a list of `ci/` against
 # its base (`check_ci_lists`, CONTRIBUTING §10).
 atomos-conformance = { path = "../crates/atomos-conformance" }
+# An API's description, an OpenAPI 3.2 document of the API Standard's
+# profile (`read_openapi_document`, Q-355).
+atomos-openapi = { path = "../crates/atomos-openapi" }
+# A JSON Schema's pattern, ECMA-262's, by the workspace's one matcher of
+# it (`read_ecmascript_pattern`, decision 0119, Q-418).
+atomos-ecmascript-pattern = { path = "../crates/atomos-ecmascript-pattern" }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
@@ -1953,3 +1959,11 @@ path = "targets/read_unbound_control_reply.rs"
 [[bin]]
 name = "read_kernel_uevent"
 path = "targets/read_kernel_uevent.rs"
+
+[[bin]]
+name = "read_openapi_document"
+path = "targets/read_openapi_document.rs"
+
+[[bin]]
+name = "read_ecmascript_pattern"
+path = "targets/read_ecmascript_pattern.rs"
