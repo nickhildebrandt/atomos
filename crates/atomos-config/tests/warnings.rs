@@ -885,6 +885,20 @@ fn the_catalogue_s_page_names_each_warning_s_category_as_atomos_does() {
             id = entry.id,
         );
         assert!(page.lines().any(|line| line == row), "no row {row}");
+        // And each held entry's own impact, in the table of impacts the
+        // risk analysis weighs it from (Q-617): the impact alone, or first
+        // and followed by how a step weighs it.
+        if let Some(impact) = entry.impact {
+            let row = format!("| [`{id}`]({id}.md) | {impact}", id = entry.id);
+            assert!(
+                page.lines().any(
+                    |line| line.strip_prefix(row.as_str()).is_some_and(
+                        |rest| rest == " |" || (rest.starts_with(", ") && rest.ends_with(" |"))
+                    )
+                ),
+                "no row {row} |"
+            );
+        }
     }
 }
 
