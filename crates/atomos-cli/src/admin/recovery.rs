@@ -47,8 +47,8 @@ use atomos_vault::project;
 use atomos_yaml_edit::Replacement;
 
 use super::{
-    ADMITTING, PRIVATE, READABLE, RECOVERY, Undoing, acting, admittee, applied, checked_write,
-    read, readable, recipients, same_recipients, taken_away, together,
+    ADMITTING, READABLE, RECOVERY, Undoing, acting, admittee, applied, checked_write, read,
+    readable, recipients, same_recipients, taken_away, together,
 };
 use crate::command_line::arguments::Rehearsal;
 use crate::derived::Rotations;
@@ -110,7 +110,12 @@ pub(crate) fn made(
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
-    made_with(project, &own, writing, (asking, output))
+    made_with(
+        &mut vault::Guard::taken(project)?,
+        &own,
+        writing,
+        (asking, output),
+    )
 }
 
 /// [`made`] rehearsed: the project has no recovery key, the files named are
@@ -179,27 +184,31 @@ fn unrooted(
     })
 }
 
-/// [`made`], with the administrator's key open already: what `atomos init`
-/// asks once, for the project and its first administrator.
+/// [`made`], with the administrator's key open already -- what `atomos init`
+/// asks once, for the project and its first administrator -- under
+/// `guard`, the project's vault's, held by the caller.
 ///
 /// # Errors
 ///
 /// As [`made`].
 pub(crate) fn made_with(
-    project: &Path,
+    guard: &mut vault::Guard,
     own: &PrivateKey,
     (file, sheet): Writing<'_>,
     (asking, output): (&Asking, &Output),
 ) -> Result<(), Error> {
+    let project = &guard.project().to_owned();
     let before = read(project)?;
     let mut recorded = Recorded::of(&before);
     let first = unrooted(project, &before)?;
     free_both((file, sheet))?;
     let admin = acting(project, own)?;
     // What would refuse the key is found before its words are shown, so
-    // that nobody writes a paper for nothing.
+    // that nobody writes a paper for nothing -- and stays found: the vault's
+    // lock, held by `guard` over the reading, the words written down and
+    // typed back, and the writing, lets no change be made meanwhile.
     let listed = recipients(project, &before)?;
-    same_recipients(project, &vault::opened_with(project, own)?, &listed)?;
+    same_recipients(project, &guard.opened_with(own)?, &listed)?;
     let ceremony = Ceremony::begin(&first, WORDS).context("making the recovery key")?;
     let scope = before.name.value.clone();
     sheet_first(&scope, sheet, output)?;
@@ -216,7 +225,7 @@ pub(crate) fn made_with(
         };
         let signature = record.made_by(own)?.to_string();
         // The register's act naming it judged before anything is written.
-        let logging = crate::register::recovering(project, own, &record.key, output)?;
+        let logging = crate::register::recovering(guard, own, &record.key, output)?;
         let original = crate::reading::hand_written(project)?;
         let changed = change::changed(
             &original,
@@ -226,21 +235,22 @@ pub(crate) fn made_with(
                 signature: &signature,
             }],
         )?;
-        let path = vault::beside(project);
-        let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-        let mut opened = vault::opened_with(project, own)?;
+        let mut opened = guard.opened_with(own)?;
         same_recipients(project, &opened, &recipients(project, &before)?)?;
         readable(project, &changed)?;
         opened.admit(&record.key)?;
         opened.anchored(&vault::anchor_for(project, &changed)?)?;
-        let sealed = opened.written().context("sealing the vault")?;
-        project::Vault::open(&sealed, key.key()).context("opening the vault with the new key")?;
+        let sealed = guard.prepared(&opened)?;
+        project::Vault::open(sealed.text(), key.key())
+            .context("opening the vault with the new key")?;
         crate::register::pended(logging.as_ref())?;
-        put_in_place(project, (&original, changed), (&path, sealed))?;
-        Ok((record, path, logging))
+        put_in_place(project, (&original, changed), &sealed)?;
+        Ok((record, sealed.replacement(), logging))
     })();
-    let (record, path, logging) =
+    let (record, written, logging) =
         taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
+    guard.wrote(&written);
+    let path = guard.path().to_owned();
     recorded.record(event);
 
     let mut summary = Summary::new("Recovery key made");
@@ -353,8 +363,11 @@ pub(crate) fn rotated_with(
             scope: scope.clone(),
         };
         let signature = record.made_by(own)?.to_string();
-        // The register's act naming it judged before anything is written.
-        let logging = crate::register::recovering(project, own, &record.key, output)?;
+        // The vault's lock taken first: the register's checkpoint seed,
+        // where it is made, is written through it too. The register's act
+        // naming it judged before anything is written.
+        let mut guard = vault::Guard::taken(project)?;
+        let logging = crate::register::recovering(&mut guard, own, &record.key, output)?;
         // The replacement linked to what the old key made: the uses that
         // stand, which nothing it signs after is taken for.
         let read_uses = atomos_config::schema::recovery::uses(&display, recovery)?;
@@ -378,9 +391,7 @@ pub(crate) fn rotated_with(
                 link: &linked,
             }],
         )?;
-        let path = vault::beside(project);
-        let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-        let opened = vault::opened_with(project, own)?;
+        let opened = guard.opened_with(own)?;
         let listed = recipients(project, &before)?;
         same_recipients(project, &opened, &listed)?;
         readable(project, &changed)?;
@@ -391,15 +402,15 @@ pub(crate) fn rotated_with(
         );
         let mut rekeyed = opened.rekeyed(&keys)?;
         rekeyed.anchored(&vault::anchor_for(project, &changed)?)?;
-        let sealed = rekeyed.written().context("sealing the vault")?;
+        let sealed = guard.prepared(&rekeyed)?;
         for opener in [own, key.key()] {
-            let again = project::Vault::open(&sealed, opener)
+            let again = project::Vault::open(sealed.text(), opener)
                 .context("opening the vault encrypted anew")?;
             super::renew::alike(&opened, &again)?;
         }
         crate::register::pended(logging.as_ref())?;
-        put_in_place(project, (&original, changed), (&path, sealed))?;
-        Ok((record, path, rekeyed, logging))
+        put_in_place(project, (&original, changed), &sealed)?;
+        Ok((record, guard.path().to_owned(), rekeyed, logging))
     })();
     let (record, path, rekeyed, logging) =
         taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
@@ -632,11 +643,14 @@ pub(crate) fn admitted(
         key: recovery_key,
         corrected,
     } = typed(file, asking, (&recovery.scope.value, &theirs.key))?;
+    // The vault's lock taken first: the register's checkpoint seed, where it
+    // is made, is written through it too.
+    let mut guard = vault::Guard::taken(project)?;
     // The register's grant, signed by the recovery key, judged and kept
     // pending before anything is written: one its rule refuses admits
     // nobody.
     let logging = crate::register::listing(
-        project,
+        &mut guard,
         recovery_key.key(),
         &crate::register::Change::Grant(&entry.key, &appointment.rights, entry.expires),
         output,
@@ -666,16 +680,14 @@ pub(crate) fn admitted(
             },
         ],
     )?;
-    let path = vault::beside(project);
-    let _lock = vault::locked(&path, vault::LOCK_WAIT, &atomos_monotonic::Monotonic)?;
-    let mut opened = vault::opened_with(project, recovery_key.key())?;
+    let mut opened = guard.opened_with(recovery_key.key())?;
     same_recipients(project, &opened, &recipients(project, &before)?)?;
     if appointment.rights.is_full() {
         opened.admit(&entry.key)?;
     }
     opened.anchored(&vault::anchor_for(project, &changed)?)?;
     crate::register::pended(logging.as_ref())?;
-    together(project, (&original, changed), (&path, &opened), ADMITTING)?;
+    together(project, (&original, changed), (&guard, &opened), ADMITTING)?;
     crate::register::listed(project, logging, output)?;
 
     let mut summary = Summary::new("Administrator admitted by the recovery key");
@@ -692,9 +704,9 @@ pub(crate) fn admitted(
     summary.row([
         "Vault".to_owned(),
         if appointment.rights.is_full() {
-            format!("{}, encrypted to their key as well", path.display())
+            format!("{}, encrypted to their key as well", guard.path().display())
         } else {
-            format!("{}, not theirs: the owners' alone", path.display())
+            format!("{}, not theirs: the owners' alone", guard.path().display())
         },
     ]);
     recorded_use(&mut summary, &used.on, &display, name);
@@ -805,7 +817,8 @@ fn kept_new(file: &Path, text: &str, mode: u32) -> Result<(), Error> {
 }
 
 /// The project's file at `project` changed from `original` to `changed`,
-/// and its vault at `path` to `sealed`: each whole, or both as they were.
+/// and its vault to `sealed`, under the lock it was sealed in: each whole,
+/// or both as they were.
 ///
 /// # Errors
 ///
@@ -814,7 +827,7 @@ fn kept_new(file: &Path, text: &str, mode: u32) -> Result<(), Error> {
 fn put_in_place(
     project: &Path,
     (original, changed): (&str, String),
-    (path, sealed): (&Path, String),
+    sealed: &vault::Prepared<'_>,
 ) -> Result<(), Error> {
     let files = [
         Replacement {
@@ -823,7 +836,7 @@ fn put_in_place(
             after: Some(changed),
             mode: READABLE,
         },
-        Replacement::of(path, Some(sealed), PRIVATE)?,
+        sealed.replacement(),
     ];
     applied(&files, MAKING)
 }

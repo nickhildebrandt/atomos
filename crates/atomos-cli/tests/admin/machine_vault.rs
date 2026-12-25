@@ -138,20 +138,20 @@ fn a_machine_s_vault_is_the_project_s_on_every_computer_and_a_lost_one_stops_the
     );
     std::fs::write(keys.join("vault.kept"), &witnessed).expect("its own again");
 
-    // The project's vault without the compartment -- as one put back to
-    // before it, or a merge that lost it, would be -- while the witness says
-    // a build kept it: stopped before anything is written -- the project's
-    // vault and the machine's keys directory as they were -- and an
-    // automatic build without an administrator's key as well, held by the
-    // vault's names alone.
-    let key = opened(&common::administrator_key(&at));
-    let mut lost = Vault::open(&String::from_utf8(kept).expect("text"), &key).expect("it opens");
-    lost.keep(
-        &atomos_vault::compartment::Compartment::machine("gw").expect("a machine's"),
-        &atomos_vault::compartment::Body::default(),
-    )
-    .expect("taken out");
-    std::fs::write(&vault, lost.written().expect("written")).expect("lost");
+    // The project's vault without the compartment -- as a merge that lost
+    // it, or one put back to before it, would be: here the compartment
+    // deleted by its own command, and the witness put back -- while the
+    // witness says a build kept it: stopped before anything is written --
+    // the project's vault and the machine's keys directory as they were --
+    // and an automatic build without an administrator's key as well, held
+    // by the vault's names alone.
+    let (ok, said) = run(
+        &at,
+        &["--yes=gw", "vault", "delete", "machines/gw"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    std::fs::write(keys.join("vault.kept"), &witnessed).expect("the witness put back");
     // Said by the paths as the build names them, from the project's
     // directory.
     let refused = "the build stops before it writes anything: ./atomos.project.vault keeps no \
