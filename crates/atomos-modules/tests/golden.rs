@@ -656,6 +656,17 @@ fn media_writes_its_goldens() {
 }
 
 #[test]
+fn printing_writes_its_goldens() {
+    // Decision 0249: the print service's unit and its socket, laid for a
+    // person's desktop session.
+    built(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+    )
+    .golden("printing", "printing/a-person");
+}
+
+#[test]
 fn drivers_writes_its_goldens() {
     built_on(
         "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n    country: DE\n",

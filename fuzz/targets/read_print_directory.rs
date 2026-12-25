@@ -4,14 +4,15 @@
 //! boundary; Q-366, Q-487, decision 0249): the device directory's printers
 //! and the print rights, the first byte choosing which. The reading ends
 //! in the file's entries or a refusal of its line; every printer read has
-//! a name and a UUID of their forms, one default at most, and no name or
-//! UUID twice.
+//! a name of its form and an `ipps` URI the IPP client reads again, one
+//! default at most, and no name or address twice.
 //!
 //! Checksums: none.
 
 use std::collections::BTreeSet;
 
-use atomos_printd::directory::{self, MOST_PRINTERS};
+use atomos_ipp::client::Uri;
+use atomos_printd::directory::{self, MOST_PRINTERS, Transport};
 
 /// One run: the bytes as a file of the directory.
 fn exercise(data: &[u8]) {
@@ -33,12 +34,23 @@ fn exercise(data: &[u8]) {
     let entries = printers.entries();
     assert!(entries.len() <= MOST_PRINTERS);
     let names: BTreeSet<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
-    let uuids: BTreeSet<&str> = entries.iter().map(|entry| entry.uuid.as_str()).collect();
+    let addresses: BTreeSet<String> = entries
+        .iter()
+        .map(|entry| match &entry.transport {
+            Transport::Ipps(uri) => uri.https(),
+        })
+        .collect();
     assert_eq!(names.len(), entries.len(), "no name twice");
-    assert_eq!(uuids.len(), entries.len(), "no UUID twice");
+    assert_eq!(addresses.len(), entries.len(), "no address twice");
     assert!(entries.iter().filter(|entry| entry.default).count() <= 1);
     for entry in entries {
-        assert!(directory::is_name(&entry.name) && directory::is_uuid(&entry.uuid));
+        assert!(directory::is_name(&entry.name));
+        let Transport::Ipps(uri) = &entry.transport;
+        assert_eq!(
+            Uri::read(uri.as_str()).ok().as_ref(),
+            Some(uri),
+            "the URI reads again"
+        );
     }
 }
 
