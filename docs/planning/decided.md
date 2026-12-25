@@ -2192,6 +2192,33 @@ policy showing "OK". And the owner is told where the research was wrong.
 - **Quality**: excellent, clean architecture, code without faults; old code
   held to the same standard as new.
 
+## High availability in the application -- answered 2026-12-18 and 2026-12-20
+
+The owner, in writing on 2026-12-18 about 18:00 and 18:05, and by voice in
+the night of 2026-12-20 (F1 to F11 of the high-availability research, the
+last answer winning): Ceph is dropped and high availability lies in the
+application; every piece of durable data belongs to one class, copied one
+way; atomos's own virtual machines are stateless instances, treated like
+pods; and a workload keeps durable state only in a platform service or an
+acknowledged volume. Classical fencing is removed: what may never run twice
+holds a Kubernetes Lease and stops itself. Two servers at one site are two
+single-server clusters (the coordinator, 2026-12-22, D-20261222-2056-5).
+
+**Recorded:** [decision 0376](../decisions/0376-high-availability-in-the-application-one-replication-path-per-data-class.md)
+(the model and its data classes),
+[decision 0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
+(the VM sets, superseding decision 0079),
+[decision 0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md)
+(the runtime-data rule), [decision 0127](../decisions/0127-volumes-replicated-by-atomos.md)
+(the replication of class C and its leases with self-fencing) and
+[decision 0081](../decisions/0081-the-site-switch-by-majority.md) as amended
+2026-12-25 (Ceph struck; every site a k3s of its own, D-20261225-0425; Q-610's small third site; the
+site's standing left to the concept of several sites, D-20261224-1452-4). **Built:**
+the replication's decisions (`atomos-replication`) and the manual's pages.
+**Left:** everything that waits for k3s -- the roadmap rows these records
+name (M5.12, M5.30, M5.114 to M5.120, M11.2, M11.4, M11.6, M11.18 to
+M11.20, M19.29).
+
 ## Volumes that do not replicate themselves -- answered 2026-12-20
 
 The owner, by voice (F10, 03:35 to 03:50), after the high-availability
