@@ -17,6 +17,7 @@
 //! | `cargo` | the feature `N` | `default` only: `--no-default-features` | -- | -- | -- |
 //! | `kernel` | `CONFIG_N=y` | `# CONFIG_N is not set` | -- | `CONFIG_N=V` | `CONFIG_N=""` |
 //! | `headers` | -- | -- | -- | -- | -- |
+//! | `go` | the build tag `N`; `cgo`: `CGO_ENABLED=1` | `cgo` only: `CGO_ENABLED=0` | -- | `-X N=V`, a string the link sets | -- |
 //!
 //! A kernel's `set` writes its value as Kconfig writes it: `m` (a module)
 //! and a number as they stand, every other value a string in double quotes
@@ -79,6 +80,24 @@
 //!   and the release lacks;
 //! - **`install`**: the Makefile's targets that install what is shipped,
 //!   where they are not `install` (jemalloc's).
+//!
+//! A `set` writes its `value`, or takes it from the release
+//! (`release: tag`, `commit` -- the first `digits` of it, where it says --
+//! or `date`; [`Derived`]): what a release's own build reads from its git
+//! checkout -- k3s's version, commit and date its link sets -- is then
+//! the recipe's own tag and its source's commit and date, said once, and a
+//! bump of the pin (M24.12) changes every string of it. A Go `set` whose
+//! value is the version of a module the release pins, or the module that
+//! replaces it, says which (`module: {version: <path>}`, `{replacement:
+//! <path>}`; [`Module`]): it is held to what the build took of it, as Go's
+//! own record of the build says, so that a bump whose `go.mod` moves the
+//! module fails where the string was not moved with it.
+//!
+//! `cgo` is the build constraint Go itself satisfies exactly where
+//! `CGO_ENABLED=1` (the `go/build` package's documentation, "Build
+//! Constraints"), so it is the one tag a Go recipe turns off as well as on:
+//! and every Go recipe says which, since Go's own default is whether the
+//! build host happens to have a C compiler.
 
 use std::fmt;
 
@@ -88,7 +107,13 @@ use super::effective::{self, Named, Requested, Unheld};
 use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Release};
 use super::reason::Reason;
 use super::source::Source;
-use super::value::{Citations, Sha256, Word};
+use super::value::{Citations, GitObject, Moment, Sha256, Word};
+use go::RawGo;
+
+pub(crate) use go::CGO;
+pub use go::{Definitions, Embedded, ExceptedPackage, Go, GoTests, Program};
+
+mod go;
 
 /// One switch a recipe sets, where its release's build file says what it
 /// does, why it is set, and -- worked out as its build is read, so that no
@@ -103,6 +128,8 @@ pub struct Switch {
     reason: Reason,
     spelled: String,
     held: Result<Requested, Unheld>,
+    derived: Option<Derived>,
+    module: Option<Requested>,
 }
 
 impl Switch {
@@ -148,6 +175,118 @@ impl Switch {
     pub fn turns_on(&self) -> bool {
         self.toggle.turns_on()
     }
+
+    /// What of the release its value is, where it takes it from there
+    /// rather than writing it. A build read alone, outside its recipe,
+    /// holds the part's word as the value until the recipe gives it.
+    #[must_use]
+    pub fn derived(&self) -> Option<Derived> {
+        self.derived
+    }
+
+    /// The entry of Go's record of the build its value is held to as well,
+    /// where it is a module's version or its replacement ([`Module`]).
+    #[must_use]
+    pub fn module(&self) -> Option<&Requested> {
+        self.module.as_ref()
+    }
+}
+
+/// What of its release a switch's value is, where it is taken from there:
+/// the release's tag, its commit -- the first `digits` of it, where they
+/// are said -- or its date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Derived {
+    /// The part of the release.
+    pub part: Part,
+    /// How many of the commit's hexadecimal digits, from its first.
+    pub digits: Option<u8>,
+}
+
+/// A part of a release a switch's value is taken from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// The recipe's `tag`.
+    Tag,
+    /// The release's commit ([`crate::source::Source::commit`]).
+    Commit,
+    /// The date of the release's commit ([`crate::source::Source::date`]).
+    Date,
+}
+
+impl Part {
+    /// Its word, as the recipe writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Tag => "tag",
+            Self::Commit => "commit",
+            Self::Date => "date",
+        }
+    }
+}
+
+impl fmt::Display for Derived {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.digits {
+            Some(digits) => write!(
+                formatter,
+                "the first {digits} digits of the release's commit"
+            ),
+            None => write!(formatter, "the release's {}", self.part.word()),
+        }
+    }
+}
+
+/// What a recipe says of its release that a switch's value is taken from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Release<'a> {
+    /// The release's tag.
+    pub(crate) tag: &'a Word,
+    /// Its commit, where the recipe says it.
+    pub(crate) commit: Option<&'a GitObject>,
+    /// Its commit's date, where the recipe says it.
+    pub(crate) date: Option<&'a Moment>,
+}
+
+impl Release<'_> {
+    /// The value `derived` is of this release; none where the recipe does
+    /// not say that part.
+    fn value(&self, derived: Derived) -> Option<Word> {
+        let text = match derived.part {
+            Part::Tag => self.tag.to_string(),
+            Part::Commit => {
+                let commit = self.commit?.to_string();
+                let digits = derived.digits.map_or(commit.len(), usize::from);
+                commit.get(..digits)?.to_owned()
+            }
+            Part::Date => self.date?.to_string(),
+        };
+        Word::try_from(text).ok()
+    }
+}
+
+/// A module whose version, or whose replacement, a Go `set`'s value is:
+/// held to what the build took of it, as Go's own record says
+/// ([`crate::effective::Format::Go`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "lowercase")]
+pub enum Module {
+    /// The version the build takes the module at: its replacement's, where
+    /// `go.mod` replaces it.
+    Version(Word),
+    /// The module that replaces it.
+    Replacement(Word),
+}
+
+impl Module {
+    /// The entry of Go's record of the build it is.
+    fn key(&self) -> String {
+        match self {
+            Self::Version(path) => format!("module {path}"),
+            Self::Replacement(path) => format!("replacement {path}"),
+        }
+    }
 }
 
 /// A switch as a recipe writes it, before its build's kind spells it: read
@@ -155,6 +294,8 @@ impl Switch {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, try_from = "RawSwitch")]
 pub struct Written {
+    /// What it sets: where its value is taken from the release, the
+    /// part's word until its recipe gives the value ([`Build::derive`]).
     toggle: Toggle,
     verified_in: Citations,
     reason: Reason,
@@ -162,6 +303,8 @@ pub struct Written {
     /// it `records` where the recipe says it; none for every other kind,
     /// whose record names the switch itself.
     symbol: Option<Symbol>,
+    derived: Option<Derived>,
+    module: Option<Module>,
 }
 
 /// What of autoconf's `config.log` an autotools switch decides: the
@@ -259,20 +402,32 @@ impl TryFrom<String> for Recorded {
 }
 
 /// A path within the release, relative to its top: parts apart by `/`,
-/// none empty, `.` or `..`, so that a build run there, or a file written
-/// there, never leaves the release -- zstd's `lib`, libcap-ng's `NEWS`.
+/// none empty, `.` or `..`, and not beginning with `-` -- so that a build
+/// run there, or a file written there, never leaves the release, and no
+/// path a build is given is read as one of its options (`-toolexec=/x`,
+/// `cp -R`'s `-o`; k3srecipe review, finding 4) -- zstd's `lib`,
+/// libcap-ng's `NEWS`, a Go build's embedded `pkg/deploy/embed`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(try_from = "Word")]
 pub struct ReleasePath(Word);
+
+impl ReleasePath {
+    /// The path as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
 
 impl TryFrom<Word> for ReleasePath {
     type Error = Unbuildable;
 
     fn try_from(word: Word) -> Result<Self, Unbuildable> {
-        if word
-            .as_str()
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
+        if !word.as_str().starts_with('-')
+            && word
+                .as_str()
+                .split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..")
         {
             Ok(Self(word))
         } else {
@@ -306,11 +461,19 @@ enum Grammar {
     /// A Makefile's variable, as GNU make's identifiers are written: a
     /// letter or `_`, then letters, digits and `_`.
     Variable,
-    /// Any switch's name, as every kind's grammar allows it -- and cargo's
-    /// feature names, which are this: a letter, digit or `_`, then
-    /// letters, digits, `_`, `+`, `.` and `-`. A switch is held to it at
-    /// its own line, before its build's kind holds it to its own.
+    /// Any switch's name, as every kind's grammar allows it: a letter,
+    /// digit or `_`, then letters, digits, `_`, `+`, `.`, `-` and `/` --
+    /// the slash a Go import path's, which a string its link sets is named
+    /// by. A switch is held to it at its own line, before its build's kind
+    /// holds it to its own.
     Name,
+    /// Cargo's feature names: a letter, digit or `_`, then letters,
+    /// digits, `_`, `+`, `.` and `-`.
+    Feature,
+    /// Go's build tags and the strings its link sets, `importpath.name`
+    /// (`go help buildconstraint`, `go help importpath`): a letter, digit
+    /// or `_`, then letters, digits, `_`, `.`, `-` and `/`.
+    Go,
     /// Kconfig's symbols: letters, digits and `_`.
     Symbol,
     /// A file's name: a letter or digit, then letters, digits, `_`, `+`,
@@ -340,7 +503,15 @@ impl Grammar {
             ),
             Self::Name => (
                 |byte| byte.is_ascii_alphanumeric() || byte == b'_',
+                |byte| byte.is_ascii_alphanumeric() || b"_+.-/".contains(&byte),
+            ),
+            Self::Feature => (
+                |byte| byte.is_ascii_alphanumeric() || byte == b'_',
                 |byte| byte.is_ascii_alphanumeric() || b"_+.-".contains(&byte),
+            ),
+            Self::Go => (
+                |byte| byte.is_ascii_alphanumeric() || byte == b'_',
+                |byte| byte.is_ascii_alphanumeric() || b"_.-/".contains(&byte),
             ),
             Self::Symbol => (
                 |byte| byte.is_ascii_alphanumeric() || byte == b'_',
@@ -363,7 +534,9 @@ impl Grammar {
             Self::Variable => {
                 "a letter or _, then letters, digits and _ (a shell's or make's variable)"
             }
-            Self::Name => "a letter, digit or _, then letters, digits, _, +, . and -",
+            Self::Name => "a letter, digit or _, then letters, digits, _, +, ., - and /",
+            Self::Feature => "a letter, digit or _, then letters, digits, _, +, . and - (cargo's)",
+            Self::Go => "a letter, digit or _, then letters, digits, _, ., - and / (Go's)",
             Self::Symbol => "letters, digits and _ (a Kconfig symbol's)",
             Self::File => "a letter or digit, then letters, digits, _, +, . and - (a file's)",
         }
@@ -503,6 +676,12 @@ struct RawSwitch {
     variable: Option<Word>,
     #[serde(default)]
     value: Option<Word>,
+    #[serde(default)]
+    release: Option<Word>,
+    #[serde(default)]
+    digits: Option<u8>,
+    #[serde(default)]
+    module: Option<Module>,
     verified_in: Citations,
     reason: Reason,
     #[serde(default)]
@@ -533,7 +712,7 @@ pub enum Unbuildable {
     /// A path of the build that is not one within the release.
     #[error(
         "{0}: a build's directory or file is one within the release, relative to its top: parts \
-         apart by /, none empty, . or .."
+         apart by /, none empty, . or .., and not beginning with -"
     )]
     ReleasePath(String),
     /// A `set` or a `variable` without its value.
@@ -585,8 +764,8 @@ pub enum Unbuildable {
     },
     /// None, or more than one, build system.
     #[error(
-        "a build is one of autotools, meson, cmake, make, makefile, cargo, kernel or headers -- \
-         exactly one"
+        "a build is one of autotools, meson, cmake, make, makefile, cargo, kernel, headers or go \
+         -- exactly one"
     )]
     NotOneKind,
     /// A switch the build system does not spell.
@@ -601,11 +780,13 @@ pub enum Unbuildable {
         /// What the kind takes instead, where that is not plain.
         why: &'static str,
     },
-    /// None, or both, of a check's command and its reason.
+    /// None, or more than one, of a check's command, Go's tests and the
+    /// reason none is run.
     #[error(
         "a check is a command, with the tests it sets apart or none; a Makefile's targets with \
          where its build file says them (verified_in) and the directory they are made in where \
-         it is not the build's; or none with the reason no test is run -- exactly one"
+         it is not the build's; go's tests; or none with the reason no test is run -- exactly \
+         one"
     )]
     NotOneCheck,
     /// Tests set apart without a test, or one without its directory or its
@@ -615,6 +796,19 @@ pub enum Unbuildable {
          each with the reason the sandbox cannot run it"
     )]
     ApartUnexplained,
+    /// A pattern of Go's tests that is not one of the build's directory.
+    #[error(
+        "{0}: go's tests are of the packages a pattern of the build's directory names: . or \
+         ./<directory>, with /... for every package below it"
+    )]
+    TestPattern(String),
+    /// A package excepted from Go's tests that is not one, is named twice,
+    /// has no reason, or is excepted from a pattern of one package.
+    #[error(
+        "{0}: a package go's tests leave out is one of those a pattern with /... names, named \
+         once, by its import path as go list prints it, with the reason it is not tested"
+    )]
+    ExceptedPackage(String),
     /// More than one of a switch's symbols.
     #[error(
         "{0}: a switch names one of conditional, define, inverse_define, summary, output or \
@@ -767,6 +961,67 @@ pub enum Unbuildable {
          switch's reason is the measurement"
     )]
     ReleaseUnmeasured(String),
+    /// A Go build that does not say whether it builds with cgo, or says
+    /// it twice.
+    #[error(
+        "a go build says once whether it builds with cgo -- enable: cgo or disable: cgo -- since \
+         Go's own default is whether the build host has a C compiler"
+    )]
+    CgoUnsaid,
+    /// A Go build whose tag or variable is given twice.
+    #[error("{0}: a go build gives each tag and each variable once")]
+    Twice(String),
+    /// A Go program's name that is no file of `bin`, or one said twice.
+    #[error(
+        "{0}: a go build's program is a file its build makes in bin, named once: no slash, \
+         not . or .."
+    )]
+    ProgramName(String),
+    /// A Go program's package that is no directory of the main module.
+    #[error(
+        "{0}: a go build's program is a main package of its own module, as go build takes a \
+         directory: . or ./<directory>"
+    )]
+    Package(String),
+    /// A Go build that builds no program.
+    #[error("a go build builds one program at least: its programs are empty")]
+    NoProgram,
+    /// A C definition for a Go build's cgo that is not one.
+    #[error(
+        "{0}: what a go build adds to its cgo's C compile is a definition, -DNAME or -DNAME=VALUE, \
+         and nothing else -- every other flag is the profile's"
+    )]
+    NotADefinition(String),
+    /// A string the link sets that does not name a variable.
+    #[error(
+        "{0}: a string a go build's link sets names its variable as importpath.name -- the \
+         import path of its package, a dot, and the variable's identifier"
+    )]
+    NotAPackageVariable(String),
+    /// C definitions where the build does not compile C.
+    #[error("a go build without cgo compiles no C: its definitions reach nothing")]
+    DefinitionsWithoutCgo,
+    /// A value written and taken from the release, or taken from it by
+    /// another switch than a `set`, or digits of what is not a commit.
+    #[error(
+        "{0}: a set takes its value one way -- value, or release: tag, commit or date, with \
+         digits, 1 to 40, of a commit alone -- and only a set takes one"
+    )]
+    NotOneValue(String),
+    /// A part of the release its recipe does not say.
+    #[error("set: {name} takes the release's {part}, which its recipe's source does not name")]
+    Underived {
+        /// What the switch sets.
+        name: String,
+        /// The part: `commit` or `date`.
+        part: &'static str,
+    },
+    /// A module named by what is no Go `set` with its value written.
+    #[error(
+        "{0}: a module's version or replacement is held of a go build's set alone, its value \
+         written"
+    )]
+    Module(String),
 }
 
 /// Who decides a build system's option, where no recipe's switch decides it
@@ -854,7 +1109,8 @@ fn owner(build: &Build, option: &str) -> Option<Owner> {
         | Build::Makefile(_)
         | Build::Cargo(_)
         | Build::Kernel(_)
-        | Build::Headers(_) => None,
+        | Build::Headers(_)
+        | Build::Go(_) => None,
     }
 }
 
@@ -862,7 +1118,32 @@ impl TryFrom<RawSwitch> for Written {
     type Error = Unbuildable;
 
     fn try_from(raw: RawSwitch) -> Result<Self, Unbuildable> {
-        let value = raw.value;
+        let named = || {
+            [
+                &raw.enable,
+                &raw.disable,
+                &raw.with,
+                &raw.without,
+                &raw.set,
+                &raw.clear,
+                &raw.variable,
+            ]
+            .into_iter()
+            .flatten()
+            .next()
+            .map_or_else(String::new, ToString::to_string)
+        };
+        let derived = raw.derived(&named)?;
+        if raw.module.is_some() && (raw.set.is_none() || derived.is_some()) {
+            return Err(Unbuildable::Module(named()));
+        }
+        // A value from the release is its part's word until its recipe
+        // gives it ([`Build::derive`]).
+        let value = if derived.is_some() {
+            raw.release
+        } else {
+            raw.value
+        };
         let valued = value.is_some();
         let mut toggles = Vec::new();
         if let Some(name) = raw.enable {
@@ -961,6 +1242,8 @@ impl TryFrom<RawSwitch> for Written {
             verified_in: raw.verified_in,
             reason: raw.reason,
             symbol,
+            derived,
+            module: raw.module,
         })
     }
 }
@@ -1047,6 +1330,36 @@ fn unmade(toggle: &Toggle, symbol: Option<&Symbol>, name: &str) -> Result<(), Un
     })
 }
 
+impl RawSwitch {
+    /// The part of its release the switch's value is taken from, and how
+    /// many of a commit's digits: none where no part is named, and refused
+    /// where a part is not one, where the switch is no `set` or writes its
+    /// value too, and where digits are asked of what is no commit or are
+    /// not 1 to 40.
+    fn derived(&self, named: &impl Fn() -> String) -> Result<Option<Derived>, Unbuildable> {
+        let part = match self.release.as_ref().map(Word::as_str) {
+            None => None,
+            Some("tag") => Some(Part::Tag),
+            Some("commit") => Some(Part::Commit),
+            Some("date") => Some(Part::Date),
+            Some(_) => return Err(Unbuildable::NotOneValue(named())),
+        };
+        match (part, self.digits) {
+            (None, None) => Ok(None),
+            (Some(part), digits)
+                if self.value.is_none()
+                    && self.set.is_some()
+                    && digits.is_none_or(|digits| {
+                        part == Part::Commit && (1..=40).contains(&digits)
+                    }) =>
+            {
+                Ok(Some(Derived { part, digits }))
+            }
+            _ => Err(Unbuildable::NotOneValue(named())),
+        }
+    }
+}
+
 /// A recipe's build system, the kind the key.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, try_from = "RawBuild")]
@@ -1074,6 +1387,9 @@ pub enum Build {
     /// The Linux kernel's user-space interface, installed by its own
     /// Makefile: what the C library is built against.
     Headers(Headers),
+    /// `go build` of each program, with the modules the release's `go.sum`
+    /// pins.
+    Go(Go),
 }
 
 /// An autotools build: its switches, in the order passed
@@ -1642,7 +1958,7 @@ impl TryFrom<RawTargets> for Targets {
 /// read, never set apart from its reading.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cargo {
-    directory: Word,
+    directory: ReleasePath,
     switches: Vec<Switch>,
     crates: Vec<Crate>,
     library: Option<Library>,
@@ -1652,7 +1968,7 @@ impl Cargo {
     /// The package's directory in the release, where its `Cargo.toml` and
     /// `Cargo.lock` are.
     #[must_use]
-    pub fn directory(&self) -> &Word {
+    pub fn directory(&self) -> &ReleasePath {
         &self.directory
     }
 
@@ -1675,7 +1991,7 @@ impl Cargo {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawCargo {
-    directory: Word,
+    directory: ReleasePath,
     #[serde(default)]
     switches: Vec<Written>,
     #[serde(default)]
@@ -1778,6 +2094,8 @@ struct RawBuild {
     kernel: Option<RawKernel>,
     #[serde(default)]
     headers: Option<Headers>,
+    #[serde(default)]
+    go: Option<RawGo>,
 }
 
 impl TryFrom<RawBuild> for Build {
@@ -1847,6 +2165,16 @@ impl TryFrom<RawBuild> for Build {
             }),
             raw.headers
                 .map(|headers| (Self::Headers(headers), Vec::new())),
+            raw.go.map(|raw| {
+                let go = Go {
+                    directory: raw.directory,
+                    programs: raw.programs,
+                    embedded: raw.embedded,
+                    definitions: raw.definitions,
+                    switches: Vec::new(),
+                };
+                (Self::Go(go), raw.switches)
+            }),
         ]
         .into_iter()
         .flatten()
@@ -1866,6 +2194,9 @@ impl TryFrom<RawBuild> for Build {
         if let Some(place) = build.switches_mut() {
             *place = switches;
         }
+        if let Self::Go(go) = &build {
+            go.sound()?;
+        }
         Ok(build)
     }
 }
@@ -1883,6 +2214,7 @@ impl Build {
             Self::Cargo(_) => "cargo",
             Self::Kernel(_) => "kernel",
             Self::Headers(_) => "headers",
+            Self::Go(_) => "go",
         }
     }
 
@@ -1931,7 +2263,10 @@ impl Build {
                         CFLAGS level changes nothing",
             },
             Self::Cargo(_) => Release::Profile,
-            Self::Kernel(_) | Self::Headers(_) => Release::Own,
+            // The go command builds one way, optimised: it has no release
+            // configuration to ask for, and no setting of the profile
+            // changes its optimisation.
+            Self::Kernel(_) | Self::Headers(_) | Self::Go(_) => Release::Own,
         }
     }
 
@@ -1940,6 +2275,7 @@ impl Build {
     pub fn language(&self) -> Language {
         match self {
             Self::Cargo(_) => Language::Rust,
+            Self::Go(_) => Language::Go,
             _ => Language::C,
         }
     }
@@ -1955,6 +2291,7 @@ impl Build {
             Self::Makefile(makefile) => &makefile.switches,
             Self::Cargo(cargo) => &cargo.switches,
             Self::Headers(_) => &[],
+            Self::Go(go) => &go.switches,
         }
     }
 
@@ -1967,6 +2304,7 @@ impl Build {
             Self::Makefile(makefile) => Some(&mut makefile.switches),
             Self::Cargo(cargo) => Some(&mut cargo.switches),
             Self::Headers(_) => None,
+            Self::Go(go) => Some(&mut go.switches),
         }
     }
 
@@ -2001,12 +2339,17 @@ impl Build {
                 if written.symbol.is_some() {
                     return Err(Unbuildable::UnreadSymbol(name()));
                 }
+                if written.module.is_some() {
+                    return Err(Unbuildable::Module(name()));
+                }
                 return Ok(Switch {
                     toggle: written.toggle,
                     verified_in: written.verified_in,
                     reason: written.reason,
                     spelled,
                     held: Err(Unheld::Unread),
+                    derived: written.derived,
+                    module: None,
                 });
             }
             Self::Autotools(_) | Self::Headers(_) => None,
@@ -2016,6 +2359,7 @@ impl Build {
             Self::Makefile(_) => Some(Named::Makefile),
             Self::Cargo(_) => Some(Named::Cargo),
             Self::Kernel(_) => Some(Named::Kernel),
+            Self::Go(_) => Some(Named::Go),
         };
         if named == Some(Named::Makefile)
             && COMPILER_OWNED.contains(&written.toggle.name().as_str())
@@ -2039,6 +2383,15 @@ impl Build {
         {
             return Err(Unbuildable::DickeySymbol(name()));
         }
+        let module = match (&written.module, self, &written.toggle) {
+            (None, ..) => None,
+            (Some(module), Self::Go(_), Toggle::Set(_, value)) => Some(Requested {
+                switch: format!("{spelled}, {}", module.key()),
+                key: module.key(),
+                value: Some(value.to_string()),
+            }),
+            (Some(_), ..) => return Err(Unbuildable::Module(name())),
+        };
         let held = match (named, written.symbol) {
             (None, Some(symbol)) => Ok(effective::autotools(&spelled, &written.toggle, symbol)),
             (Some(named), None) => effective::named(named, &spelled, &written.toggle),
@@ -2055,6 +2408,8 @@ impl Build {
             reason: written.reason,
             spelled,
             held,
+            derived: written.derived,
+            module,
         })
     }
 
@@ -2071,8 +2426,9 @@ impl Build {
             Self::Cmake(_) => (Grammar::Option, "a cmake switch's variable"),
             Self::Make(_) => (Grammar::Option, "a make switch's feature"),
             Self::Makefile(_) => (Grammar::Variable, "a makefile switch's variable"),
-            Self::Cargo(_) => (Grammar::Name, "a cargo switch's feature"),
+            Self::Cargo(_) => (Grammar::Feature, "a cargo switch's feature"),
             Self::Kernel(_) | Self::Headers(_) => (Grammar::Symbol, "a kernel switch's symbol"),
+            Self::Go(_) => (Grammar::Go, "a go switch's tag or variable"),
         }
     }
 
@@ -2083,6 +2439,45 @@ impl Build {
         if let Self::Make(make) = self {
             Grammar::File.held(make.configure.as_str(), "OpenSSL's configuring script")?;
             Grammar::File.held(make.platform.name.as_str(), "OpenSSL's platform")?;
+        }
+        Ok(())
+    }
+
+    /// Each switch that takes its value from the release, given it from
+    /// `release` and spelled and held again with it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unbuildable::Underived`]: a part the recipe does not say.
+    pub(crate) fn derive(&mut self, release: &Release<'_>) -> Result<(), Unbuildable> {
+        let Some(place) = self.switches_mut() else {
+            return Ok(());
+        };
+        let switches = std::mem::take(place);
+        let mut given = Vec::with_capacity(switches.len());
+        for switch in switches {
+            let Some(derived) = switch.derived else {
+                given.push(switch);
+                continue;
+            };
+            let name = switch.toggle.name().clone();
+            let value = release
+                .value(derived)
+                .ok_or_else(|| Unbuildable::Underived {
+                    name: name.to_string(),
+                    part: derived.part.word(),
+                })?;
+            given.push(self.planned(Written {
+                toggle: Toggle::Set(name, value),
+                verified_in: switch.verified_in,
+                reason: switch.reason,
+                symbol: None,
+                derived: Some(derived),
+                module: None,
+            })?);
+        }
+        if let Some(place) = self.switches_mut() {
+            *place = given;
         }
         Ok(())
     }
@@ -2118,7 +2513,6 @@ impl Build {
             (Self::Cmake(_), Toggle::Disable(name)) => Some(format!("-D{name}=OFF")),
             (Self::Make(_), Toggle::Enable(name, None)) => Some(format!("enable-{name}")),
             (Self::Make(_), Toggle::Disable(name)) => Some(format!("no-{name}")),
-            (Self::Cargo(_), Toggle::Enable(name, None)) => Some(name.to_string()),
             (Self::Cargo(_), Toggle::Disable(name)) if name.as_str() == "default" => {
                 Some("--no-default-features".to_owned())
             }
@@ -2128,6 +2522,14 @@ impl Build {
                 Some(format!("CONFIG_{name}={}", kconfig_value(value.as_str())))
             }
             (Self::Kernel(_), Toggle::Clear(name)) => Some(format!("CONFIG_{name}=\"\"")),
+            (Self::Go(_), Toggle::Enable(name, None)) if name.as_str() == CGO => {
+                Some("CGO_ENABLED=1".to_owned())
+            }
+            (Self::Go(_), Toggle::Disable(name)) if name.as_str() == CGO => {
+                Some("CGO_ENABLED=0".to_owned())
+            }
+            (Self::Cargo(_) | Self::Go(_), Toggle::Enable(name, None)) => Some(name.to_string()),
+            (Self::Go(_), Toggle::Set(name, value)) => Some(format!("-X {name}={value}")),
             _ => None,
         };
         spelled.ok_or_else(|| Unbuildable::Unspelled {
@@ -2146,6 +2548,10 @@ impl Build {
                 }
                 Self::Kernel(_) if matches!(toggle, Toggle::Set(..)) => {
                     ": a kernel symbol is turned on by an enable and off by a disable"
+                }
+                Self::Go(_) => {
+                    ": go is given the tags it builds with, and turns off only cgo, a constraint \
+                     Go itself decides"
                 }
                 _ => "",
             },
@@ -2173,6 +2579,9 @@ pub enum Check {
         /// The targets.
         targets: Targets,
     },
+    /// A Go build's tests: of every package a pattern names, but those
+    /// excepted, each with its reason.
+    Go(GoTests),
     /// Why no test is run.
     None(String),
 }
@@ -2224,6 +2633,8 @@ struct RawCheck {
     #[serde(default)]
     apart: Option<SetApart>,
     #[serde(default)]
+    go: Option<GoTests>,
+    #[serde(default)]
     directory: Option<ReleasePath>,
     #[serde(default)]
     targets: Option<Vec<Word>>,
@@ -2250,14 +2661,15 @@ impl TryFrom<RawCheck> for Check {
         match (
             raw.command,
             raw.apart,
+            raw.go,
             raw.targets,
             raw.verified_in,
             raw.none,
         ) {
-            (Some(command), apart, None, None, None) if !command.is_empty() && !targets => {
+            (Some(command), apart, None, None, None, None) if !command.is_empty() && !targets => {
                 Ok(Self::Command(command, apart))
             }
-            (None, None, Some(targets), Some(verified_in), None) if !targets.is_empty() => {
+            (None, None, None, Some(targets), Some(verified_in), None) if !targets.is_empty() => {
                 Ok(Self::Targets {
                     directory: raw.directory,
                     targets: Targets::try_from(RawTargets {
@@ -2266,7 +2678,10 @@ impl TryFrom<RawCheck> for Check {
                     })?,
                 })
             }
-            (None, None, None, None, Some(reason)) if !reason.trim().is_empty() && !targets => {
+            (None, None, Some(tests), None, None, None) if !targets => Ok(Self::Go(tests)),
+            (None, None, None, None, None, Some(reason))
+                if !reason.trim().is_empty() && !targets =>
+            {
                 Ok(Self::None(reason))
             }
             _ => Err(Unbuildable::NotOneCheck),
@@ -2294,6 +2709,15 @@ impl fmt::Display for Check {
                     write!(formatter, "in {directory} ")?;
                 }
                 write!(formatter, "{}, with the build's variables", words.join(" "))
+            }
+            Self::Go(tests) => {
+                write!(formatter, "go test {}", tests.packages)?;
+                for (index, exception) in tests.except.iter().enumerate() {
+                    let joint = if index == 0 { ", but" } else { "," };
+                    let excepted = format!("{joint} {} {:?}", exception.package, exception.reason);
+                    formatter.write_str(&excepted)?;
+                }
+                Ok(())
             }
             Self::None(reason) => write!(formatter, "none: {reason}"),
         }
