@@ -789,3 +789,18 @@ pub(crate) fn tail(said: &str) -> String {
     let lines: Vec<&str> = said.lines().collect();
     lines[lines.len().saturating_sub(40)..].join("\n")
 }
+
+/// `machine` shut down by its power button, as a person ends a day, and
+/// what it said: its stop held up by nothing it started, never by a limit
+/// of systemd's left to run out for a signal it could not deliver
+/// (measurement 0358).
+pub(crate) fn powered_off_at_once(machine: &mut atomos_testkit::qemu::Machine) -> String {
+    let said = atomos_testkit::qemu::plain(
+        &machine
+            .power_off(atomos_testkit::timeout::Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}")),
+    );
+    atomos_testkit::timed::stopped_within(&said, atomos_testkit::timed::POWERING_OFF)
+        .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
+    said
+}
