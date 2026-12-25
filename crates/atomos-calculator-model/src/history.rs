@@ -21,13 +21,17 @@
 //!
 //! A search keeps the calculations whose equation or answer holds the
 //! query, whatever the case of either ([`Calculation::matches`]), and Copy
-//! Calculation copies a calculation's one line, `equation = answer`, its
+//! Calculation copies a calculation's one line, `equation = answer` or
+//! `equation \u{2248} answer` for an answer marked approximate, its
 //! [`Display`](fmt::Display).
 
 use std::collections::VecDeque;
 use std::fmt;
 
 use atomos_matching::folded;
+use atomos_multiprecision::Rational;
+
+use crate::form::{FRACTION_SLASH, Form, Shown};
 
 /// The most calculations a history holds, and so its tape.
 pub const LIMIT: usize = 100;
@@ -36,23 +40,44 @@ pub const LIMIT: usize = 100;
 /// the window opens at: beyond it the history is searched, not only read.
 pub const SCREENFUL: usize = 8;
 
-/// One calculation: its equation as the person wrote it, and its answer as
-/// it is written.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One calculation: its equation as the person wrote it, its answer as it
+/// is shown -- its text, the form it is in and its marker -- and the exact
+/// value it stands for, where the answer had one (Q-601).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Calculation {
     /// The equation, as the person wrote it.
     pub equation: String,
-    /// The answer, as written.
+    /// The answer, as shown.
     pub answer: String,
+    /// The form the answer is shown in.
+    pub form: Form,
+    /// Whether the answer's text is not its value, marked "\u{2248}".
+    pub approximate: bool,
+    /// The exact rational the answer stands for, where it had one.
+    pub value: Option<Rational>,
 }
 
 impl Calculation {
-    /// A calculation of an equation and its answer.
+    /// A calculation of an equation, its answer as shown, and the exact
+    /// value of the answer where it has one.
     #[must_use]
-    pub fn new(equation: impl Into<String>, answer: impl Into<String>) -> Self {
+    pub fn new(equation: impl Into<String>, shown: Shown, value: Option<Rational>) -> Self {
         Self {
             equation: equation.into(),
-            answer: answer.into(),
+            answer: shown.text,
+            form: shown.form,
+            approximate: shown.approximate,
+            value,
+        }
+    }
+
+    /// The answer as shown: its text, its form and its marker.
+    #[must_use]
+    pub fn shown(&self) -> Shown {
+        Shown {
+            text: self.answer.clone(),
+            form: self.form,
+            approximate: self.approximate,
         }
     }
 
@@ -60,8 +85,9 @@ impl Calculation {
     /// its answer holds the query, both folded by the desktop's one folding
     /// ([`atomos_matching::folded`], decision 0205) -- case, accents and
     /// compatibility forms aside, as every text filter of the desktop
-    /// folds. An empty query, or one that folds to nothing, keeps every
-    /// calculation.
+    /// folds; and a fraction's slash, U+2044, found by the solidus one
+    /// types (Q-601). An empty query, or one that folds to nothing, keeps
+    /// every calculation.
     ///
     /// The folding is of each character alone, never of the text as a
     /// whole, so that a piece of a text folds as the same piece inside it:
@@ -71,16 +97,19 @@ impl Calculation {
     /// and the ampere are two.
     #[must_use]
     pub fn matches(&self, query: &str) -> bool {
-        let query = folded(query);
-        folded(&self.equation).contains(&query) || folded(&self.answer).contains(&query)
+        let searched = |text: &str| folded(text).replace(FRACTION_SLASH, "/");
+        let query = searched(query);
+        searched(&self.equation).contains(&query) || searched(&self.answer).contains(&query)
     }
 }
 
 impl fmt::Display for Calculation {
     /// The calculation's one line, `equation = answer`, which Copy
-    /// Calculation copies.
+    /// Calculation copies; `equation \u{2248} answer` where the answer is
+    /// marked approximate.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} = {}", self.equation, self.answer)
+        let relation = if self.approximate { '\u{2248}' } else { '=' };
+        write!(formatter, "{} {relation} {}", self.equation, self.answer)
     }
 }
 
@@ -146,11 +175,13 @@ impl History {
         }
     }
 
-    /// Writes the answer of the calculation at `position` anew, as a change
-    /// of the result's format writes it; nothing past the last.
-    pub fn set_answer(&mut self, position: usize, answer: String) {
+    /// Shows the answer of the calculation at `position` anew, as a change
+    /// of the result's format or form shows it; nothing past the last.
+    pub fn set_answer(&mut self, position: usize, shown: Shown) {
         if let Some(calculation) = self.calculations.get_mut(position) {
-            calculation.answer = answer;
+            calculation.answer = shown.text;
+            calculation.form = shown.form;
+            calculation.approximate = shown.approximate;
         }
     }
 
