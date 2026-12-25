@@ -767,6 +767,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-kiosk-options",
+ "atomos-kms",
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
@@ -800,6 +801,7 @@ dependencies = [
  "atomos-power",
  "atomos-pppoe",
  "atomos-printd",
+ "atomos-protobuf",
  "atomos-publicsuffix",
  "atomos-pulseaudio",
  "atomos-qemu",
@@ -1068,6 +1070,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-kms"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-protobuf",
+ "atomos-secret",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-label-colour"
 version = "0.1.0"
 
@@ -1241,6 +1254,7 @@ dependencies = [
  "atomos-https",
  "atomos-init",
  "atomos-journal",
+ "atomos-protobuf",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1529,6 +1543,13 @@ dependencies = [
 [[package]]
 name = "atomos-programs"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-protobuf"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-publicsuffix"

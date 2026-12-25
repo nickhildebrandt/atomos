@@ -12,7 +12,8 @@
 //! is refused, as is a value of a kind other than a string or bytes, and a
 //! record or attribute without one: what the shipper does not send.
 
-use super::wire::{Field, Fields};
+use atomos_protobuf::{Field, Fields};
+
 use super::{Error, Record, Request, Scope, Severity, Value};
 
 /// The bytes as a request.
@@ -29,13 +30,13 @@ pub fn read(bytes: &[u8]) -> Result<Request, Error> {
     let mut request = Request::default();
     let mut fields = Fields::of(bytes, "the request");
     let mut seen = false;
-    while let Some(field) = fields.next()? {
+    while let Some(field) = fields.next_field()? {
         // ExportLogsServiceRequest.resource_logs = 1.
-        if field.number == 1 {
+        if field.number() == 1 {
             if seen {
                 return Err(Error::Second {
                     what: "resource's logs",
-                    at: field.at,
+                    at: field.at(),
                 });
             }
             seen = true;
@@ -48,13 +49,13 @@ pub fn read(bytes: &[u8]) -> Result<Request, Error> {
 /// A `ResourceLogs` read into `request`.
 fn read_resource_logs(mut fields: Fields<'_>, request: &mut Request) -> Result<(), Error> {
     let mut seen = false;
-    while let Some(field) = fields.next()? {
-        match field.number {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
             // ResourceLogs.resource = 1; Resource.attributes = 1.
             1 => {
                 let mut resource = field.message("the resource")?;
-                while let Some(attribute) = resource.next()? {
-                    if attribute.number == 1 {
+                while let Some(attribute) = resource.next_field()? {
+                    if attribute.number() == 1 {
                         request
                             .resource
                             .push(read_attribute(&attribute, "a resource's attribute")?);
@@ -66,7 +67,7 @@ fn read_resource_logs(mut fields: Fields<'_>, request: &mut Request) -> Result<(
                 if seen {
                     return Err(Error::Second {
                         what: "scope's logs",
-                        at: field.at,
+                        at: field.at(),
                     });
                 }
                 seen = true;
@@ -80,8 +81,8 @@ fn read_resource_logs(mut fields: Fields<'_>, request: &mut Request) -> Result<(
 
 /// A `ScopeLogs` read into `request`.
 fn read_scope_logs(mut fields: Fields<'_>, request: &mut Request) -> Result<(), Error> {
-    while let Some(field) = fields.next()? {
-        match field.number {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
             // ScopeLogs.scope = 1.
             1 => read_scope(field.message("the scope")?, &mut request.scope)?,
             // ScopeLogs.log_records = 2.
@@ -96,8 +97,8 @@ fn read_scope_logs(mut fields: Fields<'_>, request: &mut Request) -> Result<(), 
 
 /// An `InstrumentationScope` read into `scope`.
 fn read_scope(mut fields: Fields<'_>, scope: &mut Scope) -> Result<(), Error> {
-    while let Some(field) = fields.next()? {
-        match field.number {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
             // InstrumentationScope.name = 1.
             1 => scope.name = field.text("the scope's name")?,
             // InstrumentationScope.version = 2.
@@ -117,8 +118,8 @@ fn read_record(mut fields: Fields<'_>) -> Result<Record, Error> {
     let mut severity_text = String::new();
     let mut body = None;
     let mut attributes = Vec::new();
-    while let Some(field) = fields.next()? {
-        match field.number {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
             // LogRecord.time_unix_nano = 1, fixed64.
             1 => time_unix_nano = field.fixed64()?,
             // LogRecord.severity_number = 2, an enum as a varint.
@@ -128,7 +129,7 @@ fn read_record(mut fields: Fields<'_>) -> Result<Record, Error> {
                     .into_iter()
                     .find(|severity| u64::from(severity.number()) == number)
                     .ok_or(Error::UnheldSeverity {
-                        at: field.at,
+                        at: field.at(),
                         number,
                     })?;
             }
@@ -162,8 +163,8 @@ fn read_attribute(field: &Field<'_>, within: &'static str) -> Result<(String, Va
     let mut fields = field.message(within)?;
     let mut key = String::new();
     let mut value = None;
-    while let Some(field) = fields.next()? {
-        match field.number {
+    while let Some(field) = fields.next_field()? {
+        match field.number() {
             // KeyValue.key = 1.
             1 => key = field.text("an attribute's key")?,
             // KeyValue.value = 2.
@@ -182,8 +183,8 @@ fn read_attribute(field: &Field<'_>, within: &'static str) -> Result<(String, Va
 fn read_value(field: &Field<'_>, within: &'static str) -> Result<Option<Value>, Error> {
     let mut fields = field.message(within)?;
     let mut value = None;
-    while let Some(field) = fields.next()? {
-        let kind = match field.number {
+    while let Some(field) = fields.next_field()? {
+        let kind = match field.number() {
             // AnyValue.string_value = 1.
             1 => {
                 value = Some(Value::String(field.text(within)?));
@@ -205,7 +206,7 @@ fn read_value(field: &Field<'_>, within: &'static str) -> Result<Option<Value>, 
         };
         return Err(Error::UnheldKind {
             within,
-            at: field.at,
+            at: field.at(),
             kind,
         });
     }

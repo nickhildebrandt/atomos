@@ -233,6 +233,7 @@ entered by the block that adds it.
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0360](../decisions/0360-generic-netlink-ethtool-nl80211-and-nf-tables-read-by-atomos-netlink.md) | - | in force | REQ-NETLINK-20, REQ-NETLINK-21, REQ-NETLINK-22, REQ-NETLINK-23, REQ-NETLINK-24, REQ-NETLINK-25, REQ-NETLINK-26, REQ-NETLINK-27, REQ-NETLINK-28, REQ-SYSCALL-104 |
 | [0369](../decisions/0369-the-exchange-rates-fetched-by-one-service-and-answered-without-network.md) | - | in force | REQ-RATES-1, REQ-RATES-2, REQ-RATES-3, REQ-RATES-4, REQ-RATES-5, REQ-RATES-6, REQ-RATES-7, REQ-RATES-8, REQ-RATES-9, REQ-RATES-10, REQ-RATES-11, REQ-RATES-12, REQ-RATES-13, REQ-RATES-14 |
+| [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | - | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
 
 ## Settled questions
 
@@ -1348,7 +1349,7 @@ entered by the block that adds it.
 | M5.33 | 2026-12-20 | superseded by M5.87 | owed: CLUSTER, CONFIG |
 | M5.34 | 2026-12-13 | in force | REQ-SIGN-43; owed: MODULE, BUILD, CONTAINER |
 | M5.35 | - | in force | REQ-SIGN-41; owed: CONTAINER, DEP |
-| M5.36 | 2026-12-20 | in force | owed: CLUSTER |
+| M5.36 | 2026-12-25 | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253; owed: CLUSTER |
 | M5.37 | 2026-12-20 | in force | owed: CLUSTER |
 | M5.38 | 2026-12-20 | in force | owed: CLUSTER, OBSERVE, BACKUP |
 | M5.39 | 2026-12-20 | superseded by [0084](../decisions/0084-the-continuity-model.md) | owed: CLUSTER |

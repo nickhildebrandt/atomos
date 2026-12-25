@@ -28,6 +28,9 @@ atomos-init = { workspace = true }
 # A line for the journal, and the journal's files read by the one reader of
 # their format (decision 0095).
 atomos-journal = { workspace = true }
+# OTLP's protocol buffers written and its answers read by the workspace's
+# one wire format (decision 0384).
+atomos-protobuf = { workspace = true }
 # The certificate's key, read by the one reader of a credential straight
 # into the box every secret is held in, wiped and never printed (decision
 # 0156).
