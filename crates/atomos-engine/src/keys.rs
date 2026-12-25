@@ -44,7 +44,7 @@ impl Key {
     /// a root that could be produced by accident is a root that eventually is.
     #[must_use]
     pub fn root() -> Self {
-        Self(atomos_cryptography::digest::sha256(b"atomos layer 0"))
+        Self(atomos_cryptography::digest::content(b"atomos layer 0"))
     }
 
     /// The same key, for a step whose result also depends on the state of
