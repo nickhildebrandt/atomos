@@ -77,6 +77,8 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1::interface(),
         atomos_wayland_protocols::wlr_layer_shell::server::zwlr_layer_shell_v1::ZwlrLayerShellV1::interface(),
         atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1::interface(),
+        atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1::interface(),
+        atomos_wayland_protocols::xdg_session_management::server::xdg_session_manager_v1::XdgSessionManagerV1::interface(),
     ]
 }
 
@@ -839,6 +841,93 @@ mod tests {
         assert_eq!(held(&driver, "wl_data_offer"), 2);
         assert_eq!(driver.run(cancel), Ending::Served);
         assert!(!driver.harness().seat.is_dragging());
+    }
+
+    /// The seeds of `drive_session_management` and `drive_toplevel_tag`
+    /// reach what each is named for: a window named to be restored, told
+    /// so with its first configure, renamed, removed from its session and
+    /// the session removed; a session asked for again by its id, restored;
+    /// a second window given the first's name refused; a window tagged, and
+    /// a tag of the longest kept.
+    #[test]
+    fn the_session_seeds_reach_their_states() {
+        let corpus = |target: &str, seed: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/{target}/{seed}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let sessions = || {
+            Driver::new(
+                Access::Public,
+                &["wl_compositor", "xdg_wm_base", "xdg_session_manager_v1"],
+            )
+            .expect("the harness")
+        };
+        let restored = corpus(
+            "drive_session_management",
+            "a-window-restored-renamed-and-removed.bin",
+        );
+        let configure = restored
+            .iter()
+            .position(|byte| *byte == ACT_BASE)
+            .expect("the configure");
+        let (named, rest) = restored.split_at(configure);
+        let mut driver = sessions();
+        assert_eq!(driver.run(named), Ending::Served);
+        let window = driver.harness().toplevels[0].clone();
+        let name = window
+            .session_name()
+            .map(|named| (named.session, named.name, named.restoring));
+        assert_eq!(
+            name,
+            Some(("session-0".to_owned(), "main".to_owned(), true))
+        );
+        assert_eq!(driver.run(rest), Ending::Served);
+        assert_eq!(window.session_name().map(|named| named.name), None);
+        assert_eq!(driver.harness().sessions.in_use(), Vec::<String>::new());
+        assert_eq!(driver.harness().sessions_kept, Vec::<String>::new());
+
+        let mut driver = sessions();
+        let again = corpus("drive_session_management", "a-session-asked-for-again.bin");
+        assert_eq!(driver.run(&again), Ending::Served);
+        assert_eq!(driver.harness().sessions.in_use(), ["session-0"]);
+        assert!(driver.is_still_serving());
+
+        let mut driver = sessions();
+        let twice = corpus("drive_session_management", "a-name-in-use.bin");
+        assert_eq!(
+            driver.run(&twice),
+            Ending::Ended(Some(("xdg_session_v1".to_owned(), 1)))
+        );
+
+        let tags = || {
+            Driver::new(
+                Access::Public,
+                &[
+                    "wl_compositor",
+                    "xdg_wm_base",
+                    "xdg_toplevel_tag_manager_v1",
+                ],
+            )
+            .expect("the harness")
+        };
+        let mut driver = tags();
+        assert_eq!(
+            driver.run(&corpus("drive_toplevel_tag", "a-window-tagged.bin")),
+            Ending::Served
+        );
+        assert_eq!(driver.harness().toplevels[0].tag(), Some("main".to_owned()));
+        let mut driver = tags();
+        assert_eq!(
+            driver.run(&corpus("drive_toplevel_tag", "the-longest-tag.bin")),
+            Ending::Served
+        );
+        assert_eq!(
+            driver.harness().toplevels[0].tag().map(|tag| tag.len()),
+            Some(crate::quota::TAG_BYTES)
+        );
     }
 
     /// The seeds of `drive_viewporter`, `drive_presentation` and

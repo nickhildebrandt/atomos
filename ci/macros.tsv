@@ -56,9 +56,11 @@ crates/atomos-wayland/src/primary_selection.rs	1	generated: the dispatch delegat
 crates/atomos-wayland/src/seat/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the seat's interfaces
 crates/atomos-wayland/src/security_context.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for security-context's interfaces
 crates/atomos-wayland/src/session_lock.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for ext-session-lock's interfaces
+crates/atomos-wayland/src/session_management.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for xdg-session-management's interfaces
 crates/atomos-wayland/src/shell/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for atomos_shell_v1
 crates/atomos-wayland/src/shm.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for wl_shm and its pools
 crates/atomos-wayland/src/text_input.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for text-input-v3
+crates/atomos-wayland/src/toplevel_tag.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for xdg-toplevel-tag's interface
 crates/atomos-wayland/src/viewporter.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for viewporter's interfaces
 crates/atomos-wayland/src/virtual_keyboard.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for virtual-keyboard-v1
 crates/atomos-wayland/src/xdg/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for xdg-shell

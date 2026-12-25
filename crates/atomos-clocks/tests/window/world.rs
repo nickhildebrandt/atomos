@@ -18,7 +18,6 @@ use atomos_clocks::world_row::WorldRow;
 use atomos_clocks::world_standalone::WorldStandalone;
 use atomos_clocks_model::TimeZone;
 use atomos_desktop_kit::empty_state::EmptyState;
-use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{motion, picture};
 use atomos_places::{Kind, Name, Place};
@@ -538,12 +537,8 @@ fn standalone_small() {
     settings
         .set_strv(setting::WORLD_CLOCKS, [UTC])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for (key, size) in [(window_state::WIDTH, 360), (window_state::HEIGHT, 600)] {
-        settings
-            .set_int(key, size)
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-    }
     let window = window_with(&clock, &settings);
+    window.set_default_size(360, 600);
     act(&window.world(), "world.show", Some(&UTC.to_variant()));
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();

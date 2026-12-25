@@ -133,7 +133,9 @@ use atomos_wayland_protocols::wayland::server::{
     wl_seat::WlSeat, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
 };
 use atomos_wayland_protocols::wlr_layer_shell::server::zwlr_layer_shell_v1::ZwlrLayerShellV1;
+use atomos_wayland_protocols::xdg_session_management::server::xdg_session_manager_v1::XdgSessionManagerV1;
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
+use atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
 use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface, MessageDesc};
 use wayland_server::{Display, Resource as _};
 
@@ -224,6 +226,8 @@ fn bindable(name: &str) -> Option<&'static Interface> {
         WlDataDeviceManager::interface(),
         ZwpPrimarySelectionDeviceManagerV1::interface(),
         XdgWmBase::interface(),
+        XdgToplevelTagManagerV1::interface(),
+        XdgSessionManagerV1::interface(),
         ZwpTextInputManagerV3::interface(),
         ZwpInputMethodManagerV2::interface(),
         ZwpVirtualKeyboardManagerV1::interface(),

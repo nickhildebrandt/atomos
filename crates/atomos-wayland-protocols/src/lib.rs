@@ -20,7 +20,10 @@
 //! serves beyond them: `viewporter`, `presentation_time`,
 //! `fractional_scale`, `xdg_activation`, `ext_session_lock`,
 //! `security_context`, `primary_selection` -- the selection a middle click
-//! pastes -- and wlroots' `wlr_layer_shell`:
+//! pastes --, `xdg_toplevel_tag` and `xdg_session_management` -- which
+//! window of its application a window is, and its client's session of
+//! windows, by which each is given back its layout -- and wlroots'
+//! `wlr_layer_shell`:
 //! `interfaces` holds each interface's table, which `wayland-backend` reads
 //! its messages by; `server`, with the feature `server`, holds each
 //! interface's server side on `wayland-server`; `client`, with the feature

@@ -8,8 +8,8 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Device, Network, PersonBus, RENDER_NODES, Recovery, Restart, Screen, Service, Session,
-    User,
+    self, Device, Network, PersonBus, PersonState, RENDER_NODES, Recovery, Restart, Screen,
+    Service, Session, User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -23,6 +23,7 @@ fn on_the_screen() -> Service {
             console: 1,
             screen: Screen::NodesFromLogind,
             bus: None,
+            state: None,
         }),
         ..plain()
     }
@@ -81,6 +82,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
             console: 1,
             screen: Screen::Text,
             bus: None,
+            state: None,
         }),
         ..on_the_screen()
     }));
@@ -97,6 +99,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
                 console: 1,
                 screen,
                 bus: None,
+                state: None,
             }),
             ..on_the_screen()
         })
@@ -151,6 +154,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     console: 1,
                     screen: Screen::NodesFromLogind,
                     bus: None,
+                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -163,6 +167,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     console: 1,
                     screen: Screen::NodesFromLogind,
                     bus: None,
+                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -175,6 +180,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     console: 0,
                     screen: Screen::NodesFromLogind,
                     bus: None,
+                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -187,6 +193,7 @@ fn a_session_that_cannot_be_said_is_refused() {
                     console: 64,
                     screen: Screen::NodesFromLogind,
                     bus: None,
+                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -233,6 +240,7 @@ fn a_session_with_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory
                 uid: 1000,
                 at: "/run/atomos-desktop/bus".to_owned(),
             }),
+            state: None,
         }),
         ..on_the_screen()
     });
@@ -247,6 +255,32 @@ fn a_session_with_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory
     // A session with no bus binds none.
     let without = unit_of(&on_the_screen());
     assert!(!without.contains("BindReadOnlyPaths="), "{without}");
+}
+
+#[test]
+fn a_session_with_the_person_s_state_has_that_directory_alone_of_the_home() {
+    let unit = unit_of(&Service {
+        session: Some(Session {
+            pam: "atomos-desktop".to_owned(),
+            console: 1,
+            screen: Screen::Text,
+            bus: None,
+            state: Some(PersonState {
+                from: "/home/ada/.local/state/atomos-compositor".to_owned(),
+                at: "/run/atomos-desktop/state".to_owned(),
+            }),
+        }),
+        ..on_the_screen()
+    });
+    // Writable, and left out where it is not there; the rest of the home
+    // stays hidden.
+    assert!(
+        unit.contains(
+            "BindPaths=-/home/ada/.local/state/atomos-compositor:/run/atomos-desktop/state\n"
+        ),
+        "{unit}"
+    );
+    assert_eq!(directives(&unit)["ProtectHome"], "yes");
 }
 
 #[test]

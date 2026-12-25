@@ -39,7 +39,7 @@ use std::time::Duration;
 
 use atomos_text_editor_model::arguments::Target;
 use atomos_text_editor_model::session::{
-    self as model, Draft, DraftId, Encoding, Item, Language, Selection, Size, State, Title, Uri,
+    self as model, Draft, DraftId, Encoding, Item, Language, Selection, State, Title, Uri,
 };
 use glib::subclass::prelude::*;
 use sourceview5::prelude::*;
@@ -134,13 +134,6 @@ impl Session {
     /// Where the session file and the drafts are kept.
     fn directory(&self) -> PathBuf {
         self.imp().directory.get().cloned().unwrap_or_default()
-    }
-
-    /// The size a new window is given: the last closed window's, else the
-    /// session file's.
-    #[must_use]
-    pub fn default_window_size(&self) -> Option<Size> {
-        self.imp().state.borrow().default_window_size
     }
 
     /// A window opened: the session keeps `window`'s state, refills the
@@ -783,18 +776,10 @@ impl Session {
         }
     }
 
-    /// A window closed: its size is the next window's, its documents'
-    /// cursors are remembered, the drafts they no longer need deleted, and
-    /// where it was the last, the session is written as ended, with it.
+    /// A window closed: its documents' cursors are remembered, the drafts
+    /// they no longer need deleted, and where it was the last, the session
+    /// is written as ended, with it.
     pub fn window_closed(&self, window: &WindowState) {
-        if !window.maximised()
-            && let (Ok(width), Ok(height)) = (
-                u32::try_from(window.width()),
-                u32::try_from(window.height()),
-            )
-        {
-            self.imp().state.borrow_mut().default_window_size = Size::new(width, height);
-        }
         for document in window.shown() {
             self.remember(&document);
             discard_stale_draft(&document);
@@ -1160,8 +1145,8 @@ impl Error {
     }
 }
 
-/// What the session file keeps of `window`: its size, and its pages that
-/// have a file or text, or that are being read -- a draft restored, read
+/// What the session file keeps of `window`: its pages that have a file or
+/// text, or that are being read -- a draft restored, read
 /// again or as the administrator -- whose text is not in them yet.
 fn kept_window(window: &WindowState) -> Option<model::Window> {
     let visible = window.visible_document();
@@ -1191,11 +1176,6 @@ fn kept_window(window: &WindowState) -> Option<model::Window> {
         return None;
     }
     Some(model::Window {
-        size: u32::try_from(window.width())
-            .ok()
-            .zip(u32::try_from(window.height()).ok())
-            .and_then(|(width, height)| Size::new(width, height)),
-        maximised: window.maximised(),
         active: window.active(),
         folder,
         pages,
@@ -1295,7 +1275,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
     use atomos_text_editor_model::session::{
-        Draft, DraftId, Language, LanguageId, Selection, Size, State, Title, Uri,
+        Draft, DraftId, Language, LanguageId, Selection, State, Title, Uri,
     };
     use gio::prelude::*;
     use glib::subclass::prelude::*;
@@ -1415,8 +1395,6 @@ mod tests {
     /// without a file for each draft of `drafts`.
     fn kept_window(active: bool, drafts: &[&str]) -> model::Window {
         model::Window {
-            size: None,
-            maximised: false,
             active,
             folder: None,
             pages: drafts
@@ -1439,14 +1417,6 @@ mod tests {
         (0..recents.n_items())
             .filter_map(|index| recents.item(index).and_downcast::<Recent>())
             .collect()
-    }
-
-    /// The state of a window of `documents`, `width` by `height`.
-    fn window_of(documents: &gio::ListStore, width: i32, height: i32) -> WindowState {
-        let window = WindowState::new(documents);
-        window.set_width(width);
-        window.set_height(height);
-        window
     }
 
     /// A write of the session file asked while another runs waits for it,
@@ -1661,9 +1631,9 @@ mod tests {
         );
     }
 
-    /// The last window closed writes the session as ended, its size the
-    /// next window's; a window opened again lets the session be written as
-    /// it changes, and a maximised one closing leaves the size as it was.
+    /// The last window closed writes the session as ended; a window opened
+    /// again lets the session be written as it changes, and its closing
+    /// writes the session as ended again.
     #[test]
     fn the_last_window_closed_ends_the_session_and_a_new_one_resumes_it() {
         let scratch = scratch();
@@ -1671,23 +1641,19 @@ mod tests {
             let session = kept_session(scratch.path(), true);
             assert_eq!(session.restoration().await, Vec::<model::Window>::new());
             session.begin();
-            let first = window_of(&gio::ListStore::new::<glib::Object>(), 720, 540);
+            let first = WindowState::new(&gio::ListStore::new::<glib::Object>());
             session.add_window(&first);
             session.window_closed(&first);
             until("the session written as ended", || {
-                read_state(scratch.path()).is_some_and(|state| {
-                    state.shutdown && state.default_window_size == Size::new(720, 540)
-                })
+                read_state(scratch.path()).is_some_and(|state| state.shutdown)
             })
             .await;
-            assert_eq!(session.default_window_size(), Size::new(720, 540));
             session.clear_history();
             assert!(
                 session.imp().write_timeout.borrow().is_none(),
                 "a write was queued after the session ended"
             );
-            let second = window_of(&gio::ListStore::new::<glib::Object>(), 300, 200);
-            second.set_maximised(true);
+            let second = WindowState::new(&gio::ListStore::new::<glib::Object>());
             session.add_window(&second);
             session.clear_history();
             until("the session written again", || {
@@ -1699,11 +1665,6 @@ mod tests {
                 read_state(scratch.path()).is_some_and(|state| state.shutdown)
             })
             .await;
-            assert_eq!(
-                read_state(scratch.path()).and_then(|state| state.default_window_size),
-                Size::new(720, 540),
-                "a maximised window set the size"
-            );
             finished(&session).await;
         });
     }
@@ -1720,7 +1681,7 @@ mod tests {
             session.begin();
             until("the first write", || read_state(scratch.path()).is_some()).await;
             let documents = gio::ListStore::new::<glib::Object>();
-            let window = window_of(&documents, 400, 300);
+            let window = WindowState::new(&documents);
             session.add_window(&window);
             let seen = uri("file:///seen.txt");
             session.imp().state.borrow_mut().history.visit(&seen, 300);

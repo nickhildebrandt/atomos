@@ -910,21 +910,3 @@ msgstr "Panel durumu"
 
 msgid "Current clock panel."
 msgstr "Geçerli saat paneli."
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Pencere ekranı kapladı"
-
-msgid "Whether the window is maximized."
-msgstr "Pencerenin ekranı kapsayıp kapsamadığı."

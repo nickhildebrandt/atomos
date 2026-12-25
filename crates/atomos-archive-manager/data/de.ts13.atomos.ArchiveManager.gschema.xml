@@ -71,21 +71,6 @@
       <summary>Name column width</summary>
       <description>The default width of the name column in the file list.</description>
     </key>
-    <key name="window-width" type="i">
-      <default>-1</default>
-      <summary>Window width</summary>
-      <description>The width the main window had when it was last closed, not maximized; -1 leaves the window its own.</description>
-    </key>
-    <key name="window-height" type="i">
-      <default>-1</default>
-      <summary>Window height</summary>
-      <description>The height the main window had when it was last closed, not maximized; -1 leaves the window its own.</description>
-    </key>
-    <key name="window-maximized" type="b">
-      <default>false</default>
-      <summary>Window maximized</summary>
-      <description>Whether the main window was maximized when it was last closed.</description>
-    </key>
     <key name="sidebar-width" type="i">
       <default>200</default>
     </key>

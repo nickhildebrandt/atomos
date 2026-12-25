@@ -14,7 +14,6 @@ use atomos_archive_manager::window::Window;
 use atomos_desktop_kit::location::{Mode, PathBar};
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
-use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use gtk::gdk::{Key, ModifierType};
 
@@ -765,9 +764,9 @@ fn context_menu() {
     window.destroy();
 }
 
-/// Closing the window writes its size, its sidebar, the name column's
-/// width and the sort; a window opened then has that size, and sorts and
-/// lays out as written, by every column either way.
+/// Closing the window writes its sidebar, the name column's width and the
+/// sort; a window opened then sorts and lays out as written, by every
+/// column either way.
 fn sort_kept() {
     let (window, _root) = project_shown();
     let list: gtk::ColumnView = part(&window, "list");
@@ -779,7 +778,6 @@ fn sort_kept() {
         names(&window),
         ["docs", "src", "notes.txt", "data.bin"].map(String::from)
     );
-    window.set_default_size(700, 500);
     act(&window, "win.view-sidebar", None);
     let settings = window.settings();
     window.close();
@@ -792,21 +790,10 @@ fn sort_kept() {
         settings::enumerated::<SortType>(&settings, setting::SORT_TYPE),
         SortType::Descending
     );
-    assert_eq!(
-        (
-            settings.int(window_state::WIDTH),
-            settings.int(window_state::HEIGHT),
-            settings.boolean(window_state::MAXIMIZED)
-        ),
-        (700, 500, false)
-    );
     assert!(
         !settings.boolean(setting::VIEW_SIDEBAR),
         "hidden, where it showed at first"
     );
-    let reopened = Window::new(&registered(), &settings, &linked_reader());
-    assert_eq!(reopened.default_size(), (700, 500));
-    reopened.destroy();
     // A window narrow enough to fold its sidebar away leaves the setting as
     // it was: the sidebar hidden there is the width's, not the person's.
     let _ = settings.set_boolean(setting::VIEW_SIDEBAR, true);

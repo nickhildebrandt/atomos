@@ -148,8 +148,9 @@ person's file system and four small formats beside it.
 ### 3.1 The window
 
 `AdwApplicationWindow`, 890 x 550 by its template (upstream's
-`initial-size`), then as large as it last closed, maximised if it was (the
-kit's `window_state`, R23.13), never smaller than 360 x 294 (R23.7). Its
+`initial-size`), then where and as large as the compositor kept it,
+maximised if it was (R23.13, decision 0361), never smaller than 360 x 294
+(R23.7). Its
 content is an `AdwToastOverlay` over an `AdwOverlaySplitView` (sidebar
 20 % of the width, at least 180 px), laid out as the desktop's apps of
 locations are (R23.1, R23.4, R23.5):
@@ -450,8 +451,6 @@ summaries and descriptions kept where the key is upstream's.
 | show-image-thumbnails | b | true | `preferences`, an enum `always`, `local-only`, `never` there (default `local-only`); a switch here, since this slice shows no remote location |
 | thumbnail-limit | t | 50 | `preferences`, megabytes of 1,000,000 bytes |
 | start-with-sidebar | b | true | new: whether the sidebar shows, written as it is shown or hidden by hand on a wide window, never where the narrow width collapsed it |
-| window-width, window-height | i | 890, 550 | `window-state` `initial-size` `(ii)`; written by the kit (R23.13) |
-| window-maximized | b | false | `window-state` `maximized`; written by the kit |
 
 Every View Option is written the moment it changes (R8.3). Not ported with
 this slice (the keys go with the features they serve):
@@ -461,7 +460,9 @@ this slice (the keys go with the features they serve):
 keys, `open-folder-on-dnd-hover`, `fts-enabled`, `date-time-format`, the
 compression, icon-view and list-view schemas, `initial-size-file-chooser`,
 and the per-folder sort and columns upstream keeps in GIO's `metadata::`
-attributes.
+attributes. Upstream's `window-state` `initial-size` and `maximized` are
+not ported at all: the compositor keeps every window's place and size
+(R23.13, decision 0361).
 
 ## 5. The command line
 
@@ -798,5 +799,5 @@ are the window tests' to hold.
 | Help | F1 and the menu's Help open `desktop/files` of the manual installed on the machine | kept (R23.11) |
 | About | the kit's dialog: GNOME Files 52.alpha, "© 1999–2026 The Files Authors", The GNOME Project as its developers, as its about dialog lists them (`src/nautilus-window.c:1680-1720`), GPL-3.0-or-later; no library of its own beside the desktop's, its thumbnailer's decoders compiled in (decision 0235) | kept (R23.12) |
 | Preferences | none in this slice | kept (R23.10) |
-| Window state | the kit's `window_state`; whether the sidebar shows written as it is changed by hand on a wide window | kept (R23.13, R8.3) |
+| Window state | the window's place and size the compositor's (decision 0361); whether the sidebar shows written as it is changed by hand on a wide window | kept (R23.13, R8.3) |
 | Tabs | none; a window a place | R23.3: tabs are a later slice of M22.23 |

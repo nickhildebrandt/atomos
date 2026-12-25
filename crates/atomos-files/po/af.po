@@ -850,21 +850,3 @@ msgstr ""
 
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window, kept when it closes."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window, kept when it closes."
-msgstr ""
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Of die navigasie venster gemaksimeer moet wees"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Of die navigasie venster by verstek gemaksimeer moet wees."

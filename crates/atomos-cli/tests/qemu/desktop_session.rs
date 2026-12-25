@@ -279,7 +279,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // copied and pasted, pasted from the primary selection by the middle
     // button, and dragged and dropped. And an action the Console offers on
     // folders, chosen in Files's context menu, opens the folder in the
-    // Console (decision 0329).
+    // Console (decision 0329). Last, the compositor killed with a window
+    // tiled to the left comes back with it tiled (decision 0361).
     // And through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193). Before the hostile
     // clients, ada logs out with every app open and is logged in again
@@ -359,6 +360,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         "after the session's work",
     );
     nothing_failed_to_start(&plain(&machine.said()));
+    // After every claim on the session: the crash leaves its unit's
+    // failure in the journal.
+    acceptance::desktop_logout::the_windows_outlive_the_compositor_s_crash(
+        &machine,
+        port,
+        (&key, &root),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

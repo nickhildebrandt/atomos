@@ -615,21 +615,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Šírka hlavného okna."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Výška hlavného okna."
-
-msgid "Window maximized"
-msgstr "Maximalizované okno"
-
-msgid "Whether or not the window is maximized."
-msgstr "Či je alebo nie je okno maximalizované."

@@ -53,7 +53,7 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 | Target | What it writes |
 | --- | --- |
 | `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf`, the ARC's share, `/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service`, which writes its most at every start; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset; `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
-| any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed; where one holds a person's home, `/etc/tmpfiles.d/atomos-homes.conf`, `d /home/<person> 0700 <person> <person> -` |
+| any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed; where one holds a person's home, `/etc/tmpfiles.d/atomos-homes.conf`, `d /home/<person> 0700 <person> <person> -` -- and for the desktop's person the same of `.local`, `.local/state` and `.local/state/atomos-compositor` in it, the directory of the compositor's state the image's home holds (decision 0361) |
 
 ## Prerequisites
 

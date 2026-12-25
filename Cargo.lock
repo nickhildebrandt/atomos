@@ -602,6 +602,8 @@ dependencies = [
  "input",
  "libadwaita",
  "proptest",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
  "wayland-client",

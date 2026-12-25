@@ -198,11 +198,12 @@ memory is upstream's "Memory": resident less shared. Memory in use is
 
 ## 5. Settings
 
-Upstream's schema has 70 keys. The port keeps those its windows read, the
-kit's window state (R23.13) in place of upstream's, and two child schemas
-for its tables, in `de.ts13.atomos.SystemMonitor`
-(`data/de.ts13.atomos.SystemMonitor.gschema.xml`, whose header names every
-departure and why):
+Upstream's schema has 70 keys. The port keeps those its windows read and
+two child schemas for its tables -- upstream's `window-width`,
+`window-height` and `maximized` not among them, as the compositor keeps
+every window's place and size (R23.13, decision 0361) -- in
+`de.ts13.atomos.SystemMonitor` (`data/de.ts13.atomos.SystemMonitor.gschema.xml`,
+whose header names every departure and why):
 
 | Key | Upstream | Default | Where it is set |
 |---|---|---|---|
@@ -218,13 +219,12 @@ departure and why):
 | `cpu-colours` | `cpu-colors` (`a(us)`) | `[]`, the palette's | the CPU legend's colour buttons |
 | `memory-colour`, `swap-colour`, `received-colour`, `sent-colour`, `read-colour`, `written-colour` | `mem-color`, `swap-color`, `net-in-color`, `net-out-color`, `disk-read-color`, `disk-write-color` | upstream's | the legends' colour buttons |
 | `processes`, `file-systems` (child schemas): `columns`, `column-widths`, `sort-column`, `sort-descending` | `proctree`'s and `disktreenew`'s `col-N-visible`, `col-N-width`, `columns-order`, `sort-col`, `sort-order` | upstream's columns shown; CPU descending, Directory ascending | the tables themselves |
-| `window-width`, `window-height`, `window-maximized` | the kit's, in place of `window-width`, `window-height`, `maximized` | `-1`, `-1`, `false` | the window, when it closes |
 
 The graphs' interval is at least half a second, where upstream allows a
 twentieth: the clock the rates are measured by, `/proc/uptime`, counts
-hundredths. A table's column widths are written when the window closes, as
-the window's size is (R8.3's exception): a column dragged wider is no
-setting, and a write per pixel no change of one. Upstream's
+hundredths. A table's column widths are written when the window closes, a
+departure from R8.3: a column dragged wider is no setting, and a write per
+pixel no change of one. Upstream's
 `resources-*-expanded`, X Server Memory's column and the two dialogs' sort
 keys are not kept: the Resources page has no expanders, there is no X
 server, and the dialogs open sorted as upstream's open at first.

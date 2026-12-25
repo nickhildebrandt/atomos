@@ -88,7 +88,7 @@ pub use reaching::Network;
 pub use record::placed_by_the_builder;
 pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier, unconfigured};
 pub use serving::Serving;
-pub use session::{PersonBus, RENDER_NODES, Screen, Session};
+pub use session::{PersonBus, PersonState, RENDER_NODES, Screen, Session};
 pub use sockets::Listening;
 pub use targets::{Target, target};
 pub use timers::{Deadline, Timer, Watch, deadline, timer, watch, written_by_deadline};

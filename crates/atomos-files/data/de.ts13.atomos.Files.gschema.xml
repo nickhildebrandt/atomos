@@ -49,20 +49,5 @@
       <summary>Show the sidebar</summary>
       <description>If set to true, the sidebar is shown in new windows.</description>
     </key>
-    <key name="window-width" type="i">
-      <default>890</default>
-      <summary>Window width</summary>
-      <description>The width of the main window, kept when it closes.</description>
-    </key>
-    <key name="window-height" type="i">
-      <default>550</default>
-      <summary>Window height</summary>
-      <description>The height of the main window, kept when it closes.</description>
-    </key>
-    <key name="window-maximized" type="b">
-      <default>false</default>
-      <summary>Whether the navigation window should be maximized</summary>
-      <description>Whether the navigation window should be maximized by default.</description>
-    </key>
   </schema>
 </schemalist>

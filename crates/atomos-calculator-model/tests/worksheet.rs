@@ -18,8 +18,7 @@ use atomos_calculator_model::variables::Variables;
 use atomos_calculator_model::workspace::scope::MOST_FUNCTIONS;
 use atomos_calculator_model::workspace::view::View;
 use atomos_calculator_model::workspace::worksheet::{
-    self, Conversion, Error, KeptWindow, LARGEST_FILE, LARGEST_SIDE, MOST_TABS, WINDOWS_HEADER,
-    Worksheet,
+    self, Conversion, Error, KeptWindow, LARGEST_FILE, MOST_TABS, WINDOWS_HEADER, Worksheet,
 };
 use atomos_multiprecision::{Complex, Float, Integer, Rational};
 use proptest::prelude::*;
@@ -66,9 +65,6 @@ fn definition_of(
 /// One window of one tab of `sheet`.
 fn one_window(sheet: Worksheet) -> Vec<KeptWindow> {
     vec![KeptWindow {
-        width: 360,
-        height: 616,
-        maximised: false,
         selected: 0,
         sheets: vec![sheet],
     }]
@@ -91,7 +87,7 @@ fn round_trip(sheet: Worksheet) -> Worksheet {
 
 /// What a worksheet reads with its entries after a window and a sheet.
 fn with_entries(entries: &str) -> String {
-    format!("{WINDOWS_HEADER}\nwindow\t360\t616\trestored\t0\nsheet\n{entries}")
+    format!("{WINDOWS_HEADER}\nwindow\t0\nsheet\n{entries}")
 }
 
 #[test]
@@ -178,16 +174,10 @@ fn windows_and_their_tabs_are_read_back_in_order() {
     };
     let windows = vec![
         KeptWindow {
-            width: 1020,
-            height: 616,
-            maximised: true,
             selected: 1,
             sheets: vec![tab(View::Scientific), tab(View::Conversion)],
         },
         KeptWindow {
-            width: 360,
-            height: 294,
-            maximised: false,
             selected: 0,
             sheets: vec![tab(View::Financial)],
         },
@@ -195,13 +185,10 @@ fn windows_and_their_tabs_are_read_back_in_order() {
     let text = worksheet::windows_text(&windows);
     let read = worksheet::read_windows_text(&text)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let shape: Vec<(i32, i32, bool, usize, Vec<View>)> = read
+    let shape: Vec<(usize, Vec<View>)> = read
         .iter()
         .map(|window| {
             (
-                window.width,
-                window.height,
-                window.maximised,
                 window.selected,
                 window.sheets.iter().map(|sheet| sheet.view).collect(),
             )
@@ -210,8 +197,8 @@ fn windows_and_their_tabs_are_read_back_in_order() {
     assert_eq!(
         shape,
         [
-            (1020, 616, true, 1, vec![View::Scientific, View::Conversion]),
-            (360, 294, false, 0, vec![View::Financial]),
+            (1, vec![View::Scientific, View::Conversion]),
+            (0, vec![View::Financial]),
         ]
     );
     assert_eq!(worksheet::windows_text(&read), text);
@@ -383,24 +370,16 @@ fn a_new_file_that_cannot_be_made_leaves_the_file_as_it_was() {
 
 #[test]
 fn more_tabs_than_a_file_holds_are_refused() {
-    let tabs = |count: usize| {
-        format!(
-            "{WINDOWS_HEADER}\nwindow\t360\t616\trestored\t0\n{}",
-            "sheet\n".repeat(count)
-        )
-    };
+    let tabs = |count: usize| format!("{WINDOWS_HEADER}\nwindow\t0\n{}", "sheet\n".repeat(count));
     let read = worksheet::read_windows_text(&tabs(MOST_TABS));
     assert!(read.is_ok_and(|windows| windows[0].sheets.len() == MOST_TABS));
     let refused = worksheet::read_windows_text(&tabs(MOST_TABS + 1));
     assert!(matches!(refused, Err(Error::Entry { line }) if line == MOST_TABS + 3));
 }
 
-/// A window of `tabs` empty tabs, the size and selection given.
-fn window_of_tabs(width: i32, height: i32, selected: usize, tabs: usize) -> KeptWindow {
+/// A window of `tabs` empty tabs, the selection given.
+fn window_of_tabs(selected: usize, tabs: usize) -> KeptWindow {
     KeptWindow {
-        width,
-        height,
-        maximised: false,
         selected,
         sheets: vec![Worksheet::default(); tabs],
     }
@@ -412,15 +391,12 @@ fn windows_a_file_cannot_say_are_not_written() {
     // aside whole, with every tab in it.
     let directory = scratch();
     let path = directory.path().join("windows");
-    let kept = vec![window_of_tabs(360, 616, 0, 1)];
+    let kept = vec![window_of_tabs(0, 1)];
     worksheet::write_windows(&path, &kept)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let before = fs::read_to_string(&path).ok();
     let half = MOST_TABS / 2;
-    let full = vec![
-        window_of_tabs(360, 616, 0, half),
-        window_of_tabs(360, 616, 0, MOST_TABS - half),
-    ];
+    let full = vec![window_of_tabs(0, half), window_of_tabs(0, MOST_TABS - half)];
     let written = worksheet::write_windows(&path, &full);
     assert!(written.is_ok(), "{written:?}");
     let read = worksheet::read_windows(&path);
@@ -428,8 +404,8 @@ fn windows_a_file_cannot_say_are_not_written() {
     worksheet::write_windows(&path, &kept)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let over = vec![
-        window_of_tabs(360, 616, 0, half),
-        window_of_tabs(360, 616, 0, MOST_TABS - half + 1),
+        window_of_tabs(0, half),
+        window_of_tabs(0, MOST_TABS - half + 1),
     ];
     let error = worksheet::write_windows(&path, &over).err();
     let said = error
@@ -442,15 +418,10 @@ fn windows_a_file_cannot_say_are_not_written() {
     assert!(said.contains("257 tabs, more than the 256"), "{said}");
     assert_eq!(fs::read_to_string(&path).ok(), before, "{said}");
     for (unsayable, what) in [
-        (window_of_tabs(0, 616, 0, 1), "no width"),
-        (window_of_tabs(-1, 616, 0, 1), "a negative width"),
-        (window_of_tabs(LARGEST_SIDE + 1, 616, 0, 1), "too wide"),
-        (window_of_tabs(360, 0, 0, 1), "no height"),
-        (window_of_tabs(360, LARGEST_SIDE + 1, 0, 1), "too high"),
-        (window_of_tabs(360, 616, 1, 1), "no tab selected"),
-        (window_of_tabs(360, 616, 0, 0), "no tab"),
+        (window_of_tabs(1, 1), "no tab selected"),
+        (window_of_tabs(0, 0), "no tab"),
     ] {
-        let windows = [window_of_tabs(LARGEST_SIDE, 1, 0, 1), unsayable];
+        let windows = [window_of_tabs(0, 1), unsayable];
         let error = worksheet::write_windows(&path, &windows).err();
         let said = error
             .as_ref()
@@ -460,19 +431,11 @@ fn windows_a_file_cannot_say_are_not_written() {
             "{what}: {said}"
         );
         assert!(
-            said.contains("window 1 has a side outside 1 to 32768"),
+            said.contains("window 1 has no tab, or none selected"),
             "{said}"
         );
         assert_eq!(fs::read_to_string(&path).ok(), before, "{what}");
     }
-}
-
-/// A window's side: each bound and the next beyond it, or any within.
-fn side() -> impl Strategy<Value = i32> {
-    prop_oneof![
-        prop::sample::select(vec![-1, 0, 1, LARGEST_SIDE, LARGEST_SIDE + 1]),
-        1..=LARGEST_SIDE,
-    ]
 }
 
 proptest! {
@@ -483,16 +446,13 @@ proptest! {
     #[test]
     fn what_the_writer_takes_the_reader_reads_back(
         shapes in prop::collection::vec(
-            (side(), side(), any::<bool>(), 0_usize..4, prop_oneof![Just(0_usize), 1_usize..=140]),
+            (0_usize..4, prop_oneof![Just(0_usize), 1_usize..=140]),
             0..=3,
         ),
     ) {
         let windows: Vec<KeptWindow> = shapes
             .iter()
-            .map(|&(width, height, maximised, selected, tabs)| KeptWindow {
-                maximised,
-                ..window_of_tabs(width, height, selected, tabs)
-            })
+            .map(|&(selected, tabs)| window_of_tabs(selected, tabs))
             .collect();
         let directory = scratch();
         let path = directory.path().join("windows");
@@ -505,8 +465,8 @@ proptest! {
                 prop_assert_eq!(read.len(), windows.len());
                 for (read, written) in read.iter().zip(&windows) {
                     prop_assert_eq!(
-                        (read.width, read.height, read.maximised, read.selected, read.sheets.len()),
-                        (written.width, written.height, written.maximised, written.selected, written.sheets.len())
+                        (read.selected, read.sheets.len()),
+                        (written.selected, written.sheets.len())
                     );
                 }
             }
@@ -531,7 +491,7 @@ fn more_functions_than_a_sheet_holds_are_refused() {
             entries.push_str(&letters(number));
             entries.push_str("\t10\tx\tx\t\n");
         }
-        format!("{WINDOWS_HEADER}\nwindow\t360\t616\trestored\t0\nsheet\n{entries}")
+        format!("{WINDOWS_HEADER}\nwindow\t0\nsheet\n{entries}")
     };
     let read = worksheet::read_windows_text(&functions(MOST_FUNCTIONS));
     assert!(read.is_ok_and(|windows| windows[0].sheets[0].definitions.len() == MOST_FUNCTIONS));
@@ -634,30 +594,20 @@ fn windows_and_sheets_out_of_their_place_are_refused_by_their_line() {
     let cases = [
         // A worksheet's entry before any window, and before any sheet.
         (format!("{WINDOWS_HEADER}\nview\tbasic\n"), 2),
-        (
-            format!("{WINDOWS_HEADER}\nwindow\t360\t616\trestored\t0\nview\tbasic\n"),
-            3,
-        ),
+        (format!("{WINDOWS_HEADER}\nwindow\t0\nview\tbasic\n"), 3),
         // A sheet before any window.
         (format!("{WINDOWS_HEADER}\nsheet\n"), 2),
         // A window without a tab, before another and at the end.
         (
-            format!(
-                "{WINDOWS_HEADER}\nwindow\t360\t616\trestored\t0\nwindow\t360\t616\trestored\t0\nsheet\n"
-            ),
+            format!("{WINDOWS_HEADER}\nwindow\t0\nwindow\t0\nsheet\n"),
             2,
         ),
         (
-            format!(
-                "{WINDOWS_HEADER}\nwindow\t360\t616\trestored\t0\nsheet\nwindow\t360\t616\trestored\t0\n"
-            ),
+            format!("{WINDOWS_HEADER}\nwindow\t0\nsheet\nwindow\t0\n"),
             4,
         ),
         // A selected tab the window does not have.
-        (
-            format!("{WINDOWS_HEADER}\nwindow\t360\t616\trestored\t1\nsheet\n"),
-            2,
-        ),
+        (format!("{WINDOWS_HEADER}\nwindow\t1\nsheet\n"), 2),
     ];
     for (text, line) in cases {
         let found = worksheet::read_windows_text(&text).err();
@@ -667,13 +617,9 @@ fn windows_and_sheets_out_of_their_place_are_refused_by_their_line() {
         );
     }
     let windows = [
-        "window\t0\t616\trestored\t0",
-        "window\t360\t32769\trestored\t0",
-        "window\t-1\t616\trestored\t0",
-        "window\twide\t616\trestored\t0",
-        "window\t360\t616\tfullscreen\t0",
-        "window\t360\t616\trestored\tfirst",
-        "window\t360\t616\trestored",
+        "window\tfirst",
+        "window\t-1",
+        "window\t360\t616\trestored\t0",
         "window",
     ];
     for window in windows {
@@ -684,11 +630,6 @@ fn windows_and_sheets_out_of_their_place_are_refused_by_their_line() {
             "{window:?}"
         );
     }
-    let largest = format!("{WINDOWS_HEADER}\nwindow\t32768\t32768\tmaximised\t0\nsheet\n");
-    assert!(
-        worksheet::read_windows_text(&largest).is_ok(),
-        "the largest side"
-    );
 }
 
 #[test]
@@ -768,9 +709,10 @@ fn the_text_of_a_worksheet_is_one_entry_a_line() {
          function\tg\t8\ta;b\ta\u{d7}b\tproduct\ncalculation\t2\u{d7}3\t6\n"
     );
     let windows = one_window(Worksheet::default());
-    assert!(worksheet::windows_text(&windows).starts_with(&format!(
-        "{WINDOWS_HEADER}\nwindow\t360\t616\trestored\t0\nsheet\nview\t"
-    )),);
+    assert!(
+        worksheet::windows_text(&windows)
+            .starts_with(&format!("{WINDOWS_HEADER}\nwindow\t0\nsheet\nview\t")),
+    );
 }
 
 proptest! {

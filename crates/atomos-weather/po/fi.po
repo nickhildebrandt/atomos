@@ -604,21 +604,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Pääikkunan leveys."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Pääikkunan korkeus."
-
-msgid "Window maximized"
-msgstr "Ikkuna suurennettu"
-
-msgid "Whether or not the window is maximized."
-msgstr "Onko ikkuna suurennettu vai ei."

@@ -595,21 +595,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "ຄວາມກວ້າງຂອງຫນ້າວິນໂດຫລັກ."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "ຄວາມສູງຂອງຫນ້າວິນໂດຫລັກ."
-
-msgid "Window maximized"
-msgstr "ຂະຫຍາຍວິນໂດໃຫ້ໃຫຍ່ສຸດ"
-
-msgid "Whether or not the window is maximized."
-msgstr "ບໍ່ວ່າວິນໂດຈະຖືກຂະຫຍາຍໃຫ້ໃຫຍ່ສຸດຫຼືບໍ່."

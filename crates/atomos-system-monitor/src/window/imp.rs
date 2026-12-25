@@ -225,8 +225,8 @@ impl ObjectImpl for Window {
 impl WidgetImpl for Window {}
 
 impl WindowImpl for Window {
-    /// Keeps the tables' columns' widths as the window closes, as its own
-    /// size is kept (R8.3's exception).
+    /// Keeps the tables' columns' widths as the window closes (a departure
+    /// from R8.3, the port record's section 5).
     fn close_request(&self) -> glib::Propagation {
         self.obj().remember_widths();
         self.parent_close_request()

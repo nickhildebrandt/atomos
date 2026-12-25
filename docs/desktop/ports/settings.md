@@ -142,9 +142,9 @@ from outside is read by the model and fuzzed (`fuzz/targets/read_settings_answer
 
 ## 4. Settings
 
-`de.ts13.atomos.SystemSettings`: `last-panel` (upstream's key and words),
-and the kit's `window-width`, `window-height` and `window-maximized`. The
-clock format is the desktop's `org.gnome.desktop.interface`
+`de.ts13.atomos.SystemSettings`: `last-panel` (upstream's key and words).
+The window's place and size are the compositor's, which keeps every
+window's (R23.13, decision 0361). The clock format is the desktop's `org.gnome.desktop.interface`
 `clock-format`, which the Date & Time page sets through a settings action.
 
 ## 5. Actions and keys

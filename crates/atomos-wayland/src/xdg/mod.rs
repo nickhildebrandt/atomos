@@ -246,6 +246,11 @@ pub(crate) struct ToplevelState {
     pub(crate) resource: Option<XdgToplevel>,
     pub(crate) title: Option<String>,
     pub(crate) app_id: Option<String>,
+    /// The tag its client gave it ([`crate::toplevel_tag`]).
+    pub(crate) tag: Option<String>,
+    /// Its name in a session of its client's
+    /// ([`crate::session_management`]).
+    pub(crate) named: Option<crate::session_management::Named>,
     pub(crate) parent: Option<WlSurface>,
     /// What the next configure will say.
     pub(crate) pending: ToplevelConfigure,
@@ -431,6 +436,60 @@ impl ToplevelSurface {
         self.with_state(|state| state.app_id.clone()).flatten()
     }
 
+    /// Its tag, which of its application's windows it is
+    /// ([`crate::toplevel_tag`]).
+    #[must_use]
+    pub fn tag(&self) -> Option<String> {
+        self.with_state(|state| state.tag.clone()).flatten()
+    }
+
+    /// The session it is named in, by the session's id, and its name in it
+    /// ([`crate::session_management`]).
+    #[must_use]
+    pub fn session_name(&self) -> Option<SessionName> {
+        self.with_state(|state| {
+            state.named.as_ref().map(|named| SessionName {
+                session: named.session.clone(),
+                name: named.name.clone(),
+                restoring: named.restoring,
+            })
+        })
+        .flatten()
+    }
+
+    /// `read` given what the window is known by, borrowed, not copied: its
+    /// application id, its tag, and the session and name its client named
+    /// it by. For one who asks often whether these changed.
+    pub fn read_names<T>(&self, read: impl FnOnce(Names<'_>) -> T) -> Option<T> {
+        self.with_state(|state| {
+            read(Names {
+                app_id: state.app_id.as_deref(),
+                tag: state.tag.as_deref(),
+                session: state
+                    .named
+                    .as_ref()
+                    .map(|named| (named.session.as_str(), named.name.as_str())),
+            })
+        })
+    }
+
+    /// Tells the window's client, once, that the window is given back the
+    /// layout kept under its name: `xdg_toplevel_session_v1.restored`,
+    /// before the configure that gives it, where the window was named by
+    /// `restore_toplevel` and its object lives.
+    pub fn tell_restored(&self) {
+        self.with_state(|state| {
+            if let Some(named) = &mut state.named
+                && named.restoring
+                && !named.told
+                && let Some(object) = &named.object
+            {
+                object.restored();
+                named.told = true;
+            }
+        });
+    }
+
     /// The window it belongs to, a dialog's parent.
     #[must_use]
     pub fn parent(&self) -> Option<WlSurface> {
@@ -549,6 +608,31 @@ impl ToplevelSurface {
             _ => None,
         }
     }
+}
+
+/// What a window is known by, as [`ToplevelSurface::read_names`] lends it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Names<'a> {
+    /// Its application id.
+    pub app_id: Option<&'a str>,
+    /// Its tag.
+    pub tag: Option<&'a str>,
+    /// The session its client named it in, by the session's id, and its
+    /// name in it.
+    pub session: Option<(&'a str, &'a str)>,
+}
+
+/// A window's name in a session of its client's, as the compositor reads it
+/// ([`ToplevelSurface::session_name`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionName {
+    /// The session's id.
+    pub session: String,
+    /// The window's name in it.
+    pub name: String,
+    /// Whether its client asked for its layout back (`restore_toplevel`),
+    /// rather than only to keep it (`add_toplevel`).
+    pub restoring: bool,
 }
 
 /// A popup, as the compositor holds it: a handle; a clone is the same popup.

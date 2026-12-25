@@ -31,7 +31,7 @@ use atomos_system_monitor_model::sample::Source;
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
 use crate::settings::SCHEMA;
-use crate::window::{self, Window};
+use crate::window::Window;
 
 /// The System Monitor.
 pub static PROGRAM: Program = Program {
@@ -196,8 +196,8 @@ pub fn page(options: &glib::VariantDict) -> Option<&'static str> {
     .map(|(_, name)| name)
 }
 
-/// The window, shown again where it is open; made in the size it last
-/// closed in and fed by `source` where it is not.
+/// The window, shown again where it is open; made and fed by `source`
+/// where it is not.
 fn activated(
     application: &adw::Application,
     launch: &Launch,
@@ -209,7 +209,6 @@ fn activated(
     }
     let settings = launch.borrow().clone()?;
     let window = Window::new(application, &settings, source());
-    window::remembered(&window, &settings);
     window.present();
     window.start();
     Some(window)

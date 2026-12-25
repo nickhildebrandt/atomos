@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The session: the Calculator's open windows, each with its size and its
-//! tabs, every tab a workspace written as a worksheet, kept in one file
-//! between runs (roadmap M12.54; the rulebook, R23.13; new in the port:
-//! upstream kept one window's mode, history and names in its settings and
-//! files).
+//! The session: the Calculator's open windows, each with its tabs, every
+//! tab a workspace written as a worksheet, kept in one file between runs
+//! (roadmap M12.54; new in the port: upstream kept one window's mode,
+//! history and names in its settings and files). A window's size and place
+//! are the compositor's to keep, as every window's (decision 0361).
 //!
 //! The file is `windows` under the user's data directory's
 //! `atomos-calculator` ([`file()`]), in the worksheet format
 //! ([`atomos_calculator_model::workspace::worksheet`]). It is read once, as
 //! the first window opens, and written whenever a tab says that what it
-//! keeps changed, a window is resized or a tab opened, moved or closed:
+//! keeps changed, or a tab is opened, moved or closed:
 //! a second after the last change, off the main thread. Every write is
 //! numbered as its state is taken, and the writes take turns at one lock,
 //! where one older than the file's state is dropped, so that the newest
@@ -404,9 +404,6 @@ mod tests {
     /// A window of the session with `tabs` empty tabs, its first selected.
     fn window_of(tabs: usize) -> KeptWindow {
         KeptWindow {
-            width: 360,
-            height: 600,
-            maximised: false,
             selected: 0,
             sheets: vec![Worksheet::default(); tabs],
         }

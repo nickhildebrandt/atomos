@@ -143,23 +143,11 @@ fn activated(application: &adw::Application, launch: &Launch) {
     }
     if let Some(settings) = launch.borrow().as_ref() {
         let window = Window::new(application, settings, Places::of_user(), devices::SESSION);
-        remembered(&window, settings);
         window.present();
         glib::idle_add_local_once(glib::clone!(
             #[weak]
             window,
             move || window.open()
         ));
-    }
-}
-
-/// Gives `window` the size it last closed in, and writes it as it closes.
-pub fn remembered(window: &impl IsA<gtk::Window>, settings: &gio::Settings) {
-    if let Err(error) = atomos_desktop_kit::window_state::remember(window, settings) {
-        journal::failed(
-            Priority::Error,
-            "the window's size cannot be remembered",
-            &error,
-        );
     }
 }

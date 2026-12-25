@@ -266,8 +266,10 @@ is touched.
 
 ## 5. Settings
 
-Upstream's schema has 19 keys; the port keeps eleven, by upstream's names
-and defaults but one, and the kit's window state (R23.13), in
+Upstream's key file `$XDG_STATE_HOME/simple-scan/state` of the window's
+size is not ported: the compositor keeps every window's place and size
+(R23.13, decision 0361). Upstream's schema has 19 keys; the port keeps
+eleven, by upstream's names and defaults but one, in
 `de.ts13.atomos.DocumentScanner`:
 
 | Key | Upstream | Default |
@@ -281,7 +283,6 @@ and defaults but one, and the kit's window state (R23.13), in
 | `save-directory` | `save-directory` | `''` |
 | `save-format` | `save-format`; here the choices PDF, JPEG and PNG | `'application/pdf'` |
 | `jpeg-quality` | `jpeg-quality`, 0 to 100 | `75` |
-| `window-width`, `window-height`, `window-maximized` | the kit's, in place of upstream's key file `$XDG_STATE_HOME/simple-scan/state` | `-1`, `-1`, `false` |
 
 Not kept: `brightness` and `contrast`, which the scan service does not ask
 of a scanner (M22.139), and `postproc-enabled`, `postproc-script`,
@@ -522,4 +523,4 @@ close before the row is done:
 | Breakpoints (R23.7) | none | none: the window fits 360 by 294, the pages scrolled sideways | |
 | Help (R23.11) | `help:simple-scan`, upstream's help pages | F1 opens `desktop/document-scanner` | upstream's pages for the atomos Manual with M22.142 |
 | About (R23.12) | an `AdwAboutDialog` of its own | the kit's dialog, upstream's developer and copyright named | |
-| Window state (R23.13) | a key file in the state directory | the kit's keys | |
+| Window state (R23.13) | a key file in the state directory | none of the app's: the compositor keeps every window's place and size (decision 0361) | |

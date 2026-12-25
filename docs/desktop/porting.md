@@ -141,9 +141,9 @@ worked example for every step.
    Write the window's actions on its class, and the app's keys as one table
    of the kit's `shortcuts::Shortcut`, which also builds the shortcuts
    dialog (rules §7). Lay the window out by §23: the header bar's
-   placements, a minimum of 360×294, breakpoints only at the kit's three
-   widths, and the main window's size remembered by
-   `window_state::remember`.
+   placements, a minimum of 360×294 and breakpoints only at the kit's
+   three widths. The window keeps no size of its own: the compositor keeps
+   every window's place and size (R23.13, decision 0361).
 3. **Wire in the settings** through `settings::open`, each written when it
    changes (rules §8).
 4. **Make the work asynchronous.** Long work runs on `gio::spawn_blocking`

@@ -22,17 +22,23 @@
 //! the session's unit, the compositor's own lines, logind's, the person's
 //! service manager's, every line of warning or worse, and the session's
 //! scope afterwards -- so that a run is read back, not only judged.
+//!
+//! And the compositor's crash (decision 0361): killed with a window tiled to
+//! the left, it is started again by the session's unit, reads the record of
+//! the windows' places its person's state directory keeps, and gives the
+//! window back tiled ([`the_windows_outlive_the_compositor_s_crash`]).
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{
-    PASSAGE, SERVING, app_units, as_ada, first_screen_that, the_session_s_apps_run,
+    PASSAGE, SERVING, app_units, as_ada, as_ada_until, first_screen_that, the_session_s_apps_run,
 };
 use super::pooled::as_root;
 
@@ -192,6 +198,7 @@ pub(crate) fn the_person_logs_out_and_back_in(
     // The second login: every app of the kit runs again and is drawn.
     the_session_s_apps_run(machine, port, key);
     the_apps_followed_the_compositor(port, root, &logout.cursor);
+    the_windows_were_kept(port, key);
     // The second compositor revealed its content through the handover
     // frame, and an app is shown: its window covers some of the
     // background. Not waited still -- the System Monitor, on top where it
@@ -210,6 +217,185 @@ pub(crate) fn the_person_logs_out_and_back_in(
         |screen| screen.share_of(BACKGROUND, 2) < 0.95,
     );
     the_camera_warned_once_a_login(machine, port, root, 2);
+}
+
+/// The places of the person's windows, kept by the compositor in the
+/// person's state directory (decision 0361): the directory and its record
+/// the person's alone, and every app of the kit open at the logout named
+/// in it, read back as JSON -- the record is whole and outlived the
+/// logout. Where each window comes back is the compositor's tests' to
+/// show (`atomos-compositor`'s `tests/restoration.rs`): the screen here
+/// tells no window's place from another's.
+fn the_windows_were_kept(port: u16, key: &Path) {
+    let said = as_ada(
+        port,
+        key,
+        "cd ~/.local/state/atomos-compositor && stat -c '%U %a %n' . windows.json && cat windows.json",
+        "the record of the windows' places could not be read",
+    );
+    let mut lines = said.lines();
+    assert_eq!(lines.next(), Some("ada 700 ."), "{said}");
+    assert_eq!(lines.next(), Some("ada 600 windows.json"), "{said}");
+    let record: serde_json::Value =
+        serde_json::from_str(lines.next().unwrap_or_default()).expect("the record, JSON");
+    let kept: Vec<&str> = record["entries"]
+        .as_array()
+        .expect("the record's entries")
+        .iter()
+        .filter_map(|entry| entry["identity"]["application"]["app_id"].as_str())
+        .collect();
+    for app in atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == atomos_programs::Role::App)
+        .filter_map(|app| app.identifier)
+    {
+        assert!(kept.contains(&app), "{app} kept no window: {said}");
+    }
+}
+
+/// Where the compositor keeps the record of the windows' places
+/// (decision 0361), from `ada`'s home.
+const RECORD: &str = "~/.local/state/atomos-compositor/windows.json";
+
+/// The application ids whose first window the record `said` keeps tiled
+/// to the left; none where it is no record.
+fn tiled_left(said: &str) -> Vec<String> {
+    let Ok(record) = serde_json::from_str::<serde_json::Value>(said.trim()) else {
+        return Vec::new();
+    };
+    record["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|entry| entry["slots"][0]["arrangement"] == "tiled_left")
+        .filter_map(|entry| entry["identity"]["application"]["app_id"].as_str())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The application id of the window the record `said` names focused; none
+/// where it names none or is no record.
+fn focused(said: &str) -> Option<String> {
+    let record = serde_json::from_str::<serde_json::Value>(said.trim()).ok()?;
+    record["scene"]["focused"]["identity"]["application"]["app_id"]
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// Whether `screen` shows a window tiled to the left alone: the left half
+/// below the top bar covered, the right half the background.
+fn tiled_left_alone(screen: &Picture) -> bool {
+    let rows = 120..screen.height.min(760);
+    let background = |columns: std::ops::Range<usize>| {
+        let near = rows
+            .clone()
+            .flat_map(|row| columns.clone().map(move |column| (row, column)))
+            .filter(|(row, column)| {
+                screen.pixels[row * screen.width + column]
+                    .iter()
+                    .zip(BACKGROUND)
+                    .all(|(&have, want)| have.abs_diff(want) <= 2)
+            })
+            .count();
+        near * 100 / (rows.len() * columns.len()).max(1)
+    };
+    let half = screen.width / 2;
+    background(40..half - 40) < 5 && background(half + 60..screen.width - 40) > 95
+}
+
+/// The compositor's crash, as decision 0361 answers it: the Calculator
+/// started -- the claims before close every app --, focused once the
+/// record says so of what the person sees, tiled to the left by
+/// Super+Left, kept so in the record and drawn so; the compositor killed
+/// -- the session's unit starts it again -- and, once it serves again, the
+/// Calculator drawn tiled to the left again: the new compositor read the
+/// record, which no line of the journal since says it could not read or
+/// set aside, and gave the window back as it was, and the record still
+/// keeps it so. A compositor that read no record, or kept none, would
+/// have placed the Calculator anew, floating.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn the_windows_outlive_the_compositor_s_crash(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    const APP: &str = "de.ts13.atomos.Calculator";
+    let read = format!("cat {RECORD}");
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user start app-{APP}.service"),
+        "the Calculator could not be started",
+    );
+    as_ada_until(
+        port,
+        key,
+        &read,
+        "the record never said the Calculator has the focus",
+        |said| focused(said).as_deref() == Some(APP),
+    );
+    machine
+        .press_together(&["meta_l", "left"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let kept = as_ada_until(
+        port,
+        key,
+        &read,
+        "the Calculator was not kept tiled to the left after Super+Left",
+        |said| tiled_left(said).iter().any(|app| app == APP),
+    );
+    println!("{READ} the record before the crash: {kept}");
+    let _tiled = first_screen_that(
+        machine,
+        "the Calculator tiled to the left",
+        tiled_left_alone,
+    );
+    let cursor = as_root(port, root, "journalctl -n 0 --show-cursor --quiet");
+    let cursor = cursor
+        .lines()
+        .find_map(|line| line.strip_prefix("-- cursor: "))
+        .unwrap_or_else(|| panic!("the journal named no cursor: {cursor}"))
+        .trim()
+        .to_owned();
+    let served = plain(&machine.said()).matches(SERVING).count();
+    as_ada(
+        port,
+        key,
+        "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
+        "the compositor could not be killed",
+    );
+    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+        plain(said).matches(SERVING).count() > served
+    }));
+    assert!(
+        said.matches(SERVING).count() > served,
+        "the compositor killed was not started again\n{}",
+        tail(&said)
+    );
+    let _again = first_screen_that(
+        machine,
+        "the Calculator given back tiled to the left after the compositor's crash",
+        tiled_left_alone,
+    );
+    let record = as_ada(port, key, &read, "the windows' record could not be read");
+    println!("{READ} the record after the crash: {record}");
+    assert!(
+        tiled_left(&record).iter().any(|app| app == APP),
+        "the Calculator is not kept tiled after the compositor's crash: {record}"
+    );
+    let journal = journal(port, root, &cursor, "");
+    let unread: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.contains("the windows open as new ones"))
+        .collect();
+    assert_eq!(
+        unread,
+        Vec::<&str>::new(),
+        "the record was not read after the compositor's crash"
+    );
 }
 
 /// What the Camera says where the session bus has no Camera portal, as no

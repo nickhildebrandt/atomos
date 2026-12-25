@@ -922,21 +922,3 @@ msgstr "प्यानल स्थिति"
 
 msgid "Current clock panel."
 msgstr "हालको घडी प्यानल"
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "सञ्झ्यालको अधिकतम"
-
-msgid "Whether the window is maximized."
-msgstr "सञ्झ्याल अघिकतम पारिएको छ कि छैन ।"

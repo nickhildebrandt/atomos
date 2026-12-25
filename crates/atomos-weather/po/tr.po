@@ -598,21 +598,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Ana pencerenin genişliği."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Ana pencerenin yüksekliği."
-
-msgid "Window maximized"
-msgstr "Pencere ekranı kapladı"
-
-msgid "Whether or not the window is maximized."
-msgstr "Pencerenin ekranı kaplama durumu."

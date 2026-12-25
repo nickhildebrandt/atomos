@@ -3,6 +3,9 @@
 //! The client's side of a test: what it heard from the compositor, each
 //! event kept in the order it came.
 
+use std::os::fd::OwnedFd;
+use std::sync::Arc;
+
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_v1::{
     self, WpFractionalScaleV1,
@@ -50,12 +53,21 @@ use atomos_wayland_protocols::xdg_activation::client::xdg_activation_token_v1::{
     self, XdgActivationTokenV1,
 };
 use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1::XdgActivationV1;
+use atomos_wayland_protocols::xdg_session_management::client::xdg_session_manager_v1::XdgSessionManagerV1;
+use atomos_wayland_protocols::xdg_session_management::client::xdg_session_v1::{
+    self, XdgSessionV1,
+};
+use atomos_wayland_protocols::xdg_session_management::client::xdg_toplevel_session_v1::{
+    self, XdgToplevelSessionV1,
+};
 use atomos_wayland_protocols::xdg_shell::client::xdg_popup::{self, XdgPopup};
 use atomos_wayland_protocols::xdg_shell::client::xdg_positioner::XdgPositioner;
 use atomos_wayland_protocols::xdg_shell::client::xdg_surface::{self, XdgSurface};
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{self, XdgToplevel};
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::{self, XdgWmBase};
-use wayland_client::backend::ObjectId;
+use atomos_wayland_protocols::xdg_toplevel_tag::client::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
+use wayland_client::backend::protocol::Message;
+use wayland_client::backend::{Backend, ObjectData, ObjectId};
 use wayland_client::protocol::wl_buffer::{self, WlBuffer};
 use wayland_client::protocol::wl_callback::{self, WlCallback};
 use wayland_client::protocol::wl_compositor::WlCompositor;
@@ -159,6 +171,10 @@ pub(crate) enum Event {
     PrimaryOffer(ObjectId, zwp_primary_selection_offer_v1::Event),
     /// Any of `zwp_primary_selection_source_v1`'s.
     PrimarySource(ObjectId, zwp_primary_selection_source_v1::Event),
+    /// Any of `xdg_session_v1`'s: created, restored or replaced.
+    Session(ObjectId, xdg_session_v1::Event),
+    /// `xdg_toplevel_session_v1.restored`.
+    ToplevelSession(ObjectId, xdg_toplevel_session_v1::Event),
 }
 
 /// The client's state: the globals it was told of and the events it heard.
@@ -525,6 +541,36 @@ impl Dispatch<XdgActivationTokenV1, ()> for Heard {
 }
 
 wayland_client::delegate_noop!(Heard: ignore XdgActivationV1);
+wayland_client::delegate_noop!(Heard: XdgToplevelTagManagerV1);
+wayland_client::delegate_noop!(Heard: XdgSessionManagerV1);
+
+impl Dispatch<XdgSessionV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        session: &XdgSessionV1,
+        event: xdg_session_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Session(session.id(), event));
+    }
+}
+
+impl Dispatch<XdgToplevelSessionV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        object: &XdgToplevelSessionV1,
+        event: xdg_toplevel_session_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state
+            .events
+            .push(Event::ToplevelSession(object.id(), event));
+    }
+}
 
 impl Dispatch<WpPresentation, ()> for Heard {
     fn event(
@@ -629,4 +675,19 @@ impl Dispatch<ZwpLinuxDmabufFeedbackV1, ()> for Heard {
             .events
             .push(Event::DmabufFeedback(feedback.id(), event));
     }
+}
+
+/// The data of an object a raw request made, which hears nothing.
+pub(crate) struct Inert;
+
+impl ObjectData for Inert {
+    fn event(
+        self: Arc<Self>,
+        _backend: &Backend,
+        _message: Message<ObjectId, OwnedFd>,
+    ) -> Option<Arc<dyn ObjectData>> {
+        None
+    }
+
+    fn destroyed(&self, _object_id: ObjectId) {}
 }

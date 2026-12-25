@@ -1582,13 +1582,6 @@ fn bare() {
     let view = orphan.tab_view();
     view.emit_by_name::<()>("setup-menu", &[&view.page(&orphan.tabs()[0])]);
     act(&orphan, "tab.move-to-new-window");
-    // A window whose settings have no keys of its size keeps its template's.
-    let before = plain.default_size();
-    atomos_console::window::remembered(
-        &plain,
-        &gio::Settings::new("org.gnome.desktop.a11y.interface"),
-    );
-    assert_eq!(plain.default_size(), before);
     plain.destroy();
     orphan.destroy();
     closed();

@@ -605,21 +605,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "പ്രധാന വിൻഡോയുടെ വീതി."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "പ്രധാന വിൻഡോയുടെ ഉയരം."
-
-msgid "Window maximized"
-msgstr "വിൻഡോ പരമാവധിയാക്കി"
-
-msgid "Whether or not the window is maximized."
-msgstr "ജാലകം പരമാവധി വലിപ്പത്തിലാണോ അല്ലയോ."

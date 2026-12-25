@@ -226,6 +226,18 @@ impl Pointer {
         }
     }
 
+    /// Whether the window whose surface is `window` is being moved or
+    /// resized by the pointer now.
+    pub(super) fn is_placing(&self, window: &ObjectId) -> bool {
+        self.moving
+            .as_ref()
+            .is_some_and(|moving| moving.window == *window)
+            || self
+                .resizing
+                .as_ref()
+                .is_some_and(|resizing| resizing.window == *window)
+    }
+
     /// The surface the pointer shows, where a client set one.
     pub(super) fn cursor_surface(&self) -> Option<WlSurface> {
         match &self.shown {
@@ -575,6 +587,7 @@ impl Desktop {
             start: Rectangle::new(at, size),
             asked: size,
         });
+        self.placed_by_the_person(&toplevel.id());
         self.pointer.implicit = None;
         self.pointer.focus = None;
         self.seat.set_pointer_focus(None, 0);
@@ -861,6 +874,7 @@ impl Desktop {
             pointer: (self.pointer.x, self.pointer.y),
             location,
         });
+        self.placed_by_the_person(window);
         self.pointer.implicit = None;
         self.pointer.focus = None;
         self.seat.set_pointer_focus(None, 0);

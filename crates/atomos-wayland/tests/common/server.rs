@@ -26,9 +26,11 @@ use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::selection::SelectionHandler;
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::{LockSurface, SessionLockState, SessionLocker};
+use atomos_wayland::session_management::{SessionManagementHandler, SessionManagementState};
 use atomos_wayland::shell::{Area, ShellHandler, ShellState};
 use atomos_wayland::shm::ShmState;
 use atomos_wayland::text_input::Sent;
+use atomos_wayland::toplevel_tag::ToplevelTagState;
 use atomos_wayland::viewporter::ViewporterState;
 use atomos_wayland::virtual_keyboard::{VirtualKeyboardHandler, VirtualKeyboardManagerState};
 use atomos_wayland::xdg::{
@@ -249,6 +251,19 @@ pub(crate) struct Server {
     /// compositor shows it: its protocol is tested with its own compositor
     /// (`atomos_shell`).
     pub(crate) shell: ShellState,
+    /// `xdg_toplevel_tag_manager_v1`.
+    pub(crate) toplevel_tag: ToplevelTagState,
+    /// xdg-session-management's sessions in use.
+    pub(crate) sessions: SessionManagementState,
+    /// The sessions the compositor keeps layouts of, by their ids.
+    pub(crate) sessions_kept: Vec<String>,
+    /// The ids the next new sessions are given, first first: none is given
+    /// once they are used up.
+    pub(crate) session_ids: Vec<String>,
+    /// What the compositor was told to forget or rename, in order:
+    /// `removed <session>`, `window removed <session> <name>`, `renamed
+    /// <session> <from> <to>`.
+    pub(crate) sessions_told: Vec<String>,
 }
 
 impl Served for Server {
@@ -332,6 +347,14 @@ impl Served for Server {
             refusing: None,
             importing: true,
             shell: ShellState::new::<Self>(handle),
+            toplevel_tag: ToplevelTagState::new::<Self>(handle),
+            sessions: {
+                let _ = SessionManagementState::global::<Self>(handle);
+                SessionManagementState::default()
+            },
+            sessions_kept: Vec::new(),
+            session_ids: vec!["first".to_owned(), "second".to_owned(), "third".to_owned()],
+            sessions_told: Vec::new(),
         }
     }
 }
@@ -554,6 +577,36 @@ served!(Server);
 served!(Quiet);
 atomos_wayland::delegate_input_method!(Server);
 atomos_wayland::delegate_virtual_keyboard!(Server);
+atomos_wayland::delegate_toplevel_tag!(Server);
+atomos_wayland::delegate_session_management!(Server);
+
+impl SessionManagementHandler for Server {
+    fn session_management_state(&mut self) -> &mut SessionManagementState {
+        &mut self.sessions
+    }
+
+    fn knows_session(&self, session: &str) -> bool {
+        self.sessions_kept.iter().any(|kept| kept == session)
+    }
+
+    fn new_session_id(&mut self) -> Option<String> {
+        (!self.session_ids.is_empty()).then(|| self.session_ids.remove(0))
+    }
+
+    fn session_removed(&mut self, session: &str) {
+        self.sessions_told.push(format!("removed {session}"));
+    }
+
+    fn window_removed(&mut self, session: &str, name: &str) {
+        self.sessions_told
+            .push(format!("window removed {session} {name}"));
+    }
+
+    fn window_renamed(&mut self, session: &str, from: &str, to: &str) {
+        self.sessions_told
+            .push(format!("renamed {session} {from} {to}"));
+    }
+}
 
 // The input method's globals are only shown and bound here: nothing is
 // told of them.

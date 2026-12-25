@@ -922,21 +922,3 @@ msgstr "Staða spjalds"
 
 msgid "Current clock panel."
 msgstr "Núverandi klukkuspjald."
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "Gluggi hámarkaður"
-
-msgid "Whether the window is maximized."
-msgstr "Hvort glugginn sé hámarkaður."

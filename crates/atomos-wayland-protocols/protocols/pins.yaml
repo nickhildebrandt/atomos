@@ -101,3 +101,13 @@ protocols:
     upstream: wayland-protocols
     path: unstable/primary-selection/primary-selection-unstable-v1.xml
     sha256: d568482ba84df6e531698b1f531810860995ca24d69495427fe43aee6017f52c
+  - module: xdg_toplevel_tag
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/xdg-toplevel-tag/xdg-toplevel-tag-v1.xml
+    sha256: bde3615b434a237388c5592028345eef185ab1e7ade9023dd2413a4b2c56ab9f
+  - module: xdg_session_management
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/xdg-session-management/xdg-session-management-v1.xml
+    sha256: fc12e79b701eada415795279fb51d189eef628c3a2014f1e9c31e4204b595e65

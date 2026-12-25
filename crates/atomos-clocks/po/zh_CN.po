@@ -916,21 +916,3 @@ msgstr "面板状态"
 
 msgid "Current clock panel."
 msgstr "当前时钟面板。"
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "窗口已最大化"
-
-msgid "Whether the window is maximized."
-msgstr "窗口是否已经最大化。"

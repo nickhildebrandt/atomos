@@ -77,9 +77,3 @@ shortcut window	Close Window	new in the port: the shortcut of window.close, whic
 	Type of document being scanned. This setting decides on the scan resolution and colors.	new in the port: the description of document-type without upstream's "post-processing", which the port does not do (R22.23)
 	When scanning multiple pages, the delay in milliseconds between pages.	new in the port: the description of page-delay, which upstream's says only as "Delay in millisecond between pages."
 	MIME type of the format which should be used by default, when saving image files.	new in the port: the description of save-format without upstream's examples, the three formats being the key's choices
-	Window width	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream keeps the window's size in a state file, not in its schema
-	The width of the main window when it was last closed, not maximised; -1 where it was never closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream keeps the window's size in a state file, not in its schema
-	Window height	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream keeps the window's size in a state file, not in its schema
-	The height of the main window when it was last closed, not maximised; -1 where it was never closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream keeps the window's size in a state file, not in its schema
-	Window maximized	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream keeps the window's size in a state file, not in its schema
-	Whether the main window was maximised when it was last closed.	the settings schema's window state, the kit's keys (the rulebook, R23.13); upstream keeps the window's size in a state file, not in its schema

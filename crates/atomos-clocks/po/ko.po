@@ -907,21 +907,3 @@ msgstr "패널 상태"
 
 msgid "Current clock panel."
 msgstr "현재 시간 패널."
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "창 최대화"
-
-msgid "Whether the window is maximized."
-msgstr "창 최대화 여부."

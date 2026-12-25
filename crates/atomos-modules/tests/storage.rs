@@ -1078,6 +1078,29 @@ fn a_person_s_home_a_mount_holds_is_given_to_them_at_every_start() {
     assert!(!image.exists(atomos_config::schema::mounts::HOMES_OWNED));
 }
 
+#[test]
+fn the_desktop_person_s_home_a_mount_holds_holds_the_compositor_s_state() {
+    // What the image's home of the desktop's person holds, a mounted home
+    // is given too: the directory of the compositor's state and those it is
+    // in, the person's and closed (decision 0361).
+    let image = build(
+        "target: vm\nusers:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\
+         desktop:\n  users: [ada]\nmounts:\n  - path: /home/ada\n    label: work\n    \
+         subvolume: home-ada\n",
+        &Recording::default(),
+    );
+    let rules = text(&image, atomos_config::schema::mounts::HOMES_OWNED);
+    assert!(
+        rules.ends_with(
+            "d /home/ada 0700 ada ada -\n\
+             d /home/ada/.local 0700 ada ada -\n\
+             d /home/ada/.local/state 0700 ada ada -\n\
+             d /home/ada/.local/state/atomos-compositor 0700 ada ada -\n"
+        ),
+        "{rules}"
+    );
+}
+
 /// The service units of `image` written for the machine that run as root,
 /// as the image keys their paths.
 fn of_roots(image: &atomos_modulekit::rootfs::Rootfs) -> Vec<String> {

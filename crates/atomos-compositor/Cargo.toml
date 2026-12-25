@@ -74,6 +74,11 @@ hex = { workspace = true }
 # libinput, through its udev backend: keyboards, mice and touchpads, each
 # device opened through logind.
 input = { workspace = true }
+# The record of the windows' layouts, kept in the person's state directory
+# (`restoration`, decision 0361): JSON read into closed shapes and written
+# whole, beside the old record, renamed over it.
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 wayland-server = { workspace = true }
 # The pointer's own image where no client sets one: an X cursor of the

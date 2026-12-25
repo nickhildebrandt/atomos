@@ -1123,9 +1123,11 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
 
 /// The compositor as ada's session's unit starts it (M12.1), read from the
 /// process itself through `port` with `root`'s key: its own program, told
-/// her bus by its address on its command line; its runtime directory the
-/// one systemd names for the unit, and of the session's variables PAM set
-/// none it could not reach; and its socket in that directory, hers.
+/// her bus by its address on its command line, and the place her state
+/// directory is bound to (atomos-modules' `desktop`, decision 0361); its
+/// runtime directory the one systemd names for the unit, and of the
+/// session's variables PAM set none it could not reach; and its socket in
+/// that directory, hers.
 pub(crate) fn the_compositor_is_told_its_session_by_systemd(port: u16, root: &Path) {
     use super::SESSION_VARIABLES;
 
@@ -1136,7 +1138,7 @@ pub(crate) fn the_compositor_is_told_its_session_by_systemd(port: u16, root: &Pa
     assert_eq!(
         words,
         format!(
-            "{} --bus unix:path=/run/atomos-desktop/bus",
+            "{} --bus unix:path=/run/atomos-desktop/bus --state /run/atomos-desktop/state",
             atomos_programs::COMPOSITOR.path
         )
     );
@@ -2011,7 +2013,9 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
 /// Editor by its own unit, as its file of the session bus names it -- the
 /// name's owner runs in that unit, without the loader's variable -- within
 /// the 25 s a launcher waits, and the Text Editor shows the file: its
-/// session names it, and its window is held to its reference picture.
+/// session names it, and its window is held to its reference picture --
+/// where the step that passes text between two apps left it, as the
+/// compositor gives every window back its place (decision 0361).
 pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u16, key: &Path) {
     const EDITOR: &str = "de.ts13.atomos.TextEditor";
     const FILES: &str = "de.ts13.atomos.Files";
@@ -2239,7 +2243,7 @@ fn told_by_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
 /// What `script`, run as `ada` once a second, says once `done` holds of
 /// it, within an answer's bound; the test failed as `what`, with the
 /// journal's end, where it does not.
-fn as_ada_until(
+pub(crate) fn as_ada_until(
     port: u16,
     key: &Path,
     script: &str,

@@ -100,8 +100,7 @@ struct Seen {
 
 /// The program's run: the window on the system's clock, the same window
 /// for a second activation, and the alarm's actions in it; `app.quit`,
-/// Ctrl+Q's, closes the window -- which hides it, and writes its size --
-/// and ends the run.
+/// Ctrl+Q's, closes the window -- which hides it -- and ends the run.
 fn runs() {
     fresh_settings();
     let application = alone();
@@ -139,12 +138,6 @@ fn runs() {
             .iter()
             .all(|window| !window.is_visible()),
         "quitting closed the window"
-    );
-    let settings = gio::Settings::new(atomos_clocks::settings::SCHEMA);
-    assert_eq!(
-        settings.int(atomos_desktop_kit::window_state::WIDTH),
-        870,
-        "the closed window's size is written"
     );
     for window in application.windows() {
         window.destroy();

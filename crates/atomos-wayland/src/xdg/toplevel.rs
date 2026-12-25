@@ -41,7 +41,11 @@ impl ToplevelData {
         }
     }
 
-    fn with_state<T>(&self, action: impl FnOnce(&mut ToplevelState) -> T) -> Option<T> {
+    /// `action` done on the window's state, where it is a toplevel's: for
+    /// the protocols that keep a window's tag and its name in a session
+    /// ([`crate::toplevel_tag`], [`crate::session_management`]) in its
+    /// state, beside what xdg-shell keeps.
+    pub(crate) fn with_state<T>(&self, action: impl FnOnce(&mut ToplevelState) -> T) -> Option<T> {
         match &mut locked(&self.role.inner).kind {
             Kind::Toplevel(state) => Some(action(state)),
             _ => None,

@@ -36,20 +36,5 @@
       <summary>Forecast view</summary>
       <description>The forecast shown last, hourly or daily.</description>
     </key>
-    <key type="i" name="window-width">
-      <default>-1</default>
-      <summary>Window width</summary>
-      <description>The width of the main window.</description>
-    </key>
-    <key type="i" name="window-height">
-      <default>-1</default>
-      <summary>Window height</summary>
-      <description>The height of the main window.</description>
-    </key>
-    <key type="b" name="window-maximized">
-      <default>false</default>
-      <summary>Window maximized</summary>
-      <description>Whether or not the window is maximized.</description>
-    </key>
   </schema>
 </schemalist>

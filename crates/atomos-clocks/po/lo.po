@@ -907,21 +907,3 @@ msgstr "ສະຖານະແຖບ"
 
 msgid "Current clock panel."
 msgstr "ແຖບໂມງປັດຈຸບັນ."
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr "ຂະຫຍາຍໜ້າຕ່າງ"
-
-msgid "Whether the window is maximized."
-msgstr "ສະຖານະວ່າໜ້າຕ່າງຖືກຂະຫຍາຍຫຼືບໍ່."

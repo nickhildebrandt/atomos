@@ -859,24 +859,6 @@ msgstr "Largura da coluna nome"
 msgid "The default width of the name column in the file list."
 msgstr "A largura padrão para o nome da coluna na lista de arquivos."
 
-msgid "Window width"
-msgstr ""
-
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr ""
-
-msgid "Window maximized"
-msgstr ""
-
-msgid "Whether the main window was maximized when it was last closed."
-msgstr ""
-
 msgid "View the sidebar"
 msgstr "Ver a barra lateral"
 

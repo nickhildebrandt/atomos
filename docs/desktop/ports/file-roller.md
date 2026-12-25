@@ -121,9 +121,9 @@ on every machine (F21), read and written in the program's own process:
 
 ### 3.1 The window
 
-`AdwApplicationWindow`, 960 x 480 by its template, then as large as it
-last closed, maximised if it was (the kit's `window_state`, R23.13), never
-smaller than 360 x 294 (R23.7). Its content is an `AdwToastOverlay` over a
+`AdwApplicationWindow`, 960 x 480 by its template, then where and as
+large as the compositor kept it, maximised if it was (R23.13, decision
+0361), never smaller than 360 x 294 (R23.7). Its content is an `AdwToastOverlay` over a
 stack of two pages, laid out as the desktop's apps of locations are
 (R23.1, R23.4, R23.5; M12.18, step 3 of the unification):
 
@@ -319,8 +319,6 @@ Calculator's (rules §8). Kept, with upstream's defaults:
 | show-type, show-size, show-time, show-path | b | true | Listing |
 | show-hidden | b | true | new: the View Options' Show Hidden Files (R23.4); on, unlike Files, as whatever is extracted must be visible (Q-542) |
 | name-column-width | i | 250 | Listing |
-| window-width, window-height | i | -1, -1: the template's 960 x 480 | UI; written by the kit (R23.13) |
-| window-maximized | b | false | new: written by the kit (R23.13) |
 | sidebar-width | i | 200 | UI |
 | view-sidebar | b | true | UI; upstream's default false: the folders are shown beside the list as GNOME Files shows its sidebar (M12.18). Written as the window closes, as upstream wrote it -- a departure from R8.3, which writes a setting when it changes -- and not where the narrow width collapsed the sidebar, which says nothing of whether the person wants it |
 | compression-level | enum very-fast, fast, normal, maximum | normal | General |
@@ -711,5 +709,5 @@ with one (`tests/window/interaction.rs`), and the window is drawn at
 | Help | F1 and the menu's Help open `desktop/archive-manager` of the manual installed on the machine; "The manual is not installed" where it is not | fixed: the port opened an online address before |
 | About | the kit's dialog: File Roller 44.8's developer and documenters as its about dialog lists them (`src/fr-application-menu.c`), its GPL-2.0-or-later beside the port's GPL-3.0-or-later, and the libraries the program links beyond the toolkit: liblzma (`liblzma5`), zlib (`zlib1g`), libbz2 (`libbz2-1.0`), libzstd (`libzstd1`) | kept (R23.12) |
 | Preferences | none | kept: the Archive Manager has no setting a person changes across sessions (R23.10); the compression level stays a hidden key until D15 is decided |
-| Window state | the kit's `window_state`; whether the sidebar shows and the name column's width written as the window closes, as upstream wrote them | kept (R23.13). **Departure** from R8.3, which writes a setting when it changes: the sidebar's state is written once, and not where the narrow width collapsed it (§4) |
+| Window state | the window's place and size the compositor's (decision 0361); whether the sidebar shows and the name column's width written as the window closes, as upstream wrote them | kept (R23.13). **Departure** from R8.3, which writes a setting when it changes: the sidebar's state is written once, and not where the narrow width collapsed it (§4) |
 | Tabs | none; one archive a window | kept (R23.3) |

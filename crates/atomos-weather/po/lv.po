@@ -613,21 +613,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "Galvenā loga platums."
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "Galvenā loga augstums."
-
-msgid "Window maximized"
-msgstr "Logs maksimizēts"
-
-msgid "Whether or not the window is maximized."
-msgstr "Vai logs ir maksimizēts."

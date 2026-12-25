@@ -595,21 +595,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "ပင်မဝင်းဒိုး၏အနံ"
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "ပင်မဝင်းဒိုး၏အမြင့်"
-
-msgid "Window maximized"
-msgstr "ဝင်းဒိုးနေရာအပြည့်"
-
-msgid "Whether or not the window is maximized."
-msgstr "ဝင်းဒိုးကို နေရာအပြည့် ထား၊မထား။"

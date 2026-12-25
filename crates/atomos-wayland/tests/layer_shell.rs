@@ -29,7 +29,7 @@ use wayland_client::protocol::wl_output::WlOutput;
 use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::World;
-use common::client::Event;
+use common::client::{Event, Inert};
 use common::server::{Quiet, Served};
 
 /// `zwlr_layer_shell_v1.error`'s codes.
@@ -525,21 +525,6 @@ fn a_layer_none_of_the_four_is_refused() {
         )
         .expect("the request sent");
     world.assert_refused("zwlr_layer_shell_v1", INVALID_LAYER);
-}
-
-/// The data of an object a raw request made, which hears nothing.
-struct Inert;
-
-impl wayland_client::backend::ObjectData for Inert {
-    fn event(
-        self: Arc<Self>,
-        _backend: &wayland_client::backend::Backend,
-        _message: Message<ObjectId, std::os::fd::OwnedFd>,
-    ) -> Option<Arc<dyn wayland_client::backend::ObjectData>> {
-        None
-    }
-
-    fn destroyed(&self, _object_id: ObjectId) {}
 }
 
 #[test]

@@ -599,21 +599,3 @@ msgstr ""
 
 msgid "The forecast shown last, hourly or daily."
 msgstr ""
-
-msgid "Window width"
-msgstr ""
-
-msgid "The width of the main window."
-msgstr "主視窗寬度。"
-
-msgid "Window height"
-msgstr ""
-
-msgid "The height of the main window."
-msgstr "主視窗高度。"
-
-msgid "Window maximized"
-msgstr "視窗最大化狀態"
-
-msgid "Whether or not the window is maximized."
-msgstr "指示這個視窗是否為最大化狀態。"

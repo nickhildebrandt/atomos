@@ -99,7 +99,7 @@ pub struct Window {
     pub(super) preferences: OnceCell<Preferences>,
     /// The height the window last took from its content, at its view's
     /// width: none until it first does, and never where it opened at a
-    /// kept size. A window still this high has not been sized by the
+    /// size of its own. A window still this high has not been sized by the
     /// person, and takes the next view's content's height too.
     pub(super) fitted: Cell<Option<i32>>,
 }

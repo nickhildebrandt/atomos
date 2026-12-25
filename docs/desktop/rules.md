@@ -502,9 +502,8 @@ Model-View-ViewModel.)*
 - **R8.3** A setting is written when the user changes it: no `delay()` and
   no `apply()` at shutdown, which lose every change on a crash. A value that
   came from the command line is not saved as the next default.
-  - The one exception is a window's size and maximised state (R23.13),
-    written when the window closes: a window being resized is not a
-    person's setting, and a write per pixel of a drag is not one either.
+  - A window's size and maximised state are no setting of the app's: the
+    compositor keeps them (R23.13).
 - **R8.4** *(extends §5d rule 32)* Tests open settings from a compiled fixture,
   `tests/fixtures/settings/gschemas.compiled`, which the harness names
   through `GSETTINGS_SCHEMA_DIR`, in GLib's memory backend:
@@ -1909,15 +1908,21 @@ own test.
     atomos -- its version, the commit it was built from and that commit's
     day (decision 0068) -- the versions of GTK and libadwaita and the
     app's identifier.
-- **R23.13 Window state.** The kit remembers a main window's size and
-  maximised state in the app's own schema, `window-width`,
-  `window-height` and `window-maximized`, written when the window closes
-  (R8.3's exception) and given back when it opens
-  (`atomos_desktop_kit::window_state`).
-  - An app that restores a session of several windows keeps each
-    window's size and maximised state in its session instead, with the
-    window it belongs to (the Text Editor): one mechanism per app, never
-    both.
+- **R23.13 Window state.** The compositor keeps every window's place,
+  size, maximised, tiled or full-screen state, display and workspace, and
+  gives them back when the app's window opens again, at every start and
+  after a crash (decision 0361, `crates/atomos-compositor/src/restoration`).
+  Apps keep none of their own: no size keys in their schema, none in a
+  session file. A window opens at its template's default size, and the
+  compositor's first configure gives it its kept one. The `lint` stage
+  refuses `window-width`, `window-height` and `window-maximized` in any
+  app's `data/*.gschema.xml` (atomos-conformance's rule of R23.13).
+  - An app that restores a session of several windows keeps what each
+    window showed -- its documents, tabs or folder -- and not its size
+    (the Text Editor, the Calculator).
+  - GTK apps' own session restore, through xdg-session-management, follows
+    once GTK ships it (GTK 4.26, owed): the kit then names each main
+    window in a session and tags each other window.
 - **R23.14 The interaction review** *(extends R19).* Every porting record
   has a section "Interaction review": the app's header layout, primary
   menu, keys, breakpoints, search and long work, held to this section and

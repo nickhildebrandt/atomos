@@ -18,7 +18,7 @@ use atomos_document_scanner::jpeg;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::scanning::Scanning;
 use atomos_document_scanner::settings::{SCHEMA, keys};
-use atomos_document_scanner::window::{self, Window};
+use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::draft;
 use atomos_document_scanner_model::export::{self, JpegEncoder as _};
@@ -97,10 +97,6 @@ pub(crate) fn document_tests() -> Vec<Test> {
         Test::new(
             "a_draft_whose_worker_ended_brings_nothing_back",
             draft_ended,
-        ),
-        Test::new(
-            "the_window_s_size_is_remembered_where_it_can_be",
-            remembered,
         ),
     ]
 }
@@ -779,25 +775,5 @@ fn draft_ended() {
     idle(&window);
     assert_eq!(window.pages(), []);
     assert!(!window.changed());
-    window.destroy();
-}
-
-/// The window takes the size it last closed in from its settings; settings
-/// without the window's keys are said in the journal, and change nothing.
-fn remembered() {
-    let service = ScanService::serving(Script::no_scanner());
-    let settings = fresh_settings();
-    settings
-        .set_int("window-width", 640)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settings
-        .set_int("window-height", 480)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let window = Window::new(&registered(), &settings, Scanning::at(service.socket()));
-    window::remembered(&window, &settings);
-    assert_eq!(window.default_size(), (640, 480));
-    let other = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    window::remembered(&window, &other);
-    assert_eq!(window.default_size(), (640, 480));
     window.destroy();
 }

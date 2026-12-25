@@ -306,25 +306,3 @@ pub(crate) fn access_keys() {
         assert_eq!(without_access_key(label), shown, "{label}");
     }
 }
-
-/// A window's size and maximised state are in the session, which opens
-/// the window again with them (the rulebook, R23.13: one mechanism, the
-/// session's, not the kit's `window_state`).
-pub(crate) fn size_remembered() {
-    let application = registered();
-    let window = window(View::Basic);
-    window.set_default_size(400, 500);
-    let kept = window
-        .kept()
-        .unwrap_or_else(|| panic!("a window with a tab is kept"));
-    assert_eq!((kept.width, kept.height, kept.maximised), (400, 500, false));
-    window.destroy();
-    let next = atomos_calculator::window::Window::restored(
-        &application,
-        &super::fresh_settings(),
-        &atomos_calculator::session::Session::detached(),
-        &kept,
-    );
-    assert_eq!((next.default_width(), next.default_height()), (400, 500));
-    next.destroy();
-}
