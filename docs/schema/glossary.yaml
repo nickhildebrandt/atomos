@@ -664,7 +664,7 @@ keys:
     not: [devices, drivers, firmware]
 
   - word: holds
-    sense: What a pool holds, `backups` or `state`, and in a test whether the asserted property holds or is asked not to.
+    sense: What a pool holds, a set of `backups`, `state`, `builds` and `tests`, and in a test whether the asserted property holds or is asked not to.
     form: verb
     shape: value
     source: english
@@ -1957,6 +1957,13 @@ values:
     reference: BeaconDB
     not: [mozilla, ichnaea]
 
+  - value: builds
+    sense: A pool holds a managed project's builds, the cache its images are built from.
+    form: plural
+    keys: [holds]
+    source: english
+    not: [ci]
+
   - value: chap
     sense: A PPP link authenticates by the Challenge Handshake Authentication Protocol.
     form: singular
@@ -2122,6 +2129,13 @@ values:
     keys: [holds]
     source: english
     not: [data, persistence]
+
+  - value: tests
+    sense: A pool holds a managed project's tests, the simulation and the newest backups restored into it.
+    form: plural
+    keys: [holds]
+    source: english
+    not: [runner]
 
   - value: text
     sense: A kiosk shows its application on the text console.
