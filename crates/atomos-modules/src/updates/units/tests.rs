@@ -251,31 +251,37 @@ fn inside(argv: Vec<String>) -> (String, Vec<String>) {
     (String::new(), argv)
 }
 
-/// The units that read whether the kernel says the clock is set, inside
-/// their sandboxes (decision 0207, `ClockAccess::Read`): the minimum's
-/// read and raise, which wait for it, and what runs `atomos-update` with
-/// the clocks read -- each push's writer, the velocity brake's clock and
-/// its keeper.
-fn reads_the_clock(name: &str) -> bool {
-    [FLOOR, RAISE, BRAKE_CLOCK, BRAKE_KEEP].contains(&name)
-        || SLOTS.iter().any(|slot| name == writer(slot))
+/// The units whose program asks the time service whether the clock is
+/// set (D-20261224-1329-4): the minimum's read and raise, each push's
+/// writer and the keeper of the velocity brake's ledger. Each verdict of
+/// theirs cannot be undone, and so believes the service's word that the
+/// clock is set only where the kernel's flag agrees (decision 0078 as
+/// amended 2026-12-31): each reads the kernel's discipline of the clock.
+fn asks_the_time_service(name: &str) -> bool {
+    [FLOOR, RAISE, BRAKE_KEEP].contains(&name) || SLOTS.iter().any(|slot| name == writer(slot))
 }
 
 /// That the unit `name`, `text`, is written by atomos and carries the
 /// whole baseline, with no capability -- but `ProtectClock=`, which
-/// refuses even reading the clock's discipline, in the place of the
-/// calls that read it where the unit reads it ([`reads_the_clock`]).
+/// refuses even reading the clock's discipline, in the place of the calls
+/// that read it where the unit reads the kernel's flag
+/// ([`asks_the_time_service`]); every other unit keeps it, as the time
+/// service alone says whether the clock is set.
 fn assert_confined(name: &str, text: &str) {
     assert!(text.starts_with("# Written by atomos: "), "{name}:\n{text}");
-    let reads = reads_the_clock(name);
+    let reads = asks_the_time_service(name);
     for line in BASELINE.iter().chain(&["CapabilityBoundingSet="]) {
         if reads && *line == "ProtectClock=yes" {
             assert!(!has(text, line), "{name}:\n{text}");
-            assert!(has(text, "SystemCallFilter=@clock"), "{name}:\n{text}");
         } else {
             assert!(has(text, line), "{name} lacks {line}:\n{text}");
         }
     }
+    assert_eq!(
+        has(text, "SystemCallFilter=@clock"),
+        reads,
+        "{name}:\n{text}"
+    );
     assert!(!text.contains("AmbientCapabilities"), "{name}:\n{text}");
 }
 
@@ -283,19 +289,20 @@ fn assert_confined(name: &str, text: &str) {
 /// private socket or D-Bus is taken for an administrator, so a unit of
 /// root's may open a socket only where it answers or asks over one, says its
 /// act done over the manager's notify socket (roadmap M24.107), or asks the
-/// time service's interface (D-20261224-1329-4); none of the updater's
-/// answers or asks over one inside its sandbox (systemd starts the machine
-/// again as one succeeds, the boot loader's variables are read inside, and
-/// the connections are handed in), the minimum's check alone says its act
-/// done, and the minimum's check and raise ask the time service. Technique:
-/// exhaustive over every service the updates module writes, on each kind of
-/// machine (the clock settable or not, pushed to or not). Oracle: §12b's
-/// rule -- every unit of root's opens no socket of any family
-/// (`RestrictAddressFamilies=none`) but the minimum's two, which open local
-/// ones alone behind a `/run` of their own (decision 0327) that shows the
-/// time service's interface, and the notify socket to the check; and every
-/// one but the hardware's, which lists the machine's interfaces, runs in a
-/// network namespace of its own.
+/// time service's interface whether the clock is set (D-20261224-1329-4,
+/// D-20261225-0926-5); none of the updater's answers or asks over one
+/// inside its sandbox (systemd starts the machine again as one succeeds,
+/// the boot loader's variables are read inside, and the connections are
+/// handed in), the minimum's check alone says its act done, and those whose
+/// program asks the time service -- the minimum's two, each push's writer
+/// and the brake's keeper -- ask it. Technique: exhaustive over every
+/// service the updates module writes, on each kind of machine (the clock
+/// settable or not, pushed to or not). Oracle: §12b's rule -- every unit of
+/// root's opens no socket of any family (`RestrictAddressFamilies=none`)
+/// but those, which open local ones alone behind a `/run` of their own
+/// (decision 0327) that shows the time service's interface, and the notify
+/// socket to the check; and every one but the hardware's, which lists the
+/// machine's interfaces, runs in a network namespace of its own.
 #[test]
 fn a_unit_of_root_s_the_updater_writes_opens_a_socket_only_to_say_its_act_done_or_ask_the_time() {
     for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
@@ -326,11 +333,10 @@ fn a_unit_of_root_s_the_updater_writes_opens_a_socket_only_to_say_its_act_done_o
                     assert!(has(&text, line), "{line}: /{path}:\n{text}");
                 }
             }
-            if says_its_act_done || path.ends_with(&format!("/{RAISE}")) {
+            if asks_the_time_service(path.rsplit('/').next().unwrap_or(path)) {
                 for line in [
                     "RestrictAddressFamilies=AF_UNIX",
                     "TemporaryFileSystem=/run",
-                    "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time",
                 ] {
                     assert!(has(&text, line), "{line}: /{path}:\n{text}");
                 }
@@ -414,7 +420,8 @@ fn each_slot_s_writer_is_started_for_a_connection_on_a_socket_of_its_own() {
         for line in [
             "PrivateNetwork=yes",
             "IPAddressDeny=any",
-            "RestrictAddressFamilies=none",
+            "RestrictAddressFamilies=AF_UNIX",
+            "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time",
         ] {
             assert!(has(&text, line), "{line}:\n{text}");
         }
@@ -1103,30 +1110,38 @@ fn the_slots_are_linked_by_rules_that_ask_the_program() {
     assert!(rules.starts_with("# Written by atomos: updates"), "{rules}");
 }
 
-/// Every wait for the clock.
+/// Every question of the clock.
 ///
-/// Requirement: decisions 0078, 0098 and 0207, and the finding of
-/// 2026-12-23 (`ingress:privilege_unheld`: the raise's wait held every
-/// capability, run with `+`) -- whether the clock is set is asked by
-/// the time service's own wait, inside the sandbox of the unit that
-/// waits: the raise's typed, `atomos-time wait`, no shell around it, no
-/// `+`; the minimum's check's in its own program, `floor check`, told
-/// whether anything can set the clock, as the configuration has it, so
-/// that it waits where its verdict needs the clock alone (decision 0078,
-/// as amended 2026-12-26); no mark left for another unit to read, and no
-/// unit of its own; the units that read the clock are granted the
-/// reading of its discipline and nothing to change it, and local sockets
-/// alone, over which each wait asks the time service's interface
-/// (D-20261224-1329-4). Technique: exhaustive over every unit the updates
-/// module writes, on each kind of machine (the clock settable or not,
-/// pushed to or not). Oracle: the decisions, and systemd.exec(5) (`+`
-/// lifts the bounding set; `ProtectClock=` refuses `@clock`;
-/// `RestrictAddressFamilies=` refuses every family it does not name).
+/// Requirement: decisions 0078, 0098 and 0207, D-20261224-1329-4, and the
+/// finding of 2026-12-23 (`ingress:privilege_unheld`: the raise's wait
+/// held every capability, run with `+`) -- whether the clock is set is
+/// asked by the updater's own program of the time service's interface,
+/// inside the sandbox of the unit whose judgement needs it: no other
+/// program asks it for the updater (`atomos-time wait` in none of its
+/// units), no shell around it, no `+`, no mark left for another unit to
+/// read, and no unit of its own; the minimum's check and the raise's
+/// condition told whether anything can set the clock, as the configuration
+/// has it, so that the check asks where its verdict needs the clock alone
+/// (decision 0078, as amended 2026-12-26) and each asks once where nothing
+/// can set it; no unit of the updater's reads the clock's discipline but
+/// those whose verdict lets an older version in, the minimum's check and
+/// each push's writer, which believe the service only with the kernel's
+/// flag (decision 0078 as amended 2026-12-31); and the units that ask open
+/// local sockets alone, every tree beyond `/run` where another daemon may
+/// listen hidden, and see of `/run` the
+/// interface's socket and what the updater's own units left. Technique:
+/// exhaustive over every unit the updates module writes, on each kind of
+/// machine (the clock settable or not, pushed to or not). Oracle: the
+/// decisions, and systemd.exec(5) (`+` lifts the bounding set;
+/// `ProtectClock=` refuses `@clock`; `RestrictAddressFamilies=` refuses
+/// every family it does not name).
 #[test]
-fn every_wait_for_the_clock_is_typed_and_inside_its_unit_s_sandbox() {
+fn every_question_of_the_clock_is_the_updater_s_own_inside_its_unit_s_sandbox() {
+    let socket = "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time";
     for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
         let rootfs = written(settable, pushed);
-        let mut waits = 0;
+        let said = if settable { "settable" } else { "unsettable" };
+        let mut asking = Vec::new();
         for (path, entry) in rootfs.entries() {
             let Content::File(bytes) = &entry.content else {
                 continue;
@@ -1137,65 +1152,91 @@ fn every_wait_for_the_clock_is_typed_and_inside_its_unit_s_sandbox() {
             if !path.ends_with(".service") {
                 continue;
             }
+            let name = path.rsplit('/').next().unwrap_or(path);
+            assert_eq!(
+                has(&text, "ProtectClock=yes"),
+                !asks_the_time_service(name),
+                "/{path}:\n{text}"
+            );
             for directive in ["ExecCondition", "ExecStartPre", "ExecStart"] {
                 for (prefix, argv) in commands(&text, directive) {
-                    let asks = argv.iter().any(|word| word.contains("atomos-time"));
+                    assert_ne!(
+                        argv.first().map(String::as_str),
+                        Some(atomos_config::schema::time::PROGRAM),
+                        "/{path}"
+                    );
+                    let words = argv.get(1..).unwrap_or_default().join(" ");
+                    let asks = argv.first().map(String::as_str) == Some(PROGRAM)
+                        && ([
+                            format!("floor check {said}"),
+                            format!("floor held {said}"),
+                            format!("floor clocked {said}"),
+                        ]
+                        .contains(&words)
+                            || words.starts_with("take ")
+                            || words.starts_with("brake keep "));
                     if !asks {
                         continue;
                     }
-                    waits += 1;
                     assert!(!prefix.contains('+'), "/{path}: {prefix}{argv:?}");
-                    assert_eq!(
-                        argv[..2],
-                        ["/usr/lib/atomos/atomos-time", "wait"],
-                        "/{path}"
-                    );
-                    assert!(
-                        has(&text, "SystemCallFilter=@clock") && !has(&text, "ProtectClock=yes"),
-                        "/{path}:\n{text}"
-                    );
+                    assert!(asks_the_time_service(name), "/{path}");
+                    asking.push(name.to_owned());
                     // The time service asked over its interface's
                     // socket: local sockets, and nothing else -- and of
-                    // `/run` that socket alone, no socket of systemd's
-                    // or D-Bus's for root to reach (section 12b).
+                    // `/run` that socket and the updater's own, no socket
+                    // of systemd's or D-Bus's for root to reach (section
+                    // 12b).
                     assert!(
                         has(&text, "RestrictAddressFamilies=AF_UNIX")
                             && has(&text, "TemporaryFileSystem=/run")
-                            && has(
-                                &text,
-                                "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time"
-                            ),
+                            && has(&text, socket),
                         "/{path}:\n{text}"
                     );
+                    // Nor beyond `/run`: every tree where another daemon
+                    // keeps its state and may listen -- the kubelet's
+                    // under `/var/lib` on a server of a cluster among them
+                    // -- hidden whole, as root reaches a socket by its path
+                    // on a read-only mount too.
+                    let hidden = listed(&text, "InaccessiblePaths");
+                    for tree in crate::systemd::HIDDEN_FROM_THE_UPDATER {
+                        assert!(
+                            hidden.contains(&format!("-{tree}")),
+                            "/{path} sees {tree}:\n{text}"
+                        );
+                    }
+                    for beside in atomos_config::project::K3S_BESIDE
+                        .into_iter()
+                        .chain([atomos_config::project::CLUSTER_DATA])
+                    {
+                        assert!(
+                            crate::systemd::HIDDEN_FROM_THE_UPDATER
+                                .iter()
+                                .any(|tree| std::path::Path::new(beside).starts_with(tree)),
+                            "{beside}"
+                        );
+                    }
                 }
             }
         }
-        // The raise's, on every machine.
-        assert_eq!(waits, 1, "settable {settable}, pushed {pushed}");
-        // The minimum's check, which waits in its own program where its
-        // verdict needs the clock, told whether anything can set it.
-        let floor = unit(&rootfs, FLOOR);
-        let said = if settable { "settable" } else { "unsettable" };
+        asking.sort();
+        asking.dedup();
+        let mut expected = vec![FLOOR.to_owned(), RAISE.to_owned()];
+        if pushed {
+            expected.extend(SLOTS.map(writer));
+            expected.push(BRAKE_KEEP.to_owned());
+        }
+        expected.sort();
+        assert_eq!(asking, expected, "settable {settable}, pushed {pushed}");
+        // The raise's condition, after `marked-good`: the updater's own,
+        // told whether anything can set the clock.
+        let raise = unit(&rootfs, RAISE);
         assert_eq!(
-            commands(&floor, "ExecStart").last(),
-            Some(&inside(words(&[PROGRAM, "floor", "check", said]))),
-            "{floor}"
-        );
-        assert!(
-            has(&floor, "SystemCallFilter=@clock") && !has(&floor, "ProtectClock=yes"),
-            "{floor}"
-        );
-        // Its wait asks the time service over its interface's socket,
-        // as the raise's does: local sockets, and of `/run` that socket
-        // alone (section 12b).
-        assert!(
-            has(&floor, "RestrictAddressFamilies=AF_UNIX")
-                && has(&floor, "TemporaryFileSystem=/run")
-                && has(
-                    &floor,
-                    "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time"
-                ),
-            "{floor}"
+            commands(&raise, "ExecCondition"),
+            [
+                inside(words(&[PROGRAM, "marked-good"])),
+                inside(words(&[PROGRAM, "floor", "clocked", said]))
+            ],
+            "{raise}"
         );
     }
     let rootfs = written(true, true);
@@ -1216,7 +1257,8 @@ fn every_wait_for_the_clock_is_typed_and_inside_its_unit_s_sandbox() {
 /// cause said -- refuses the pass (decision 0097 as amended
 /// 2026-12-26); alone in a PID namespace, `/dev` read-only by a bind of its own,
 /// stopped at once, a day at most, `/efi` the one path it writes, the
-/// clock's discipline its to read, as it asks the kernel itself, and its
+/// clock's discipline its to read and nothing to change it, as it believes
+/// the time service only with the kernel's flag, and its
 /// reads and writes counted so that it says what it held as it stops
 /// (measurement 0240).
 /// Technique: specification-based checks of the lists and directives.
@@ -1241,6 +1283,7 @@ fn the_writer_waits_for_the_minimum_and_stops_at_once() {
             BRAKE_CLOCK
         ]
     );
+    assert!(!has(&pushed, "ProtectClock=yes"), "{pushed}");
     for line in [
         "User=root",
         "SystemCallFilter=@clock",
@@ -1254,7 +1297,6 @@ fn the_writer_waits_for_the_minimum_and_stops_at_once() {
         assert!(has(&pushed, line), "{line}:\n{pushed}");
     }
     assert!(!pushed.contains("\nReadOnlyPaths=/dev"), "{pushed}");
-    assert!(!has(&pushed, "ProtectClock=yes"), "{pushed}");
 }
 
 /// The trial's reason, left last, starts the reboot by itself (roadmap
@@ -1413,6 +1455,91 @@ fn a_version_on_trial_whose_boot_does_not_complete_falls_back_by_itself() {
         Some(Content::Symlink(
             atomos_config::schema::update::TRIAL_GENERATOR.to_owned()
         ))
+    );
+}
+
+/// The paths of `text`, a unit, that systemd listens on under one of the
+/// directories the updater's units keep for one another
+/// ([`crate::systemd::KEPT_BY_THE_UPDATER`]): each `ListenStream=`,
+/// `ListenSequentialPacket=` and `ListenDatagram=` of a path.
+fn listened_in_the_kept(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| {
+            [
+                "ListenStream=",
+                "ListenSequentialPacket=",
+                "ListenDatagram=",
+            ]
+            .iter()
+            .find_map(|directive| line.strip_prefix(directive))
+        })
+        .filter(|path| {
+            crate::systemd::KEPT_BY_THE_UPDATER
+                .iter()
+                .any(|kept| std::path::Path::new(path).starts_with(kept))
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// No socket in what the updater's units keep for one another.
+///
+/// Requirement: CONTRIBUTING section 12b, D-20261225-0926-5 -- a writer of
+/// a push, root, holding the disk and local sockets, is shown the
+/// directories the updater's units keep beside the time service's socket,
+/// which section 12b admits only as no socket is there to reach: no socket
+/// systemd listens on for any unit the step writes lies in them, on any
+/// kind of machine. Technique: exhaustive over every file the step writes,
+/// the clock settable or not, pushed to or not, with a mutant -- a socket
+/// put in each directory -- that the reading catches. Oracle:
+/// systemd.socket(5) (`ListenStream=`, `ListenSequentialPacket=`,
+/// `ListenDatagram=` of an absolute path, a socket in the file system).
+#[test]
+fn no_socket_is_listened_on_where_the_updater_s_units_keep_their_files() {
+    let mut listened = 0;
+    for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
+        let rootfs = written(settable, pushed);
+        for (path, entry) in rootfs.entries() {
+            let Content::File(bytes) = &entry.content else {
+                continue;
+            };
+            let text = String::from_utf8_lossy(bytes);
+            listened += text
+                .lines()
+                .filter(|line| line.starts_with("Listen"))
+                .count();
+            assert_eq!(
+                listened_in_the_kept(&text),
+                Vec::<String>::new(),
+                "/{path}, settable {settable}, pushed {pushed}"
+            );
+        }
+    }
+    // Read where sockets are: the receiver's, the writers' and the
+    // report's.
+    assert!(listened > 0);
+    for kept in crate::systemd::KEPT_BY_THE_UPDATER {
+        for directive in ["ListenStream", "ListenSequentialPacket", "ListenDatagram"] {
+            assert_eq!(
+                listened_in_the_kept(&format!("[Socket]\n{directive}={kept}/socket\n")),
+                [format!("{kept}/socket")],
+                "{directive}"
+            );
+        }
+    }
+}
+
+/// Requirement: decision 0207 and section 12b -- the claims of the
+/// configuration, which cannot reach `atomos-time`, find the one socket a
+/// unit of the updater's sees, the time service's, where the program
+/// listens. Technique: equality of the claimed path to the program's.
+/// Oracle: `atomos_time::program::Context::of_the_machine`, the program's
+/// own places.
+#[test]
+fn the_claims_find_the_time_service_s_socket_where_it_is() {
+    assert_eq!(
+        std::path::Path::new(atomos_config::schema::time::INTERFACE),
+        atomos_time::program::Context::of_the_machine().interface
     );
 }
 
@@ -1741,6 +1868,7 @@ fn the_minimum_s_read_is_a_check_whose_failure_starts_the_fallback() {
 /// hour for the project's `retention.security_evidence` (decision 0160)
 /// by `atomos-update brake keep`, after the brake's clock unit read the
 /// clocks, writing the ESP alone and reading what the clock unit left,
+/// asking the time service whether the clock is set over its interface,
 /// confined as every unit of the updater's; nowhere else.
 #[test]
 fn the_velocity_brake_s_ledger_is_kept_every_hour_for_the_security_evidence_s_period() {
@@ -1769,6 +1897,15 @@ fn the_velocity_brake_s_ledger_is_kept_every_hour_for_the_security_evidence_s_pe
         "{keep}"
     );
     assert!(has(&keep, "TimeoutStartSec=10min"), "{keep}");
+    // The time service asked over its interface's socket: local sockets,
+    // and of `/run` that socket beside the clock unit's (section 12b).
+    for line in [
+        "RestrictAddressFamilies=AF_UNIX",
+        "TemporaryFileSystem=/run",
+        "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time",
+    ] {
+        assert!(has(&keep, line), "{line}:\n{keep}");
+    }
     // It reads no minimum: it keeps the ledger by its own clocks.
     assert!(!keep.contains(atomos_image::floor::DIRECTORY), "{keep}");
     // Where nothing can set the clock, it is told so.
@@ -1979,11 +2116,12 @@ fn a_raise_the_clock_held_back_is_judged_after_each_pass_and_started_as_the_cloc
 /// Requirement: decision 0078 -- the counter read through `atomos-tpm` (before
 /// `boot-complete.target` and after the TPM's device by its check's
 /// drop-in, which the test of the check holds), a minute of tries under
-/// a deadline, then held by the program, which waits for the clock in its
-/// own sandbox where its verdict needs it alone (as amended 2026-12-26:
-/// no step of the unit waits for a clock a version's trial does not
-/// need); raised once the version is marked good and the clock set -- five
-/// minutes waited for it, inside the sandbox too -- with
+/// a deadline, then held by the program, which asks the time service for
+/// the clock in its own sandbox where its verdict needs it alone (as
+/// amended 2026-12-26: no step of the unit waits for a clock a version's
+/// trial does not need); raised once the version is marked good and the
+/// clock set -- the program's own condition, five minutes for the clock,
+/// inside the sandbox too -- with
 /// no default dependencies -- with them `multi-user.target`, which wants
 /// it, would be ordered after it, a cycle with
 /// `systemd-boot-check-no-failures` on a counted start. Technique:
@@ -2010,7 +2148,7 @@ fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good(
             "DeviceAllow=/dev/tpmrm0 rw",
             "SupplementaryGroups=tss",
             "PrivateNetwork=yes",
-            // The wait asks the time service's interface: local
+            // The program asks the time service's interface: local
             // sockets, and of `/run` its socket alone (section 12b).
             "RestrictAddressFamilies=AF_UNIX",
             "TemporaryFileSystem=/run",
@@ -2088,10 +2226,9 @@ fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good(
         commands(&raise, "ExecCondition"),
         [
             inside(words(&[PROGRAM, "marked-good"])),
-            inside(words(&["/usr/lib/atomos/atomos-time", "wait", "300"]))
+            inside(words(&[PROGRAM, "floor", "clocked", "settable"]))
         ]
     );
-    assert!(!raise.contains("wait 120"), "{raise}");
 }
 
 /// What the writer and the reporter judge by.
@@ -2126,10 +2263,38 @@ fn the_writer_judges_by_the_minimum_after_its_units_and_never_reaches_the_tpm() 
             "-/run/atomos-update-floor",
             "-/run/atomos-update-hardware",
             "/run/atomos-brake",
+            "-/run/atomos-time/de.ts13.atomos.Time",
             "/dev",
         ],
         "{pushed}"
     );
+    // Beside the time service's socket, what the writer is shown of `/run`
+    // is what the updater's own units of root's keep there, each its
+    // runtime directory: no other unit's, and so no socket of systemd's or
+    // D-Bus's (section 12b).
+    let kept: Vec<String> = rootfs
+        .entries()
+        .iter()
+        .filter(|(path, _)| path.ends_with(".service"))
+        .filter_map(|(_, entry)| match &entry.content {
+            Content::File(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
+            _ => None,
+        })
+        .filter(|text| has(text, "User=root"))
+        .flat_map(|text| {
+            values(&text, "RuntimeDirectory")
+                .into_iter()
+                .map(|directory| format!("/run/{directory}"))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    for shown in &values(&pushed, "BindReadOnlyPaths")[..3] {
+        assert!(
+            kept.iter()
+                .any(|directory| directory == shown.trim_start_matches('-')),
+            "{shown}: {kept:?}"
+        );
+    }
     assert_eq!(
         values(&reporter, "BindReadOnlyPaths"),
         // And the reasons a writer left, with the version written and
@@ -2288,8 +2453,9 @@ fn the_hardware_is_read_where_it_is_seen_and_shown_the_writer_read_only() {
 /// A machine whose clock nothing can set.
 ///
 /// Requirement: decisions 0078 and 0098 -- nothing the machine reaches can
-/// set its clock: the minimum's check and the raise ask the kernel once,
-/// where a machine whose clock something can set waits -- the check where
+/// set its clock: the minimum's check and the raise ask the time service
+/// once, its first answer, where a machine whose clock something can set
+/// follows it -- the check where
 /// its verdict needs the clock alone, told so by its word -- and the
 /// brake's keeper is told so; every other file is the same, its patience
 /// the one difference. Technique: differential comparison of the two
@@ -2325,10 +2491,19 @@ fn a_machine_nothing_can_set_the_clock_of_asks_once_and_waits_for_nothing() {
         commands(&unit(&asking, FLOOR), "ExecStart")[0],
         inside(words(&[PROGRAM, "floor", "check", "unsettable"]))
     );
+    let raise = unit(&asking, RAISE);
     assert_eq!(
-        commands(&unit(&asking, RAISE), "ExecCondition")[1],
-        inside(words(&["/usr/lib/atomos/atomos-time", "wait", "0"]))
+        commands(&raise, "ExecCondition")[1],
+        inside(words(&[PROGRAM, "floor", "clocked", "unsettable"]))
     );
+    // Each the same unit but for that word.
+    for name in [FLOOR, RAISE] {
+        assert_eq!(
+            unit(&waiting, name).replace(" settable\n", " unsettable\n"),
+            unit(&asking, name),
+            "{name}"
+        );
+    }
 }
 
 /// The words `text` starts the program with wherever it names it: each
