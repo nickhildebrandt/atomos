@@ -12,18 +12,16 @@
 
 mod common;
 
-use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_ipp::message::{Attribute, Message, Tag, Value, Version};
+use atomos_ipp_simulator::{self as simulator, Device, Faults};
 use atomos_printd::jobs::State;
-use atomos_printd::printers::Network;
 use atomos_printd::service::{KEPT_OVER, MOST_JOBS_AN_ACCOUNT, Places, Service};
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
 use common::{
-    Journal, OFFICE, PAGE, QUICK, Served, alice, job_id, print_job, request, status_message,
+    Journal, PAGE, QUICK, Served, alice, job_id, nowhere, print_job, request, status_message,
     value_of,
 };
 
@@ -62,7 +60,8 @@ fn job_names(answer: &Message) -> Vec<Vec<String>> {
 /// of what a request gets wrong. Oracle: RFC 8011's statuses.
 #[test]
 fn a_request_the_service_cannot_take_is_refused_by_ipp_s_status() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let code = |request: &Message| served.ask(&alice(), request).code;
     let mut zero = asked(0x000B, Vec::new());
@@ -121,7 +120,8 @@ fn a_request_the_service_cannot_take_is_refused_by_ipp_s_status() {
 /// its unsupported-attributes group.
 #[test]
 fn a_job_is_validated_its_unhonoured_attributes_said_and_its_document_s_format_held() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let pdf = attribute(
         "document-format",
@@ -217,7 +217,8 @@ fn a_job_is_validated_its_unhonoured_attributes_said_and_its_document_s_format_h
 /// the attributes RFC 8011 names for each.
 #[test]
 fn jobs_are_listed_and_described_as_a_client_asks_for_them() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let done = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     assert_eq!(served.over(done, Timeout::Answer).state, State::Completed);
@@ -316,7 +317,8 @@ fn a_job_its_printer_aborts_is_aborted_and_says_why() {
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     let why = "its printer aborted it: document-format-error";
@@ -345,7 +347,8 @@ fn a_job_its_printer_aborts_is_aborted_and_says_why() {
 /// client-error-request-entity-too-large, and the jobs forgotten.
 #[test]
 fn the_service_holds_jobs_and_documents_within_its_bounds() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let create = || served.ask(&alice(), &asked(0x0005, Vec::new()));
     let created: Vec<i32> = (0..MOST_JOBS_AN_ACCOUNT)
@@ -403,15 +406,14 @@ fn the_service_holds_jobs_and_documents_within_its_bounds() {
 
 /// Verifies: §6 and M12.72 (a directory file that cannot be read, or does
 /// not read, serves no printer and is said; a spool that cannot be written
-/// to keeps no document and is said; a network that cannot be asked finds
-/// no printer and is said). Technique: fault injection. Oracle: RFC 8011's
-/// server-error-internal-error, and the lines said.
+/// to keeps no document and is said). Technique: fault injection. Oracle:
+/// RFC 8011's server-error-internal-error, and the lines said.
 #[test]
-fn files_that_cannot_be_read_or_written_and_a_network_not_asked_are_said() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+fn files_that_cannot_be_read_or_written_are_said() {
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let directory = served.directory.path();
-    let key = simulated.fingerprint().expect("a key");
     let refused = |what: &str| {
         let answer = served.ask(&alice(), &asked(0x000B, Vec::new()));
         assert_eq!(answer.code, 0x0500, "{what}");
@@ -444,38 +446,6 @@ fn files_that_cannot_be_read_or_written_and_a_network_not_asked_are_said() {
         "{}",
         served.said()
     );
-    // A network asked where no browse may send: said, and no printer found.
-    let unasked = Served::with(
-        Box::new(Network::at(
-            (Ipv4Addr::BROADCAST, 5353).into(),
-            Duration::from_millis(100),
-        )),
-        &format!("office {OFFICE} {key}\n"),
-        "office alice\n",
-        QUICK,
-    );
-    let answer = unasked.ask(&alice(), &asked(0x000B, Vec::new()));
-    assert_eq!(answer.code, 0x0000);
-    assert!(
-        unasked
-            .said()
-            .starts_with("<4>atomos-printd: the local network could not be asked for printers: "),
-        "{}",
-        unasked.said()
-    );
-    // A network where nothing answers: nothing found, nothing said.
-    let quiet = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
-    let found = Served::with(
-        Box::new(Network::at(
-            quiet.local_addr().expect("its address"),
-            Duration::from_millis(100),
-        )),
-        &format!("office {OFFICE} {key}\n"),
-        "office alice\n",
-        QUICK,
-    );
-    assert_eq!(found.ask(&alice(), &asked(0x000B, Vec::new())).code, 0x0000);
-    assert_eq!(found.said(), "");
 }
 
 /// Verifies: M12.72 (documents a run before this one left are removed as
@@ -491,7 +461,7 @@ fn the_service_starts_with_its_spool_emptied() {
     std::fs::create_dir(spool.join("4")).expect("a directory left");
     let journal = Journal::default();
     let service = Service::new(
-        Box::new(Network::default()),
+        Box::new(|_| false),
         Places {
             printers: directory.path().join("printers"),
             rights: directory.path().join("rights"),
@@ -514,7 +484,7 @@ fn the_service_starts_with_its_spool_emptied() {
     assert!(debug.starts_with("Service { places: Places {"), "{debug}");
     // A spool that is not there is nothing to empty.
     let _ = Service::new(
-        Box::new(Network::default()),
+        Box::new(|_| false),
         Places {
             printers: directory.path().join("printers"),
             rights: directory.path().join("rights"),
@@ -536,14 +506,15 @@ fn the_service_starts_with_its_spool_emptied() {
 /// large and the reason said, and the other account served.
 #[test]
 fn the_documents_waiting_take_no_more_than_the_spool_s_budget_an_account_a_quarter() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let key = simulated.fingerprint().expect("a key");
-    // The printer is named but not found: its jobs wait, and keep their
-    // documents.
+    // The printer is named but does not answer: its jobs wait, and keep
+    // their documents.
+    let nowhere = nowhere();
     let served = Served::new(
-        &format!("office {OFFICE} {key} default\n"),
+        &format!("office {} {key} default\n", nowhere.uri),
         "office alice\noffice bob\n",
-        Vec::new(),
         QUICK,
     );
     // Seven tenths of an account's quarter (a mebibyte of the four).
@@ -612,7 +583,8 @@ fn the_documents_waiting_take_no_more_than_the_spool_s_budget_an_account_a_quart
 /// outcome line.
 #[test]
 fn a_job_whose_document_does_not_come_in_time_is_aborted() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(
         &simulated,
         atomos_printd::jobs::Patience {
@@ -676,7 +648,8 @@ fn a_job_whose_document_does_not_come_in_time_is_aborted() {
 /// document's bytes.
 #[test]
 fn a_document_sent_to_a_job_is_judged_again_and_kept_once() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let send = |id: i32| {
         served.ask(
