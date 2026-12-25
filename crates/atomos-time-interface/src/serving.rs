@@ -20,8 +20,7 @@ use atomos_error::said;
 use atomos_event_loop::{
     EventLoop, Generic, Interest, Ping, PingSource, PostAction, RegistrationToken, make_ping,
 };
-use atomos_journal::message::time::TIME_INTERFACE_UNSERVED;
-use atomos_journal::{Priority, Said};
+use atomos_journal::Said;
 use atomos_syscall::event::PollFlags;
 
 use crate::Synchronisation;
@@ -241,17 +240,10 @@ pub(crate) fn waited_in<Data: 'static>(
 
 /// What a wait that failed says, which ends the thread.
 fn unwaited(error: &Unwaited) -> Said {
-    unserved(format_args!(
+    crate::server::unserved(format_args!(
         "the interface's sockets could not be waited on: {}",
         said(error)
     ))
-}
-
-/// What the interface not served says, `why`, an error: the one place
-/// TIME_INTERFACE_UNSERVED is said, for this thread and for the
-/// synchronising process that could not begin to serve it (C-WARNINGS-2).
-pub fn unserved(why: impl std::fmt::Display) -> Said {
-    (Priority::Error, &TIME_INTERFACE_UNSERVED, why.to_string())
 }
 
 #[cfg(test)]

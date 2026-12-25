@@ -66,7 +66,7 @@ pub(super) fn taken(
     let interface = match listening.map_err(Refused::Unhanded).and_then(listened) {
         Ok(interface) => interface,
         Err(error) => {
-            let (priority, message, text) = atomos_time_interface::serving::unserved(format_args!(
+            let (priority, message, text) = atomos_time_interface::server::unserved(format_args!(
                 "the time service's interface is not served: {}",
                 said(&error)
             ));

@@ -497,6 +497,84 @@ fn rested(path: &Path, within: Duration) -> bool {
         .is_ok()
 }
 
+/// How far the clock may be believed for a judgement that cannot be undone
+/// -- one whose answer decides whether a version older than one already
+/// taken may run or be written, or whether security evidence is taken
+/// away for its age (decision 0078, amended 2026-12-31, the coordinator's
+/// rulings on clockjudge: a check is not weakened by a tidy-up): the time
+/// service's word, the one way to learn
+/// how the clock stands (D-20261224-1329-4), and beside it the kernel's
+/// own flag, the guard against a service that lies -- the synchronising
+/// process faces the internet and has no right over the clock, while only
+/// the steerer, which holds `CAP_SYS_TIME`, clears `STA_UNSYNC`. Programs
+/// that only show the time, or wait for it, ask the service alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForWhatCannotBeUndone {
+    /// The service says the clock is synchronised, and the kernel's flag
+    /// agrees: the clock may be believed.
+    Believed,
+    /// The service does not say the clock is synchronised: not set, the
+    /// kernel not asked.
+    NotSaid,
+    /// The service says the clock is synchronised and the kernel does not
+    /// ([`Kernel`]): not believed, both answers said.
+    Disagreeing(Kernel),
+}
+
+/// What the kernel said where the time service said the clock is
+/// synchronised and the kernel did not agree: each the refusal's words,
+/// naming both answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Kernel {
+    /// Marked unsynchronised, or its maximum error past a second
+    /// ([`atomos_syscall::time::synchronised`]).
+    #[error(
+        "the time service says the clock is synchronised, but the kernel marks it unsynchronised \
+         (`STA_UNSYNC`, or an error past a second), which only the time service's steerer clears"
+    )]
+    Unsynchronised,
+    /// The kernel would not say, `adjtimex(2)` read only refused.
+    #[error(
+        "the time service says the clock is synchronised, but the kernel would not say how it \
+         marks the clock: {0}"
+    )]
+    Unread(Errno),
+}
+
+/// Whether the clock may be believed for a judgement that cannot be undone
+/// ([`ForWhatCannotBeUndone`]): the time service having said it is
+/// synchronised, `said_synchronised` -- the answer that came, which is the event: no wait
+/// is added -- and then, only then, the kernel's flag read once by
+/// `kernel` ([`kernel_marks_synchronised`] on a machine).
+pub fn for_what_cannot_be_undone(
+    said_synchronised: bool,
+    kernel: impl FnOnce() -> Result<bool, Errno>,
+) -> ForWhatCannotBeUndone {
+    if !said_synchronised {
+        return ForWhatCannotBeUndone::NotSaid;
+    }
+    match kernel() {
+        Ok(true) => ForWhatCannotBeUndone::Believed,
+        Ok(false) => ForWhatCannotBeUndone::Disagreeing(Kernel::Unsynchronised),
+        Err(errno) => ForWhatCannotBeUndone::Disagreeing(Kernel::Unread(errno)),
+    }
+}
+
+/// Whether the kernel marks the clock synchronised: its discipline read
+/// alone, `adjtimex(2)` writing nothing ([`atomos_syscall::time::Timex::READ`]),
+/// `STA_UNSYNC` clear and a second of error at most
+/// ([`atomos_syscall::time::synchronised`]). A unit that reads it is
+/// granted the reading and nothing to change the clock.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] where the unit's filter
+/// refuses the call (`ProtectClock=`).
+pub fn kernel_marks_synchronised() -> Result<bool, Errno> {
+    atomos_syscall::time::clock_adjtime(&atomos_syscall::time::Timex::READ)
+        .map(|(_, read)| read.synchronised())
+}
+
 /// Where a wait for a socket gone away stands ([`returned`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Gone {
@@ -759,10 +837,46 @@ mod tests {
     use atomos_varlink::message::Reply;
 
     use super::{
-        Carried, Client, Error, Gone, Next, Presence, READ_AGAIN_AFTER, Returning, SETTLING, Seen,
-        followed, returned, step, synchronised, wait,
+        Carried, Client, Error, ForWhatCannotBeUndone, Gone, Kernel, Next, Presence,
+        READ_AGAIN_AFTER, Returning, SETTLING, Seen, followed, for_what_cannot_be_undone, returned,
+        step, synchronised, wait,
     };
     use crate::{INTERFACE, Standing, Synchronisation};
+
+    /// Requirement: decision 0078 as amended 2026-12-31 (the coordinator's
+    /// ruling on clockjudge) -- the clock is believed for what cannot be undone
+    /// where the time service says it is synchronised and the kernel's flag
+    /// agrees; the kernel asked only once the service said so; a
+    /// disagreement, the flag set or not read, never believed, and named.
+    /// Technique: decision table over the service's word and the kernel's
+    /// three answers. Oracle: the ruling's rule -- both, or not believed.
+    #[test]
+    fn the_clock_is_believed_for_what_cannot_be_undone_where_the_service_and_the_kernel_agree() {
+        assert_eq!(
+            for_what_cannot_be_undone(false, || panic!("the kernel asked")),
+            ForWhatCannotBeUndone::NotSaid
+        );
+        assert_eq!(
+            for_what_cannot_be_undone(true, || Ok(true)),
+            ForWhatCannotBeUndone::Believed
+        );
+        assert_eq!(
+            for_what_cannot_be_undone(true, || Ok(false)),
+            ForWhatCannotBeUndone::Disagreeing(Kernel::Unsynchronised)
+        );
+        let unread = for_what_cannot_be_undone(true, || Err(Errno::PERM));
+        assert_eq!(
+            unread,
+            ForWhatCannotBeUndone::Disagreeing(Kernel::Unread(Errno::PERM))
+        );
+        for kernel in [Kernel::Unsynchronised, Kernel::Unread(Errno::PERM)] {
+            let said = kernel.to_string();
+            assert!(
+                said.starts_with("the time service says the clock is synchronised, but the kernel"),
+                "{said}"
+            );
+        }
+    }
 
     /// The next connection `listener` takes, accepted by the serving
     /// core's one paused accept, as every server of atomos's takes its

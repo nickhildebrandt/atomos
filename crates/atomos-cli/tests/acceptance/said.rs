@@ -66,10 +66,10 @@ pub(crate) fn has_entry(said: &str, message: &str, data: &[&str]) -> bool {
 /// The updater's claims held, as the machine's daemon reports them in what
 /// it `said`, as its transcript holds it -- its
 /// writer's confinement, that the writer reaches no manager and may ask the
-/// kernel whether the clock is set, the receiver's confinement, as its unit
-/// says it and as its sandbox finds it, that the sockets it hands a
-/// connection on to are its alone, and that it listens on the interface of
-/// the network its file names alone -- and each of `claims` besides.
+/// time service whether the clock is set, the receiver's confinement, as
+/// its unit says it and as its sandbox finds it, that the sockets it hands
+/// a connection on to are its alone, and that it listens on the interface
+/// of the network its file names alone -- and each of `claims` besides.
 pub(crate) fn held_with_the_updater(said: &impl AsRef<Transcript>, claims: &[&str]) {
     held(
         said,
