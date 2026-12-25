@@ -8,9 +8,20 @@
 //! applies ([`Purpose::SealedObjects`]).
 //!
 //! A row says the standard, not today's code: where the code does not yet
-//! meet it, the row's [`Status`] names the item of the standard's phase-2
-//! plan that brings it there, and what the code does today, so that a
-//! reader sees the gap rather than a claim.
+//! meet it, the row's [`Status`] names the items of the standard's phase-2
+//! plan that bring it there, where the plan has them, the roadmap row whose
+//! work does, and what the code does today, so that a reader sees the gap
+//! rather than a claim.
+//!
+//! Such a gap is a debt (decision 0279 §5): a [`Status::Planned`] row says
+//! its last day and the roadmap row whose work ends it, and the owner's
+//! grant where one widened it. This crate's tests write the planned rows
+//! into `ci/cryptography-planned.tsv`, a list of exceptions the lists'
+//! rules hold (CONTRIBUTING §10): a debt past its day, or whose roadmap row
+//! is built or closed unbuilt, fails C-LISTS-1; a row the base commit's list
+//! has not, a later day or another roadmap row fails C-LISTS-2 but by the
+//! owner's grant -- so the gap only shrinks, and a built row ends its
+//! debt.
 //!
 //! What this crate implements, it reads from here: the parameters are typed
 //! values -- [`SEAL`], [`OBJECT_SEAL`], [`PASSWORD`], [`KEY_DERIVATION`],
@@ -111,14 +122,27 @@ pub enum Status {
     /// Built as the row says: the profile the code reads, whose words are
     /// the row's.
     Held(Profile),
-    /// Not yet as the row says.
+    /// Not yet as the row says: a debt, a row of
+    /// `ci/cryptography-planned.tsv`.
     Planned {
-        /// The item of the phase-2 plan, or the roadmap row, that brings it
-        /// there.
-        item: &'static str,
+        /// The items of the standard's phase-2 plan that bring it there;
+        /// none where no item of the plan does, and the roadmap row alone
+        /// names the work.
+        item: Option<&'static str>,
         /// What the code does today, where anything of atomos's does it
         /// through this crate.
         today: Option<Profile>,
+        /// The debt's last day, `YYYY-MM-DD`: no more than 92 days ahead,
+        /// and moved later only by the owner's grant.
+        until: &'static str,
+        /// The roadmap row whose work ends the debt, `M<milestone>.<item>`:
+        /// the row of `item` -- of the last of its items in the plan's
+        /// order, or the row an item's row was merged into.
+        row: &'static str,
+        /// The owner's grant the row stands by, a settled question,
+        /// `Q-<n>`: what a row added, a later day or another roadmap row
+        /// needs against the base.
+        granted: Option<&'static str>,
     },
     /// Built as the row says by software atomos configures, which chooses
     /// the algorithm itself: no code of atomos's names it.
@@ -813,8 +837,15 @@ const PURPOSES: [Row; 35] = [
         ],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, items 5 to 8",
+            item: Some("phase 2, items 5 to 8"),
             today: None,
+            until: "2027-03-22",
+            // The plan's items 5, 7 and 8 are M4.20, M2.12 and M4.41 (item 6,
+            // M4.21, was dropped): tied to M4.20, the first of them; when it
+            // is built the lists' rule fires, and M2.12 and M4.41 are
+            // checked then.
+            row: "M4.20",
+            granted: None,
         },
     },
     Row {
@@ -831,8 +862,11 @@ const PURPOSES: [Row; 35] = [
         ],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 3",
+            item: Some("phase 2, item 3"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.18",
+            granted: None,
         },
     },
     Row {
@@ -843,8 +877,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["draft-ietf-tls-ecdhe-mlkem", "FIPS 203"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 10",
+            item: Some("phase 2, item 10"),
             today: Some(Profile::TlsServer(&TLS_SERVER)),
+            until: "2027-03-22",
+            row: "M4.23",
+            granted: None,
         },
     },
     Row {
@@ -856,8 +893,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["draft-ietf-tls-ecdhe-mlkem", "decision 0066"],
         exception: Some(Exception::Ex8),
         status: Status::Planned {
-            item: "phase 2, item 10",
+            item: Some("phase 2, item 10"),
             today: Some(Profile::TlsClient(&TLS_CLIENT)),
+            until: "2027-03-22",
+            row: "M4.23",
+            granted: None,
         },
     },
     Row {
@@ -868,8 +908,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["RFC 8446", "RFC 9325", "RFC 9151"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 10",
+            item: Some("phase 2, item 10"),
             today: Some(Profile::TlsClient(&TLS_CLIENT)),
+            until: "2027-03-22",
+            row: "M4.23",
+            granted: None,
         },
     },
     Row {
@@ -880,8 +923,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["draft-ietf-sshm-mlkem-hybrid-kex"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 11",
+            item: Some("phase 2, item 11"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.24",
+            granted: None,
         },
     },
     Row {
@@ -891,8 +937,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["BSI TR-02102-4"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 11",
+            item: Some("phase 2, item 11"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.24",
+            granted: None,
         },
     },
     Row {
@@ -902,8 +951,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["RFC 8709"],
         exception: Some(Exception::Ex4),
         status: Status::Planned {
-            item: "phase 2, item 11",
+            item: Some("phase 2, item 11"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.24",
+            granted: None,
         },
     },
     Row {
@@ -914,8 +966,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["the WireGuard paper, section 5.2"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 9",
+            item: Some("phase 2, item 9"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.22",
+            granted: None,
         },
     },
     Row {
@@ -926,8 +981,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["IEEE 802.11-2020"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 15",
+            item: Some("phase 2, item 15"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.28",
+            granted: None,
         },
     },
     Row {
@@ -962,8 +1020,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["RFC 9180", "RFC 8446"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 3",
+            item: Some("phase 2, item 3"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.18",
+            granted: None,
         },
     },
     Row {
@@ -989,8 +1050,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["Q-369", "Q-131"],
         exception: None,
         status: Status::Planned {
-            item: "roadmap M8.4",
+            item: None,
             today: None,
+            until: "2027-03-22",
+            row: "M8.4",
+            granted: None,
         },
     },
     Row {
@@ -1000,8 +1064,15 @@ const PURPOSES: [Row; 35] = [
         sources: &["FIPS 180-4", "RFC 10073"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, items 5, 7 and 8",
+            item: Some("phase 2, items 5, 7 and 8"),
             today: None,
+            until: "2027-03-22",
+            // The plan's items 5, 7 and 8 are M4.20, M2.12 and M4.41 (item 6,
+            // M4.21, was dropped): tied to M4.20, the first of them; when it
+            // is built the lists' rule fires, and M2.12 and M4.41 are
+            // checked then.
+            row: "M4.20",
+            granted: None,
         },
     },
     Row {
@@ -1027,8 +1098,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["FIPS 180-4", "FIPS 202"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 3",
+            item: Some("phase 2, item 3"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.31",
+            granted: None,
         },
     },
     Row {
@@ -1048,8 +1122,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["NIST SP 800-63B-4"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 4",
+            item: Some("phase 2, item 4"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.19",
+            granted: None,
         },
     },
     Row {
@@ -1060,8 +1137,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["RFC 5869", "SP 800-56C"],
         exception: None,
         status: Status::Planned {
-            item: "phase 2, item 3",
+            item: Some("phase 2, item 3"),
             today: Some(Profile::KeyDerivation(&KEY_DERIVATION)),
+            until: "2027-03-22",
+            row: "M4.31",
+            granted: None,
         },
     },
     Row {
@@ -1071,8 +1151,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["RFC 2104", "RFC 8945"],
         exception: Some(Exception::Ex5),
         status: Status::Planned {
-            item: "phase 2, item 25",
+            item: Some("phase 2, item 25"),
             today: Some(Profile::Mac(&MAC)),
+            until: "2027-03-22",
+            row: "M4.39",
+            granted: None,
         },
     },
     Row {
@@ -1091,8 +1174,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["RFC 5480", "NIST IR 8547"],
         exception: Some(Exception::Ex2),
         status: Status::Planned {
-            item: "phase 2, item 18",
+            item: Some("phase 2, item 18"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.31",
+            granted: None,
         },
     },
     Row {
@@ -1110,8 +1196,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["UEFI 2.10", "BSI TR-02102-1"],
         exception: Some(Exception::Ex1),
         status: Status::Planned {
-            item: "phase 2, item 13",
+            item: Some("phase 2, item 13"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.26",
+            granted: None,
         },
     },
     Row {
@@ -1131,8 +1220,11 @@ const PURPOSES: [Row; 35] = [
         sources: &["decision 0065"],
         exception: Some(Exception::Ex3b),
         status: Status::Planned {
-            item: "phase 2, item 14",
+            item: Some("phase 2, item 14"),
             today: None,
+            until: "2027-03-22",
+            row: "M4.27",
+            granted: None,
         },
     },
     Row {
