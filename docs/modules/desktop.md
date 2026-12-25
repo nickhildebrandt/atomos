@@ -313,9 +313,12 @@ app's Help opens, and **the browser** it opens in, offline.
     times in 20 s; a person's sound server holds at most 2 threads at
     realtime at once, what PipeWire uses (measurement 0188), and their
     compositor 1. A canary thread of the service's own, at the top of
-    ordinary scheduling, cheeps every 250 ms; unheard for 750 ms, every
-    thread granted is demoted to `SCHED_OTHER` and grants are refused for
-    5 minutes, said as a warning in its journal.
+    ordinary scheduling, cheeps every 250 ms while a thread is held at
+    realtime or grants are refused; unheard for 750 ms, every thread
+    granted is demoted to `SCHED_OTHER` and grants are refused for 5
+    minutes, said as a warning in its journal. With no thread held and no
+    refusal under way, the canary and its watchdog wait on a condition no
+    timer wakes.
 - **The apps' inhibitions and the session's end** ([decision 0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md),
   roadmap M22.94): atomos's own session manager, `atomos-session-manager`,
   serves on the person's session bus the part of GNOME's

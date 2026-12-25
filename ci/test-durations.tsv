@@ -648,8 +648,10 @@ crates/atomos-realtime/src/canary.rs	Duration::from_millis(760)	the canary's sil
 crates/atomos-realtime/src/canary.rs	Duration::from_secs(5)	a refusal of five seconds whose end the test crosses: the guard's subject
 crates/atomos-realtime/src/canary.rs	Duration::from_millis(812)	how long the canary went unheard, as the warning says it: the report's subject
 crates/atomos-realtime/src/canary.rs	Duration::from_secs(300)	RealtimeKit's refusal after a demotion, as the warning says it: the report's subject
+crates/atomos-realtime/src/canary.rs	Duration::from_secs(3600)	a cheep no test reaches, so that the canary's first cheep is seen to come as its duty begins and not a cheep later: the canary's subject
 crates/atomos-realtime/tests/service.rs	Duration::from_secs(3600)	a starvation threshold no test reaches, so that the tests not about the canary never find it starved on a loaded machine
 crates/atomos-realtime/tests/service.rs	Duration::from_millis(150)	how long each thread of the review's starving scenario runs before it blocks: the canary's subject
+crates/atomos-realtime/tests/service.rs	Duration::from_secs(60)	the brief's window of no wakeup with nothing held, observed after the kernel lists both threads waiting with no timer, so that no load or clock speed changes the verdict: the canary's subject
 crates/atomos-oci/src/fetch/mod.rs	Duration::from_millis(1)	a moment: how long ago the holder's last write is set to have been, rather than waited for
 crates/atomos-output/src/board.rs	Duration::from_millis(250)	a window: no draw of the board is to arrive within it, two ticks and a half
 crates/atomos-testd/src/probe/clock.rs	Duration::from_millis(200)	a window: the server is not to end within it, which a failure would at once

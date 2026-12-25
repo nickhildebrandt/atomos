@@ -20,7 +20,7 @@ use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::value::Value;
 use atomos_peer::{Roots, group_of};
 use atomos_realtime::caller::SOUND_SERVER;
-use atomos_realtime::canary::Watch;
+use atomos_realtime::canary::{CHEEP, Watch};
 use atomos_realtime::grant::{ORDINARY, granted};
 use atomos_realtime::held::Threads;
 use atomos_realtime::service::{self, Bounds, INTERFACE, NAME, PATH, Settings};
@@ -1128,4 +1128,193 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
     each.sort_unstable();
     assert_eq!(demoted, each);
     said_once(&journal, &threads, own_uid());
+}
+
+/// Where the canary and the watchdog of
+/// [`the_canary_and_its_watchdog_wake_only_while_a_thread_is_held`] tell
+/// each time they read the clock.
+static WOKEN: Mutex<Option<mpsc::Sender<&'static str>>> = Mutex::new(None);
+
+/// The machine's clock, telling [`WOKEN`] the name of the canary's or the
+/// watchdog's thread each time it reads it: the canary reads it once a
+/// cheep, the watchdog once a look and once as it comes on duty, and
+/// neither at any other time.
+fn telling_wakes() -> Instant {
+    let reader = match std::thread::current().name() {
+        Some("canary") => Some("canary"),
+        Some("watchdog") => Some("watchdog"),
+        _ => None,
+    };
+    if let Some(reader) = reader
+        && let Some(told) = WOKEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+    {
+        let _ = told.send(reader);
+    }
+    Instant::now()
+}
+
+/// How often `thread` of this process was taken off its processor, as the
+/// kernel counts it in `/proc/self/task/<thread>/status`: each time it
+/// waited by its own call, and each time it was made to. A thread that
+/// waits and is never woken adds to neither.
+fn switches(thread: Pid) -> u64 {
+    let path = format!("/proc/self/task/{}/status", thread.as_raw_nonzero());
+    let status = std::fs::read_to_string(&path).expect("the thread's status");
+    ["voluntary_ctxt_switches:", "nonvoluntary_ctxt_switches:"]
+        .iter()
+        .map(|field| {
+            status
+                .lines()
+                .find_map(|line| line.strip_prefix(field))
+                .and_then(|count| count.trim().parse::<u64>().ok())
+                .unwrap_or_else(|| panic!("{field} in {path}: {status}"))
+        })
+        .sum()
+}
+
+/// `futex(2)`, as x86-64 numbers it -- the one architecture atomos builds
+/// for (§5).
+const FUTEX: &str = "202";
+
+/// Waits, within [`Timeout::Answer`], until the kernel lists each of
+/// `threads` of this process blocked in `futex(2)` with no timeout, each on
+/// a word of its own (`/proc/self/task/<tid>/syscall`: the call's number,
+/// then its six arguments -- the word first, the timeout fourth): the
+/// conditions the canary and its watchdog wait on off duty, which no timer
+/// ends, and which they share no more than a lock. A wait with a span
+/// passes its time there; a wait for a lock is none of these, as nothing
+/// else takes either thread's lock while nothing is held. Asked again as
+/// soon as this thread has yielded its processor.
+fn waiting_with_no_timer(threads: &[Pid]) {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    loop {
+        let said: Vec<String> = threads
+            .iter()
+            .map(|thread| {
+                std::fs::read_to_string(format!(
+                    "/proc/self/task/{}/syscall",
+                    thread.as_raw_nonzero()
+                ))
+                .expect("the thread's system call")
+            })
+            .collect();
+        let words: Vec<Option<&str>> = said
+            .iter()
+            .map(|line| {
+                let fields: Vec<&str> = line.split_whitespace().collect();
+                (fields.first() == Some(&FUTEX) && fields.get(4) == Some(&"0x0"))
+                    .then(|| fields.get(1).copied())
+                    .flatten()
+            })
+            .collect();
+        let distinct: std::collections::BTreeSet<&str> = words.iter().flatten().copied().collect();
+        if words.iter().all(Option::is_some) && distinct.len() == threads.len() {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "never waiting with no timer: {said:?}"
+        );
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
+    // The idle record of 2026-12-24 (atomos-a.jsonl, line 1): the grant
+    // woke 4796 times in 600 s, 8 a second, with nobody at the machine.
+    // Its canary and watchdog are started with it, and then wait: no
+    // wakeup without a thread held, as the kernel counts; a holder comes
+    // and the canary cheeps and the watchdog looks; the holder killed, and
+    // both wait again.
+    let mut bus = Bus::start();
+    let mut holder = atomos_testkit::run::orphanless("sleep")
+        .arg("infinity")
+        .stdin(std::process::Stdio::null())
+        .spawn()
+        .expect("the holder starts");
+    let held = i32::try_from(holder.id()).expect("a process number");
+    // The holder's one thread, standing as one of this process's own.
+    let machine = Machine::new(held);
+    let kept = Kept::default();
+    let (told, woken) = mpsc::channel();
+    *WOKEN.lock().expect("the wakes") = Some(told);
+    let connection = bus.connect();
+    let telling = Served {
+        clock: telling_wakes,
+        ..Served::default()
+    };
+    let (ended, journal) = served_within(&mut bus, connection, &machine, &kept, telling, |bus| {
+        let (canary, watchdog) = (kept.own("canary"), kept.own("watchdog"));
+        let counted = || (switches(canary), switches(watchdog));
+        // Nothing held: both wait with no timer, each on a word of its
+        // own, neither has read the clock since the start, and neither is
+        // woken in 60 s.
+        waiting_with_no_timer(&[canary, watchdog]);
+        assert_eq!(woken.try_recv(), Err(mpsc::TryRecvError::Empty));
+        let resting = counted();
+        assert_eq!(
+            woken.recv_timeout(Duration::from_secs(60)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        assert_eq!(counted(), resting);
+        // A holder comes: the canary cheeps as it comes on duty, and the
+        // watchdog looks. Each read the clock twice has waited between.
+        let mut client = bus.connect();
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_service(
+                    "MakeThreadRealtime",
+                    vec![u64::from(held.cast_unsigned()).into(), 20_u32.into()]
+                )
+            ),
+            Ok(Vec::new())
+        );
+        let mut read = (0, 0);
+        while read.0 < 2 || read.1 < 2 {
+            match woken.recv_timeout(Timeout::Answer.duration()) {
+                Ok("canary") => read.0 += 1,
+                Ok(_) => read.1 += 1,
+                Err(never) => panic!(
+                    "on duty, {read:?} reads of the clock: {}",
+                    atomos_error::said(&never)
+                ),
+            }
+        }
+        let watching = counted();
+        assert!(
+            watching.0 > resting.0 && watching.1 > resting.1,
+            "{resting:?} then {watching:?}"
+        );
+        // The holder killed: its pidfd says it ended, the watchdog's next
+        // look takes both off duty, and both wait with no timer again;
+        // neither is woken in the four cheeps' time after.
+        holder.kill().expect("killed");
+        holder.wait().expect("reaped");
+        waiting_with_no_timer(&[canary, watchdog]);
+        let read_before: Vec<&str> = woken.try_iter().collect();
+        assert!(read_before.contains(&"watchdog"), "{read_before:?}");
+        let rested = counted();
+        assert_eq!(
+            woken.recv_timeout(CHEEP * 4),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        assert_eq!(counted(), rested);
+    });
+    *WOKEN.lock().expect("the wakes") = None;
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(kept.asked(), [(held, granted(20))]);
+    assert_eq!(
+        journal,
+        format!(
+            "<6>atomos-realtime: granted SCHED_RR at priority 20 to thread {held} of process {}, \
+             the sound server of user {}\n",
+            std::process::id(),
+            own_uid()
+        )
+    );
 }
