@@ -29,7 +29,11 @@ layer's slice; a package's daemon it confines names its layer in its
 `Daemon`; and a package's service run as shipped -- sshd, nftables,
 NetworkManager's wait and dispatcher -- is placed by a drop-in that says
 nothing else, `40-atomos-layer.conf` (`systemd::place`, a `Changed` of
-`slice` alone, written by `systemd::change`). There is no other way to name a slice. A unit nobody
+`slice` alone, written by `systemd::change`). There is no other way to name a slice: a template
+whose instances are held together to one bound -- the update receiver's, decision 0098's total --
+runs them in a slice of their own below its layer's, `<layer>-<template>.slice` (a dash is a step
+down systemd's tree), named by the unit builder from the layer and the template, so that the bound
+holds them and the layer's protection still does. A unit nobody
 declared -- an operator's service -- is in the workload: protection is a
 privilege, and a privilege is declared, as a capability is.
 

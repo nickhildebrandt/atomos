@@ -15,7 +15,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
     self, Accepting, Address, Answers, Command, Deadline, DevSeen, Device, Directories,
     GroupAccess, Kind, Limits, Network, Patience, Pids, Recovery, Restart, Root, Service, Shown,
-    Starts, Stopped, SystemCalls, User,
+    Starts, Stopped, SystemCalls, Together, User,
 };
 use atomos_scand::found::{Group, Prefix};
 
@@ -866,9 +866,14 @@ fn verified_shapes() -> [Service; 3] {
             at: Address::Port {
                 port: 9999,
                 per_source: 2,
+                interfaces: vec!["lan".to_owned()],
             },
             connections: 4,
             answers: Answers::OverTheConnection,
+            together: Some(Together {
+                mebibytes: 16,
+                tasks: 8,
+            }),
         }),
         ..program("port-thing")
     };
@@ -881,6 +886,7 @@ fn verified_shapes() -> [Service; 3] {
             },
             connections: 2,
             answers: Answers::InTheJournal,
+            together: None,
         }),
         ..program("path-thing")
     };
@@ -940,14 +946,14 @@ fn systemd_verifies_sockets_that_accept_steps_and_a_deadline() {
         &Deadline {
             service: "atomos-update-raise",
             description: "Run the steps by now",
-            after: &["port-thing.socket"],
+            after: &["port-thing@lan.socket"],
             span: "15min",
         },
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let names = [
         "port-thing@.service",
-        "port-thing.socket",
+        "port-thing@lan.socket",
         "path-thing@.service",
         "path-thing.socket",
         "atomos-update-raise.service",

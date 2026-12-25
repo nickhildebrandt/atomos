@@ -2204,8 +2204,9 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
 /// The updater's claims held, as what the machine `said` reports -- its
 /// writer's confinement, that the writer reaches no manager and may ask the
 /// kernel whether the clock is set, the receiver's confinement, as its unit
-/// says it and as its sandbox finds it, and that the sockets it hands a
-/// connection on to are its alone -- and each of `claims` besides.
+/// says it and as its sandbox finds it, that the sockets it hands a
+/// connection on to are its alone, and that it listens on the interface of
+/// the network its file names alone -- and each of `claims` besides.
 pub(crate) fn held_with_the_updater(said: &str, claims: &[&str]) {
     held(
         said,
@@ -2221,6 +2222,9 @@ pub(crate) fn held_with_the_updater(said: &str, claims: &[&str]) {
             "updates:receiver_unix_alone",
             "updates:receiver_sees_its_sockets",
             "updates:receive_reached",
+            // Listening on the network its file names alone, `lan`, the
+            // one its card is on (roadmap M9.61).
+            "image:receiver_only_on_named_networks",
             "updates:units",
             // The machine held to what the version it runs needs of its
             // hardware, at every start (decision 0099).
