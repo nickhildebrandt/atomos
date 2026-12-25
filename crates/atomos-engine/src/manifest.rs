@@ -97,6 +97,11 @@ pub struct Manifest {
     /// the record and no configuration, holds a machine to as the installer
     /// does (decisions 0099, 0154).
     pub hardware_warnings: atomos_config::requirements::Acknowledged,
+    /// What the configuration says that the hardware's rules apply by
+    /// (`atomos_config::requirements::configuration`): what `atomos doctor`,
+    /// which reads the record and no configuration, judges a machine by as
+    /// the installer does (decision 0099 as amended 2026-12-24).
+    pub hardware_configuration: atomos_hardware::fitness::Configuration,
 }
 
 /// A warning the build raised.
@@ -435,6 +440,7 @@ impl Manifest {
             warnings: Vec::new(),
             requirements: needed(config, uki),
             hardware_warnings: atomos_config::requirements::acknowledged(config),
+            hardware_configuration: atomos_config::requirements::configuration(config),
         }
     }
 
@@ -538,6 +544,18 @@ pub fn declaration(record: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The configuration the record `record` names its image by
+/// ([`Manifest::configuration`]): the `IMAGE_ID` the image says of itself.
+/// Nothing where the text is no record, or names none.
+#[must_use]
+pub fn named(record: &str) -> Option<String> {
+    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    record["configuration"]
+        .as_str()
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+}
+
 /// The Debian release the record `record` names its root laid from, by its
 /// codename: what `atomos publish` tells a generation of a machine's
 /// versions by (decision 0098). Nothing where the text is no record, or
@@ -590,6 +608,15 @@ pub fn requirements(record: &str) -> Option<atomos_hardware::requirements::Requi
 pub fn acknowledged(record: &str) -> Option<atomos_config::requirements::Acknowledged> {
     let record: serde_json::Value = serde_json::from_str(record).ok()?;
     serde_json::from_value(record.get("hardware_warnings")?.clone()).ok()
+}
+
+/// What the record `record` says the configuration says that the hardware's
+/// rules apply by ([`Manifest::hardware_configuration`]). Nothing where the
+/// text is no record, or carries none.
+#[must_use]
+pub fn configuration(record: &str) -> Option<atomos_hardware::fitness::Configuration> {
+    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    serde_json::from_value(record.get("hardware_configuration")?.clone()).ok()
 }
 
 /// Every package `dpkg` says is installed, by name, with its checksum as the
@@ -1021,26 +1048,43 @@ pub(crate) mod tests {
         for unpackaged in ["{}", "not JSON", r#"{"packages": "dpkg"}"#] {
             assert_eq!(kept(unpackaged), None, "{unpackaged}");
         }
+        // The image's name, which its own os-release says as `IMAGE_ID`.
+        assert_eq!(
+            super::named(r#"{"configuration": "gw01"}"#).as_deref(),
+            Some("gw01")
+        );
+        for unnamed in [
+            "{}",
+            "not JSON",
+            r#"{"configuration": ""}"#,
+            r#"{"configuration": 1}"#,
+        ] {
+            assert_eq!(super::named(unnamed), None, "{unnamed}");
+        }
         // What the image needs, and how a machine below it is told so: read
         // back as written, nothing from a record without them.
         let acknowledged = atomos_config::requirements::Acknowledged {
             reasons: [("below-recommended-memory".to_owned(), "a lab".to_owned())].into(),
         };
         let requirements = atomos_hardware::requirements::Requirements::default();
+        let configuration = atomos_hardware::fitness::Configuration { microcode: true };
         let record = serde_json::json!({
             "requirements": requirements,
             "hardware_warnings": acknowledged,
+            "hardware_configuration": configuration,
         })
         .to_string();
         assert_eq!(super::requirements(&record), Some(requirements));
         assert_eq!(super::acknowledged(&record), Some(acknowledged));
+        assert_eq!(super::configuration(&record), Some(configuration));
         for without in [
             "{}",
             "not JSON",
-            r#"{"requirements": 1, "hardware_warnings": 1}"#,
+            r#"{"requirements": 1, "hardware_warnings": 1, "hardware_configuration": 1}"#,
         ] {
             assert_eq!(super::requirements(without), None, "{without}");
             assert_eq!(super::acknowledged(without), None, "{without}");
+            assert_eq!(super::configuration(without), None, "{without}");
         }
     }
 
@@ -1122,6 +1166,7 @@ pub(crate) mod tests {
         // A machine that takes no updates declares nothing.
         assert_eq!(begun.declaration, "");
         assert_eq!(super::declaration(&written), None);
+        assert_eq!(super::named(&written), Some(begun.configuration.clone()));
         let finished = Finished::read(&written).expect("a record");
         assert_eq!(finished.sha256s(|format| format == "root"), [root.sha256]);
 
