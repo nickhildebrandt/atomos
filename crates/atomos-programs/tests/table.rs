@@ -53,6 +53,11 @@ fn read(path: &Path) -> Manifest {
 
 /// What a package declares of its one program.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one fact the manifest declares apart from the others, as the table's \
+              `Program` has them"
+)]
 struct Declared {
     name: String,
     package: String,
@@ -69,6 +74,7 @@ struct Declared {
     opens: Vec<String>,
     carried: bool,
     tested_on_machines: bool,
+    plane: bool,
     profile: String,
 }
 
@@ -78,7 +84,7 @@ struct Declared {
 /// roadmap row that lays it -- are the rule of
 /// §5's "Shipping"'s (`atomos-conformance`'s provision), which reads them
 /// with the code; the table carries neither.
-const FACTS: [&str; 14] = [
+const FACTS: [&str; 15] = [
     "role",
     "host",
     "identifier",
@@ -89,6 +95,7 @@ const FACTS: [&str; 14] = [
     "data",
     "carried",
     "tested_on_machines",
+    "plane",
     "profile",
     "licence",
     "serves",
@@ -194,6 +201,7 @@ fn declared(
         opens: Vec::new(),
         carried: truth("carried", true)?,
         tested_on_machines: truth("tested_on_machines", false)?,
+        plane: truth("plane", false)?,
         profile: text("profile")?.unwrap_or_else(|| "release".to_owned()),
     };
     held_to_its_set(package, held_together(declared)?)
@@ -400,6 +408,7 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
     carried: {carried},
     \
              tested_on_machines: {tested_on_machines},
+    plane: {plane},
     profile: {profile:?},
 }};
 ",
@@ -418,6 +427,7 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
             data = data.join(", "),
             carried = declared.carried,
             tested_on_machines = declared.tested_on_machines,
+            plane = declared.plane,
             profile = declared.profile,
         );
     }
@@ -619,13 +629,50 @@ fn the_facts_of_every_program_hold_together() {
                 "{program:?}"
             );
         }
+        // A component of the Management Plane is laid on the plane's
+        // machine alone, by the module that runs it there (Q-511, roadmap
+        // M9.61): never by the Desktop root, which a consumer's desktop
+        // takes whole, nor needed by a program of another machine's.
+        if program.plane {
+            assert!(!desktop().contains(&program), "{program:?}");
+        } else {
+            assert!(program.needs.iter().all(|need| !need.plane), "{program:?}");
+        }
+    }
+}
+
+/// Verifies: REQ-PLANE-29.
+///
+/// Requirement: a crate declares its program a component of the
+/// Management Plane, and the table says so of it, so that the build lays
+/// it on the plane's machine alone (Q-511, roadmap M9.61); a program that
+/// declares nothing is no part of the plane. Technique: equivalence
+/// partitioning -- declared `true`, `false`, and not at all. Oracle: the
+/// derivation's contract, as this file's documentation states it.
+#[test]
+fn a_program_declared_the_plane_s_is_written_so_and_none_else_is() {
+    for (declared, plane) in [
+        ("role = \"service\"\nplane = true\n", true),
+        ("role = \"service\"\nplane = false\n", false),
+        ("role = \"service\"\n", false),
+    ] {
+        let workspace = tempfile_workspace(declared, true);
+        let programs = derived(workspace.path()).expect(declared);
+        let program = &programs["atomos-a"];
+        assert_eq!(program.plane, plane, "{declared}");
+        assert!(
+            written(&programs).contains(&format!(
+                "\n    carried: true,\n    tested_on_machines: false,\n    plane: {plane},\n    profile: \"release\",\n"
+            )),
+            "{declared}"
+        );
     }
 }
 
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 19] = [
+const REFUSALS: [(&str, bool, &str); 20] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -711,6 +758,11 @@ const REFUSALS: [(&str, bool, &str); 19] = [
         "host = \"tool\"\nlicence = \"GPL-3.0-or-later\"\nprofile = \"release\"\n",
         true,
         "`host`, which is `command-line` or `tool` and alone",
+    ),
+    (
+        "role = \"service\"\nplane = \"yes\"\n",
+        true,
+        "`plane`, which is true or false",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\n",
