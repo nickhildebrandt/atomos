@@ -1,0 +1,72 @@
+{
+ "result": [
+  {
+   "scriptId": "94",
+   "url": "file:///opt/readings/server.js",
+   "functions": [
+    {
+     "functionName": "",
+     "ranges": [
+      {
+       "startOffset": 0,
+       "endOffset": 298,
+       "count": 1
+      }
+     ],
+     "isBlockCoverage": true
+    },
+    {
+     "functionName": "answer",
+     "ranges": [
+      {
+       "startOffset": 102,
+       "endOffset": 229,
+       "count": 1
+      },
+      {
+       "startOffset": 190,
+       "endOffset": 194,
+       "count": 0
+      },
+      {
+       "startOffset": 200,
+       "endOffset": 227,
+       "count": 0
+      }
+     ],
+     "isBlockCoverage": true
+    },
+    {
+     "functionName": "",
+     "ranges": [
+      {
+       "startOffset": 277,
+       "endOffset": 294,
+       "count": 0
+      }
+     ],
+     "isBlockCoverage": true
+    }
+   ]
+  },
+  {
+   "scriptId": "5",
+   "url": "node:internal/main/run_main_module",
+   "functions": [
+    {
+     "functionName": "",
+     "ranges": [
+      {
+       "startOffset": 0,
+       "endOffset": 10,
+       "count": 1
+      }
+     ],
+     "isBlockCoverage": false
+    }
+   ]
+  }
+ ],
+ "timestamp": 12345.6,
+ "source-map-cache": {}
+}

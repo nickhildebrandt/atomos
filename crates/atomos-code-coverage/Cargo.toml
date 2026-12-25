@@ -1,0 +1,39 @@
+[package]
+name = "atomos-code-coverage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML"
+
+[dependencies]
+# A refusal of serde_json said whole, every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# Cobertura's attribute values and text escaped as the one XML reader of
+# atomos reads them back.
+atomos-xml = { workspace = true }
+# V8's coverage, the JSON Node.js writes for NODE_V8_COVERAGE, read as atomos
+# reads JSON everywhere.
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+# A refusal, an error of the crate's own.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The SHA-256 the vendored DTD is pinned by (decision 0074).
+atomos-cryptography = { workspace = true }
+# xmllint, the oracle of a Cobertura document, run the one way a test runs a
+# program (§3).
+atomos-testkit = { workspace = true }
+# The pin of the vendored DTD, its digest as text.
+hex = { workspace = true }
+# The join held to its laws, and the readers to what the writers write,
+# over any input (§7).
+proptest = { workspace = true }
+# The oracle's directory (decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
