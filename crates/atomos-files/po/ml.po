@@ -289,6 +289,12 @@ msgstr "തിരയുക"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Access and organize files"
 msgstr "ഫയലുകള്‍ ലഭ്യമാക്കി ക്രമത്തിലാക്കുക"
 
@@ -344,9 +350,6 @@ msgid "_Rename"
 msgstr "പേരു് മാറ്റുക"
 
 msgid "Folder is Empty"
-msgstr ""
-
-msgid "No Results Found"
 msgstr ""
 
 msgid "Trash is Empty"

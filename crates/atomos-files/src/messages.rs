@@ -128,8 +128,6 @@ pub const RENAME: Label = Label::new("_Rename");
 
 /// An empty folder.
 pub const FOLDER_EMPTY: Message = Message::new("Folder is Empty");
-/// A search that found nothing.
-pub const NO_RESULTS: Message = Message::new("No Results Found");
 /// An empty trash.
 pub const TRASH_EMPTY: Message = Message::new("Trash is Empty");
 /// No starred file.
@@ -332,7 +330,6 @@ fn places() -> Vec<Message> {
 fn states() -> Vec<Message> {
     vec![
         FOLDER_EMPTY,
-        NO_RESULTS,
         TRASH_EMPTY,
         NO_STARRED,
         NO_RECENT,

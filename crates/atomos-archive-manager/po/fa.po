@@ -349,6 +349,9 @@ msgstr "جست‌وجو"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "مدیر بایگانی"
 

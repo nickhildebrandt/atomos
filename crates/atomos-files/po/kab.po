@@ -290,6 +290,12 @@ msgstr "Nadi"
 msgid "View Options"
 msgstr "Wali tixtiṛiyin"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Ulac igmad i yettwafen"
+
 msgid "Access and organize files"
 msgstr "Kcem udiɣ suddes ifuyla"
 
@@ -346,9 +352,6 @@ msgstr "Beddel isem (_R)"
 
 msgid "Folder is Empty"
 msgstr "Akaram d ilem"
-
-msgid "No Results Found"
-msgstr "Ulac igmad i yettwafen"
 
 msgid "Trash is Empty"
 msgstr "Taqecwalt d tilemt"

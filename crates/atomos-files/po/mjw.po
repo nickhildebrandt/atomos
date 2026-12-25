@@ -286,6 +286,12 @@ msgstr "Search"
 msgid "View Options"
 msgstr "View Options"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Results longle"
+
 msgid "Access and organize files"
 msgstr ""
 
@@ -342,9 +348,6 @@ msgstr ""
 
 msgid "Folder is Empty"
 msgstr "Folder ke angse"
-
-msgid "No Results Found"
-msgstr "Results longle"
 
 msgid "Trash is Empty"
 msgstr "Trash Angse"

@@ -300,6 +300,12 @@ msgstr "חיפוש"
 msgid "View Options"
 msgstr "אפשרויות תצוגה"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "לא נמצאו תוצאות"
+
 msgid "Access and organize files"
 msgstr "גישה לקבצים וארגונם"
 
@@ -356,9 +362,6 @@ msgstr "_שינוי שם"
 
 msgid "Folder is Empty"
 msgstr "תיקייה זו ריקה"
-
-msgid "No Results Found"
-msgstr "לא נמצאו תוצאות"
 
 msgid "Trash is Empty"
 msgstr "האשפה ריקה"

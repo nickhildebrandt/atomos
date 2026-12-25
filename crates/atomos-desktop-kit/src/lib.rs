@@ -10,14 +10,18 @@
 //!   and where its windows keep their size -- and the `adw::Application`
 //!   made of it: its messages bound, `--version`, its settings opened as
 //!   it is launched and handed to every start it serves, the actions every
-//!   app has (`app.quit`, `app.about`, `app.shortcuts`, `app.help`,
-//!   `app.preferences`, `window.close`) with their keys, and its main
-//!   windows' size remembered;
+//!   app has (`app.quit`, `app.about`, `app.shortcuts`, `app.commands`,
+//!   `app.help`, `app.preferences`, `window.close`) with their keys, and
+//!   its main windows' size remembered;
 //! - [`label`]: a command's label -- a button's, a menu's entry's, a
 //!   dialog's response's, a shortcut's name -- which never ends in an
 //!   ellipsis;
 //! - [`menu`]: the primary menu's standard group, added to every window,
 //!   and the one context menu, held where GTK sizes it to its content;
+//! - [`commands`]: the command search: every command a window offers --
+//!   its header bars' menus, its key table's actions and its header bars'
+//!   buttons -- found by typing
+//!   and run from where its key would be;
 //! - [`help`]: the app's page of the manual installed on the machine,
 //!   opened in the default browser;
 //! - [`about`]: the about dialog: atomos and its developer, the version and
@@ -89,6 +93,7 @@ pub mod accessible;
 pub mod calendar;
 pub mod choice_row;
 pub mod colour;
+pub mod commands;
 pub mod credentials;
 pub mod empty_state;
 pub mod help;

@@ -284,6 +284,12 @@ msgstr "Arama"
 msgid "View Options"
 msgstr "Görünüm Seçenekleri"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Sonuç Bulunamadı"
+
 msgid "Access and organize files"
 msgstr "Dosyalara eriş ve düzenle"
 
@@ -340,9 +346,6 @@ msgstr "_Yeniden Adlandır"
 
 msgid "Folder is Empty"
 msgstr "Klasör Boş"
-
-msgid "No Results Found"
-msgstr "Sonuç Bulunamadı"
 
 msgid "Trash is Empty"
 msgstr "Çöp Boş"

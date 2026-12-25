@@ -75,12 +75,13 @@ fn the_shell_s_departures() {
             // menu and, later, the system menu, never an app's primary menu.
             "the window shows 0 primary menu buttons, and shows one",
             // The shell is no app a person quits, closes, asks for its keys
-            // or opens a manual page from: the compositor starts it again
-            // when it ends (R22.38), and its keys -- Super, Alt+Tab -- are
-            // the compositor's to bind.
+            // or its commands, or opens a manual page from: the compositor
+            // starts it again when it ends (R22.38), and its keys -- Super,
+            // Alt+Tab -- are the compositor's to bind.
             // The kit's common rows are every app's table's first; the
             // shell's application, no kit's, sets none of their keys.
             "app.shortcuts has the keys [], and the table says [\"<Control>question\"]",
+            "app.commands has the keys [], and the table says [\"<Shift><Control>p\"]",
             "app.help has the keys [], and the table says [\"F1\"]",
             "window.close has the keys [], and the table says [\"<Control>w\"]",
             "app.quit has the keys [], and the table says [\"<Control>q\"]",

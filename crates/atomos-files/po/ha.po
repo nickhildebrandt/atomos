@@ -286,6 +286,12 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Access and organize files"
 msgstr ""
 
@@ -341,9 +347,6 @@ msgid "_Rename"
 msgstr ""
 
 msgid "Folder is Empty"
-msgstr ""
-
-msgid "No Results Found"
 msgstr ""
 
 msgid "Trash is Empty"
