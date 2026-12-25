@@ -36,9 +36,10 @@ fn clients_not_isolated(config: &Config) -> Vec<Warning> {
                         "the clients of {name:?} reach each other unfiltered (networks.isolation, \
                          line {}): {}, and a device taken over among them reaches every other one \
                          past this machine's firewall, where atomos keeps them apart and lets one \
-                         reach another only on what a machine of the project opens there",
+                         reach another only on what a machine of the project opens there{}",
                         isolation.defined.line(),
                         carried(config, network),
+                        opens(config, &warnings::CLIENTS_NOT_ISOLATED, Some(name)),
                     ),
                 )
                 .at("networks.isolation", crate::schema::at(isolation))
@@ -114,6 +115,21 @@ fn clients_isolated_on_a_wire(config: &Config) -> Option<Warning> {
             wires.join(", ")
         ),
     ))
+}
+
+/// The cells of the machine's protection matrix a weakening opens, as its
+/// finding says them -- one finding for the weakening, naming every cell
+/// (Q-338) -- or nothing where it opens none.
+fn opens(config: &Config, entry: &atomos_catalogue::Entry, subject: Option<&str>) -> String {
+    let cells = crate::protection::matrix::opened_by(config, entry, subject);
+    if cells.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "; it opens the protection matrix's cells {} (`atomos doc protection`)",
+            cells.join(", ")
+        )
+    }
 }
 
 /// What a network carries, as a finding about it says it: the devices it
@@ -313,9 +329,10 @@ fn unproved(config: &Config) -> Vec<Warning> {
                 format!(
                     "the project's threats leave out {} (line {} of its file), free feeds this \
                      machine would take: it lets through what they list, to every client it \
-                     serves or forwards for",
+                     serves or forwards for{}",
                     feeds.join(" and "),
-                    threats.defined.line()
+                    threats.defined.line(),
+                    opens(config, &warnings::THREAT_FEED_LEFT_OUT, None),
                 ),
             )
             .at("threats", crate::schema::at(threats)),
@@ -879,6 +896,28 @@ mod tests {
                 .iter()
                 .all(|warning| warning.id() != "state-in-memory")
         );
+    }
+
+    #[test]
+    fn a_weakening_names_the_matrix_cells_it_opens_and_none_where_it_opens_none() {
+        // Q-338, Q-494 -- equivalence partitions of the cells a weakening
+        // opens: on the network it is written for, its cells, named; on a
+        // network where nothing weakens them, none, and nothing is said.
+        // Oracle: research network-isolation §7.4, one finding per
+        // weakening naming every cell it opens.
+        let together = crate::recommended::on(
+            &GATEWAY_BLOCKS.replace("vlan: 10\n", "vlan: 10\n    isolation: none\n"),
+            GATEWAY,
+        )
+        .expect("parses");
+        let entry = &crate::warnings::CLIENTS_NOT_ISOLATED;
+        let opened = super::opens(&together, entry, Some("lan"));
+        assert!(
+            opened.starts_with("; it opens the protection matrix's cells ")
+                && opened.contains("C1 lan / ISO"),
+            "{opened}"
+        );
+        assert_eq!(super::opens(&together, entry, Some("wan")), "");
     }
 
     #[test]

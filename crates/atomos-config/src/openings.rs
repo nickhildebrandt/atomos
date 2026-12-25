@@ -1001,6 +1001,24 @@ pub struct Hairpin {
 }
 
 impl Hairpin {
+    /// The id of the claim that holds it on the running machine:
+    /// `firewall:hairpin/<network>/<machine>/<protocol>/<port>`, and
+    /// `/from/<sender>` where the opening is narrowed to one -- a backup hub
+    /// pulls from several sources on one network, each let through alone.
+    #[must_use]
+    pub fn claim(&self) -> String {
+        format!(
+            "firewall:hairpin/{}/{}/{}/{}{}",
+            self.network,
+            self.machine,
+            self.protocol.word(),
+            self.port,
+            self.source
+                .as_ref()
+                .map_or_else(String::new, |source| format!("/from/{source}"))
+        )
+    }
+
     /// What a packet is matched by, as the ruleset writes it and `nft list
     /// ruleset` prints it: its sender where the opening is narrowed to one,
     /// the machine's address and the port.

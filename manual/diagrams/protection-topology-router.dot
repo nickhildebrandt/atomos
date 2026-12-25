@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How atomos protects each network (manual/src/concepts/how-atomos-protects-each-network.md):
+// T1, the router as the only switch: every client on a port of its own, and
+// what one sends another passes the router.
+
+digraph "T1: the router as the only switch" {
+    rankdir=LR;
+    a [label="Client A", class="external"];
+    b [label="Client B", class="external"];
+    router [label="Router\nkeeps the clients apart,\nits firewall decides", class="atomos"];
+    server [label="A server of the project", class="atomos"];
+
+    a -> router [label="every frame"];
+    b -> router [label="every frame"];
+    router -> server [label="what the server opens"];
+    router -> b [label="A to B: dropped,\ncounted", class="refused"];
+}

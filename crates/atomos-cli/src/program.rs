@@ -146,6 +146,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Dns { what } => match what {
             Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
         },
+        Command::Doc { what } => crate::doc::command(what, output),
         Command::Module { what } => match what {
             Modules::List => module::list(output),
             Modules::Show { name } => module::show(name, output),

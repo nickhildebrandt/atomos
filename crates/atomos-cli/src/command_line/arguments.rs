@@ -555,6 +555,47 @@ pub enum Command {
         #[command(subcommand)]
         what: Modules,
     },
+
+    /// The project's documentation, generated from its configuration
+    ///
+    /// What atomos derives of a project, said for a person to read: each
+    /// part from the same model the build reads.
+    Doc {
+        /// What to show.
+        #[command(subcommand)]
+        what: Docs,
+    },
+}
+
+/// What the project's documentation shows.
+#[derive(Debug, Subcommand)]
+pub enum Docs {
+    /// Show each machine's protection matrix, per network and flow class
+    ///
+    /// For each class of flow through each network a machine runs or
+    /// stands on -- a client to another client, one network to another, the
+    /// internet reaching in -- each protection layer the class requires and
+    /// what it is there: held, with the one claim that proves it on the
+    /// running machine; absent by design, with why; another machine's; known
+    /// only at run time, or not built yet, with the roadmap row; or a gap a
+    /// weakening the configuration writes opens, with the finding that says
+    /// it. Reads the configuration, binds it on the sockets it names as a
+    /// build with no settings file does, and writes nothing.
+    Protection(DocProtectionArguments),
+}
+
+/// What `atomos doc protection` is told.
+#[derive(Debug, clap::Args)]
+pub struct DocProtectionArguments {
+    /// The project: its file, or its directory. Defaults to the project in
+    /// the working directory.
+    #[arg(short, long, value_name = "PATH")]
+    pub project: Option<PathBuf>,
+
+    /// A machine of the project, by its name: that machine alone. Given
+    /// again for each; every machine of the project where none is.
+    #[arg(short, long = "machine", value_name = "NAME")]
+    pub machines: Vec<String>,
 }
 
 /// What can be asked of the modules.
@@ -603,8 +644,8 @@ pub struct CoverageShowArguments {
     #[arg(short, long, value_name = "PATH")]
     pub project: Option<PathBuf>,
 
-    /// A machine of the project, by its name: the coverage of it alone.
-    /// Given again for each; every machine of the project where none is.
+    /// A machine of the project, by its name: that machine alone. Given
+    /// again for each; every machine of the project where none is.
     #[arg(short, long = "machine", value_name = "NAME")]
     pub machines: Vec<String>,
 

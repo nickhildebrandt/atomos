@@ -1,0 +1,21 @@
+# kq7zvx.atomos.yaml
+
+Flow                         ADM       ISO       NFT       LST       XDP       IDS       DEC       RL        HOST
+C2 home: this machine tcp/22 other     other     held      -         other     other     -         other     design
+C8 home: anything not opened -         -         held      design    held      -         -         held      -
+
+C2 home: this machine tcp/22 (client to server, same network, allowed)
+  ADM  held by the network's provider, in its own matrix
+  ISO  held by the network's provider, in its own matrix
+  NFT  this machine's own input chain, answering what it opens and nothing else, held by `firewall:answers/home`
+  XDP  held by the network's provider, in its own matrix
+  IDS  held by the network's provider, in its own matrix
+  RL   held by the network's provider, in its own matrix
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C8 home: anything not opened (the internet to anything else)
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/home`
+  LST  absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/home`
+  RL   the ceiling of new connections per source, held by `firewall:ceiling/new`
+

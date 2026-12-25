@@ -303,6 +303,29 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
+        "atomos doc",
+        &[Example {
+            does: "Show each machine's protection matrix, per network and flow class.",
+            line: "atomos doc protection",
+            runs: Runs::InTheProject,
+        }],
+    ),
+    (
+        "atomos doc protection",
+        &[
+            Example {
+                does: "Show each machine's protection matrix, per network and flow class.",
+                line: "atomos doc protection",
+                runs: Runs::InTheProject,
+            },
+            Example {
+                does: "Show it for one machine.",
+                line: "atomos doc protection -m first-image",
+                runs: Runs::InTheProject,
+            },
+        ],
+    ),
+    (
         "atomos doctor",
         &[Example {
             does: "Hold this machine's hardware to what an image needs.",

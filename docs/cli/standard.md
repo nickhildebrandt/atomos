@@ -104,6 +104,7 @@ generated from the API (M6.19) one mechanical step.
 | `backup` | A machine's backups on its hub | Q-501 |
 | `coverage` | How much of the surface a project declares its own tests reach | decision 0277 §9 |
 | `module` | The modules atomos builds images from, and what each needs | Q-464 (roadmap M3.60) |
+| `doc` | The project's documentation, generated from its configuration | Q-318, R-69 (roadmap M5.69, M14.1) |
 
 `image`, in the review's noun list for `image write`, is not a noun: decision
 0133 named the medium's noun `installer`, as what is written is no image as
@@ -118,7 +119,7 @@ a unit.
 | --- | --- |
 | abbreviation | `admin` |
 | acronym | `dns`, `json`, `pcr`, `sha256`, `ssh` |
-| word | `accept`, `acknowledge`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `brake`, `build`, `cache`, `check`, `clean`, `collect`, `commits`, `completion`, `completions`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `forget`, `fresh`, `from`, `generate`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `new`, `node`, `of`, `once`, `only`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `policy`, `pool`, `pools`, `port`, `previous`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `renew`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `rights`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `show`, `sign`, `size`, `staff`, `test`, `threats`, `trust`, `unbroken`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `write`, `yes`
+| word | `accept`, `acknowledge`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `brake`, `build`, `cache`, `check`, `clean`, `collect`, `commits`, `completion`, `completions`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `directory`, `disk`, `doc`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `forget`, `fresh`, `from`, `generate`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `new`, `node`, `of`, `once`, `only`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `policy`, `pool`, `pools`, `port`, `previous`, `program`, `project`, `proprietary`, `protection`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `renew`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `rights`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `show`, `sign`, `size`, `staff`, `test`, `threats`, `trust`, `unbroken`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `write`, `yes`
 
 ## Verbs
 
@@ -156,9 +157,21 @@ existing thing to what it must be, and a third word for the one idea is the
 clutter the review found (`vault check` becomes `vault verify`, `settings
 check` becomes `validate --settings`).
 
+Below `doc`, the noun of the project's documentation, the word in a verb's
+place is no verb but the **part** of the documentation shown: `atomos doc
+protection` shows the protection matrix. A part is shown whole, for each
+machine the scope names, and changes nothing, so it rehearses nothing
+either; it is a row of this table, argued as a verb is (the coordinator's
+ruling on the protection matrix, 2026-12-25), and no verb of the table
+above.
+
+| Part | Of | Meaning |
+| --- | --- | --- |
+| `protection` | `doc` | The protection matrix of each machine, per network and flow class (Q-494, roadmap M5.69) |
+
 | Id | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
-| CLI-010 | MUST | Every verb is one word of the table above, with its meaning; a new verb is a row added, argued; a compound (`write-image`) is no verb. | az standard verbs | tree (P) |
+| CLI-010 | MUST | Every verb is one word of the table above, with its meaning; a new verb is a row added, argued; a compound (`write-image`) is no verb. Below `doc` the word is a part of the table of parts instead. | az standard verbs | tree (P) |
 | CLI-011 | MUST | A command generated from the API takes its verb from the `operationId` by the table's last column and nothing else (`get_person` is `atomos person show`, `update_person` is `atomos person set`). | API-014; M6.19 | construction (C): M6.19 generates the commands from the table |
 | CLI-012 | MUST | A verb that does not change state never asks, and writes nothing but the cache and the outputs its own flags name (`test --report`). | clig; API-400 | run (P): 26-clicontract, with the tiers |
 | CLI-013 | MUST | `create` of a name that exists is refused, never taken as `set`. | API-135 | run (P): with the first `create` |

@@ -108,7 +108,24 @@ pub const NOUNS: &[&str] = &[
     "backup",
     "coverage",
     "module",
+    "doc",
 ];
+
+/// The parts of the project's documentation `doc` shows (CLI-010's one
+/// exception, the coordinator's ruling on protectionmatrix's review): below
+/// the noun of documents the word in a verb's place names the document, each
+/// shown whole and changing nothing -- `atomos doc protection`, the
+/// protection matrix (Q-494) -- a part of `doc`, never a verb. Each `[noun,
+/// part]`.
+pub const PARTS: &[[&str; 2]] = &[["doc", "protection"]];
+
+/// Whether `node` is a part of a noun's documents ([`PARTS`]).
+fn is_part(node: &Node) -> bool {
+    match node.words.as_slice() {
+        [_, noun, part] => PARTS.contains(&[noun.as_str(), part.as_str()]),
+        _ => false,
+    }
+}
 
 /// The verbs below a noun (CLI-010): the closed vocabulary.
 pub const VERBS: &[Verb] = &[
@@ -250,6 +267,7 @@ pub const WORDS: &[&str] = &[
     "desktop",
     "directory",
     "disk",
+    "doc",
     "doctor",
     "dry",
     "escrow",
@@ -304,6 +322,7 @@ pub const WORDS: &[&str] = &[
     "program",
     "project",
     "proprietary",
+    "protection",
     "prune",
     "publish",
     "recipes",
@@ -498,6 +517,7 @@ pub const CHECKS: &[Check] = &[
                 "CLI-002 atomos render",
                 "CLI-003 atomos settings",
                 "CLI-010 atomos cache collect",
+                "CLI-010 atomos lock protection",
             ],
         )],
     },
@@ -678,6 +698,8 @@ pub const CHECKS: &[Check] = &[
                 &[
                     "CLI-082 atomos __sandbox",
                     "CLI-082 atomos build",
+                    "CLI-082 atomos doc",
+                    "CLI-082 atomos doc protection",
                     "CLI-082 atomos vault",
                     "CLI-082 atomos vault add",
                     "CLI-082 atomos vault remove",
@@ -735,7 +757,10 @@ fn outside_the_lists(grammar: &Command) -> Vec<Departure> {
         let (rule, listed) = match (node.words.len(), node.command.has_subcommands()) {
             (2, false) => ("CLI-002", TOP_LEVEL.iter().any(|verb| verb.word == word)),
             (2, true) => ("CLI-003", NOUNS.contains(&word)),
-            (3, _) => ("CLI-010", VERBS.iter().any(|verb| verb.word == word)),
+            (3, _) => (
+                "CLI-010",
+                VERBS.iter().any(|verb| verb.word == word) || is_part(node),
+            ),
             _ => continue,
         };
         if !listed {
@@ -1064,6 +1089,8 @@ fn changing_without_rehearsal(grammar: &Command) -> Vec<Departure> {
         nodes(grammar)
             .iter()
             .filter(|node| !node.internal() && !node.command.has_subcommands())
+            // A part of a noun's documents is shown, and changes nothing.
+            .filter(|node| !is_part(node))
             .filter(|node| verb_of(node).is_none_or(|verb| verb.changes))
             .filter(|node| {
                 !node
@@ -1190,7 +1217,7 @@ mod tests {
 
     use super::{
         ABBREVIATIONS, ACRONYMS, CHECKS, COMMON_FLAGS, Class, Departure, NOUNS, OBJECTS, PAIRS,
-        TOP_LEVEL, VERBS, WORDS, departures,
+        PARTS, TOP_LEVEL, VERBS, WORDS, departures,
     };
 
     /// The book, by the path ci/affected.py reads to run these tests again
@@ -1314,6 +1341,17 @@ mod tests {
                         ),
                 )
                 .subcommand(
+                    Command::new("doc")
+                        .about("The project's documentation")
+                        // A part of the documents, shown: no verb, and no
+                        // rehearsal.
+                        .subcommand(
+                            Command::new("protection")
+                                .about("Show the protection matrix")
+                                .arg(project()),
+                        ),
+                )
+                .subcommand(
                     Command::new("__sandbox")
                         .hide(true)
                         .arg(Arg::new("image").long("image").hide(true)),
@@ -1331,7 +1369,9 @@ mod tests {
             )
         }
 
-        /// A top-level verb, a noun and a verb none of the lists has.
+        /// A top-level verb, a noun and a verb none of the lists has, and a
+        /// part of `doc`'s documents below another noun, where it is no
+        /// part.
         pub(in super::super) fn off_the_lists() -> Command {
             conforming()
                 .subcommand(Command::new("render").about("Render a machine"))
@@ -1344,6 +1384,11 @@ mod tests {
                     Command::new("cache")
                         .about("The cache")
                         .subcommand(Command::new("collect").about("Collect it")),
+                )
+                .subcommand(
+                    Command::new("lock")
+                        .about("The lock list")
+                        .subcommand(Command::new("protection").about("Show it")),
                 )
         }
 
@@ -1779,6 +1824,15 @@ mod tests {
                 .collect()
         };
         assert_eq!(first("| Noun |"), NOUNS, "the nouns");
+        let parts: Vec<[String; 2]> = table(&book, "| Part |")
+            .into_iter()
+            .map(|row| [row[1].clone(), row[0].clone()])
+            .collect();
+        let held: Vec<[String; 2]> = PARTS
+            .iter()
+            .map(|[noun, part]| [(*noun).to_owned(), (*part).to_owned()])
+            .collect();
+        assert_eq!(parts, held, "the parts of the nouns of documents");
         let objects: Vec<String> = first("| Object |")
             .iter()
             .map(|object| object.trim_matches(['<', '>']).to_owned())

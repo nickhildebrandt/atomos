@@ -4,8 +4,11 @@
 //! STD-SEC-50): every topology `atomos_config::protection` says is built is
 //! booted by its fixture, `TOPOLOGIES` iterated and each fixture matched
 //! exhaustively, so that a cell read off a fixture's claims is a cell whose
-//! claims run.
+//! claims run -- and the router as the only switch (T1, the gateway) booted
+//! again to break the claim of every cell of its matrix per network and
+//! flow class, each held while whole and failing while broken.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use atomos_config::protection::{Built, Fixture, TOPOLOGIES};
@@ -92,6 +95,11 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
                 project.join(file)
             }
         };
+        // The router as the only switch (T1) is broken too, cell by cell:
+        // the claim of every cell its matrix holds broken (Q-230), every
+        // other claim answered and left unbroken, which the gateway's own
+        // test breaks. Every other topology's breaking run is its own
+        // test's.
         let (said, passed) = atomos_test_told(
             &tested,
             &at,
@@ -109,5 +117,113 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
             "{}: the claims did not all hold:\n{said}",
             topology.name
         );
+        // The router as the only switch (T1) is booted again and broken
+        // cell by cell: the claim of every cell its matrix holds -- each
+        // among those the image answered -- broken (Q-230), every other
+        // claim it answered left unbroken, which the gateway's own test
+        // breaks. Every other topology's breaking run is its own test's.
+        if fixture == Fixture::Gateway {
+            broken_cell_by_cell(topology.name, &tested, &at, &said);
+        }
     }
+}
+
+/// The breaking run of the machine `tested` over the claims of its
+/// protection matrix's cells alone, `said` its test's run: each cell's
+/// claim answered there, and failing while broken.
+fn broken_cell_by_cell(topology: &str, tested: &Path, at: &Path, said: &str) {
+    let answered = ticked(said);
+    let cells = cell_claims(tested);
+    for claim in &cells {
+        assert!(
+            answered.contains(claim.as_str()),
+            "{topology}: the claim of a cell, {claim}, is not among those the image answered:\n{said}"
+        );
+    }
+    let mut told: Vec<&str> = vec!["--yes", "--leave-out", "disturbing"];
+    for claim in answered
+        .iter()
+        .copied()
+        .filter(|claim| !cells.contains(*claim))
+    {
+        told.extend(["--unbroken", claim]);
+    }
+    let (said, passed) = atomos_test_told(tested, at, &told, &[PASSPHRASE]);
+    assert!(
+        passed && said.contains("Breaking passed"),
+        "{topology}: a cell's claim did not fail while broken:\n{said}"
+    );
+    let (_, breaking) = said
+        .split_once("each said as it is broken")
+        .unwrap_or_else(|| panic!("no breaking run was told:\n{said}"));
+    // Each ticked there: failed while broken, and held again once mended --
+    // the claim itself, never one whose id merely begins with it.
+    let broken = ticked(breaking);
+    for claim in &cells {
+        assert!(
+            broken.contains(claim.as_str()),
+            "{topology}: the claim of a cell, {claim}, did not fail while broken:\n{said}"
+        );
+    }
+}
+
+#[test]
+fn a_claim_is_ticked_by_its_whole_id_never_by_one_it_begins() {
+    // Verifies: STD-SEC-50. Technique: error guessing -- two claims of the
+    // gateway's cells, one id the beginning of the other's; a step line;
+    // a claim nothing broke. Oracle: docs/cli.md, a claim broken as it
+    // should is ticked, one nothing broke is said with `-`.
+    let said = " \u{2713} [5/6] Break each the prober asks: it asks\n     \u{2713} \
+                firewall:limit/private/udp/5353 [firewall.limit:9] 4 of 9: it failed\n     - \
+                firewall:limit/private/udp/53 [firewall.limit:9] 5 of 9: nothing broke it\n";
+    let broken = ticked(said);
+    assert_eq!(
+        broken.into_iter().collect::<Vec<_>>(),
+        ["firewall:limit/private/udp/5353"]
+    );
+}
+
+/// The claims `said` ticks, each by its whole id: a claim is said as a tick,
+/// then `<id> [<origin>] <n> of <all>`; a step of the run, a tick then
+/// `[<n>/<all>] <what it did>`, is none.
+fn ticked(said: &str) -> BTreeSet<&str> {
+    said.lines()
+        .filter_map(|line| line.split_once("\u{2713} ")?.1.split_whitespace().next())
+        .filter(|claim| !claim.starts_with('[') && claim.contains(':'))
+        .collect()
+}
+
+/// Of the machine `tested`, as `atomos doc protection` answers its matrix
+/// -- bound on the sockets it names, as its build binds it -- the claims
+/// that hold a cell, each written in backticks after `held by`.
+fn cell_claims(tested: &Path) -> BTreeSet<String> {
+    let project = tested.parent().expect("the machine's project");
+    let name = tested
+        .file_name()
+        .and_then(|file| file.to_str())
+        .and_then(|file| file.strip_suffix(".atomos.yaml"))
+        .expect("a machine's file");
+    let said = atomos_typed(
+        &[
+            "doc".as_ref(),
+            "protection".as_ref(),
+            "-p".as_ref(),
+            project.as_os_str(),
+            "-m".as_ref(),
+            name.as_ref(),
+        ],
+        &[],
+    );
+    let cells: BTreeSet<String> = said
+        .split("held by `")
+        .skip(1)
+        .filter_map(|after| after.split_once('`'))
+        .map(|(claim, _)| claim.to_owned())
+        .collect();
+    assert!(
+        !cells.is_empty(),
+        "{}: no cell is held:\n{said}",
+        tested.display()
+    );
+    cells
 }

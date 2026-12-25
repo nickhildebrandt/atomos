@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// How atomos protects each network (manual/src/concepts/how-atomos-protects-each-network.md):
+// T2, a router and one atomos switch: the switch keeps its client ports
+// apart and sends their frames toward the router, planned.
+
+digraph "T2: a router and one atomos switch" {
+    rankdir=LR;
+    a [label="Client A", class="external"];
+    b [label="Client B", class="external"];
+    switch [label="atomos switch\nclient ports kept apart,\nplanned (M5.71)", class="planned"];
+    router [label="Router\nits firewall decides", class="atomos"];
+
+    a -> switch;
+    b -> switch;
+    switch -> router [label="the link between switches,\nadmitted by its certificate"];
+}

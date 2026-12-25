@@ -1,0 +1,24 @@
+# kept.atomos.yaml
+
+Flow                          ADM       ISO       NFT       LST       XDP       IDS       DEC       RL        HOST
+C2 lan: this machine tcp/22   other     other     held      -         other     other     -         other     design
+C2 lan: this machine tcp/7443 other     other     held      -         other     other     -         other     design
+
+C2 lan: this machine tcp/22 (client to server, same network, allowed)
+  ADM  held by the network's provider, in its own matrix
+  ISO  held by the network's provider, in its own matrix
+  NFT  this machine's own input chain, answering what it opens and nothing else, held by `firewall:answers/lan`
+  XDP  held by the network's provider, in its own matrix
+  IDS  held by the network's provider, in its own matrix
+  RL   held by the network's provider, in its own matrix
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C2 lan: this machine tcp/7443 (client to server, same network, allowed)
+  ADM  held by the network's provider, in its own matrix
+  ISO  held by the network's provider, in its own matrix
+  NFT  this machine's own input chain, answering what it opens and nothing else, held by `firewall:answers/lan`
+  XDP  held by the network's provider, in its own matrix
+  IDS  held by the network's provider, in its own matrix
+  RL   held by the network's provider, in its own matrix
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
