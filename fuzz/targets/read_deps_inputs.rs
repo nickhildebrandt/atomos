@@ -4,17 +4,20 @@
 //! byte choosing: a crate's SPDX licence expression, read into its
 //! alternatives and the one a program takes; `cargo metadata`'s answer; a snapshot's stamp, judged
 //! at a fixed moment; the list of Rust's manifests, every stable release
-//! and its day, and the toolchain snapshot's copy of them; and the
+//! and its day, and the toolchain snapshot's copy of them; the
 //! command-line interface's manifest, its Debian assets naming the programs
-//! shipped. The crates' authors write the expressions, Cargo the answer,
+//! shipped; and the table of programs, whose rows beside the command line
+//! and of the Desktop the release set takes where their profile is the
+//! release's. The crates' authors write the expressions, Cargo the answer,
 //! anybody with the person's account the stamp and the copy, the network
-//! the list, whoever changes the checkout the assets. Whatever they are,
-//! each is read or refused, never a panic, and what is read keeps the
-//! reader's word.
+//! the list, whoever changes the checkout the assets and the table.
+//! Whatever they are, each is read or refused, never a panic, and what is
+//! read keeps the reader's word.
 //!
 //! Checksums: none.
 
-use atomos_ci::deps::{licences, metadata, shipped};
+use atomos_ci::deps::{licences, metadata};
+use atomos_ci::release::set;
 use atomos_ci::snapshot::{self, Kind};
 use atomos_conformance::Tree;
 use jiff::Timestamp;
@@ -28,7 +31,7 @@ fn exercise(data: &[u8]) {
         return;
     };
     let text = String::from_utf8_lossy(input);
-    match which % 5 {
+    match which % 6 {
         0 => {
             if let Ok(alternatives) = licences::alternatives(&text) {
                 assert!(
@@ -89,19 +92,33 @@ fn exercise(data: &[u8]) {
             }
             let _ = snapshot::releases_of(&text);
         }
-        _ => {
+        4 => {
             // The command line's crate where the tree has it, flat before
             // the move and under its place after it: the one manifest and
             // program the assets can name.
             let mut tree = Tree::new();
-            let directory = shipped::CLI.trim_end_matches("/Cargo.toml");
-            tree.insert(shipped::CLI, input);
+            let directory = set::CLI.trim_end_matches("/Cargo.toml");
+            tree.insert(set::CLI, input);
             tree.insert(format!("{directory}/src/main.rs"), "fn main() {}\n");
-            if let Ok(programs) = shipped::programs(&tree) {
+            if let Ok(programs) = set::assets(&tree) {
                 assert!(!programs.is_empty(), "a program at least");
                 for program in &programs {
-                    assert_eq!(program.manifest, shipped::CLI);
+                    assert_eq!(program.manifest, set::CLI);
                 }
+            }
+        }
+        _ => {
+            if let Ok(rows) = set::released(&text) {
+                for (program, package, kind) in &rows {
+                    assert!(!kind.word().is_empty(), "{kind:?} is said");
+                    for word in [program, package] {
+                        assert!(
+                            !word.is_empty() && !word.contains(char::is_whitespace),
+                            "{word:?} is a word of the table"
+                        );
+                    }
+                }
+                assert!(rows.len() <= text.lines().count(), "a row a line at most");
             }
         }
     }
