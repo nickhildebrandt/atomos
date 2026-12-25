@@ -17,12 +17,12 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # A refusal said whole in a failed case (§5d rule 39).
 atomos-error = { workspace = true }
-# The reference its reader is held to, and measured against (decision 0336):
-# never linked by the crate itself.
-httparse = { workspace = true }
 # The property tests' one configuration, which keeps their failing cases
 # beside them (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The reference its reader is held to, and measured against (decision 0336):
+# never linked by the crate itself.
+httparse = { workspace = true }
 # Its readers and writers held to their laws over any head and any input
 # (§7); the afl target is fuzz/targets/read_http_head.rs.
 proptest = { workspace = true }
