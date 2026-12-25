@@ -427,7 +427,12 @@ takes nothing down that already has its secret.
 ## The expiry watch
 
 Where it issues, the keyring watches what it issued for as long as it runs
-(Q-162, Q-202): at start, and every day after.
+(Q-162, Q-202): at start, and again as each thing comes due -- the day an
+authority begins to be said to end, the moment a certificate is to be
+renewed -- woken by a timer of the wall clock set to the earliest of them,
+and at once where the clock is set. What stands is looked at again every
+day: an authority said to end, a certificate not issued, a unit not
+restarted.
 
 - **The authorities** -- the machine's issuing intermediate and a router
   pair's authority -- are renewed where the project's vault is: a build
@@ -490,8 +495,8 @@ server since removed, was restarted in about fifty milliseconds.
 **Short, in the long run** ([Q-266](../planning/the-long-run.md)): where its
 configuration, `/etc/atomos/keyring.yaml`, says `periods: short`, every
 certificate it issues ends an hour after it is issued, another is issued
-five minutes before, and the watch looks every minute -- so that the eight
-or so hours of a machine's time on the virtual clock renew it several times.
+five minutes before, and what stands is looked at again every minute -- so
+that the eight or so hours of a machine's time on the virtual clock renew it several times.
 Only the test fitting writes that file, into the image of a machine under
 test on the virtual clock, by the keyring's own writer: an image as built
 carries none, and keeps the shipped periods (one build, the difference made

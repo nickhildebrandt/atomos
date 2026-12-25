@@ -130,7 +130,12 @@ pub const REMEMBERED: &str = "/var/lib/atomos-power/profile";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pace {
     /// How often the supplies are read again while a battery charges or
-    /// discharges.
+    /// discharges -- sampling: the kernel announces a supply's change
+    /// (`power_supply_changed`, an uevent of `power_supply`), which wakes
+    /// a read at once, but not every battery's firmware tells it of each
+    /// percent its charge moves (ACPI's `_BST` is read on request, its
+    /// notification the firmware's choice), so a charge that moves is read
+    /// again by this, and nothing is read on mains at rest.
     pub look: Duration,
     /// How long after a setting did not read back as written it is
     /// written again, the first time.

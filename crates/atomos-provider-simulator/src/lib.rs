@@ -567,6 +567,23 @@ impl Concentrator {
             .carrying()
     }
 
+    /// The machine's address once a session carries IP, waited for until
+    /// `deadline`: woken each time the concentrator answered a frame of the
+    /// machine's, where a session comes up. `None` where none carries IP by
+    /// then.
+    #[must_use]
+    pub fn machine_at_by(&self, deadline: Instant) -> Option<std::net::Ipv4Addr> {
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(
+                self.locked(),
+                deadline.saturating_duration_since(Instant::now()),
+                |state| state.provider.carrying().is_none(),
+            )
+            .unwrap_or_else(PoisonError::into_inner);
+        state.provider.carrying()
+    }
+
     /// What it saw, a line a step.
     #[must_use]
     pub fn seen(&self) -> Vec<String> {
