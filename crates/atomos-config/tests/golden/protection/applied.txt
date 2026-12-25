@@ -1,0 +1,144 @@
+# desk.atomos.yaml
+
+Flow                        ADM       ISO       NFT       LST       XDP       IDS       DEC       RL        HOST
+C8 lan: anything not opened -         -         held      design    held      -         -         held      -
+
+C8 lan: anything not opened (the internet to anything else)
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  RL   the ceiling of new connections per source, held by `firewall:ceiling/new`
+
+# router.atomos.yaml
+
+Flow                                   ADM       ISO       NFT       LST       XDP       IDS       DEC       RL        HOST
+C8 uplink: anything not opened         -         -         held      held      held      -         -         held      -
+C1 lan: its other clients              M5.72     run M5.74 held      -         held      M5.58     M5.128    held      -
+C3 lan: another atomos server on it    M5.72     M5.71     M5.71     -         M5.71     design    -         M5.71     other
+C6 lan: uplink                         M5.72     -         held      held      held      M5.58     -         held      -
+C9 lan: tcp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 lan: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
+C9 lan: tcp/7443                       M5.72     -         held      design    held      M5.58     -         held      design
+C9 lan: tcp/8080                       M5.72     -         held      design    held      M5.58     -         held      design
+C9 lan: udp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 lan: udp/67                         M5.72     -         held      design    held      M5.58     -         held      design
+C9 lan: udp/123                        M5.72     -         held      design    held      M5.58     -         held      design
+C10 lan: the provider's unopened ports M5.72     -         held      -         held      M5.58     -         held      design
+C11 lan: its link                      M5.72     run M5.74 M5.71     -         held      -         -         held      -
+C12 lan: its announcers                -         run M5.74 held      -         -         -         -         design    -
+
+C8 uplink: anything not opened (the internet to anything else)
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/uplink`
+  LST  the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/uplink`
+  RL   the ceiling of new connections per source, held by `firewall:ceiling/new`
+
+C1 lan: its other clients (client to client, same network, not allowed)
+  ADM  not built yet: roadmap row M5.72
+  ISO  known only at run time, judged there by M5.74
+  NFT  the drop between its clients, each attempt counted, held by `networks:peers_counted/lan`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  DEC  not built yet: roadmap row M5.128
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+
+C3 lan: another atomos server on it (atomos server to atomos server, same network, direct)
+  ADM  not built yet: roadmap row M5.72
+  ISO  not built yet: roadmap row M5.71
+  NFT  not built yet: roadmap row M5.71
+  XDP  not built yet: roadmap row M5.71
+  IDS  absent by design: a direct path between two atomos servers is one the configuration allows for exactly those ends and services, through the switch's bridge firewall; no tenant of the intrusion detection system sits on it (Q-492)
+  RL   not built yet: roadmap row M5.71
+  HOST held by the destination machine, in its own matrix
+
+C6 lan: uplink (internal network to the internet)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the route, forwarding what it names, held by `firewall:routes/lan->uplink`
+  LST  the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+
+C9 lan: tcp/53 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 lan: tcp/4460 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan/tcp/4460`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 lan: tcp/7443 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan/tcp/7443`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 lan: tcp/8080 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan/tcp/8080`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 lan: udp/53 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan/udp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 lan: udp/67 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
+  XDP  the ingress program, holding a newcomer's DHCP to its budgets, held by `ingress:dhcp_flood/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan/udp/67`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 lan: udp/123 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  LST  absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/lan/udp/123`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C10 lan: the provider's unopened ports (client to the provider, not opened)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  IDS  not built yet: roadmap row M5.58
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C11 lan: its link (the link's control plane abused: rogue DHCP or RA, ARP forged, storms, MAC flooding)
+  ADM  not built yet: roadmap row M5.72
+  ISO  known only at run time, judged there by M5.74
+  NFT  not built yet: roadmap row M5.71
+  XDP  the ingress program, holding a newcomer's DHCP to its budgets, held by `ingress:dhcp_flood/lan`
+  RL   the ingress program's budgets for newcomers and broadcasters, held by `ingress:judged/lan`
+
+C12 lan: its announcers (discovery, mDNS and SSDP)
+  ISO  known only at run time, judged there by M5.74
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
+  RL   absent by design: nothing is reflected into or out of it, so no reflector's budget applies; discovery among its clients is their isolation's
+
