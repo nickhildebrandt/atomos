@@ -144,7 +144,7 @@ msgstr "_ผังหน่วยความจำ"
 msgid "_Open Files"
 msgstr "ไ_ฟล์ที่เปิด"
 
-msgid "_Pause"
+msgid "P_ause"
 msgstr ""
 
 msgid "_Resume"
@@ -287,6 +287,9 @@ msgstr "การจบโพรเซสอาจส่งผลให้เก
 #. SIGSTOP
 #. xgettext: secondary alert message
 msgid "Stopping (pausing) processes can result in data loss, crashes, and system failures"
+msgstr ""
+
+msgid "_Pause"
 msgstr ""
 
 msgid "Name"
