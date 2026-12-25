@@ -5,7 +5,7 @@
 //! -- not the file that asks for it (round 14, the system's defaults) -- and
 //! every login bounded, asked from inside a login (Q-229).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Stopped, Why};
 use crate::memory::{SURVIVORS, Shares};
 use crate::schema::Config;
 
@@ -24,14 +24,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // device that is made, which a start right after a stop met in
             // 39 of 50 tries. Reset until it is, and udev done with it: 0 of
             // 50, with the start limit of the tries before forgotten, as the
-            // daemon forgets it before every mend.
-            breaker: Breaker::Commands {
-                breaks: "systemctl stop dev-zram0.swap".to_owned(),
-                mends: "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
-                        /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm \
-                        settle; systemctl start dev-zram0.swap"
-                    .to_owned(),
-            },
+            // daemon forgets it before every mend. Held stopped while it is
+            // asked: a unit's start that pulled the swap in swapped to the
+            // device again 12 to 40 ms after the stop (2026-12-24, 2026-12-25).
+            breaker: Breaker::Stopped(Stopped::units(["dev-zram0.swap"]).mended_first_by(
+                "for try in $(seq 1 20); do swapoff /dev/zram0 2>/dev/null; echo 1 > \
+                 /sys/block/zram0/reset 2>/dev/null && break; sleep 0.5; done; udevadm settle",
+            )),
             id: "memory:zram/swap".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("memory"),

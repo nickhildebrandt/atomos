@@ -60,6 +60,22 @@ fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
     let subvolume = &claim("mounts:subvolume/var/lib/builds").check;
     assert!(decides(subvolume, "findmnt", "/data/builds"));
     assert!(!decides(subvolume, "findmnt", "/old/data/builds"));
+    // Broken by its unit, as systemd names it, held stopped while the
+    // claim is asked -- taken away lazily from under whatever holds a file
+    // in it, which a stop of the unit refuses.
+    for (path, unit) in [
+        ("/srv/cache", "srv-cache.mount"),
+        ("/var/lib/builds", "var-lib-builds.mount"),
+    ] {
+        assert_eq!(
+            claim(&format!("mounts:mounted{path}")).breaker,
+            atomos_config::expectations::Breaker::Stopped(
+                atomos_config::expectations::Stopped::units([unit])
+                    .stopped_by(format!("umount --lazy '{path}'"))
+            ),
+            "{path}"
+        );
+    }
 }
 
 #[test]

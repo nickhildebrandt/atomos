@@ -75,10 +75,7 @@ const LISTENERS: [Listener; 4] = [
 /// started again. The containers it started run on (`KillMode=process`);
 /// the API server, etcd and the kubelet do not.
 fn stopped() -> Breaker {
-    Breaker::Commands {
-        breaks: format!("systemctl stop {K3S_UNIT}"),
-        mends: format!("systemctl start {K3S_UNIT}"),
-    }
+    super::stopped(K3S_UNIT)
 }
 
 /// `script`, run by the shell with `arguments` after it as `$0`, `$1`...
@@ -759,10 +756,9 @@ mod tests {
             panic!("a script");
         };
         assert_eq!(argv[3..], ["node1", "node2", "node3"], "{argv:?}");
-        assert!(matches!(
+        assert_eq!(
             super::stopped(),
-            Breaker::Commands { breaks, mends }
-                if breaks == "systemctl stop k3s.service" && mends == "systemctl start k3s.service"
-        ));
+            Breaker::Stopped(crate::expectations::Stopped::units(["k3s.service"]))
+        );
     }
 }

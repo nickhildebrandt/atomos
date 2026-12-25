@@ -1446,10 +1446,129 @@ pub enum Breaker {
         /// What makes it true again.
         mends: String,
     },
+    /// The module's, for a claim untrue while units are stopped: the daemon
+    /// stops them and holds them stopped while the claim is asked, and
+    /// starts them again ([`Stopped`]). Every breaker that stops a unit is
+    /// one: a stop alone is undone by the next start of anything that pulls
+    /// the unit in.
+    Stopped(Stopped),
     /// None: a property nothing on a running machine changes without harm,
     /// of one of the kinds [`Why`] lists, and said of this claim in a
     /// sentence a reviewer reads.
     Unbreakable(Why, &'static str),
+}
+
+/// Units a breaker stops, held stopped by the daemon while the claim is
+/// asked, and started again by the mend (docs/boot/testd.md, "How each claim
+/// is broken").
+///
+/// A stop alone does not last: systemd starts a stopped unit again for any
+/// start job that pulls it in -- a unit that wants or requires it, a name on
+/// the bus it is activated by, its socket, its path unit, its timer, a unit
+/// that upholds it. On 2026-12-24 and 2026-12-25 the compressed swap was
+/// started again 12 to 40 ms after its breaker's stop, and its claim held
+/// while it was broken. So the daemon holds each unit before it stops it: a
+/// drop-in of its own over the unit whose condition no start meets while the
+/// drop-in is there, which systemd reads for a unit wherever its file lies
+/// -- `/etc`, where atomos's own units are and a runtime mask does not reach,
+/// `/usr`, `/run`, a generator's directory, a transient unit, an instance of
+/// a template (measurement 0392).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stopped {
+    /// The units, as systemd names them, held and stopped together and
+    /// started again in one job: at least one, or the daemon reads no
+    /// breaker of the claim and says so.
+    pub units: Vec<String>,
+    /// How they are stopped once held.
+    pub stop: Stop,
+    /// The module's script `sh -c` runs as root once they are held and
+    /// stopped, for the rest of what breaks the claim -- or, where it
+    /// stops them itself ([`Stop::ByTheScript`]), what stops them.
+    pub breaks: Option<String>,
+    /// The module's script `sh -c` runs as root before they are released
+    /// and started, for the rest of what mends it.
+    pub mends: Option<String>,
+}
+
+impl Stopped {
+    /// `units` stopped, with what requires them, and started again.
+    pub fn units<I, S>(units: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        Self {
+            units: units.into_iter().map(Into::into).collect(),
+            stop: Stop::WithWhatRequiresThem,
+            breaks: None,
+            mends: None,
+        }
+    }
+
+    /// The same, the units that require them left running.
+    #[must_use]
+    pub fn alone(self) -> Self {
+        Self {
+            stop: Stop::Alone,
+            ..self
+        }
+    }
+
+    /// The same, stopped by `script` once held, where systemd's stop
+    /// cannot: a mount taken away lazily from under whatever holds a file
+    /// in it, which a stop of its unit refuses.
+    #[must_use]
+    pub fn stopped_by(self, script: impl Into<String>) -> Self {
+        Self {
+            stop: Stop::ByTheScript,
+            breaks: Some(script.into()),
+            ..self
+        }
+    }
+
+    /// The same, `script` run once they are stopped -- after the script
+    /// that stops them, where one does, and only once it worked.
+    #[must_use]
+    pub fn then(self, script: impl Into<String>) -> Self {
+        let script = script.into();
+        Self {
+            breaks: Some(match self.breaks {
+                Some(before) => format!("{before} && {script}"),
+                None => script,
+            }),
+            ..self
+        }
+    }
+
+    /// The same, `script` run before they are started again.
+    #[must_use]
+    pub fn mended_first_by(self, script: impl Into<String>) -> Self {
+        Self {
+            mends: Some(script.into()),
+            ..self
+        }
+    }
+}
+
+/// How the units of a [`Stopped`] are stopped once they are held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stop {
+    /// By systemd, with the units that require them, as `systemctl stop`
+    /// stops a unit.
+    WithWhatRequiresThem,
+    /// By systemd, alone, the units that require them left running
+    /// (`--job-mode=ignore-dependencies`), where the claim is about what
+    /// those do without them.
+    Alone,
+    /// By the module's script ([`Stopped::breaks`]), which systemd sees end
+    /// them.
+    ByTheScript,
+}
+
+/// The breaker of a claim untrue while `unit` is stopped: it stopped and
+/// held so, and started again ([`Stopped`]).
+fn stopped(unit: impl Into<String>) -> Breaker {
+    Breaker::Stopped(Stopped::units([unit.into()]))
 }
 
 /// The kinds of property a claim may be left unbroken for (M0.17): a fixed
@@ -1662,10 +1781,9 @@ fn request_taken(service: &str, request: &str, id: &str, origin: Origin) -> Expe
     let path = format!("{}/{request}", atomos_feeds::program::REQUESTS);
     let place = quoted(&path);
     Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("systemctl stop {service}.path && : > {place}"),
-            mends: format!("systemctl start {service}.path"),
-        },
+        breaker: Breaker::Stopped(
+            Stopped::units([format!("{service}.path")]).then(format!(": > {place}")),
+        ),
         id: id.to_owned(),
         level: Level::Three,
         origin,

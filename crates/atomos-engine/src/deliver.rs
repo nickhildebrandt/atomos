@@ -1673,6 +1673,23 @@ const WORLD: &str = atomos_test_world::WORLD;
 /// And how each claim is broken where its kind does not say (Q-230).
 const BREAKERS: &str = "/usr/lib/atomos/breakers";
 
+/// And the drop-in the daemon holds each unit a claim's breaker stops with
+/// while the claim is asked (docs/boot/testd.md, "How each claim is
+/// broken"; measurement 0392), copied over the unit as
+/// `/run/systemd/system/<unit>.d/atomos-held.conf`: [`HELD_STOPPED_DROP_IN`].
+pub const HELD_STOPPED: &str = "/usr/lib/atomos/held-stopped.conf";
+
+/// What it says: its one condition is that the copy itself -- `%n` the
+/// unit's name, as systemd expands it -- is not there, so that systemd
+/// skips every start of the unit while it is, whoever asks.
+pub const HELD_STOPPED_DROP_IN: &str = "# A unit held stopped by atomos-testd while a claim \
+                                        its breaker breaks is asked\n\
+                                        # (docs/boot/testd.md): no start meets this condition \
+                                        until this file is gone.\n\
+                                        [Unit]\n\
+                                        ConditionPathExists=!/run/systemd/system/%n.d/\
+                                        atomos-held.conf\n";
+
 /// The devices of the test's own the daemon keeps in the machine's tunnels
 /// while it runs (Q-251): a line each, the network -- its tunnel's interface
 /// -- the device's public half and its address.
@@ -1965,6 +1982,11 @@ fn test_layer(
             BREAKERS,
             0o644,
             Content::File(testable.breakers.as_bytes().to_vec()),
+        ),
+        (
+            HELD_STOPPED,
+            0o644,
+            Content::File(HELD_STOPPED_DROP_IN.as_bytes().to_vec()),
         ),
         (TESTD_UNIT, 0o644, Content::File(unit.into_bytes())),
         (

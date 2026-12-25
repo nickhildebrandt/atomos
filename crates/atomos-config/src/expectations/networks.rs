@@ -29,10 +29,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // running. Without it every claim below is about a profile nobody read.
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
-            breaker: Breaker::Commands {
-                breaks: "systemctl stop NetworkManager.service".to_owned(),
-                mends: "systemctl start NetworkManager.service".to_owned(),
-            },
+            breaker: super::stopped("NetworkManager.service"),
             id: "networks:backend".to_owned(),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),

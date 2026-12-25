@@ -510,7 +510,7 @@ impl Machine {
     /// Where it was not started to be asked again ([`asked`]), or no
     /// round ended within `patience`.
     pub fn ask_again(&mut self, patience: Duration) -> String {
-        self.told("ask", round_in, patience)
+        self.told("ask", |said| round_in(said).map(str::to_owned), patience)
     }
 
     /// Each place it writes to filled until a write is refused, held full
@@ -524,7 +524,27 @@ impl Machine {
     /// Where it was not started to be asked again ([`asked`]), or the
     /// daemon did not say it was done within `patience`.
     pub fn filled(&mut self, patience: Duration) -> String {
-        self.told("full", filled_in, patience)
+        self.told("full", |said| filled_in(said).map(str::to_owned), patience)
+    }
+
+    /// One claim broken, mended or asked once, as `line` tells the daemon
+    /// on its line -- `break <id>`, `mend <id>`, `ask <id>`
+    /// (docs/boot/testd.md, "Asked on its line"): the daemon's line that
+    /// answers it, `TESTD broke <id>`, `TESTD mended <id>`, `TESTD ok <id>
+    /// [...]` or `TESTD failed <id> [...]`, and why after a tab where it
+    /// says -- the first of them about the claim `line` names.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`asked`]), or the
+    /// daemon did not answer within `patience`.
+    pub fn told_of_one(&mut self, line: &str, patience: Duration) -> String {
+        let id = line
+            .split_whitespace()
+            .nth(1)
+            .unwrap_or_default()
+            .to_owned();
+        self.told(line, |said| one_in(said, &id).map(str::to_owned), patience)
     }
 
     /// `line` told the daemon on its line, and what the machine said from
@@ -533,7 +553,7 @@ impl Machine {
     fn told(
         &mut self,
         line: &str,
-        answered: fn(&str) -> Option<&str>,
+        answered: impl Fn(&str) -> Option<String>,
         patience: Duration,
     ) -> String {
         let _told = crate::evidence::told(&self.serial, line);
@@ -548,8 +568,8 @@ impl Machine {
         let deadline = Instant::now() + patience;
         loop {
             let said = self.said();
-            if let Some(answer) = said.get(from..).and_then(answered) {
-                return answer.to_owned();
+            if let Some(answer) = said.get(from..).and_then(&answered) {
+                return answer;
             }
             assert!(
                 Instant::now() < deadline,
@@ -1338,6 +1358,30 @@ fn filled_in(said: &str) -> Option<&str> {
     let from = said.find("TESTD full ")?;
     let done = from + said[from..].find("TESTD full done")?;
     let to = done + said[done..].find('\n')? + 1;
+    Some(&said[from..to])
+}
+
+/// The daemon's first whole line in `said` that answers a line about the
+/// claim `id`: what it broke, mended or found of it -- none of another
+/// claim, whose id `id` begins. A serial console ends its lines with a
+/// carriage return before the line feed.
+fn one_in<'s>(said: &'s str, id: &str) -> Option<&'s str> {
+    let from = [
+        "TESTD broke ",
+        "TESTD mended ",
+        "TESTD ok ",
+        "TESTD failed ",
+    ]
+    .iter()
+    .filter_map(|start| {
+        said.match_indices(start).map(|(at, _)| at).find(|at| {
+            said[at + start.len()..]
+                .strip_prefix(id)
+                .is_some_and(|after| after.starts_with([' ', '\t', '\r', '\n']))
+        })
+    })
+    .min()?;
+    let to = from + said[from..].find('\n')? + 1;
     Some(&said[from..to])
 }
 

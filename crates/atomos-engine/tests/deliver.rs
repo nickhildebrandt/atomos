@@ -1203,6 +1203,9 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         "{after:.300}"
     );
     assert!(after.contains("the breakers\n"));
+    // And the drop-in the daemon holds a stopped unit with.
+    assert!(after.contains("atomos/test/usr/lib/atomos/held-stopped.conf"));
+    assert!(after.contains(deliver::HELD_STOPPED_DROP_IN));
     // Without it asked for: no breaking.
     let asking = deliver::tested(
         &shipped,

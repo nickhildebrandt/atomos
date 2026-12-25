@@ -130,6 +130,10 @@ mod carried;
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]
 mod routed;
+// A unit a claim's breaker stops, held stopped while the claim is asked
+// (Q-230, measurement 0392).
+#[path = "qemu/held.rs"]
+mod held;
 // The names a router answers of its neighbour, broken from its network
 // (round 15, Q-230).
 #[path = "qemu/answered.rs"]

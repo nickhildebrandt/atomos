@@ -189,8 +189,11 @@ check. A claim about a file is broken as its kind is, and says so with
 `Breaker::OfItsKind`. A claim a command answers needs the module's own: a
 script that makes the property untrue and one that makes it true again,
 `Breaker::Commands`, each run by `sh -c` as root on the machine under test —
-stop the unit and start it, lay a drop-in over it and take it away, set the
-value and set it back. Where nothing on a running machine changes the
+lay a drop-in over a unit and take it away, set the value and set it back.
+A claim untrue while units are stopped says so with `Breaker::Stopped`: the
+daemon holds them stopped while the claim is asked, whatever would start
+them again, and starts them after (docs/boot/testd.md, "How each claim is
+broken"). Where nothing on a running machine changes the
 property, `Breaker::Unbreakable` says why, in a sentence a reviewer reads.
 
 A unit test (`atomos-config/tests/breakers.rs`) derives the claims of every

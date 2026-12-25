@@ -62,10 +62,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
             ),
         },
         Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {}", quoted(&unit)),
-                mends: format!("systemctl start {}", quoted(&unit)),
-            },
+            breaker: super::stopped(unit.clone()),
             id: format!("services:running/{name}"),
             level: Level::Three,
             origin: origin.clone(),

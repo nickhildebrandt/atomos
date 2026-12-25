@@ -43,13 +43,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // Taken away from under whatever holds a file there, and mounted
             // again by its unit -- a filesystem laid over it would be
             // something mounted there all the same.
-            breaker: Breaker::Commands {
-                breaks: format!("umount --lazy {}", quoted(path)),
-                mends: format!(
-                    "systemctl start \"$(systemd-escape --path --suffix=mount {})\"",
-                    quoted(path)
-                ),
-            },
+            // Held while it is asked, as every unit a breaker stops: a start
+            // of a unit that requires it would mount it again.
+            breaker: Breaker::Stopped(
+                super::Stopped::units([format!(
+                    "{}.mount",
+                    crate::schema::mounts::escaped_path(path)
+                )])
+                .stopped_by(format!("umount --lazy {}", quoted(path))),
+            ),
             id: format!("mounts:mounted{path}"),
             level: Level::Three,
             origin: at.clone(),

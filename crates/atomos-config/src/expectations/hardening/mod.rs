@@ -1571,27 +1571,14 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
                      want the vault's passphrase again to start, and nothing on the machine has \
                      it",
                 )
-            } else if unit == SUPPLICANT_UNIT {
-                // Started by the bus whenever its name is called and gone:
-                // NetworkManager asks for it again as soon as it finds it
-                // gone -- a start that replaces a stop still under way
-                // (`Job for wpa_supplicant.service canceled.`), or brings it
-                // back while it is asked. Masked for the boot, the bus's
-                // start is refused while it is broken; the mend unmasks and
-                // starts it, and holds that no mask is left.
-                let quoted = quoted(unit);
-                Breaker::Commands {
-                    breaks: format!("systemctl mask --runtime {quoted} && systemctl stop {quoted}"),
-                    mends: format!(
-                        "systemctl unmask --runtime {quoted} && systemctl start {quoted} && test \
-                         ! -e /run/systemd/system/{unit}"
-                    ),
-                }
             } else {
-                Breaker::Commands {
-                    breaks: format!("systemctl stop {}", quoted(unit)),
-                    mends: format!("systemctl start {}", quoted(unit)),
-                }
+                // Held stopped while it is asked, as every unit a breaker
+                // stops: the supplicant, started by the bus whenever its name
+                // is called, NetworkManager asks for again as soon as it
+                // finds it gone -- a start that can replace the stop still
+                // running, which the daemon then asks again (atomos-testd's
+                // `held`).
+                super::stopped(unit)
             },
             id: format!("hardening:running/{unit}"),
             level: Level::Three,

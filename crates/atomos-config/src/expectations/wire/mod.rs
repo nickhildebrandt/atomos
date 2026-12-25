@@ -15,7 +15,7 @@
 
 use atomos_test_world::{Kind, escape, unescape};
 
-use super::{Breaker, Check, Expectation, Level};
+use super::{Breaker, Check, Expectation, Level, Stop};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
@@ -279,16 +279,36 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
 /// The breakers of these claims, as a test image carries them for the
 /// daemon's breaking run (Q-230): a line for each claim whose breaker is its
 /// module's -- its id, `commands`, the script that breaks it and the one that
-/// mends it -- or that has none -- its id, `unbreakable`, and why. A claim
-/// broken as its kind is broken is on no line: the daemon knows how.
+/// mends it; whose breaker stops units -- its id, `stopped` or, the units
+/// that require them left running, `stopped-alone`, or, stopped by the
+/// module's script, `stopped-by-script`, the units a space apart, and the
+/// script run once they are held (and stopped) and the one run before
+/// they are started again, each empty where there is none -- or that has
+/// none -- its id, `unbreakable`, and why. A claim broken as its kind is
+/// broken is on no line: the daemon knows how.
 #[must_use]
 pub fn breakers(expectations: &[Expectation]) -> String {
     let mut out = String::new();
     for expectation in expectations {
+        let units;
         let fields = match &expectation.breaker {
             Breaker::OfItsKind => continue,
             Breaker::Commands { breaks, mends } => {
                 vec![expectation.id.as_str(), "commands", breaks, mends]
+            }
+            Breaker::Stopped(stopped) => {
+                units = stopped.units.join(" ");
+                vec![
+                    expectation.id.as_str(),
+                    match stopped.stop {
+                        Stop::WithWhatRequiresThem => "stopped",
+                        Stop::Alone => "stopped-alone",
+                        Stop::ByTheScript => "stopped-by-script",
+                    },
+                    &units,
+                    stopped.breaks.as_deref().unwrap_or_default(),
+                    stopped.mends.as_deref().unwrap_or_default(),
+                ]
             }
             Breaker::Unbreakable(_, why) => vec![expectation.id.as_str(), "unbreakable", why],
         };
@@ -2160,6 +2180,44 @@ mod tests {
     }
 
     #[test]
+    fn units_stopped_are_a_line_of_their_names_and_their_scripts_alone_or_with_what_requires_them()
+    {
+        let stopped = |breaker: crate::expectations::Stopped| Expectation {
+            breaker: Breaker::Stopped(breaker),
+            ..claim(Check::MachineIdKept)
+        };
+        assert_eq!(
+            super::breakers(&[
+                stopped(crate::expectations::Stopped::units([
+                    "a.service",
+                    "b.socket"
+                ])),
+                stopped(
+                    crate::expectations::Stopped::units(["agent.service"])
+                        .alone()
+                        .then("rm -f /run/x")
+                        .mended_first_by("systemctl start\tssh.service"),
+                ),
+                stopped(
+                    crate::expectations::Stopped::units(["home.mount"])
+                        .stopped_by("umount --lazy /home"),
+                ),
+                // The rest of a breaker after the script that stops the
+                // units, once it worked.
+                stopped(
+                    crate::expectations::Stopped::units(["srv.mount"])
+                        .stopped_by("umount --lazy /srv")
+                        .then("touch /run/x"),
+                ),
+            ]),
+            "area:facet\tstopped\ta.service b.socket\t\t\n\
+             area:facet\tstopped-alone\tagent.service\trm -f /run/x\tsystemctl start\\tssh.service\n\
+             area:facet\tstopped-by-script\thome.mount\tumount --lazy /home\t\n\
+             area:facet\tstopped-by-script\tsrv.mount\tumount --lazy /srv && touch /run/x\t\n"
+        );
+    }
+
+    #[test]
     fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_shows() {
         let config = crate::recommended::alone("gw01.atomos.yaml", "gw01", "").expect("parses");
         let derived: Vec<_> = crate::expectations::derive(&config)
@@ -2167,7 +2225,7 @@ mod tests {
             .filter(|claim| {
                 matches!(
                     claim.id.as_str(),
-                    "system:hostname/live" | "system:locale/live"
+                    "system:hostname/live" | "system:locale/live" | "memory:zram/swap"
                 )
             })
             .collect();

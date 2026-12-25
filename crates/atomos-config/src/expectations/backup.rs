@@ -110,10 +110,7 @@ fn endpoint(backup: &Backup) -> Expectation {
 fn scheduled(backup: &Backup, pool: &str) -> Expectation {
     let timer = snapshot_unit(pool).replace(".service", ".timer");
     Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("systemctl stop {}", quoted(&timer)),
-            mends: format!("systemctl start {}", quoted(&timer)),
-        },
+        breaker: super::stopped(timer.clone()),
         id: format!("backup:scheduled/{pool}"),
         level: Level::Three,
         origin: Origin::in_the_project("backup.every", Some(backup.every_at.line)),

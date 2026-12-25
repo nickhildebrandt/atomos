@@ -382,10 +382,7 @@ fn apart(kiosk: &Kiosk, account: &str) -> Expectation {
     );
     let unit = format!("{PROGRAM_UNIT}.service");
     Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("systemctl stop {unit}"),
-            mends: format!("systemctl start {unit}"),
-        },
+        breaker: super::stopped(unit.clone()),
         id: "kiosk:apart".to_owned(),
         level: Level::Three,
         origin,
@@ -490,10 +487,7 @@ fn hardened(origin: Origin, browser: bool, graphical: bool) -> Expectation {
 
 /// The kiosk stopped, and started again: nothing shown, by nobody.
 fn stopped() -> Breaker {
-    Breaker::Commands {
-        breaks: format!("systemctl stop {UNIT}.service"),
-        mends: format!("systemctl start {UNIT}.service"),
-    }
+    super::stopped(format!("{UNIT}.service"))
 }
 
 #[cfg(test)]

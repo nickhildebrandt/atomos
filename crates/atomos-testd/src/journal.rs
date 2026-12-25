@@ -579,7 +579,7 @@ impl std::fmt::Display for Logged {
 /// A message as `journalctl --output=json` writes it: text; the bytes of
 /// one that is no UTF-8, as an array of numbers; or, where an entry holds
 /// the field more than once, an array of those, said a line each.
-fn message(value: &serde_json::Value) -> String {
+pub(crate) fn message(value: &serde_json::Value) -> String {
     match value {
         serde_json::Value::String(text) => text.clone(),
         serde_json::Value::Array(items) if items.iter().all(serde_json::Value::is_number) => {

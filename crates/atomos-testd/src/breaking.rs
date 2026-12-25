@@ -7,8 +7,10 @@
 //! hold again. A claim that holds whatever the machine does proves nothing.
 //!
 //! How each is broken is the build's to say where only the module that made
-//! the claim knows -- a script that breaks it and one that mends it, or why
-//! there is none -- in the breakers file the build writes beside the claims;
+//! the claim knows -- a script that breaks it and one that mends it, the
+//! units it stops, which the daemon holds stopped while the claim is asked
+//! ([`crate::held`]), or why there is none -- in the breakers file the build
+//! writes beside the claims;
 //! and the daemon's own where the claim's kind says: a file's content, mode or
 //! owner, a link, a path, a key or a log file where none may be. What it
 //! changes it puts back as it was -- a script that fails partway mended all
@@ -30,6 +32,7 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::answer::{self, Answer};
 use crate::claim::{Claim, unescape};
+use crate::held::{self, Held, Stop, Stopped};
 use crate::systemd;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
@@ -62,14 +65,33 @@ pub(crate) fn asked() -> bool {
 /// How the build says a claim is broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Declared {
-    /// A script that breaks it, and one that mends it.
-    Commands { breaks: String, mends: String },
+    /// As its module says.
+    Module(Module),
     /// None, and why.
     Unbreakable(String),
 }
 
-/// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>` or
-/// `<id>\tunbreakable\t<why>`, a line each.
+/// How a module breaks a claim of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Module {
+    /// A script that breaks it, and one that mends it.
+    Commands { breaks: String, mends: String },
+    /// Units stopped and held so, the module's script run once they are
+    /// stopped and its script run before they are started again, where it
+    /// has one.
+    Stopped {
+        stopped: Stopped,
+        breaks: Option<String>,
+        mends: Option<String>,
+    },
+}
+
+/// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>`,
+/// `<id>\tstopped\t<units>\t<breaks>\t<mends>` -- `stopped-alone` where
+/// the units that require them are left running, `stopped-by-script`
+/// where the script that breaks stops them; the units a space apart, at
+/// least one, a script empty where there is none -- or `<id>\tunbreakable\t<why>`, a
+/// line each.
 fn declared(text: &str) -> BTreeMap<String, Declared> {
     text.split('\n')
         .filter_map(|line| {
@@ -77,11 +99,27 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
             match &fields[..] {
                 [id, kind, breaks, mends] if kind == "commands" => Some((
                     id.clone(),
-                    Declared::Commands {
+                    Declared::Module(Module::Commands {
                         breaks: breaks.clone(),
                         mends: mends.clone(),
-                    },
+                    }),
                 )),
+                [id, kind, units, breaks, mends] => {
+                    let stop = stop_of(kind)?;
+                    let units = distinct(units);
+                    if units.is_empty() {
+                        return None;
+                    }
+                    let script = |script: &String| (!script.is_empty()).then(|| script.clone());
+                    Some((
+                        id.clone(),
+                        Declared::Module(Module::Stopped {
+                            stopped: Stopped { units, stop },
+                            breaks: script(breaks),
+                            mends: script(mends),
+                        }),
+                    ))
+                }
                 [id, kind, why] if kind == "unbreakable" => {
                     Some((id.clone(), Declared::Unbreakable(why.clone())))
                 }
@@ -89,6 +127,29 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
             }
         })
         .collect()
+}
+
+/// The units of a breakers line, each once, in the order it names them:
+/// none where it names none, a line no breaker is read from.
+fn distinct(units: &str) -> Vec<String> {
+    let mut each: Vec<String> = Vec::new();
+    for unit in units.split_whitespace() {
+        if !each.iter().any(|named| named == unit) {
+            each.push(unit.to_owned());
+        }
+    }
+    each
+}
+
+/// How a breaker's units are stopped, as its kind of line says: none for
+/// another kind.
+fn stop_of(kind: &str) -> Option<Stop> {
+    match kind {
+        "stopped" => Some(Stop::WithWhatRequiresThem),
+        "stopped-alone" => Some(Stop::Alone),
+        "stopped-by-script" => Some(Stop::ByTheScript),
+        _ => None,
+    }
 }
 
 /// What putting a broken thing back takes.
@@ -110,10 +171,14 @@ enum Undo {
     Remove(PathBuf),
     /// A script that mends it.
     Run(String),
+    /// Units held stopped, released and started again -- after the script
+    /// that mends the rest, where there is one.
+    Release { held: Held, mends: Option<String> },
 }
 
 impl Undo {
-    fn apply(self) -> Result<(), String> {
+    /// Put it back, the units held stopped released by `units`.
+    fn apply(self, units: held::Units<'_>) -> Result<(), String> {
         match self {
             Self::Write(path, content) => std::fs::write(&path, content).map_err(|error| {
                 format!(
@@ -178,6 +243,16 @@ impl Undo {
                 )
             }),
             Self::Run(script) => run(&script),
+            Self::Release { held, mends } => {
+                let mended = mends.as_deref().map_or(Ok(()), run);
+                let released = held.released(units);
+                let why: Vec<String> = mended.err().into_iter().chain(released.err()).collect();
+                if why.is_empty() {
+                    Ok(())
+                } else {
+                    Err(why.join("; "))
+                }
+            }
         }
     }
 }
@@ -192,6 +267,29 @@ fn scripted(breaks: &str, mends: String) -> Result<Undo, String> {
         return Ok(Undo::Run(mends));
     };
     let mended = run(&mends).map_or_else(
+        |why| format!("and mending what it did: {why}"),
+        |()| "what it did is mended".to_owned(),
+    );
+    Err(format!("{why}; {mended}"))
+}
+
+/// A claim broken by `stopped`'s units held stopped ([`held::held`]), and
+/// then by the script `breaks`, where there is one -- mended by `mends`,
+/// where there is one, and the units released and started again. A hold
+/// that fails is released by itself before `breaks` ran ([`held::held`]);
+/// where `breaks` fails, everything is mended all the same, and what that
+/// came to said beside why, as [`scripted`] does.
+fn stopped_and(
+    stopped: &Stopped,
+    (breaks, mends): (Option<&str>, Option<String>),
+    units: held::Units<'_>,
+) -> Result<Undo, String> {
+    let held = held::held(stopped, units)?;
+    let undo = Undo::Release { held, mends };
+    let Some(Err(why)) = breaks.map(run) else {
+        return Ok(undo);
+    };
+    let mended = undo.apply(units).map_or_else(
         |why| format!("and mending what it did: {why}"),
         |()| "what it did is mended".to_owned(),
     );
@@ -696,24 +794,21 @@ fn planted(root: &Path, name: &str, content: &[u8]) -> Result<Undo, String> {
 /// Claims broken one at a time, as whoever runs the machine says on its line
 /// (docs/boot/testd.md, "Asked on its line"), each with what mends it, until
 /// it is told to.
-pub(crate) struct OneByOne {
+pub(crate) struct OneByOne<'a> {
     declared: BTreeMap<String, Declared>,
     mending: BTreeMap<String, Undo>,
-    /// What asks systemd's manager to forget its units' starts.
-    manager: String,
-    /// What a mend waits for.
-    startup: systemd::Startup,
+    /// The manager it asks.
+    machine: systemd::Machine<'a>,
 }
 
-impl OneByOne {
+impl<'a> OneByOne<'a> {
     /// With the breakers file the build wrote, and the manager it asks,
     /// `machine`.
-    pub(crate) fn new(breakers: &str, machine: systemd::Machine<'_>) -> Self {
+    pub(crate) fn new(breakers: &str, machine: systemd::Machine<'a>) -> Self {
         Self {
             declared: declared(breakers),
             mending: BTreeMap::new(),
-            manager: machine.forget.to_owned(),
-            startup: machine.startup,
+            machine,
         }
     }
 
@@ -725,13 +820,13 @@ impl OneByOne {
         }
         let undo = match self.declared.get(&claim.id) {
             Some(Declared::Unbreakable(why)) => return Err(why.clone()),
-            Some(Declared::Commands { breaks, mends }) => systemd::forget_starts(&self.manager)
-                .and_then(|()| scripted(breaks, mends.clone()))
+            Some(Declared::Module(module)) => systemd::forget_starts(self.machine.forget)
+                .and_then(|()| by_its_module(module, self.machine.units))
                 .map_err(|why| format!("it could not be broken: {why}"))?,
             None => {
                 let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
                 let planned = by_its_kind(&claim.kind, &fields)?;
-                systemd::forget_starts(&self.manager)
+                systemd::forget_starts(self.machine.forget)
                     .and_then(|()| applied(planned))
                     .map_err(|why| format!("it could not be broken: {why}"))?
             }
@@ -748,13 +843,20 @@ impl OneByOne {
             .mending
             .remove(id)
             .ok_or_else(|| "it is not broken".to_owned())?;
-        mend(
-            undo,
-            systemd::Machine {
-                forget: &self.manager,
-                startup: self.startup,
-            },
-        )
+        mend(undo, self.machine)
+    }
+}
+
+/// Break a claim as its module says, `module`: its scripts, or its units
+/// held stopped by `units` and its scripts -- what mends it, or why not.
+fn by_its_module(module: &Module, units: held::Units<'_>) -> Result<Undo, String> {
+    match module {
+        Module::Commands { breaks, mends } => scripted(breaks, mends.clone()),
+        Module::Stopped {
+            stopped,
+            breaks,
+            mends,
+        } => stopped_and(stopped, (breaks.as_deref(), mends.clone()), units),
     }
 }
 
@@ -801,8 +903,10 @@ fn broken(
     let manager = machine.forget;
     let undo = match declared {
         Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
-        Some(Declared::Commands { breaks, mends }) => {
-            match systemd::forget_starts(manager).and_then(|()| scripted(breaks, mends.clone())) {
+        Some(Declared::Module(module)) => {
+            match systemd::forget_starts(manager)
+                .and_then(|()| by_its_module(module, machine.units))
+            {
                 Ok(undo) => undo,
                 Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
             }
@@ -825,6 +929,12 @@ fn broken(
     let failed = why_failed(asked_until((claim, ask), patience.breaking, |answer| {
         !answer.holds()
     }));
+    // What the manager said of the units held stopped, read before the mend
+    // starts them: what started one again, or asked to, where something did.
+    let said = match (&failed, &undo) {
+        (None, Undo::Release { held, .. }) => format!("; {}", held.said(machine.units)),
+        _ => String::new(),
+    };
     let mended = mend(undo, machine);
     let again = asked_until((claim, ask), patience.mending, Answer::holds);
     match (failed, mended, again) {
@@ -835,7 +945,7 @@ fn broken(
         (_, Ok(()), again) if !again.holds() => {
             Broken::Unmended(format!("it does not hold again: {}", again.detail()))
         }
-        (None, Ok(()), _) => Broken::Held("it held while it was broken".to_owned()),
+        (None, Ok(()), _) => Broken::Held(format!("it held while it was broken{said}")),
         (Some(why), Ok(()), _) => Broken::Failed(why),
     }
 }
@@ -848,7 +958,7 @@ fn broken(
 /// wrong all the same: a thing left broken would break the claims after it.
 fn mend(undo: Undo, machine: systemd::Machine<'_>) -> Result<(), String> {
     let forgotten = systemd::forget_starts(machine.forget);
-    undo.apply()
+    undo.apply(machine.units)
         .and(forgotten)
         .and_then(|()| systemd::finished_starting(machine.startup))
 }
@@ -955,11 +1065,12 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, broken, by_its_kind,
+        BROKEN, Broken, ByItsKind, Declared, Module, OneByOne, Patience, Undo, broken, by_its_kind,
         declared, keymap_broken, run_over,
     };
     use crate::answer::{self, Answer};
     use crate::claim::Claim;
+    use crate::held::{self, Stop, Stopped};
     use crate::systemd::tests::stand_in::Manager;
 
     fn claim(kind: &str, fields: &[&str]) -> Claim {
@@ -1031,7 +1142,9 @@ mod tests {
             (Undo::Remove(in_gone.clone()), "could not be taken away"),
         ];
         for (undo, says) in undone {
-            let why = undo.apply().expect_err("nothing there to put back");
+            let why = undo
+                .apply(held::MACHINE)
+                .expect_err("nothing there to put back");
             assert!(
                 why.contains(says) && why.ends_with("No such file or directory (os error 2)"),
                 "{why}"
@@ -1101,10 +1214,10 @@ mod tests {
         )]);
         let temporary = scratch("used-up");
         let marked = temporary.path().join("broke");
-        let script = Declared::Commands {
+        let script = Declared::Module(Module::Commands {
             breaks: format!("touch '{}'", marked.display()),
             mends: format!("rm '{}'", marked.display()),
-        };
+        });
         let imported = machine.at("/srv/import/readings.csv");
         let asks = std::cell::Cell::new(0);
         let importing = |claim: &Claim| {
@@ -1170,24 +1283,275 @@ mod tests {
     }
 
     #[test]
+    fn the_specification_s_breakers_are_read_as_it_writes_them() {
+        let written = SPECIFIED
+            .lines()
+            .skip_while(|line| !line.starts_with("system:hostname/live\tcommands\t"))
+            .take_while(|line| !line.starts_with("```"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let read = declared(&written);
+        assert_eq!(read.len(), 3, "{written}");
+        let Declared::Module(Module::Stopped {
+            stopped,
+            breaks,
+            mends,
+        }) = &read["memory:zram/swap"]
+        else {
+            panic!("{:?}", read["memory:zram/swap"]);
+        };
+        assert_eq!(
+            stopped,
+            &Stopped {
+                units: vec!["dev-zram0.swap".to_owned()],
+                stop: Stop::WithWhatRequiresThem,
+            }
+        );
+        assert_eq!(breaks, &None);
+        assert!(
+            mends
+                .as_deref()
+                .is_some_and(|mends| mends.ends_with("; udevadm settle")),
+            "{mends:?}"
+        );
+    }
+
+    #[test]
     fn the_breakers_file_is_read_as_the_document_writes_it() {
         let read = declared(
             "system:hostname/live\tcommands\thostname broken-by-a-test\thostname 'gw'\n\
              system:locale/live\tunbreakable\tthe daemon's own environment\n\
+             time:kept\tstopped\tatomos-time.service\trm -f /run/x\t\n\
+             ssh:host_key_agent\tstopped-alone\ta.service b.socket a.service\t\tsystemctl start c\n\
+             mounts:mounted/home\tstopped-by-script\thome.mount\tumount --lazy /home\t\n\
+             a:b\tstopped-otherwise\ta.service\t\t\n\
+             a:c\tstopped\t \tx\t\n\
              not a line the build writes\n",
         );
         assert_eq!(
+            read["time:kept"],
+            Declared::Module(Module::Stopped {
+                stopped: Stopped {
+                    units: vec!["atomos-time.service".to_owned()],
+                    stop: Stop::WithWhatRequiresThem,
+                },
+                breaks: Some("rm -f /run/x".to_owned()),
+                mends: None,
+            })
+        );
+        assert_eq!(
+            read["ssh:host_key_agent"],
+            Declared::Module(Module::Stopped {
+                stopped: Stopped {
+                    units: vec!["a.service".to_owned(), "b.socket".to_owned()],
+                    stop: Stop::Alone,
+                },
+                breaks: None,
+                mends: Some("systemctl start c".to_owned()),
+            })
+        );
+        assert_eq!(
             read["system:hostname/live"],
-            Declared::Commands {
+            Declared::Module(Module::Commands {
                 breaks: "hostname broken-by-a-test".to_owned(),
                 mends: "hostname 'gw'".to_owned(),
-            }
+            })
         );
         assert_eq!(
             read["system:locale/live"],
             Declared::Unbreakable("the daemon's own environment".to_owned())
         );
-        assert_eq!(read.len(), 2);
+        assert_eq!(
+            read["mounts:mounted/home"],
+            Declared::Module(Module::Stopped {
+                stopped: Stopped {
+                    units: vec!["home.mount".to_owned()],
+                    stop: Stop::ByTheScript,
+                },
+                breaks: Some("umount --lazy /home".to_owned()),
+                mends: None,
+            })
+        );
+        // A unit named twice is held once; a line that names none, or
+        // stops otherwise, is read as no breaker.
+        assert_eq!(read.len(), 5);
+        assert!(!read.contains_key("a:c") && !read.contains_key("a:b"));
+    }
+
+    /// The breaker of a claim untrue while `units` are stopped.
+    fn stopping(units: &[&str], breaks: Option<&str>, mends: Option<&str>) -> Declared {
+        Declared::Module(Module::Stopped {
+            stopped: Stopped {
+                units: units.iter().map(|unit| (*unit).to_owned()).collect(),
+                stop: Stop::WithWhatRequiresThem,
+            },
+            breaks: breaks.map(str::to_owned),
+            mends: mends.map(str::to_owned),
+        })
+    }
+
+    #[test]
+    fn a_claim_untrue_while_its_unit_is_stopped_fails_while_held_and_holds_once_released() {
+        let manager = Manager::forgetting();
+        let stopped = manager.units.stopped("a.service");
+        // The unit runs while its mark of being stopped is not there.
+        let runs = claim(
+            "command-succeeds",
+            &["test", "!", "-e", &stopped.display().to_string()],
+        );
+        let came = broken(
+            &runs,
+            Some(&stopping(&["a.service"], None, None)),
+            QUICK,
+            manager.machine(),
+            &answer::about,
+        );
+        assert!(matches!(came, Broken::Failed(_)), "{came:?}");
+        // Started again, and nothing of the hold left.
+        assert!(!stopped.exists());
+        assert!(!manager.units.drop_in("a.service").exists());
+        // systemd forgot before the breaking and before the mend.
+        assert_eq!(manager.times_asked(), 2);
+    }
+
+    #[test]
+    fn a_claim_that_held_while_its_units_were_held_says_what_the_manager_said() {
+        let manager = Manager::forgetting();
+        let came = broken(
+            &claim("command-succeeds", &["true"]),
+            Some(&stopping(&["a.service"], None, None)),
+            QUICK,
+            manager.machine(),
+            &answer::about,
+        );
+        assert_eq!(
+            came,
+            Broken::Held(
+                "it held while it was broken; the manager said nothing of a.service since it \
+                 was held"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn a_hold_and_a_script_that_fail_are_said_and_nothing_is_left_held() {
+        let manager = Manager::forgetting();
+        let temporary = scratch("held-scripts");
+        let mended = temporary.path().join("mended");
+        let runs = claim("command-succeeds", &["true"]);
+        // The rest of the breaking fails: the rest mended, the unit released.
+        let came = broken(
+            &runs,
+            Some(&stopping(
+                &["a.service"],
+                Some("echo partway >&2; false"),
+                Some(&format!("touch {}", mended.display())),
+            )),
+            QUICK,
+            manager.machine(),
+            &answer::about,
+        );
+        assert_eq!(
+            came,
+            Broken::Unmended(
+                "it could not be broken: \"echo partway >&2; false\" failed: partway; what it \
+                 did is mended"
+                    .to_owned()
+            )
+        );
+        assert!(mended.exists());
+        assert!(!manager.units.stopped("a.service").exists());
+        assert!(!manager.units.drop_in("a.service").exists());
+        // A unit that will not stop: released, and said.
+        let came = broken(
+            &runs,
+            Some(&stopping(&["refused.service"], Some("false"), None)),
+            QUICK,
+            manager.machine(),
+            &answer::about,
+        );
+        let Broken::Unmended(why) = came else {
+            panic!("{came:?}");
+        };
+        assert!(
+            why.starts_with("it could not be broken: ")
+                && why.ends_with("they are released and started again"),
+            "{why}"
+        );
+        // A mend whose script fails: said, the units released all the same.
+        let came = broken(
+            &runs,
+            Some(&stopping(
+                &["a.service"],
+                None,
+                Some("echo stuck >&2; false"),
+            )),
+            QUICK,
+            manager.machine(),
+            &answer::about,
+        );
+        assert_eq!(
+            came,
+            Broken::Unmended("\"echo stuck >&2; false\" failed: stuck".to_owned())
+        );
+        assert!(!manager.units.stopped("a.service").exists());
+        // The breaking, its mend and the start after it failing: each said.
+        let came = broken(
+            &runs,
+            Some(&stopping(
+                &["unstartable.service"],
+                Some("echo partway >&2; false"),
+                Some("echo stuck >&2; false"),
+            )),
+            QUICK,
+            manager.machine(),
+            &answer::about,
+        );
+        let Broken::Unmended(why) = came else {
+            panic!("{came:?}");
+        };
+        assert!(
+            why.starts_with(
+                "it could not be broken: \"echo partway >&2; false\" failed: partway; and \
+                 mending what it did: \"echo stuck >&2; false\" failed: stuck; "
+            ) && why.ends_with("failed: Failed to start unstartable.service"),
+            "{why}"
+        );
+        assert!(!manager.units.drop_in("unstartable.service").exists());
+    }
+
+    #[test]
+    fn units_held_one_by_one_are_released_as_told_and_a_lost_hold_is_said() {
+        let manager = Manager::forgetting();
+        let held = claim("command-succeeds", &["true"]);
+        let mut one_by_one = OneByOne::new(
+            "a:b\tstopped\ta.service\t\techo stuck >&2; false\n",
+            manager.machine(),
+        );
+        assert_eq!(one_by_one.broke(&held), Ok(()));
+        assert!(manager.units.stopped("a.service").exists());
+        // Its drop-in taken away behind the daemon's back, and its mend's
+        // script failing: both said.
+        std::fs::remove_file(manager.units.drop_in("a.service")).expect("taken away");
+        let why = one_by_one.mended("a:b").expect_err("both failed");
+        assert!(
+            why.starts_with("\"echo stuck >&2; false\" failed: stuck; ")
+                && why.contains("a.service.d/atomos-held.conf: "),
+            "{why}"
+        );
+        assert!(!manager.units.stopped("a.service").exists());
+        // Its drop-in taken away alone: the release says so.
+        let mut one_by_one = OneByOne::new("a:b\tstopped\ta.service\t\t\n", manager.machine());
+        assert_eq!(one_by_one.broke(&held), Ok(()));
+        std::fs::remove_file(manager.units.drop_in("a.service")).expect("taken away");
+        let why = one_by_one.mended("a:b").expect_err("released partway");
+        assert!(why.contains("a.service.d/atomos-held.conf: "), "{why}");
+        // A hold that fails one by one is said as the breaker's.
+        let mut one_by_one =
+            OneByOne::new("a:b\tstopped\trefused.service\t\t\n", manager.machine());
+        let why = one_by_one.broke(&held).expect_err("refused");
+        assert!(why.starts_with("it could not be broken: "), "{why}");
     }
 
     #[test]
@@ -1323,19 +1687,19 @@ mod tests {
         std::fs::write(&path, "gw\n").expect("written");
         let path = path.display().to_string();
         // A breaker that changes something else: the claim holds through it.
-        let elsewhere = Declared::Commands {
+        let elsewhere = Declared::Module(Module::Commands {
             breaks: "true".to_owned(),
             mends: "true".to_owned(),
-        };
+        });
         assert!(matches!(
             quick(&claim("file-equals", &[&path, "gw"]), Some(&elsewhere)),
             Broken::Held(_)
         ));
         // One that cannot run is a breaker that is wrong.
-        let refused = Declared::Commands {
+        let refused = Declared::Module(Module::Commands {
             breaks: "false".to_owned(),
             mends: "true".to_owned(),
-        };
+        });
         assert!(matches!(
             quick(&claim("file-equals", &[&path, "gw"]), Some(&refused)),
             Broken::Unmended(_)
@@ -1679,10 +2043,10 @@ mod tests {
         std::fs::write(&path, "gw\n").expect("written");
         let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
         let marked = at.join("broke");
-        let script = Declared::Commands {
+        let script = Declared::Module(Module::Commands {
             breaks: format!("touch '{}'", marked.display()),
             mends: "true".to_owned(),
-        };
+        });
         let refused = "it could not be broken: systemd did not forget its units' starts: Access \
                        denied";
 
@@ -1743,10 +2107,10 @@ mod tests {
         std::fs::write(&path, "gw\n").expect("written");
         let quoted = super::quoted(&path);
         let path_text = path.display().to_string();
-        let partway = Declared::Commands {
+        let partway = Declared::Module(Module::Commands {
             breaks: format!("echo broken > {quoted} && false"),
             mends: format!("echo gw > {quoted}"),
-        };
+        });
         let came = quick(&claim("file-equals", &[&path_text, "gw"]), Some(&partway));
         assert!(
             matches!(&came, Broken::Unmended(why) if why.starts_with("it could not be broken: ")
@@ -1755,10 +2119,10 @@ mod tests {
         );
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         // A mending that fails too says why, beside the breaking's.
-        let unmendable = Declared::Commands {
+        let unmendable = Declared::Module(Module::Commands {
             breaks: format!("echo broken > {quoted} && false"),
             mends: "echo cannot >&2; false".to_owned(),
-        };
+        });
         let came = quick(
             &claim("file-equals", &[&path_text, "gw"]),
             Some(&unmendable),
@@ -1808,7 +2172,7 @@ mod tests {
         // mode with it, and the copy gone.
         let undo = super::copied_aside(&back, &aside).expect("moved aside");
         assert!(!back.exists() && aside.join("two").exists());
-        undo.apply().expect("mended");
+        undo.apply(held::MACHINE).expect("mended");
         assert_eq!(
             std::fs::read_to_string(back.join("two")).expect("back"),
             "2"
@@ -1822,7 +2186,7 @@ mod tests {
         let undo = super::copied_aside(&back, &aside).expect("moved aside");
         std::fs::create_dir(&back).expect("what was left");
         std::fs::write(back.join("one"), "1").expect("written");
-        undo.apply().expect("mended");
+        undo.apply(held::MACHINE).expect("mended");
         assert_eq!(
             std::fs::read_to_string(back.join("two")).expect("back"),
             "2"

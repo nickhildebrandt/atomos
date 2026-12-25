@@ -715,14 +715,10 @@ fn mounted(path: &str, not: bool) -> Breaker {
             mends: format!("umount {}", super::quoted(path)),
         };
     }
-    let unit = format!(
-        "\"$(systemd-escape --path --suffix=mount {})\"",
-        super::quoted(path)
-    );
-    Breaker::Commands {
-        breaks: format!("systemctl stop {unit}"),
-        mends: format!("systemctl start {unit}"),
-    }
+    super::stopped(format!(
+        "{}.mount",
+        crate::schema::mounts::escaped_path(path)
+    ))
 }
 
 /// How a file's test is broken: as its kind is, where the daemon breaks a
@@ -750,15 +746,16 @@ fn file_breaker(name: &str, path: &str, contains: Option<&str>, not: bool) -> Br
     }
 }
 
-/// How a unit's test is broken: the unit stopped -- or, where it is not to
-/// be active, started -- and put back.
+/// How a unit's test is broken: the unit stopped and held so -- or, where
+/// it is not to be active, started -- and put back.
 fn started_otherwise(unit: &str, not: bool) -> Breaker {
-    let (stop, start) = (
-        format!("systemctl stop {}", super::quoted(unit)),
-        format!("systemctl start {}", super::quoted(unit)),
-    );
-    let (breaks, mends) = if not { (start, stop) } else { (stop, start) };
-    Breaker::Commands { breaks, mends }
+    if !not {
+        return super::stopped(unit);
+    }
+    Breaker::Commands {
+        breaks: format!("systemctl start {}", super::quoted(unit)),
+        mends: format!("systemctl stop {}", super::quoted(unit)),
+    }
 }
 
 /// A unit active, or not: asked as every derived claim asks a unit, so

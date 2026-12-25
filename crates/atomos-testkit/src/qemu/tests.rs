@@ -1802,6 +1802,59 @@ mod told {
     }
 
     #[test]
+    fn one_claim_s_line_is_answered_by_the_daemon_s_first_whole_line_about_it() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine =
+            super::ended_before_its_line(temporary.path(), "[    0.000000] Secure boot enabled\n");
+        let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
+        machine.asked = Some(ours);
+        let serial = machine.serial.clone();
+        let answering = std::thread::spawn(move || {
+            let mut heard = String::new();
+            std::io::BufReader::new(daemon)
+                .read_line(&mut heard)
+                .expect("a line told");
+            let mut console = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&serial)
+                .expect("the console");
+            // Another claim's line first; then a line in two writes, the
+            // second ending it.
+            console
+                .write_all(b"kernel: x\nTESTD ok a:bc [a:2]\nTESTD failed a:b [a:1]")
+                .expect("said");
+            console
+                .write_all(b"\tnot so\nTESTD ok c:d [c:1]\n")
+                .expect("said");
+            heard
+        });
+        let answer = machine.told_of_one("ask a:b", crate::timeout::Timeout::Answer.duration());
+        assert_eq!(answering.join().expect("it answered"), "ask a:b\n");
+        // The first whole answer is, a line in two writes waited for.
+        assert_eq!(answer, "TESTD failed a:b [a:1]\tnot so\n");
+        for (said, answer) in [
+            ("TESTD broke a:b\n", Some("TESTD broke a:b\n")),
+            (
+                "x TESTD mended a:b\twhy\nTESTD ok a:b\n",
+                Some("TESTD mended a:b\twhy\n"),
+            ),
+            ("TESTD broken held a:b\n", None),
+            ("TESTD ok a:b", None),
+            ("TESTD ok c:d [c:1]\n", None),
+            (
+                "[ 43.6] atomos-testd[548]: TESTD broke a:b\r\n",
+                Some("TESTD broke a:b\r\n"),
+            ),
+            (
+                "TESTD broke a:b:c\nTESTD broke a:b\n",
+                Some("TESTD broke a:b\n"),
+            ),
+        ] {
+            assert_eq!(super::super::one_in(said, "a:b"), answer, "{said:?}");
+        }
+    }
+
+    #[test]
     #[should_panic(expected = "no answer to \"ask\" within")]
     fn a_line_the_daemon_never_answers_ends_in_a_panic_that_says_which() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");

@@ -309,10 +309,7 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     );
     assert_eq!(
         listening.breaker,
-        Breaker::Commands {
-            breaks: "systemctl stop 'atomos-scand.socket'".to_owned(),
-            mends: "systemctl start 'atomos-scand.socket'".to_owned(),
-        }
+        Breaker::Stopped(crate::expectations::Stopped::units(["atomos-scand.socket"]))
     );
     let at = claim("hardening:listening_at/atomos-scand.socket");
     assert_eq!(

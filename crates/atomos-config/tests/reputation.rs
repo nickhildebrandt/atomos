@@ -11,7 +11,7 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
 use atomos_config::threats::{blocking, country_set, fetched, left_out, narrowings};
 use atomos_feeds::feed::Feed;
 
@@ -626,11 +626,9 @@ fn the_fetcher_s_request_to_fill_the_sets_is_claimed_taken_wherever_they_are_fil
     // starting it, which starts the loader for a request already there.
     assert_eq!(
         claimed[0].breaker,
-        Breaker::Commands {
-            breaks: "systemctl stop atomos-feeds-sets.path && : > '/run/atomos-feeds/listed'"
-                .to_owned(),
-            mends: "systemctl start atomos-feeds-sets.path".to_owned(),
-        }
+        Breaker::Stopped(
+            Stopped::units(["atomos-feeds-sets.path"]).then(": > '/run/atomos-feeds/listed'")
+        )
     );
     // Nothing forwarded: the service's countries alone.
     config.firewall.routes.clear();
