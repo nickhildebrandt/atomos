@@ -318,6 +318,14 @@ pub enum Check {
         /// Argument vector, without a shell.
         argv: Vec<String>,
     },
+    /// Running this command exits 0, and its report of a person's suite --
+    /// JUnit, CTRF or TAP -- has no failed case, each `<id>/<case>` (0277 §5).
+    CommandReports {
+        /// Argument vector, without a shell.
+        argv: Vec<String>,
+        /// The report's absolute path on the machine, removed before the run.
+        report: String,
+    },
     /// Running this command fails, and what it complained of -- its standard
     /// error, never its output -- contains this substring.
     ///

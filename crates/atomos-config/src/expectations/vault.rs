@@ -21,12 +21,12 @@
 use super::bus::BUS;
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why, dropped_in};
 use crate::machine::Subsystem;
+use crate::schema::Config;
 use crate::schema::secret_floor::SecretField;
 use crate::schema::vault::{
     BARRIER_UNIT, CARRIED, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_UNIT, KEYBOARD_OPTION,
     KEYRING_UNIT, OPENED_UNIT, POOLS_PHASE, PROGRAM, SEALED, Unlock,
 };
-use crate::schema::{Config, Target};
 
 /// The vault's gate's unit, as the build writes it (Q-499).
 const GATE: &str = "/etc/systemd/system/atomos-vault-opened.service";
@@ -341,7 +341,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // Asked on the serial line as well where the console is the screen:
     // every machine but a virtual one, whose console is the serial line,
     // which the console's agent asks on (Q-075).
-    if way == Unlock::Passphrase && config.target.value != Target::Vm {
+    if way == Unlock::Passphrase && !config.target.value.virtual_machine() {
         claims.push(asked_on_the_serial_line(origin()));
     }
     [

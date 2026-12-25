@@ -273,6 +273,23 @@ impl Ran {
     }
 }
 
+#[cfg(test)]
+impl Ran {
+    /// What a command did that exited with `code`, saying `said` on its
+    /// standard output: a test's stand-in for a run.
+    pub(crate) fn exited_with(code: i32, said: &str) -> Self {
+        Self {
+            worked: code == 0,
+            status: format!("exit status: {code}"),
+            code: Some(code),
+            printed: said.to_owned(),
+            bytes: said.as_bytes().to_vec(),
+            said: said.to_owned(),
+            whole: true,
+        }
+    }
+}
+
 /// Why a program a claim asks said nothing to judge it by: it could not be
 /// started -- the machine's own answer that it has no such program, another
 /// answer ([`Outcome::Otherwise`](super::Outcome::Otherwise)) -- or it did
