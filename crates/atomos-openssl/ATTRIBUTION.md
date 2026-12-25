@@ -253,6 +253,33 @@ Added for atomos:
   context whose choice was not kept, a list not of the wire's form, and
   the exporter's keys the same at both ends under RFC 8915's label and
   contexts and another under another (`raw::ssl::tests`).
+- For the reactor's TLS over sockets that do not wait and the edge's
+  session tickets (decision 0381; decision 0261 as amended on
+  2026-12-25), taken from rust-openssl 0.10.83 on 2026-12-25 and trimmed
+  as the rest: `SslStream::{new, connect, accept, ssl_read, ssl_write}`,
+  `ConnectConfiguration::into_ssl`, `SslContextBuilder::clear_options`,
+  `SslRef::{session, set_session, set_alpn_protos}` with `SslSession`
+  and no method of its, and `select_next_proto`. Changed from upstream:
+  `SslRef::session` answers a session of the caller's own
+  (`SSL_get1_session`), not one borrowed from the connection
+  (`SSL_get_session`); `set_session` is safe, since OpenSSL takes a
+  reference of its own and a session it cannot resume is one it makes
+  anew; and the choice `select_next_proto` answers is always the
+  client's own entry, which OpenSSL 3.3 and later point into the
+  server's list for. Atomos's own, upstream having neither:
+  `SslContextBuilder::set_session_timeout` (`SSL_CTX_set_timeout`, in
+  seconds as a `u32`), and the ticket keys over OpenSSL 3's EVP callback,
+  `SslContextBuilder::set_ticket_keys` over
+  `SSL_CTX_set_tlsext_ticket_key_evp_cb`: the caller asked for a
+  `TicketKey` to seal under or to open a ticket's name and IV by, its
+  secrets drawn into a box of their own and wiped as it is dropped, a
+  ticket opened answered with a new one issued in its place, and a
+  panic caught at the boundary and resumed once the handshake has
+  returned (OS-8). Their tests: a ticket sealed and opened under a key by
+  its name and IV and replaced once opened, one whose key is not
+  answered passed over for a full handshake, a panic of the keys, a
+  choice from the client's list in the server's order, and a client's
+  connection offering its own protocols (`raw::ssl::tests`).
 - The tests of the binding itself: `bindings.list` and `ffi.rs` name the
   same symbols, the list is sorted, a version before 3.5 is refused, and
   the test program's own ELF image needs libcrypto's `OPENSSL_3.5.0`
