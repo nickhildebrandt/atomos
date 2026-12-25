@@ -17,7 +17,8 @@
 //! field had drifted the same way, apart on what a backslash before any other
 //! character is. No crate both sides may reach held either (§5d rule 28), so
 //! this one holds both: each kind of line, by its word and the number of its
-//! fields, and how a field is escaped. It depends on nothing of this project.
+//! fields, and how a field is escaped. It depends on nothing of this project
+//! but the one CRC-32 its records are checked with (`atomos-crc`).
 //!
 //! ## The line
 //!
@@ -46,7 +47,17 @@
 //!
 //! What the test daemon says of each claim, inside the machine and as the
 //! prober, is a line `atomos test` reads its record of the run from; that
-//! line is held here too ([`answer`]).
+//! line is held here too ([`answer`]). Each line the daemon says travels to
+//! the harness as a record on its own port, never on the serial console
+//! other writers share ([`record`]): the daemon writes it, `atomos test`
+//! and the test kit read it, by one definition. What of a daemon's log is
+//! lost -- what is no record, but the one stretch a reset the test declared
+//! may cut -- is reckoned once for both readers too ([`lost`]); and so is
+//! whether a round's answers add up to the summary the daemon ended it with
+//! ([`summary`]), which the daemon writes by the same definition. How the
+//! breaking run says each claim came out of being broken, with what it was
+//! answered while broken and once mended, is held here as well
+//! ([`broken`]).
 //!
 //! ## A service's coverage
 //!
@@ -83,12 +94,16 @@
 #![forbid(unsafe_code)]
 
 pub mod answer;
+pub mod broken;
 pub mod clock;
 pub mod coverage;
 pub mod early;
 pub mod handed;
+pub mod lost;
 pub mod patience;
+pub mod record;
 pub mod selection;
+pub mod summary;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -159,6 +174,10 @@ pub enum Kind {
     /// where the machine ships its metrics there too (roadmap M7.2), `-`
     /// where it does not.
     Telemetry,
+    /// The security receiver the machine sends its security events to
+    /// (roadmap M7.55): its address, as the project's `telemetry.security.to`
+    /// names it.
+    Siem,
     /// A file an operator's test places on the machine just before it is
     /// asked, and removes after it (roadmap M3.151, decision 0277 §4): the
     /// test's claim, the path it is placed at, its mode in octal or `-`
@@ -178,7 +197,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Resolver,
         Self::Clock,
         Self::Offset,
@@ -197,6 +216,7 @@ impl Kind {
         Self::Feed,
         Self::Hub,
         Self::Telemetry,
+        Self::Siem,
         Self::Fixture,
         Self::Screen,
         Self::Member,
@@ -224,6 +244,7 @@ impl Kind {
             Self::Feed => "feed",
             Self::Hub => "hub",
             Self::Telemetry => "telemetry",
+            Self::Siem => "siem",
             Self::Fixture => "fixture",
             Self::Screen => "screen",
             Self::Member => "member",
@@ -234,7 +255,9 @@ impl Kind {
     #[must_use]
     pub const fn fields(self) -> usize {
         match self {
-            Self::Clock | Self::Offset | Self::Vault | Self::Screen | Self::Member => 1,
+            Self::Clock | Self::Offset | Self::Vault | Self::Siem | Self::Screen | Self::Member => {
+                1
+            }
             Self::Resolver
             | Self::Gateway
             | Self::Name
@@ -647,7 +670,7 @@ mod tests {
             Kind::listed(),
             "`resolver`, `clock`, `offset`, `page`, `tunnel`, `gateway`, `vault`, `provider`, \
              `name`, `mount`, `pool`, `partition`, `floor`, `dyndns`, `radio`, `feed`, `hub`, \
-             `telemetry`, `fixture`, `screen` or `member`"
+             `telemetry`, `siem`, `fixture`, `screen` or `member`"
         );
     }
 
