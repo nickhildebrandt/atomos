@@ -192,6 +192,146 @@ fn reached_within(
     }
 }
 
+/// What a machine's kernel says last as it stops (`kernel/reboot.c`):
+/// halted, powered off, or started again.
+pub const STOPPED: [&str; 3] = [
+    "reboot: System halted",
+    "reboot: Power down",
+    "reboot: Restarting system",
+];
+
+/// What logind says as a machine's power button stops it, the reason of an
+/// ordinary shutdown: `systemd-logind[471]: Powering off...`.
+pub const POWERING_OFF: &str = "Powering off...";
+
+/// How long a stop on purpose may take, by the kernel's clock, from the
+/// line that says why to the kernel's last word ([`stopped_within`]):
+/// taken from measurement 0358. A stop held by a unit its stop signal never
+/// reaches waits for systemd's limit of 90 s, or for the program's own end
+/// -- two minutes for the minimum's wait for the clock -- and the slowest
+/// stop not held there took 2.63 s (the desktop's power-off; a halt 1.58 s,
+/// atomos-init's own in milliseconds). Half a minute is a third of the
+/// shortest hold and more than ten times the slowest stop: a liveness bound
+/// (§5d rule 45), which a hold breaks and load does not -- load stretches a
+/// stop of seconds by a factor, it does not wait for a limit. Its own, not a
+/// [`Timeout`]: a category is a wait's patience, which may grow, and this
+/// bound grows only with the measurement.
+pub const STOP_BOUND: Duration = Duration::from_secs(30);
+
+/// What systemd says on the console of a stop that waits on a unit its
+/// signal did not end: the state it entered for the stop timed out (`State
+/// 'stop-sigterm' timed out. Killing.`), or the stop's job ran long enough
+/// to be shown running (`Job atomos-update-floor.service/stop running (2s /
+/// 5min)`) -- measurement 0358's console, both. No clock in it.
+const WAITED_ON: [(&str, &str); 2] = [("State 'stop-", "' timed out"), ("Job ", "/stop running (")];
+
+/// How long a machine took to stop, by the kernel's clock: from the first
+/// line of `said` -- its plain console ([`crate::qemu::plain`]) -- holding
+/// `reason`, at its stamp, or at the first stamped line after it where the
+/// line has none (`atomos-init` writes its reasons to the console, not to
+/// the kernel's log, after the waits it names: a stop is timed from its
+/// reason on, never with what came before it); to the first of the
+/// kernel's last words ([`STOPPED`]) after it. None where no line holds
+/// `reason`, or the machine said no stamped last word after it.
+#[must_use]
+pub fn stop_took(said: &str, reason: &str) -> Option<Duration> {
+    let last = |line: &str| STOPPED.iter().any(|word| line.contains(word));
+    let mut stamped = said
+        .lines()
+        .skip_while(|line| !line.contains(reason))
+        .filter_map(|line| Some((line, kernel_time(line)?)));
+    let (first, from) = stamped.next()?;
+    if last(first) {
+        return Some(Duration::ZERO);
+    }
+    let (_, to) = stamped.find(|(line, _)| last(line))?;
+    Some(to.saturating_sub(from))
+}
+
+/// The first line of `said` from the one holding `reason` on in which
+/// systemd says its stop waited on a unit ([`WAITED_ON`]).
+fn waited_on<'said>(said: &'said str, reason: &str) -> Option<&'said str> {
+    said.lines()
+        .skip_while(|line| !line.contains(reason))
+        .find(|line| {
+            WAITED_ON
+                .iter()
+                .any(|(first, then)| line.find(first).is_some_and(|at| line[at..].contains(then)))
+        })
+}
+
+/// A stop held up: a machine that did not stop within [`STOP_BOUND`] of
+/// the reason it stopped for, or whose systemd said it waited on a unit
+/// ([`stopped_within`]).
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[error(
+    "a stop held up: from {reason:?} to the kernel's last word{took}, its liveness bound \
+     {within:?}{waited}\n\
+     its slowest stretch since: {stretch}\n\
+     what it said, the journal on its console:\n{said}",
+    took = took.map_or_else(
+        || " no stamped time: it said no last word after it".to_owned(),
+        |took| format!(" {:.2} s by the kernel's clock", took.as_secs_f64())
+    ),
+    waited = waited.as_ref().map_or_else(String::new, |line| format!(
+        "; systemd waited on a unit its stop did not end: {line:?}"
+    )),
+    stretch = since(said, reason)
+)]
+pub struct HeldStop {
+    /// What the line holds that the machine stopped for.
+    pub reason: String,
+    /// How long it may take.
+    pub within: Duration,
+    /// How long it took, where it stopped at all.
+    pub took: Option<Duration>,
+    /// The line in which systemd said its stop waited on a unit, if any.
+    pub waited: Option<String>,
+    /// Everything the machine said, escape sequences taken out.
+    pub said: String,
+}
+
+/// The slowest stretch of what a machine `said` from the first line
+/// holding `reason` on, as a failure says it: the wait that held its stop
+/// up, and the line that ended it -- the waiting program's own, or
+/// systemd's where it ended the wait.
+fn since(said: &str, reason: &str) -> String {
+    said.find(reason)
+        .map(|at| said[..at].rfind('\n').map_or(0, |line| line + 1))
+        .and_then(|start| slowest(&said[start..], Duration::MAX))
+        .map_or_else(
+            || "no two lines stamped from the reason on".to_owned(),
+            |stretch| stretch.to_string(),
+        )
+}
+
+/// That a machine stopped on purpose, for the line holding `reason`, with
+/// nothing holding its stop up: systemd says of no unit that its stop
+/// waited -- a stop state timed out, a stop job shown running -- which
+/// needs no clock and says what was wrong, and the kernel's last word came
+/// within [`STOP_BOUND`] of the reason ([`stop_took`]), which catches a
+/// hold nothing said. It answers how long the stop took.
+///
+/// # Errors
+///
+/// [`HeldStop`] where systemd said a stop waited, the stop took longer, or
+/// the machine stopped at no stamped time after the reason: boxed, as it
+/// carries a whole console.
+pub fn stopped_within(said: &str, reason: &str) -> Result<Duration, Box<HeldStop>> {
+    let took = stop_took(said, reason);
+    let waited = waited_on(said, reason);
+    match took {
+        Some(took) if took <= STOP_BOUND && waited.is_none() => Ok(took),
+        _ => Err(Box::new(HeldStop {
+            reason: reason.to_owned(),
+            within: STOP_BOUND,
+            took,
+            waited: waited.map(str::to_owned),
+            said: said.to_owned(),
+        })),
+    }
+}
+
 /// What a machine told `line` on its daemon's line -- `ask`, a round, or
 /// `full`, the places filled -- which answered it not within `patience`,
 /// says: the line, the bound, the load it met, and what the machine `said`
@@ -399,5 +539,193 @@ mod tests {
             "{said}"
         );
         assert!(said.ends_with("\nTESTD round 2\n"), "{said}");
+    }
+
+    /// The reason a machine of the vault's test stopped for, as its keyring
+    /// says it.
+    const REASON: &str = "atomos-keyring: the vault does not open";
+
+    /// The status line systemd redraws while the floor's stop waits, as the
+    /// held halt's console says it, but for its times.
+    const JOB: &str = "Job atomos-update-floor.service/stop running";
+
+    /// A halt as a machine whose vault did not open said it on 2026-12-24
+    /// (measurement 0358, `wrong/serial.log`, shortened): held up by the
+    /// minimum's wait for the clock, which its stop signal never reached,
+    /// or not.
+    fn halted(held: bool) -> String {
+        if held {
+            format!(
+                "[    7.800222] systemd[1]: Starting atomos-update-floor.service...\n\
+                 [    8.936086] atomos-keyring[466]: {REASON}: this passphrase does not open \
+                 the vault\n\
+                 [    9.532654] systemd[1]: Stopped nftables.service - nftables.\n\
+                 [*     ] {JOB} (2s / 5min)\n\
+                 [  129.523877] atomos-time[523]: atomos-time: the clock is not synchronised \
+                 after 120 s: no source met the quorum yet\n\
+                 [  129.598395] systemd[1]: Stopped atomos-update-floor.service.\n\
+                 [  130.966396] systemd-shutdown[1]: Halting system.\n\
+                 [  130.974608] reboot: System halted\n"
+            )
+        } else {
+            format!(
+                "[    5.972613] systemd[1]: Starting atomos-update-floor.service...\n\
+                 [    6.720765] atomos-keyring[457]: {REASON}: this passphrase does not open \
+                 the vault\n\
+                 [    7.109375] systemd[1]: Stopped atomos-update-floor.service.\n\
+                 [    8.290000] systemd-shutdown[1]: Halting system.\n\
+                 [    8.296287] reboot: System halted\n"
+            )
+        }
+    }
+
+    #[test]
+    fn a_stop_takes_from_its_reason_s_stamp_to_the_kernel_s_last_word() {
+        // Partition: each of the kernel's three last words; the reason on a
+        // stamped line, and on one without a stamp, timed from the first
+        // stamped line after it -- what came before the reason is not the
+        // stop's.
+        let took = |said: &str| super::stop_took(said, REASON);
+        assert_eq!(
+            took(&halted(false)),
+            Some(Duration::from_micros(8_296_287 - 6_720_765))
+        );
+        for word in super::STOPPED {
+            let said = format!("[ 2.0 ] a\n[ 3.5 ] {REASON}\n[ 4.0 ] b\n[ 5.0 ] {word}\n");
+            assert_eq!(took(&said), Some(Duration::from_millis(1500)), "{word}");
+        }
+        let unstamped = format!("[ 2.0 ] a\n{REASON}\n[ 3.0 ] b\n[ 5.0 ] reboot: Power down\n");
+        assert_eq!(took(&unstamped), Some(Duration::from_secs(2)));
+        // atomos-init's: its reason unstamped, the kernel's last word the
+        // next stamped line.
+        let at_once = format!("[ 2.0 ] a\n{REASON}\n[ 17.0 ] reboot: System halted\n");
+        assert_eq!(took(&at_once), Some(Duration::ZERO));
+        // The first line that holds it, and the first last word after it.
+        let twice = format!(
+            "[ 1.0 ] {REASON}\n[ 2.0 ] {REASON}\n[ 3.0 ] reboot: System halted\n[ 9.0 ] reboot: \
+             System halted\n"
+        );
+        assert_eq!(took(&twice), Some(Duration::from_secs(2)));
+        // Boundaries: no such line, no last word after it -- one said
+        // before it is none -- and a last word unstamped.
+        assert_eq!(took("[ 1.0 ] reboot: System halted\n"), None);
+        assert_eq!(
+            took(&format!("[ 1.0 ] reboot: Power down\n[ 2.0 ] {REASON}\n")),
+            None
+        );
+        assert_eq!(
+            took(&format!("[ 1.0 ] {REASON}\nreboot: Power down\n")),
+            None
+        );
+        assert_eq!(took(&format!("{REASON}\nreboot: Power down\n")), None);
+    }
+
+    #[test]
+    fn a_stop_within_its_bound_answers_how_long_it_took() {
+        assert_eq!(
+            super::stopped_within(&halted(false), REASON),
+            Ok(Duration::from_micros(8_296_287 - 6_720_765))
+        );
+        // Boundary: a stop that takes its whole bound is within it, one a
+        // microsecond longer is not.
+        let after = |end: &str| format!("[ 1.000000 ] {REASON}\n[ {end} ] reboot: Power down\n");
+        assert_eq!(
+            super::stopped_within(&after("31.000000"), REASON),
+            Ok(super::STOP_BOUND)
+        );
+        let held = super::stopped_within(&after("31.000001"), REASON)
+            .expect_err("a microsecond past its bound");
+        assert_eq!(held.took, Some(Duration::from_micros(30_000_001)));
+        assert_eq!(held.waited, None);
+        // A line of systemd's waiting before the reason is no wait of the
+        // stop's.
+        let before = format!("[ 0.5 ] {JOB} (2s / 1min 30s)\n{}", after("2.0"));
+        assert_eq!(
+            super::stopped_within(&before, REASON),
+            Ok(Duration::from_secs(1))
+        );
+    }
+
+    #[test]
+    fn a_stop_systemd_says_waited_is_held_however_quick_it_was() {
+        // The oracle without a clock: within its bound, and still a hold,
+        // by each of the two things systemd says of a stop that waited.
+        for waited in [
+            "[ 1.5 ] systemd[1]: atomos-update-floor.service: State 'stop-sigterm' timed out. \
+             Killing.",
+            "[***   ] Job atomos-update-floor.service/stop running (2s / 1min 30s)",
+        ] {
+            let said = format!("[ 1.0 ] {REASON}\n{waited}\n[ 3.0 ] reboot: System halted\n");
+            let held = super::stopped_within(&said, REASON).expect_err(waited);
+            assert_eq!(held.took, Some(Duration::from_secs(2)), "{waited}");
+            assert_eq!(held.waited.as_deref(), Some(waited));
+            let told = atomos_error::said(&*held);
+            assert!(
+                told.contains(&format!(
+                    "; systemd waited on a unit its stop did not end: {waited:?}\n"
+                )),
+                "{told}"
+            );
+        }
+        // Neither half alone: a unit's start timed out, a start job shown
+        // running.
+        for passed in [
+            "[ 1.5 ] systemd[1]: x.service: State 'start' timed out. Terminating.",
+            "[***   ] Job x.service/start running (2s / 1min 30s)",
+        ] {
+            let said = format!("[ 1.0 ] {REASON}\n{passed}\n[ 3.0 ] reboot: System halted\n");
+            assert!(super::stopped_within(&said, REASON).is_ok(), "{passed}");
+        }
+    }
+
+    #[test]
+    fn a_stop_held_up_by_a_unit_its_signal_never_reached_is_said_with_the_wait_that_held_it() {
+        // The breaker of the bound: the halt of 2026-12-24, held by a unit
+        // whose stop signal never reached its program, until the program's
+        // own wait ended. What fails says the reason, the bound, how long
+        // it took, the line in which systemd waited, and the stretch that
+        // held it -- ended by the waiting program's own line.
+        let said = halted(true);
+        let held = super::stopped_within(&said, REASON)
+            .expect_err("a stop of 122 s is past half a minute");
+        assert_eq!(
+            *held,
+            super::HeldStop {
+                reason: REASON.to_owned(),
+                within: super::STOP_BOUND,
+                took: Some(Duration::from_micros(130_974_608 - 8_936_086)),
+                waited: Some(format!("[*     ] {JOB} (2s / 5min)")),
+                said: said.clone(),
+            }
+        );
+        let told = atomos_error::said(&*held);
+        assert!(
+            told.starts_with(&format!(
+                "a stop held up: from {REASON:?} to the kernel's last word 122.04 s by the \
+                 kernel's clock, its liveness bound 30s; systemd waited on a unit its stop did \
+                 not end: \"[*     ] {JOB} (2s / 5min)\"\n\
+                 its slowest stretch since: 119.99 s, from \"[    9.532654] systemd[1]: Stopped \
+                 nftables.service - nftables.\"\n  to \"[  129.523877] atomos-time[523]: \
+                 atomos-time: the clock is not synchronised after 120 s: no source met the quorum \
+                 yet\"\n\
+                 what it said, the journal on its console:\n"
+            )),
+            "{told}"
+        );
+        assert!(told.ends_with(&said), "{told}");
+        // A machine that never said its end: no time, and no stretch where
+        // fewer than two lines are stamped from the reason on.
+        let unended = format!("[ 1.0 ] {REASON}\n");
+        let held = super::stopped_within(&unended, REASON).expect_err("it never stopped");
+        assert_eq!(held.took, None);
+        let told = atomos_error::said(&*held);
+        assert!(
+            told.starts_with(&format!(
+                "a stop held up: from {REASON:?} to the kernel's last word no stamped time: it \
+                 said no last word after it, its liveness bound 30s\n\
+                 its slowest stretch since: no two lines stamped from the reason on\n"
+            )),
+            "{told}"
+        );
     }
 }
