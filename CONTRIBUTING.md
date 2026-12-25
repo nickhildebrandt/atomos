@@ -8769,8 +8769,7 @@ there is none; a tool's error is never read as "found nothing".
 **The allowed skips are held both ways** (`check_skips_allowed`): a row
 that would allow a check whose tool or device is missing is refused, by
 fixed cases of each kind the script says; each skip the pipeline makes by
-design -- stage 3's outstanding checks, the variants no machine can boot
-yet -- must be allowed; and a test does not print a skip of its own (`skipped:
+design -- stage 3's outstanding checks -- must be allowed; and a test does not print a skip of its own (`skipped:
 `, which the stages read as one): it runs, or fails, saying what installs
 what it lacks. And every cargo tool a stage runs is one `ci/host-setup.sh`
 installs at a version of its own (`check_host_tools`), so that a machine
