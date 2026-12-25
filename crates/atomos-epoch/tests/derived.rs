@@ -826,6 +826,6 @@ fn the_checked_in_resolved_features_were_written_from_this_workspace() {
         resolved::REGENERATE
     );
     let roots: Vec<&str> = read.roots.iter().map(|(root, _)| root.as_str()).collect();
-    assert_eq!(roots[..2], ["workspace", "workspace-tests"]);
+    assert_eq!(roots[..3], ["workspace", "workspace-tests", "release"]);
     assert!(roots.contains(&"atomos-cli"), "{roots:?}");
 }

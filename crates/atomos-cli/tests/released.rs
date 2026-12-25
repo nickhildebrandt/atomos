@@ -25,10 +25,12 @@ use common::released::{Apart, COMMANDS, TREES, every_program, programs};
 
 /// The script whose `release_programs` says what a release ships.
 const FLAGS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/release-flags.sh");
+/// The release set, as the CI's driver writes it, from a checkout's root.
+const SET: &str = "crates/atomos-epoch/data/release-set.tsv";
 /// The lock, which pins the SHA-256 of every crate a program is built from.
 const LOCK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock");
-/// The workspace's crates, whose manifests it reads: what each builds, and
-/// the Debian package's assets in atomos-cli's.
+/// The workspace's crates, whose manifests it reads -- what each builds and
+/// the tools the release is made with -- and the checkout they are in.
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
 /// atomos-cli's manifest, whose `[package.metadata.deb]` the Debian package
 /// is made from.
@@ -213,7 +215,9 @@ fn release_crates_writes_nothing_for_a_checkout_cargo_cannot_read() {
     // in part (roadmap M4.102). Technique: a breaker. Oracle: cargo's
     // refusal, said, and the directory of lists not there.
     // Its workspace names a member that is not there.
-    let broken = checkout("    [\"target/release/atomos-tool\", \"usr/lib/atomos/\", \"755\"],\n");
+    let broken = checkout(
+        "atomos\tatomos-cli\tcommand-line\natomos-manual-build\tatomos-manual-build\trelease-tool\n",
+    );
     std::fs::write(
         broken.path().join("Cargo.toml"),
         "[workspace]\nmembers = [\"crates/atomos-gone\"]\n",
@@ -254,13 +258,18 @@ fn release_lists() -> Vec<(String, String)> {
         .collect()
 }
 
-/// The tools a release is made with, ci/release-flags.sh's `release_tools`.
+/// The tools a release is made with, by their programs' names:
+/// ci/release-flags.sh's `release_tools` of the checkout.
 fn release_tools() -> Vec<String> {
+    let checkout = Path::new(CRATES)
+        .parent()
+        .expect("the checkout the crates are in");
     let out = atomos_testkit::run::command("bash")
         .arg("-c")
-        .arg(". \"$1\" && release_tools")
+        .arg(". \"$1\" && release_tools \"$2\"")
         .arg("release-tools")
         .arg(FLAGS)
+        .arg(checkout)
         .output()
         .expect("bash runs");
     assert!(
@@ -270,7 +279,10 @@ fn release_tools() -> Vec<String> {
     );
     String::from_utf8_lossy(&out.stdout)
         .lines()
-        .map(str::to_owned)
+        .map(|line| {
+            let (_, program) = line.split_once(' ').expect("a package and a program");
+            program.to_owned()
+        })
         .collect()
 }
 
@@ -674,36 +686,6 @@ fn the_tests_hand_every_program_the_debian_package_puts_beside_atomos() {
     assert_eq!(handed.len(), programs().len(), "each once");
 }
 
-/// Requirement: the release ships beside `atomos` exactly the programs the
-/// one table of programs derives for it -- every program an image carries
-/// that the Desktop root does not take (decision 0264: the release set
-/// derived; decision 0069: the Debian package). cargo-deb reads its assets
-/// from the manifest as written, so they stay a list there, held to the
-/// derived set. Technique: equivalence of the two sets, each in its place.
-/// Oracle: `atomos_programs::beside`, and the command line itself.
-#[test]
-fn the_debian_package_ships_beside_atomos_the_programs_the_table_derives_for_it() {
-    let checkout = Path::new(CRATES)
-        .parent()
-        .expect("the checkout the crates are in");
-    let (read, shipped, said) = release_programs(checkout);
-    assert!(read, "{said}");
-    let packaged: BTreeSet<String> = shipped.into_iter().map(|(_, program)| program).collect();
-    let derived: BTreeSet<String> = atomos_programs::beside()
-        .into_iter()
-        .map(|program| program.name.to_owned())
-        .chain(std::iter::once("atomos".to_owned()))
-        .collect();
-    assert_eq!(packaged, derived);
-    for program in atomos_programs::beside() {
-        assert_eq!(
-            program.path,
-            format!("/usr/lib/atomos/{}", program.name),
-            "where the package puts it"
-        );
-    }
-}
-
 #[test]
 fn the_release_builds_and_gathers_the_desktop_programs_the_table_derives() {
     // Requirement: the release's shell step builds and gathers exactly the
@@ -763,61 +745,171 @@ fn the_debian_package_s_maintainer_is_the_project_at_its_one_address() {
     );
 }
 
-/// A checkout of one package, `atomos-cli`, whose binary is `atomos-tool`,
-/// and whose Debian package's assets are `assets`.
-fn checkout(assets: &str) -> tempfile::TempDir {
+/// A checkout whose release set, as the CI's driver writes it, holds
+/// `rows` beneath its head.
+fn checkout(rows: &str) -> tempfile::TempDir {
     let root = tempfile::Builder::new()
         .prefix("atomos-released-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
-    let crate_root = root.path().join("crates/atomos-cli");
-    std::fs::create_dir_all(crate_root.join("src")).expect("the package's directory");
+    let set = root.path().join(SET);
+    std::fs::create_dir_all(set.parent().expect("in a directory")).expect("the set's directory");
     std::fs::write(
-        crate_root.join("Cargo.toml"),
-        format!(
-            "[package]\nname = \"atomos-cli\"\n\n[[bin]]\nname = \"atomos-tool\"\n\n\
-             [package.metadata.deb]\nassets = [\n{assets}]\n"
-        ),
+        set,
+        format!("# @generated by the test\n# <program>\t<package>\t<kind>\n{rows}"),
     )
-    .expect("the manifest");
+    .expect("the set");
     root
 }
 
 #[test]
-fn the_list_reads_every_way_cargo_deb_writes_an_asset_and_refuses_an_empty_or_unknown_one() {
-    // A list of three, and a table with its source (cargo-deb 3.8): both
-    // are the program.
-    for asset in [
-        "    [\"target/release/atomos-tool\", \"usr/lib/atomos/\", \"755\"],\n",
-        "    { source = \"target/release/atomos-tool\", dest = \"usr/lib/atomos/\", mode = \
-         \"755\" },\n",
-    ] {
-        let root = checkout(asset);
-        let (read, shipped, said) = release_programs(root.path());
-        assert!(read, "{asset}: {said}");
-        assert_eq!(
-            shipped,
-            [("atomos-cli".to_owned(), "atomos-tool".to_owned())],
-            "{asset}"
-        );
-    }
-    // No program among the assets: every consumer would build, pack and
-    // ask nothing, so the list refuses it itself.
-    let root = checkout("    [\"README\", \"usr/share/doc/atomos/\", \"644\"],\n");
+fn release_programs_says_the_set_s_packaged_programs_in_its_order_and_refuses_one_it_cannot_read() {
+    // Requirement: the release's shell steps compute nothing -- they read
+    // the release set the CI's driver derived and wrote (archreview-r37
+    // R37-7). Technique: partition -- a set of every kind, one without a
+    // packaged program, none at all. Oracle: the set's own rows; the
+    // refusal said.
+    let root = checkout(
+        "atomos\tatomos-cli\tcommand-line\natomos-init\tatomos-init\tbeside\n\
+         atomos-manual-build\tatomos-manual-build\trelease-tool\n\
+         atomos-clocks\tatomos-clocks\tdesktop\n",
+    );
+    let (read, shipped, said) = release_programs(root.path());
+    assert!(read, "{said}");
+    assert_eq!(
+        shipped,
+        [
+            ("atomos-cli".to_owned(), "atomos".to_owned()),
+            ("atomos-init".to_owned(), "atomos-init".to_owned())
+        ]
+    );
+    // Nothing the package ships among the set: every consumer would build,
+    // pack and ask nothing, so the list refuses it itself.
+    let root = checkout("atomos-clocks\tatomos-clocks\tdesktop\n");
     let (read, shipped, said) = release_programs(root.path());
     assert!(!read && shipped.is_empty(), "{said}");
     assert!(
-        said.contains("name no program the workspace builds"),
+        said.contains("names no program of the kinds command-line beside"),
         "{said}"
     );
-    // A program no package builds.
-    let root = checkout("    [\"target/release/atomos-other\", \"usr/lib/atomos/\", \"755\"],\n");
-    let (read, _, said) = release_programs(root.path());
+    // No set: the driver has not written it.
+    let none = scratch_target();
+    let (read, _, said) = release_programs(none.path());
     assert!(!read, "{said}");
     assert!(
-        said.contains("ships target/release/atomos-other, which no package of the workspace"),
+        said.contains("cannot be read; `cargo xtask features regenerate` writes it"),
         "{said}"
     );
+    // No checkout named, as a caller that hands none: refused, said, never
+    // read as the set of a checkout at the file system's root.
+    let (read, _, said) = release_programs(Path::new(""));
+    assert!(!read, "{said}");
+    assert!(
+        said.contains("release_set: a checkout is to be named"),
+        "{said}"
+    );
+}
+
+/// Every program of a package whose `[package.metadata.atomos]` declares
+/// `host = "release-tool"`, with its package: its `[[bin]]`s, or the
+/// package's own name where it names none -- each manifest of the crates
+/// read by the workspace's one reader of Cargo's files.
+fn release_tools_declared() -> BTreeSet<(String, String)> {
+    let tool = atomos_cargo::manifest::Fact::Text("release-tool".to_owned());
+    let mut tools = BTreeSet::new();
+    for entry in std::fs::read_dir(CRATES).expect("the crates") {
+        let path = entry.expect("an entry").path().join("Cargo.toml");
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let manifest = atomos_cargo::manifest::read(&text)
+            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+        if manifest.program.get("host") != Some(&tool) {
+            continue;
+        }
+        let package = manifest.name.expect("a package's name");
+        let programs = if manifest.binaries.is_empty() {
+            vec![package.clone()]
+        } else {
+            manifest.binaries
+        };
+        tools.extend(
+            programs
+                .into_iter()
+                .map(|program| (program, package.clone())),
+        );
+    }
+    tools
+}
+
+/// Verifies: REQ-CI-784. Technique: partition -- the set the driver
+/// wrote, held equal to the sets each part is declared in. Oracle: the one table of
+/// programs -- `atomos_programs::beside()` and `desktop()` -- and every
+/// package whose manifest declares `host = "release-tool"`, as the one
+/// reader of Cargo's files reads it.
+///
+/// The release set holds, in its one invocation of the release profile,
+/// the programs the Debian package ships -- `atomos` and every program an
+/// image carries that the Desktop root does not take (decision 0264: the
+/// release set derived; decision 0069: the Debian package), each in
+/// `/usr/lib/atomos` -- the tool the release is made with, and the
+/// Desktop's programs of the release profile; a program of another profile
+/// is built apart, and none other.
+#[test]
+fn the_release_set_is_the_package_s_programs_its_tool_and_the_desktop_s_of_its_profile() {
+    let checkout = Path::new(CRATES)
+        .parent()
+        .expect("the checkout the crates are in");
+    let out = atomos_testkit::run::command("bash")
+        .arg("-c")
+        .arg(". \"$1\" && release_set \"$2\"")
+        .arg("release-set")
+        .arg(FLAGS)
+        .arg(checkout)
+        .output()
+        .expect("bash runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let listed: BTreeSet<(String, String, String)> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [program, package, kind] = fields[..] else {
+                panic!("a program, its package and its kind: {line:?}");
+            };
+            (program.to_owned(), package.to_owned(), kind.to_owned())
+        })
+        .collect();
+    let row = |program: &str, package: &str, kind: &str| {
+        (program.to_owned(), package.to_owned(), kind.to_owned())
+    };
+    let mut derived: BTreeSet<(String, String, String)> = atomos_programs::beside()
+        .into_iter()
+        .map(|program| row(program.name, program.package, "beside"))
+        .collect();
+    derived.insert(row("atomos", "atomos-cli", "command-line"));
+    derived.extend(
+        release_tools_declared()
+            .into_iter()
+            .map(|(program, package)| row(&program, &package, "release-tool")),
+    );
+    derived.extend(
+        atomos_programs::desktop()
+            .into_iter()
+            .filter(|program| program.profile == "release")
+            .map(|program| row(program.name, program.package, "desktop")),
+    );
+    assert_eq!(listed, derived);
+    for program in atomos_programs::beside() {
+        assert_eq!(
+            program.path,
+            format!("/usr/lib/atomos/{}", program.name),
+            "where the package puts it"
+        );
+    }
 }
 
 #[test]
