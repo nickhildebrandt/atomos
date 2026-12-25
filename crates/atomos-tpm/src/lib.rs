@@ -58,6 +58,10 @@ pub enum Error {
         /// The storage parent's handle.
         handle: u32,
     },
+    /// The digest of what is to be signed could not be computed: OpenSSL
+    /// refused it here, before the TPM was asked.
+    #[error("the digest of what is to be signed could not be computed: {0}")]
+    Digest(String),
     /// The image's PCR public key could not be read, or is no RSA-2048 key
     /// of the exponent 65537.
     #[error("the image's PCR public key is unfit: {0}")]

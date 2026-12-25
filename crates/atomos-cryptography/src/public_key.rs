@@ -58,10 +58,15 @@ impl Curve {
     /// on P-256, SHA-384 on P-384 -- which a key inside a TPM names as its
     /// scheme, and a key that names another is refused where it is read
     /// (`atomos-tpm`).
-    #[must_use]
-    pub fn digest(self, message: &[u8]) -> Vec<u8> {
-        self.sha2()
-            .of(crate::digest::SignatureFormat::Ecdsa, message)
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Refused`] where OpenSSL would not compute it.
+    pub fn digest(self, message: &[u8]) -> Result<Vec<u8>, crate::Refused> {
+        let mut digest =
+            crate::digest::Digesting::new(self.sha2(), crate::digest::SignatureFormat::Ecdsa)?;
+        digest.update(message)?;
+        Ok(digest.finish()?.as_bytes().to_vec())
     }
 
     /// The curve by the TCG's identifier (`TPM_ECC_CURVE`, TPM 2.0 Part 2
@@ -84,7 +89,7 @@ impl Curve {
 
     /// The digest OpenSSL computes of a message signed on it.
     fn message_digest(self) -> MessageDigest {
-        self.sha2().message_digest()
+        crate::digest::message_digest(self.sha2())
     }
 
     /// The SHA-2 of its strength, which ECDSA signs on it.
@@ -706,8 +711,12 @@ mod tests {
         assert_eq!(Curve::of(0x0003), Some(Curve::P256));
         assert_eq!(Curve::of(0x0004), Some(Curve::P384));
         assert_eq!(Curve::of(0x0005), None);
-        assert_eq!(Curve::P256.digest(b"").len(), Curve::P256.digest_length());
-        assert_eq!(Curve::P384.digest(b"").len(), Curve::P384.digest_length());
+        for curve in [Curve::P256, Curve::P384] {
+            assert_eq!(
+                curve.digest(b"").expect("a digest").len(),
+                curve.digest_length()
+            );
+        }
         assert_eq!(Curve::P384.digest_length(), 48);
         assert_eq!(Curve::P384.to_string(), "P-384");
         assert_eq!(Curve::P256.to_string(), "P-256");
