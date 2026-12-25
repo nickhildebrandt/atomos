@@ -30,7 +30,7 @@ use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, PKeyRef, Private};
 use atomos_openssl::ssl::{
     SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslSessionCacheMode, SslVerifyMode,
-    SslVersion,
+    SslVersion, Unagreed, select_next_proto,
 };
 use atomos_openssl::x509::extension::SubjectAlternativeName;
 use atomos_openssl::x509::{X509, X509NameBuilder, X509Ref};
@@ -85,14 +85,16 @@ impl Server {
         name: &str,
         protocol: Option<&'static [u8]>,
     ) -> Result<Self, Error> {
+        let list = protocol.map(|protocol| super::alpn_list(&[protocol]));
+        let list = list.transpose().map_err(|why| Error::Unmade { why })?;
         let made = (|| {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
             let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
             let certificate = certified(name, &key)?;
             let mut acceptor = acceptor(&certificate, &key)?;
-            if let Some(protocol) = protocol {
+            if let Some(list) = list {
                 acceptor.set_alpn_select_callback(move |_, offered| {
-                    among(offered, protocol).ok_or(atomos_openssl::ssl::Unagreed::ALERT_FATAL)
+                    select_next_proto(&list, offered).ok_or(Unagreed::ALERT_FATAL)
                 });
             }
             Ok(Self {
@@ -196,21 +198,6 @@ impl Server {
     }
 }
 
-/// `protocol` among those a client `offered` -- ALPN's list, each name
-/// after its length (RFC 7301 section 3.1) -- as the list holds it; none
-/// where the client did not offer it, or the list is cut short.
-fn among<'a>(offered: &'a [u8], protocol: &[u8]) -> Option<&'a [u8]> {
-    let mut rest = offered;
-    while let Some((&length, after)) = rest.split_first() {
-        let (name, next) = after.split_at_checked(usize::from(length))?;
-        if name == protocol {
-            return Some(name);
-        }
-        rest = next;
-    }
-    None
-}
-
 /// OpenSSL's server as the policy's server profile says one speaks --
 /// TLS 1.3 alone, its groups and its suites, each in the server's order --
 /// showing `certificate` under `key`: Mozilla's modern profile only for
@@ -220,8 +207,10 @@ fn among<'a>(offered: &'a [u8], protocol: &[u8]) -> Option<&'a [u8]> {
 /// No session is resumed: no ticket is issued and none is cached. No
 /// client of atomos's resumes one, a resumed session shows no certificate
 /// again (which a [`super::Receiver`] admits by), and a ticket is sealed
-/// under a key of the server's whose loss would open every session
-/// resumed under it.
+/// under a key of the server's whose loss would let its holder resume the
+/// sessions it sealed. A server of the edge alone resumes, by
+/// [`super::Tickets`] its acceptor is given ([`super::nonblocking`],
+/// decision 0261 as amended on 2026-12-25).
 pub(super) fn acceptor(
     certificate: &X509Ref,
     key: &PKeyRef<Private>,
@@ -328,45 +317,12 @@ mod tests {
         (port, serving)
     }
 
-    /// OpenSSL's own client to `port`, `keeping` its session in `session`
-    /// (`-sess_out` keeps the one it is given, `-sess_in` offers the one
-    /// kept): whether the connection was resumed, as it says (`Reused` or
-    /// `New`).
-    fn s_client(port: u16, keeping: &str, session: &std::path::Path) -> bool {
-        let mut client = atomos_testkit::run::command("openssl")
-            .args(["s_client", "-connect", &format!("127.0.0.1:{port}")])
-            .args(["-servername", "localhost", "-ign_eof", keeping])
-            .arg(session)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .expect("openssl s_client");
-        client
-            .stdin
-            .take()
-            .expect("its input")
-            .write_all(b"GET / HTTP/1.0\r\n\r\n")
-            .expect("asked");
-        let done = client.wait_with_output().expect("s_client ends");
-        assert!(
-            done.status.success(),
-            "{keeping}: {}",
-            String::from_utf8_lossy(&done.stderr)
-        );
-        let said = String::from_utf8_lossy(&done.stdout);
-        assert!(
-            said.contains("\nNew, TLSv1.3") ^ said.contains("\nReused, TLSv1.3"),
-            "{said}"
-        );
-        said.contains("\nReused, TLSv1.3")
-    }
-
     /// OpenSSL's own client to `port`, told to keep the session it is given
     /// and, where it was given one, to offer it on a second connection:
     /// whether it was given one, and whether the second connection was
     /// resumed.
     fn offered_again(port: u16, session: &std::path::Path) -> (bool, bool) {
+        let s_client = super::super::tests::s_client;
         assert!(!s_client(port, "-sess_out", session), "a first connection");
         let kept = session.exists();
         (kept, kept && s_client(port, "-sess_in", session))
@@ -900,6 +856,11 @@ mod tests {
         tls.read_to_end(&mut answer).expect("answered");
         assert_eq!(answer, b"ok");
         assert_eq!(serving.join().expect("served"), Ok(()));
+        // A name ALPN's list cannot carry is refused before OpenSSL is asked.
+        for unnamed in [&b""[..], &[b'x'; 256]] {
+            let refused = Server::self_certified_speaking("localhost", Some(unnamed));
+            assert!(matches!(refused, Err(Error::Unmade { .. })), "{refused:?}");
+        }
     }
 
     #[test]
@@ -917,17 +878,5 @@ mod tests {
         tls.read_to_end(&mut answer).expect("answered");
         assert_eq!(answer, b"ok");
         assert_eq!(serving.join().expect("served"), Ok(()));
-    }
-
-    #[test]
-    fn a_protocol_is_found_among_those_offered_or_not_at_all() {
-        assert_eq!(
-            super::among(b"\x02h2\x07ntske/1", b"ntske/1"),
-            Some(&b"ntske/1"[..])
-        );
-        assert_eq!(super::among(b"\x02h2\x08http/1.1", b"ntske/1"), None);
-        assert_eq!(super::among(b"", b"ntske/1"), None);
-        // A list cut short names nothing past where it ends.
-        assert_eq!(super::among(b"\x09ntske/1", b"ntske/1"), None);
     }
 }
