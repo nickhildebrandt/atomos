@@ -459,6 +459,9 @@ row of each.
 | `sites.timezone` | fact | Refused: the site's clock, the one thing a site is for |
 | `telemetry` | feature | none: no machine ships its journal |
 | `telemetry.authority` | fact | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |
+| `telemetry.security` | feature | none: no security receiver; the journal's receiver is sent every security event already, with its OCSF class (decision 0356) |
+| `telemetry.security.authority` | fact | none: the security receiver is under the project's domain, which the project's CA certifies; refused for one outside it, whose authority atomos cannot know, as `telemetry.authority` |
+| `telemetry.security.to` | fact | Refused: the security receiver every machine of the project that ships its journal sends its security events alone to, a SIEM, `https://` with the receiver's name, never an address, and never the journal's receiver again (decision 0356); atomos cannot know where it is |
 | `telemetry.to` | fact | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
 | `tests` | list | none |
 | `tests.address` | fact | none: any address it is answered with |

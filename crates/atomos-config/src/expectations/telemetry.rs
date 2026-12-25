@@ -14,20 +14,24 @@
 //! asked of the file the build puts it in, `telemetry:authority`; one under
 //! the domain is taken by the project's root, which the `trust` claims ask
 //! of the machine (decision 0122, item 7).
+//!
+//! The project's security receiver, where it names one (roadmap M7.55), is
+//! asked the same of its own unit: what it says it ships to, its
+//! certificate, and the authority it is taken by outside the domain.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why, covered};
 use crate::schema::Config;
-use crate::schema::telemetry::{AUTHORITY, UNIT};
+use crate::schema::telemetry::{AUTHORITY, Named, SECURITY_AUTHORITY, SECURITY_UNIT, UNIT};
 
 /// The credential the keyring gives the unit, as the program names it.
 const CREDENTIAL: &str = "telemetry-client";
 
-/// The shipper's journal, this boot's.
-fn journal() -> Vec<String> {
+/// The journal of the shipper `unit`, this boot's.
+fn journal(unit: &str) -> Vec<String> {
     [
         "journalctl",
         "--boot",
-        &format!("--unit={UNIT}"),
+        &format!("--unit={unit}"),
         "--output=cat",
         "--no-pager",
     ]
@@ -46,7 +50,51 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     else {
         return Vec::new();
     };
-    let line = telemetry.value.to.defined.line();
+    let mut out = shipping(
+        telemetry.value.journal(),
+        &Shipper {
+            unit: UNIT,
+            kind: "",
+            file: AUTHORITY,
+            fields: ("telemetry.to", "telemetry.authority"),
+        },
+    );
+    if let Some(security) = telemetry.value.security() {
+        out.extend(shipping(
+            security,
+            &Shipper {
+                unit: SECURITY_UNIT,
+                kind: "security-",
+                file: SECURITY_AUTHORITY,
+                fields: ("telemetry.security.to", "telemetry.security.authority"),
+            },
+        ));
+    }
+    out
+}
+
+/// The shipper of one receiver, as its claims name it.
+struct Shipper {
+    /// Its unit.
+    unit: &'static str,
+    /// What each claim's name begins with after `telemetry:`.
+    kind: &'static str,
+    /// The file it reads the authority from, outside the domain.
+    file: &'static str,
+    /// The receiver's `to` and `authority`, by their whole paths.
+    fields: (&'static str, &'static str),
+}
+
+/// What `shipper` of `receiver` says it ships to, the certificate it was
+/// given and, outside the domain, the authority it takes the receiver by.
+fn shipping(receiver: Named<'_>, shipper: &Shipper) -> Vec<Expectation> {
+    let Shipper {
+        unit,
+        kind,
+        file,
+        fields: (to, authority_field),
+    } = *shipper;
+    let line = receiver.to.defined.line();
     let mut out = vec![
         Expectation {
             breaker: Breaker::Unbreakable(
@@ -54,40 +102,40 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 "what the shipper said in this boot's journal when it started, which the \
                  journal keeps until the machine starts again",
             ),
-            id: "telemetry:reads/to".to_owned(),
+            id: format!("telemetry:reads/{kind}to"),
             level: Level::Three,
-            origin: Origin::declared("telemetry.to", line),
+            origin: Origin::declared(to, line),
             check: Check::CommandOutputContains {
-                argv: journal(),
-                needle: format!(" to {} as ", telemetry.value.to.value),
+                argv: journal(unit),
+                needle: format!(" to {} as ", receiver.to.value),
             },
         },
         // Given by the keyring as the unit started, into its own credential
         // directory: whether the receiver takes it is the receiver's to say.
         Expectation {
-            breaker: covered(&format!("/run/credentials/{UNIT}")),
-            id: "telemetry:given".to_owned(),
+            breaker: covered(&format!("/run/credentials/{unit}")),
+            id: format!("telemetry:{kind}given"),
             level: Level::Three,
-            origin: Origin::declared("telemetry.to", line),
+            origin: Origin::declared(to, line),
             check: Check::CommandSucceeds {
                 argv: vec![
                     "test".to_owned(),
                     "-s".to_owned(),
-                    format!("/run/credentials/{UNIT}/{CREDENTIAL}"),
+                    format!("/run/credentials/{unit}/{CREDENTIAL}"),
                 ],
             },
         },
     ];
     // Outside the domain, the one authority the project names, as it
     // names it.
-    if let Some(authority) = &telemetry.value.authority {
+    if let Some(authority) = receiver.authority {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: "telemetry:authority".to_owned(),
+            id: format!("telemetry:{kind}authority"),
             level: Level::Two,
-            origin: Origin::declared("telemetry.authority", authority.defined.line()),
+            origin: Origin::declared(authority_field, authority.defined.line()),
             check: Check::FileEquals {
-                path: AUTHORITY.to_owned(),
+                path: file.to_owned(),
                 content: authority.value.trim().to_owned(),
             },
         });
@@ -158,6 +206,74 @@ mod tests {
             derive(&shipping("passphrase"))
                 .iter()
                 .all(|claim| claim.id != "telemetry:authority")
+        );
+    }
+
+    #[test]
+    fn a_security_receiver_s_shipper_is_asked_the_same_of_its_own_unit() {
+        let authority = atomos_vault::authority::Root::made(
+            "siem",
+            "example.net",
+            std::time::SystemTime::now(),
+        )
+        .and_then(|root| root.certificate())
+        .expect("an authority");
+        let indented = authority.trim_end().replace('\n', "\n      ");
+        let config = crate::recommended::on(
+            &format!(
+                "domain: office.example.com\ntelemetry:\n  to: \
+                 https://telemetry.office.example.com\n  security:\n    to: \
+                 https://siem.example.net:6514\n    authority: |\n      {indented}\n"
+            ),
+            "vault:\n  unlock: passphrase\n",
+        )
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+        let claims = derive(&config);
+        let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "telemetry:reads/to",
+                "telemetry:given",
+                "telemetry:reads/security-to",
+                "telemetry:security-given",
+                "telemetry:security-authority",
+            ]
+        );
+        assert_eq!(
+            claims[2].check,
+            Check::CommandOutputContains {
+                argv: [
+                    "journalctl",
+                    "--boot",
+                    "--unit=atomos-node-security.service",
+                    "--output=cat",
+                    "--no-pager",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: " to https://siem.example.net:6514 as ".to_owned(),
+            }
+        );
+        assert_eq!(claims[2].origin.field, "telemetry.security.to");
+        assert_eq!(
+            claims[3].check,
+            Check::CommandSucceeds {
+                argv: [
+                    "test",
+                    "-s",
+                    "/run/credentials/atomos-node-security.service/telemetry-client",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+            }
+        );
+        assert_eq!(
+            claims[4].check,
+            Check::FileEquals {
+                path: "/etc/atomos/telemetry-security-authority.pem".to_owned(),
+                content: authority.trim().to_owned(),
+            }
         );
     }
 }

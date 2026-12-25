@@ -8,6 +8,11 @@
 //! row naming the claims it makes -- each one the derivation makes -- and
 //! the tests that are its oracle, its scenario and its fault injections --
 //! every one a test that is there -- or saying why it has none.
+//! No crate reads another's sources (CONTRIBUTING.md 5d rule 7): the
+//! claims' ids the derivation writes are asked of `atomos-config`, and a
+//! test of another crate is one the harness lists for it
+//! (`atomos_testkit::module_contract`), which that crate's own test holds
+//! to its tests.
 //! A part a module did not have yet used to be written as such; the last of
 //! them, the drivers' scenario and fault and the faults of storage and the
 //! journal, came with the radio fixture and the kept machine's power lost, and
@@ -299,7 +304,10 @@ const ROWS: &[Row] = &[
     Row {
         id: "nss",
         claims: Claimed::Ids(&["nss:"]),
-        oracle: Not("it installs Debian's package and writes nothing of its own"),
+        oracle: Not(
+            "it installs Debian's packages, enables the socket one of them ships and takes out \
+             the fragment for sshd it lays, writing nothing of its own",
+        ),
         scenario: Tests(EVERY_IMAGE),
         faults: Tests(BROKEN),
     },
@@ -316,13 +324,13 @@ const ROWS: &[Row] = &[
         id: "setup",
         claims: Claimed::Not(
             "none yet: a machine started into atomos Setup's target is roadmap M8.29's, which \
-             starts a built image there to run the install program and claims what runs",
+           starts a built image there to run the install program and claims what runs",
         ),
         oracle: Tests(&["systemd_verifies_every_line_of_the_target"]),
         scenario: Not(
             "atomos-testkit's atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_system \
-             starts the UKI's Setup profile on OVMF with a software TPM; a built image started into \
-             the target is roadmap M8.29's",
+           starts the UKI's Setup profile on OVMF with a software TPM; a built image started into \
+           the target is roadmap M8.29's",
         ),
         faults: Not(RUNS_NOTHING),
     },
@@ -353,7 +361,7 @@ const ROWS: &[Row] = &[
         claims: Claimed::Ids(&["updates:"]),
         oracle: Not(
             "systemd, systemd-boot and atomos-update read what it writes on the running \
-             machine alone, which the scenarios update and start again",
+           machine alone, which the scenarios update and start again",
         ),
         scenario: Tests(&[
             "a_version_pushed_into_the_other_slot_starts_and_is_marked_good",
@@ -371,7 +379,7 @@ const ROWS: &[Row] = &[
         claims: Claimed::Ids(&["system:sleep/"]),
         oracle: Not(
             "logind and systemd read it at run time, which the claims system:sleep/lid and \
-             system:sleep/refused ask of the running machine",
+           system:sleep/refused ask of the running machine",
         ),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
@@ -481,13 +489,36 @@ const ROWS: &[Row] = &[
         claims: Claimed::Ids(&["desktop:"]),
         oracle: Not(
             "what reads its file is GIO, whose resolution the claim `desktop:opens/text/html` \
-             asks of the booted machine; Debian's `gio` is no oracle package yet",
+           asks of the booted machine; Debian's `gio` is no oracle package yet",
         ),
         scenario: Tests(&[
             "a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws",
             "a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it",
         ]),
         faults: Not(RUNS_NOTHING),
+    },
+    Row {
+        id: "printing",
+        claims: Claimed::Ids(&[
+            "hardening:confined/atomos-printd.service",
+            "hardening:listening/atomos-printd.socket",
+        ]),
+        // systemd's own reading of the print service's unit and socket,
+        // and its measure of the unit, under its ceiling.
+        oracle: Tests(&[
+            "systemd_verifies_the_print_service_s_unit_and_its_socket",
+            "systemd_analyze_scores_the_print_service_under_its_ceiling",
+        ]),
+        // A person's job, from the desktop's session, to the printer the
+        // directory names, and none to an impostor holding another's name.
+        scenario: Tests(&[
+            "a_desktop_s_person_prints_to_the_printer_the_directory_names_and_not_to_an_impostor",
+        ]),
+        // A printer whose key is not the one the directory confirms: the
+        // job refused, the person told which printer did not prove itself.
+        faults: Tests(&[
+            "a_desktop_s_person_prints_to_the_printer_the_directory_names_and_not_to_an_impostor",
+        ]),
     },
     Row {
         id: "media",
@@ -600,9 +631,12 @@ const ROWS: &[Row] = &[
         ]),
         // The machine booted with a receiver of the test's own, which first
         // admits another project's clients alone, then the project's, and
-        // goes away and comes back: every entry taken.
+        // goes away and comes back: every entry taken. And with a security
+        // receiver beside it, which takes a logon as OCSF classes it and
+        // nothing else (roadmap M7.55).
         scenario: Tests(&[
             "a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_is_away",
+            "a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_else",
         ]),
         faults: Tests(&[
             "a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_is_away",
@@ -667,8 +701,8 @@ const ROWS: &[Row] = &[
         id: "zfs",
         claims: Claimed::Not(
             "what it installs is loaded by the storage module on ZFS, whose claims ask the \
-             running module and its signer (M19.4); until then the kernel's own refusal of an \
-             unsigned module is hardening:modules/signed_only",
+           running module and its signer (M19.4); until then the kernel's own refusal of an \
+           unsigned module is hardening:modules/signed_only",
         ),
         // The module's signature by OpenSSL, the package by dpkg, the
         // programs' libraries by readelf, and two builds compared.
@@ -678,29 +712,23 @@ const ROWS: &[Row] = &[
         scenario: Tests(&["a_machine_with_a_pool_loads_the_openzfs_its_build_signed"]),
         faults: Not(
             "it runs nothing a machine could lose; a kernel update that the module must be \
-             built anew for is the pools' fault injection, M19.11",
+           built anew for is the pools' fault injection, M19.11",
         ),
     },
 ];
 
-/// Every test's source, where a row's tests are looked for: the modules' --
-/// beside their code too, where a program a module writes is run by its
-/// tests -- the settings', the acceptance tests'.
+/// Every test's source of this crate, where a row's tests are looked for:
+/// the modules' -- beside their code too, where a program a module writes
+/// is run by its tests. A test of another crate -- the settings', the
+/// acceptance tests' -- is one the harness's list gives that crate
+/// ([`atomos_testkit::module_contract::ELSEWHERE`]), and that crate's own
+/// test holds it there: no crate reads another's tests (CONTRIBUTING.md 5d
+/// rule 7).
 fn sources() -> String {
     // Each by its path, which ci/affected.py reads (M0.27).
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = String::new();
-    for directory in [
-        "src",
-        "src/backup",
-        "tests",
-        "tests/common",
-        "../atomos-settings/tests",
-        // The cluster's authorities, held to OpenSSL where they are made.
-        "../atomos-vault/tests",
-        "../atomos-cli/tests",
-        "../atomos-cli/tests/qemu",
-    ] {
+    for directory in ["src", "src/backup", "tests", "tests/common"] {
         for entry in std::fs::read_dir(here.join(directory))
             .expect("a directory of tests")
             .flatten()
@@ -753,6 +781,8 @@ fn only_the_backup_s_endpoint_logs_in_to_a_program_of_its_own() {
     );
 }
 
+/// Verifies: REQ-PERM-26. Technique: exhaustive. Oracle: specification (one writer of a
+/// `tmpfiles.d` rule, the storage module's `OWNERS`).
 #[test]
 fn only_the_users_module_makes_an_account_of_a_name_no_list_gives() {
     // Roadmap M15.108: an account atomos makes for itself is made from its
@@ -815,8 +845,14 @@ fn only_the_storage_module_writes_a_tmpfiles_rule() {
         .iter()
         .flat_map(|(path, text)| {
             text.lines()
-                // What a comment says of Debian's own rules is no rule.
-                .filter(|line| line.contains("tmpfiles.d/") && !line.trim().starts_with("//"))
+                // What a comment says of Debian's own rules is no rule, nor
+                // the one rule of Debian's a module takes out of the image:
+                // systemd-userdbd's link for sshd (the nss module).
+                .filter(|line| {
+                    line.contains("tmpfiles.d/")
+                        && !line.trim().starts_with("//")
+                        && !line.contains("\"/usr/lib/tmpfiles.d/20-systemd-userdb.conf\",")
+                })
                 .map(move |line| format!("{}: {}", path.display(), line.trim()))
         })
         .collect();
@@ -850,8 +886,15 @@ fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
     for row in &rows {
         assert!(modules.contains(row), "{row:?} is no module any more");
     }
+    // A test of this crate is in its sources; one of another crate is in
+    // the harness's list, and that crate's own test holds it to its tests.
     let sources = sources();
+    let elsewhere: BTreeSet<&str> = atomos_testkit::module_contract::ELSEWHERE
+        .iter()
+        .flat_map(|(_, names)| names.iter().copied())
+        .collect();
     let mut missing = Vec::new();
+    let mut listed = BTreeSet::new();
     for row in ROWS {
         for (part, what) in [
             ("oracle", &row.oracle),
@@ -862,7 +905,8 @@ fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
                 Tests(names) => {
                     assert_ne!(names.len(), 0, "{} names no {part} test", row.id);
                     for name in *names {
-                        if !sources.contains(&format!("fn {name}(")) {
+                        listed.insert(*name);
+                        if !sources.contains(&format!("fn {name}(")) && !elsewhere.contains(name) {
                             missing.push(format!("{}'s {part}: {name}", row.id));
                         }
                     }
@@ -873,8 +917,15 @@ fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
     }
     assert!(
         missing.is_empty(),
-        "tests the contract names that are not there:\n{}",
+        "tests the contract names that are neither this crate's nor another's the harness \
+       lists (atomos_testkit::module_contract::ELSEWHERE):\n{}",
         missing.join("\n")
+    );
+    let unnamed: Vec<&&str> = elsewhere.difference(&listed).collect();
+    assert!(
+        unnamed.is_empty(),
+        "tests of other crates the harness lists for the contract and no row names -- take \
+       them out of atomos_testkit::module_contract::ELSEWHERE: {unnamed:?}"
     );
 }
 
@@ -884,7 +935,7 @@ fn every_module_names_the_claims_it_makes_and_each_is_made() {
     // running machine (M0.17): one beginning of a claim's id at least, each
     // one the derivation writes or a configuration derives -- or why it
     // asks nothing of its own.
-    let written = derivation_strings();
+    let written: Vec<&str> = atomos_config::expectations::written_ids().collect();
     let derived = derived_ids();
     let mut unmade = Vec::new();
     for row in ROWS {
@@ -928,7 +979,7 @@ const NO_MODULE_S: &[(&str, &str)] = &[
     (
         "system:services/no_start_policy",
         "every image's: the policy the package step holds dpkg's scripts to and takes away \
-         again (M15.30), which no configuration names",
+       again (M15.30), which no configuration names",
     ),
 ];
 
@@ -957,17 +1008,18 @@ fn every_claim_the_derivation_makes_is_a_module_s_or_said_whose() {
     // for when it changes (M0.17). Every string the derivation writes in
     // the shape of an id -- an area, a colon, and a facet or a part filled
     // in -- begins as a module names it, or is one of the few that are
-    // nobody's module's. Read as Rust, not as text: an id handed to a
-    // helper, chosen in a `match` or written in a macro is a string all
-    // the same, and the tests' made-up ids are not the derivation's. An id
-    // whose facet is filled in at once (`networks:answers/{on}/{name}`) is matched by its
-    // area here; the claims every variant derives hold its whole id.
+    // nobody's module's. atomos-config says which strings those are: it
+    // reads its own source as Rust, where an id handed to a helper, chosen
+    // in a `match` or written in a macro is a string all the same and the
+    // tests' made-up ids are not the derivation's, and keeps them for the
+    // contract to ask (`written_ids`; CONTRIBUTING.md 5d rule 7). An id
+    // whose facet is filled in at once (`networks:answers/{on}/{name}`) is
+    // matched by its area here; the claims every variant derives hold its
+    // whole id.
     let named = named_beginnings();
     let mut unowned = BTreeSet::new();
-    for written in derivation_strings() {
-        let Some((id, filled)) = id_beginning(&written) else {
-            continue;
-        };
+    for written in atomos_config::expectations::written_ids() {
+        let (id, filled) = id_beginning(written);
         let owned = named
             .iter()
             .any(|beginning| id.starts_with(beginning) || (filled && beginning.starts_with(id)));
@@ -1012,87 +1064,11 @@ fn derived_ids() -> BTreeMap<String, String> {
     ids
 }
 
-/// A string's beginning as a claim's id, up to its first filled-in part,
-/// and whether one follows: `None` for a string not shaped as an id.
-fn id_beginning(written: &str) -> Option<(&str, bool)> {
-    let (area, rest) = written.split_once(':')?;
-    let mut letters = area.chars();
-    let shaped = letters
-        .next()
-        .is_some_and(|first| first.is_ascii_lowercase())
-        && letters
-            .all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '_')
-        && rest.chars().next().is_some_and(|first| {
-            first.is_ascii_lowercase() || first.is_ascii_digit() || first == '_' || first == '{'
-        });
-    if !shaped {
-        return None;
-    }
+/// A string shaped as a claim's id, up to its first filled-in part, and
+/// whether one follows.
+fn id_beginning(written: &str) -> (&str, bool) {
     let end = written.find('{').unwrap_or(written.len());
-    Some((&written[..end], end < written.len()))
-}
-
-/// Every string literal in the derivation's source, outside its tests and
-/// its documentation, macro arguments included.
-fn derivation_strings() -> Vec<String> {
-    use syn::visit::Visit;
-
-    struct Strings(Vec<String>);
-    impl<'ast> Visit<'ast> for Strings {
-        // Documentation and `cfg`: neither writes a claim.
-        fn visit_attribute(&mut self, _: &'ast syn::Attribute) {}
-        fn visit_item_mod(&mut self, module: &'ast syn::ItemMod) {
-            let tests = module.attrs.iter().any(|attribute| {
-                attribute.path().is_ident("cfg")
-                    && attribute
-                        .parse_args::<syn::Ident>()
-                        .is_ok_and(|what| what == "test")
-            });
-            if !tests {
-                syn::visit::visit_item_mod(self, module);
-            }
-        }
-        fn visit_lit_str(&mut self, literal: &'ast syn::LitStr) {
-            self.0.push(literal.value());
-        }
-        // A macro's arguments are tokens to syn, not expressions.
-        fn visit_macro(&mut self, called: &'ast syn::Macro) {
-            let tokens = syn::buffer::TokenBuffer::new2(called.tokens.clone());
-            strings_in(tokens.begin(), &mut self.0);
-        }
-    }
-
-    let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-config/src/expectations");
-    let mut strings = Strings(Vec::new());
-    for entry in std::fs::read_dir(at).expect("the expectations").flatten() {
-        if entry.path().extension().is_some_and(|kind| kind == "rs") {
-            let source = std::fs::read_to_string(entry.path()).expect("readable");
-            let file = syn::parse_file(&source).unwrap_or_else(|error| {
-                panic!("{}: {}", entry.path().display(), atomos_error::said(&error))
-            });
-            strings.visit_file(&file);
-        }
-    }
-    strings.0
-}
-
-/// The string literals among tokens, in groups too.
-fn strings_in(mut cursor: syn::buffer::Cursor<'_>, found: &mut Vec<String>) {
-    while !cursor.eof() {
-        if let Some((inner, _, _, after)) = cursor.any_group() {
-            strings_in(inner, found);
-            cursor = after;
-        } else if let Some((literal, after)) = cursor.literal() {
-            if let syn::Lit::Str(text) = syn::Lit::new(literal) {
-                found.push(text.value());
-            }
-            cursor = after;
-        } else if let Some((_, after)) = cursor.token_tree() {
-            cursor = after;
-        } else {
-            break;
-        }
-    }
+    (&written[..end], end < written.len())
 }
 
 /// Requirement: what a release puts beside the command line
