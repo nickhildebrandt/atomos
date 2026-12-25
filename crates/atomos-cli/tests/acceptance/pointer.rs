@@ -85,29 +85,6 @@ fn bare_around(picture: &Picture, (x, y): (u32, u32)) -> bool {
     })
 }
 
-/// The smallest rectangle, its corners `(left, top)` and `(right,
-/// bottom)`, holding every pixel in which `picture` differs from `before`;
-/// none where they are the same, or of other sizes.
-fn changed_within(before: &Picture, picture: &Picture) -> Option<((usize, usize), (usize, usize))> {
-    if (before.width, before.height) != (picture.width, picture.height) {
-        return None;
-    }
-    let width = picture.width.max(1);
-    before
-        .pixels
-        .iter()
-        .zip(&picture.pixels)
-        .enumerate()
-        .filter(|(_, (was, is))| was != is)
-        .map(|(at, _)| (at % width, at / width))
-        .fold(None, |within, (x, y)| match within {
-            None => Some(((x, y), (x, y))),
-            Some(((left, top), (right, bottom))) => {
-                Some(((left.min(x), top.min(y)), (right.max(x), bottom.max(y))))
-            }
-        })
-}
-
 /// The pointer moved to each of [`POINTS`] over QMP, asked anew for each
 /// as [`super::desktop`] asks it; after each, `seen` is handed the screen
 /// as it then shows, after long enough that a frame drawn for the move --
@@ -185,7 +162,7 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
         let differing = shown.differing(&bare, 0);
         println!(
             "the pointer at {point:?}: {differing:?} pixel(s) of the frame changed, within {:?}",
-            changed_within(&bare, &shown)
+            bare.changed(&shown).map(|(_, region)| region.to_string())
         );
         if differing != Some(0) {
             changed.push(point);
@@ -270,26 +247,6 @@ fn the_moves_on_the_plane_are_read_from_the_statistics() {
         moves_on_its_plane("frames: 9 drawn, 0 differing; damage 1 %"),
         0
     );
-}
-
-#[test]
-fn what_changed_is_held_by_its_smallest_rectangle() {
-    let before = Picture {
-        width: 4,
-        height: 3,
-        pixels: vec![BACKGROUND; 12],
-    };
-    assert_eq!(changed_within(&before, &before), None);
-    let mut picture = before.clone();
-    picture.pixels[4 + 1] = [0, 0, 0];
-    picture.pixels[2 * 4 + 3] = [0, 0, 0];
-    assert_eq!(changed_within(&before, &picture), Some(((1, 1), (3, 2))));
-    let other = Picture {
-        width: 3,
-        height: 4,
-        pixels: vec![BACKGROUND; 12],
-    };
-    assert_eq!(changed_within(&before, &other), None);
 }
 
 #[test]
