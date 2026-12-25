@@ -6,7 +6,7 @@
 //! and each commit its tree, and the files a release adds or changes are
 //! removed or regenerated before the build.
 
-use atomos_base_line::BASE;
+use atomos_recipe::BASE;
 use atomos_recipe::plan::plan;
 use atomos_recipe::read;
 

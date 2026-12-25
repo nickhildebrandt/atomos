@@ -53,6 +53,7 @@ pub mod pool;
 pub mod programs;
 pub mod progress;
 pub mod recorded;
+mod registries;
 pub mod release;
 pub mod requirement;
 pub mod resolve;

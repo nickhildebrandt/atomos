@@ -671,7 +671,7 @@ fn line_part(
     let toolchain_recipes = atomos_base_line::toolchain_recipes().map_err(Error::Recipes)?;
     let toolchain = atomos_base_line::toolchain().map_err(Error::Recipes)?;
     let definition = line::Definition {
-        line: &atomos_base_line::BASE,
+        line: &atomos_recipe::BASE,
         toolchain: &toolchain,
         toolchain_recipes: &toolchain_recipes,
         recipes: &recipes,
