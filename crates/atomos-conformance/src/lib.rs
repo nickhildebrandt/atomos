@@ -89,7 +89,7 @@ mod module_contract;
 mod motion;
 mod names;
 pub mod obsolete;
-mod oracles;
+pub mod oracles;
 pub mod order;
 pub mod origin;
 pub mod owners;
