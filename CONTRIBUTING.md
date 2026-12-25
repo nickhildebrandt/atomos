@@ -4250,8 +4250,9 @@ inherited from the workspace, each by the crate it is:
   service's interface's one definition -- its types, their wire form and
   printed form, its one client and its one server -- which the
   synchronising process serves, `atomos-time wait`, `status`, `trusted`
-  and `serve` and the updater's check of the minimum version ask, and
-  `atomos-testd` serves for the world's time servers (decision 0132): two
+  and `serve` and the updater's check of the minimum version ask, the
+  Settings' Date & Time page follows, and `atomos-testd` serves for the
+  world's time servers (decision 0132): two
   programs serve it and more ask it, so it is a crate of its own, and
   whoever serves or asks the interface inherits nothing of the time
   service through it. Every wait of its client has a deadline, and a
@@ -12228,7 +12229,7 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   The headless display (`atomos-desktop-testkit`) has such a bus as its
   session bus, and a window target whose app is a system service's client
   asks its harness for a system one as well (`Harness::system_bus`: the
-  polkit agent's polkitd, the Settings' localed, timedated and
+  polkit agent's polkitd, the Settings' localed and
   accountsservice): each stand-in on the bus the machine has its service
   on. A bus policy file an image ships is held on that bus too, the
   system one with the file compiled into it (`Configuration::policy`, by
