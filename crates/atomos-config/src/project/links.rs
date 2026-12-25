@@ -14,11 +14,11 @@
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::{Entry, Instances, Project, at, refused};
+use super::{Entry, Instances, Project, refused};
 use crate::error::{Error, Location};
-use crate::schema::Config;
 use crate::schema::networks::Role;
 use crate::schema::units::{self, NETWORK_NAME};
+use crate::schema::{Config, at};
 
 /// The UDP port a link answers on where it says none: `WireGuard`'s own.
 const PORT: u16 = crate::schema::wireguard::DEFAULT_PORT;
