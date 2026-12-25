@@ -255,6 +255,10 @@ GI, OS -- the prefixes of their preconditions):
   preconditions (GI-1 to GI-6) it relies on -- among them that Giac's own
   watchdog, measured to corrupt the process, is never armed. Giac runs in
   a helper process of the Calculator's alone, never in the program's.
+  **Amended 2026-12-24** (block moveprepare, roadmap M3.81; the
+  coordinator's ruling C1 of 2026-12-23): the crate is
+  `atomos-calculator-giac` from the repository's move (roadmap M3.82), as
+  its manifest's `renamed` declares, and this exception is that crate's.
 
 - `atomos-openssl`, its `raw` module (`src/raw/`): the one place atomos
   talks to OpenSSL 3.5's libssl and libcrypto (Debian 13's today, atomos's
@@ -6485,7 +6489,14 @@ the brain; §8a binds the manual.
 - **Dead links break the build** (C-DOCS-6) — internal links, anchors, and referenced file
   paths alike, reference links (`[text][label]` and `[label]: target`) too; a
   reference no line defines is a dead link, and a page that is not UTF-8 is a
-  finding of its own rather than the end of the check.
+  finding of its own rather than the end of the check. So in the code's
+  documentation comments (C-DOCS-8; `//!`, `///`, `#[doc]`): a path names a file or a
+  directory of the repository from the directory of the file it is written
+  in, as a reader of the source follows it and as the repository's move
+  rewrites it (roadmap M3.81); a link to an item is an intra-doc link, which
+  the docbuild stage holds with rustdoc's warnings denied; and a path to a
+  page rustdoc writes (`../atomos_b/index.html`) is told apart by its
+  `.html`, a page of rustdoc's layout, which no folder changes.
 - The documentation is reachable from the CLI.
 - **Every page is reached** (C-DOCS-1, STD-DOC-12): every page under `docs/`
   is reached by links from `docs/README.md` or the manual's
@@ -7156,7 +7167,7 @@ than after a QEMU boot, and the tiers that run each:
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; C-LICENCE-1, §11's fence; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
-| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
+| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page (C-DOCS-3) and its cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), the API and database standards' tables (C-API-1, C-DATABASE-1), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |

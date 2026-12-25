@@ -153,7 +153,9 @@ mod tests {
                     .map(|(path, _)| *path)
                 {
                     assert!(
-                        rule.places.iter().any(|place| path.starts_with(place)),
+                        rule.places
+                            .iter()
+                            .any(|place| crate::pathspec::named(path, place)),
                         "{}: '{}' writes {path}, which the rule does not read",
                         rule.id,
                         breaker.name

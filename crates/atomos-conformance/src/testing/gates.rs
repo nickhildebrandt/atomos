@@ -698,7 +698,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             }
             match found {
                 Some(found) => {
-                    let crate_name = crate_of(path);
+                    let (_, crate_name) = crate_of(path);
                     let named = groups.iter().any(|group| {
                         group.crate_name == crate_name && name.contains(group.filter.as_str())
                     });

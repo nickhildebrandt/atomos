@@ -613,7 +613,8 @@ def document(metadata, roots, sysroot, target):
     gpl = []
     for package in reachable(metadata, roots):
         if package["id"] in metadata["workspace_members"] and package.get("license") == "GPL-3.0-or-later":
-            gpl.append(package["name"])
+            # Its directory as Cargo reads it, wherever under crates/ it lies.
+            gpl.append(os.path.relpath(os.path.dirname(package["manifest_path"]), metadata["workspace_root"]))
         if package["source"]:
             crates[(package["name"], package["version"])] = package
         elif package["id"] not in metadata["workspace_members"]:
@@ -642,7 +643,7 @@ def document(metadata, roots, sysroot, target):
     if gpl:
         out += [
             "",
-            "Files: " + " ".join(f"crates/{name}/*" for name in sorted(gpl)),
+            "Files: " + " ".join(f"{directory}/*" for directory in sorted(gpl)),
             "Copyright: The atomos authors",
             "License: GPL-3+",
             " " + GPL_REFERENCE.replace("\n", "\n "),

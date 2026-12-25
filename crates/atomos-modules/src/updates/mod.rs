@@ -48,8 +48,8 @@
 //! which would put the package's unsigned systemd-boot onto an ESP whose
 //! loader the build signed.
 //!
-//! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
-//! [decision 0067]: ../../../docs/decisions/0067-atomos-writes-its-own-updates.md
+//! [decision 0061]: ../../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
+//! [decision 0067]: ../../../../docs/decisions/0067-atomos-writes-its-own-updates.md
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{

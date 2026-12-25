@@ -60,9 +60,9 @@
 //! the build was made of, for a release to record. Nothing calls it yet:
 //! the release packs the effect stage's programs (decision 0069).
 //!
-//! [decision 0039]: ../../../docs/decisions/0039-linked-against-debian.md
-//! [decision 0045]: ../../../docs/decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md
-//! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
+//! [decision 0039]: ../../../../docs/decisions/0039-linked-against-debian.md
+//! [decision 0045]: ../../../../docs/decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md
+//! [decision 0056]: ../../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
 pub mod toolchain;
 pub mod vendored;

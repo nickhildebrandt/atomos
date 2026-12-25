@@ -11,7 +11,7 @@
 //! connection may own every name, or the machine's
 //! [`Configuration::system`] bus, where a name is owned only by the users
 //! the policy lists ([decision
-//! 0240](../../../docs/decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md))
+//! 0240](../../../../docs/decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md))
 //! -- a stand-in for logind, NetworkManager or polkit is listed by
 //! [`Configuration::owning`], as an image's policy lists the service it
 //! stands in for. Each is compiled by the constructor the bus's launcher

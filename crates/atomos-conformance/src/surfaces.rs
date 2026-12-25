@@ -635,13 +635,14 @@ fn is_link(tree: &Tree, path: &str) -> bool {
     tree.links_under(&[path]).any(|link| link == path)
 }
 
-/// The crate a root's path is of, and whether it is a library's root:
-/// `crates/<name>/src/lib.rs` or `src/main.rs`.
+/// The crate a root's path is of, by its folder's name, and whether it is
+/// a library's root: `src/lib.rs` or `src/main.rs` of the crate's
+/// directory ([`crate::domains::in_crate`]).
 fn root(path: &str) -> Option<(&str, bool)> {
-    let (name, within) = path.strip_prefix("crates/")?.split_once('/')?;
-    match within {
-        "src/lib.rs" => Some((name, true)),
-        "src/main.rs" => Some((name, false)),
+    let krate = crate::domains::in_crate(path)?;
+    match krate.within {
+        "src/lib.rs" => Some((krate.folder, true)),
+        "src/main.rs" => Some((krate.folder, false)),
         _ => None,
     }
 }
@@ -853,6 +854,16 @@ mod tests {
         assert_eq!(root("crates/atomos-a/lib.rs"), None);
         assert_eq!(root("fuzz/src/lib.rs"), None);
         assert_eq!(root("crates/atomos-a"), None);
+        // After the move, the crate's directory under its place.
+        assert_eq!(
+            root("crates/foundation/atomos-a/src/lib.rs"),
+            Some(("atomos-a", true))
+        );
+        assert_eq!(
+            root("crates/desktop/apps/clocks/atomos-a/src/main.rs"),
+            Some(("atomos-a", false))
+        );
+        assert_eq!(root("crates/foundation/atomos-a/src/a/lib.rs"), None);
     }
 
     /// Verifies: REQ-CI-49. Technique: partition. Oracle: specification.

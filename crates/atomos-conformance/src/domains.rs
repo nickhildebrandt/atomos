@@ -332,7 +332,7 @@ pub fn kebab(text: &str) -> bool {
 /// `atomos-` and words ([`kebab`]).
 #[must_use]
 pub fn crate_name(name: &str) -> bool {
-    name.strip_prefix("atomos-").is_some_and(kebab)
+    name.strip_prefix(PACKAGE_PREFIX).is_some_and(kebab)
 }
 
 /// A place of the table: a flat domain, a group of crates, or a component
@@ -456,6 +456,85 @@ impl FromStr for Place {
             component,
         })
     }
+}
+
+/// The directory the crates are under, from the repository's root.
+const CRATES: &str = "crates/";
+
+/// What every member's package name, and so its folder in a place, begins
+/// with.
+const PACKAGE_PREFIX: &str = "atomos-";
+
+/// A path of the repository read as one in a crate ([`in_crate`]): the
+/// crate's directory, its folder, and the path within it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InCrate<'a> {
+    /// The crate's directory from the repository's root: `crates/<folder>`
+    /// before the move, `crates/<place>/<folder>` after it.
+    pub directory: &'a str,
+    /// The crate's folder, the last part of its directory: its package's
+    /// name.
+    pub folder: &'a str,
+    /// The path from the crate's directory, `src/lib.rs`; empty where the
+    /// path is the directory itself.
+    pub within: &'a str,
+}
+
+/// The crate the repository's `path` lies in, read by the domain table, so
+/// that one reading holds the flat tree before the move and the placed one
+/// after it (roadmap M3.82). After `crates/`, a first part that is a domain
+/// of the table begins a place: its group follows where the domain has
+/// groups and the next part is one of them, and a group of components is
+/// followed by the component, whatever its name; the part after the place
+/// is the crate's folder, named as its package, `atomos-<name>`, which no
+/// domain's, group's or component's folder is. A first part that is no
+/// domain is the crate's folder itself: a flat crate, `crates/<folder>`, as
+/// every crate is until the move and a rule's case writes one
+/// (`crates/a/src/x.rs`).
+///
+/// None for a path outside `crates/`, for one that ends before a crate's
+/// folder -- `crates/desktop/apps/clocks` is a component, no crate -- and
+/// for one beside the crates in a place: a component's `po/`, `data/` and
+/// `ATTRIBUTION.md` (roadmap M3.252) are no crate's.
+#[must_use]
+pub fn in_crate(path: &str) -> Option<InCrate<'_>> {
+    let rest = path.strip_prefix(CRATES)?;
+    let mut parts = rest.split('/');
+    // How many parts after `crates/` the place has.
+    let place = match parts.next().and_then(domain) {
+        None => 0,
+        Some(domain) => match parts.next().and_then(|name| domain.group(name)) {
+            None => 1,
+            Some(group) if group.components => 3,
+            Some(_) => 2,
+        },
+    };
+    let mut parts = rest.split('/');
+    let mut length = CRATES.len();
+    for _ in 0..place {
+        length += parts.next()?.len() + 1;
+    }
+    let folder = parts
+        .next()
+        .filter(|folder| !folder.is_empty())
+        .filter(|folder| place == 0 || folder.starts_with(PACKAGE_PREFIX))?;
+    let directory = &path[..length + folder.len()];
+    let within = path[directory.len()..]
+        .strip_prefix('/')
+        .unwrap_or_default();
+    Some(InCrate {
+        directory,
+        folder,
+        within,
+    })
+}
+
+/// Whether `path` is a crate's manifest: the `Cargo.toml` directly in a
+/// crate's directory, as [`in_crate`] reads it -- never one of a fixture
+/// under the crate's `tests/`.
+#[must_use]
+pub fn is_crate_manifest(path: &str) -> bool {
+    in_crate(path).is_some_and(|krate| krate.within == "Cargo.toml")
 }
 
 /// What a member's declaration of its place cannot be.
@@ -1032,8 +1111,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        DOMAINS, Declaration, Declared, Error, NAMED_EDGES, Place, Role, crate_name, declared,
-        kebab,
+        DOMAINS, Declaration, Declared, Error, InCrate, NAMED_EDGES, Place, Role, crate_name,
+        declared, in_crate, is_crate_manifest, kebab,
     };
     use crate::Tree;
 
@@ -1484,8 +1563,164 @@ mod tests {
         );
     }
 
+    /// Verifies: roadmap M3.82 (one reading of a crate's path before the
+    /// move and after it). Technique: partition (a flat crate, a rule's
+    /// case, a flat domain, a group of crates, a component; the crate's
+    /// directory itself; a path outside the crates, and one that ends in a
+    /// place). Oracle: specification (repo-structure §3.2: a crate's
+    /// folder under its place, `crates/<place>/<name>`).
+    /// A path is read as its crate's directory, folder and path within,
+    /// in either tree; a path that reaches no crate's folder is in none.
+    #[test]
+    fn a_path_is_read_as_its_crate_in_the_flat_tree_and_the_placed_one() {
+        for (path, directory, folder, within) in [
+            (
+                "crates/atomos-ci/src/plan.rs",
+                "crates/atomos-ci",
+                "atomos-ci",
+                "src/plan.rs",
+            ),
+            ("crates/a/src/x.rs", "crates/a", "a", "src/x.rs"),
+            ("crates/a", "crates/a", "a", ""),
+            ("crates/a/", "crates/a", "a", ""),
+            (
+                "crates/foundation/atomos-x/src/lib.rs",
+                "crates/foundation/atomos-x",
+                "atomos-x",
+                "src/lib.rs",
+            ),
+            (
+                "crates/foundation/atomos-x",
+                "crates/foundation/atomos-x",
+                "atomos-x",
+                "",
+            ),
+            (
+                "crates/desktop/apps/clocks/atomos-clocks/src/main.rs",
+                "crates/desktop/apps/clocks/atomos-clocks",
+                "atomos-clocks",
+                "src/main.rs",
+            ),
+            (
+                "crates/desktop/apps/clocks/atomos-clocks/po/LINGUAS",
+                "crates/desktop/apps/clocks/atomos-clocks",
+                "atomos-clocks",
+                "po/LINGUAS",
+            ),
+            (
+                "crates/desktop/libraries/atomos-y/Cargo.toml",
+                "crates/desktop/libraries/atomos-y",
+                "atomos-y",
+                "Cargo.toml",
+            ),
+            (
+                "crates/plane/control/atomos-z/tests/fixtures/a/Cargo.toml",
+                "crates/plane/control/atomos-z",
+                "atomos-z",
+                "tests/fixtures/a/Cargo.toml",
+            ),
+        ] {
+            assert_eq!(
+                in_crate(path),
+                Some(InCrate {
+                    directory,
+                    folder,
+                    within
+                }),
+                "{path}"
+            );
+        }
+        for path in [
+            "src/plan.rs",
+            "Cargo.toml",
+            "docs/crates/a/x.md",
+            "fuzz/targets/x.rs",
+            "crates",
+            "crates/",
+            "crates/foundation",
+            "crates/foundation/",
+            "crates/desktop",
+            "crates/desktop/apps",
+            "crates/desktop/apps/clocks",
+            "crates/plane/control/",
+            "crates/desktop/apps/clocks/po/LINGUAS",
+            "crates/desktop/apps/clocks/data/clocks.desktop",
+            "crates/desktop/apps/clocks/ATTRIBUTION.md",
+            "crates/foundation/README.md",
+            "crates/foundation/alpha/Cargo.toml",
+        ] {
+            assert_eq!(in_crate(path), None, "{path}");
+        }
+        // A crate's manifest is the one directly in its directory.
+        for manifest in [
+            "crates/a/Cargo.toml",
+            "crates/foundation/atomos-x/Cargo.toml",
+            "crates/desktop/apps/clocks/atomos-clocks/Cargo.toml",
+        ] {
+            assert!(is_crate_manifest(manifest), "{manifest}");
+        }
+        for other in [
+            "Cargo.toml",
+            "crates/Cargo.toml",
+            "crates/foundation/Cargo.toml",
+            "crates/a/tests/fixtures/b/Cargo.toml",
+            "crates/desktop/libraries/atomos-y/src/Cargo.toml",
+            "fuzz/Cargo.toml",
+        ] {
+            assert!(!is_crate_manifest(other), "{other}");
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: roadmap M3.82. Technique: property (any place of the
+        /// table, any crate's folder, any path within it, in both trees).
+        /// Oracle: invariant (the path is written from the crate's
+        /// directory and the path within it; the directory is its place's
+        /// and the folder's, or the folder's alone in the flat tree).
+        #[test]
+        fn any_path_in_a_crate_is_read_back_as_its_directory_and_the_rest(
+            component in "[a-z][a-z0-9]{0,8}",
+            folder in "atomos-[a-z0-9-]{0,12}",
+            within in "([a-zA-Z0-9_.-]{1,8}/){0,3}[a-zA-Z0-9_.-]{1,8}",
+        ) {
+            let mut directories = vec![format!("crates/{folder}")];
+            for place in every_place(&component) {
+                directories.push(format!("crates/{place}/{folder}"));
+            }
+            for directory in directories {
+                let path = format!("{directory}/{within}");
+                prop_assert_eq!(
+                    in_crate(&path),
+                    Some(InCrate {
+                        directory: &directory,
+                        folder: &folder,
+                        within: &within,
+                    })
+                );
+                prop_assert_eq!(
+                    in_crate(&directory).map(|krate| (krate.directory, krate.within)),
+                    Some((directory.as_str(), ""))
+                );
+            }
+        }
+
+        /// Verifies: roadmap M3.82. Technique: property (any text).
+        /// Oracle: invariant (a crate read is a directory under `crates/`
+        /// that ends in its folder, the path its directory and the rest;
+        /// anything else is in no crate, never a panic).
+        #[test]
+        fn any_text_is_in_a_crate_or_in_none(text in "(crates/)?[a-z/-]{0,40}|.{0,40}") {
+            if let Some(krate) = in_crate(&text) {
+                prop_assert!(krate.directory.starts_with("crates/"));
+                let ending = format!("/{}", krate.folder);
+                prop_assert!(krate.directory.ends_with(&ending));
+                prop_assert!(!krate.folder.is_empty() && !krate.folder.contains('/'));
+                let rest = &text[krate.directory.len()..];
+                prop_assert_eq!(rest.strip_prefix('/').unwrap_or(rest), krate.within);
+            }
+        }
 
         /// Verifies: repo-structure §3.2. Technique: property (round trip).
         /// Oracle: invariant (a place written is the place read).

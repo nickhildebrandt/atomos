@@ -16,7 +16,7 @@
 //!
 //! An opening names its network as an **interface name**, which is the logical
 //! name the installer binds to a device
-//! ([Q-034](../../../docs/QUESTIONS.md)): the rule is complete but for the
+//! ([Q-034](../../../../docs/QUESTIONS.md)): the rule is complete but for the
 //! binding, exactly like the connection profile it goes with.
 //!
 //! ## What the baseline says, and why each line is in it
@@ -204,7 +204,7 @@ struct Flood {
 /// A **template** rather than a string with placeholders and a `replace` chain:
 /// what is substituted into it is six blocks of nftables syntax, and a
 /// placeholder that nothing fills leaves a word where a rule belongs — the defect
-/// [decision 0014](../../../docs/decisions/0014-minijinja-for-templates.md) was
+/// [decision 0014](../../../../docs/decisions/0014-minijinja-for-templates.md) was
 /// written against. Rendered with a strict context, a name nobody set is a build
 /// that stops.
 ///
@@ -2394,7 +2394,7 @@ fn proven(opening: &Opening) -> String {
 ///
 /// A rate counts **packets**, which is what nftables counts and what
 /// `<count>/<window>` says without a unit
-/// ([Q-036](../../../docs/QUESTIONS.md)).
+/// ([Q-036](../../../../docs/QUESTIONS.md)).
 fn limits(config: &Config) -> String {
     let mut out: Vec<String> = Vec::new();
 

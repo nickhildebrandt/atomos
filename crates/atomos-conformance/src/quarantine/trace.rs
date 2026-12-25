@@ -121,20 +121,34 @@ struct Program {
     directory: String,
 }
 
+/// The directory of the crate `krate` in `tree`, by its folder's name:
+/// `crates/<krate>`, or `crates/<place>/<krate>` after the move
+/// ([`crate::domains::in_crate`]); none where the tree holds no file of it.
+fn directory<'t>(tree: &'t Tree, krate: &str) -> Option<&'t str> {
+    tree.under(&["crates/"]).find_map(|(path, _)| {
+        crate::domains::in_crate(path)
+            .filter(|found| found.folder == krate && !found.within.is_empty())
+            .map(|found| found.directory)
+    })
+}
+
 /// The programs of `krate` that cargo builds as `target`: its library's
 /// and its main binary's where `target` is the crate's name with
 /// underscores, and each test or binary of `tests/` and `src/bin/` -- a
 /// file of its own, or a directory with its `main.rs` -- of that name.
 fn programs(tree: &Tree, krate: &str, target: &str) -> Vec<Program> {
     let mut programs = Vec::new();
+    let Some(directory) = directory(tree, krate) else {
+        return programs;
+    };
     if krate.replace('-', "_") == target {
         programs.push(Program {
             root: None,
-            directory: format!("crates/{krate}/src/"),
+            directory: format!("{directory}/src/"),
         });
     }
     for kind in ["tests/", "src/bin/"] {
-        let place = format!("crates/{krate}/{kind}");
+        let place = format!("{directory}/{kind}");
         for (path, _) in tree.under(&[place.as_str()]) {
             let rest = &path[place.len()..];
             let name = match rest.split_once('/') {

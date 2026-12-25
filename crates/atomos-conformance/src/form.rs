@@ -25,6 +25,7 @@
 
 use std::cmp::Ordering;
 
+use crate::domains::is_crate_manifest;
 use crate::syntax::{self, within_crate};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
@@ -110,13 +111,6 @@ fn character_rank(byte: u8) -> (u8, u8) {
         _ => 2,
     };
     (kind, byte)
-}
-
-/// Whether `path` is a member's manifest: `crates/<name>/Cargo.toml`.
-fn is_member_manifest(path: &str) -> bool {
-    path.strip_prefix("crates/")
-        .and_then(|rest| rest.split_once('/'))
-        .is_some_and(|(name, file)| !name.is_empty() && file == "Cargo.toml")
 }
 
 /// A finding of a manifest at `at`, its byte offset in `text`.
@@ -282,7 +276,7 @@ fn read_value(
 fn manifests(tree: &Tree) -> Vec<Finding> {
     let mut found = Vec::new();
     for (path, bytes) in tree.under(PLACES) {
-        if !is_member_manifest(path) {
+        if !is_crate_manifest(path) {
             continue;
         }
         let unread = |why: String| Finding {
@@ -648,7 +642,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{canonical, is_member_manifest, is_root, version_order};
+    use super::{canonical, is_crate_manifest, is_root, version_order};
 
     /// The Rust Style Guide's own example of version sorting ("Sorting"),
     /// in its order: the specification the order is held to.
@@ -759,11 +753,18 @@ mod tests {
     #[test]
     fn members_and_roots_are_the_files_cargo_compiles_as_such() {
         // Technique: boundary -- each place one directory off.
-        assert!(is_member_manifest("crates/atomos-a/Cargo.toml"));
-        assert!(!is_member_manifest("crates/Cargo.toml"));
-        assert!(!is_member_manifest("crates//Cargo.toml"));
-        assert!(!is_member_manifest("crates/atomos-a/data/Cargo.toml"));
-        assert!(!is_member_manifest("fuzz/Cargo.toml"));
+        assert!(is_crate_manifest("crates/atomos-a/Cargo.toml"));
+        assert!(is_crate_manifest("crates/foundation/atomos-a/Cargo.toml"));
+        assert!(is_crate_manifest(
+            "crates/desktop/apps/clocks/atomos-a/Cargo.toml"
+        ));
+        assert!(!is_crate_manifest("crates/Cargo.toml"));
+        assert!(!is_crate_manifest("crates//Cargo.toml"));
+        assert!(!is_crate_manifest("crates/atomos-a/data/Cargo.toml"));
+        assert!(!is_crate_manifest(
+            "crates/desktop/libraries/atomos-a/data/Cargo.toml"
+        ));
+        assert!(!is_crate_manifest("fuzz/Cargo.toml"));
         for root in [
             "crates/atomos-a/src/lib.rs",
             "crates/atomos-a/src/main.rs",
@@ -771,6 +772,9 @@ mod tests {
             "crates/atomos-a/tests/a.rs",
             "crates/atomos-a/benches/a.rs",
             "crates/atomos-a/examples/a.rs",
+            "crates/foundation/atomos-a/src/lib.rs",
+            "crates/desktop/apps/clocks/atomos-a/tests/a.rs",
+            "crates/desktop/libraries/atomos-a/src/bin/a/main.rs",
         ] {
             assert!(is_root(root), "{root}");
         }

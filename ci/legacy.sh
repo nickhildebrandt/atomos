@@ -236,11 +236,66 @@ tracked_files() {
         | while IFS= read -r path; do [ -f "$path" ] && printf '%s\n' "$path"; done
 }
 
-# The workspace crates, and only those: §5 governs the direction between them.
-# A cargo project outside the workspace -- fuzz/ is one -- is not a crate of
-# the workspace and must not be reported as one.
-crate_manifests() {
-    tracked_files 'crates/*/Cargo.toml'
+# Where each crate of the workspace lies: CRATE_PLACES[<package>] is its
+# directory from the root. The one lookup of a crate's folder (roadmap
+# M3.81): a check that needs a crate's files asks it by the crate's name, or
+# tells a crate's own files by the crates' directories, and never joins
+# crates/ and a name or counts the folders below crates/, so that it finds a
+# crate wherever it lies -- in crates/ itself, or in its domain's folder
+# after the repository's move (M3.82) -- rather than finding nothing and
+# passing.
+#
+# A crate is an outermost directory under crates/ that holds a manifest git
+# tracks, its package the manifest's name: a manifest beneath another
+# crate's -- a test's fixture -- is that crate's data, and a cargo project
+# outside crates/ -- fuzz/ is one -- is no crate of the workspace (every
+# crate under crates/ is a member, §5). Read once for each root, a breaker's
+# tree a root of its own: a check that asks in a subshell -- `$(crate_directory
+# ...)` -- calls crates_placed first in its own shell, whose subshells inherit
+# what it read.
+declare -A CRATE_PLACES=()
+CRATE_PLACES_ROOT=""
+crates_placed() {
+    [ "$CRATE_PLACES_ROOT" = "$REPO_ROOT" ] && return 0
+    CRATE_PLACES=()
+    local manifest directory above name
+    local -A held=()
+    # A pathspec's `*` matches a `/` as well: every manifest below crates/.
+    while IFS= read -r manifest; do
+        directory="${manifest%/Cargo.toml}"
+        held["${directory#"$REPO_ROOT"/}"]=1
+    done < <(tracked_files 'crates/*/Cargo.toml')
+    for directory in "${!held[@]}"; do
+        above="${directory%/*}"
+        while [ "$above" != crates ] && [ -z "${held[$above]:-}" ]; do
+            above="${above%/*}"
+        done
+        [ "$above" = crates ] || continue
+        name="$(awk -F '"' '/^name = / { print $2; exit }' "$REPO_ROOT/$directory/Cargo.toml")"
+        [ -n "$name" ] && CRATE_PLACES[$name]="$directory"
+    done
+    CRATE_PLACES_ROOT="$REPO_ROOT"
+}
+
+# The directory of the crate named $1, from the root; status 1 where the
+# workspace has no such crate.
+crate_directory() {
+    crates_placed
+    [ -n "${CRATE_PLACES[$1]:-}" ] || return 1
+    printf '%s\n' "${CRATE_PLACES[$1]}"
+}
+
+# The workspace crates' names, in their order.
+workspace_crates() {
+    crates_placed
+    [ "${#CRATE_PLACES[@]}" -eq 0 ] || printf '%s\n' "${!CRATE_PLACES[@]}" | LC_ALL=C sort
+}
+
+# The directory of every crate, from the root, a line each: what a reader of
+# paths tells a crate's own files by.
+crate_directories() {
+    crates_placed
+    [ "${#CRATE_PLACES[@]}" -eq 0 ] || printf '%s\n' "${CRATE_PLACES[@]}" | LC_ALL=C sort
 }
 
 
@@ -470,7 +525,8 @@ BREAKERS=(
     "check_side_by_side|breaker_side_by_side_clobbered|-|the planted checks were counted as counted 3 1 1, not 2 findings and 2 skips"
     "check_side_by_side|breaker_side_by_side_left_running|-|an interrupt of the stage left a check's process running"
     "check_side_by_side|breaker_side_by_side_asked_each|-|was said 3 times in one stage, not once"
-    "check_machine_tests|breaker_machine_tests_module_lost|-|names atomos-a/qemu::t, which is no test in crates/atomos-a/tests/qemu.rs"
+    "check_machine_tests|breaker_machine_tests_module_lost|-|names atomos-a/qemu::t, which is no test in crates/foundation/atomos-a/tests/qemu.rs"
+    "check_machine_tests|breaker_machine_tests_no_crate|-|names atomos-a/qemu::t, of atomos-a, which is no crate of the workspace"
     "check_machine_tests|breaker_machine_tests_unshaped|-|names a/qemu::t, where it names <crate>/<qemu target>::<module>::<test>"
     "check_machine_tests|breaker_machine_tests_moved|-|ci/coverage-machines.tsv is not there"
     "check_manual|breaker_manual_moved|-|manual/book.toml is not there"
@@ -806,19 +862,6 @@ commit_laid() {
 # ---------------------------------------------------------------------------
 
 
-# The crates of the atomos Desktop that port GNOME (§11, decision 0103):
-# licensed GPL-3.0-or-later from their first commit. Read from their
-# manifests, the one place a crate's licence is written, so that a crate
-# licensed so is held to the GPL header with no second list to keep; the
-# deps stage holds the licences to what links them (atomos_ci::deps).
-GPL_CRATES=()
-for manifest in "$REPO_ROOT"/crates/*/Cargo.toml; do
-    grep -qx 'license = "GPL-3.0-or-later"' "$manifest" || continue
-    GPL_CRATES+=("$(basename "$(dirname "$manifest")")")
-done
-unset manifest
-
-
 # §5, decision 0252: atomos-epoch is never linked into anything shipped --
 # what the build scripts share to work out a cache epoch, and the
 # workspace's one reader of a lock, which the CI's driver, shipping
@@ -834,7 +877,7 @@ check_epoch_unshipped() {
     . "$PIPELINE_ROOT/ci/release-flags.sh"
     local shipped metadata said
     if ! shipped="$(release_programs "$REPO_ROOT")"; then
-        fail "the crates a release links: the programs a release ships could not be read from crates/atomos-cli/Cargo.toml"
+        fail "the crates a release links: the programs a release ships could not be read from atomos-cli's manifest"
         return
     fi
     shipped+=$'\n'"$(release_desktop_programs)"
@@ -884,18 +927,22 @@ for root in roots:
 breaker_epoch_shipped() {
     cp "$PIPELINE_ROOT/rust-toolchain.toml" "$1/"
     printf '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n' >"$1/Cargo.toml"
-    local crate
+    # A workspace of its own, its crates flat whatever the repository's
+    # layout: every path of it is written as its folder of crates, held in
+    # a variable, and a name -- never as `crates/<name>`, which the
+    # repository's move reads as one of its own crates and moves.
+    local members="$1/crates" crate
     for crate in atomos-cli atomos-tool atomos-epoch; do
-        mkdir -p "$1/crates/$crate/src"
+        mkdir -p "$members/$crate/src"
         printf '[package]\nname = "%s"\nversion = "0.0.0"\nedition = "2024"\n' "$crate" \
-            >"$1/crates/$crate/Cargo.toml"
+            >"$members/$crate/Cargo.toml"
     done
-    : >"$1/crates/atomos-tool/src/lib.rs"
-    : >"$1/crates/atomos-epoch/src/lib.rs"
-    printf 'fn main() {}\n' >"$1/crates/atomos-cli/src/main.rs"
+    : >"$members/atomos-tool/src/lib.rs"
+    : >"$members/atomos-epoch/src/lib.rs"
+    printf 'fn main() {}\n' >"$members/atomos-cli/src/main.rs"
     printf '\n[dependencies]\natomos-tool = { path = "../atomos-tool" }\n\n[package.metadata.deb]\nassets = [["target/release/atomos-cli", "usr/lib/atomos/", "755"]]\n' \
-        >>"$1/crates/atomos-cli/Cargo.toml"
-    printf '\n[dependencies]\natomos-epoch = { path = "../atomos-epoch" }\n' >>"$1/crates/atomos-tool/Cargo.toml"
+        >>"$members/atomos-cli/Cargo.toml"
+    printf '\n[dependencies]\natomos-epoch = { path = "../atomos-epoch" }\n' >>"$members/atomos-tool/Cargo.toml"
     check_epoch_unshipped
 }
 
@@ -1318,6 +1365,7 @@ check_one_hypervisor_command_line() {
 }
 
 check_test_durations() {
+    crates_placed
     # §7 and §5d rule 35 (finding R7): a timeout is a category -- one of
     # atomos-testkit's `Timeout`, named for what a test waits for -- never a
     # literal. A literal `Duration` in test code -- a file of `tests/`, the
@@ -1335,7 +1383,7 @@ check_test_durations() {
     if ! found="$(python3 -I -c '
 import os, re, sys
 
-root, listed, paths = sys.argv[1], sys.argv[2], sys.argv[3:]
+root, listed, crates, paths = sys.argv[1], sys.argv[2], sys.argv[3].split("\n"), sys.argv[4:]
 comment = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
 call = re.compile(
     r"(?:(?:std|core)::time::)?(Duration::from_(?:nanos|micros|millis|secs|mins|hours|days|weeks|secs_f32|secs_f64)"
@@ -1361,7 +1409,9 @@ for number, row in enumerate(open(listed, encoding="utf-8"), 1):
 inspected = 0
 for path in paths:
     where = os.path.relpath(path, root)
-    if where == categories or not re.match(r"crates/[^/]+/(src|tests)/", where):
+    # Within its crate, src/ or tests/, wherever the crate lies.
+    within = next((where[len(crate) + 1:] for crate in crates if where.startswith(crate + "/")), "")
+    if where == categories or not within.startswith(("src/", "tests/")):
         continue
     text = open(path, encoding="utf-8").read()
     code = comment.sub(blanked, text)
@@ -1385,7 +1435,7 @@ for (where, literal), seen in sorted(rows.items()):
     if not seen:
         print(f"STALE\t{where}\t{literal}")
 print(inspected)
-' "$REPO_ROOT" "$REPO_ROOT/ci/test-durations.tsv" "${sources[@]}")"; then
+' "$REPO_ROOT" "$REPO_ROOT/ci/test-durations.tsv" "$(crate_directories)" "${sources[@]}")"; then
         fail "the durations in tests could not be read (§7, §5d rule 35)"
         return
     fi
@@ -1666,6 +1716,7 @@ check_released_ports() {
 # tier; a name that lost its module when its test moved into one is found
 # here, from the sources, before any machine starts.
 check_machine_tests() {
+    crates_placed
     ask_breakers check_machine_tests || return
     local machines="$REPO_ROOT/ci/coverage-machines.tsv"
     [ -f "$machines" ] || { missing ci/coverage-machines.tsv "the machines' tests' check"; return; }
@@ -1681,7 +1732,11 @@ check_machine_tests() {
                 fail "ci/coverage-machines.tsv line $number names $test, where it names <crate>/<qemu target>::<module>::<test> (§7)"
                 continue
             fi
-            source="crates/${BASH_REMATCH[1]}/tests/${BASH_REMATCH[2]}"
+            if ! source="$(crate_directory "${BASH_REMATCH[1]}")"; then
+                fail "ci/coverage-machines.tsv line $number names $test, of ${BASH_REMATCH[1]}, which is no crate of the workspace (§7)"
+                continue
+            fi
+            source+="/tests/${BASH_REMATCH[2]}"
             path="${BASH_REMATCH[3]}"
             name="${path##*::}"
             if [ "$path" = "$name" ]; then
@@ -1704,9 +1759,17 @@ check_machine_tests() {
 # The breakers: a test moved into a module and named without it, a name not
 # of the list's shape, and the list moved.
 breaker_machine_tests_module_lost() {
-    mkdir -p "$1/ci" "$1/crates/atomos-a/tests/qemu"
-    printf 'mod moved;\n' >"$1/crates/atomos-a/tests/qemu.rs"
-    printf '#[test]\nfn t() {}\n' >"$1/crates/atomos-a/tests/qemu/moved.rs"
+    # The crate in its domain's folder, as the move (M3.82) lays every one.
+    local crate="$1/crates/foundation/atomos-a"
+    mkdir -p "$1/ci" "$crate/tests/qemu"
+    printf '[package]\nname = "atomos-a"\n' >"$crate/Cargo.toml"
+    printf 'mod moved;\n' >"$crate/tests/qemu.rs"
+    printf '#[test]\nfn t() {}\n' >"$crate/tests/qemu/moved.rs"
+    printf 'crates/foundation/atomos-a/src/x.rs\tatomos-a/qemu::t\t1\twhy\n' >"$1/ci/coverage-machines.tsv"
+    check_machine_tests
+}
+breaker_machine_tests_no_crate() {
+    mkdir -p "$1/ci"
     printf 'crates/atomos-a/src/x.rs\tatomos-a/qemu::t\t1\twhy\n' >"$1/ci/coverage-machines.tsv"
     check_machine_tests
 }
@@ -4003,6 +4066,7 @@ oracle_tests() {
 # one missing failed, as the group's rules say -- where the group does not
 # run.
 oracle_group_resolved() {
+    crates_placed
     local group="$1"
     local crate="${group%%:*}" rest="${group#*:}"
     local needs="${rest%%:*}" only=""
@@ -4115,8 +4179,9 @@ oracle_environment() {
 # The tests of a crate ignored as measurements (§5d rule 33): the function
 # after each `#[ignore = "a measurement...` in its tracked sources.
 measurements_of() {
-    local crate="$1"
-    git -C "$REPO_ROOT" ls-files -z "crates/$crate/*.rs" \
+    local directory
+    directory="$(crate_directory "$1")" || return 1
+    git -C "$REPO_ROOT" ls-files -z "$directory/*.rs" \
         | (cd "$REPO_ROOT" && xargs -0 -r awk '
             /#\[ignore = "a measurement/ { pending = 1; next }
             pending && match($0, /fn [a-z0-9_]+/) {
@@ -4228,13 +4293,15 @@ affected_crates() {
 # crate left has one. atomos-cli alone, a program and no library, is asked
 # without it.
 affected_selection() {
-    local crate targets=(--bins --tests)
+    crates_placed
+    local crate directory targets=(--bins --tests)
     AFFECTED_SELECTION=(--workspace)
     while IFS= read -r crate; do
         in_list "$crate" "$@" || AFFECTED_SELECTION+=(--exclude "$crate")
     done < <(workspace_crates)
     for crate in "$@"; do
-        if [ -f "$REPO_ROOT/crates/$crate/src/lib.rs" ]; then
+        directory="$(crate_directory "$crate")" || continue
+        if [ -f "$REPO_ROOT/$directory/src/lib.rs" ]; then
             targets=(--lib --bins --tests)
             break
         fi
@@ -4453,14 +4520,6 @@ breaker_flakes_named() {
     mkdir -p "$1/ci"
     printf 'print("FAIL\\tthe breaker a test")\nraise SystemExit(1)\n' >"$1/ci/flakes.py"
     flakes_rounds --breakers
-}
-
-# The workspace crates' names, from their manifests.
-workspace_crates() {
-    local manifest
-    while IFS= read -r manifest; do
-        awk -F '"' '/^name = / { print $2; exit }' "$manifest"
-    done < <(crate_manifests)
 }
 
 # The performance of atomos, the release before and the candidate measured
@@ -5145,7 +5204,7 @@ release_arguments() {
     done <<<"$configured"
     RELEASE_ARGUMENTS=("${RELEASE_CONFIG[@]}")
     if ! RELEASE_SHIPPED="$(release_programs "$REPO_ROOT")" || [ -z "$RELEASE_SHIPPED" ]; then
-        fail "$who: the programs a release ships could not be read from crates/atomos-cli/Cargo.toml"
+        fail "$who: the programs a release ships could not be read from atomos-cli's manifest"
         action "every asset of [package.metadata.deb] under target/release/ names a program of the workspace"
         return 1
     fi
@@ -5192,6 +5251,7 @@ release_arguments() {
 # debugfs, each record named for its share: the counters are exact however
 # the machine ends, a test's SIGKILL included.
 coverage_machines() {
+    crates_placed
     local build="$1" run="$2"
     local said="$run/machines.log" machines="$run/measurement"
     rm -rf -- "$run"
@@ -5303,11 +5363,16 @@ coverage_machines() {
     local binary results status seconds failed=0 started took listed
     acceptance_room
     started="$(date +%s)"
+    local directory
     for target in "${order[@]}"; do
+        if ! directory="$(crate_directory "${target%%/*}")"; then
+            fail "the machines' coverage: ${target%%/*} is no crate of the workspace"
+            return 1
+        fi
         # By its crate as well as its name: every crate's acceptance
         # target is named qemu.
         binary="$(grep -F '"kind":["test"]' "$machines/programs.json" | grep -F "\"name\":\"${target#*/}\"" \
-            | grep -F "/crates/${target%%/*}#" | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)"
+            | grep -F "/$directory#" | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)"
         if [ -z "$binary" ] || [ ! -x "$binary" ]; then
             fail "the machines' coverage: cargo built no test program of $target"
             return 1
@@ -5326,7 +5391,7 @@ coverage_machines() {
         mkdir -p "$REPO_ROOT/target/acceptance-results"
         results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
         ATOMOS_MEASUREMENT="$machines" LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw" \
-            run_acceptance "$REPO_ROOT/crates/${target%%/*}" "$binary" "$results" \
+            run_acceptance "$REPO_ROOT/$directory" "$binary" "$results" \
             "$TIMES/memory-machines-${target%%/*}-${target#*/}.tsv" \
             "$TIMES/machines-${target%%/*}-${target#*/}.tsv" "${names[@]}"
         for test in "${names[@]}"; do
@@ -5787,6 +5852,7 @@ release_built() {
 # L3 and L4: the setting is effective, and the whole stack does what it should.
 # A machine is booted, which is why this is the release tier.
 stage_effect() {
+    crates_placed
     if ! have_workspace; then skip "L3-L4 tests: no workspace yet"; return; fi
     # The acceptance tests are the test targets gated on the qemu feature,
     # and nothing else (§5d rule 33): the driver's, from cargo metadata and
@@ -6297,8 +6363,12 @@ tests_to_run() {
 # said. Each runs as cargo runs it, in its crate's directory; cargo itself is
 # not run per test, since it holds the target directory while a test runs.
 acceptance_tests() {
-    local crate="$1" name="$2"
+    local crate="$1" name="$2" directory
     local what="L3-L4: $crate/$name"
+    if ! directory="$(crate_directory "$crate")"; then
+        fail "$what: $crate is no crate of the workspace"
+        return 1
+    fi
     # Built with the features its gate names, $3 (`cargo xtask suites
     # effect`): `qemu`, so that the mechanism stage does not try to boot
     # anything, and `network` too where the tests fetch what they boot from
@@ -6385,7 +6455,7 @@ acceptance_tests() {
     sampler=$!
     # Each told the tier, for what a test leaves out outside the release
     # tier: in the release tier nothing is left out (Q-189).
-    run_acceptance "$REPO_ROOT/crates/$crate" "$binary" "$results" "$memory" "$history" \
+    run_acceptance "$REPO_ROOT/$directory" "$binary" "$results" "$memory" "$history" \
         "${tests[@]}"
     kill "$sampler" 2>/dev/null
     wait "$sampler" 2>/dev/null
@@ -6528,6 +6598,7 @@ in %s half-minute looks%s\n' "$YELLOW" "$shared" "$OFF"
 # target/release -- so a run of this stage alone needs GTK as the effect
 # stage does.
 stage_measurements() {
+    crates_placed
     if ! have_workspace; then skip "the measurements: no workspace yet"; return; fi
     machine_host_ready "the measurements" || return
     release_arguments "the measurements" || return
@@ -6539,7 +6610,7 @@ stage_measurements() {
     # from cargo metadata (`cargo xtask suites measurements`), a line a
     # crate -- the crate, its feature, the targets it turns on -- each run
     # here and nowhere else (crates/atomos-ci/tests/checks.rs holds that).
-    local listing words crate feature name built binary what failed=0
+    local listing words crate directory feature name built binary what failed=0
     if ! listing="$("$ATOMOS_CI_DRIVER" suites measurements)"; then
         fail "the measurements: their targets could not be read; the driver said why above"
         action "cargo xtask suites measurements says why"
@@ -6551,6 +6622,11 @@ stage_measurements() {
     fi
     while IFS=$'\t' read -r -a words; do
         crate="${words[0]}" feature="${words[1]}"
+        if ! directory="$(crate_directory "$crate")"; then
+            fail "the measurements of $crate: no crate of the workspace"
+            failed=$((failed + 1))
+            continue
+        fi
         for name in "${words[@]:2}"; do
             what="the measurements of $crate/$name"
             built="$(mktemp)"
@@ -6576,7 +6652,7 @@ stage_measurements() {
             # nothing to run.
             if ! listed="$(tests_to_run "$binary" --ignored --module real_world)"; then
                 fail "$what: its measurements could not be listed"
-                action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world (crates/$crate/tests/qemu/real_world.rs)"
+                action "$binary --list --format terse, and with --ignored, say why; the measurements that ask services outside the host live in the module real_world ($directory/tests/qemu/real_world.rs)"
                 failed=$((failed + 1))
                 continue
             fi
@@ -6589,7 +6665,7 @@ stage_measurements() {
             mkdir -p "$REPO_ROOT/target/acceptance-results"
             results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
             acceptance_room
-            run_acceptance --ignored "$REPO_ROOT/crates/$crate" "$binary" "$results" \
+            run_acceptance --ignored "$REPO_ROOT/$directory" "$binary" "$results" \
                 "$TIMES/memory-measurements-$crate-$name.tsv" "$history" "${tests[@]}"
             local test status seconds
             for test in "${tests[@]}"; do

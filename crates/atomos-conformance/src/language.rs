@@ -39,22 +39,41 @@ const ALLOWED: [&str; 2] = [
 ];
 
 /// Places whose files are not English by definition, each a pattern whose
-/// `*` stands for any text: a message catalogue -- a desktop crate's
-/// `po/<language>.po` or a test's catalogue fixture -- since atomos Desktop
-/// ships every language (docs/desktop/rules.md section 9, decision 0105);
-/// the authors of what a desktop crate ports, by their names as they spell
-/// them (§11, decision 0103); the Wayland protocols' XML, byte for byte
-/// as upstream releases it and pinned so (roadmap M22.74); and AWS's
-/// Smithy model of S3 and its error codes, byte for byte as AWS publishes
-/// them and pinned so (decision 0348), whose documentation quotes names in
-/// the letters they are spelled with.
+/// `*` stands for any text, of a path from the directory its crate is in
+/// -- the crate's folder and the path within it ([`from_crates_place`]):
+/// a message catalogue -- a desktop crate's `po/<language>.po` or a test's
+/// catalogue fixture -- since atomos Desktop ships every language
+/// (docs/desktop/rules.md section 9, decision 0105); the authors of what a
+/// desktop crate ports, by their names as they spell them (§11, decision
+/// 0103); the Wayland protocols' XML, byte for byte as upstream
+/// releases it and pinned so (roadmap M22.74); and AWS's Smithy model of
+/// S3 and its error codes, byte for byte as AWS publishes them and pinned
+/// so (decision 0348), whose documentation quotes names in the letters
+/// they are spelled with.
 const PATTERNS: [&str; 5] = [
-    "crates/atomos-*/po/*.po",
-    "crates/atomos-*/tests/fixtures/translation/*.po",
-    "crates/atomos-*/ATTRIBUTION.md",
-    "crates/atomos-wayland-protocols/protocols/*.xml",
-    "crates/atomos-s3/model/*.json",
+    "atomos-*/po/*.po",
+    "atomos-*/tests/fixtures/translation/*.po",
+    "atomos-*/ATTRIBUTION.md",
+    "atomos-wayland-protocols/protocols/*.xml",
+    "atomos-s3/model/*.json",
 ];
+
+/// `path` from the directory its crate is in: the crate's folder and the
+/// path within it -- `atomos-a/po/de.po` of `crates/atomos-a/po/de.po` and
+/// of `crates/desktop/apps/a/atomos-a/po/de.po` alike
+/// ([`crate::domains::in_crate`]); none for a path in no crate.
+fn from_crates_place(path: &str) -> Option<&str> {
+    let krate = crate::domains::in_crate(path)?;
+    path.get(krate.directory.len() - krate.folder.len()..)
+}
+
+/// Whether the file at `path` is not English by definition: a file of
+/// [`ALLOWED`], or one a pattern of [`PATTERNS`] matches.
+fn is_allowed(path: &str) -> bool {
+    ALLOWED.contains(&path)
+        || from_crates_place(path)
+            .is_some_and(|from| PATTERNS.iter().any(|pattern| matches(pattern, from)))
+}
 
 /// A letter beyond ASCII but those that are symbols, not words: the
 /// constants pi and tau, and the prefix micro (Greek mu and the micro
@@ -184,8 +203,7 @@ fn checked(tree: &Tree, expressions: [&str; 3]) -> Vec<Finding> {
             }
             continue;
         };
-        let allowed =
-            ALLOWED.contains(&path) || PATTERNS.iter().any(|pattern| matches(pattern, path));
+        let allowed = is_allowed(path);
         let invisible = if allowed && crate::syntax::has_extension(path, "po") {
             unmarked
         } else {
@@ -284,7 +302,7 @@ pub(crate) const RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
-    use super::{RULE, check, checked, matches};
+    use super::{RULE, check, checked, is_allowed, matches};
     use crate::Tree;
 
     /// Verifies: REQ-CI-46. Technique: partition. Oracle: specification
@@ -353,5 +371,32 @@ mod tests {
         assert!(matches("a*", "a\u{e9}"));
         assert!(!matches("crates/atomos-*/po/*.po", "crates/other/po/de.po"));
         assert!(!matches("exact", "exactly"));
+    }
+
+    /// Verifies: REQ-CI-46, roadmap M3.82. Technique: partition (each
+    /// pattern; a crate flat, under a flat domain, under a component; a
+    /// crate no pattern names; a file of no crate). Oracle: specification
+    /// (the places a catalogue, an attribution and the protocols' XML lie
+    /// in a crate, wherever the crate is).
+    /// A file is not English by definition by where it lies in its crate,
+    /// the same before the move and after it.
+    #[test]
+    fn a_place_not_english_by_definition_is_read_within_its_crate() {
+        for directory in ["crates", "crates/foundation", "crates/desktop/apps/clocks"] {
+            for (within, allowed) in [
+                ("atomos-a/po/de.po", true),
+                ("atomos-a/tests/fixtures/translation/de.po", true),
+                ("atomos-a/ATTRIBUTION.md", true),
+                ("atomos-wayland-protocols/protocols/a.xml", true),
+                ("atomos-a/protocols/a.xml", false),
+                ("atomos-a/src/de.po", false),
+                ("other/po/de.po", false),
+            ] {
+                let path = format!("{directory}/{within}");
+                assert_eq!(is_allowed(&path), allowed, "{path}");
+            }
+        }
+        assert!(is_allowed("crates/atomos-config/data/iso3166.tab"));
+        assert!(!is_allowed("docs/po/de.po"));
     }
 }

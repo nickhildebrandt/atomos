@@ -5,7 +5,7 @@
 //! The acceptance tests are the only place this project finds out whether an
 //! image is a system rather than a plausible pile of bytes, so the thing that
 //! boots them lives here rather than in one test file that another would have
-//! to copy ([§11c](../../../CONTRIBUTING.md)).
+//! to copy ([§11c](../../../../CONTRIBUTING.md)).
 //!
 //! **Nothing here asserts but one thing.** What a boot proves is the caller's
 //! business; what this does is start a machine, wait for it to say something,

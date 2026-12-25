@@ -81,6 +81,8 @@
 //! that speaks HTTP is a configuration: [`http`] -- but for the IPP
 //! printer's ([`ipp`]), which reads a request's body in chunks, as no
 //! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
+//! And the [`workspace`]'s crates as a test of the repository itself finds
+//! them in its checkout, wherever they lie.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -138,4 +140,5 @@ pub mod transcript;
 pub mod variants;
 pub mod watched;
 pub mod wire;
+pub mod workspace;
 pub mod zfs_answers;

@@ -922,9 +922,8 @@ fn reached_by_nobody(host: &str) -> bool {
 /// `[package.metadata.deb]`), or it would be shipped after all.
 fn tools_of_the_workspace() -> Vec<String> {
     let crate_directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut tools: Vec<String> = std::fs::read_dir(crate_directory.join("../../crates"))
-        .expect("the crates")
-        .map(|entry| entry.expect("an entry").path())
+    let mut tools: Vec<String> = common::crate_directories()
+        .into_iter()
         .filter(|path| {
             std::fs::read_to_string(path.join("Cargo.toml")).is_ok_and(|manifest| {
                 manifest.lines().any(|line| {

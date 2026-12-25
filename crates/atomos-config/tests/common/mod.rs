@@ -20,6 +20,18 @@ pub(crate) mod variables;
 
 use std::path::{Path, PathBuf};
 
+/// Every crate's directory of the workspace, in the order of their paths,
+/// as the testkit finds them wherever they lie
+/// ([`atomos_testkit::workspace::crate_directories`]).
+pub(crate) fn crate_directories() -> Vec<PathBuf> {
+    let found = atomos_testkit::workspace::crate_directories(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates"),
+    )
+    .expect("the crates listed");
+    assert!(found.len() > 100, "the crates found: {found:?}");
+    found
+}
+
 /// A directory of a test's own, under the integration tests' temporary
 /// directory, removed when the test ends (§5d rule 31, decision 0052).
 pub(crate) fn scratch() -> tempfile::TempDir {
