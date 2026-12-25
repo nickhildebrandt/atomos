@@ -36,6 +36,8 @@ cargo xtask suites list          # every test in its suite and the stages that r
 cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
 cargo xtask release build main <builds>       # a release built anew, listed and attested
 cargo xtask release compare <first> <second>  # two builders' releases compared byte for byte
+cargo xtask release describe <deb> <version> <commit> <into>  # the release's bill and guide, beside its package
+cargo xtask release verify <directory>        # a published release checked against its key and package
 cargo xtask adopted check .      # adopted code's record, as the deps stage judges it
 cargo xtask conservation <run> <lcov> <tools> # a coverage run's profiles evaluated alone
 cargo xtask shares <shares> <run>             # the machines' records read off their shares
@@ -1320,6 +1322,74 @@ signer compares what they made before it signs.
 `release compare` and `release request` end with 0 where the builders
 agree (and the request was signed), 1 where they do not or a step failed,
 2 where they agree and the signature is held, and 3 on a usage error.
+
+### What a release says of itself
+
+*(Roadmap M0.345, 2026-12-24.)* A release's bill of materials and its
+guide are artefacts of its build, listed in its `SHA256SUMS` and signed
+with it: `ci/release-package.sh`, which every build runs, writes them
+beside the package it made with `cargo xtask release describe <package>
+<version> <commit> <into>` -- run there as the `atomos-manual-build` the
+effect stage built, so that nothing is compiled. Both are handed to
+`atomos-manual-build`, as the manual is, because they link the product
+(the engine's writer of bills and its reader of Debian packages), which
+the driver links none of (decision 0200).
+
+- **`atomos-<version>.cdx.json`**, CycloneDX 1.7, read from the package as
+  it is: the package by its SHA-256 and its package URL; every program of
+  the release it holds -- the command line, every program atomos's one
+  table (`atomos-programs`) places beside it, and the atomos Desktop's --
+  by the SHA-256 of the bytes the package holds and its place there, with
+  the crates the list beside it names (`/usr/lib/atomos/crates`, roadmap
+  M4.102) within it. The same writer as an image's bill
+  (`atomos_engine::sbom`), so that a program is described alike in the
+  package and in every image built with it; held to CycloneDX's own
+  schema by its tests over every shape of document it writes (decision
+  0119). A package without a program of the
+  table, without a program's list, or whose command line names another
+  commit is refused, and nothing is written.
+- **`INSTALL.txt`**: the release's checks and installation, each command
+  ready to type, with the fingerprints of the release key's halves in
+  `docs/`, held to the ones [the releases](releases.md) publishes. The
+  release step's install check runs its commands as written
+  (`ci/release-install.sh`).
+
+`cargo xtask release verify <directory>`, run in a checkout of the
+release's commit, checks a published release, in the one layout [the
+releases](releases.md) name and the signer leaves, against the release
+key the checkout publishes:
+
+- `SHA256SUMS` is a list in its one form -- read by
+  `atomos-release-record`, the reader the signer reads it with -- that lists
+  exactly the release's three artefacts, the package, its bill and its
+  guide, of one version, each there with its SHA-256;
+- both public halves in `docs/` are the ones [the releases](releases.md)
+  publish, and each signed `SHA256SUMS` and `CHECKS.txt`: the Ed25519
+  half's signatures are verified by `atomos-cryptography`, a key in its
+  place that `atomos-cryptography` cannot verify by is refused, and a
+  release no half's signature verified is never one; of the ML-DSA-87
+  half, by its name, the signatures' files must be there and are **not
+  verified here** -- `atomos-cryptography` verifies ML-DSA-87 only within
+  RFC 10073's composite, which the release key is to be made again as
+  (Q-410, roadmap M2.12), and until then that half is checked with
+  OpenSSL, as [the releases](releases.md) show and the signer's lane does;
+- the gate's verdict is the signed one: both builders' statements are
+  there, each as the name its builder gives it, `provenance.<host>.json`,
+  one the release VM's that names the stage-3 run, one the rebuild's, both
+  of the commit the bill names, and `CHECKS.txt` written again from them
+  and the list by its one writer (`atomos-release-record`) is the signed
+  file byte for byte -- so each statement is the one it names by its
+  SHA-256 (D-20261224-0010);
+- the bill and the guide written again from the package at the commit and
+  time the bill names are byte for byte the published ones -- so that the
+  bill is the writer's own, and names exactly what the package holds.
+
+`describe` ends with 0 where
+both files are written and 1 where it refuses, having left neither
+written -- each is written beside its place first and moved into it once
+both are;
+`verify` with 0 where the release holds and 1 where it does not, naming
+the file and why.
 
 ## Scheduled jobs
 

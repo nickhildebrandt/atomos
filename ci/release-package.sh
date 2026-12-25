@@ -29,8 +29,9 @@
 # (0.1.0-nightly.20261213); without it the workspace's. Debian's version is
 # made from it: a pre-release sorts before its release only with a tilde,
 # so the first hyphen becomes one, and the package's own revision is 1
-# (0.1.0~nightly.20261213-1). The package is written into <directory>, and
-# its path is the one line on standard output.
+# (0.1.0~nightly.20261213-1). The package is written into <directory>, with
+# its bill of materials and its guide beside it (`cargo xtask release
+# describe`), and its path is the one line on standard output.
 #
 # The same commit gives the same bytes: every time in it is
 # SOURCE_DATE_EPOCH, the commit's own time unless the caller sets one, as
@@ -223,4 +224,16 @@ cargo deb --quiet --locked --no-build --no-strip -p atomos-cli \
     --deb-version "$debian_version" --output "$out" >&2
 package="$out/atomos_${debian_version}_amd64.deb"
 [ -f "$package" ] || { echo "release-package: cargo-deb wrote no $package" >&2; exit 1; }
+
+# What the release says of itself, beside the package: its bill of
+# materials, atomos-<version>.cdx.json, and its guide, INSTALL.txt, read
+# from the package as it is by the atomos-manual-build the effect stage
+# built with the programs -- `cargo xtask release describe`'s program, run
+# as release_manual runs it, so that nothing is compiled -- at the time
+# SOURCE_DATE_EPOCH names (roadmap M0.345).
+CARGO_TARGET_DIR="$target" "$target/release/atomos-manual-build" release describe \
+    "$package" "$version" "$commit" "$out" >&2 || {
+    echo "release-package: the package's bill of materials and guide could not be written" >&2
+    exit 1
+}
 readlink -f "$package"

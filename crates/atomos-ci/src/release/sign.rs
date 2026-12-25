@@ -50,6 +50,10 @@ use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_release_record::checks::SUMS;
+use atomos_release_record::statement::Statement;
+use atomos_release_record::sums::Digest;
+
 use atomos_syscall_process::replacement::{self, Existing, Name};
 
 use crate::json::Unparsed;
@@ -58,8 +62,7 @@ use crate::release::checks;
 use crate::release::compare::{self, Agreed, Disagreement, Side};
 use crate::release::evidence;
 use crate::release::held::{self, Held};
-use crate::release::provenance::{self, Statement, Unattested};
-use crate::release::sums::Digest;
+use crate::release::provenance::{self, Unattested};
 use crate::repository;
 
 /// One half of the hybrid release key (F34): its name in a signature's
@@ -89,9 +92,6 @@ pub const HALVES: [Half; 2] = [
         public: "release-key-mldsa87.pem",
     },
 ];
-
-/// The list of sums a builder leaves, and the one signed.
-pub const SUMS: &str = "SHA256SUMS";
 
 /// A builder's statement.
 pub const STATEMENT: &str = "provenance.json";

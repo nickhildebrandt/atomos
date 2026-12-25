@@ -28,6 +28,9 @@ atomos-error = { workspace = true }
 # given, written as the kernel writes them, and the compositor's records
 # (decision 0225).
 atomos-frametrace = { workspace = true }
+# A release builder's statement, read as the signer reads it (decision
+# 0115).
+atomos-release-record = { workspace = true }
 # The driver run end to end on repositories of the tests' own, its
 # programs written by a process of their own (§5d rule 36), each run to a
 # deadline.

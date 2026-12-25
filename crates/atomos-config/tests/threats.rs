@@ -895,6 +895,13 @@ fn reached_by_nobody(host: &str) -> bool {
             // the Secret Service writes into every introspection as D-Bus's
             // own does; a name, never fetched (decision 0242).
             "www.freedesktop.org",
+            // In-toto's statement type, `https://in-toto.io/Statement/v1`,
+            // and SLSA's provenance predicate type,
+            // `https://slsa.dev/provenance/v1`: the names a release
+            // builder's statement is typed by, compared as text by the
+            // signer and by `release verify`, never fetched (decision 0115).
+            "in-toto.io",
+            "slsa.dev",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == Some(host))
@@ -1076,6 +1083,7 @@ fn every_host_atomos_reaches_is_never_refused() {
     assert!(reached_by_nobody("www.example.com"));
     assert!(reached_by_nobody("mirror"));
     assert!(reached_by_nobody("router.local"));
+    assert!(reached_by_nobody("in-toto.io") && reached_by_nobody("slsa.dev"));
     assert!(!reached_by_nobody("deb.debian.org"));
 }
 

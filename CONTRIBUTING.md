@@ -1254,7 +1254,7 @@ can test.
 | `atomos-secret-patterns` | The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld |
 | `atomos-example-operation` | How each example project that builds only with an administrator is operated to its first build: the writes its administrator makes, each keyed by the refusal of atomos's it answers, and the vault entries made -- one data, which the bench operates its copies by and the effect stage's test founds them by |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser -- each with the breakers that show it can fail |
-| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
+| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and a release's bill of materials and guide written beside its package and a published release verified: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
@@ -1332,6 +1332,7 @@ can test.
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output |
 | `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
+| `atomos-release-record` | What a release of atomos publishes of itself beside its artefacts, each in its one form: the list of sums, each builder's statement of how it built (in-toto, SLSA provenance) and CHECKS.txt, what the release key's signature attests -- written by the signer and read by the person who checks a release, through one type each (decision 0115) |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
@@ -2161,6 +2162,11 @@ inherited from the workspace, each by the crate it is:
   nowhere else ([decision
   0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md),
   point 2: below a root nothing is listed by hand).
+- `atomos-release-record` depends on nothing of this project: a
+  release's list of sums, its builders' statements and `CHECKS.txt`, each
+  in its one form, which the CI's signer (`atomos-ci`) writes and checks
+  and the program that verifies a published release (`atomos-manual-build`)
+  reads, one type each and never a second reader (decision 0115).
 - `atomos-mdns` depends on `atomos-cryptography`, for a query's random
   identifier, and on `atomos-syscall`, for the cards a query goes out of
   and each named to its socket (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`)
@@ -2310,13 +2316,16 @@ inherited from the workspace, each by the crate it is:
   the resolved features `cargo xtask features` writes with, on
   `atomos-debian`, the one reader of dpkg's status, which its preflight
   reads the host's tools from (decision 0273), and on `atomos-synthetic`,
-  the synthetic heavy user project its bench writes and measures; its
-  `hardware` task starts
+  the synthetic heavy user project its bench writes and measures, and on
+  `atomos-release-record`, a release's list of sums, its builders'
+  statements and `CHECKS.txt` in their one form, which its signer writes
+  and checks (decision 0115); its `hardware` task starts
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
   the harness (decision 0263);
   `atomos-conformance`, `atomos-secret-patterns`, `atomos-cargo`,
-  `atomos-debian` and `atomos-synthetic` are leaves. None
+  `atomos-debian`, `atomos-synthetic` and `atomos-release-record` are
+  leaves. None
   of them links the product, so that the driver compiles in seconds after a
   change of it and builds while a product crate does not, as the commit-msg
   hook needs (decisions 0059 and 0200), and nothing depends on them but
@@ -2339,8 +2348,10 @@ inherited from the workspace, each by the crate it is:
   `atomos-jinja`, the template engine the website's pages are rendered with
   (decision 0030, §8b), and on `atomos-wayland-scanner` and
   `atomos-archive`, by which it generates the Wayland protocols' code and
-  takes a release's XML out of its tarball (roadmap M22.74); nothing
-  depends on it. It runs in the repository, never on a
+  takes a release's XML out of its tarball (roadmap M22.74), and on
+  `atomos-release-record`, through whose types it reads a published
+  release's list of sums, its builders' statements and `CHECKS.txt` for
+  `release verify` (decision 0115); nothing depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
   depends on it but as a development dependency: `atomos-engine`'s tests
@@ -6466,10 +6477,13 @@ English alone (the owner, 2026-12-20).
   step is to publish a release by building the site with the directory it
   signed (roadmap M14.47), so that nothing on the page is edited by hand.
   A release is held to its own
-  `SHA256SUMS`, which lists exactly its five files -- the package, the bill
-  of materials, the provenance, `INSTALL.txt` and `CHECKS.txt` -- of one
-  version, the bill of materials', a semantic version that names one
-  directory; it is copied beneath `releases/<version>/`. The
+  `SHA256SUMS`, which lists exactly its three artefacts -- the package, the
+  bill of materials and `INSTALL.txt` -- of one version, the bill of
+  materials', a semantic version that names one directory, read in its one
+  form by `atomos-release-record`; beside them `CHECKS.txt`, both
+  builders' statements and each half's signature of the list and of
+  `CHECKS.txt`, the one layout of [docs/releases.md](docs/releases.md); it
+  is copied beneath `releases/<version>/`. The
   release key's fingerprints are computed from `docs/release-key-*.pem` and
   held to the ones [docs/releases.md](docs/releases.md) publishes.
 - **Nothing comes from another site.** No font, script, style sheet,

@@ -266,6 +266,10 @@ atomos-recipe = { path = "../crates/atomos-recipe" }
 # A replicated volume's generation, its fencing token
 # (`read_replication_generation`).
 atomos-replication = { path = "../crates/atomos-replication" }
+# A release's list of sums and builders' statements, read as the signer
+# reads them, and CHECKS.txt written of them (`read_release_statements`,
+# decision 0115).
+atomos-release-record = { path = "../crates/atomos-release-record" }
 atomos-revision = { path = "../crates/atomos-revision" }
 # The firewall's ruleset, read and evaluated for the proof before the
 # version (`read_ruleset`, decision 0309).

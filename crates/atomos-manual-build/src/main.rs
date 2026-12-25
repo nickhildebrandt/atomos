@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
-//! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland` and
-//! `generate`, which `cargo xtask` hands to this program, built in the product's own debug
-//! profile beside the crates it links, so that the CI's driver links none
-//! of them.
+//! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
+//! `generate` and `release describe|verify`, which `cargo xtask` hands to
+//! this program, built in the product's own debug profile beside the crates
+//! it links, so that the CI's driver links none of them.
 //!
-//! Six tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Seven tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
@@ -15,7 +15,10 @@
 //! 0077); the Wayland protocols' checked-in code, updated to upstream's
 //! newest releases (roadmap M22.74); and every file of the repository
 //! generated from the tree, written again or compared with what its
-//! generator writes (`ci/generated.tsv`, STD-STRUCT-15).
+//! generator writes (`ci/generated.tsv`, STD-STRUCT-15); and what a release
+//! says of itself -- its bill of materials and guide, written beside its
+//! Debian package, and a published release checked as a person checks it
+//! (roadmap M0.345).
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -31,6 +34,7 @@ mod desktop;
 mod generated;
 mod manual;
 mod oracles;
+mod release;
 mod site;
 mod wayland;
 
@@ -39,6 +43,7 @@ use std::process::ExitCode;
 
 use atomos_modulekit::registry::Registry;
 use atomos_output::Output;
+use atomos_release_record::checks::{CHECKS, SUMS};
 use clap::{Parser, Subcommand};
 
 /// The workspace's own tasks.
@@ -82,6 +87,12 @@ enum Task {
         #[command(subcommand)]
         what: OraclesTask,
     },
+    /// What a release says of itself, beside its Debian package.
+    Release {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: ReleaseTask,
+    },
     /// The Wayland protocols' code, checked in under
     /// `crates/atomos-wayland-protocols/src/generated`.
     Wayland {
@@ -116,6 +127,35 @@ enum WaylandTask {
     /// from freedesktop.org and its signature held to the keys pinned --
     /// take each protocol's XML from it, and generate the code again.
     Update,
+}
+
+/// What can be done with a release.
+#[derive(Debug, Subcommand)]
+enum ReleaseTask {
+    /// Write the release's bill of materials, `atomos-<version>.cdx.json`,
+    /// and its guide, `INSTALL.txt`, beside its Debian package: read from
+    /// the package as it is, at the time `SOURCE_DATE_EPOCH` names.
+    Describe {
+        /// The Debian package, `atomos_<debian-version>_amd64.deb`.
+        package: PathBuf,
+        /// The release's version, `0.1.0-nightly.20261213`.
+        version: String,
+        /// The commit its programs were built from.
+        commit: String,
+        /// The directory both files go into.
+        into: PathBuf,
+    },
+    /// Check a published release in its directory, in a checkout of its
+    /// commit: every sum, the release key's halves as `docs/releases.md`
+    /// publishes them and the Ed25519 half's signatures of `SHA256SUMS` and
+    /// `CHECKS.txt` -- the ML-DSA-87 half's are not verified here (roadmap
+    /// M2.12) -- `CHECKS.txt` as its writer writes it of both builders'
+    /// statements, and its bill and guide as `describe` writes them for its
+    /// package.
+    Verify {
+        /// The release's directory.
+        directory: PathBuf,
+    },
 }
 
 /// What can be done with the oracles' packages.
@@ -171,8 +211,9 @@ enum SiteTask {
         /// `target/manual/html`, where that builds it.
         #[arg(long)]
         manual: Option<PathBuf>,
-        /// A release's directory -- its files, `SHA256SUMS` and both
-        /// signatures -- for the download page to offer: a build to
+        /// A release's directory -- its artefacts, `SHA256SUMS`,
+        /// `CHECKS.txt`, both builders' statements and every signature, as
+        /// docs/releases.md lays one out -- for the download page to offer: a build to
         /// publish, which refuses the placeholder address, a build dated by
         /// no day and one without an Impressum.
         #[arg(long)]
@@ -223,6 +264,9 @@ enum Error {
     /// The generated files'.
     #[error(transparent)]
     Generated(#[from] generated::Error),
+    /// A release's.
+    #[error(transparent)]
+    Release(#[from] release::Error),
 }
 
 /// What can be done with the manual.
@@ -430,6 +474,7 @@ fn run(
             }
             Ok(())
         }
+        Task::Release { what } => release_task(what, &plain(&source.join("..")), output),
         Task::Wayland { what } => wayland_task(
             what,
             &plain(&source.join("..").join(wayland::CRATE)),
@@ -467,6 +512,70 @@ fn generate_task(
         }
         if written.is_empty() {
             output.note("every generated file is as its generator writes it");
+        }
+    }
+    Ok(())
+}
+
+/// `release describe` and `release verify`, in the checkout at
+/// `workspace`; a release described at the time `SOURCE_DATE_EPOCH` names.
+fn release_task(what: &ReleaseTask, workspace: &Path, output: &Output) -> Result<(), Error> {
+    let epoch = std::env::var("SOURCE_DATE_EPOCH").ok();
+    release_at(what, workspace, epoch.as_deref(), output)
+}
+
+/// `release describe` and `release verify`, in the checkout at
+/// `workspace`, whose release key the guide names and a release is held
+/// to; a release described at the time `epoch` says.
+fn release_at(
+    what: &ReleaseTask,
+    workspace: &Path,
+    epoch: Option<&str>,
+    output: &Output,
+) -> Result<(), Error> {
+    match what {
+        ReleaseTask::Describe {
+            package,
+            version,
+            commit,
+            into,
+        } => {
+            let built = release::describe::epoch(epoch).map_err(release::Error::Epoch)?;
+            let described = release::describe::describe(
+                workspace,
+                &release::describe::Asked {
+                    package: package.clone(),
+                    version: version.clone(),
+                    commit: commit.clone(),
+                    built,
+                },
+                into,
+            )?;
+            output.note(&format!(
+                "described {}: {} and {}",
+                package.display(),
+                described.bill.display(),
+                described.guide.display()
+            ));
+        }
+        ReleaseTask::Verify { directory } => {
+            let verified = release::verify::verify(workspace, directory)?;
+            output.note(&format!(
+                "atomos {} ({}): each of its three artefacts holds its sum in {}; the release \
+                 key is the one docs/releases.md publishes, its {} half's signatures of {} and \
+                 {} verify, and the {} half's are there, not verified here (check them with \
+                 OpenSSL as docs/releases.md shows; roadmap M2.12); {} is what its one writer \
+                 writes of the two builders' statements, which name the commit; the bill and \
+                 the guide are what atomos writes for its package",
+                verified.version,
+                verified.commit,
+                SUMS,
+                verified.held.join(" and "),
+                SUMS,
+                CHECKS,
+                verified.unchecked.join(" and "),
+                CHECKS,
+            ));
         }
     }
     Ok(())
@@ -726,7 +835,7 @@ mod tests {
             "{start}"
         );
         assert!(
-            download.contains("releases/0.1.0-nightly.1/atomos-0.1.0-nightly.1.provenance.json"),
+            download.contains("releases/0.1.0-nightly.1/provenance.router.json"),
             "{download}"
         );
         assert!(built.join("manual/index.html").is_file());
@@ -754,7 +863,7 @@ mod tests {
         let download =
             std::fs::read_to_string(elsewhere.join("public/download/index.html")).expect("a page");
         assert!(
-            download.contains("<code>atomos-&lt;version&gt;.provenance.json</code>"),
+            download.contains("<code>provenance.&lt;host&gt;.json</code>"),
             "{download}"
         );
         assert!(
@@ -1023,6 +1132,74 @@ mod tests {
         );
         // Nor a program with no directory above its own.
         assert!(target_of(Path::new("atomos-manual-build"), None).is_err());
+    }
+
+    /// Requirement: `cargo xtask release describe` writes the release's
+    /// bill and guide beside its package at the time `SOURCE_DATE_EPOCH`
+    /// names, and refuses where none is named; `release verify` checks a
+    /// release in the checkout above the manual (roadmap M0.345).
+    /// Technique: each command once through the task, and a release that
+    /// does not hold. Oracle: the files' names `docs/releases.md` gives, and
+    /// the refusals' kinds.
+    #[test]
+    fn a_release_is_described_beside_its_package_and_verified_in_its_checkout() {
+        use crate::release::{self, tests as fixture};
+
+        let output = Output::new(false);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let package = directory
+            .path()
+            .join(release::package_file(fixture::VERSION));
+        std::fs::write(&package, fixture::deb(&fixture::files())).expect("written");
+        let describe = super::ReleaseTask::Describe {
+            package,
+            version: fixture::VERSION.to_owned(),
+            commit: fixture::COMMIT.to_owned(),
+            into: directory.path().to_owned(),
+        };
+        assert!(matches!(
+            super::release_at(&describe, fixture::workspace().path(), None, &output),
+            Err(Error::Release(release::Error::Epoch(_)))
+        ));
+        super::release_at(
+            &describe,
+            fixture::workspace().path(),
+            Some("1797156000"),
+            &output,
+        )
+        .expect("described");
+        assert!(
+            directory
+                .path()
+                .join(release::bill(fixture::VERSION))
+                .is_file()
+        );
+        assert!(directory.path().join(release::GUIDE).is_file());
+
+        let (checkout, key) = fixture::keyed();
+        let source = checkout.path().join("manual");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let registry = oracles::tests::registry(false);
+        let verify = |directory: &Path| {
+            run(
+                &Task::Release {
+                    what: super::ReleaseTask::Verify {
+                        directory: directory.to_owned(),
+                    },
+                },
+                (&source, target.path()),
+                &output,
+                (&registry, &nothing),
+            )
+        };
+        let released = tempfile::tempdir().expect("a directory of the test's own");
+        fixture::published(released.path(), checkout.path(), &key);
+        verify(released.path()).expect("verified");
+        // A directory that holds no list of sums: refused by the list.
+        assert!(matches!(
+            verify(directory.path()),
+            Err(Error::Release(release::Error::File { .. }))
+        ));
     }
 
     #[test]

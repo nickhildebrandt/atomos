@@ -1,20 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a signature attests, written for its reader: `CHECKS.txt`
-//! (decision 0115, §4; the coordinator's ruling of 2026-12-22, which
-//! follows the owner's decision of 2026-12-18 that the key signs
-//! `SHA256SUMS` and `CHECKS.txt`).
-//!
-//! The signer writes it itself, from the two statements it checked and the
-//! list both builders wrote, and from nothing else: the same inputs give
-//! the same bytes, so the lane, which holds the same inputs, writes it
-//! again and holds the signer's answer to it. It names the commit and the
-//! version, both builders -- the release VM, which packaged the programs a
-//! stage-3 run tested, and that run; the rebuild -- each builder's
-//! statement by its file's name and SHA-256, and every artefact both made,
-//! with its sum. The statements are published beside it, unsigned, as
-//! `provenance.<host>.json`: the signature covers them through the sums
-//! `CHECKS.txt` names. Nothing of when or how long anything ran is in it.
+//! The release's files beside its signatures, as the signer publishes
+//! them: the agreed list, `CHECKS.txt` -- written by
+//! `atomos-release-record`'s one writer of it, which the person who checks
+//! a published release writes it again with -- and both statements
+//! (decision 0115, §4).
 //!
 //! Every word it takes from a statement was checked before
 //! ([`crate::release::provenance::attested`]): the commit is one as Git
@@ -22,19 +12,12 @@
 //! each builder's host is a host's name. Where the statements are not one
 //! package of tested programs and one rebuild, nothing is written.
 
+use atomos_release_record::checks::{CHECKS, SUMS, statement_name, written};
+use atomos_release_record::statement::Statement;
+use atomos_release_record::sums::Digest;
+
 use crate::release::compare::Agreed;
-use crate::release::provenance::{self, Statement, Unattested};
-use crate::release::sign::SUMS;
-use crate::release::sums::Digest;
-
-/// What the signature attests, signed with the list of sums.
-pub const CHECKS: &str = "CHECKS.txt";
-
-/// The file a release publishes `statement` as: `provenance.<host>.json`.
-#[must_use]
-pub fn statement_name(statement: &Statement) -> String {
-    format!("provenance.{}.json", statement.host())
-}
+use crate::release::provenance::{self, Unattested};
 
 /// The files of a release beside its signatures, each its name and its
 /// bytes, in this order: the agreed list, `CHECKS.txt`, and the release
@@ -53,10 +36,10 @@ pub fn published<E: From<Unattested>>(
 ) -> Result<Vec<(String, Vec<u8>)>, E> {
     let (tested, rebuilt) = provenance::roles(first, second)?;
     let (tested_bytes, rebuilt_bytes) = (tested.written(), rebuilt.written());
-    let checks = text(
-        agreed,
-        (tested, &sum(tested_bytes.as_bytes())?),
-        (rebuilt, &sum(rebuilt_bytes.as_bytes())?),
+    let checks = written(
+        agreed.sums(),
+        (tested, sum(tested_bytes.as_bytes())?.as_str()),
+        (rebuilt, sum(rebuilt_bytes.as_bytes())?.as_str()),
     );
     Ok(vec![
         (SUMS.to_owned(), agreed.bytes()),
@@ -66,51 +49,15 @@ pub fn published<E: From<Unattested>>(
     ])
 }
 
-/// `CHECKS.txt` of `agreed`, the release VM's statement `tested` and the
-/// rebuild's `rebuilt`, each with its SHA-256.
-fn text(
-    agreed: &Agreed,
-    (tested, tested_sum): (&Statement, &Digest),
-    (rebuilt, rebuilt_sum): (&Statement, &Digest),
-) -> String {
-    let version = &tested
-        .predicate
-        .build_definition
-        .external_parameters
-        .version;
-    let mut text = format!(
-        "atomos {version}, commit {commit}\n\
-         \n\
-         The release key signs this file and {SUMS} only where two\n\
-         independent builders made the same bytes of every artefact\n\
-         (decision 0115).\n\
-         \n\
-         Built and tested: {tested_builder}, which packaged the programs\n\
-         stage-3 run {run} tested.\n\
-         \x20 Its statement: {tested_name}, SHA-256 {tested_sum}\n\
-         Rebuilt anew: {rebuilt_builder}, from the commit alone, in\n\
-         surroundings changed on purpose.\n\
-         \x20 Its statement: {rebuilt_name}, SHA-256 {rebuilt_sum}\n\
-         \n\
-         The artefacts both made, as {SUMS} lists them:\n",
-        commit = tested.commit(),
-        tested_builder = tested.builder(),
-        run = tested.tested_by().unwrap_or_default(),
-        tested_name = statement_name(tested),
-        rebuilt_builder = rebuilt.builder(),
-        rebuilt_name = statement_name(rebuilt),
-    );
-    text.push_str(&String::from_utf8_lossy(&agreed.bytes()));
-    text
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{CHECKS, published, statement_name};
+    use atomos_release_record::checks::{CHECKS, SUMS, statement_name};
+    use atomos_release_record::statement::{Made, Statement};
+    use atomos_release_record::sums::{Digest, Entry};
+
+    use super::published;
     use crate::release::compare::compare;
-    use crate::release::provenance::{Made, Statement, Unattested};
-    use crate::release::sign::SUMS;
-    use crate::release::sums::{Digest, Entry};
+    use crate::release::provenance::Unattested;
 
     const A: &str = "1111111111111111111111111111111111111111111111111111111111111111";
     const L: &str = "3333333333333333333333333333333333333333333333333333333333333333";

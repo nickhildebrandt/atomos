@@ -3,7 +3,7 @@
 //! A builder's list of sums, `SHA256SUMS`: a line an artefact, its SHA-256
 //! in lower-case hexadecimal, two spaces and its file's name, as GNU
 //! `sha256sum` writes it in text mode -- the form a user checks a release
-//! with (`sha256sum -c SHA256SUMS`, [the releases](../../../../docs/releases.md)).
+//! with (`sha256sum -c SHA256SUMS`, [the releases](../../../docs/releases.md)).
 //!
 //! The list is read in **one form only**: every name an artefact's file
 //! name ([`valid_name`]), the lines in the byte order of their names with no
@@ -11,7 +11,7 @@
 //! form is written back to the very bytes it was read from ([`Sums::bytes`]),
 //! so that two lists are the same list exactly where they are the same
 //! bytes: the comparison of decision 0115 compares what it read, and what is
-//! signed is what was compared ([`crate::release::compare`]).
+//! signed is what was compared (the signer's, `atomos-ci`'s `release::compare`).
 
 use std::fmt;
 

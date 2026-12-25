@@ -18,6 +18,13 @@
 //!
 //! The same image gives the same document: the serial number is made from
 //! the image's own hash, and nothing in it is read from a clock.
+//!
+//! A release's Debian package is described by the same writer
+//! ([`package`]): the package, and each program of atomos's it carries as
+//! the same component an image's bill names it by, with the crates it is
+//! built from within it -- one writer, so that what a release says of a
+//! program and what an image built with it says are one description
+//! (roadmap M0.345, M15.69).
 
 pub mod crates;
 
@@ -145,7 +152,7 @@ const IMAGE: &str = "image";
 /// The property naming the commit atomos was built from (decision 0068):
 /// of the `atomos` that built the image, and of each of its programs the
 /// image holds. CycloneDX has no field of its own for a revision.
-const COMMIT: &str = "atomos:commit";
+pub const COMMIT: &str = "atomos:commit";
 
 /// The property naming where in its part a file atomos laid is.
 const PATH: &str = "atomos:path";
@@ -208,8 +215,9 @@ pub fn cyclonedx(record: &Manifest) -> String {
         }
     }
     // And what atomos laid itself.
+    let commit = record.commit.as_deref();
     for laid in &record.laid {
-        let component = own(laid, record);
+        let component = own(laid, record.atomos, commit);
         contained.push(component.reference.clone());
         components.push(component);
     }
@@ -247,7 +255,7 @@ pub fn cyclonedx(record: &Manifest) -> String {
                     version: Some(record.atomos.to_owned()),
                     // The commit it was built from, where it knew it
                     // (decision 0068).
-                    properties: committed(record),
+                    properties: committed(commit),
                     ..Component::default()
                 }],
             },
@@ -269,29 +277,131 @@ pub fn cyclonedx(record: &Manifest) -> String {
     text
 }
 
-/// The commit the atomos that built the image was built from, as a
-/// property, where it knew it: none where it did not.
-fn committed(record: &Manifest) -> Vec<Property> {
-    record
-        .commit
+/// The `bom-ref` of a release's Debian package, which its bill describes.
+const PACKAGE: &str = "package";
+
+/// A release's Debian package (decision 0069), as its bill describes it:
+/// the file itself, and what atomos built into it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Package {
+    /// The package's name in Debian's archive: `atomos`.
+    pub name: String,
+    /// Its version as Debian writes it: `0.1.0~nightly.20261213-1`.
+    pub debian_version: String,
+    /// The architecture it is built for: `amd64`.
+    pub architecture: String,
+    /// The Debian release it is built for: `trixie`.
+    pub distribution: String,
+    /// The SHA-256 of the package's file, as `sha256sum` says it.
+    pub sha256: String,
+    /// The release's version, which every program in it says:
+    /// `0.1.0-nightly.20261213`.
+    pub version: String,
+    /// The commit its programs were built from (decision 0068).
+    pub commit: String,
+    /// When its commit was made, RFC 3339 in UTC: `SOURCE_DATE_EPOCH`,
+    /// which every time in the package is.
+    pub built: String,
+    /// The programs it carries, each with the file the package holds it in
+    /// and the crates it is built from, as [`cyclonedx`] names a program an
+    /// image holds.
+    pub programs: Vec<Laid>,
+}
+
+/// The bill of materials of a release's Debian package, as JSON: the
+/// package, every program of atomos's it carries -- each, as in an image's
+/// bill, a component supplied by atomos at the release's version and
+/// commit, with its file's SHA-256 and place and the crates it is built
+/// from within it -- and the package's dependency on each.
+///
+/// The same package gives the same document: the serial number is made
+/// from the package's own hash, the time is its commit's, and the programs
+/// are in the order they are handed.
+#[must_use]
+pub fn package(described: &Package) -> String {
+    let commit = Some(described.commit.as_str());
+    let components: Vec<Component> = described
+        .programs
+        .iter()
+        .map(|laid| own(laid, &described.version, commit))
+        .collect();
+    let dependencies = vec![Dependency {
+        reference: PACKAGE.to_owned(),
+        depends_on: components
+            .iter()
+            .map(|component| component.reference.clone())
+            .collect(),
+    }];
+    let bom = Document {
+        bom_format: "CycloneDX",
+        spec_version: SPEC_VERSION,
+        serial_number: serial_number(&described.sha256),
+        version: 1,
+        metadata: Metadata {
+            timestamp: described.built.clone(),
+            lifecycles: [Lifecycle { phase: "build" }],
+            tools: Tools {
+                components: [Component {
+                    kind: "application",
+                    name: "atomos".to_owned(),
+                    version: Some(described.version.clone()),
+                    properties: committed(commit),
+                    ..Component::default()
+                }],
+            },
+            component: Component {
+                kind: "application",
+                reference: PACKAGE.to_owned(),
+                supplier: Some(Supplier { name: "atomos" }),
+                name: described.name.clone(),
+                version: Some(described.version.clone()),
+                hashes: sha256(&described.sha256),
+                // A package atomos made, under atomos's namespace, as an
+                // image's bill names one: no Debian package it is.
+                purl: Some(format!(
+                    "pkg:deb/atomos/{}@{}?arch={}&distro={}",
+                    encoded(&described.name),
+                    encoded(&described.debian_version),
+                    encoded(&described.architecture),
+                    encoded(&described.distribution)
+                )),
+                properties: committed(commit),
+                ..Component::default()
+            },
+        },
+        components,
+        dependencies,
+        formulation: Vec::new(),
+    };
+    // Strings, numbers and lists of them: nothing here can fail to serialise.
+    let mut text = serde_json::to_string_pretty(&bom).unwrap_or_default();
+    text.push('\n');
+    text
+}
+
+/// The commit atomos was built from, as a property, where it is known:
+/// none where it is not.
+fn committed(commit: Option<&str>) -> Vec<Property> {
+    commit
         .iter()
         .map(|commit| Property {
             name: COMMIT,
-            value: commit.clone(),
+            value: (*commit).to_owned(),
         })
         .collect()
 }
 
 /// What atomos laid itself, as a component supplied by atomos at its
-/// version and commit -- the atomos that built the image laid what it was
-/// released with: a program, as an application of its file's SHA-256 and
+/// `version` and `commit` -- the atomos that built the image laid what it
+/// was released with, and a release's package holds what it was built
+/// from: a program, as an application of its file's SHA-256 and
 /// place, with the crates the list handed with it names within it
 /// ([`crates`]), or [`CRATES`] where none was; the
 /// object a step compiled from atomos's own source the same, of no crate;
 /// a tree, as data with each of its files within it. None has a package
 /// URL: atomos publishes them in no ecosystem a feed knows, and what a
 /// feed knows of them is the crates they are built from.
-fn own(laid: &Laid, record: &Manifest) -> Component {
+fn own(laid: &Laid, version: &str, commit: Option<&str>) -> Component {
     let crates = laid.crates.iter().flatten().map(|linked| Component {
         kind: "library",
         name: linked.name.clone(),
@@ -344,9 +454,9 @@ fn own(laid: &Laid, record: &Manifest) -> Component {
         reference: format!("laid-{}-{}", laid.kind.word(), identifier(&laid.name)),
         supplier: Some(Supplier { name: "atomos" }),
         name: laid.name.clone(),
-        version: Some(record.atomos.to_owned()),
+        version: Some(version.to_owned()),
         hashes,
-        properties: committed(record)
+        properties: committed(commit)
             .into_iter()
             .chain(placed)
             .chain(part)

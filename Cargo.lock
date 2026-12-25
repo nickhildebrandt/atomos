@@ -423,6 +423,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-output",
  "atomos-qemu",
+ "atomos-release-record",
  "atomos-secret-patterns",
  "atomos-synthetic",
  "atomos-syscall-process",
@@ -1706,6 +1707,7 @@ dependencies = [
  "atomos-output",
  "atomos-png",
  "atomos-programs",
+ "atomos-release-record",
  "atomos-removal",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2477,6 +2479,17 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-release-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -3456,6 +3469,7 @@ dependencies = [
  "atomos-ci",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-release-record",
  "atomos-testkit",
  "serde_json",
  "tempfile",

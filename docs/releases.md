@@ -24,7 +24,7 @@ release page stands since the move is not decided yet.
 | File | What it is |
 | --- | --- |
 | `atomos_<debian-version>_amd64.deb` | The Debian package ([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)), for Debian 13 (trixie), amd64: the command line in `/usr/lib/atomos`, `/usr/bin/atomos` a link to it, and beside it the programs atomos puts into the images it builds (`atomos-init`, `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-testd`, `atomos-update`, `atomos-feeds`, `atomos-ingress`, `atomos-trial-generator`, `atomos-connection-table`, `atomos-reflect`, `atomos-time`); its manual pages and completion scripts; the atomos Manual's HTML with its offline search, in `/usr/share/atomos/manual` and opened from `/usr/share/doc/atomos/html`, which `atomos` lays into every image with a desktop session, where each app's Help opens it; the atomos Desktop in `/usr/lib/atomos/desktop`, a tree rooted as an image is -- the compositor, the kit's apps, their desktop entries, message catalogues, icons and compiled settings schemas -- which `atomos` lays into every image with a desktop session, every file of it mode 644 so that the package depends on none of the desktop's libraries, which are the image's; the list of the crates each of those programs is built from in `/usr/lib/atomos/crates`, which `atomos` names beneath each program in every image's bill of materials; and `/usr/share/doc/atomos/copyright`, Debian's machine-readable copyright file: atomos's licence, the holders and licence texts of every crate the programs and the desktop's are built from, as each crate ships them, and of what mdBook builds into the manual's pages, its own front end, the scripts it bundles and Font Awesome's icons. `<debian-version>` is the release's version with its first hyphen a tilde, so that a nightly sorts before its release, and the revision 1: `0.1.0~nightly.20261213-1` |
-| `atomos-<version>.cdx.json` | The bill of materials of the package, CycloneDX 1.7 ([decision 0046](decisions/0046-cyclonedx-only.md)) |
+| `atomos-<version>.cdx.json` | The bill of materials of the package, CycloneDX 1.7 ([decision 0046](decisions/0046-cyclonedx-only.md)): the package by its SHA-256 and package URL, and every program of the release it holds -- the command line, the programs beside it and the atomos Desktop's, as atomos's one table of programs names them -- by the SHA-256 of its bytes there and its place, with the crates it is built from within it, as every image's bill names the program. Written by the build beside the package, from the package as it is (`cargo xtask release describe`, [how](ci.md#what-a-release-says-of-itself)) |
 | `INSTALL.txt` | The checks and the installation below, for that release, each command ready to type |
 | `SHA256SUMS` | The SHA-256 of every artefact both builders made to the same bytes, as both wrote it |
 | `CHECKS.txt` | What the signature attests, written by the signer from the two builders' statements and `SHA256SUMS` alone, the same bytes from the same inputs: the commit and the version, both builders -- the release VM, which packaged the programs a named stage-3 run tested, and the rebuild -- each builder's statement by its file's name and SHA-256, and the artefacts both made |
@@ -122,9 +122,16 @@ release's files and the two `.pem` files:
    `OK`; and each `provenance.<host>.json` against the SHA-256 that
    `CHECKS.txt` names for it (`sha256sum provenance.*.json`).
 
-Each release's `INSTALL.txt` shows these commands and the installation,
-every one marked with `$ `; the release step runs exactly those lines on a
-new Debian 13 machine before it publishes anything (below).
+Each release's `INSTALL.txt` shows steps 1 and 3 and the checks of step 2
+for `SHA256SUMS`, and the installation, every command marked with `$ `;
+the release step runs exactly those lines on a new Debian 13 machine
+before it publishes anything (below); its list of files names
+`CHECKS.txt`, the statements and every signature. The checks of
+`CHECKS.txt` and the statements are this page's. In a checkout of the
+release's commit, `cargo xtask release verify <directory>` makes every
+check of this section but the ML-DSA-87 half's signatures, which it finds
+there and leaves to OpenSSL until the key is made again as a composite one
+(roadmap M2.12; [how](ci.md#what-a-release-says-of-itself)).
 
 ## What is checked before a release is published
 
@@ -166,7 +173,15 @@ the release itself, and it publishes nothing unless all of this holds:
   and commit; its maintainer `atomos <info@ts13.de>`; installed with apt on
   a new Debian 13, used, and purged leaving nothing behind; lintian clean.
 - **The bill of materials is valid CycloneDX 1.7**, by CycloneDX's own
-  schema, and **the provenance names the commit** checked out.
+  schema, and **the provenance names the commit** checked out. In the
+  repository the build writes the bill from the package as it is, by the
+  writer every image's bill is written by, whose tests hold every shape of
+  document it writes to that schema, and `cargo xtask release verify`
+  writes it and the guide again from a published package and finds them
+  byte for byte the published ones, as it does `CHECKS.txt` from the
+  statements; the release step on the laptop takes
+  them up when QA switches it to the repository's commands (roadmap
+  M2.6).
 - **It checks out as a user checks it.** In an empty directory, with the
   public keys alone: both fingerprints, both signatures, the sums, the
   package holding exactly what it declares, and every program in it the

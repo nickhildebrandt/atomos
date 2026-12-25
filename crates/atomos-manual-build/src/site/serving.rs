@@ -414,9 +414,11 @@ const GIVEN: &str = "What a build is given\n\
          \x20 between paragraphs, nothing else read from it. Without it the page says it\n\
          \x20 is not filled in, and --release refuses to build.\n\
          - --release <directory>: the release the download page offers, as the release\n\
-         \x20 step leaves it signed (docs/releases.md): SHA256SUMS, its two signatures,\n\
-         \x20 and the five files it lists, of one version. Each file is held to its sum\n\
-         \x20 and copied beneath releases/<version>/; the page names the package, every\n\
+         \x20 step leaves it signed (docs/releases.md): the three artefacts SHA256SUMS\n\
+         \x20 lists, of one version, SHA256SUMS and CHECKS.txt with each half's\n\
+         \x20 signature of each, and both builders' provenance.<host>.json. Each\n\
+         \x20 artefact is held to its sum and every file copied beneath\n\
+         \x20 releases/<version>/; the page names the package, every\n\
          \x20 file's size and sum, and the install steps by the release's own names --\n\
          \x20 nothing on the page is edited by hand. Without it the page says that no\n\
          \x20 release is published yet and offers the release key alone.\n\

@@ -1,0 +1,27 @@
+[package]
+name = "atomos-release-record"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What a release of atomos publishes of itself beside its artefacts, each in its one form: the list of sums, each builder's statement of how it built (in-toto, SLSA provenance) and CHECKS.txt, what the release key's signature attests -- written by the signer and read by the person who checks a release, through one type each (decision 0115)"
+
+[dependencies]
+# A builder's statement, in-toto's statement with SLSA's provenance,
+# written and read as JSON in its one form (decision 0115).
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+# Why bytes are not a list of sums, said with its line.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test that finds them (§7).
+atomos-testkit = { workspace = true }
+# A list's one form and a moment's, held over arbitrary inputs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

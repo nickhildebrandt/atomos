@@ -12,6 +12,8 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atomos_release_record::sums::Sums;
+
 use super::{Error, failed};
 
 /// The release key's halves: the name `docs/releases.md` gives each, and
@@ -26,20 +28,33 @@ pub(super) const RELEASES: &str = "docs/releases.md";
 
 /// A half of the release key.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Half {
+pub(crate) struct Half {
     /// Its algorithm's name.
-    pub(super) name: &'static str,
+    pub(crate) name: &'static str,
     /// Its file's name.
-    pub(super) file: &'static str,
+    pub(crate) file: &'static str,
     /// The SHA-256 of its DER form, in hexadecimal.
-    pub(super) fingerprint: String,
+    pub(crate) fingerprint: String,
     /// The public half, as the file holds it.
-    pub(super) pem: Vec<u8>,
+    pub(crate) pem: Vec<u8>,
+}
+
+impl Half {
+    /// The file its signature of the file `signed` is in, as the release
+    /// step writes it: `SHA256SUMS.ed25519.sig` for `release-key-ed25519.pem`.
+    pub(crate) fn signature_of(&self, signed: &str) -> String {
+        let named = self
+            .file
+            .strip_prefix("release-key-")
+            .and_then(|rest| rest.strip_suffix(".pem"))
+            .unwrap_or(self.file);
+        format!("{signed}.{named}.sig")
+    }
 }
 
 /// The two halves in `workspace`, each fingerprinted and held to the
 /// fingerprint `docs/releases.md` publishes.
-pub(super) fn halves(workspace: &Path) -> Result<Vec<Half>, Error> {
+pub(crate) fn halves(workspace: &Path) -> Result<Vec<Half>, Error> {
     let published = super::read(&workspace.join(RELEASES))?;
     let mut halves = Vec::new();
     for (name, file) in HALVES {
@@ -109,27 +124,30 @@ pub(super) struct File {
 }
 
 /// The files of every release, as `docs/releases.md` lists them: what each
-/// is, and its name with the version left open. The first five are what
-/// `SHA256SUMS` lists, the last three the sums and their signatures.
-pub(super) const KINDS: [(&str, &str); 8] = [
+/// is, and its name with the version or the builder's host left open. The
+/// first [`LISTED`] are the artefacts `SHA256SUMS` lists; the rest are its
+/// signer's, the statements found by their names, `provenance.<host>.json`.
+pub(super) const KINDS: [(&str, &str); 10] = [
     ("package", "atomos_<debian-version>_amd64.deb"),
     ("materials", "atomos-<version>.cdx.json"),
-    ("provenance", "atomos-<version>.provenance.json"),
     ("install", "INSTALL.txt"),
-    ("checks", "CHECKS.txt"),
     ("sums", "SHA256SUMS"),
     ("ed25519", "SHA256SUMS.ed25519.sig"),
     ("mldsa87", "SHA256SUMS.mldsa87.sig"),
+    ("checks", "CHECKS.txt"),
+    ("checks-ed25519", "CHECKS.txt.ed25519.sig"),
+    ("checks-mldsa87", "CHECKS.txt.mldsa87.sig"),
+    ("provenance", "provenance.<host>.json"),
 ];
 
-/// How many of [`KINDS`] the sums list.
-const LISTED: usize = 5;
+/// How many of [`KINDS`] the sums list: a release's artefacts.
+const LISTED: usize = 3;
 
 /// Whether `version` is a release's: a semantic version (semver.org 2.0.0)
 /// without build metadata -- three numbers, and a pre-release of letters,
 /// digits and dots after a hyphen -- and so a name that is one directory's
 /// beneath the releases, never `..` or a path.
-fn versioned(version: &str) -> bool {
+pub(crate) fn versioned(version: &str) -> bool {
     let (core, pre) = version
         .split_once('-')
         .map_or((version, None), |(core, pre)| (core, Some(pre)));
@@ -157,32 +175,30 @@ fn packaged(name: &str, version: &str) -> bool {
         })
 }
 
-/// What `sums`, a release's `SHA256SUMS`, lists: each file's name, one of
-/// the directory's own, with its SHA-256; or the line that is no sum.
-fn summed(sums: &str) -> Result<BTreeMap<String, String>, String> {
-    let mut listed = BTreeMap::new();
-    for line in sums.lines() {
-        let summed = line.split_once("  ").or_else(|| line.split_once(" *"));
-        let Some((digest, name)) = summed.filter(|(digest, name)| {
-            !name.contains('/') && !name.starts_with('.') && digest.len() == 64
-        }) else {
-            return Err(format!("SHA256SUMS has a line that is no sum: {line:?}"));
-        };
-        listed.insert(name.to_owned(), digest.to_ascii_lowercase());
-    }
-    Ok(listed)
-}
-
-/// The release in `directory`: its `SHA256SUMS` and both signatures there,
-/// every file it lists there and of that SHA-256, and those the five a
-/// release holds, of one version -- the bill of materials', which the
-/// package's and the provenance's are of too.
+/// The release in `directory`, in the one layout `docs/releases.md` names
+/// and the signer leaves: its `SHA256SUMS` in its one form
+/// (`atomos-release-record`'s, the signer's reader), listing exactly the
+/// release's three artefacts of one version -- the bill of materials', which
+/// the package's is of too -- each there with that SHA-256; and beside them
+/// the signatures of the list and of `CHECKS.txt`, `CHECKS.txt`, and the
+/// builders' statements.
 pub(super) fn release(directory: &Path) -> Result<Release, Error> {
     let refused = |why: String| Error::Malformed {
         path: directory.to_owned(),
         why,
     };
-    let listed = summed(&super::read(&directory.join(KINDS[LISTED].1))?).map_err(refused)?;
+    let sums =
+        Sums::read(super::read(&directory.join(KINDS[LISTED].1))?.as_bytes()).map_err(|why| {
+            refused(format!(
+                "SHA256SUMS is not a list of sums as sha256sum writes one, sorted by name: {}",
+                atomos_error::said(&why)
+            ))
+        })?;
+    let listed: BTreeMap<&str, &str> = sums
+        .entries()
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.digest.as_str()))
+        .collect();
     let version = listed
         .keys()
         .find_map(|name| name.strip_prefix("atomos-")?.strip_suffix(".cdx.json"))
@@ -194,7 +210,7 @@ pub(super) fn release(directory: &Path) -> Result<Release, Error> {
              numbers, and a pre-release of letters, digits and dots after a hyphen"
         )));
     }
-    let package = listed
+    let package = (*listed
         .keys()
         .find(|name| packaged(name, &version))
         .ok_or_else(|| {
@@ -202,8 +218,8 @@ pub(super) fn release(directory: &Path) -> Result<Release, Error> {
                 "SHA256SUMS lists no package of the version {version}, atomos_{}-<revision>_amd64.deb",
                 version.replacen('-', "~", 1)
             ))
-        })?
-        .clone();
+        })?)
+    .to_owned();
     let wanted: Vec<String> = KINDS[..LISTED]
         .iter()
         .map(|(kind, pattern)| {
@@ -214,31 +230,27 @@ pub(super) fn release(directory: &Path) -> Result<Release, Error> {
             }
         })
         .collect();
-    let mut odd: Vec<&String> = listed
-        .keys()
-        .filter(|name| !wanted.contains(name))
-        .collect();
-    odd.extend(wanted.iter().filter(|name| !listed.contains_key(*name)));
-    if !odd.is_empty() {
+    if listed.len() != wanted.len()
+        || wanted
+            .iter()
+            .any(|name| !listed.contains_key(name.as_str()))
+    {
         return Err(refused(format!(
-            "SHA256SUMS is to list the five files of a release of {version}, {}; it lists {}",
+            "SHA256SUMS is to list the three artefacts of a release of {version}, {}; it lists {}",
             wanted.join(", "),
-            listed
-                .keys()
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-                .join(", ")
+            listed.keys().copied().collect::<Vec<_>>().join(", ")
         )));
     }
+    let statements = statements(directory);
+    if statements.is_empty() {
+        return Err(refused(
+            "it publishes no builder's statement, provenance.<host>.json".to_owned(),
+        ));
+    }
     let mut files = Vec::new();
-    for (at, (kind, pattern)) in KINDS.iter().enumerate() {
-        let name = if at < LISTED {
-            wanted[at].clone()
-        } else {
-            (*pattern).to_owned()
-        };
+    for (kind, name) in laid_out(&wanted, &statements) {
         let path = directory.join(&name);
-        let digest = listed.get(&name).cloned();
+        let digest = listed.get(name.as_str()).map(|digest| (*digest).to_owned());
         let size = if let Some(digest) = &digest {
             let bytes = std::fs::read(&path).map_err(failed("reading", &path))?;
             let found = hex::encode(atomos_cryptography::digest::sha256(&bytes));
@@ -266,6 +278,42 @@ pub(super) fn release(directory: &Path) -> Result<Release, Error> {
         package,
         files,
     })
+}
+
+/// The builders' statements `directory` publishes, `provenance.<host>.json`,
+/// by their names in byte order: a directory that cannot be listed
+/// publishes none, which a release is refused for as one without them is.
+pub(crate) fn statements(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| {
+            name.strip_prefix("provenance.")
+                .and_then(|host| host.strip_suffix(".json"))
+                .is_some_and(|host| !host.is_empty())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// Every file of a release in the order of [`KINDS`], each with its kind:
+/// the artefacts `wanted`, the signer's files by their names, and the
+/// statements `statements` where the provenance is.
+fn laid_out(wanted: &[String], statements: &[String]) -> Vec<(&'static str, String)> {
+    let mut named = Vec::new();
+    for (at, (kind, pattern)) in KINDS.iter().enumerate() {
+        if at < LISTED {
+            named.push((*kind, wanted[at].clone()));
+        } else if *kind == "provenance" {
+            named.extend(statements.iter().map(|name| (*kind, name.clone())));
+        } else {
+            named.push((*kind, (*pattern).to_owned()));
+        }
+    }
+    named
 }
 
 /// `size` bytes as a page says it: in kilobytes and megabytes of a
@@ -375,11 +423,16 @@ pub(crate) mod tests {
         }
     }
 
-    /// A release of `files`, each listed in its sums, and the signatures.
+    /// A release of the artefacts `files`, each listed in its sums in the
+    /// order of their names, and beside them what the signer leaves, each
+    /// of bytes of its own: `CHECKS.txt`, both builders' statements and
+    /// every signature -- the site reads them, and checks none.
     pub(crate) fn released(files: &[(&str, &str)]) -> tempfile::TempDir {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let mut sorted = files.to_vec();
+        sorted.sort_unstable();
         let mut sums = String::new();
-        for (name, contents) in files {
+        for (name, contents) in sorted {
             std::fs::write(directory.path().join(name), contents).expect("written");
             sums.push_str(&hex::encode(atomos_cryptography::digest::sha256(
                 contents.as_bytes(),
@@ -389,29 +442,32 @@ pub(crate) mod tests {
             sums.push('\n');
         }
         std::fs::write(directory.path().join("SHA256SUMS"), sums).expect("written");
-        for signature in ["SHA256SUMS.ed25519.sig", "SHA256SUMS.mldsa87.sig"] {
-            std::fs::write(directory.path().join(signature), "signed").expect("written");
+        for (name, contents) in [
+            ("CHECKS.txt", "what the signature attests"),
+            ("provenance.atomos-build4.json", "{\"_type\": \"x\"}"),
+            ("provenance.router.json", "{\"_type\": \"y\"}"),
+            ("SHA256SUMS.ed25519.sig", "signed"),
+            ("SHA256SUMS.mldsa87.sig", "signed"),
+            ("CHECKS.txt.ed25519.sig", "signed"),
+            ("CHECKS.txt.mldsa87.sig", "signed"),
+        ] {
+            std::fs::write(directory.path().join(name), contents).expect("written");
         }
         directory
     }
 
-    /// The five files a release's sums list, each with what it holds here.
-    pub(crate) const RELEASE: [(&str, &str); 5] = [
+    /// The three artefacts a release's sums list, each with what it holds
+    /// here.
+    pub(crate) const RELEASE: [(&str, &str); 3] = [
         ("atomos_0.1.0~nightly.1-1_amd64.deb", "a package"),
         ("atomos-0.1.0-nightly.1.cdx.json", "{}"),
-        (
-            "atomos-0.1.0-nightly.1.provenance.json",
-            "{\"_type\": \"x\"}",
-        ),
         ("INSTALL.txt", "$ sudo apt install"),
-        ("CHECKS.txt", "every stage passed"),
     ];
 
-    /// The message a release's sums that are not the five get.
-    const NOT_FIVE: &str = "SHA256SUMS is to list the five files of a release of 0.1.0-nightly.1, \
-                            atomos_0.1.0~nightly.1-1_amd64.deb, atomos-0.1.0-nightly.1.cdx.json, \
-                            atomos-0.1.0-nightly.1.provenance.json, INSTALL.txt, CHECKS.txt; \
-                            it lists ";
+    /// The message a release's sums that are not its three artefacts get.
+    const NOT_THREE: &str = "SHA256SUMS is to list the three artefacts of a release of \
+                             0.1.0-nightly.1, atomos_0.1.0~nightly.1-1_amd64.deb, \
+                             atomos-0.1.0-nightly.1.cdx.json, INSTALL.txt; it lists ";
 
     #[test]
     fn a_release_is_read_with_every_file_held_to_its_sum() {
@@ -429,24 +485,25 @@ pub(crate) mod tests {
             [
                 ("package", "atomos_0.1.0~nightly.1-1_amd64.deb"),
                 ("materials", "atomos-0.1.0-nightly.1.cdx.json"),
-                ("provenance", "atomos-0.1.0-nightly.1.provenance.json"),
                 ("install", "INSTALL.txt"),
-                ("checks", "CHECKS.txt"),
                 ("sums", "SHA256SUMS"),
                 ("ed25519", "SHA256SUMS.ed25519.sig"),
                 ("mldsa87", "SHA256SUMS.mldsa87.sig"),
+                ("checks", "CHECKS.txt"),
+                ("checks-ed25519", "CHECKS.txt.ed25519.sig"),
+                ("checks-mldsa87", "CHECKS.txt.mldsa87.sig"),
+                ("provenance", "provenance.atomos-build4.json"),
+                ("provenance", "provenance.router.json"),
             ]
         );
         assert_eq!(read.files[0].size, 9);
         assert!(read.files[0].digest.is_some());
-        assert_eq!(read.files[5].digest, None);
+        assert_eq!(read.files[3].digest, None);
         // A release of the version itself, with no pre-release.
         let directory = released(&[
             ("atomos_1.0.0-1_amd64.deb", "a package"),
             ("atomos-1.0.0.cdx.json", "{}"),
-            ("atomos-1.0.0.provenance.json", "{}"),
             ("INSTALL.txt", "$ sudo apt install"),
-            ("CHECKS.txt", "every stage passed"),
         ]);
         assert_eq!(release(directory.path()).expect("read").version, "1.0.0");
     }
@@ -465,39 +522,58 @@ pub(crate) mod tests {
         std::fs::remove_file(directory.path().join("INSTALL.txt")).expect("removed");
         assert!(matches!(release(directory.path()), Err(Error::File { .. })));
 
+        // A list out of the one form the signer writes and reads: no sum,
+        // a path, digits no SHA-256 has, a name twice, the binary mode's
+        // marker, upper-case digits.
+        let form = "SHA256SUMS is not a list of sums as sha256sum writes one, sorted by name: ";
+        let not_a_line = "line 1 is not a SHA-256 in lower-case hexadecimal, two spaces and an \
+                          artefact's file name";
         for (sums, refusal) in [
+            ("nothing\n".to_owned(), not_a_line.to_owned()),
+            ("ab  ../x\n".to_owned(), not_a_line.to_owned()),
+            (format!("{}  x\n", "g".repeat(64)), not_a_line.to_owned()),
+            (format!("{} *x\n", "a".repeat(64)), not_a_line.to_owned()),
+            (format!("{}  x\n", "A".repeat(64)), not_a_line.to_owned()),
             (
-                "nothing\n",
-                "SHA256SUMS has a line that is no sum: \"nothing\"",
-            ),
-            (
-                "ab  ../x\n",
-                "SHA256SUMS has a line that is no sum: \"ab  ../x\"",
+                format!("{}  x\n{}  x\n", "a".repeat(64), "b".repeat(64)),
+                "line 2 names x, which is not after the line before it in byte order".to_owned(),
             ),
         ] {
             std::fs::write(directory.path().join("SHA256SUMS"), sums).expect("written");
             let Err(Error::Malformed { why, .. }) = release(directory.path()) else {
                 panic!("refused");
             };
-            assert_eq!(why, refusal);
+            assert_eq!(why, format!("{form}{refusal}"));
+        }
+        // A signature, the verdict or every statement not there.
+        for gone in [
+            "SHA256SUMS.mldsa87.sig",
+            "CHECKS.txt",
+            "CHECKS.txt.ed25519.sig",
+        ] {
+            let directory = released(&RELEASE);
+            std::fs::remove_file(directory.path().join(gone)).expect("removed");
+            assert!(
+                matches!(release(directory.path()), Err(Error::File { .. })),
+                "{gone}"
+            );
         }
         let directory = released(&RELEASE);
-        std::fs::remove_file(directory.path().join("SHA256SUMS.mldsa87.sig")).expect("removed");
-        assert!(matches!(release(directory.path()), Err(Error::File { .. })));
-        // Sums written in binary mode are sums too.
-        let directory = released(&RELEASE);
-        let sums = std::fs::read_to_string(directory.path().join("SHA256SUMS"))
-            .expect("written")
-            .replace("  ", " *");
-        std::fs::write(directory.path().join("SHA256SUMS"), sums).expect("written");
-        assert!(release(directory.path()).is_ok());
+        for statement in ["provenance.atomos-build4.json", "provenance.router.json"] {
+            std::fs::remove_file(directory.path().join(statement)).expect("removed");
+        }
+        let Err(Error::Malformed { why, .. }) = release(directory.path()) else {
+            panic!("refused");
+        };
+        assert_eq!(
+            why,
+            "it publishes no builder's statement, provenance.<host>.json"
+        );
     }
 
     #[test]
     fn a_release_of_another_version_or_of_other_files_is_refused() {
-        let (package, materials, provenance) = (RELEASE[0], RELEASE[1], RELEASE[2]);
-        let (install, checks) = (RELEASE[3], RELEASE[4]);
-        let other = ("atomos-0.1.0-nightly.2.provenance.json", "{}");
+        let (package, materials, install) = (RELEASE[0], RELEASE[1], RELEASE[2]);
         let page = ("index.html", "a start page of its own");
         for (files, refusal) in [
             (
@@ -505,7 +581,7 @@ pub(crate) mod tests {
                 "SHA256SUMS lists no atomos-<version>.cdx.json".to_owned(),
             ),
             (
-                vec![materials, provenance, install, checks],
+                vec![materials, install],
                 "SHA256SUMS lists no package of the version 0.1.0-nightly.1, \
                  atomos_0.1.0~nightly.1-<revision>_amd64.deb"
                     .to_owned(),
@@ -517,18 +593,16 @@ pub(crate) mod tests {
                     .to_owned(),
             ),
             (
-                vec![package, materials, other, install, checks],
+                vec![package, materials],
                 format!(
-                    "{NOT_FIVE}CHECKS.txt, INSTALL.txt, atomos-0.1.0-nightly.1.cdx.json, \
-                     atomos-0.1.0-nightly.2.provenance.json, atomos_0.1.0~nightly.1-1_amd64.deb"
+                    "{NOT_THREE}atomos-0.1.0-nightly.1.cdx.json, atomos_0.1.0~nightly.1-1_amd64.deb"
                 ),
             ),
             (
-                vec![package, materials, provenance, install, checks, page],
+                vec![package, materials, install, page],
                 format!(
-                    "{NOT_FIVE}CHECKS.txt, INSTALL.txt, atomos-0.1.0-nightly.1.cdx.json, \
-                     atomos-0.1.0-nightly.1.provenance.json, atomos_0.1.0~nightly.1-1_amd64.deb, \
-                     index.html"
+                    "{NOT_THREE}INSTALL.txt, atomos-0.1.0-nightly.1.cdx.json, \
+                     atomos_0.1.0~nightly.1-1_amd64.deb, index.html"
                 ),
             ),
         ] {

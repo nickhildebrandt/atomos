@@ -49,6 +49,7 @@ crates/atomos-ledger/src/hash.rs	standard	RFC 9162's leaf and node hashes (secti
 crates/atomos-ledger/src/note.rs	standard	C2SP's signed-note key ID: the first four bytes of the SHA-256 of the key's name, a newline, its type byte and its key
 crates/atomos-manual-build/src/manual/diagrams.rs	shared	ci/manual-diagrams.sh names a drawing by the same rule with sha256sum: the recipe's digest in hexadecimal (a fixed 64 characters), a line feed, the source
 crates/atomos-manual-build/src/oracles.rs	content	a lock list's text, whose digest's first bytes name the directory its packages are laid in
+crates/atomos-manual-build/src/release/mod.rs	content	a release's package, each program and list it holds, each file its SHA256SUMS lists and each builder's statement CHECKS.txt names, as coreutils' sha256sum says them
 crates/atomos-manual-build/src/site/claims.rs	content	a decision's file, whose digest the published claims name
 crates/atomos-manual-build/src/site/mod.rs	content	an asset's bytes, whose digest's first digits are in its name
 crates/atomos-manual-build/src/site/pages.rs	standard	CSP Level 3's hash source of an inline script or style; and a Merkle tree's pairs of fixed-length digests, as the manual draws dm-verity's
