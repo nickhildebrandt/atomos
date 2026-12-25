@@ -22,6 +22,7 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_journal::Priority;
+use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_SAVED;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::language_dialog::LanguageDialog;
 use atomos_text_editor::language_dialog::row::Row as LanguageRow;
@@ -463,6 +464,15 @@ fn administrator_offered() {
     until("the administrator's read", || {
         document.is_administrator() && document.had_error() && !document.busy()
     });
+    // The administrator's location is the file's path as its `file` URI
+    // escapes it, GLib's own `g_filename_to_uri` the oracle.
+    let local = gio::File::for_path(locked.join("secret.txt")).uri();
+    assert_eq!(
+        document.file().map(|file| file.uri().to_string()),
+        local
+            .strip_prefix("file:")
+            .map(|rest| format!("admin:{rest}"))
+    );
     assert!(
         document
             .failure()
@@ -838,7 +848,7 @@ fn refused_save() {
     let dialog = page_alert(&window);
     assert_eq!(dialog.heading().as_deref(), Some("Failed to save document"));
     assert!(!dialog.body().is_empty());
-    let failure = journal::awaited(Sought::Failure("saving a document"));
+    let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_DOCUMENT_NOT_SAVED));
     assert_eq!(failure.priority, Priority::Warning);
     respond(&dialog, "_Close");
     assert!(window.visible_dialog().is_none());

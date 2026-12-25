@@ -107,11 +107,13 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-config | yes | yes | yes | yes |
 | atomos-confinement | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
+| atomos-dyndns-interface | yes | no -- two constants, held by its unit tests and by the tests of each side that names them: the client's own and the configuration's claims | no -- reads nothing | no -- reads nothing |
 | atomos-node | yes | yes | yes | yes |
 | atomos-device-plugin | yes | no -- its whole surface is public and held by its unit, property and doc tests as a caller uses it; the program that drives it, and the integration tests of its socket, come with its transport (decision 0386) | yes | no -- the one input of another's it reads yet, the identifiers the kubelet names, is read by `FromStr` and held by a property test over every text; the kubelet's messages and their reader, fuzzed as `read_device_plugin_request`, come with its transport (decision 0386, roadmap M9.54) |
 | atomos-ntp | yes | yes | yes | yes |
 | atomos-time | yes | yes | yes | yes |
 | atomos-time-record | yes | yes | yes | yes |
+| atomos-time-interface | yes | no -- one constant, held by its unit tests and by the tests of each side that names it: the time service's own and the configuration's claims and coherence | no -- reads nothing | no -- reads nothing |
 | atomos-engine | yes | yes | yes | yes |
 | atomos-example-operation | yes | no -- data alone, held to the examples as checked out by its unit tests, and taken by the bench's tests and by the effect stage's test of each example, which builds every example it founds | no -- it reads nothing: constants and two rules over a text, each partition held by its unit tests | no -- it reads nothing anybody hands it |
 | atomos-error | yes | no -- one function over the standard library's `Error`, held by its unit tests and by every report of the workspace's that says through it | no -- it reads nothing: it says an error it is handed, whose chain its unit tests build by hand | yes |
@@ -132,6 +134,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-crc | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
 | atomos-json | yes | yes | yes | yes |
+| atomos-uri | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |
 | atomos-graph | yes | yes | yes | yes |
 | atomos-grafana | yes | yes | yes | yes |
@@ -191,6 +194,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | yes | yes | yes | yes |
+| atomos-setting-lines | yes | no -- one reader and one writer over a text, held by its unit tests and its documentation's example, and read through by the integration tests of the services that read their settings by it and of the build's modules that write them | yes | yes |
 | atomos-setup | yes | yes | yes | no -- what it reads is read by its libraries' readers, each fuzzed there: the declared installation (`read_installation`), the settings (`read_settings`), the verified root's words (`read_verity_parameters`, which holds `verity::rooted` too) and systemd-boot's entry (`check_boot_entry`) |
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | yes | yes |
