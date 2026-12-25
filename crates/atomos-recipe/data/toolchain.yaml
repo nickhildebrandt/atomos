@@ -126,7 +126,7 @@ passes:
     because: "glibc is built by GCC (D-20261224-0016), and the whole GCC's runtime libraries need a C library: a GCC without one builds the first"
     own: false
     switches:
-      - set: enable-languages
+      - enable: languages
         value: c,c++
         verified_in: [gcc/doc/install.texi:2124]
         reason: {row: M24.5}
