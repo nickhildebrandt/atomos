@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-16 · **Status:** amended; accepted · **Paragraphs:** §4, §5,
 §12, §13 · **Amended by:**
-[0229](0229-ssh-keys-are-declared-and-outside-the-home.md)
+[0229](0229-ssh-keys-are-declared-and-outside-the-home.md);
+[0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+(`sshd` takes administrators' keys from the register, not from key files)
 
 > **Amended 2026-12-23** (the owner, 2026-12-23 05:55 and 07:45,
 > D-20261223-0745): the diagnostics principal and its program removed. A
@@ -47,6 +49,14 @@
 >   The research's "an opt-in per vault entry after 1.0" is not taken:
 >   there is no deferral past 1.0 (the coordinator, the same night; the
 >   owner's rule that everything decided comes before 1.0).
+
+> **Amended 2026-12-25** ([decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
+> the coordinator's ruling D-20261225-1325): **`sshd` takes
+> administrators' keys through `AuthorizedKeysCommand`**, from a table
+> compiled from the admission register -- or, in a project without a
+> plane, from the image's administrator list -- and not from key files.
+> The list's grants, scopes, suspensions and removals are acts of the
+> register.
 
 ## Context
 
