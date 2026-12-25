@@ -67,8 +67,10 @@ impl Screen for SlowGpu {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error> {
-        self.inner.render(head, desktop, view, interval_us)?;
+        self.inner
+            .render(head, desktop, view, interval_us, presentation_us)?;
         self.clock.advance(self.commit_us);
         desktop.redraw();
         self.drawing = Some(self.clock.now() + self.gpu_us);

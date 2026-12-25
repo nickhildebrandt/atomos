@@ -142,7 +142,12 @@ pub trait Screen: Debug {
     /// Draws what of `desktop` changed on `view` -- the head's area of the
     /// logical space at its scale -- since the
     /// frame the buffer of the head at `head` holds, whose refresh lasts
-    /// `interval_us`, and hands it to the display; a frame that changed
+    /// `interval_us`, and hands it to the display for the vertical blank
+    /// `presentation_us` its frame clock drew it for, where it names one:
+    /// the frame is shown at that blank, or later where it was drawn too
+    /// late for it, and never before (roadmap M22.358) -- a display that
+    /// takes a frame for its next blank is given it only once that blank
+    /// is the one it aims at ([`Screen::commit_held`]). A frame that changed
     /// nothing on the head is neither drawn nor handed on (rules R22.29).
     ///
     /// # Errors
@@ -155,6 +160,7 @@ pub trait Screen: Debug {
         desktop: &mut Desktop,
         view: &View,
         interval_us: i64,
+        presentation_us: Option<i64>,
     ) -> Result<Rendered, Error>;
 
     /// What the last frame drawn on the head at `head` drew.
@@ -262,10 +268,25 @@ pub trait Screen: Debug {
         vec![false; views.len()]
     }
 
-    /// When a cursor plane is next to be committed alone, in microseconds:
-    /// a move waiting for its point before the blank that latches it.
-    fn cursor_deadline(&self) -> Option<i64> {
+    /// When the screen next commits something at a time of its own, in
+    /// microseconds: a frame held for the blank it was drawn for
+    /// ([`Screen::commit_held`]), or a cursor plane's move waiting for its
+    /// point before the blank that latches it ([`Screen::commit_cursors`]).
+    fn commit_deadline(&self) -> Option<i64> {
         None
+    }
+
+    /// Commits the frame the head at `head` holds for the blank it was
+    /// drawn for where its point has come at `now_us`, carrying the head's
+    /// pointer: committed then, it is latched at that blank, not before.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Away`] when the device is another session's now, which
+    /// drops the frame; any other when the device refuses it.
+    fn commit_held(&mut self, head: usize, now_us: i64) -> Result<(), Error> {
+        let _ = (head, now_us);
+        Ok(())
     }
 
     /// Commits the cursor planes whose moves' time has come at `now_us`,
@@ -287,6 +308,14 @@ pub trait Screen: Debug {
     /// after the blank that latched it --, in microseconds.
     fn take_cursor_measures(&mut self) -> Vec<(i64, i64)> {
         Vec::new()
+    }
+
+    /// Whether the frame drawn last on the head at `head` set the
+    /// display's mode before it was committed -- the first frame of a
+    /// configuration --, so that its time is the mode set's as much as its
+    /// own and no measure of a frame's (D-7): asked once a frame.
+    fn take_mode_set(&mut self, _head: usize) -> bool {
+        false
     }
 
     /// Whether the screen gave up heads of its own since the last call --
