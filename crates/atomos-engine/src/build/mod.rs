@@ -433,6 +433,10 @@ pub struct Delivery<'a> {
     /// (decision 0051): the command line says why and exits. None leaves it
     /// to run on, said in the log.
     pub ends: Option<&'a crate::watchdog::Ends<'a>>,
+    /// What measures each step's cost for the record
+    /// ([`crate::accounting`]): the one the sandbox moves each step's
+    /// programs into its group by.
+    pub accounting: &'a crate::accounting::Accounting,
 }
 
 impl std::fmt::Debug for Delivery<'_> {
@@ -726,7 +730,7 @@ fn held(
     let mut assembled = assembled(
         (config, registry, sources),
         (sandbox, delivery.signer),
-        cache,
+        (cache, delivery.accounting),
         prepared,
         at,
         watching,
@@ -1060,12 +1064,19 @@ fn the_record(
             .plan
             .steps
             .iter()
-            .zip(&assembled.report.outcomes)
-            .map(|(planned, outcome)| manifest::Step {
+            .zip(
+                assembled
+                    .report
+                    .outcomes
+                    .iter()
+                    .zip(&assembled.report.costs),
+            )
+            .map(|(planned, (outcome, cost))| manifest::Step {
                 module: planned.module.word(),
                 summary: planned.step.summary.clone(),
                 key: planned.key.to_string(),
                 outcome: outcome.clone(),
+                cost: *cost,
             })
             .collect(),
         packages,
@@ -1481,12 +1492,13 @@ pub fn assemble(
     let material = Material::produced(&Material::wanted(config), given)?;
     let prepared = prepare(config, registry, sources, material)?;
     let stages = prepared.stages(config);
+    let accounting = crate::accounting::Accounting::of_the_clock_alone(UNRECORDED);
     let (assembled, overran) =
         crate::watchdog::within(stages.bounds(), (progress, sandbox), None, |watching| {
             assembled(
                 (config, registry, sources),
                 (sandbox, signer),
-                cache,
+                (cache, &accounting),
                 prepared,
                 stages.at(),
                 watching,
@@ -1494,6 +1506,10 @@ pub fn assemble(
         });
     overran.map_or(assembled, |overran| Err(Error::Overran(Box::new(overran))))
 }
+
+/// Why [`assemble`] and [`recipes`] measure nothing of their steps but
+/// their time on the clock: they write no record to keep it in.
+const UNRECORDED: &str = "the steps were run for no record of a build";
 
 /// Run the steps of `prepared`'s plan the first through the last that builds
 /// from source in the facility (decision 0056), and say what each recipe
@@ -1522,12 +1538,13 @@ pub fn recipes(
     };
     prepared.plan.steps.truncate(last + 1);
     let stages = prepared.stages(config);
+    let accounting = crate::accounting::Accounting::of_the_clock_alone(UNRECORDED);
     let (assembled, overran) =
         crate::watchdog::within(stages.bounds(), (progress, sandbox), None, |watching| {
             assembled(
                 (config, registry, sources),
                 (sandbox, signer),
-                cache,
+                (cache, &accounting),
                 prepared,
                 stages.at(),
                 watching,
@@ -1630,7 +1647,7 @@ fn held_ahead(
 fn assembled(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
-    cache: &Cache,
+    (cache, accounting): (&Cache, &crate::accounting::Accounting),
     mut prepared: Prepared,
     at: &At,
     progress: &dyn Progress,
@@ -1704,7 +1721,7 @@ fn assembled(
         &mut rootfs,
         sources,
         (sandbox, Some(&supplies)),
-        &cache,
+        (&cache, accounting),
         &Shifted {
             first: at.steps,
             to: progress,
@@ -2546,6 +2563,7 @@ mod tests {
                         }
                     })
                     .collect(),
+                costs: vec![crate::accounting::Cost::default(); from_cache.len()],
                 ..Report::default()
             }
         }
