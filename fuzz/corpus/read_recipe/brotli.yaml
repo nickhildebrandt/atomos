@@ -6,16 +6,29 @@
 # Rust brotli crate (Cargo.toml:217), so neither links these. libbrotlienc
 # is installed: the TSV's "not installed unless jpeg-xl needs it" -- jpeg-xl
 # does, and CMakeLists.txt has no switch to leave it out (CMakeLists.txt:132-134).
-# No consumer needs the brotli program: BROTLI_BUILD_TOOLS is off. The
-# release's tests (ctest, CMakeLists.txt:208-301) are defined only where the
-# program is built (CMakeLists.txt:210,231), so this recipe's build has no
-# check; the evidence build ran them on a second configuration with the
-# tools on, whose libraries' code and data sections are identical to this
-# one's (brotli.evidence.md).
+#
+# The brotli program is built for the check alone (the corelibs ruling of
+# 2026-12-24, item 9): the release's ctest suite is defined only where
+# BROTLI_BUILD_TOOLS builds it (CMakeLists.txt:210,231), and each test runs
+# it over the libraries this build makes -- the very files that ship. No
+# consumer needs the program, and no image carries it: CMake's install has
+# no component to leave it out (CMakeLists.txt:187-192,385-388), so it and
+# its page are declared development, which no image is laid with.
+# The check runs the 14 tests the archive defines: the round trips of three
+# files of c/ at four qualities, and two compatibility tests of the two
+# compressed files its tests/testdata/ holds. The rest of tests/testdata/
+# is the GitHub release's testdata.txz, which scripts/download_testdata.sh
+# unpacks into the source; a recipe has one source, so its 59 tests more --
+# the round trips of four texts, 43 compatibility tests -- run once the
+# format lays a release beside the source, roadmap M24.82 (the evidence
+# build: 14 of 14, and 73 of 73 with testdata.txz unpacked, 2026-12-25;
+# the ruling's 49 is not reproduced, docs/build/recipes.md says why). Whether a
+# compatibility test's file exists CMake reads relative to where it runs
+# (`EXISTS` of a relative path, CMakeLists.txt:294): the plan configures
+# in the source, as every plan does.
 # The TSV's BROTLI_DISABLE_TESTS=ON is not written: it is a plain variable,
 # no cache entry of the project (CMakeLists.txt:210), so given on the
-# command line it stays UNINITIALIZED, which the record refuses; with the
-# tools off no test is defined anyway.
+# command line it stays UNINITIALIZED, which the record refuses.
 # The release installs four man pages of the C headers unconditionally
 # (CMakeLists.txt:390-391): no switch leaves them out; declared development
 # (D-20261223-0309 puts the documentation on the web).
@@ -47,14 +60,14 @@ build:
       - enable: BUILD_SHARED_LIBS
         verified_in: ["CMakeLists.txt:39", "CMakeLists.txt:110-117"]
         reason: {row: M24.18}
-      - disable: BROTLI_BUILD_TOOLS
-        verified_in: ["CMakeLists.txt:40", "CMakeLists.txt:180-192"]
+      - enable: BROTLI_BUILD_TOOLS
+        verified_in: ["CMakeLists.txt:40", "CMakeLists.txt:180-192", "CMakeLists.txt:210-231"]
         reason: {row: M24.18}
       - disable: BROTLI_BUILD_FOR_PACKAGE
         verified_in: ["CMakeLists.txt:41-45", "CMakeLists.txt:106-109", "CMakeLists.txt:136-140"]
         reason: {row: M24.18}
 check:
-  none: "the release's ctest suite (CMakeLists.txt:208-301) is defined only where BROTLI_BUILD_TOOLS builds the brotli program (CMakeLists.txt:210,231), which no consumer needs and this recipe leaves out; the evidence build ran it with the tools on: 14 of 14 tests with the release's files, 49 of 49 with its testdata.txz"
+  command: [ctest, --output-on-failure]
 outputs:
   runtime:
     - file: /usr/lib/libbrotlicommon.so.1.2.1
@@ -82,6 +95,11 @@ outputs:
     - file: /usr/lib/pkgconfig/libbrotlidec.pc
       mode: "0644"
     - file: /usr/lib/pkgconfig/libbrotlienc.pc
+      mode: "0644"
+    # The program the check runs, and its page (header above).
+    - file: /usr/bin/brotli
+      mode: "0755"
+    - file: /usr/share/man/man1/brotli.1
       mode: "0644"
     - file: /usr/share/man/man3/constants.h.3
       mode: "0644"

@@ -193,3 +193,33 @@ SHA-1 where this standard does not -- and the three projects' real keys to
 their real signatures (`tests/openpgp.rs`); `read_keyring`'s fuzz target
 holds that a pin adds its primary and nothing the file read unpinned would
 not trust.
+
+**2026-12-25.** **A release's key is judged at the moment it signed** (the
+coordinator's ruling of 2026-12-24 on the corelibs block's report, item 10:
+"an expired key's older release stays checkable by its pin"). A release is
+a file pinned by its hash and signed once; expat's key ends on 2026-12-28,
+and judged at the moment of the check it would refuse expat 2.11.0, which
+it signed while it lasted. So the keyring `release` verifies with judges a
+key's expiry, and the self-signatures and bindings that give it, at the
+moment each signature says it was made (`Keyring::when_signed`), as `gpgv`
+counts a signature by a key expired since; a revocation still ends a key
+at the moment of the check, however late it came, since honouring one can
+only refuse. The archive's `InRelease`, an update and every other check
+keep judging both at the check's moment: what they say must be current,
+and so does a release's admission, before its hash is pinned
+(`release::admit`): a signature's moment is its signer's own word, and
+judged at it a key that has ended would vouch for whatever is dated back
+into its life. A pinned primary stays the exception Q-283 makes of it, at
+admission as everywhere: it signs on its pin alone, whatever its own
+self-signatures say, so its end is named, not enforced; whether admission
+should hold it to that end is a question of its own (the coordinator's
+ruling of 2026-12-25 on corelibs2's review). A pinned release is verified by `release::verify`
+(REQ-SIGN-192), a release being pinned admitted by `release::admit`
+(REQ-SIGN-194); a signature's own expiry stays judged at the check's
+moment in both. A verified release says when each signer's key stops
+signing -- a subkey when its binding or its primary's self-signature ends
+it, a pinned primary when its own self-signature says -- and
+`release::Verified::ending` names that moment from sixty days before it
+(`release::NOTICE`, the ruling's sixty days), for the watch (M24.9) to
+name, so that the project's renewed certificate is carried, whole, before
+its next release is refused (REQ-SIGN-193).
