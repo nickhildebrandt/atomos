@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Whether the machine says an isolation leak (research network-isolation
+//! §6.5, roadmap M5.74): `isolation-leak-said <network> <provider>`, asked
+//! of the machine itself, of a network it is a client of whose provider
+//! keeps its clients apart.
+//!
+//! A device that reaches the machine directly there leaves an entry in the
+//! machine's neighbour table under its own hardware address, as a frame of
+//! its own reached the machine past the provider. The daemon writes such an
+//! entry itself -- [`PEER`] under [`PEER_HARDWARE`], stale, as the kernel
+//! holds a neighbour that asked for the machine's address -- since no device
+//! on the test's wire is bound to reach the machine before the claim is
+//! asked, and has the provider's own address resolved, by an empty datagram
+//! to its discard port, which the rule judges every other entry by -- empty,
+//! so that it says nothing in the clear for the capture of what the machine
+//! sends to hold against it (`traffic:encrypted`). Then it reads
+//! the journal of the observer's present run, its unit's invocation, for
+//! the catalogue's `isolation-leak` naming the network: said in this run,
+//! for this peer or any other -- one finding for a network however many
+//! devices prove it (Q-338) -- and explained by `journalctl --catalog` with
+//! the catalogue's subject, which the image's compiled catalogue alone
+//! gives it (decision 0256), the claim holds, and the entry is taken away
+//! again. Not said yet, the claim fails, and the daemon's next pass asks
+//! again ([`crate::settling`]): the observer reads the table at the
+//! kernel's announcement, within a second. The entry stays between passes,
+//! so that the observer's next round finds it; a claim that fails for good
+//! leaves it, and the machine's finding open, beside the failure it says.
+
+use std::net::{Ipv4Addr, UdpSocket};
+
+use atomos_journal::message::node::ISOLATION_LEAK;
+
+use crate::answer::{Answer, PATIENCE, output_within, shorten};
+
+/// The observer's unit.
+pub(crate) const UNIT: &str = "atomos-node-isolation.service";
+
+/// The peer the daemon writes: of TEST-NET-1 (RFC 5737), which no device on
+/// any network holds.
+pub(crate) const PEER: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 74);
+
+/// Its hardware address: locally administered and unicast, which no card
+/// was made with.
+pub(crate) const PEER_HARDWARE: &str = "02:00:5e:00:53:4a";
+
+/// The answer to a claim of the isolation leak, or none for a claim of
+/// another kind.
+pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
+    Some(match (kind, fields) {
+        ("isolation-leak-said", [network, provider]) => said(network, provider),
+        ("isolation-leak-said", _) => Answer::Failed(format!(
+            "isolation-leak-said takes a network and its provider's address, not {fields:?}"
+        )),
+        _ => return None,
+    })
+}
+
+/// Whether the observer, running, said the leak of `network` in its run,
+/// with a peer written where it reaches the machine directly.
+fn said(network: &str, provider: &str) -> Answer {
+    let invocation = match running() {
+        Ok(invocation) => invocation,
+        Err(why) => return Answer::Failed(why),
+    };
+    if let Err(why) = resolved(provider) {
+        return Answer::Failed(why);
+    }
+    let peer = PEER.to_string();
+    if let Err(why) = run(&[
+        "ip",
+        "neigh",
+        "replace",
+        &peer,
+        "lladdr",
+        PEER_HARDWARE,
+        "nud",
+        "stale",
+        "dev",
+        network,
+    ]) {
+        return Answer::Failed(why);
+    }
+    let found = match leaks_said(&invocation, network) {
+        Ok(found) => found,
+        Err(why) => return Answer::Failed(why),
+    };
+    let Some(first) = found.first() else {
+        return Answer::Failed(format!(
+            "{UNIT} said no isolation-leak of {network} in its run {invocation}, with {peer} \
+             written there under {PEER_HARDWARE}: {}",
+            table(network)
+        ));
+    };
+    let explained = match journal(&invocation, network, &["--catalog", "--output=short"]) {
+        Ok(explained) => explained,
+        Err(why) => return Answer::Failed(why),
+    };
+    if !explains(&explained) {
+        return Answer::Failed(format!(
+            "said ({}), but journalctl --catalog explains it without the subject {:?}: {}",
+            shorten(first),
+            ISOLATION_LEAK.subject,
+            shorten(explained.trim())
+        ));
+    }
+    if let Err(why) = run(&["ip", "neigh", "del", &peer, "dev", network]) {
+        return Answer::Failed(format!("said ({}), and {why}", shorten(first)));
+    }
+    Answer::Ok
+}
+
+/// The observer's present run: its invocation's identifier, where it is
+/// active.
+fn running() -> Result<String, String> {
+    let shown = run(&[
+        "systemctl",
+        "show",
+        "--property=ActiveState",
+        "--property=InvocationID",
+        UNIT,
+    ])?;
+    invocation_of(&shown).ok_or_else(|| format!("{UNIT} is not running: {}", shown.trim()))
+}
+
+/// The invocation `systemctl show` names, where it says the unit is
+/// active.
+fn invocation_of(shown: &str) -> Option<String> {
+    let mut active = false;
+    let mut invocation = None;
+    for line in shown.lines() {
+        match line.split_once('=') {
+            Some(("ActiveState", "active")) => active = true,
+            Some(("InvocationID", id)) if !id.is_empty() => invocation = Some(id.to_owned()),
+            _ => {}
+        }
+    }
+    invocation.filter(|_| active)
+}
+
+/// The provider's address resolved: an empty datagram sent to its discard
+/// port, which the kernel resolves the address for first, and which the
+/// provider drops.
+fn resolved(provider: &str) -> Result<(), String> {
+    let address: Ipv4Addr = provider
+        .parse()
+        .map_err(|_| format!("{provider:?} is no IPv4 address"))?;
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|error| {
+        format!(
+            "a socket to reach {provider}: {}",
+            atomos_error::said(&error)
+        )
+    })?;
+    socket.send_to(&[], (address, 9)).map_err(|error| {
+        format!(
+            "an empty datagram to {provider}: {}",
+            atomos_error::said(&error)
+        )
+    })?;
+    Ok(())
+}
+
+/// The entries of the catalogue's `isolation-leak` naming `network` that
+/// the observer's run `invocation` said, their messages.
+fn leaks_said(invocation: &str, network: &str) -> Result<Vec<String>, String> {
+    Ok(journal(invocation, network, &["--output=cat"])?
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
+/// What `journalctl`, with `shown` saying how, prints of the entries of
+/// the catalogue's `isolation-leak` naming `network` that the observer's
+/// run `invocation` said.
+fn journal(invocation: &str, network: &str, shown: &[&str]) -> Result<String, String> {
+    let message = format!("MESSAGE_ID={}", ISOLATION_LEAK.id());
+    let named = format!("ATOMOS_NETWORK={network}");
+    let run = format!("_SYSTEMD_INVOCATION_ID={invocation}");
+    let mut argv = vec!["journalctl", "--quiet"];
+    argv.extend_from_slice(shown);
+    argv.extend([message.as_str(), named.as_str(), run.as_str()]);
+    let ran = output_within(&argv, PATIENCE)?;
+    if !ran.worked || !ran.whole {
+        return Err(format!(
+            "{} could not be read whole: {}",
+            argv.join(" "),
+            shorten(ran.said.trim())
+        ));
+    }
+    Ok(ran.printed)
+}
+
+/// Whether `journalctl --catalog` printed the catalogue's explanation of
+/// the isolation leak: its subject, on a line of an explanation, which
+/// journalctl writes from the compiled catalogue, never from the entry, and
+/// begins with two light shades, or two dashes where it may not write them
+/// (systemd's `print_catalog`).
+fn explains(printed: &str) -> bool {
+    let subject = format!("Subject: {}", ISOLATION_LEAK.subject);
+    printed.lines().any(|line| {
+        ["\u{2591}\u{2591} ", "-- "]
+            .iter()
+            .any(|shade| line.strip_prefix(shade) == Some(subject.as_str()))
+    })
+}
+
+/// What the neighbour table holds on `network`, for a failure to show.
+fn table(network: &str) -> String {
+    run(&["ip", "neigh", "show", "dev", network]).map_or_else(
+        |why| why,
+        |shown| format!("the table holds {}", shorten(shown.trim())),
+    )
+}
+
+/// `argv` run, its output where it worked.
+fn run(argv: &[&str]) -> Result<String, String> {
+    let ran = output_within(argv, PATIENCE)?;
+    if ran.worked {
+        Ok(ran.printed)
+    } else {
+        Err(format!(
+            "{} exited with {}: {}",
+            argv.join(" "),
+            ran.status(),
+            shorten(ran.said.trim())
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PEER, PEER_HARDWARE, UNIT, about, explains, invocation_of};
+    use crate::answer::Answer;
+
+    /// Verifies: the observer's run is the invocation of an active unit,
+    /// and none where it is not active or has none. Technique: partition
+    /// over systemd's states. Oracle: `systemctl show`'s properties.
+    #[test]
+    fn the_observer_s_run_is_an_active_unit_s_invocation() {
+        assert_eq!(
+            invocation_of("ActiveState=active\nInvocationID=0123abcd\n"),
+            Some("0123abcd".to_owned())
+        );
+        for shown in [
+            "ActiveState=inactive\nInvocationID=0123abcd\n",
+            "ActiveState=active\nInvocationID=\n",
+            "ActiveState=failed\n",
+            "",
+        ] {
+            assert_eq!(invocation_of(shown), None, "{shown:?}");
+        }
+    }
+
+    /// Verifies: the claim's kind is this module's, its fields a network
+    /// and an address, and no other kind is. Technique: partition over
+    /// kinds and field counts. Oracle: docs/boot/testd.md's table.
+    #[test]
+    fn the_claim_takes_a_network_and_its_provider_s_address() {
+        assert!(about("journal", &["u.service"]).is_none());
+        assert!(matches!(
+            about("isolation-leak-said", &["lan"]),
+            Some(Answer::Failed(why)) if why.contains("a network and its provider's address")
+        ));
+        assert_eq!(UNIT, atomos_config::schema::networks::OBSERVER_UNIT);
+    }
+
+    /// Verifies: the peer written is no device's: an address of TEST-NET-1
+    /// and a locally administered unicast hardware address. Technique:
+    /// boundary over the address's block and the address's two bits.
+    /// Oracle: RFC 5737; IEEE 802's U/L and I/G bits.
+    #[test]
+    fn the_peer_written_is_no_device_s() {
+        assert_eq!(PEER.octets()[..3], [192, 0, 2]);
+        let first = u8::from_str_radix(&PEER_HARDWARE[..2], 16).expect("hexadecimal");
+        assert_eq!(first & 0b10, 0b10, "locally administered");
+        assert_eq!(first & 0b1, 0, "unicast");
+    }
+
+    /// Verifies: the claim holds only where journalctl explained the leak
+    /// from the catalogue -- its subject on a line of an explanation, in
+    /// either of the shades journalctl writes -- and not on the entry
+    /// alone, on another message's subject, or on the subject inside the
+    /// entry's own text. Technique: partition over what journalctl prints.
+    /// Oracle: the catalogue's subject as roadmap M5.74's review names it
+    /// and systemd's `print_catalog`.
+    #[test]
+    fn the_leak_is_explained_only_by_the_catalogue_s_subject() {
+        let entry = "Dec 25 10:00:00 files atomos-node[812]: isolation leak on lan";
+        let subject = "Subject: A device reaches this machine directly on a network kept apart";
+        for shade in ["\u{2591}\u{2591} ", "-- "] {
+            let explained = format!("{entry}\n{shade}{subject}\n{shade}Defined-By: atomos\n");
+            assert!(explains(&explained), "{explained}");
+        }
+        for printed in [
+            String::new(),
+            format!("{entry}\n"),
+            format!(
+                "{entry}\n-- Subject: No device reaches this machine directly on a network kept \
+                 apart\n"
+            ),
+            format!("{entry} {subject}\n"),
+        ] {
+            assert!(!explains(&printed), "{printed}");
+        }
+    }
+}
