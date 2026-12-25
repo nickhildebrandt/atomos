@@ -9,7 +9,7 @@
 # at the row's end (C-LISTS-2).
 # kind: exceptions
 # columns:	path	#lines	[varies:]	[open:]
-crates/atomos-cli/src/build.rs	77
+crates/atomos-cli/src/build.rs	76
 crates/atomos-cli/src/device.rs	72
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	79
@@ -19,7 +19,7 @@ crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/program.rs	48
 crates/atomos-cli/src/reading.rs	8
-crates/atomos-cli/src/testing/booting.rs	384
+crates/atomos-cli/src/testing/booting.rs	383
 crates/atomos-cli/src/testing/breaking.rs	174
 crates/atomos-cli/src/testing/building.rs	44
 crates/atomos-cli/src/testing/disturbing.rs	190
@@ -31,7 +31,7 @@ crates/atomos-cli/src/testing/report.rs	2
 crates/atomos-cli/src/testing/running.rs	151
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	47
-crates/atomos-cli/src/validate.rs	6
+crates/atomos-cli/src/validate.rs	5
 crates/atomos-cli/src/vault.rs	20
 crates/atomos-config/src/expectations/wire/mod.rs	4
 crates/atomos-config/src/project/links.rs	4
@@ -44,7 +44,7 @@ crates/atomos-dyndns/src/settings.rs	1
 crates/atomos-dyndns/src/tsig.rs	1
 crates/atomos-dyndns/src/update.rs	3
 crates/atomos-engine/src/audit.rs	1
-crates/atomos-engine/src/deliver.rs	3
+crates/atomos-engine/src/deliver.rs	2
 crates/atomos-engine/src/images.rs	24
 crates/atomos-engine/src/material.rs	19
 crates/atomos-engine/src/openpgp/packet.rs	1
@@ -106,7 +106,7 @@ crates/atomos-testd/src/breaking.rs	29
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	11
-crates/atomos-testd/src/main.rs	80
+crates/atomos-testd/src/main.rs	28	open: M0.101, the daemon in a booted test image only: the breaking run after the round (165-166) breaks the units of the machine it runs on; the arms of the line from the host (181-226) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (230) ends the image's round; ask-time's answer (628) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/crossing.rs	59
 crates/atomos-testd/src/probe/dhcp.rs	133
@@ -127,7 +127,7 @@ crates/atomos-testd/src/radios.rs	139
 crates/atomos-testd/src/tls.rs	14
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	75
+crates/atomos-testkit/src/qemu/mod.rs	66
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	29
