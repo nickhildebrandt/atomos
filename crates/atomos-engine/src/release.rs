@@ -16,6 +16,13 @@
 //!   commit and the recipe's tag, and carry a signature that holds over its
 //!   payload.
 //!
+//! - A **forge's archive of a tag** whose source names the tag's commit
+//!   or its date is held to each it names: the commit its pax global header
+//!   carries (`comment`, what `git get-tar-commit-id` reads) and every
+//!   member's time, which `git archive` gives the commit's -- so that a
+//!   bump of the pin that leaves either behind is refused, whatever the
+//!   project's word.
+//!
 //! A key is trusted at its pin alone, the SHA-256 of its key packet, and
 //! only from a file that holds that key and no other ([`Keyring::pinned`]);
 //! a signing subkey it bound validly signs as well -- OpenSSL, expat and
@@ -26,6 +33,7 @@
 use std::io::Read as _;
 use std::time::SystemTime;
 
+use atomos_archive::tar::{Kind, Reader};
 use atomos_recipe::source::{Authentication, Signed, Source, Tag};
 use atomos_recipe::value::Sha256;
 
@@ -146,6 +154,7 @@ pub fn verify(
             pinned: source.sha256.to_string(),
         });
     }
+    archived(source, file, &url)?;
     let kind = source.authentication.kind();
     let Some(key) = source.authentication.key() else {
         return Ok(Verified {
@@ -293,7 +302,7 @@ fn decompressed(file: &[u8], url: &str, largest: u64) -> Result<Vec<u8>, Unverif
             .read_to_end(&mut out)
     } else {
         return Err(disagrees(
-            "it is signed decompressed, and is neither xz nor gzip".to_owned(),
+            "it is read decompressed, and is neither xz nor gzip".to_owned(),
         ));
     };
     read.map_err(|error| {
@@ -308,6 +317,65 @@ fn decompressed(file: &[u8], url: &str, largest: u64) -> Result<Vec<u8>, Unverif
         )));
     }
     Ok(out)
+}
+
+/// `file`, fetched from `url` for `source`, held to the commit and the
+/// date the source names, where it names them: a forge's archive of a tag,
+/// made by `git archive`, names the commit in its pax global header
+/// (`comment`) and gives every member the commit's time. Nothing is read
+/// where the source names neither.
+fn archived(source: &Source, file: &[u8], url: &str) -> Result<(), Unverified> {
+    if source.commit.is_none() && source.date.is_none() {
+        return Ok(());
+    }
+    let disagrees = |why: String| Unverified::Disagrees {
+        url: url.to_owned(),
+        why,
+    };
+    let tar = decompressed(file, url, LARGEST_DECOMPRESSED)?;
+    let mut members = Reader::new(tar.as_slice());
+    let mut commit = None;
+    let mut first = true;
+    loop {
+        let member = members.next_member().map_err(|error| {
+            disagrees(format!(
+                "it is no tar archive: {}",
+                atomos_error::said(&error)
+            ))
+        })?;
+        let Some(member) = member else {
+            break;
+        };
+        if member.kind == Kind::GlobalHeader {
+            if first {
+                commit = member
+                    .records
+                    .iter()
+                    .find(|(key, _)| key == "comment")
+                    .map(|(_, value)| String::from_utf8_lossy(value).into_owned());
+            }
+        } else if let Some(date) = &source.date
+            && member.mtime != date.seconds()
+        {
+            return Err(disagrees(format!(
+                "its member {} is of {} seconds since the epoch, and the recipe's date, {date}, \
+                 of {}",
+                String::from_utf8_lossy(&member.name),
+                member.mtime,
+                date.seconds()
+            )));
+        }
+        first = false;
+    }
+    match (&source.commit, commit) {
+        (Some(pinned), Some(named)) if named != pinned.to_string() => Err(disagrees(format!(
+            "its archive names the commit {named}, and the recipe {pinned}"
+        ))),
+        (Some(pinned), None) => Err(disagrees(format!(
+            "its archive names no commit, and the recipe {pinned}"
+        ))),
+        _ => Ok(()),
+    }
 }
 
 /// Why a tag object is not taken.

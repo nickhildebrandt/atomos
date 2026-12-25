@@ -26,7 +26,8 @@ pub const BASE: Line = Line {
 };
 
 /// Every recipe's file, by its name.
-const RECIPES: [(&str, &str); 3] = [
+const RECIPES: [(&str, &str); 4] = [
+    ("k3s", include_str!("../data/recipes/k3s.yaml")),
     ("openssl", include_str!("../data/recipes/openssl.yaml")),
     (
         "util-linux-libraries",
@@ -119,7 +120,7 @@ mod tests {
     /// file's name. Oracle: the refusal names both.
     #[test]
     fn a_recipe_named_otherwise_than_its_file_is_refused() {
-        let (_, openssl) = RECIPES[0];
+        let (_, openssl) = RECIPES[1];
         let refused = named(&[("zlib", openssl)]).expect_err("misnamed");
         assert!(
             matches!(&refused, Refused::Misnamed { name, said } if name == "zlib" && said == "openssl"),

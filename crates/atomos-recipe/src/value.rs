@@ -3,7 +3,8 @@
 //! The value types a recipe is written in, each read from its text and
 //! refused there when it is not one: a recipe's name, an HTTPS address, a
 //! SHA-256, a git object's name, a citation of a release's build file, an
-//! SPDX licence expression, and a path of the image.
+//! SPDX licence expression, a path of the image, a path inside the release
+//! and a moment of time.
 //!
 //! Each is a type with its invariant: a value of it has been read, so a
 //! recipe that holds one never holds a malformed one.
@@ -50,6 +51,15 @@ pub enum Malformed {
     /// No [`ImagePath`].
     #[error("{0:?} is no path of the image: absolute, normalised, of printable ASCII")]
     ImagePath(String),
+    /// No [`ReleasePath`].
+    #[error(
+        "{0:?} is no path inside the release: a word, relative, no empty or .. part, not \
+         beginning with -"
+    )]
+    ReleasePath(String),
+    /// No [`Timestamp`].
+    #[error("{0:?} is no moment of time: YYYY-MM-DDTHH:MM:SSZ, a day of the calendar, in UTC")]
+    Timestamp(String),
     /// No [`Word`].
     #[error(
         "{0:?} is no word a build takes: printable ASCII, at most 256 characters, without a \
@@ -474,9 +484,222 @@ impl fmt::Display for Word {
     }
 }
 
+/// A path inside the release, relative to its top or to the directory a
+/// build names: a [`Word`] whose parts are none empty and none `..`, not
+/// absolute and not beginning with `-` -- so that what a build is given as
+/// a path neither leaves the release (`../../destination`) nor is read as
+/// one of its options (`-toolexec=/x`). `.` names the directory itself, as
+/// `go build` takes `./cmd/server`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(try_from = "String")]
+pub struct ReleasePath(Word);
+
+impl ReleasePath {
+    /// The path as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl TryFrom<String> for ReleasePath {
+    type Error = Malformed;
+
+    fn try_from(text: String) -> Result<Self, Malformed> {
+        let inside = !text.starts_with(['/', '-'])
+            && text.split('/').all(|part| !part.is_empty() && part != "..");
+        match Word::try_from(text.clone()) {
+            Ok(word) if inside => Ok(Self(word)),
+            _ => Err(Malformed::ReleasePath(text)),
+        }
+    }
+}
+
+impl fmt::Display for ReleasePath {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+/// A moment of time to the second, in UTC, as RFC 3339 writes it with `Z`:
+/// `2026-12-10T20:42:59Z` -- a day the calendar has, an hour, a minute and
+/// a second as a clock shows them (no leap second, which no archive's
+/// time holds). Written so it is read, kept and given on as written.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Timestamp(String);
+
+impl Timestamp {
+    /// The seconds since the Unix epoch it is, as a tar archive's member
+    /// gives its time: the days since 1970-01-01 of the proleptic Gregorian
+    /// calendar, by the civil-to-days count of Howard Hinnant's
+    /// `days_from_civil`, and the time of that day.
+    #[must_use]
+    pub fn seconds(&self) -> i64 {
+        // Read when made: fourteen ASCII digits in their places, so each
+        // field parses.
+        let field = |from: usize, to: usize| -> i64 {
+            self.0
+                .get(from..to)
+                .and_then(|digits| digits.parse().ok())
+                .unwrap_or_default()
+        };
+        let (month, day) = (field(5, 7), field(8, 10));
+        // The year counted from March, so that a leap day ends it.
+        let year = field(0, 4) - i64::from(month <= 2);
+        let era = year.div_euclid(400);
+        let of_era = year - era * 400;
+        let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+        let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+        let days = era * 146_097 + of_era_days - 719_468;
+        days * 86_400 + field(11, 13) * 3_600 + field(14, 16) * 60 + field(17, 19)
+    }
+}
+
+impl TryFrom<String> for Timestamp {
+    type Error = Malformed;
+
+    fn try_from(text: String) -> Result<Self, Malformed> {
+        let bytes = text.as_bytes();
+        let shape = bytes.len() == 20
+            && bytes.iter().enumerate().all(|(at, byte)| match at {
+                4 | 7 => *byte == b'-',
+                10 => *byte == b'T',
+                13 | 16 => *byte == b':',
+                19 => *byte == b'Z',
+                _ => byte.is_ascii_digit(),
+            });
+        let number = |from: usize, to: usize| {
+            text.get(from..to)
+                .and_then(|digits| digits.parse::<u32>().ok())
+        };
+        let read = shape
+            .then(|| {
+                Some((
+                    number(0, 4)?,
+                    number(5, 7)?,
+                    number(8, 10)?,
+                    number(11, 13)?,
+                    number(14, 16)?,
+                    number(17, 19)?,
+                ))
+            })
+            .flatten();
+        match read {
+            Some((year, month, day, hour, minute, second))
+                if (1..=12).contains(&month)
+                    && (1..=days_of(year, month)).contains(&day)
+                    && hour < 24
+                    && minute < 60
+                    && second < 60 =>
+            {
+                Ok(Self(text))
+            }
+            _ => Err(Malformed::Timestamp(text)),
+        }
+    }
+}
+
+/// The days of `month` of `year` in the Gregorian calendar.
+fn days_of(year: u32, month: u32) -> u32 {
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+impl fmt::Display for Timestamp {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Citation, GitObject, Https, ImagePath, Licence, Name, Sha256, Word};
+    use super::{
+        Citation, GitObject, Https, ImagePath, Licence, Name, ReleasePath, Sha256, Timestamp, Word,
+    };
+
+    /// Requirement: a path a build is given inside the release stays in it
+    /// and is never read as an option (k3srecipe review, finding 4).
+    /// Technique: equivalence partitioning with boundary values. Oracle:
+    /// the type's grammar.
+    #[test]
+    fn a_path_inside_the_release_neither_leaves_it_nor_reads_as_an_option() {
+        let path = |text: &str| ReleasePath::try_from(text.to_owned()).map(|path| path.to_string());
+        for read in [
+            ".",
+            "./cmd/server",
+            "pkg/deploy/embed",
+            "a.b/c-d",
+            "libz-rs-sys-cdylib",
+        ] {
+            assert_eq!(path(read).as_deref(), Ok(read));
+        }
+        for refused in [
+            "-toolexec=/x",
+            "-o",
+            "../../destination",
+            "a/../../b",
+            "..",
+            "/destination",
+            "a//b",
+            "a/",
+            "a b",
+            "",
+        ] {
+            assert!(path(refused).is_err(), "{refused:?}");
+        }
+    }
+
+    /// Requirement: a release's date is a moment in UTC to the second, a
+    /// day the calendar has (k3srecipe review, finding 2). Technique:
+    /// boundary values of each field. Oracle: RFC 3339's `date-time` with
+    /// `Z`, and the Gregorian calendar.
+    #[test]
+    fn a_moment_is_a_day_the_calendar_has_in_utc() {
+        let moment = |text: &str| Timestamp::try_from(text.to_owned()).map(|at| at.to_string());
+        // The seconds since the epoch, as Python's calendar.timegm counts
+        // them.
+        let seconds = |text: &str| Timestamp::try_from(text.to_owned()).map(|at| at.seconds());
+        assert_eq!(seconds("1970-01-01T00:00:00Z"), Ok(0));
+        assert_eq!(seconds("2000-02-29T00:00:00Z"), Ok(951_782_400));
+        assert_eq!(seconds("2026-12-10T20:42:59Z"), Ok(1_796_935_379));
+        assert_eq!(seconds("1969-12-31T23:59:59Z"), Ok(-1));
+        assert_eq!(seconds("2024-03-01T00:00:00Z"), Ok(1_709_251_200));
+        for read in [
+            "2026-12-10T20:42:59Z",
+            "2024-02-29T00:00:00Z",
+            "2000-02-29T23:59:59Z",
+            "2026-04-30T00:00:00Z",
+            "2026-01-31T00:00:00Z",
+        ] {
+            assert_eq!(moment(read).as_deref(), Ok(read));
+        }
+        for refused in [
+            "2026-12-10 20:42:59Z",
+            "2026-12-10T20:42:59",
+            "2026-12-10T20:42:59+00:00",
+            "2026-12-10T20:42:5Z",
+            "2026-13-10T20:42:59Z",
+            "2026-00-10T20:42:59Z",
+            "2026-12-00T20:42:59Z",
+            "2026-12-32T20:42:59Z",
+            "2026-04-31T00:00:00Z",
+            "2026-02-29T00:00:00Z",
+            "1900-02-29T00:00:00Z",
+            "2026-12-10T24:00:00Z",
+            "2026-12-10T20:60:00Z",
+            "2026-12-10T20:42:60Z",
+            "2026-12-10T2a:42:59Z",
+            "+026-12-10T20:42:59Z",
+        ] {
+            assert!(moment(refused).is_err(), "{refused:?}");
+        }
+    }
 
     /// Requirement: a recipe's values are read or refused by their grammar
     /// (decision 0282, S1 and E1). Technique: equivalence partitioning with
