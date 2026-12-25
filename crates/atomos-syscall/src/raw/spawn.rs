@@ -3,8 +3,8 @@
 // atomos's own: rustix starts no program (decision 0139).
 
 //! A program started as a child: the C library's `pidfd_spawn(3)`, the
-//! descriptor actions its child takes before it executes the program, and
-//! the signal state it starts with.
+//! directory its child works in and the descriptor actions it takes before
+//! it executes the program, and the signal state it starts with.
 
 use std::ffi::CStr;
 use std::os::fd::{FromRawFd as _, OwnedFd};
@@ -68,14 +68,26 @@ fn answered(number: libc::c_int) -> Result<(), Errno> {
 struct FileActions(libc::posix_spawn_file_actions_t);
 
 impl FileActions {
-    /// The actions, in their order.
-    fn of(actions: &[FileAction]) -> Result<Self, Errno> {
+    /// The working directory changed to `directory`, where one is given --
+    /// first, so that the program's path, where it is relative, is resolved
+    /// from it -- then the actions, in their order.
+    fn of(directory: Option<&CStr>, actions: &[FileAction]) -> Result<Self, Errno> {
         let mut raw: libc::posix_spawn_file_actions_t = zeroed();
         // SAFETY: SC-13 -- a value the call initialises, borrowed for it;
         // an all-zero one is a valid value of the type (SC-4), and it is
         // destroyed by `Drop` alone, once it is initialised.
         answered(unsafe { libc::posix_spawn_file_actions_init(&raw mut raw) })?;
         let mut owned = Self(raw);
+        if let Some(directory) = directory {
+            // SAFETY: SC-13 -- the initialised object, owned here and
+            // borrowed for the call; SC-1 for the directory, a C string
+            // ended by its zero and borrowed for the call, which the C
+            // library copies before it returns
+            // (`posix_spawn_file_actions_addchdir_np(3)`, glibc 2.29).
+            answered(unsafe {
+                libc::posix_spawn_file_actions_addchdir_np(&raw mut owned.0, directory.as_ptr())
+            })?;
+        }
         for action in actions {
             let pointer = &raw mut owned.0;
             // SAFETY: SC-13 -- an initialised object, owned here and borrowed
@@ -163,8 +175,9 @@ fn vector(strings: &[&CStr]) -> Vec<*mut libc::c_char> {
 }
 
 /// `pidfd_spawn(3)`: the program at `path` started as a child with
-/// `arguments` and `environment` alone, after `actions`, with no signal
-/// blocked and every one at its default; a pidfd of it, close-on-exec.
+/// `arguments` and `environment` alone, in `directory` where one is given,
+/// after `actions`, with no signal blocked and every one at its default; a
+/// pidfd of it, close-on-exec.
 ///
 /// The one function here that makes several calls: the C library's two
 /// objects are initialised, filled, handed to the call and destroyed, a
@@ -173,9 +186,10 @@ pub(crate) fn spawn(
     path: &CStr,
     arguments: &[&CStr],
     environment: &[&CStr],
+    directory: Option<&CStr>,
     actions: &[FileAction],
 ) -> Result<OwnedFd, Errno> {
-    let actions = FileActions::of(actions)?;
+    let actions = FileActions::of(directory, actions)?;
     let attributes = Attributes::clean()?;
     let arguments = vector(arguments);
     let environment = vector(environment);
@@ -245,7 +259,7 @@ mod tests {
             FileAction::CloseFrom(-1),
         ] {
             assert_eq!(
-                spawn(c"/bin/true", &[c"true"], &[], &[action]).map(drop),
+                spawn(c"/bin/true", &[c"true"], &[], None, &[action]).map(drop),
                 Err(Errno::BADF),
                 "{action:?}"
             );
