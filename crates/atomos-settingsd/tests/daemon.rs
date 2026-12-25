@@ -722,6 +722,13 @@ fn the_machine_s_places_are_the_environment_s_or_the_conventions() {
         })
     );
     assert_eq!(Places::of(1000, named).expect("named").bluetooth, None);
+    // The sound server's socket where libpulse and the Settings find it;
+    // with no runtime directory, none.
+    assert_eq!(
+        places.sound.as_deref(),
+        Some(std::path::Path::new("/run/user/1000/pulse/native"))
+    );
+    assert_eq!(Places::of(1000, named).expect("named").sound, None);
     let escaped = Places::of(1000, runtime("/run/a user,1")).expect("named");
     assert_eq!(escaped.session_bus, "unix:path=/run/a%20user%2c1/bus");
     // Neither names it, or a directory that is no absolute path: no guess.

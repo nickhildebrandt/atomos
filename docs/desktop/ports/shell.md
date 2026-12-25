@@ -9,8 +9,9 @@ not respond (roadmap M22.283). Ported from gnome-shell main (commit
 `9f080c59`), checked against 48.7 as Debian 13 ships it; the clock's
 formats from gnome-desktop 44.1's `GnomeWallClock`. The quick settings
 and the system menu are ported from gnome-shell main at `119761e` (roadmap
-M22.12's quick-settings slice, its first part, section 3b). The
-notification list is a later slice.
+M22.12's quick-settings slice, its first part, section 3b), the volume
+from `js/ui/status/volume.js` at gnome-shell main (the slice's second
+part, section 3b). The notification list is a later slice.
 
 ## 1. Architecture map
 
@@ -54,6 +55,7 @@ the shell's requests back.
 | `js/ui/panel.js` `QuickSettings`, `SystemIndicator` | the panel's `quick_settings` `GtkMenuButton` with its indicators, its popover made at the first opening (R16.2) |
 | `js/ui/status/system.js`, `js/misc/systemActions.js` | `quick_settings` (the `ViewModel`): the battery and the power menu's owners on the buses; `atomos-shell-model::quick_settings` (`Availability`, `Action`, `PowerMenu`, `battery_icon`, `power_icon`) |
 | `js/ui/status/brightness.js`, `js/misc/brightnessManager.js` | the slider on the settings daemon's `Brightness`, `StepUp` and `StepDown` (decision 0215) |
+| `js/ui/status/volume.js` `OutputStreamSlider`, `InputStreamSlider`, `StreamSlider`, `Indicator` | the output's and the input's sliders with their devices' menus on the settings daemon's `de.ts13.atomos.SettingsDaemon.Sound` (decision 0215 amended 2026-12-24); `atomos-shell-model::quick_settings` (`Sound`, `Stream`, `Direction`, `level_icon`, `scrolled`); the top bar's volume icon |
 | `js/ui/status/doNotDisturb.js` (a GSettings key) | the notification daemon's `SetDoNotDisturb` and `StateChanged` (`atomos-shell-model::quick_settings::Toggle`) |
 | `js/ui/closeDialog.js` `CloseDialog`, Mutter's `meta_window_check_alive` | `close_dialog` (template `close_dialog.ui`): a component of its own, shown over the window the compositor names (`close_dialog`); the ping, its bound, the darkening and Force Quit's signal are the compositor's (`compositor.md`, "A client that stops answering") |
 | `data/theme/gnome-shell-sass/` | `data/style.css`, the dark variant's values, each rule citing its file and line |
@@ -182,14 +184,15 @@ so, gnome-shell's order.
   in its row, a toggle alone in its column. A later row adds its toggle or
   slider as a variant, and the compiler then asks for its arm in
   `quick_settings_menu::shown`, the menu's `widget_of`, `Item::has_submenu`
-  and, for a menu toggle, `QuickSettingsMenu::submenu_of`: the volume's
-  sliders (the second part), the network and airplane mode (the third),
+  and `QuickSettingsMenu::submenu_of`: the network and airplane mode (the
+  third part),
   keep-awake (M12.41), the power profile (M12.51), Bluetooth (M22.20) and
   the location (M12.67).
 - **Each setting from its one owner** (decision 0217), over the buses
   (Q-629): the brightness and the battery from the settings daemon
   (`de.ts13.atomos.SettingsDaemon.Power`, decision 0215; `GetAll` as its
-  name gains an owner, then its `PropertiesChanged`); Do Not Disturb from
+  name gains an owner, then its `PropertiesChanged`), and the volume from
+  the same daemon's `de.ts13.atomos.SettingsDaemon.Sound` the same way; Do Not Disturb from
   the notification daemon, which answers the owner of
   `de.ts13.atomos.Shell` alone -- the top bar asks the bus for that name
   once (`RequestName`, queued, never replacing and never replaceable), and
@@ -236,6 +239,33 @@ so, gnome-shell's order.
 - **No Lock** until the compositor locks the screen on logind's `Lock`
   (M22.109): a control that looked as if it locked and did not would leave
   a machine open. M22.109 adds the button, with its `LockedHint` case.
+- **The volume** (the slice's second part, roadmap M22.12 and M22.19):
+  the settings daemon is the session's one client of the sound server
+  for the shell (decision 0215 as amended 2026-12-24, decision 0241's
+  amendment of the same day) -- the top bar links no sound library and
+  holds no socket of the sound server's, and the volume keys, which the
+  daemon will serve (02-mediakeys), share its functions. `Item::Output`
+  and `Item::Input` follow the system row, each a whole-width slider:
+  its icon a button that mutes and unmutes (accessible as "Mute" or
+  "Unmute", upstream's `iconLabel`), the scale in percent of
+  `PA_VOLUME_NORM` written as it moves -- the daemon mutes at nought and
+  raises a silent device it unmutes to a quarter, as `StreamSlider` does
+  --, and an arrow opening its devices' menu where there is more than one
+  device (`menuEnabled`), headed "Sound Output" or "Sound Input", the
+  default checked, a choice made the server's default; made again as a
+  device comes or goes, the menu keeps the focus on the device that had
+  it, or gives it to the first where that device is gone. The slider shows
+  nought while its device is muted; a drag is not pulled back by the
+  daemon's echoes (`Slider`, the brightness's mechanism); a muting shows
+  what was asked until the daemon announces it, never its call's answer,
+  which can come after a later announcement. The output's slider shows
+  with an output, its icon the headphones' where the daemon says
+  `OutputHeadphones`; the input's only while an application other than
+  the Settings or pavucontrol records (`_maybeShowInput`, the daemon's
+  `Recording`). The top bar shows the output's level icon
+  (`level_icon`, `getIcon`'s thirds) between Do Not Disturb and the
+  battery, and a scroll over it moves the volume 2 % a step
+  (`scrolled`, `SLIDER_SCROLL_STEP`), over the icon alone as upstream's.
 - **Submenus are one mechanism.** An item that `Item::has_submenu` names
   its submenu and the `QuickMenuToggle` that opens it in one place,
   `QuickSettingsMenu::submenu_of`; the menu keeps one open at a time
@@ -243,9 +273,11 @@ so, gnome-shell's order.
   closes it on Escape. `QuickMenuToggle` is upstream's: a toggle running
   its setting and an arrow opening its menu, each named for a screen
   reader, the opener carrying the expanded state; with no action, the
-  item opens its menu itself, as the system row's power item does. The
-  network's, Bluetooth's and the power profiles' toggles are its next
-  users.
+  item opens its menu itself, as the system row's power item does; a
+  slider opens its devices' menu by its arrow, `submenu_of` naming the
+  opener -- a toggle's or the arrow -- and the revealer alike. A menu
+  closes as its slider hides or its devices fall to one. The network's,
+  Bluetooth's and the power profiles' toggles are its next users.
 - **Motion** (decision 0257): a submenu expands in place under its row,
   pushing the rows below down as gnome-shell's overlay does --
   disclosure, the `GtkRevealer`'s own slide -- and the rest of the grid is
@@ -295,7 +327,7 @@ never given up); at a session's end its unit is stopped first.
 
 ## 6. Tests
 
-- `atomos-shell-model`: 71 unit tests and eight property tests (any events
+- `atomos-shell-model`: 77 unit tests and nine property tests (any events
   keep the desktop in bounds; any update keeps the launcher entries in
   range; a sender leaving drops exactly the entries it last updated; every month's grid is six weeks in a row around it; any list a provider
   sends is read within its bounds or refused whole; a running count never
@@ -303,10 +335,12 @@ never given up); at a session's end its unit is stopped first.
   every item shown once, in the menu's order, within its columns; a
   brightness the settings daemon publishes -- for any backlight, after a
   drag or any number of its steps -- is shown and asked back as the same
-  percent, with the daemon's own `backlight.rs` as the oracle).
+  percent, with the daemon's own `backlight.rs` as the oracle; the
+  volume's icon rises with its level and a scroll keeps it within 0 to
+  100).
 - `atomos-shell`: 18 unit tests (the role, the launcher signal's reading,
   the system clock's timer and zone, the protocol's generated code, the
-  messages, the quick settings' names held to the daemons' own); 65
+  messages, the quick settings' names held to the daemons' own); 71
   window tests on the harness's headless display -- the switcher, the
   close dialog (its words, Wait focused and the default, each choice's
   request, Escape a Wait, hidden at 0), the
@@ -338,9 +372,14 @@ never given up); at a session's end its unit is stopped first.
   session's end offered on an answered call alone, the keyboard alone --
   the Tab chain, an arrow key, the power menu opened and Suspend run by
   keys --, a menu toggle's setting and arrow, the Settings by activation,
-  no bus, the top bar started with them), the close dialog; six translation tests. Fifteen
-  reference pictures with their accessibility trees (`tests/golden/`),
-  the quick settings' and the close dialog's among them.
+  no bus, the top bar started with them; the volume the daemon's, its
+  writes, mutings and refusals, the input shown while an app records, a
+  slider's menu choosing its device and keeping its focus as devices come
+  and go, a scroll over the top bar's icon), the close dialog; six
+  translation tests. Twenty reference pictures with their accessibility
+  trees (`tests/golden/`), the quick settings' among them in English and
+  German, muted, with the output's devices open, with the input
+  recording, the top bar's volume icon, and the close dialog's.
 - Fuzz targets: `drive_shell_desktop` (any events against the model's
   client) and `drive_launcher_entries` (any run of launcher updates and
   senders leaving the bus).
@@ -359,6 +398,10 @@ gnome-shell's too, and translated where gnome-shell's catalogue has them;
 the accessible
 names of the providers' lists -- "Live Items", "World Clocks and Weather",
 "Search Results of the Apps" -- are new, listed in `po/untranslated.tsv`.
+The volume's messages -- "Volume", "Microphone", "Sound Output", "Sound
+Input", "Open menu", "Mute" and "Unmute" -- are gnome-shell's own, every
+one translated in some catalogue, taken from the `gnome-shell-common`
+48.4 package in the build cache: none needs a row there.
 
 ## 8. Dropped, and why
 
@@ -375,9 +418,20 @@ names of the providers' lists -- "Live Items", "World Clocks and Weather",
   (upstream's `WorldClocksSection`, `WeatherSection`): the apps tell their
   entries themselves (decision 0262).
 - The notification list in the date menu, the media controls (MPRIS,
-  M22.79): later slices. Of the quick settings, the volume (the second
-  part), the network and airplane mode (the third), and the toggles of
-  later rows (section 3b).
+  M22.79): later slices. Of the quick settings, the network and airplane
+  mode (the third part), and the toggles of later rows (section 3b).
+- The volume menu's "Sound Settings" item: the Settings have no action
+  that opens their Sound page yet (as the battery's button, below).
+- The sound played as the volume changes (`_notifyVolumeChange`'s
+  feedback): the shell plays no sound.
+- Overamplification (`allow-volume-above-100-percent`): the daemon's
+  level ends at 100 % of `PA_VOLUME_NORM`.
+- A device item's icon and its origin beside its description
+  (`StreamSlider` via Gvc's `UIDevice`): the daemon names each device by
+  its name and description alone.
+- The top bar's microphone icon while an application records
+  (`InputIndicator`): the privacy indicator's (07-privacyindicator,
+  decision 0274 §7), so that one place says the microphone is in use.
 - The system row's screenshot button: the screenshot tool is the
   compositor's and the portal's (decision 0219), a later slice.
 - Switch User: the greeter (M22.17) has no switching of a running
