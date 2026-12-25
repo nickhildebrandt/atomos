@@ -637,25 +637,13 @@ fn refused_to(
             Ok(own) => own,
             Err(why) => return unasked(why),
         };
-        let mut tries = NAMED_WITHIN.as_secs() / ASKED_EVERY.as_secs();
-        loop {
-            let addresses = match answered_with(namespace, resolver, name, runner) {
-                Ok(addresses) => addresses,
-                Err(why) => return unasked(why),
-            };
-            if addresses.contains(&own) {
-                break;
-            }
-            if tries == 0 {
-                return Answer::Failed(format!(
-                    "{name} is not given to the first client to ask for it, at {own}, within \
-                     {} s: {resolver} answers {}",
-                    NAMED_WITHIN.as_secs(),
-                    listed(&addresses)
-                ));
-            }
-            tries -= 1;
-            wait(ASKED_EVERY);
+        let given = given_within(
+            (namespace, resolver),
+            (name, own, "the first client to ask for it"),
+            (runner, wait),
+        );
+        if let Err(answer) = given {
+            return answer;
         }
         first = Some(own);
     }
@@ -684,21 +672,74 @@ fn refused_to(
     }
 }
 
+/// Wait until the resolver at `resolver`, asked from `namespace` once
+/// every [`ASKED_EVERY`], answers `name` with `own`, the address of `who`:
+/// within [`NAMED_WITHIN`], or the claim's answer, which says why not.
+fn given_within(
+    (namespace, resolver): (&str, Ipv4Addr),
+    (name, own, who): (&str, Ipv4Addr, &str),
+    (runner, wait): (Runner<'_>, Waiter<'_>),
+) -> Result<(), Answer> {
+    let mut tries = NAMED_WITHIN.as_secs() / ASKED_EVERY.as_secs();
+    loop {
+        let addresses = answered_with(namespace, resolver, name, runner)
+            .map_err(|why| Answer::Failed(format!("not asked: {why}")))?;
+        if addresses.contains(&own) {
+            return Ok(());
+        }
+        if tries == 0 {
+            return Err(Answer::Failed(format!(
+                "{name} is not given to {who}, at {own}, within {} s: {resolver} answers {}",
+                NAMED_WITHIN.as_secs(),
+                listed(&addresses)
+            )));
+        }
+        tries -= 1;
+        wait(ASKED_EVERY);
+    }
+}
+
+/// Whether a client asking DHCP for `name` -- its first label -- on the
+/// network in `namespace`, whose resolver is at `resolver`, from the
+/// hardware address `asking`, is given it: the resolver answers `name` with
+/// its address within [`NAMED_WITHIN`]. The lease is kept, and the client
+/// with it: the machine reloads its resolver after and asks it the name
+/// again (`reloaded` on its line). The claim asked again takes the client
+/// away and makes it afresh, from the same address, which Kea hands the
+/// lease it holds.
+pub(super) fn name_kept(
+    (namespace, resolver): (&str, Ipv4Addr),
+    name: &str,
+    asking: &str,
+    (runner, wait): (Runner<'_>, Waiter<'_>),
+) -> Answer {
+    let label = name.split('.').next().unwrap_or(name);
+    let (client, made) = client(namespace, asking, runner);
+    let own = match made.and_then(|()| leased(&client, label, runner)) {
+        Ok(own) => own,
+        Err(why) => return Answer::Failed(format!("not asked: {why}")),
+    };
+    match given_within(
+        (namespace, resolver),
+        (name, own, "the client that asked for it"),
+        (runner, wait),
+    ) {
+        Ok(()) => Answer::Measured(format!("{name} is answered with {own}, which keeps it")),
+        Err(answer) => answer,
+    }
+}
+
 impl Prober {
-    /// Whether a client on `network` asking for `name` from the last of
-    /// `asking`'s hardware addresses is not given it -- where there are
-    /// two, after a client of the first asked for it first -- asked by
-    /// `runner`, waiting by `wait`.
-    pub(super) fn refused_name(
+    /// What `ask` answers, asked on `network` as a client the machine hands
+    /// addresses to there: from the namespace of the prober's wire on it,
+    /// of the resolver the network names.
+    pub(super) fn as_a_client(
         &self,
-        (network, name): (&str, &str),
-        asking: &[&str],
-        doing: (Runner<'_>, Waiter<'_>),
+        network: &str,
+        ask: impl FnOnce((&str, Ipv4Addr)) -> Answer,
     ) -> Answer {
         match self.approach(network, network) {
-            Ok((side, resolver)) if side.stand == Stand::Client => {
-                name_refused((&side.namespace, resolver), name, asking, doing)
-            }
+            Ok((side, resolver)) if side.stand == Stand::Client => ask((&side.namespace, resolver)),
             Ok(_) => Answer::Failed(format!(
                 "not asked: the machine hands the prober no address on {network}"
             )),
@@ -958,7 +999,8 @@ mod tests {
 
     use super::{
         ASKED_EVERY, BOUND, Exchange, HANDED_TO, Lease, NAMED_WITHIN, defended_beside,
-        defended_on_the_wire, exchanged, heard, name_refused, range_of, scripts, server_in,
+        defended_on_the_wire, exchanged, heard, name_kept, name_refused, range_of, scripts,
+        server_in,
     };
     use crate::answer::{Answer, output_within};
 
@@ -1112,6 +1154,92 @@ mod tests {
         );
     }
 
+    const KEEPING: &str = "02:00:00:00:4e:06";
+
+    /// What `name_kept` says of `world`, and the pauses it took.
+    fn kept_in(world: &World) -> (Answer, Vec<std::time::Duration>) {
+        let waited = std::cell::RefCell::new(Vec::new());
+        let answer = name_kept(
+            ("probe1", "192.0.2.1".parse().expect("an address")),
+            "atomos-reloaded.lan.example.org",
+            KEEPING,
+            (&|argv: &[&str]| world.run(argv), &|pause| {
+                waited.borrow_mut().push(pause);
+            }),
+        );
+        (answer, waited.into_inner())
+    }
+
+    #[test]
+    fn a_name_kept_is_given_to_the_client_that_asked_and_its_lease_is_not_given_back() {
+        // Requirement: networks:lease_names_reloaded (decision 0076) -- the
+        // prober's half: a client of its own address asks for the label,
+        // holds once the router answers the name with its address, and
+        // keeps the lease for the machine's reload after.
+        // Technique: a stand-in router that names the lease on the second
+        // question. Oracle: docs/boot/testd.md, `names-reloaded`.
+        let world = World::new(vec![vec![], vec!["192.0.2.155"]]);
+        let (answer, waited) = kept_in(&world);
+        assert_eq!(
+            answer,
+            Answer::Measured(
+                "atomos-reloaded.lan.example.org is answered with 192.0.2.155, which keeps it"
+                    .to_owned()
+            )
+        );
+        assert_eq!(waited, [ASKED_EVERY]);
+        let bound = format!("{}/bound", super::RUN);
+        assert_eq!(
+            world.asked(),
+            [
+                "ip netns del probe1-ask020000004e06".to_owned(),
+                "ip -n probe1 link del ask020000004e06".to_owned(),
+                "ip netns add probe1-ask020000004e06".to_owned(),
+                format!(
+                    "ip -n probe1 link add link wire name ask020000004e06 address {KEEPING} type macvlan mode bridge"
+                ),
+                "ip -n probe1 link set ask020000004e06 netns probe1-ask020000004e06".to_owned(),
+                "ip -n probe1-ask020000004e06 link set ask020000004e06 name wire".to_owned(),
+                "ip -n probe1-ask020000004e06 link set wire up".to_owned(),
+                format!(
+                    "ip netns exec probe1-ask020000004e06 busybox udhcpc -i wire -n -q -f -a450 -A 10 -t 3 -T 2 -x hostname:atomos-reloaded -s {bound}"
+                ),
+                "ip -n probe1-ask020000004e06 -4 -o address show dev wire".to_owned(),
+                "ip netns exec probe1 dig +time=2 +tries=2 @192.0.2.1 atomos-reloaded.lan.example.org A"
+                    .to_owned(),
+                "ip netns exec probe1 dig +time=2 +tries=2 @192.0.2.1 atomos-reloaded.lan.example.org A"
+                    .to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_name_kept_that_is_never_given_or_a_client_not_leased_is_said_so() {
+        // Requirement: networks:lease_names_reloaded -- a client the router
+        // never names fails the prober's half, and one handed no address is
+        // not asked. Technique: stand-ins that never answer the name, and
+        // that refuse the DHCP client. Oracle: docs/boot/testd.md.
+        let world = World::new(vec![vec!["192.0.2.80"]]);
+        let (answer, waited) = kept_in(&world);
+        assert_eq!(
+            answer,
+            Answer::Failed(
+                "atomos-reloaded.lan.example.org is not given to the client that asked for it, \
+                 at 192.0.2.155, within 15 s: 192.0.2.1 answers 192.0.2.80"
+                    .to_owned()
+            )
+        );
+        assert_eq!(waited.len(), 15);
+        let mut world = World::new(vec![vec![]]);
+        world.refusing = Some("udhcpc -i wire");
+        let (answer, waited) = kept_in(&world);
+        assert!(
+            matches!(&answer, Answer::Failed(why) if why.starts_with("not asked: ip netns exec probe1-ask020000004e06")),
+            "{answer:?}"
+        );
+        assert!(waited.is_empty(), "{waited:?}");
+    }
+
     #[test]
     fn a_name_held_is_kept_by_the_first_client_to_ask_and_not_given_to_the_second() {
         // The first client given the name, asked again each second until it
@@ -1261,7 +1389,9 @@ mod tests {
         let run = |argv: &[&str]| world.run(argv);
         let wait = |_: std::time::Duration| {};
         let ask = |prober: &super::Prober, network: &str| {
-            prober.refused_name((network, "wpad.example.org"), &[SECOND], (&run, &wait))
+            prober.as_a_client(network, |at| {
+                name_refused(at, "wpad.example.org", &[SECOND], (&run, &wait))
+            })
         };
         assert_eq!(
             ask(&prober, "dmz"),

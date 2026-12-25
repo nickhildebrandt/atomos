@@ -280,27 +280,29 @@ WantedBy=atomos-ingress@private.service
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Tell the resolver the names of the addresses DHCP hands out
+StartLimitIntervalSec=0
 BindsTo=unbound.service
 ReloadPropagatedFrom=unbound.service
 After=unbound.service
 
 [Service]
-Type=simple
+Type=notify-reload
 Slice=base-network.slice
-ExecStart=/usr/lib/atomos/lease-names
-ExecReload=/usr/lib/atomos/lease-names again
+ExecStart=/usr/lib/atomos/atomos-lease-names private
 Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
 DynamicUser=yes
 SupplementaryGroups=_kea unbound
 StateDirectory=atomos-lease-names
-RuntimeDirectory=atomos-lease-names
 MemoryMax=64M
-TasksMax=16
+TasksMax=4
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
@@ -551,174 +553,6 @@ forward-zone:
 # The networks this machine serves, a file each, and on a test image what
 # the test adds.
 include-toplevel: "/etc/unbound/atomos.d/*.conf"
-== /usr/lib/atomos/lease-names  file, 0755, 0:0
-#!/bin/sh
-# Written by atomos: tells Unbound the names of the addresses Kea hands out,
-# read from Kea's own file of leases (M5.4, decision 0076).
-# Changes here are replaced on the next build; change the configuration instead.
-set -u
-# Each network's Kea's file of leases: names Kea's state directory and the
-# networks give, of letters, digits, `-` and `_` alone.
-leases='/var/lib/kea/kea-leases4-private.csv'
-names=/etc/atomos/lease-names
-answered=${STATE_DIRECTORY:?}/answered
-refused=${STATE_DIRECTORY:?}/refused
-ttl=300
-# What it is told to do, a line each: a line of Kea's, or `again`.
-events=${RUNTIME_DIRECTORY:?}/events
-
-# Its reload: Unbound was reloaded, and forgot every name it was told.
-if [ "${1:-}" = again ]; then
-    echo again > "$events"
-    exit
-fi
-
-# Each network's leases as its Kea reads them at its start: the file its
-# cleanup made, or the two it makes that from, then the file it writes to now.
-files() {
-    for file in $leases; do
-        if [ -f "$file.completed" ]; then
-            echo "$file.completed"
-        else
-            for earlier in "$file.2" "$file.1"; do
-                if [ -f "$earlier" ]; then echo "$earlier"; fi
-            done
-        fi
-        if [ -f "$file" ]; then echo "$file"; fi
-    done
-}
-
-# Every record the leases name now, a line each, as Unbound takes it; and
-# every lease refused its name, a line each in the file of refusals.
-named='
-function number(address, octet,   count, i) {
-    count = split(address, octet, ".")
-    if (count != 4) return -1
-    for (i = 1; i <= 4; i++)
-        if (octet[i] !~ /^[0-9]+$/ || length(octet[i]) > 3 || octet[i] + 0 > 255) return -1
-    return ((octet[1] * 256 + octet[2]) * 256 + octet[3]) * 256 + octet[4]
-}
-function refuse(name, address, why) {
-    print name " " hardware[address] " " address " " why > refusals
-}
-function keeps(one, other, name) {
-    if (holder[name] == one) return 1
-    if (holder[name] == other) return 0
-    if (since[one] != since[other]) return since[one] < since[other]
-    return one < other
-}
-phase == "names" && FNR == 1 { on = "" }
-phase == "names" && $1 == "network" && NF == 5 {
-    on = $2; first[$2] = number($3); size[$2] = 2 ^ (32 - $4); domain[$2] = $5; next
-}
-phase == "names" && $1 == "refused" && NF == 2 && on != "" { never[on, $2] = 1; next }
-phase == "names" && $1 == "taken" && NF == 2 { taken[$2] = 1; next }
-phase == "names" && $1 == "reserved" && NF == 3 && on != "" { bound[$2] = $3; next }
-phase == "names" && $1 == "alias" && NF >= 3 {
-    for (i = 3; i <= NF; i++) { also[$2] = also[$2] " " $i; taken[$i] = 1 }
-    next
-}
-phase == "answered" && NF == 5 && $3 == "IN" && $4 == "A" {
-    name = $1; sub(/\.$/, "", name); holder[name] = $5; next
-}
-phase == "leases" && FNR == 1 {
-    fields = NF
-    for (i = 1; i <= NF; i++) column[$i] = i
-    next
-}
-phase == "leases" && NF == fields && column["address"] && column["hostname"] && column["hwaddr"] {
-    address = $column["address"]
-    subnet[address] = $column["subnet_id"]; hostname[address] = $column["hostname"]
-    expire[address] = $column["expire"]; lifetime[address] = $column["valid_lifetime"]
-    state[address] = $column["state"]; hardware[address] = tolower($column["hwaddr"])
-}
-END {
-    for (address in subnet) {
-        id = subnet[address]
-        if (state[address] != "0" || lifetime[address] + 0 <= 0 || expire[address] + 0 <= now) continue
-        if (!(id in domain)) continue
-        at = number(address)
-        if (at < 0 || at < first[id] || at >= first[id] + size[id]) continue
-        name = tolower(hostname[address]); sub(/\.$/, "", name)
-        label = name; under = ""
-        if (index(name, ".")) { label = substr(name, 1, index(name, ".") - 1); under = substr(name, index(name, ".") + 1) }
-        if (under != "" && under != domain[id]) continue
-        if (length(label) > 63 || label !~ /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) continue
-        name = label "." domain[id]
-        if (hardware[address] !~ /^[0-9a-f][0-9a-f](:[0-9a-f][0-9a-f])*$/) hardware[address] = "-"
-        if ((id, label) in never) { refuse(name, address, "never"); continue }
-        if (name in taken) { refuse(name, address, "published"); continue }
-        if (name in bound && (bound[name] == "-" || bound[name] != hardware[address])) {
-            refuse(name, address, "reserved"); continue
-        }
-        since[address] = expire[address] - lifetime[address]
-        asking[name, ++count[name]] = address
-    }
-    for (name in count) {
-        keeper = asking[name, 1]
-        for (i = 2; i <= count[name]; i++) if (keeps(asking[name, i], keeper, name)) keeper = asking[name, i]
-        for (i = 1; i <= count[name]; i++) if (asking[name, i] != keeper) refuse(name, asking[name, i], "held")
-        split(keeper, octet, ".")
-        print name ". " ttl " IN A " keeper
-        aliases = split(also[name], alias, " ")
-        for (i = 1; i <= aliases; i++) print alias[i] ". " ttl " IN A " keeper
-        print octet[4] "." octet[3] "." octet[2] "." octet[1] ".in-addr.arpa. " ttl " IN PTR " name "."
-    }
-}'
-
-# Why a lease was refused its name, as the journal says it.
-because() {
-    case $1 in
-    never) echo "a name no client is given" ;;
-    published) echo "a name the network publishes already" ;;
-    reserved) echo "the name of a machine of the project, bound to another hardware address or to none" ;;
-    held) echo "held by another lease while it lasts" ;;
-    esac
-}
-
-# Tell Unbound what the leases name now, and take back what they no longer
-# do: a name by its every record, the ones it still has told again after.
-# Every refusal not said before is said first, at the journal's warning.
-tell() {
-    set -- "$names"/*.conf
-    [ -f "$1" ] || return 0
-    [ -f "$answered" ] || : > "$answered"
-    [ -f "$refused" ] || : > "$refused"
-    : > "$refused.new"
-    awk -v now="$(date +%s)" -v ttl="$ttl" -v refusals="$refused.new" "$named" phase=names "$@" \
-        phase=answered "$answered" FS=, phase=leases $(files) | LC_ALL=C sort -u > "$answered.new" \
-        || return 1
-    LC_ALL=C sort -u -o "$refused.new" "$refused.new"
-    LC_ALL=C comm -13 "$refused" "$refused.new" | while read -r name hardware address why; do
-        echo "<4>refused $name to $hardware at $address: $(because "$why")" >&2
-    done
-    mv "$refused.new" "$refused"
-    LC_ALL=C comm -23 "$answered" "$answered.new" | cut -d ' ' -f 1 | LC_ALL=C sort -u \
-        | /usr/sbin/unbound-control local_datas_remove > /dev/null || return 1
-    /usr/sbin/unbound-control local_datas < "$answered.new" > /dev/null || return 1
-    mv "$answered.new" "$answered"
-}
-
-rm -f "$events"
-mkfifo -m 0600 "$events" || exit 1
-# Held open both ways, so that neither a writer nor this reader waits for
-# the other to open it.
-exec 3<> "$events"
-# Every line a Kea adds is a lease handed out, renewed, released or ended --
-# each file followed by its name across Kea's cleanup, which moves it aside
-# and starts another -- its start, and every reload of Unbound's: told at
-# once, and again once Unbound has read its configuration.
-# shellcheck disable=SC2086 # a word each, as the networks name them
-tail -n 1 -F $leases >&3 2> /dev/null &
-echo >&3
-while read -r event <&3; do
-    # A telling that failed -- Unbound not answering yet -- is tried again
-    # every 10 seconds until it is told; nothing else waits on a clock.
-    until tell; do sleep 10; done
-    if [ "$event" = again ]; then
-        { sleep 10 && echo >&3; } &
-    fi
-done
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

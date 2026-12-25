@@ -750,6 +750,11 @@ fn check(check: &Check) -> Vec<String> {
             asking,
             holder: None,
         } => three("name-refused", network, name, asking),
+        Check::NamesReloaded {
+            network,
+            name,
+            asking,
+        } => three(super::NAMES_RELOADED, network, name, asking),
         Check::WiresEncrypted(declared) => {
             vec!["wires-encrypted".to_owned(), declared.written()]
         }
@@ -2780,6 +2785,11 @@ mod tests {
             Check::ReachedApart {
                 network: String::new(),
                 port: crate::schema::firewall::Port::tcp(0),
+            },
+            Check::NamesReloaded {
+                network: String::new(),
+                name: String::new(),
+                asking: String::new(),
             },
             Check::FileMatchesSource {
                 path: String::new(),

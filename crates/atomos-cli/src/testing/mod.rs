@@ -26,6 +26,7 @@ mod plan;
 mod pulling;
 mod qemu;
 pub(crate) mod record;
+mod reloading;
 mod report;
 mod requests;
 mod running;

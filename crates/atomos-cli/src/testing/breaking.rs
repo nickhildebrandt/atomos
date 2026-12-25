@@ -103,10 +103,12 @@ pub(super) fn broken_by(
     let mut asked_from_the_networks = String::new();
     if let (Some(step), Some(prober)) = (from_the_networks, prober_running.as_mut()) {
         let horizons = horizons(&carried.claims);
+        let reloads = super::reloading::reloaded(&carried.claims);
         asked_from_the_networks = route.run(step, || {
             each_from_a_network(
                 (output, &counting),
                 (&asked, unbroken, &horizons),
+                &reloads,
                 &mut running,
                 prober,
             )
@@ -203,7 +205,8 @@ fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
 
 /// Each of `asked` broken from the networks while the prober asks it, and
 /// mended -- where `unbroken` does not leave it so -- told, counted, as it
-/// comes: a line each, as the daemon would say it.
+/// comes: a line each, as the daemon would say it. A claim of `reloads`
+/// asked of the machine too each time the prober holds it, by its name.
 fn each_from_a_network(
     (output, counting): (&Output, &Counting),
     (asked, unbroken, horizons): (
@@ -211,13 +214,22 @@ fn each_from_a_network(
         &BTreeMap<String, String>,
         &BTreeSet<String>,
     ),
+    reloads: &BTreeMap<String, String>,
     image: &mut qemu::Running,
     prober: &mut qemu::Running,
 ) -> Result<String, Error> {
     let mut lines = String::new();
     for (id, origin) in asked {
         let came = unless_unbroken(unbroken, id, || {
-            broken_from_a_network(image, prober, (id, horizons.contains(id)))
+            broken_from_a_network(
+                image,
+                prober,
+                (
+                    id,
+                    horizons.contains(id),
+                    reloads.get(id).map(String::as_str),
+                ),
+            )
         })?;
         let line = report::broken_line(id, origin, &came);
         if let Some(told) = broken_told(&line) {
@@ -282,11 +294,13 @@ const ONCE_MENDED: Duration = Duration::from_secs(45);
 /// The claim `id`, which the prober asks, broken by the image, asked by the
 /// prober -- it must fail -- mended, and asked again -- it must hold. A
 /// certificate held to a `horizon` is asked beyond it first, one second past
-/// the last instant it lasts, where its horizon must fail ([`beyond`]).
+/// the last instant it lasts, where its horizon must fail ([`beyond`]). A
+/// name `reloaded` is asked of the image too each time the prober holds
+/// it ([`super::reloading::asked`]).
 fn broken_from_a_network(
     image: &mut qemu::Running,
     prober: &mut qemu::Running,
-    (id, horizon): (&str, bool),
+    (id, horizon, reloaded): (&str, bool, Option<&str>),
 ) -> Result<Broken, Error> {
     if horizon && let Some(came) = beyond(&asked_once_more(prober, "beyond", id)?) {
         return Ok(came);
@@ -301,14 +315,14 @@ fn broken_from_a_network(
             None => Broken::None(why),
         });
     }
-    let broken = asked_until(prober, id, WHILE_BROKEN, false)?;
+    let broken = asked_until((prober, &mut *image), (id, reloaded), WHILE_BROKEN, false)?;
     let mended = image.told(&format!("mend {id}"), ONE, |line| {
         report::done(line, "mended", id).is_some()
     })?;
     if let Some(Err(why)) = report::done(&mended, "mended", id) {
         return Ok(Broken::Unmended(format!("it could not be mended: {why}")));
     }
-    let again = asked_until(prober, id, ONCE_MENDED, true)?;
+    let again = asked_until((prober, &mut *image), (id, reloaded), ONCE_MENDED, true)?;
     Ok(match (broken, again) {
         (_, Some(why)) => Broken::Unmended(format!("it does not hold again: {why}")),
         (None, None) => Broken::Held("it held while it was broken".to_owned()),
@@ -336,10 +350,12 @@ const NOT_BROKEN: &str = "it could not be broken: ";
 
 /// Ask the prober the claim `id` until it holds -- `holding` -- or fails, or
 /// `patience` is over: why it failed the last time it was asked, or nothing
-/// where it held.
+/// where it held. Where the claim's name is asked again once the image
+/// reloaded its resolver -- `reloaded` -- the image is asked it each time
+/// the prober holds it, and the claim holds where both do.
 fn asked_until(
-    prober: &mut qemu::Running,
-    id: &str,
+    (prober, image): (&mut qemu::Running, &mut qemu::Running),
+    (id, reloaded): (&str, Option<&str>),
     patience: Duration,
     holding: bool,
 ) -> Result<Option<String>, Error> {
@@ -347,7 +363,15 @@ fn asked_until(
     loop {
         let line = asked_once_more(prober, "ask", id)?;
         let why = match report::answered(&line, Speaker::Prober).map(|claim| claim.answer) {
-            Some(Answer::Held) => None,
+            Some(Answer::Held) => match reloaded {
+                Some(name) => super::reloading::asked(
+                    &mut |line: &str, patience, answered: &dyn Fn(&str) -> bool| {
+                        image.told(line, patience, answered)
+                    },
+                    name,
+                )?,
+                None => None,
+            },
             Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(why),
             None => Some(format!("the prober said {line:?}")),
         };
