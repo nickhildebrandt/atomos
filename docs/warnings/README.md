@@ -197,6 +197,7 @@ Each held entry's own impact:
 | [`dns-without-dnssec`](dns-without-dnssec.md) | low |
 | [`dns-in-the-clear`](dns-in-the-clear.md) | medium |
 | [`pppoe-password-in-the-clear`](pppoe-password-in-the-clear.md) | medium |
+| [`tls-1-2-alone`](tls-1-2-alone.md) | medium |
 | [`threat-feed-left-out`](threat-feed-left-out.md) | low |
 | [`proprietary-left-out`](proprietary-left-out.md) | medium |
 | [`state-in-memory`](state-in-memory.md) | low |
@@ -356,6 +357,7 @@ rather than left to answer nothing:
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | held until acknowledged | -- |
 | [`dns-in-the-clear`](dns-in-the-clear.md) | security | The resolvers upstream are asked in the clear | held until acknowledged | -- |
 | [`pppoe-password-in-the-clear`](pppoe-password-in-the-clear.md) | security | A PPPoE session may send its password in the clear | held until acknowledged | network |
+| [`tls-1-2-alone`](tls-1-2-alone.md) | security | An outside service the machine asks speaks TLS 1.2 alone | held until acknowledged | service, by the host its URL names -- `dynupdate.no-ip.com` |
 | [`threat-feed-left-out`](threat-feed-left-out.md) | security | A free threat feed is left out of the project's threats | held until acknowledged | -- |
 | [`proprietary-left-out`](proprietary-left-out.md) | security | The project takes no microcode, non-free firmware or patent-pool codecs | held until acknowledged | -- |
 | [`state-in-memory`](state-in-memory.md) | security | What the machine's services keep is in memory, and lost at every reboot | held until acknowledged | -- |
