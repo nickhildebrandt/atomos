@@ -194,7 +194,7 @@ mod tests {
         );
         // An app of no package beyond the toolkit, and an identifier the
         // table does not have: none.
-        assert_eq!(program::libraries(atomos_namespace::name!("Weather")), []);
+        assert_eq!(program::libraries(atomos_namespace::name!("Files")), []);
         assert_eq!(program::libraries(atomos_namespace::name!("KitTest")), []);
     }
 
