@@ -162,6 +162,8 @@ fn a_composition_of_no_component_meets_nothing() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     /// Over any choice of packages installed among those decision 0026's
     /// tables name, the accounts and groups met are exactly the names one
     /// of whose makers is installed -- the tables' own sets, read
