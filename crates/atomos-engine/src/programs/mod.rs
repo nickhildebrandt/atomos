@@ -13,7 +13,6 @@
 
 pub mod toolchain;
 
-use atomos_cargo::configuration::basic_string;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_oci::digest::Digest;
 
