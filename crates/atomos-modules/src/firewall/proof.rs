@@ -28,7 +28,7 @@
 //! reading that leaves it nothing to prove: a network `ssh.reachable_from`
 //! names where no way in arrives is refused.
 
-use atomos_config::filtering::{self, BOGONS};
+use atomos_config::filtering::BOGONS;
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Protocol;
 use atomos_config::schema::networks::{Isolation, Network, Role, parse_cidr, parse_octets};
@@ -85,7 +85,7 @@ fn held(config: &Config, step: &Step, text: &str) -> Result<(), Error> {
     let pods = format!("{}/*.nft", atomos_node::pods::DIRECTORY);
     let mut included = vec![
         (
-            filtering::HANDSHAKE_LIMITS,
+            atomos_connection_table::HANDSHAKES,
             Included::Declarations(handshakes),
         ),
         (atomos_feeds::floor::SETS, Included::Elements(countries)),
