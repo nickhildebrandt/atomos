@@ -653,6 +653,10 @@ atomos-template = { path = "../crates/atomos-template" }
 # (`read_transcript`), a coverage run's answer as it reads that
 # (`read_coverage_answer`), and a claims file's tests of steps as `atomos
 # test` reads them to ask and do them (`read_test_steps`).
+# (`read_answer_line`), a coverage run's answer as it reads that
+# (`read_coverage_answer`), a claims file's tests of steps as `atomos
+# test` reads them to ask and do them (`read_test_steps`), and the long
+# run's judgements as it reads them (`read_endured_line`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
@@ -1936,6 +1940,10 @@ path = "targets/read_coverage_answer.rs"
 [[bin]]
 name = "read_test_steps"
 path = "targets/read_test_steps.rs"
+
+[[bin]]
+name = "read_endured_line"
+path = "targets/read_endured_line.rs"
 
 [[bin]]
 name = "read_xdp_attachment"
