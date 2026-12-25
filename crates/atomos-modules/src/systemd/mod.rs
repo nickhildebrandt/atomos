@@ -66,9 +66,9 @@ use atomos_modulekit::rootfs::Rootfs;
 // its walls: one manifest per program's (decision 0323). Callers name
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
-    AddressFamily, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits, Output,
-    Patience, Pids, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice, Stopped,
-    Succeeding, User, facts,
+    AddressFamily, Command, DevSeen, Entered, Exception, Failing, GroupAccess, Kind, Limits,
+    Output, Patience, Pids, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice,
+    Stopped, Succeeding, User, facts,
 };
 
 use crate::systemfile::{self, SystemFile};
@@ -93,7 +93,7 @@ pub use serving::Serving;
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{
-    Deadline, First, Marked, Timer, Watch, deadline, marked, timer, watch, written_by_deadline,
+    Deadline, First, Reached, Timer, Watch, deadline, reached, timer, watch, written_by_deadline,
 };
 pub use user::run_as;
 pub use user_daemon::{UserDaemon, harden_user};
@@ -195,10 +195,11 @@ pub struct Service {
     pub serving: Option<Serving>,
     /// How often it may be started ([`Starts`]).
     pub starts: Starts,
-    /// The service, by its name without `.service`, systemd starts once
-    /// this one succeeded (`OnSuccess=`): a step that has to run where this
-    /// one cannot reach -- the machine started again, on a reason this one
-    /// left ([`Succeeding::Restarts`]).
+    /// The unit, by its whole name, systemd starts once this one succeeded
+    /// (`OnSuccess=`): a service, a step that has to run where this one
+    /// cannot reach -- the machine started again, on a reason this one left
+    /// ([`Succeeding::Restarts`]) -- or a target this one is the way to,
+    /// reached once it ended well ([`reached`]).
     pub then_starts: Option<String>,
     /// What pulls it in. Empty means nothing starts it, which is right for a
     /// service a timer or a socket activates.
@@ -356,7 +357,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
     }
     if let Some(then) = &service.then_starts {
-        let _ = writeln!(out, "OnSuccess={then}.service");
+        let _ = writeln!(out, "OnSuccess={then}");
     }
     let shutdown: Vec<String> = if service.early {
         vec![SHUTDOWN.to_owned()]
@@ -419,6 +420,9 @@ fn directories(out: &mut String, service: &Service) {
     }
     if service.program.directories.private_runtime {
         let _ = writeln!(out, "RuntimeDirectoryMode=0700");
+    }
+    if service.program.directories.state_entered == Entered::OwnAlone {
+        let _ = writeln!(out, "StateDirectoryMode=0700");
     }
     match service.program.directories.group_access {
         GroupAccess::None => {}
@@ -1168,7 +1172,7 @@ impl Module for SystemdUnit {
 mod tests {
     use atomos_program_manifest::BASELINE;
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:
@@ -1215,6 +1219,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: specification
+    /// (systemd.service(5): the last `Restart=` wins, an empty one resets it to `no`).
     #[test]
     fn the_container_host_lifts_every_directive_of_the_baseline() {
         // `NoNewPrivileges` among them, which every container would

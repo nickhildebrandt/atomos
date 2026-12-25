@@ -353,43 +353,6 @@ pub(crate) fn name(root: &Path) {
     }
 }
 
-/// The machine's host ID, under `root`, from the machine ID `/etc/machine-id`
-/// holds there once [`keep`] and [`name`] are done (decision 0054): written
-/// to `/etc/hostid` before systemd starts, and so before any pool is
-/// imported -- the same at every boot, as the ID is kept on the ESP. A
-/// machine whose ID systemd makes for the boot has none: a pool it imported
-/// at its last boot would look like another machine's, and its import says
-/// so rather than takes it.
-pub(crate) fn hostid(root: &Path) {
-    use atomos_journal::Priority::{Info, Warning};
-    let etc = root.join("etc/machine-id");
-    let Some(hostid) = std::fs::read(&etc)
-        .ok()
-        .and_then(|kept| esp::machine_id(&kept))
-        .and_then(|id| atomos_init::host::hostid(&id))
-    else {
-        crate::say(
-            Info,
-            "atomos-init: no host ID, as the machine ID is made by systemd for this boot\n",
-        );
-        return;
-    };
-    let file = root.join("etc/hostid");
-    match std::fs::write(&file, atomos_init::host::hostid_file(hostid)) {
-        Ok(()) => crate::say(
-            Info,
-            &format!("atomos-init: the host ID is {hostid:08x}, of the machine ID\n"),
-        ),
-        Err(why) => crate::say(
-            Warning,
-            &format!(
-                "atomos-init: no host ID: {}\n",
-                Error::Unwritten { path: file, why }
-            ),
-        ),
-    }
-}
-
 /// [`name`]'s doing: the name filled, or none for a single machine.
 fn named(root: &Path) -> Result<Option<String>, Error> {
     let read = |path: &Path| {

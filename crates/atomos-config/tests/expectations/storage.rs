@@ -9,7 +9,7 @@ use atomos_config::schema::storage::RECORD;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
-use super::{argv, built, check_of, decides, inside};
+use super::{argv, built, check_of, decides, decides_reading, inside};
 
 /// One pool of two disks, mirrored, with one dataset.
 const MIRRORED: &str = indoc! {"
@@ -334,21 +334,40 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
             "{id}"
         );
     }
-    // The host ID the C library reads is the machine ID's last group of
-    // eight digits that is not all noughts: asked of this machine's own.
+    // The host ID is the machine ID's last group of eight digits that is
+    // not all noughts, as the C library reads it -- `%08x` -- and as
+    // OpenZFS's module says it, `%lx`, without leading noughts: the claim
+    // run by `sh` over a machine ID, a `hostid` that says the one, and a
+    // file of the module's answer, each of the test's own. A partition of
+    // the IDs: the last group taken, one of noughts passed over, and groups
+    // with leading noughts.
     let hostid = claim(&pooled, "storage:hostid");
-    let id = std::fs::read_to_string("/etc/machine-id").expect("this machine has an ID");
-    let id = id.trim();
-    let group = (0..4)
-        .rev()
-        .map(|at| &id[at * 8..at * 8 + 8])
-        .find(|group| *group != "00000000")
-        .expect("a machine ID is not nought");
-    assert!(decides(&hostid.check, "hostid", group));
-    assert!(!decides(&hostid.check, "hostid", "00000001"));
-    assert!(
-        matches!(&hostid.breaker, Breaker::Commands { breaks, .. } if breaks.contains("/etc/hostid"))
-    );
+    for (id, group, held) in [
+        ("4f1c2a9be07d4c56a1b2c3d4e5f60718", "e5f60718", "e5f60718"),
+        ("4f1c2a9be07d4c56a1b2c3d400000000", "a1b2c3d4", "a1b2c3d4"),
+        ("4f1c2a9be07d4c56a1b2c3d40000a0b1", "0000a0b1", "a0b1"),
+        ("00000001000000000000000000000000", "00000001", "1"),
+    ] {
+        assert!(said_alike(&hostid.check, id, (group, held)), "{id}");
+        // Another host ID in either, the module's written with its leading
+        // noughts, and none.
+        for other in [
+            ("e5f60719", held),
+            (group, "e5f60719"),
+            ("", held),
+            (group, "0"),
+        ] {
+            assert!(!said_alike(&hostid.check, id, other), "{id} {other:?}");
+        }
+        if group != held {
+            assert!(!said_alike(&hostid.check, id, (group, group)), "{id}");
+        }
+    }
+    assert!(matches!(
+        &hostid.breaker,
+        Breaker::Commands { breaks, mends }
+            if breaks.contains("/etc/hostid") && mends.contains("/etc/hostid")
+    ));
     // The ARC's share as the cache took it, read from its own statistics:
     // the file cache's share, which the daemon works out as the ARC's unit
     // works it out at every start; broken by a most a page above it, which
@@ -1122,15 +1141,30 @@ fn a_mode_is_claimed_as_stat_says_it() {
         .prefix("atomos-owned-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
-    std::fs::set_permissions(
-        directory.path(),
-        std::os::unix::fs::PermissionsExt::from_mode(0o2755),
-    )
-    .expect("its mode");
+    atomos_testkit::mode::set(directory.path(), 0o2755).expect("its mode");
     let said = atomos_testkit::run::command("stat")
         .args(["-c", "%a"])
         .arg(directory.path())
         .output()
         .expect("stat runs");
     assert_eq!(String::from_utf8_lossy(&said.stdout), "2755\n");
+}
+
+/// Whether the claim `check` holds on a machine whose ID is `id`, whose C
+/// library says the host ID `library` and whose OpenZFS module says it holds
+/// `module`: [`decides_reading`], with `hostid` the stand-in, and the two
+/// files the claim reads -- `/etc/machine-id` and the module's answer.
+fn said_alike(check: &Check, id: &str, (library, module): (&str, &str)) -> bool {
+    decides_reading(
+        check,
+        "hostid",
+        library,
+        &[
+            ("/etc/machine-id", format!("{id}\n").as_str()),
+            (
+                "/proc/sys/kernel/spl/hostid",
+                format!("{module}\n").as_str(),
+            ),
+        ],
+    )
 }

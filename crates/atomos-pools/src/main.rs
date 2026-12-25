@@ -6,7 +6,10 @@
 //! and that GUID said for its import (Q-370), which the pool's units run. It
 //! says `recorded <guid>`, `made <guid>` or `create <vdevs>` on its standard
 //! output, or why not at the journal's error level on its standard error,
-//! and exits 1 ([`atomos_pools`]).
+//! and exits 1 ([`atomos_pools`]). And before any pool, each by a unit of its
+//! own: `atomos-pools arc`, the ARC's most written to OpenZFS
+//! ([`atomos_pools::arc`]), and `atomos-pools hostid`, the machine's host ID
+//! written to `/etc/hostid` ([`atomos_pools::hostid`]).
 
 #![forbid(unsafe_code)]
 
