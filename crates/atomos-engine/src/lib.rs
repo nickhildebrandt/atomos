@@ -18,7 +18,6 @@ pub mod contamination;
 pub mod content;
 pub mod deb;
 pub mod deliver;
-mod der;
 pub mod derived;
 pub mod desktop;
 pub mod disabled;

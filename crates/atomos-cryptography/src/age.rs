@@ -26,15 +26,13 @@ use atomos_secret::SecretBox;
 use crate::Refused;
 use crate::key::agreement::{Agreeing, X25519};
 use crate::key::{PrivateKey, PublicKey};
+use crate::ssh::wire;
 
 /// How long ChaCha20-Poly1305's tag is, which ends a stanza's body.
 pub const TAG: usize = 16;
 
 /// The one nonce a wrapping key encrypts with: each key encrypts once.
 const NONCE: [u8; 12] = [0; 12];
-
-/// The SSH name of the one kind of key a stanza is wrapped to.
-const KIND: &[u8] = b"ssh-ed25519";
 
 /// Why nothing was wrapped to a key.
 #[derive(Debug, thiserror::Error)]
@@ -118,13 +116,8 @@ pub fn unwrap(holder: &PrivateKey, label: &[u8], stanza: &Stanza) -> Option<Secr
 /// The key's wire encoding, as SSH writes an Ed25519 key (RFC 8709, section
 /// 4): its name and its 32 bytes, each a string with its length in front.
 fn blob(key: &PublicKey) -> Result<Vec<u8>, Error> {
-    let raw = key.raw()?;
-    let mut out = Vec::with_capacity(51);
-    for field in [KIND, raw.as_slice()] {
-        out.extend_from_slice(&u32::try_from(field.len()).unwrap_or(u32::MAX).to_be_bytes());
-        out.extend_from_slice(field);
-    }
-    Ok(out)
+    let point: [u8; wire::POINT] = key.raw()?.try_into().map_err(|_| Error::NotEd25519)?;
+    Ok(wire::ed25519_blob(&point))
 }
 
 /// The key a stanza is encrypted with: the agreed secret tweaked by the SSH

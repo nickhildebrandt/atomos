@@ -30,10 +30,6 @@ fn the_keyring_answers_where_the_build_tells_units_it_does() {
 #[test]
 fn the_keyring_reads_what_the_build_writes_where_it_writes_it() {
     assert_eq!(atomos_keyring::VAULT, vault::CARRIED);
-    assert_eq!(
-        atomos_keyring::credentials::TABLES,
-        vault::CREDENTIAL_TABLES
-    );
 }
 
 /// The one table of the TPM's NV indices atomos defines (state model 0094),

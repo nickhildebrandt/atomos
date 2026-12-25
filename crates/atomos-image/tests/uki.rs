@@ -12,10 +12,14 @@
 //! The real stub is exercised where the claim is about firmware rather than
 //! about bytes: the QEMU acceptance tests, which boot the result.
 
+mod common;
+
 use atomos_image::pcr;
 use atomos_image::uki::{
     Error, MAX_IMAGE_SIZE, Payload, Profile, Section, carried, carried_in, open, profiles, stub_of,
 };
+
+use common::{put16, put32};
 
 /// What a build makes of these: every payload but the last laid out by
 /// `open`, the last appended where it was opened, and the headers finished --
@@ -73,6 +77,10 @@ impl Stub {
         put32(&mut bytes, OPTIONAL + 32, SECTION_ALIGNMENT);
         put32(&mut bytes, OPTIONAL + 36, FILE_ALIGNMENT);
         put32(&mut bytes, OPTIONAL + 60, headers);
+        // NumberOfRvaAndSizes: the sixteen data directories a linker writes,
+        // the certificate table's among them and empty, as Debian's stub
+        // has them.
+        put32(&mut bytes, OPTIONAL + 108, 16);
 
         let mut virtual_address = SECTION_ALIGNMENT;
         let mut offset = headers;
@@ -97,14 +105,6 @@ impl Stub {
         );
         Self { bytes }
     }
-}
-
-fn put16(buffer: &mut [u8], offset: usize, value: u16) {
-    buffer[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
-}
-
-fn put32(buffer: &mut [u8], offset: usize, value: u32) {
-    buffer[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
 }
 
 fn get16(buffer: &[u8], offset: usize) -> u16 {
@@ -740,14 +740,45 @@ fn what_is_no_uki_has_no_stub_to_give() {
     }
 }
 
+/// Verifies: REQ-BOOT-125. Technique: partition. Oracle: specification.
+/// A stub whose optional header counts four data directories has no entry
+/// for a certificate table: it comes back out of the UKI byte for byte all
+/// the same, the four as they were.
+#[test]
+fn a_stub_without_a_certificate_table_s_entry_comes_back_out_the_same() {
+    let mut stub = Stub::new(3, 67).bytes;
+    put32(&mut stub, OPTIONAL + 108, 4);
+    put32(&mut stub, OPTIONAL + 112 + 24, 0x9000);
+    let image = assemble(&stub, &payloads()).expect("a well-formed stub");
+    assert_eq!(stub_of(&image).expect("its stub"), stub);
+}
+
+/// Verifies: REQ-BOOT-125. Technique: partition. Oracle: specification.
+/// A UKI whose first section of its own says its data begins inside the
+/// headers -- at the section table, which its stub would be cut short of --
+/// gives no stub back, rather than one whose headers are cut off.
+#[test]
+fn a_uki_whose_first_own_section_begins_inside_its_headers_has_no_stub_to_give() {
+    let stub = Stub::new(3, 67);
+    let mut image = assemble(&stub.bytes, &payloads()).expect("assembled");
+    let first = SECTION_TABLE + 3 * 40;
+    put32(
+        &mut image,
+        first + 20,
+        u32::try_from(SECTION_TABLE).expect("small"),
+    );
+    let Err(Error::Unreadable(why)) = stub_of(&image) else {
+        panic!("refused");
+    };
+    assert!(why.contains("begins inside its headers"), "{why}");
+}
+
 // --- Authenticode (Q-137) ---------------------------------------------------
 
-/// A stub whose optional header has the sixteen data directories a linker
-/// writes, the certificate table's among them and empty.
+/// A stub with `sections` and room for three entries in its headers,
+/// its certificate table empty.
 fn signable(sections: u16) -> Vec<u8> {
-    let mut stub = Stub::new(sections, 3).bytes;
-    put32(&mut stub, OPTIONAL + 108, 16);
-    stub
+    Stub::new(sections, 3).bytes
 }
 
 #[test]
@@ -911,6 +942,12 @@ fn an_image_whose_headers_do_not_describe_it_is_no_image_to_sign() {
             altered(SECTION_TABLE + 20, 0x10_0000),
             "section 0 runs past the file",
         ),
+        // Found by fuzzing (read_authenticode): bytes covered as headers and
+        // as a section, the checksum among them, which signing rewrites.
+        (
+            altered(SECTION_TABLE + 20, 0),
+            "section 0's bytes begin inside the headers",
+        ),
     ] {
         match unsigned(case) {
             Err(Refused::NotAnImage(why)) => assert!(why.contains(said), "{said}: {why}"),
@@ -976,6 +1013,210 @@ fn a_32_bit_optional_header_has_its_directories_sixteen_bytes_earlier() {
     match unsigned(image) {
         Err(Refused::NotAnImage(why)) => assert!(why.contains("no data-directory entry"), "{why}"),
         other => panic!("{other:?}"),
+    }
+}
+
+/// An image signed with `signature`, and where its certificate table and
+/// that table's data-directory entry are.
+fn signed_with(signature: &[u8]) -> (Vec<u8>, usize, usize) {
+    let mut image = signable(1);
+    image.extend_from_slice(b"tail");
+    let table = image.len().next_multiple_of(8);
+    let whole = atomos_image::authenticode::unsigned(image)
+        .expect("signable")
+        .signed(signature)
+        .expect("fits");
+    (whole, table, OPTIONAL + 112 + 32)
+}
+
+/// What `signed` says of `image`, which it is to refuse as no image.
+fn refused_as(image: &[u8]) -> String {
+    match atomos_image::authenticode::signed(image) {
+        Err(atomos_image::authenticode::Error::NotAnImage(why)) => why,
+        other => panic!("refused as no image: {other:?}"),
+    }
+}
+
+/// Verifies: REQ-SIGN-200. Technique: boundary. Oracle: specification.
+/// A certificate table whose directory entry says it runs a byte past the
+/// file's end, or stops a byte short of it, is refused: the table is what
+/// follows the image (the PE format's "The Attribute Certificate Table
+/// (Image Only)"); the one that ends the file is read.
+#[test]
+fn a_certificate_table_that_is_not_the_file_s_end_is_refused() {
+    let (whole, _, entry) = signed_with(b"a SignedData");
+    atomos_image::authenticode::signed(&whole).expect("the file's end");
+    for size in [get32(&whole, entry + 4) + 1, get32(&whole, entry + 4) - 1] {
+        let mut other = whole.clone();
+        put32(&mut other, entry + 4, size);
+        let why = refused_as(&other);
+        assert!(why.contains("not the file's end"), "{size}: {why}");
+    }
+}
+
+/// Verifies: REQ-SIGN-200. Technique: boundary. Oracle: specification.
+/// A certificate table four bytes off the quadword the PE format aligns it
+/// to ("a set of contiguous, quadword-aligned attribute certificate
+/// entries"), though it ends the file, is refused.
+#[test]
+fn a_certificate_table_not_aligned_to_eight_bytes_is_refused() {
+    let (whole, table, entry) = signed_with(b"a SignedData");
+    let mut other = whole.clone();
+    put32(&mut other, entry, u32::try_from(table + 4).expect("small"));
+    put32(
+        &mut other,
+        entry + 4,
+        u32::try_from(whole.len() - table - 4).expect("small"),
+    );
+    let why = refused_as(&other);
+    assert!(why.contains("not aligned to eight bytes"), "{why}");
+}
+
+/// Verifies: REQ-SIGN-200. Technique: partition. Oracle: specification.
+/// A certificate table that begins inside the headers -- eight bytes in,
+/// in the DOS header, holding a `WIN_CERTIFICATE` of revision 2.0 and of
+/// `SignedData`, and running to the file's end -- is refused, rather than
+/// the image before it cut short of its own directory entry.
+#[test]
+fn a_certificate_table_inside_the_headers_is_refused_rather_than_cut_into() {
+    let (mut whole, _, entry) = signed_with(b"a SignedData");
+    put32(&mut whole, 8, 8);
+    put16(&mut whole, 12, 0x0200);
+    put16(&mut whole, 14, 0x0002);
+    put32(&mut whole, entry, 8);
+    let size = u32::try_from(whole.len() - 8).expect("small");
+    put32(&mut whole, entry + 4, size);
+    let why = refused_as(&whole);
+    assert!(why.contains("begins inside the image's headers"), "{why}");
+}
+
+/// Verifies: REQ-SIGN-200. Technique: boundary. Oracle: specification.
+/// A `WIN_CERTIFICATE` whose `dwLength` is shorter than its own eight
+/// bytes, or longer than the table, holds no `SignedData`; one as long as
+/// the table holds all of it.
+#[test]
+fn a_certificate_whose_length_is_outside_its_table_holds_no_signed_data() {
+    // Twelve bytes, eight of header: a length of 20, padded to 24.
+    let (whole, table, entry) = signed_with(b"a SignedData");
+    let size = get32(&whole, entry + 4);
+    for length in [7, size + 1] {
+        let mut other = whole.clone();
+        put32(&mut other, table, length);
+        let why = refused_as(&other);
+        assert!(why.contains("no PKCS #7 SignedData"), "{length}: {why}");
+    }
+    let mut padded = whole.clone();
+    put32(&mut padded, table, size);
+    let (_, found) = atomos_image::authenticode::signed(&padded).expect("signed");
+    assert_eq!(found.len(), size as usize - 8, "the padding with it");
+}
+
+/// Verifies: REQ-SIGN-200. Technique: boundary. Oracle: specification.
+/// The bytes that pad a `WIN_CERTIFICATE` to eight are zeros (the PE
+/// format: "padded with zeros, from the end of bCertificate to the next
+/// quadword boundary"): an image with any one of its four other than zero
+/// is refused, as Windows' `EnableCertPaddingCheck` refuses it
+/// (CVE-2013-3900), for the signature covers none of them; with all four
+/// zero it is read.
+#[test]
+fn a_certificate_padded_with_other_bytes_than_zeros_is_refused() {
+    let (whole, table, entry) = signed_with(b"a SignedData");
+    assert_eq!(
+        (get32(&whole, table), get32(&whole, entry + 4)),
+        (20, 24),
+        "a length of 20, padded to 24"
+    );
+    atomos_image::authenticode::signed(&whole).expect("padded with zeros");
+    for at in table + 20..table + 24 {
+        let mut other = whole.clone();
+        other[at] = 0x01;
+        let why = refused_as(&other);
+        assert!(why.contains("other bytes than zeros"), "{at}: {why}");
+    }
+}
+
+/// Verifies: REQ-SIGN-200. Technique: partition. Oracle: specification.
+/// Bytes after the one certificate inside its table -- a second
+/// `WIN_CERTIFICATE` of `SignedData`, the table's size grown to hold it, as
+/// a second signer's tool appends one -- are refused: the image is signed
+/// once, whole, and its signature covers none of them.
+#[test]
+fn bytes_after_the_certificate_inside_its_table_are_refused() {
+    let (mut whole, _, entry) = signed_with(b"a SignedData");
+    whole.extend_from_slice(&20_u32.to_le_bytes());
+    whole.extend_from_slice(&0x0200_u16.to_le_bytes());
+    whole.extend_from_slice(&0x0002_u16.to_le_bytes());
+    whole.extend_from_slice(b"another one\0\0\0\0\0");
+    put32(&mut whole, entry + 4, 48);
+    let why = refused_as(&whole);
+    assert!(
+        why.contains("more or less than its one certificate"),
+        "{why}"
+    );
+}
+
+/// Verifies: REQ-SIGN-200. Technique: boundary. Oracle: specification.
+/// A table whose size is its certificate's `dwLength` rounded up to eight
+/// is read (the tests above); one a quadword larger, of zeros alone, and
+/// one of the `dwLength` unrounded, the file ending there, are refused:
+/// the format sums the entries' lengths, each "rounded up to an 8-byte
+/// multiple", to the table's size.
+#[test]
+fn a_table_other_than_its_certificate_rounded_to_eight_bytes_is_refused() {
+    let (whole, _, entry) = signed_with(b"a SignedData");
+    let mut larger = whole.clone();
+    larger.extend_from_slice(&[0; 8]);
+    put32(&mut larger, entry + 4, 32);
+    let mut unrounded = whole.clone();
+    unrounded.truncate(whole.len() - 4);
+    put32(&mut unrounded, entry + 4, 20);
+    for (case, image) in [("larger", larger), ("unrounded", unrounded)] {
+        let why = refused_as(&image);
+        assert!(
+            why.contains("more or less than its one certificate"),
+            "{case}: {why}"
+        );
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-SIGN-200. Technique: property. Oracle: invariant.
+    /// Whatever is changed in a signed image's certificate table -- its
+    /// `dwLength`, any of its bytes, bytes added after it with the table's
+    /// size grown to hold them -- an image the reader takes has no byte
+    /// that is not accounted for: signed again from what it was read apart
+    /// into, the image it covers and the signature, it is the same file but
+    /// for its checksum, which no signature covers and the writer makes
+    /// right.
+    #[test]
+    fn a_signed_image_read_apart_is_the_file_its_parts_sign_again(
+        signature in proptest::collection::vec(proptest::num::u8::ANY, 0..24),
+        length in proptest::option::weighted(0.25, 0_u32..64),
+        changes in proptest::collection::vec((0_usize..64, proptest::num::u8::ANY), 0..3),
+        added in proptest::option::weighted(
+            0.25,
+            proptest::collection::vec(proptest::num::u8::ANY, 1..12),
+        ),
+    ) {
+        let (mut image, table, entry) = signed_with(&signature);
+        if let Some(length) = length {
+            put32(&mut image, table, length);
+        }
+        image.extend_from_slice(&added.unwrap_or_default());
+        let size = u32::try_from(image.len() - table).expect("small");
+        put32(&mut image, entry + 4, size);
+        for (at, value) in changes {
+            let at = table + at % (image.len() - table);
+            image[at] = value;
+        }
+        if let Ok((apart, found)) = atomos_image::authenticode::signed(&image) {
+            let again = apart.signed(&found).expect("no larger than it was");
+            let checksum = OPTIONAL + 64;
+            proptest::prop_assert_eq!(again.len(), image.len());
+            proptest::prop_assert_eq!(&again[..checksum], &image[..checksum]);
+            proptest::prop_assert_eq!(&again[checksum + 4..], &image[checksum + 4..]);
+        }
     }
 }
 

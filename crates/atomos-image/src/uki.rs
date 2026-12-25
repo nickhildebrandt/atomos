@@ -25,6 +25,8 @@
 
 use std::collections::BTreeSet;
 
+use crate::pe::{self, SECTION_HEADER_SIZE};
+
 /// The largest `.efi` there can be.
 ///
 /// Not an empirical figure and not a policy: a PE image says where each
@@ -267,9 +269,11 @@ pub fn carried_in(image: &[u8], section: Section, profile: u32) -> Result<&[u8],
 ///
 /// [`Error::Unreadable`] for a file that is not a PE image or is cut short.
 pub fn profiles(image: &[u8]) -> Result<u32, Error> {
-    let described = table(image)?
+    let described = pe::read(image)
+        .map_err(unreadable)?
+        .sections
         .iter()
-        .filter(|(name, ..)| named(*name, Section::Profile.word()))
+        .filter(|section| named(section.name, Section::Profile.word()))
         .count();
     Ok(u32::try_from(described).unwrap_or(u32::MAX).max(1))
 }
@@ -292,74 +296,21 @@ fn named(name: [u8; 8], word: &str) -> bool {
     name.get(..end) == Some(word.as_bytes())
 }
 
-/// One entry of a section table: the eight bytes of its name, its size
-/// loaded, `VirtualSize`, its size in the file, `SizeOfRawData`, and where in
-/// the file it is, `PointerToRawData`.
-type Entry = ([u8; 8], u32, u32, u32);
-
-/// Every entry of `image`'s section table, in its order -- read whole, so
-/// that a profile is known by the `.profile` entries around it; a section's
-/// bytes are read only once it is the one asked for ([`stored`]).
-///
-/// # Errors
-///
-/// [`Error::Unreadable`] for a file that is not a PE image or is cut short.
-fn table(image: &[u8]) -> Result<Vec<Entry>, Error> {
-    let bad = |why: &str| Error::Unreadable(why.to_owned());
-    let at = |offset: usize, len: usize| image.get(offset..offset.checked_add(len)?);
-    let u16_at = |offset: usize| at(offset, 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
-    let u32_at =
-        |offset: usize| at(offset, 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
-    if at(0, 2) != Some(b"MZ".as_slice()) {
-        return Err(bad("no MZ signature"));
-    }
-    let pe = u32_at(0x3C)
-        .and_then(|pe| usize::try_from(pe).ok())
-        .ok_or_else(|| bad("too short"))?;
-    if at(pe, 4) != Some(b"PE\0\0".as_slice()) {
-        return Err(bad("no PE signature where the MZ header points"));
-    }
-    let count = u16_at(pe + 6).ok_or_else(|| bad("no COFF header"))?;
-    let optional = u16_at(pe + 20).ok_or_else(|| bad("no COFF header"))?;
-    let table = pe + 24 + usize::from(optional);
-    (0..usize::from(count))
-        .map(|index| {
-            let entry = table + index * SECTION_HEADER_SIZE as usize;
-            match (
-                at(entry, 8).and_then(|name| <[u8; 8]>::try_from(name).ok()),
-                u32_at(entry + 8),
-                u32_at(entry + 16),
-                u32_at(entry + 20),
-            ) {
-                (Some(name), Some(size), Some(raw), Some(pointer)) => {
-                    Ok((name, size, raw, pointer))
-                }
-                _ => Err(bad("a section header is cut short")),
-            }
-        })
-        .collect()
+/// What a reading of the PE headers refused, as this module says it.
+fn unreadable(error: pe::Error) -> Error {
+    Error::Unreadable(atomos_error::said(&error))
 }
 
-/// What `image` holds of the section `entry` describes.
-///
-/// # Errors
-///
-/// [`Error::Unreadable`] for a section whose data is past the end of the
-/// file.
-fn stored(image: &[u8], (_, size, raw, pointer): Entry) -> Result<Located<'_>, Error> {
-    let bad = |why: &str| Error::Unreadable(why.to_owned());
-    // What was put there is the section's own size; the file pads it to its
-    // alignment.
-    let length = usize::try_from(size.min(raw)).map_err(|_| bad("a section too large"))?;
-    let offset = usize::try_from(pointer).map_err(|_| bad("a section past the end"))?;
-    let stored = offset
-        .checked_add(length)
-        .and_then(|end| image.get(offset..end))
-        .ok_or_else(|| bad("a section's data is past the end of the file"))?;
-    Ok(Located {
-        stored,
-        loaded: size,
-    })
+/// What the file holds of `section`: as much of its loaded size as the
+/// file stores -- what was put there is the section's own size, and the
+/// file pads it to its alignment.
+fn stored<'a>(section: &pe::Section<'a>) -> Located<'a> {
+    let length = section.data.len().min(section.virtual_size as usize);
+    Located {
+        // Within: no longer than the data the reader held to the file.
+        stored: &section.data[..length],
+        loaded: section.virtual_size,
+    }
 }
 
 /// The section of `image` named `word` as its profile `profile` sees it --
@@ -380,11 +331,11 @@ pub(crate) fn located<'a>(
     word: &str,
     profile: u32,
 ) -> Result<Option<Located<'a>>, Error> {
-    let sections = table(image)?;
+    let sections = pe::read(image).map_err(unreadable)?.sections;
     let starts: Vec<usize> = sections
         .iter()
         .enumerate()
-        .filter(|(_, (name, ..))| named(*name, Section::Profile.word()))
+        .filter(|(_, section)| named(section.name, Section::Profile.word()))
         .map(|(index, _)| index)
         .collect();
     let base = starts.first().copied().unwrap_or(sections.len());
@@ -405,11 +356,11 @@ pub(crate) fn located<'a>(
             });
         }
     };
-    own.iter()
+    Ok(own
+        .iter()
         .chain(&sections[..base])
-        .find(|(name, ..)| named(*name, word))
-        .map(|entry| stored(image, *entry))
-        .transpose()
+        .find(|section| named(section.name, word))
+        .map(stored))
 }
 
 /// Append `payloads` to `stub`, and the start of one more section — `last` —
@@ -454,76 +405,70 @@ pub fn open<'a>(
 /// systemd's and sections of this module's make.
 pub fn stub_of(image: &[u8]) -> Result<Vec<u8>, Error> {
     let bad = |why: &str| Error::Unreadable(why.to_owned());
-    let get16 = |offset: usize| {
-        image
-            .get(offset..)
-            .and_then(<[u8]>::first_chunk)
-            .map(|bytes| u16::from_le_bytes(*bytes))
-            .ok_or_else(|| bad("its headers are cut short"))
-    };
-    let get32 = |offset: usize| {
-        image
-            .get(offset..)
-            .and_then(<[u8]>::first_chunk)
-            .map(|bytes| u32::from_le_bytes(*bytes))
-            .ok_or_else(|| bad("its headers are cut short"))
-    };
-    if image.get(..2) != Some(b"MZ".as_slice()) {
-        return Err(bad("it is not a PE image"));
-    }
-    let signature = get32(0x3c)? as usize;
-    if image.get(signature..signature + 4) != Some(b"PE\0\0".as_slice()) {
-        return Err(bad("it is not a PE image"));
-    }
-    let coff = signature + 4;
-    let count = usize::from(get16(coff + 2)?);
-    let optional = coff + 20;
-    let optional_size = usize::from(get16(coff + 16)?);
-    if get16(optional)? != 0x20b {
+    let headers = pe::read(image).map_err(unreadable)?;
+    if headers.optional_header.kind != pe::Kind::Pe32Plus {
         return Err(bad("it is not a 64-bit PE image"));
     }
-    let table = optional + optional_size;
-    let ours: Vec<&str> = Section::ALL.iter().map(|section| section.word()).collect();
-    let name_of = |index: usize| -> Result<String, Error> {
-        let at = table + index * SECTION_HEADER_SIZE as usize;
-        let bytes = image
-            .get(at..at + 8)
-            .ok_or_else(|| bad("its section table is cut short"))?;
-        let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(8);
-        Ok(String::from_utf8_lossy(&bytes[..end]).into_owned())
+    let ours = |section: &pe::Section<'_>| {
+        Section::ALL
+            .iter()
+            .any(|known| named(section.name, known.word()))
     };
-    let first = (0..count)
-        .map(|index| name_of(index).map(|name| ours.contains(&name.as_str())))
-        .collect::<Result<Vec<bool>, Error>>()?
-        .iter()
-        .position(|ours| *ours)
+    let first = (0..headers.file_header.number_of_sections)
+        .zip(&headers.sections)
+        .find_map(|(index, section)| ours(section).then_some(index))
         .ok_or_else(|| bad("it has no section a UKI carries"))?;
-    for index in first..count {
-        if !ours.contains(&name_of(index)?.as_str()) {
-            return Err(bad("a section of the stub's after the UKI's own"));
-        }
+    let added = &headers.sections[usize::from(first)..];
+    if !added.iter().all(ours) {
+        return Err(bad("a section of the stub's after the UKI's own"));
     }
-    let header = |index: usize| table + index * SECTION_HEADER_SIZE as usize;
-    let start_in_memory = get32(header(first) + 12)?;
-    let start_in_file = get32(header(first) + 20)? as usize;
-    let added: u32 = (first..count)
-        .map(|index| get32(header(index) + 16))
-        .sum::<Result<u32, Error>>()?;
+    let opening = &added[0];
+    let start_in_file = opening.pointer_to_raw_data as usize;
+    let table_end = headers.section_table_end();
+    if start_in_file < table_end {
+        return Err(bad(
+            "its first section of a UKI's begins inside its headers",
+        ));
+    }
+    // Past what a u32 says, the initialised data's size saturates to nought
+    // either way.
+    let added_raw = added
+        .iter()
+        .map(|section| u64::from(section.size_of_raw_data))
+        .sum::<u64>();
+    let added_raw = u32::try_from(added_raw).unwrap_or(u32::MAX);
 
-    let mut stub = image
-        .get(..start_in_file)
-        .ok_or_else(|| bad("its first section is past its end"))?
-        .to_vec();
-    stub[header(first)..header(count)].fill(0);
-    let first_count = u16::try_from(first).map_err(|_| bad("too many sections"))?;
-    stub[coff + 2..coff + 4].copy_from_slice(&first_count.to_le_bytes());
-    put32(&mut stub, optional + 56, start_in_memory);
-    let initialised = get32(optional + 8)?.saturating_sub(added);
-    put32(&mut stub, optional + 8, initialised);
-    // The certificate table, the fifth data directory: a signature is over
-    // the whole image, and the image made again is signed again, if at all.
-    stub[optional + 144..optional + 152].fill(0);
-    put32(&mut stub, optional + 64, 0);
+    // Within: every section's data is in the file, as the reader held it,
+    // and the headers end before the first's.
+    let mut stub = image[..start_in_file].to_vec();
+    stub[opening.at..table_end].fill(0);
+    let count = headers.file_header.at + pe::NUMBER_OF_SECTIONS;
+    stub[count..count + 2].copy_from_slice(&first.to_le_bytes());
+    let optional = headers.optional_header.at;
+    put32(
+        &mut stub,
+        optional + pe::SIZE_OF_IMAGE,
+        opening.virtual_address,
+    );
+    let initialised = headers
+        .optional_header
+        .size_of_initialised_data
+        .saturating_sub(added_raw);
+    put32(
+        &mut stub,
+        optional + pe::SIZE_OF_INITIALISED_DATA,
+        initialised,
+    );
+    // The certificate table: a signature is over the whole image, and the
+    // image made again is signed again, if at all.
+    if let Some(table) = headers
+        .optional_header
+        .directories
+        .get(pe::CERTIFICATE_TABLE)
+    {
+        stub[table.at..table.at + 8].fill(0);
+    }
+    put32(&mut stub, optional + pe::CHECKSUM, 0);
     Ok(stub)
 }
 
@@ -785,15 +730,12 @@ impl Open<'_> {
 /// is the only thing that executes.
 const CHARACTERISTICS: u32 = 0x0000_0040 | 0x4000_0000;
 
-/// Size of one `IMAGE_SECTION_HEADER`.
 /// The largest stub read: well past any real one, and small enough that
 /// nothing added to an offset in it runs past a u32.
 const STUB_LIMIT: usize = 16 << 20;
 
-/// Where a stub's sections may end, in memory and in the file.
+/// Where a stub's sections may end in memory.
 const SECTION_END_LIMIT: u64 = 1 << 31;
-
-const SECTION_HEADER_SIZE: u32 = 40;
 
 /// What we are about to write into the section table.
 #[derive(Debug)]
@@ -805,17 +747,19 @@ struct SectionHeader {
     pointer_to_raw_data: u32,
 }
 
-/// The parts of a PE32+ header we need. Nothing else is read, and nothing that
-/// is read is trusted without a bounds check first: the stub is a file on the
-/// build machine and a malformed one must produce a message, not a panic.
+/// What a UKI is laid out by, of its stub's headers as [`pe::read`] reads
+/// them: the stub is a file on the build machine, and a malformed one must
+/// produce a message, not a panic.
 #[derive(Debug)]
 struct Pe {
-    optional_header: u32,
-    section_table: u32,
+    file_header: usize,
+    optional_header: usize,
+    section_table: usize,
     number_of_sections: u16,
     section_alignment: u32,
     file_alignment: u32,
     size_of_headers: u32,
+    size_of_initialised_data: u32,
     first_section_data: u32,
     sections: Vec<(u32, u32, u32, u32)>,
 }
@@ -831,90 +775,35 @@ impl Pe {
                 raw.len()
             )));
         }
-        let at = |offset: u32, len: u32| -> Result<&[u8], Error> {
-            let start = u64::from(offset);
-            let end = start + u64::from(len);
-            usize::try_from(start)
-                .ok()
-                .zip(usize::try_from(end).ok())
-                .and_then(|(start, end)| raw.get(start..end))
-                .ok_or_else(|| Error::Stub(format!("truncated at offset {offset}")))
-        };
-        let u16_at = |offset: u32| -> Result<u16, Error> {
-            Ok(u16::from_le_bytes(
-                at(offset, 2)?.try_into().unwrap_or([0; 2]),
-            ))
-        };
-        let u32_at = |offset: u32| -> Result<u32, Error> {
-            Ok(u32::from_le_bytes(
-                at(offset, 4)?.try_into().unwrap_or([0; 4]),
-            ))
-        };
-
-        if u16_at(0)? != 0x5A4D {
-            return Err(Error::Stub("no MZ signature: not a PE binary".to_owned()));
-        }
-        let pe_header = u32_at(0x3C)?;
-        if u32_at(pe_header)? != 0x0000_4550 {
-            return Err(Error::Stub(
-                "no PE signature where the MZ header points".to_owned(),
-            ));
-        }
-
-        let coff = pe_header + 4;
-        let number_of_sections = u16_at(coff + 2)?;
-        let size_of_optional_header = u32::from(u16_at(coff + 16)?);
-        let optional_header = coff + 20;
-
-        if u16_at(optional_header)? != 0x20B {
+        let headers = pe::read(raw).map_err(|error| Error::Stub(atomos_error::said(&error)))?;
+        let optional = &headers.optional_header;
+        if optional.kind != pe::Kind::Pe32Plus {
             return Err(Error::Stub(
                 "not PE32+; a UKI is 64-bit and the stub must be too".to_owned(),
             ));
         }
-
-        let section_alignment = u32_at(optional_header + 32)?;
-        let file_alignment = u32_at(optional_header + 36)?;
-        let size_of_headers = u32_at(optional_header + 60)?;
-        if section_alignment == 0 || file_alignment == 0 {
+        if optional.section_alignment == 0 || optional.file_alignment == 0 {
             return Err(Error::Stub("an alignment of zero".to_owned()));
         }
 
-        let section_table = optional_header + size_of_optional_header;
-        let mut sections = Vec::with_capacity(number_of_sections as usize);
-        for index in 0..u32::from(number_of_sections) {
-            let entry = section_table + index * SECTION_HEADER_SIZE;
-            let virtual_size = u32_at(entry + 8)?;
-            let virtual_address = u32_at(entry + 12)?;
-            let size_of_raw_data = u32_at(entry + 16)?;
-            let pointer_to_raw_data = u32_at(entry + 20)?;
-            // Where each section ends is added up and aligned below; a stub
-            // whose sections end past this is not one, and refusing it here
-            // is what keeps that arithmetic from wrapping.
-            let ends = [
-                u64::from(virtual_address) + u64::from(virtual_size),
-                u64::from(pointer_to_raw_data) + u64::from(size_of_raw_data),
-            ];
-            if ends.iter().any(|&end| end > SECTION_END_LIMIT) {
+        let mut sections = Vec::with_capacity(headers.sections.len());
+        for (index, section) in headers.sections.iter().enumerate() {
+            // Where each section ends in memory is added up and aligned
+            // below; a stub whose sections end past this is not one, and
+            // refusing it here is what keeps that arithmetic from wrapping.
+            // In the file each ends within the stub, as the reader held it.
+            let end = u64::from(section.virtual_address) + u64::from(section.virtual_size);
+            if end > SECTION_END_LIMIT {
                 return Err(Error::Stub(format!(
                     "section {index} ends past {} MiB, which no stub's does",
                     SECTION_END_LIMIT >> 20
                 )));
             }
-            // And its bytes are in the file: a stub cut short after its
-            // headers would otherwise be padded with zeros where its code was,
-            // and the firmware would jump into them with nothing said.
-            if ends[1] > raw.len() as u64 {
-                return Err(Error::Stub(format!(
-                    "section {index}'s data ends at byte {}, and the stub has {}: it was cut short",
-                    ends[1],
-                    raw.len()
-                )));
-            }
             sections.push((
-                virtual_size,
-                virtual_address,
-                size_of_raw_data,
-                pointer_to_raw_data,
+                section.virtual_size,
+                section.virtual_address,
+                section.size_of_raw_data,
+                section.pointer_to_raw_data,
             ));
         }
 
@@ -926,15 +815,17 @@ impl Pe {
             .iter()
             .filter(|&&(.., size_of_raw_data, _)| size_of_raw_data > 0)
             .map(|&(.., pointer_to_raw_data)| pointer_to_raw_data)
-            .fold(size_of_headers, u32::min);
+            .fold(optional.size_of_headers, u32::min);
 
         Ok(Self {
-            optional_header,
-            section_table,
-            number_of_sections,
-            section_alignment,
-            file_alignment,
-            size_of_headers,
+            file_header: headers.file_header.at,
+            optional_header: optional.at,
+            section_table: headers.section_table(),
+            number_of_sections: headers.file_header.number_of_sections,
+            section_alignment: optional.section_alignment,
+            file_alignment: optional.file_alignment,
+            size_of_headers: optional.size_of_headers,
+            size_of_initialised_data: optional.size_of_initialised_data,
             first_section_data,
             sections,
         })
@@ -943,7 +834,7 @@ impl Pe {
     /// The section table grows into the space before the first section's data.
     /// How much of that space there is was fixed when the stub was linked.
     fn room_for(&self, wanted: usize) -> Result<u16, Error> {
-        let available = self.first_section_data.saturating_sub(self.section_table);
+        let available = (self.first_section_data as usize).saturating_sub(self.section_table);
         let capacity = u16::try_from(available / SECTION_HEADER_SIZE).unwrap_or(u16::MAX);
         let refuse = || Error::NoHeaderRoom {
             capacity,
@@ -986,9 +877,8 @@ impl Pe {
         added: u16,
         size_of_image: u32,
     ) {
-        let mut entry = (self.section_table
-            + u32::from(self.number_of_sections) * SECTION_HEADER_SIZE)
-            as usize;
+        let mut entry =
+            self.section_table + usize::from(self.number_of_sections) * SECTION_HEADER_SIZE;
         for header in headers {
             let mut name = [0u8; 8];
             name[..header.name.len()].copy_from_slice(header.name.as_bytes());
@@ -1001,22 +891,25 @@ impl Pe {
             // NumberOfLinenumbers: zero for a section that is only data.
             image[entry + 24..entry + 36].fill(0);
             put32(image, entry + 36, CHARACTERISTICS);
-            entry += SECTION_HEADER_SIZE as usize;
+            entry += SECTION_HEADER_SIZE;
         }
 
         let count = self.number_of_sections + added;
-        let coff = self.optional_header - 20;
-        image[coff as usize + 2..coff as usize + 4].copy_from_slice(&count.to_le_bytes());
-        put32(image, self.optional_header as usize + 56, size_of_image);
+        let at = self.file_header + pe::NUMBER_OF_SECTIONS;
+        image[at..at + 2].copy_from_slice(&count.to_le_bytes());
+        put32(
+            image,
+            self.optional_header + pe::SIZE_OF_IMAGE,
+            size_of_image,
+        );
 
         // SizeOfInitializedData describes the same bytes the new sections
         // hold; leaving it behind would make the header contradict the table.
         let added: u32 = headers.iter().map(|h| h.size_of_raw_data).sum();
-        let previous = get32(image, self.optional_header as usize + 8);
         put32(
             image,
-            self.optional_header as usize + 8,
-            previous.saturating_add(added),
+            self.optional_header + pe::SIZE_OF_INITIALISED_DATA,
+            self.size_of_initialised_data.saturating_add(added),
         );
     }
 }
@@ -1028,7 +921,7 @@ impl Pe {
 /// stale checksum is the kind of thing that works everywhere until it meets
 /// the one implementation that checks.
 fn write_checksum(image: &mut [u8], pe: &Pe) {
-    rechecksum(image, pe.optional_header as usize + 64);
+    rechecksum(image, pe.optional_header + pe::CHECKSUM);
 }
 
 /// The checksum at `field` made the image's again: after the UKI is laid
@@ -1078,10 +971,6 @@ fn align_up(value: u64, alignment: u32) -> u64 {
 
 fn put32(buffer: &mut [u8], offset: usize, value: u32) {
     buffer[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-}
-
-fn get32(buffer: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes(buffer[offset..offset + 4].try_into().unwrap_or([0; 4]))
 }
 
 #[cfg(test)]

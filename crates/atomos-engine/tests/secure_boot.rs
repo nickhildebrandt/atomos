@@ -6,6 +6,8 @@
 //! Whether firmware boots what is signed is the acceptance tests', under
 //! OVMF with Secure Boot on.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
@@ -243,6 +245,53 @@ fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
     assert!(signer.sign(pe32_plus()).is_ok());
     let (_, another) = atomos_engine::secure_boot::made_for_a_project("lobby").expect("again");
     assert_ne!(another, certificate, "every project's its own");
+}
+
+/// Verifies: REQ-SIGN-198. Technique: golden comparison. Oracle: reference.
+/// RSA PKCS #1 v1.5 is deterministic, so one key and certificate sign one
+/// module and one image as the same bytes, every run: a kernel module's
+/// PKCS #7 and Authenticode's `SignedData`, held to the goldens of
+/// `tests/golden/secure_boot/`. The key and certificate are OpenSSL's
+/// (`tests/fixtures/secure_boot/README.md`); the goldens were blessed
+/// (`ATOMOS_BLESS=1`) from the writer the oracles below hold to `sign-file`,
+/// `sbverify` and OpenSSL's `cms -verify`, which a new blessing asks of the
+/// new bytes again.
+#[test]
+fn a_fixed_key_signs_a_module_and_an_image_as_the_bytes_blessed() {
+    let text = |name| String::from_utf8(common::fixture("secure_boot", name)).expect("PEM");
+    let db = Signer::new(&text("db.key"), &text("db.crt"))
+        .expect("the fixture's key and its certificate");
+    let module = a_module();
+    let signed_module = db.sign_module(&module).expect("signed");
+    let (body, pkcs7) = split_module(&signed_module);
+    assert_eq!(body, module.as_slice(), "the module itself is untouched");
+    let signed_image = db.sign(pe32_plus()).expect("signed");
+    let (_, authenticode) = atomos_image::authenticode::signed(&signed_image).expect("signed");
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/secure_boot");
+    let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
+    for (name, made) in [
+        ("module.p7s", pkcs7),
+        ("authenticode.p7s", authenticode.as_slice()),
+    ] {
+        let path = golden.join(name);
+        if blessing {
+            std::fs::create_dir_all(&golden).expect("the goldens' directory");
+            std::fs::write(&path, made).expect("the golden written");
+        }
+        let kept = std::fs::read(&path).unwrap_or_else(|error| {
+            panic!(
+                "{} could not be read; ATOMOS_BLESS=1 writes it: {}",
+                path.display(),
+                atomos_error::said(&error)
+            )
+        });
+        assert!(
+            kept == made,
+            "{} is other than the signer writes now; ATOMOS_BLESS=1 writes it again, once the \
+             oracles of sign-file, sbverify and OpenSSL believe the new bytes",
+            path.display()
+        );
+    }
 }
 
 // --- held to sbverify ------------------------------------------------------

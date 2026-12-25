@@ -29,7 +29,7 @@ fn an_address_with_a_scheme_is_opened_as_it_is() {
     assert_eq!(
         Link::read("sip:anna@example.org", Some(Flavour::Call), None, HOST)
             .map(|link| link.address()),
-        Ok("sip:anna@example.org".to_owned())
+        Ok(Ok("sip:anna@example.org".to_owned()))
     );
     assert_eq!(
         Link::read("man:bash", Some(Flavour::Name), None, HOST),
@@ -201,8 +201,14 @@ fn what_is_no_address_is_refused() {
 #[test]
 fn a_file_s_address_escapes_what_a_path_may_not_hold() {
     let link = Link::File(PathBuf::from("/home/anna/50% Rabatt/\u{e4}"));
-    assert_eq!(link.address(), "file:///home/anna/50%25%20Rabatt/%C3%A4");
-    assert_eq!(Link::read(&link.address(), None, None, HOST), Ok(link));
+    let address = link.address().expect("an absolute path");
+    assert_eq!(address, "file:///home/anna/50%25%20Rabatt/%C3%A4");
+    assert_eq!(Link::read(&address, None, None, HOST), Ok(link));
+    // A relative path, which no link read holds, has no `file` URI.
+    assert_eq!(
+        Link::File(PathBuf::from("anna/x")).address(),
+        Err(atomos_uri::file::NotAbsolute)
+    );
 }
 
 #[test]
@@ -236,6 +242,7 @@ proptest! {
         let segments: Vec<String> = segments.into_iter().filter(|segment| segment != "." && segment != "..").collect();
         prop_assume!(!segments.is_empty());
         let link = Link::File(PathBuf::from(format!("/{}", segments.join("/"))));
-        prop_assert_eq!(Link::read(&link.address(), None, None, HOST), Ok(link));
+        let address = link.address().expect("an absolute path");
+        prop_assert_eq!(Link::read(&address, None, None, HOST), Ok(link));
     }
 }

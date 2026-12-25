@@ -89,7 +89,8 @@ atomos-synthetic = { workspace = true }
 # the parent's end heard, the mask of permissions fixed, a file replaced
 # and a name moved the one way (§5d rule 52): the calls beneath
 # atomos-syscall, so that the driver builds while atomos-syscall does not
-# (decisions 0059 and 0200).
+# (decisions 0059 and 0200); and the machine's memory, read by the one
+# parser of /proc/meminfo (§5d rule 28).
 atomos-syscall-process = { workspace = true }
 # The answer line every test daemon says of a claim, read by its one
 # definition: the claims a run's machine tests kept in their records,

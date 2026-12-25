@@ -2,7 +2,8 @@
 
 //! Which unit may have which entry of the vault, and which may keep one in
 //! it (Q-115, Q-128): the table the build writes beside the image's units,
-//! a file for each part of the image that asks, under [`TABLES`].
+//! a file for each part of the image that asks, under
+//! [`atomos_vault::CREDENTIAL_TABLES`].
 //!
 //! A line is tab-separated:
 //!
@@ -49,9 +50,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_error::said;
-
-/// Where the tables are: a file for each part of the image that asks.
-pub const TABLES: &str = "/etc/atomos/credentials.d";
 
 /// Which unit may have which entry, and which may keep one.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

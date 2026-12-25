@@ -579,7 +579,7 @@ fn seal(descriptor: &mut [u8], identifier: u16, location: u32, length: usize) {
     // Version 2: ECMA-167's second edition, which NSR02 names.
     descriptor[2..4].copy_from_slice(&2u16.to_le_bytes());
     let body = sixteen(length - 16);
-    let sum = crc(&descriptor[16..length]);
+    let sum = atomos_crc::ITU_T.checksum(&descriptor[16..length]);
     descriptor[8..10].copy_from_slice(&sum.to_le_bytes());
     descriptor[10..12].copy_from_slice(&body.to_le_bytes());
     descriptor[12..16].copy_from_slice(&location.to_le_bytes());
@@ -593,20 +593,6 @@ pub(crate) fn checksum(tag: &[u8]) -> u8 {
         .enumerate()
         .filter(|(index, _)| *index != 4)
         .fold(0u8, |sum, (_, byte)| sum.wrapping_add(*byte))
-}
-
-/// The CRC ECMA-167 names, ITU-T's (CCITT's): x^16 + x^12 + x^5 + 1, from
-/// 0, the most significant bit first (3/7.2.6).
-pub(crate) fn crc(bytes: &[u8]) -> u16 {
-    bytes.iter().fold(0u16, |crc, byte| {
-        (0..8).fold(crc ^ (u16::from(*byte) << 8), |crc, _| {
-            if crc & 0x8000 == 0 {
-                crc << 1
-            } else {
-                (crc << 1) ^ 0x1021
-            }
-        })
-    })
 }
 
 /// A character set specification of OSTA's compressed Unicode (UDF
@@ -702,7 +688,7 @@ mod tests {
 
     use super::{
         AUTORUN, BLOCK, EXTENT, EXTENT_LENGTH, Image, LARGE, LARGE_BLOCKS, NOTE, SECTOR, SECTORS,
-        checksum, crc, eight, sixteen, tail, thirty_two, windows_style,
+        checksum, eight, sixteen, tail, thirty_two, windows_style,
     };
 
     /// A little-endian number of `width` bytes at `at` of `bytes`.
@@ -731,7 +717,7 @@ mod tests {
         assert_eq!(checksum(tag), tag[4], "the checksum at byte {at}");
         let length = index(number(tag, 10, 2));
         assert_eq!(
-            u64::from(crc(&bytes[at + 16..at + 16 + length])),
+            u64::from(atomos_crc::ITU_T.checksum(&bytes[at + 16..at + 16 + length])),
             number(tag, 8, 2),
             "the CRC at byte {at}"
         );
@@ -818,11 +804,10 @@ mod tests {
     }
 
     #[test]
-    fn the_crc_is_itu_t_s_as_ecma_167_names_it() {
-        // CRC-16/XMODEM's check value: poly 0x1021, from 0, not reflected.
-        assert_eq!(crc(b"123456789"), 0x31c3);
-        assert_eq!(crc(b""), 0);
-        // The checksum leaves out its own byte.
+    fn the_tag_s_checksum_leaves_out_its_own_byte() {
+        // ECMA-167 3/7.2.3: the sum of bytes 0 to 3 and 5 to 15, modulo
+        // 256. The tag's CRC is atomos-crc's, held there to ECMA-167's
+        // worked example.
         assert_eq!(checksum(&[1, 2, 3, 4, 200, 5]), 15);
     }
 
