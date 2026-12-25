@@ -722,8 +722,7 @@ breaker_list_unbroken_check() {
 # run relies on it: a row that allows a check whose tool or device is
 # missing is refused -- the machine is set up wrong, and ci/host-setup.sh
 # sets it up -- and each skip the pipeline makes by design is allowed: stage
-# 3's outstanding checks, as stage_outstanding says them, and the variants
-# no machine can boot yet, as the acceptance tests say them. A row with no
+# 3's outstanding checks, as stage_outstanding says them. A row with no
 # why, or twice, is refused too.
 check_skips_allowed() {
     ask_breakers check_skips_allowed || return
@@ -760,18 +759,16 @@ check_skips_allowed() {
     local allowed=()
     mapfile -t allowed < <(declare -f stage_outstanding | sed -nE 's/^[[:space:]]*skip "(.*)";?$/\1/p')
     [ "${#allowed[@]}" -gt 0 ] || fail "stage_outstanding says no skip, and the allowed skips' fixed cases read theirs from it (§10)"
-    allowed+=("L3-L4 tests: atomos-cli/qemu: every_variant: a-sealed-router: its networks' secrets are in a vault a TPM opens, which the installer seals and is not built")
     for reason in "${allowed[@]}"; do
         skip_allowed "$reason" "$list" >/dev/null \
             || fail "ci/skips-allowed.tsv refuses what the pipeline skips by design: \"$reason\" (§10)"
     done
 
     # A test that says `skipped: ` passes where it did not run, and the run
-    # reads the line as a skip: a test runs, or fails. The two that leave a
-    # case out by design: the variants no machine can boot yet, whose reason
-    # the list allows, and the long run, which the pipeline itself leaves
+    # reads the line as a skip: a test runs, or fails. The one that leaves a
+    # case out by design: the long run, which the pipeline itself leaves
     # out but in the release tier, where it runs (RELEASE_TIER_TESTS).
-    local printers=" crates/atomos-cli/tests/acceptance/variants.rs crates/atomos-cli/tests/qemu.rs "
+    local printers=" crates/atomos-cli/tests/qemu.rs "
     local files status=0 printed
     mapfile -t files < <(tracked_files 'crates/*.rs')
     if [ "${#files[@]}" -gt 0 ]; then
@@ -6394,8 +6391,10 @@ run_acceptance() {
     done < <(needs_of "$memory" "${tests[@]}")
     # An acceptance test's: a quarter of an hour at the least; where it
     # never passed, an hour (no limit holds the tier as a whole, F14), in
-    # the release tier a night's eight -- the pairwise variants, every one
-    # booted, take hours.
+    # the release tier a night's eight -- the release tier's own tests and
+    # every pairwise variant disturbed and broken run there alone: the long
+    # run went 4,270 s and 5,369 s before it failed (atomos-build, 12-22 and
+    # 12-23), and a variant took up to 4,454 s by itself (v6, 2026-12-24).
     local unmeasured=3600
     [ "$TIER" = release ] && unmeasured=28800
     while IFS=$'\t' read -r held name; do
@@ -6510,12 +6509,15 @@ acceptance_admitted() {
 # module alone. Which they are is the driver's (`cargo xtask gating`), the
 # one reading of a program's listing, which is handed every argument after
 # the program; one that cannot be read or made fails, and so does a module
-# that holds none, never a run of no tests.
+# that holds none, never a run of no tests. Listed told the tier, as each
+# test is run told it: a program that makes its tests as it runs lists
+# those of the tier (the pairwise variants, every one in the release tier).
 tests_to_run() {
     local ignored listed=1 gated=1
     ignored="$(mktemp)" || return 1
-    if "$1" --list --ignored --format terse >"$ignored" 2>/dev/null; then
-        "$1" --list --format terse 2>/dev/null | "$ATOMOS_CI_DRIVER" gating "${@:2}" "$ignored"
+    if ATOMOS_TIER="$TIER" "$1" --list --ignored --format terse >"$ignored" 2>/dev/null; then
+        ATOMOS_TIER="$TIER" "$1" --list --format terse 2>/dev/null \
+            | "$ATOMOS_CI_DRIVER" gating "${@:2}" "$ignored"
         listed="${PIPESTATUS[0]}" gated="${PIPESTATUS[1]}"
     fi
     rm -f "$ignored"
