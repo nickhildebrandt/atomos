@@ -33,11 +33,14 @@ msgstr "تێپەڕەوشە"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "ببورە، ئەوە کاری نەکرد. تکایە هەوڵبدە رەوە"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "ڕێگەپێدان بەردەست نییە: ناتوانرێت پەیوەندی بە خزمەتگوزاریی ڕێگەپێدانەوە بکرێت."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "ناتوانرێت ئەم وەڵامە بدرێت: زۆر درێژە یان هێڵێکی نوێی تێدایە."
 
+# Taken from GNOME's gcr catalogue (main, f54fba95d659).
 msgid "Identity"
-msgstr ""
+msgstr "ناسنامە"

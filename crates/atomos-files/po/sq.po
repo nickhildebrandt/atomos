@@ -91,7 +91,7 @@ msgstr "Shfaq file e paduks_hëm"
 msgid "_Open"
 msgstr "_Hap"
 
-msgid "Open in New _Tab"
+msgid "Open in New T_ab"
 msgstr "Hap në një s_kedë të re"
 
 msgid "Open in New _Window"
@@ -118,7 +118,7 @@ msgstr ""
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "_Earlier Versions"
