@@ -13,7 +13,9 @@ use adw::prelude::*;
 use atomos_clocks::application::PROGRAM;
 use atomos_desktop_kit::help;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{conformance, picture, warnings};
+use atomos_journal::Priority;
 
 use crate::{registered, said, scratch, test, toasted, window};
 
@@ -51,7 +53,7 @@ fn conforms() {
 }
 
 /// Help where the manual is not installed says so in a toast of the
-/// Clocks' window.
+/// Clocks' window and in the journal.
 fn help_said() {
     let window = window("world");
     let nowhere = scratch("clocks-help-");
@@ -61,6 +63,8 @@ fn help_said() {
         help::page(nowhere.path(), &PROGRAM),
     ));
     toasted(&window, "The manual is not installed");
+    let failure = journal::awaited(Sought::Failure("help"));
+    assert_eq!(failure.priority(), Priority::Warning);
     window.destroy();
 }
 

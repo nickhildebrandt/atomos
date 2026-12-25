@@ -9,10 +9,12 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_document_scanner::messages;
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
 use atomos_document_scanner_model::scanner::{Condition, Key, Refusal};
+use atomos_journal::Priority;
 use atomos_varlink::message::Reply;
 use serde_json::{Value, json};
 
@@ -149,9 +151,17 @@ fn scan_once(window: &Window) {
     until("the scan ends", || !window.scanning());
 }
 
+/// Waits for the scan service's refusal said to the journal, a warning.
+fn refusal_said() {
+    let refusal = journal::awaited(Sought::Failure("the scan service refused"));
+    assert_eq!(refusal.priority(), Priority::Warning);
+}
+
 /// Each refusal of a scan is said with its heading and what to do, and
 /// leaves no page; a reply not of the interface is said as a service not
-/// understood; one the service says was cancelled is said as nothing.
+/// understood; one the service says was cancelled is said as nothing in
+/// the window. The journal holds each, the cancelled one too, as a
+/// warning.
 fn every_refusal() {
     let refusals = scan_refusals();
     let service = ScanService::serving(Script::one_scanner());
@@ -171,6 +181,7 @@ fn every_refusal() {
     for (_, refused) in &refusals {
         scan_once(&window);
         assert_eq!(alert(&window), advised(refused), "{refused:?}");
+        refusal_said();
         dismissed(&window);
     }
     scan_once(&window);
@@ -181,8 +192,10 @@ fn every_refusal() {
             text(advice::SERVICE_FAILED)
         )
     );
+    refusal_said();
     dismissed(&window);
     scan_once(&window);
+    refusal_said();
     idle(&window);
     assert!(window.visible_dialog().is_none());
     assert_eq!(window.pages(), []);
@@ -190,7 +203,8 @@ fn every_refusal() {
     window.destroy();
 }
 
-/// A scanner that cannot say what it can do is said so, and cannot scan.
+/// A scanner that cannot say what it can do is said so, in the window and
+/// in the journal as a warning, and cannot scan.
 fn capabilities_refused() {
     let mut script = Script::one_scanner();
     script.answer_capabilities(
@@ -205,6 +219,7 @@ fn capabilities_refused() {
     );
     window.present();
     assert_eq!(alert(&window), advised(&Refusal::Unreachable));
+    refusal_said();
     dismissed(&window);
     assert!(!super::enabled(&window, "win.scan"));
     window.destroy();
@@ -319,7 +334,8 @@ fn changed_key() {
     window.destroy();
 }
 
-/// A confirmation the service refuses is said with what to do.
+/// A confirmation the service refuses is said with what to do; the
+/// journal holds the key's refusal and the confirmation's, as warnings.
 fn confirmation_refused() {
     let mut script = Script::one_scanner();
     script.capabilities = vec![(
@@ -340,8 +356,11 @@ fn confirmation_refused() {
         atomos_document_scanner::scanning::Scanning::at(service.socket()),
     );
     window.present();
+    // The key nobody confirmed, said before the confirmation is asked.
+    refusal_said();
     respond(&window, &text(messages::CONFIRM));
     assert_eq!(alert(&window), advised(&Refusal::KeysUnavailable));
+    refusal_said();
     dismissed(&window);
     assert_eq!(service.calls("GetCapabilities").len(), 1);
     window.destroy();

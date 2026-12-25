@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
 use atomos_text_editor::page::Page;
@@ -790,10 +792,11 @@ fn not_autosaved() {
 
 /// Requirement: M12.22, a save by itself that fails is said once in a
 /// banner, and the document then saves itself no more until a save by
-/// hand succeeds, which takes the banner away. Technique: fault injection
-/// -- the file and its directory made read-only -- then state-based
-/// testing of the edits after. Oracle: the banner's title read back, the
-/// count of the document's saves, and the bytes of the file.
+/// hand succeeds, which takes the banner away; the journal holds it once,
+/// as a warning. Technique: fault injection -- the file and its directory
+/// made read-only -- then state-based testing of the edits after. Oracle:
+/// the banner's title read back, the count of the document's saves, the
+/// journal's entries, and the bytes of the file.
 fn autosave_failed() {
     let scratch = scratch();
     let window = window();
@@ -818,6 +821,8 @@ fn autosave_failed() {
         "{title}"
     );
     assert_eq!(saves.get(), 1);
+    let failure = journal::awaited(Sought::Failure("saving a document by itself"));
+    assert_eq!(failure.priority(), Priority::Warning);
     document.insert_at_cursor("y");
     let edited = Instant::now();
     atomos_desktop_testkit::main_loop::ran_for(
@@ -826,6 +831,11 @@ fn autosave_failed() {
     settled();
     assert_eq!(saves.get(), 1, "no second save by itself");
     assert_eq!(revealed_banners(&page), vec![title], "said once");
+    assert_eq!(
+        journal::count(Sought::Failure("saving a document by itself")),
+        1,
+        "said once to the journal"
+    );
     mode(&directory, 0o755);
     mode(&path, 0o644);
     activate(&page, "page.save");

@@ -38,6 +38,10 @@ atomos-error = { workspace = true }
 # An app's PO file compiled into the MO file the C library reads, for a
 # test that shows the app in a language (decision 0105).
 atomos-gettext = { workspace = true }
+# The process's journal, given the harness's place before an app in the
+# tests' process says anything, and each entry kept with its fields for a
+# test to wait for (decision 0256).
+atomos-journal = { workspace = true }
 # The desktop's label colours, each measured as drawn against libadwaita's
 # accent colour of its word (decision 0267).
 atomos-label-colour = { workspace = true }
