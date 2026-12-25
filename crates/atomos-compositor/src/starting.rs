@@ -93,12 +93,15 @@ pub enum Error {
     /// The rule that follows the manager's name could not be made.
     #[error("the rule that follows the manager's name could not be made")]
     Rule(#[from] matching::Error),
-    /// The manager did not come onto the bus in time.
+    /// The manager did not come onto the bus within `bound`, the wait's.
     #[error(
         "the person's service manager did not come onto the session's bus within {} s",
-        MANAGER_COMES.as_secs()
+        .bound.as_secs_f64()
     )]
-    NoManager,
+    NoManager {
+        /// The longest the start waited for the manager.
+        bound: Duration,
+    },
 }
 
 /// How a start ended that was not refused.
@@ -197,7 +200,8 @@ fn unheld(error: &connection::Error) -> bool {
 }
 
 /// Asks the person's service manager on the bus at `address` to start
-/// `target`, waiting for the manager where nobody holds its name, unless
+/// `target`, waiting for the manager where nobody holds its name -- from
+/// the first time it was found missing, `bound` at the most -- unless
 /// `interlock` was closed first; every line said through `say`. Returns
 /// once the manager answered, the end closed the start, or the start
 /// failed.
@@ -205,9 +209,10 @@ pub fn start(
     address: &str,
     target: &str,
     interlock: &Interlock,
+    bound: Duration,
     mut say: impl FnMut(Priority, &str),
 ) {
-    match started(address, target, interlock, &mut say) {
+    match started(address, target, interlock, bound, &mut say) {
         Ok(Started::Asked) => say(
             Priority::Info,
             &format!(
@@ -230,12 +235,13 @@ pub fn start(
 }
 
 /// The start of `target` asked of the manager on the bus at `address`,
-/// once it holds its name, unless `interlock` is closed; the wait said
-/// through `say`.
+/// once it holds its name, within `bound` of the first time it did not,
+/// unless `interlock` is closed; the wait said through `say`.
 fn started(
     address: &str,
     target: &str,
     interlock: &Interlock,
+    bound: Duration,
     say: &mut impl FnMut(Priority, &str),
 ) -> Result<Started, Error> {
     let mut connection = Connection::open(address, REPLY_TIMEOUT)?;
@@ -263,11 +269,12 @@ fn started(
             Instant::now()
         });
         // Until the bus says the name is held: any other message, and the
-        // name's release, are passed over.
+        // name's release, are passed over, and the bound is counted from
+        // the wait's start, whatever came meanwhile.
         loop {
-            let left = MANAGER_COMES.saturating_sub(since.elapsed());
+            let left = bound.saturating_sub(since.elapsed());
             if left.is_zero() {
-                return Err(Error::NoManager);
+                return Err(Error::NoManager { bound });
             }
             if connection.receive(left)?.is_some_and(|said| came(&said)) {
                 break;
@@ -278,8 +285,9 @@ fn started(
 
 /// Asks, as the session's start, on a thread of its own, the person's
 /// service manager on the bus at `address` to start `target` unless
-/// `interlock` is closed first, where `session` is its session's display
-/// server; says [`NESTED`] where it is not. Every line said through `say`.
+/// `interlock` is closed first, waiting for the manager [`MANAGER_COMES`]
+/// at the most, where `session` is its session's display server; says
+/// [`NESTED`] where it is not. Every line said through `say`.
 ///
 /// # Errors
 ///
@@ -296,7 +304,7 @@ pub fn begin<S: Screen>(
     }
     std::thread::Builder::new()
         .name(String::from("starting"))
-        .spawn(move || start(&address, &target, &interlock, say))
+        .spawn(move || start(&address, &target, &interlock, MANAGER_COMES, say))
         .map(drop)
 }
 

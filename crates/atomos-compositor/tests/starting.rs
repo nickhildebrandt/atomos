@@ -12,10 +12,13 @@
 mod common;
 
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use atomos_compositor::session::Session;
-use atomos_compositor::starting::{self, Interlock};
-use atomos_dbus::message::Message;
+use atomos_compositor::starting::{self, Interlock, MANAGER_COMES};
+use atomos_dbus::connection::{BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
 use atomos_journal::Priority;
 use atomos_testkit::bus::{Bus, CLOSED};
 use atomos_testkit::timeout::Timeout;
@@ -31,9 +34,15 @@ const TARGET: &str = "atomos-desktop.target";
 /// What the start said, once it ended.
 fn said_by_the_start(address: &str) -> Vec<(Priority, String)> {
     let mut said = Vec::new();
-    starting::start(address, TARGET, &Interlock::new(), |priority, line| {
-        said.push((priority, line.to_owned()));
-    });
+    starting::start(
+        address,
+        TARGET,
+        &Interlock::new(),
+        MANAGER_COMES,
+        |priority, line| {
+            said.push((priority, line.to_owned()));
+        },
+    );
     said
 }
 
@@ -82,9 +91,15 @@ fn a_manager_not_yet_on_the_bus_is_waited_for_and_asked_once_it_came() {
     let address = bus.address().to_owned();
     let (lines, said) = mpsc::channel();
     let start = std::thread::spawn(move || {
-        starting::start(&address, TARGET, &Interlock::new(), |priority, line| {
-            let _sent = lines.send((priority, line.to_owned()));
-        });
+        starting::start(
+            &address,
+            TARGET,
+            &Interlock::new(),
+            MANAGER_COMES,
+            |priority, line| {
+                let _sent = lines.send((priority, line.to_owned()));
+            },
+        );
     });
     // Nobody holds the manager's name: that it waits is said, and nothing
     // more until the manager came.
@@ -113,6 +128,111 @@ fn a_manager_not_yet_on_the_bus_is_waited_for_and_asked_once_it_came() {
         starts()
     );
     start.join().expect("the start ended");
+}
+
+/// The unique name of the next connection to come onto the bus `watcher`
+/// is on, read from the bus's `NameOwnerChanged`, which `watcher` was
+/// made to hear before that connection opened.
+fn the_next_connection(watcher: &mut Connection) -> String {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        assert!(!left.is_zero(), "no connection came onto the bus");
+        let Some(signal) = watcher.receive(left).expect("the bus's word") else {
+            continue;
+        };
+        if let Ok([name, _, owner]) = signal.body()
+            && let (Some(name), Some(owner)) = (name.string(), owner.string())
+            && name.starts_with(':')
+            && name == owner
+        {
+            return name.to_owned();
+        }
+    }
+}
+
+#[test]
+fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_else_came() {
+    // A short bound, the test's: what MANAGER_COMES is to the compositor.
+    const BOUND: Duration = Duration::from_secs(2);
+    let bus = Bus::start("compositor-starting");
+    // The traffic's connection is open before the wait starts, so that its
+    // first message follows the wait's notice at once, and before the
+    // watcher listens, so that it is not taken for the start's.
+    let mut talker = bus.connect();
+    let mut watcher = bus.connect();
+    let names = MatchRule::new()
+        .kind(Kind::Signal)
+        .sender(BUS)
+        .and_then(|rule| rule.interface(BUS))
+        .and_then(|rule| rule.member("NameOwnerChanged"))
+        .and_then(|rule| rule.path(BUS_PATH))
+        .expect("a rule");
+    watcher
+        .add_match(&names, REPLY_TIMEOUT)
+        .expect("the bus's word of names heard");
+    let address = bus.address().to_owned();
+    let (lines, said) = mpsc::channel();
+    let start = std::thread::spawn(move || {
+        starting::start(
+            &address,
+            TARGET,
+            &Interlock::new(),
+            BOUND,
+            |priority, line| {
+                let _sent = lines.send((priority, line.to_owned()));
+            },
+        );
+    });
+    let waiting_one = the_next_connection(&mut watcher);
+    assert_eq!(
+        said.recv_timeout(Timeout::Answer.duration())
+            .expect("the wait said"),
+        (
+            Priority::Notice,
+            String::from(
+                "the person's service manager is not on the session's bus: atomos-desktop.target \
+                 starts once it is"
+            )
+        )
+    );
+    // Traffic of other names to the waiting start until it says its next
+    // line: a message each time 50 ms passed without one, for twenty
+    // bounds at the most. A bound counted again at each message would not
+    // run out while the traffic lasts.
+    let other = Message::signal("/org/example/Other", "org.example.Other", "Changed")
+        .and_then(|signal| signal.with_destination(&waiting_one))
+        .expect("a signal");
+    let began = Instant::now();
+    let mut sent = 0_usize;
+    let error = loop {
+        assert!(
+            began.elapsed() < BOUND * 20,
+            "the bound did not run out in twenty of it, {sent} messages of other names sent"
+        );
+        talker.send(&other, REPLY_TIMEOUT).expect("sent");
+        sent += 1;
+        match said.recv_timeout(Duration::from_millis(50)) {
+            Ok(line) => break line,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => panic!("the start ended unsaid"),
+        }
+    };
+    start.join().expect("the start ended");
+    assert!(sent >= 2, "only {sent} messages were sent in the wait");
+    assert_eq!(
+        error,
+        (
+            Priority::Error,
+            String::from(
+                "the person's graphical session could not be started, and none of its apps runs: \
+                 atomos-desktop.target was not started: the person's service manager did not \
+                 come onto the session's bus within 2 s"
+            )
+        )
+    );
+    // Exactly the two lines: nothing after the error.
+    assert_eq!(said.try_iter().collect::<Vec<_>>(), []);
 }
 
 #[test]
@@ -241,9 +361,15 @@ fn a_start_its_end_closed_first_asks_nothing_and_says_so() {
     let interlock = Interlock::new();
     interlock.clone().close();
     let mut said = Vec::new();
-    starting::start(bus.address(), TARGET, &interlock, |priority, line| {
-        said.push((priority, line.to_owned()));
-    });
+    starting::start(
+        bus.address(),
+        TARGET,
+        &interlock,
+        MANAGER_COMES,
+        |priority, line| {
+            said.push((priority, line.to_owned()));
+        },
+    );
     assert_eq!(
         said,
         [(
