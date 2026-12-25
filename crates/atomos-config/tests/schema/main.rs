@@ -55,6 +55,27 @@ fn refused_unread(read: Result<Config, Error>, source: &str) -> String {
             location: Some(_),
             ..
         }) => message,
+        // Several refusals, a field missing beside the value: each of them
+        // read where it is written.
+        Err(Error::Refusals(said))
+            if said.iter().all(|one| {
+                matches!(
+                    one,
+                    Error::Parse {
+                        location: Some(_),
+                        ..
+                    }
+                )
+            }) =>
+        {
+            said.iter()
+                .map(|one| match one {
+                    Error::Parse { message, .. } => message.as_str(),
+                    _ => "",
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
         Err(other) => panic!(
             "expected the value to be unreadable, got: {}",
             atomos_error::said(&other)

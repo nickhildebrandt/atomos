@@ -191,11 +191,13 @@ impl Dyndns {
                     path: path.to_owned(),
                     problem: "the record kept two ways".to_owned(),
                     primary: crate::error::Anchor {
+                        file: None,
                         location: at(server),
                         field: "dyndns.rfc2136".to_owned(),
                         note: format!("rfc2136: {}", server.value),
                     },
                     related: vec![crate::error::Anchor {
+                        file: None,
                         location: at(url),
                         field: "dyndns.dyndns2".to_owned(),
                         note: format!("dyndns2: {}", url.value),

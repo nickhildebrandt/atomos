@@ -594,3 +594,195 @@ proptest! {
         prop_assert_eq!(read.map(|order| order.line()), Ok(line));
     }
 }
+
+/// The office's project and its files, `gw01`'s line `line` written as
+/// `written`, read and assembled as `validate` reads them: every refusal,
+/// each shown as a person sees it, its lines read from the files' texts.
+/// `secret` with each of its letters and digits the next of its kind, so
+/// that each of its bytes differs: what does not depend on its bytes is
+/// the same of both.
+fn rotated(secret: &str) -> String {
+    secret
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Y' | b'0'..=b'8' => char::from(byte + 1),
+            b'Z' => 'A',
+            b'9' => '0',
+            other => char::from(other),
+        })
+        .collect()
+}
+
+fn the_office_refused(line: &str, written: &str) -> Option<String> {
+    let office = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
+    let text = |file: &str| std::fs::read_to_string(office.join(file)).expect("the office");
+    let gw01 = text("gw01.atomos.yaml");
+    assert_eq!(gw01.matches(line).count(), 1, "{line:?}");
+    let gw01 = gw01.replacen(line, written, 1);
+    let files = text("files.atomos.yaml");
+    let texts = [
+        ("atomos.project.yaml", text("atomos.project.yaml")),
+        ("gw01.atomos.yaml", gw01),
+        ("files.atomos.yaml", files),
+    ];
+    let source = |file: &str| {
+        texts
+            .iter()
+            .find(|(name, _)| *name == file)
+            .map(|(_, text)| text.clone())
+    };
+    let refused = (|| {
+        let read = project::read("atomos.project.yaml", &texts[0].1)?;
+        let mut machines = Vec::new();
+        for entry in &read.machines {
+            let file = entry.file();
+            let text = source(&file).expect("a file of the office");
+            machines.push((entry, file.clone(), project::image(&file, &text)?));
+        }
+        project::assemble_every(&read, "atomos.project.yaml", machines).map(|_| ())
+    })()
+    .err()?;
+    let mut said = refused.to_string();
+    for diagnostic in refused.diagnostics() {
+        let shown = diagnostic.rendered(&source);
+        writeln!(said, "{}\n{}", shown.header, shown.body.join("\n")).expect("written");
+    }
+    Some(said)
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-CONFIG-708. Technique: property. Oracle: invariant.
+    ///
+    /// The invariant's ground is the schema's marking of the fields a
+    /// secret is referred to in (`diagnostic::SECRET_FIELDS`, held to the
+    /// walk in `tests/schema_fields.rs`).
+    ///
+    /// A secret written where its reference belongs -- as it is, after
+    /// `vault:` as no name, in a list, in a table, as a table's key, in a
+    /// table on the lines below, quoted across two lines, beside a key
+    /// nobody knows, or under the key mistyped -- is refused, and no part
+    /// of it is in what the refusal says: not in its words, not in its
+    /// line. The oracle: the refusal of another secret, each of whose
+    /// bytes differs, says the same bytes.
+    #[test]
+    fn no_byte_of_a_secret_is_in_what_its_refusal_says(
+        secret in "ZQX[A-Z0-9]{5,20}",
+        longer in "[A-Z0-9]{1,8}",
+        place in 0..14_usize,
+    ) {
+        let written = |secret: &str| match place {
+            0 => format!("      password: {secret}\n"),
+            1 => format!("      password: vault:isp {secret}\n"),
+            2 => format!("      password: [{secret}]\n"),
+            3 => format!("      password: {{a: {secret}}}\n"),
+            4 => format!("      pasword: {secret}\n"),
+            // Where the grammar stops inside the line: a bad escape, a
+            // refused character, a colon it does not take.
+            5 => format!("      password: \"{secret}\\q\"\n"),
+            6 => format!("      password: {secret}\r\n"),
+            7 => format!("      password: {{{secret}:}}\n"),
+            8 => format!("      password: \"vault:{secret}\"\n"),
+            // A table where the secret's text belongs, its keys and values
+            // the secret's.
+            9 => format!("      password:\n        user: {secret}\n        {secret}: a\n"),
+            10 => format!("      password: {{{secret}: a}}\n"),
+            // A secret broken over two lines.
+            11 => format!("      password: \"vault:a\n        {secret}\"\n"),
+            // A key nobody knows beside a secret's field, on its line and
+            // on the next.
+            12 => format!("      password: {{ref: vault:a, typo: {secret}}}\n"),
+            _ => format!("      password: vault:pppoe-isp\n      pasword: {secret}\n"),
+        };
+        let refused = |secret: &str| {
+            let written = written(secret);
+            the_office_refused("      password: vault:pppoe-isp\n", &written)
+                .unwrap_or_else(|| panic!("{written:?} read"))
+        };
+        let said = refused(&secret);
+        prop_assert!(!said.contains(&secret[3..]), "{:?}:\n{said}", written(&secret));
+        let other = rotated(&secret);
+        prop_assert_eq!(&said, &refused(&other), "{:?}", written(&secret));
+        // Nor its length: a longer secret written the same way is said in
+        // as many characters.
+        let other = refused(&format!("{secret}{longer}"));
+        prop_assert_eq!(said.len(), other.len(), "{}\n{}", said, other);
+    }
+
+    /// Verifies: REQ-CONFIG-708. Technique: property. Oracle: invariant.
+    ///
+    /// Under every field a secret is referred to in
+    /// (`diagnostic::SECRET_FIELDS`), a value written as it is, quoted, in
+    /// a list, in a table in brackets or on the lines below -- its keys the
+    /// secret's too --, across two lines, beside a key nobody knows or a
+    /// comment is drawn as the same asterisks whatever it is: no byte of
+    /// it, and not its length, is in the line a refusal shows, wherever on
+    /// any line the refusal points. The oracle: another secret, each of
+    /// whose bytes differs, draws the same lines.
+    #[test]
+    fn no_byte_of_a_secret_under_any_secret_s_field_is_in_its_line(
+        secret in "ZQX[A-Z0-9]{5,20}",
+        field in 0..atomos_config::diagnostic::SECRET_FIELDS.len(),
+        form in 0..9_usize,
+    ) {
+        use atomos_config::diagnostic::{Diagnostic, Place, SECRET_FIELDS};
+        let path: Vec<&str> = SECRET_FIELDS[field].split('.').collect();
+        let (last, tables) = path.split_last().expect("a field");
+        let written = |secret: &str| {
+            let mut text = String::new();
+            for (depth, key) in tables.iter().enumerate() {
+                writeln!(text, "{}{key}:", "  ".repeat(depth)).expect("written");
+            }
+            let indent = "  ".repeat(tables.len());
+            let value = match form {
+                0 => secret.to_owned(),
+                1 => format!("\"{secret}\""),
+                2 => format!("[{secret}, {secret}]"),
+                3 => format!("{{a: {secret}}}"),
+                4 => format!("\n{indent}  a: {secret}\n{indent}  {secret}: b"),
+                5 => format!("\"vault:a\n{indent}  {secret}\""),
+                6 => format!("vault:a\n{indent}  {secret}"),
+                7 => format!("{{ref: vault:a, typo: {secret}}}"),
+                _ => format!("vault:a  # {secret}"),
+            };
+            writeln!(text, "{indent}{last}: {value}\n{indent}after: 1").expect("written");
+            text
+        };
+        let refused_at = |text: &str, (line, column): (u64, u64)| {
+            let mut said = Diagnostic::new(
+                &atomos_config::warnings::VALUE_REFUSED,
+                "refused".to_owned(),
+            );
+            said.primary = Some(Place {
+                path: "f.yaml".to_owned(),
+                location: Some(atomos_config::error::Location { line, column }),
+                note: None,
+            });
+            said.rendered(&|_: &str| Some(text.to_owned())).body.join("\n")
+        };
+        let text = written(&secret);
+        let other = written(&rotated(&secret));
+        for (index, written_line) in text.lines().enumerate() {
+            let line = u64::try_from(index + 1).expect("a line");
+            for column in 1..=written_line.chars().count() + 1 {
+                let place = (line, u64::try_from(column).expect("a column"));
+                let body = refused_at(&text, place);
+                prop_assert!(!body.contains(&secret[3..]), "{text}\n{body}");
+                prop_assert_eq!(&body, &refused_at(&other, place), "{}", text);
+            }
+        }
+        // A secret of another length draws its line as long: its length is
+        // not shown.
+        let line = u64::try_from(path.len()).expect("a line");
+        let column = u64::try_from(2 * tables.len() + last.len() + 3).expect("a column");
+        let short = written("ZQXA");
+        prop_assert_eq!(
+            refused_at(&text, (line, column)).len(),
+            refused_at(&short, (line, column)).len(),
+            "{}\n{}",
+            text,
+            short
+        );
+    }
+}

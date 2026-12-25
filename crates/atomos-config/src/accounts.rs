@@ -28,8 +28,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Range, RangeInclusive};
 
 use atomos_accounts::{Database, Identity};
+use atomos_yaml::near;
 
-use crate::near;
 use crate::schema::User;
 
 /// Ids for people, as every Debian-derived system arranges them.

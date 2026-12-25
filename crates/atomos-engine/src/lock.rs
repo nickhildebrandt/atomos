@@ -1010,7 +1010,7 @@ pub fn behind(lock: &Lock, asked: &Asked) -> Option<Warning> {
             "the lock list is behind {source}: {} moved since it was resolved, and the image is \
              built as it was then -- {what}. `atomos lock update` raises it to the archive as it \
              is now",
-            atomos_config::near::listed(&suites)
+            atomos_yaml::near::listed(&suites)
         ),
     ))
 }

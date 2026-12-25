@@ -275,17 +275,17 @@ fn unknown(word: &str) -> String {
         .map(name)
         .collect();
     let words: Vec<&str> = names.iter().map(String::as_str).collect();
-    let near = crate::near::nearest(word, words.iter().copied());
+    let near = atomos_yaml::near::nearest(word, words.iter().copied());
     let meant = if near.is_empty() {
         String::new()
     } else {
-        format!(", did you mean {}?", crate::near::either(&near))
+        format!(", did you mean {}?", atomos_yaml::near::either(&near))
     };
     format!(
         "`{word}` is no application of the atomos Desktop{meant} -- an application is one of \
          {}; the session's own programs, the Settings among them, come with every desktop and \
          are never named",
-        crate::near::either(&words)
+        atomos_yaml::near::either(&words)
     )
 }
 
