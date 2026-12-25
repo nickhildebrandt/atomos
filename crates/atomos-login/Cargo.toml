@@ -15,6 +15,7 @@ description = "The login daemon of the atomos Desktop: who may log in at the mac
 carried = false
 domain = "desktop/session/login"
 role = "service"
+serves = ["Login"]
 
 [package.metadata.atomos.origin]
 kind = "own"

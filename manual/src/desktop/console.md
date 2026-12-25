@@ -42,11 +42,10 @@ shell and what runs in it; a job started to outlive its terminal (`nohup`,
 or a job that ignores the hang-up) runs on in the shell's unit, and
 `systemctl --user stop` on that unit ends it.
 
-Two parts are not built yet. The confinement of apps is the desktop's
-next step, so Console runs as your other programs do until then. And the
-service starts a shell only for Console's app unit, which the image
-installs with that confinement: until it does, Console says that the
-service refused, in the tab, and opens no shell.
+Every image that carries Console carries the service with it, so a tab
+opens your shell as soon as Console is open. One part is not built yet:
+the confinement of apps is the desktop's next step, so Console runs as
+your other programs do until then.
 
 ## Work in tabs
 

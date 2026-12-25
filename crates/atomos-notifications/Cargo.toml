@@ -15,6 +15,7 @@ description = "The atomos Desktop's notification daemon: both notification inter
 carried = false
 domain = "desktop/session/notifications"
 role = "service"
+serves = ["Notifications1"]
 
 [package.metadata.atomos.origin]
 kind = "ported"
