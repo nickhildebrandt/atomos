@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The kernel's crypto API, `AF_ALG` (`algif_hash`): a digest computed by
-//! the kernel. It is the SHA-256 a program has that links the C library
-//! alone -- PID 1 (decision 0039), the hardware test harness (decision
-//! 0263) -- and the kernel's is the digest dm-verity holds the system to
-//! besides.
+//! the kernel. It is the SHA-256 of a program that links the C library
+//! alone -- PID 1 (decision 0039) -- and the kernel's is the digest
+//! dm-verity holds the system to besides. The hardware test harness, which
+//! links OpenSSL (decision 0263, amended 2026-12-23), takes OpenSSL's
+//! through atomos-cryptography instead.
 
 use std::io::{self, Read as _, Write as _};
 use std::os::fd::OwnedFd;

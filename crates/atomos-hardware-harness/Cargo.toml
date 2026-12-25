@@ -27,9 +27,16 @@ path = "src/main.rs"
 # A capture's archive, a tar written by atomos's own writer (decision
 # 0135).
 atomos-archive = { workspace = true }
+# The firmware's event log read and held to the TPM's PCR 7 by the one
+# reader and computation of PCR 7 atomos has (archreview-r28 R28-3), for
+# the claim `boot-authority` (roadmap M9.81); an edge from the test domain
+# to the build domain, named in atomos-conformance's domain table.
+atomos-attestation = { workspace = true }
 # Argon2id timed where it runs, by the one password derivation atomos
 # has (decision 0001, M19.28's `capture kdf`): the harness links OpenSSL's
-# libcrypto and libssl for it (decision 0263, amended 2026-12-23).
+# libcrypto and libssl for it (decision 0263, amended 2026-12-23). And the
+# harness's one SHA-256, OpenSSL's: the claims' digests, the TPM Names
+# and the firmware capture's file digests, where the kernel's was before.
 atomos-cryptography = { workspace = true }
 # wpa_supplicant asked over the system bus what it agreed with its
 # network, as the configuration's expectations ask it (decision 0150's
@@ -41,6 +48,12 @@ atomos-error = { workspace = true }
 # alone (decision 0225): the latency claims are the fluidity harness's
 # measure, taken on hardware.
 atomos-frametrace = { workspace = true }
+# The signature lists of the `db` the boot authority is judged against, by
+# their one reader (§5d rule 28), and the one arithmetic of a TPM's
+# policies, which a build signs by and the claim `unlock-policy` holds the
+# TPM to (roadmap M9.81); an edge from the test domain to the build
+# domain, named in atomos-conformance's domain table.
+atomos-image = { workspace = true }
 # Each record said to the machine's journal as an entry of the one
 # standard (decision 0256): its catalogue's message, its fields, journald's
 # native protocol written by its one writer.

@@ -36,9 +36,11 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value as BusValue;
 
+use super::edid;
 use super::privacy::{Identifier, Kind, Value};
-use super::{edid, tpm};
 use crate::machine::Machine;
+use crate::tpm::identity::{self, STORAGE_ROOT_KEY};
+use crate::tpm::{DEVICE, Error as TpmError};
 
 /// The system bus's socket.
 pub const BUS: &str = "/run/dbus/system_bus_socket";
@@ -170,16 +172,7 @@ impl Gathered {
 /// Every identifier of `machine`.
 #[must_use]
 pub fn gathered(machine: &Machine) -> Gathered {
-    gathered_through(machine, resource_manager)
-}
-
-/// The TPM's device at `path`, opened as the kernel's resource manager is
-/// used: read and written.
-fn resource_manager(path: &Path) -> Result<std::fs::File, std::io::Error> {
-    std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(path)
+    gathered_through(machine, crate::tpm::open)
 }
 
 /// Every identifier of `machine`, its TPM's device opened by `open`: the
@@ -514,9 +507,9 @@ fn keys<D: Read + Write>(
                 .is_ok_and(|major| major.trim() == "2")
         });
     if version_two {
-        let made = open(&machine.path(tpm::command::DEVICE))
-            .map_err(tpm::command::Error::Reached)
-            .and_then(|mut device| tpm::command::endorsement_keys(&mut device));
+        let made = open(&machine.path(DEVICE))
+            .map_err(TpmError::Reached)
+            .and_then(|mut device| identity::endorsement_keys(&mut device));
         match made {
             Ok(made) => {
                 for key in made {
@@ -524,24 +517,16 @@ fn keys<D: Read + Write>(
                 }
             }
             Err(error) => {
-                gathered.unread(
-                    Kind::EndorsementKey,
-                    tpm::command::DEVICE,
-                    atomos_error::said(&error),
-                );
+                gathered.unread(Kind::EndorsementKey, DEVICE, atomos_error::said(&error));
             }
         }
     }
-    if let Some(public) = gathered.bytes(
-        machine,
-        Kind::EndorsementKey,
-        tpm::command::STORAGE_ROOT_KEY,
-    ) {
-        match tpm::command::read(&public) {
+    if let Some(public) = gathered.bytes(machine, Kind::EndorsementKey, STORAGE_ROOT_KEY) {
+        match identity::read(&public) {
             Ok(key) => gathered.found(Kind::EndorsementKey, Value::Key(key)),
             Err(error) => gathered.unread(
                 Kind::EndorsementKey,
-                tpm::command::STORAGE_ROOT_KEY,
+                STORAGE_ROOT_KEY,
                 atomos_error::said(&error),
             ),
         }
@@ -845,11 +830,13 @@ mod tests {
 
     use super::{
         BUS, SUPPLICANT, eui64, gathered, gathered_within, identifier, interface_identifier,
-        properties, resource_manager,
+        properties,
     };
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
-    use crate::capture::tpm;
     use crate::machine::Machine;
+    use crate::tpm::identity::STORAGE_ROOT_KEY;
+    use crate::tpm::identity::Template;
+    use crate::tpm::identity::tests::{Scripted, created_primary, response};
 
     /// How long the test's supplicant waits for a question, and the
     /// harness for each of its answers.
@@ -1028,7 +1015,7 @@ mod tests {
             &[
                 ("/sys/class/tpm/tpm0/tpm_version_major", b"2\n"),
                 ("/dev/tpmrm0", b""),
-                (tpm::command::STORAGE_ROOT_KEY, b"\x00"),
+                (STORAGE_ROOT_KEY, b"\x00"),
             ],
         );
         let unread = gathered(&machine).unread;
@@ -1036,7 +1023,7 @@ mod tests {
         assert_eq!(unread[0].kind, Kind::EndorsementKey);
         assert_eq!(unread[0].source, "/dev/tpmrm0");
         assert_eq!(unread[0].why, "the TPM's answer ends before its header");
-        assert_eq!(unread[1].source, tpm::command::STORAGE_ROOT_KEY);
+        assert_eq!(unread[1].source, STORAGE_ROOT_KEY);
         // A TPM 1.2 is asked nothing.
         let directory = tempfile::tempdir().expect("a directory");
         let machine = laid_out(
@@ -1044,39 +1031,6 @@ mod tests {
             &[("/sys/class/tpm/tpm0/tpm_version_major", b"1\n")],
         );
         assert_eq!(gathered(&machine), super::Gathered::default());
-    }
-
-    /// A TPM that answers each command written with the next of its
-    /// responses.
-    struct Answering {
-        responses: Vec<Vec<u8>>,
-    }
-
-    impl std::io::Write for Answering {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    impl std::io::Read for Answering {
-        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
-            let response = self.responses.remove(0);
-            into[..response.len()].copy_from_slice(&response);
-            Ok(response.len())
-        }
-    }
-
-    /// A response of success with `body`.
-    fn answered(body: &[u8]) -> Vec<u8> {
-        let mut bytes = vec![0x80, 0x02];
-        bytes.extend(u32::try_from(body.len() + 10).expect("small").to_be_bytes());
-        bytes.extend(0_u32.to_be_bytes());
-        bytes.extend(body);
-        bytes
     }
 
     #[test]
@@ -1101,25 +1055,22 @@ mod tests {
             directory.path(),
             &[("/sys/class/tpm/tpm0/tpm_version_major", b"2\n")],
         );
-        let mut public = tpm::command::Template::Rsa.public();
+        let mut public = Template::Rsa.public();
         let length = public.len();
         for (index, byte) in public[length - 256..].iter_mut().enumerate() {
             *byte = u8::try_from(index).expect("a byte");
         }
-        let mut created = 0x8000_0000_u32.to_be_bytes().to_vec();
-        created.extend(0_u32.to_be_bytes());
-        created.extend(u16::try_from(public.len()).expect("small").to_be_bytes());
-        created.extend(&public);
         let found = super::gathered_through(&machine, |path| {
-            assert_eq!(path, machine.path(tpm::command::DEVICE));
-            Ok(Answering {
+            assert_eq!(path, machine.path(crate::tpm::DEVICE));
+            Ok(Scripted {
                 // The ECC key refused with TPM_RC_CURVE: the chip has no
                 // P-256, and the RSA key is the one gathered.
                 responses: vec![
-                    answered(&created),
-                    answered(&[]),
-                    [0x80, 0x01, 0, 0, 0, 10, 0, 0, 0x02, 0xe6].to_vec(),
+                    created_primary(0x8000_0000, &public),
+                    response(0, &[]),
+                    response(0x2e6, &[]),
                 ],
+                written: Vec::new(),
             })
         });
         assert_eq!(found.unread, Vec::new());
@@ -1459,7 +1410,7 @@ mod tests {
         std::fs::create_dir_all(machine.path("/run/dbus")).expect("laid out");
         std::os::unix::fs::symlink(bus.path(), machine.path(BUS)).expect("linked");
         let answering = supplicant(&bus, answer, questions);
-        let found = gathered_within(&machine, resource_manager, PATIENCE);
+        let found = gathered_within(&machine, crate::tpm::open, PATIENCE);
         answering.join().expect("answered");
         found
     }

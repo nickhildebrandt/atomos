@@ -12,9 +12,8 @@
 //! - each disk's model and firmware revision, from sysfs alone;
 //! - the kernel log's lines about firmware, and every firmware file they
 //!   name -- the graphics' `GuC`, `HuC` and DMC, SOF and its topology,
-//!   iwlwifi, Bluetooth -- by
-//!   its name, size and SHA-256, the kernel's own digest
-//!   (`atomos_syscall::net::alg`): its bytes are never captured.
+//!   iwlwifi, Bluetooth -- by its name, size and SHA-256 (OpenSSL's,
+//!   `atomos_cryptography::digest`): its bytes are never captured.
 
 use std::io::Read as _;
 
@@ -268,8 +267,7 @@ fn file_line(machine: &Machine, release: &str, name: &str) -> String {
             let Ok(bytes) = std::fs::read(machine.path(&path)) else {
                 continue;
             };
-            let digest = atomos_syscall::net::alg::sha256(&bytes)
-                .map_or_else(|_| "-".to_owned(), hex::encode);
+            let digest = hex::encode(atomos_cryptography::digest::sha256(&bytes));
             return format!("{name}\t{path}\t{}\t{digest}\n", bytes.len());
         }
     }

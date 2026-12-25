@@ -1132,10 +1132,12 @@ name = "atomos-hardware-harness"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-attestation",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-image",
  "atomos-journal",
  "atomos-mounts",
  "atomos-node",

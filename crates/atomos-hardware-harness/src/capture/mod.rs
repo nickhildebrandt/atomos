@@ -431,7 +431,7 @@ mod tests {
 
     use super::archive::Archive;
     use super::privacy::{Check, Kind};
-    use super::{Topic, found, identifiers, run, tpm};
+    use super::{Topic, found, identifiers, run};
     use crate::command::Settings;
     use crate::machine::DIRECTORY;
     use crate::machine::Machine;
@@ -605,7 +605,7 @@ mod tests {
 
     #[test]
     fn the_tpm_s_key_refuses_the_archive_by_any_piece_of_it() {
-        let mut public = tpm::command::Template::Rsa.public();
+        let mut public = crate::tpm::identity::Template::Rsa.public();
         let length = public.len();
         for (index, byte) in public[length - 256..].iter_mut().enumerate() {
             *byte = u8::try_from(index)
@@ -621,7 +621,7 @@ mod tests {
         // A piece from the middle of the modulus, as a certificate holds it.
         let piece = public[length - 200..length - 150].to_vec();
         refused(
-            &[(tpm::command::STORAGE_ROOT_KEY, &sized)],
+            &[(crate::tpm::identity::STORAGE_ROOT_KEY, &sized)],
             &piece,
             Kind::EndorsementKey,
         );

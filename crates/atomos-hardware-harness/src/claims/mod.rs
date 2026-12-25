@@ -9,6 +9,7 @@
 
 pub mod animation;
 pub mod app_memory;
+pub mod boot_authority;
 pub mod camera;
 pub mod cursor;
 pub mod gpu;
@@ -22,6 +23,8 @@ pub mod sound;
 pub mod surface;
 pub mod suspend;
 pub mod thermal;
+pub mod tpm_parameters;
+pub mod unlock_policy;
 pub mod wifi;
 
 use crate::command::{Claim, Settings};
@@ -59,6 +62,9 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Wifi => wifi::run(machine, settings),
         Claim::RollbackTrial => rollback::trial(machine, settings),
         Claim::Rollback => rollback::judged(machine, settings),
+        Claim::BootAuthority => boot_authority::run(machine, settings),
+        Claim::UnlockPolicy => unlock_policy::run(machine, settings),
+        Claim::TpmParameters => tpm_parameters::run(machine, settings),
         Claim::IdleLit => idle::run(idle::Panel::Lit, machine, settings),
         Claim::IdleBlanked => idle::run(idle::Panel::Blanked, machine, settings),
         Claim::AttackSurface => surface::run(machine, settings),
@@ -94,6 +100,9 @@ mod tests {
             (Claim::Wifi, include_str!("wifi.rs")),
             (Claim::RollbackTrial, include_str!("rollback.rs")),
             (Claim::Rollback, include_str!("rollback.rs")),
+            (Claim::BootAuthority, include_str!("boot_authority.rs")),
+            (Claim::UnlockPolicy, include_str!("unlock_policy.rs")),
+            (Claim::TpmParameters, include_str!("tpm_parameters.rs")),
             (Claim::IdleLit, include_str!("power.rs")),
             (Claim::IdleBlanked, include_str!("power.rs")),
             (Claim::AttackSurface, include_str!("surface.rs")),

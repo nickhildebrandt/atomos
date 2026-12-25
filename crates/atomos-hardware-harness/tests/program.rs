@@ -5,10 +5,10 @@
 //! the one line every atomos program says (decision 0068); to `list` its
 //! claims; to a command line that does not read, why, with exit code 2.
 //! And what it is linked against: the C library's own parts -- libc, its
-//! maths library and GCC's unwinder -- and the two decompressors of
-//! journald's fields, liblzma and libzstd, which every Debian 13 machine
-//! has, dpkg pre-depending on them, so that the one file runs on any of
-//! them it is copied to (decision 0263).
+//! maths library and GCC's unwinder --, OpenSSL's libcrypto and libssl, and
+//! the two decompressors of journald's fields, liblzma and libzstd, which
+//! every Debian 13 machine has, dpkg pre-depending on the last two, so that
+//! the one file runs on any of them it is copied to (decision 0263).
 
 use atomos_testkit::run::Run;
 
@@ -39,7 +39,7 @@ fn the_program_lists_every_claim_a_line() {
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
-        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\nidle-lit\nidle-blanked\nattack-surface\napp-memory\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
+        "suspend\npower\nthermal\ngpu\nrenderer\ncursor-plane\npointer-latency\ntouchpad-latency\noverview\nwindow-switcher\nlid\ncamera\nsound\nwifi\nrollback-trial\nrollback\nboot-authority\nunlock-policy\ntpm-parameters\nidle-lit\nidle-blanked\nattack-surface\napp-memory\ncapture firmware\ncapture display\ncapture frames\ncapture input\ncapture power\ncapture kms\ncapture suspend\ncapture gestures\ncapture tpm\ncapture variables\ncapture sound\ncapture camera\ncapture wifi\ncapture bluetooth\ncapture devices\ncapture kdf\n"
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
