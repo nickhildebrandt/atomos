@@ -32,11 +32,13 @@ msgstr "Parole"
 msgid "Sorry, that didn’t work. Please try again."
 msgstr "Diemžēl tas nenostrādāja. Lūdzu, mēģiniet vēlreiz."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Authentication is not available: the authentication service cannot be reached."
-msgstr ""
+msgstr "Autentifikācija nav pieejama — nevar sazināties ar autentifikācijas pakalpojumu."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This answer cannot be given: it is too long or holds a line break."
-msgstr ""
+msgstr "Šo atbildi nevar sniegt — tā ir pārāk gara vai satur rindiņas pārnesumu."
 
 msgid "Identity"
 msgstr "Identitāte"
