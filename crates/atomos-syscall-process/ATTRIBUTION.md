@@ -38,6 +38,9 @@ License's section 4(b) asks.
 - `rustix:src/signal.rs` -> `src/process.rs` -- the signals noted, the subreaper and the parent's death signal atomos's own
 - `rustix:src/termios/tc.rs` -> `src/termios.rs`
 - `rustix:src/termios/types.rs` -> `src/termios.rs`
+- own -> `src/control_group/cpu_stat.rs` -- a control group's `cpu.stat`, read by atomos's own reader
+- own -> `src/control_group/memory_peak.rs` -- a control group's `memory.peak`, read by atomos's own reader
+- own -> `src/control_group/mod.rs`
 - own -> `src/lib.rs`
 - own -> `src/locked.rs` -- a lock on a file by `flock(2)`, let go by `LOCK_UN`; the standard library's calls
 - own -> `src/raw/file.rs` -- `openat2(2)` through `syscall(2)`, as `rustix:src/backend/libc/fs/syscalls.rs` makes it, which atomos-syscall lists for its `src/raw/fs.rs`
