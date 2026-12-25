@@ -330,10 +330,10 @@ mod tests {
     use std::time::Duration;
 
     use atomos_ingress_definition::attachment::read;
-    use atomos_ingress_definition::protected;
 
     use super::{Assessed, Tables, assessed, kea_serves, missing, run, tables_of};
     use crate::program::{Context, Kernel};
+    use crate::statement;
     use crate::xdp::Mode;
 
     #[derive(Debug, thiserror::Error)]
@@ -435,7 +435,7 @@ mod tests {
         .expect("its card");
         for (name, port) in [("lan", 3), ("voice", 3), ("trunk", 4)] {
             std::fs::create_dir_all(context.protected.join(name)).expect("a runtime directory");
-            crate::statement::state(&context.protected, name, port).expect("stated");
+            statement::state(&context.protected, name, port).expect("stated");
         }
         context
     }
@@ -506,9 +506,9 @@ mod tests {
         );
         // Its statement: none, another port's, none at all, unreadable.
         let tables = tables_of(&mut protecting());
-        crate::statement::withdraw(&context.protected, "lan").expect("withdrawn");
+        statement::withdraw(&context.protected, "lan").expect("withdrawn");
         assert_eq!(why(&tables, &context, &lan), "its unit did not protect it");
-        crate::statement::state(&context.protected, "lan", 9).expect("stated");
+        statement::state(&context.protected, "lan", 9).expect("stated");
         assert_eq!(
             why(&tables, &context, &lan),
             "it was protected on the port 9, and is on the port 3 now, made again since"
