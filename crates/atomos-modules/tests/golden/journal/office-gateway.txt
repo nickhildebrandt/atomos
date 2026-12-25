@@ -38,6 +38,7 @@ Type=oneshot
 Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-time retain-journal 90 steered /var/log/journal -/run/log/journal
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit removes the journal's files once the security evidence's period has passed, from journald's directories, which are root's: never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
