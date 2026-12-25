@@ -1,0 +1,55 @@
+# A virtual machine with two services of its operator's, a port each, and
+# tests of steps (decision 0277 §3, roadmap M3.152), each taken in a world
+# of its own: one seeds a file, restarts a service and takes DHCP away, and
+# asks after each act -- once the machine has settled -- that the service
+# answers and the seed is kept; two write one file each and see only their
+# own line in it. socat, Debian's, accepts on each port and answers
+# nothing.
+
+target: vm
+
+networks:
+  - network: lan
+    role: consumer
+    address: dhcp
+    socket: pci-0000:00:10.0
+    tagged: false
+
+services:
+  - name: answers
+    package: socat
+    command: [/usr/bin/socat, "TCP-LISTEN:8080,fork,reuseaddr", "OPEN:/dev/null"]
+    speaks: [tcp/8080]
+    reachable_from: [lan]
+  - name: spare
+    package: socat
+    command: [/usr/bin/socat, "TCP-LISTEN:8081,fork,reuseaddr", "OPEN:/dev/null"]
+    speaks: [tcp/8081]
+    reachable_from: [lan]
+
+tests:
+  # Seeded, restarted, its lease's server gone and back: the service answers
+  # from the network once the machine has settled, and the seed is kept --
+  # the last check, which a breaking run breaks by moving the file aside.
+  - name: a-seed-is-answered-after-a-restart
+    steps:
+      - command: [/bin/sh, -c, 'mkdir -p /var/lib/stepped && echo seeded > /var/lib/stepped/seed']
+      - restart: answers.service
+      - latency: tcp/8080
+        within: 2s
+        from: lan
+      - disturb: dhcp
+      - file: /var/lib/stepped/seed
+        contains: seeded
+  # Two tests writing one file, each in a world of its own: each finds its
+  # own line in it, and only that.
+  - name: the-first-sees-its-own-line-alone
+    steps:
+      - command: [/bin/sh, -c, 'mkdir -p /var/lib/stepped && echo first >> /var/lib/stepped/shared']
+      - command: [/bin/sh, -c, 'test "$(cat /var/lib/stepped/shared)" = first']
+  - name: the-second-sees-its-own-line-alone
+    steps:
+      - command: [/bin/sh, -c, 'mkdir -p /var/lib/stepped && echo second >> /var/lib/stepped/shared']
+      - command: [/bin/sh, -c, 'test "$(cat /var/lib/stepped/shared)" = second']
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it

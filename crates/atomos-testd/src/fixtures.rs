@@ -325,6 +325,32 @@ pub(crate) fn ask(claim: &Claim) -> Answer {
     MACHINE.about(claim, crate::answer::about)
 }
 
+/// [`ask`], and of a step's `journal` among a test's steps (decision 0277
+/// §3) the unit's lines since the journal's end was `marked`, just before
+/// the act the step follows -- where it was marked at all.
+pub(crate) fn ask_since(claim: &Claim, marked: Option<&str>) -> Answer {
+    MACHINE.about(claim, |claim| {
+        asked_since(claim, marked, crate::journal::JOURNALCTL)
+    })
+}
+
+/// What [`ask_since`] asks of `claim`, a step's `journal` read by the
+/// `journalctl` at `journalctl`.
+fn asked_since(claim: &Claim, marked: Option<&str>, journalctl: &str) -> Answer {
+    let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+    marked
+        .filter(|_| claim.a_step())
+        .and_then(|cursor| {
+            crate::journal::about_by(
+                journalctl,
+                &claim.kind,
+                &fields,
+                crate::journal::Since::Marked(cursor),
+            )
+        })
+        .unwrap_or_else(|| crate::answer::about(claim))
+}
+
 /// The directory `name` in `parent`, opened, never through a link -- made
 /// first where it is not there -- and whether it was made.
 fn into(parent: &File, name: &str) -> Result<(File, bool), Errno> {
@@ -994,5 +1020,52 @@ pub(crate) mod tests {
         let (claims, _) = crate::claim::read("system:root\t2\ttarget:-\tfile-exists\t/\n");
         let own = &claims[0];
         assert_eq!(super::ask(own), crate::answer::about(own));
+    }
+
+    /// Requirement decision 0277 §3: partition of what `ask_since` is given
+    /// -- no mark, a mark and a claim of no step, a mark and a step of a kind
+    /// not of the journal -- each asked as `ask` asks it; only a step's
+    /// `journal` reads since the mark (the journal's own tests). Oracle:
+    /// the claim asked by its kind as the daemon asks every claim.
+    #[test]
+    fn a_claim_asked_since_a_mark_is_asked_as_it_is_but_a_step_s_journal() {
+        let (claims, _) = crate::claim::read(
+            "system:root\t2\ttarget:-\tfile-exists\t/\n\
+             tests:t/1\t3\ttests.steps.file:4\tfile-exists\t/\n",
+        );
+        let (own, step) = (&claims[0], &claims[1]);
+        assert_eq!(super::ask_since(own, None), crate::answer::about(own));
+        assert_eq!(
+            super::ask_since(own, Some("s=1")),
+            crate::answer::about(own)
+        );
+        assert_eq!(
+            super::ask_since(step, Some("s=1")),
+            crate::answer::about(step)
+        );
+        // A step's journal after the mark: the unit's lines after that
+        // cursor alone, once journald stored what it was written -- by a
+        // stand-in journalctl that has one line since the mark and another
+        // since the boot alone.
+        let (_journal, journalctl) = crate::journal::tests::counting(
+            "journalctl",
+            "case \"$*\" in \
+             --sync) ;; \
+             *--after-cursor=s=1*--unit=readings.service*) \
+               echo '{\"PRIORITY\":\"6\",\"MESSAGE\":\"readings: calibrated\"}';; \
+             *) echo '{\"PRIORITY\":\"6\",\"MESSAGE\":\"readings: started\"}';; esac",
+        );
+        let (claims, _) = crate::claim::read(
+            "tests:t/2\t3\ttests.steps.journal:5\tjournal\treadings.service\t-\t-\tcalibrated\n\
+             tests:t/3\t3\ttests.steps.journal:7\tjournal\treadings.service\t-\t-\tstarted\n",
+        );
+        assert_eq!(
+            super::asked_since(&claims[0], Some("s=1"), &journalctl),
+            Answer::Ok(crate::answer::content("readings: calibrated"))
+        );
+        assert!(matches!(
+            super::asked_since(&claims[1], Some("s=1"), &journalctl),
+            Answer::Failed(why) if why.contains("since the act before it")
+        ));
     }
 }

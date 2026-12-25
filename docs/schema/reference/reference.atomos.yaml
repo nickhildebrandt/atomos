@@ -361,17 +361,33 @@ tests:
     # How long a program or a page has. Default: 10s.
     timeout: 30s
   - name: intranet-restarts
-    command: [/usr/bin/systemctl, restart, intranet.service]
-    # Beside a program: a unit that then logs a line holding `contains`.
-    # The test daemon takes the journal's cursor before the program, and
-    # waits within `timeout` for the unit's line, as journald reads it from
-    # the unit after the program has gone on. A program that reads the
-    # journal itself is refused: this is how a test reads it.
-    # Default: none.
-    logged_by: intranet.service
-    # What the unit's line holds.
-    contains: "ready to serve"
-    timeout: 30s
+    # Instead of one kind: steps, each one check written as a test is but
+    # for its name, or one act -- `restart` a unit, `disturb` by a word
+    # `atomos test --leave-out` takes, `upgrade` a machine (not built yet).
+    # After an act, and a program, the machine settles: every derived
+    # claim that held is asked again until it holds again, five minutes at
+    # most. A check is asked once; the first that fails ends the test. The
+    # test is taken in a world of its own. Default: none.
+    steps:
+      - command: [/usr/bin/systemctl, restart, intranet.service]
+        timeout: 30s
+      # The unit's lines since the program: a program that reads the
+      # journal itself is refused, this is how a test reads it.
+      - journal: intranet.service
+        contains: "ready to serve"
+      - restart: intranet.service
+      - unit: intranet.service
+      # The provider it dials hangs up, and it dials again. A disturbance
+      # of what the machine has none of -- `dhcp` here, which leases no
+      # address -- is refused.
+      - disturb: provider
+      - unit: intranet.service
+  - name: intranet-survives-an-upgrade
+    steps:
+      # The machine, or a workload, upgraded by name: its place alone,
+      # asked as not built until upgrading is (roadmap M3.158).
+      - upgrade: reference
+      - unit: intranet.service
   - name: readings-are-imported
     # A program that reads the file the test places.
     command: [/usr/bin/cmp, /srv/reports/readings.csv, /srv/reports/expected.csv]

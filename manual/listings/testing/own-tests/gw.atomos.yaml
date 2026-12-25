@@ -7,7 +7,8 @@ sleep: allowed  # lid, keys and idle time may suspend it; never for one that mus
 
 tests:
   - name: a-listed-answer-is-refused
-    command: [/usr/bin/sh, -c, "dig listed.example | grep -q 'status: NXDOMAIN'"]
-    logged_by: unbound.service
-    contains: "rpz: applied [feodo]"
-    timeout: 2min
+    steps:
+      - command: [/usr/bin/sh, -c, "dig listed.example | grep -q 'status: NXDOMAIN'"]
+        timeout: 2min
+      - journal: unbound.service
+        contains: "rpz: applied [feodo]"

@@ -98,6 +98,10 @@ mod slot_reads;
 // `atomos coverage show` (decision 0277 §9).
 #[path = "qemu/covered.rs"]
 mod covered;
+// A test's steps, each test in a world of its own, every act settled
+// (decision 0277 §3, roadmap M3.152).
+#[path = "qemu/stepped.rs"]
+mod stepped;
 
 // A machine started with its real-time clock off, stepped once and slewed
 // after (decision 0207, amended 2026-12-22).

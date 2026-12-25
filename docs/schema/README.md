@@ -85,7 +85,7 @@ is reached by naming the network it reaches into (Q-336).
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the application protocols it `speaks` ([the catalogue](protocols.md)) with the networks that reach them, `reachable_from`, the `countries` the internet reaches it from where it names a network the internet reaches into, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`graphical`, the default, or `text`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `desktop` | map | A desktop session on the machine's screen: `users`, the people who sit at it, persons' accounts `users` declares. The browser comes with it, Chromium, the default for web pages, and the atomos Manual, whose pages every app's Help opens in it, offline. Refused beside a `kiosk`. Absent means nothing graphical of its own ([a desktop session](#a-desktop-session-is-for-the-people-it-names)) |
-| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command` (with `logged_by` and `contains`), `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- or `steps`, each a kind or an act -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `to`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). A choice written on every machine, `installation` the recommendation and `vm` for a virtual machine's disk; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `updates` | block | How a new version reaches the machine, where its project admits an administrator: `reachable_from`, the networks the machine's receiver answers on, where the administrator's `atomos publish` pushes it over mutual TLS -- the receiver needs a vault that opens at boot (`unbuilt-receiver` where there is none). A choice, written on a single machine on the project's networks where the project admits an administrator ([decision 0100](../decisions/0100-no-implicit-choices.md)): what decision 0098 derived -- the networks the project runs that the machine is on, but one the internet reaches into, one whose DHCP pool hands an address to any device -- a network for guests, until `for: guests` names one -- and one kept apart that the machine takes its address on by DHCP or from a session -- is its recommendation. `reachable_from: []`: by its installer stick alone, nothing listening for a push -- the warning `updates-by-stick-alone`, acknowledged with why. A class runs no receiver (`unbuilt-receiver`) and refuses the field; so does a project with no administrator ([updates](../modules/updates.md#parameters)) |
 | `acknowledge` | list | Findings the configuration knows it raises, each of which holds the build until it is here: each a `warning`, the identifier it is said with; `subject`, which of its findings, where the entry raises one for each pool, network, account or port -- required there and refused elsewhere; `digest`, the digest of the facts it answers, as the refusal of the finding says it to copy -- required of every finding of the configuration, which an acknowledgement without one answers nothing of; `expires`, its last day where it has one; and `because`, the reason the configuration is right anyway — required, a sentence. Only a finding about the configuration's described state may be acknowledged, never one about an operation ([the findings](../warnings/README.md#acknowledging-a-finding), decision 0154) |
@@ -2253,10 +2253,11 @@ tests:
     command: [/usr/lib/office/check, --quick]
     timeout: 30s
   - name: nightly-check-said
-    command: [/usr/bin/systemctl, start, office-check.service]
-    logged_by: office-check.service
-    contains: "the check found nothing"
-    timeout: 2min
+    steps:
+      - command: [/usr/bin/systemctl, start, office-check.service]
+        timeout: 2min
+      - journal: office-check.service
+        contains: "the check found nothing"
   - name: sensor-started-clean
     journal: sensor.service
     severity: err
@@ -2266,7 +2267,6 @@ tests:
 | Kind | Holds where |
 | --- | --- |
 | `command` | The program -- by its absolute path, its words a list, no shell reading them -- ends with 0 within `timeout` (ten seconds unless written, ten minutes at most) |
-| `command`, `logged_by` and `contains` | The program ends with 0, and then the unit `logged_by` names logs a line holding `contains`: the test daemon takes the journal's cursor before the program and waits for the line after it, all within `timeout`, as journald reads a unit's line from its stream after the program has gone on. A program that reads the journal itself -- `journalctl` in it -- is refused for this form: a read of its own raced journald for the line, and missed one in a file rotated under it. `holds: false` beside `logged_by` is refused: no wait shows that a line was not logged |
 | `file` | The file is there; with `contains`, it holds that text |
 | `directory` | The directory is there |
 | `mount` | Something is mounted on the path |
@@ -2281,7 +2281,56 @@ tests:
 | `listening` | Something on the machine listens on the port, `tcp/22` or `udp/53`, in the machine's own network: asked of the kernel's sockets there, whatever the firewall lets through -- which `port` asks from outside |
 | `memory` | The machine has that much memory available at least (Q-256), `256MiB`, as the kernel counts what it can give without swapping |
 | `disk` | The filesystem the path is on has `free` space at least, `1GiB` |
-| `journal` | The unit logged a line since the machine started that holds `contains`, that carries the message identifier `message_id` -- 32 hexadecimal digits in small letters, as `journalctl -o verbose` prints `MESSAGE_ID` -- or that is of `severity` or more severe -- [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424)'s term, the journal's `PRIORITY` field: `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info` or `debug`, as `journalctl --priority` names them. One line holds all of those written. The journal is read as `logged_by` reads it -- every line of the unit and systemd's about it, `journalctl --unit`. Turned round, no line since the start holds them: the unit started without an error is `severity: err` and `holds: false`. A program's standard output and error are logged at the unit's own level, `info`, unless a line begins with its severity, `<3>` (sd-daemon(3)); a program that logs through syslog or the journal says each line's severity itself. A line once logged cannot be taken back, so it is never broken |
+| `journal` | The unit logged a line since the machine started that holds `contains`, that carries the message identifier `message_id` -- 32 hexadecimal digits in small letters, as `journalctl -o verbose` prints `MESSAGE_ID` -- or that is of `severity` or more severe -- [RFC 5424](https://www.rfc-editor.org/rfc/rfc5424)'s term, the journal's `PRIORITY` field: `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info` or `debug`, as `journalctl --priority` names them. One line holds all of those written. The journal is read whole -- every line of the unit and systemd's about it, `journalctl --unit`; among a test's steps, after an act, only the lines since the act. Turned round, no line since the start holds them: the unit started without an error is `severity: err` and `holds: false`. A program's standard output and error are logged at the unit's own level, `info`, unless a line begins with its severity, `<3>` (sd-daemon(3)); a program that logs through syslog or the journal says each line's severity itself. A line once logged cannot be taken back, so it is never broken |
+
+A test of more than one step writes `steps` instead of a kind: a list,
+each item one check written as a test is but for its name, or one act
+(decision 0277 §3). An act is `restart` with a unit's name, `disturb` with
+a disturbance by the word `atomos test --leave-out` takes -- `dhcp`, `dns`,
+`cables`, `disk`, `delay`, `loss`, `reboot` and the rest -- or `upgrade`
+with a machine's or a workload's name, which is not built yet (roadmap
+M3.158). A `command`, and an `http` request of a method that changes what
+it reaches, is a check and an act at once. After each act the machine is
+settled: every claim derived from its configuration that held is asked
+again, round after round, until each holds again -- five minutes at most,
+or the step fails naming those that did not. A check is asked once, never
+again; the first step that does not hold ends the test, and it is the
+test's outcome. Each test of steps is taken in a world of its own -- the
+machine booted again for it as it first came up -- so no test sees what
+another did, and their order never matters. A program that reads the
+journal itself -- `journalctl` in a `command` -- is refused: the command
+and a `journal` step after it say what it would, and the line is read
+once the machine settled and journald stored every line written before
+the step (`journalctl --sync`), never raced. A test's `logged_by` -- once the
+line a unit logged after the test's command -- is removed and refused
+where it is written, naming decision 0082: it is those two steps. A
+`journal` step with
+`holds: false` after an act is refused: a check asked once cannot show
+that nothing was said after it. A disturbance of what the machine's
+networks give it none of is refused at its word: `dhcp` where it leases no
+address, `dns` where no network hands it a resolver, `provider` where it
+dials none, `air` where it joins no WLAN, `uplink` where it has no second
+way out with a `priority`. One whose world decides -- a network another
+machine of the project runs, a clock that does not race -- fails its step
+in the run, saying there is nothing to do, and the steps after it are not
+asked. In the record, each step is a result of
+its own, `tests:<name>/<number>`. A breaking run breaks a test of steps by
+breaking its last check, where that check's kind can be:
+
+```yaml
+tests:
+  - name: readings-survive-a-restart
+    steps:
+      - http: https://sensor.office.example/readings/today
+        method: PUT
+        body: tests/reading.json
+        status: 201
+        from: private
+      - restart: readings.service
+      - http: https://sensor.office.example/readings/today
+        contains: "seeded"
+        from: private
+```
 
 The project file's `tests:` holds tests between machines too:
 each says which machine it is a test of with `on`, and is that machine's,
@@ -2517,7 +2566,7 @@ What `validate` refuses, each at its line:
 | Refused | Why |
 | --- | --- |
 | `group`, `recursive`, `dot_files`, `replaces_atomos` in a test's file | A test places one file at a time, of its owner and root's group, and never one atomos writes |
-| `files` beside a kind asked from outside (`port`, `http`, ...) or by another machine (`by`) | The machine's daemon places a file just before it asks the test, and the prober or the other machine asks at a moment it does not know; a test's steps (roadmap M3.152) will order the two |
+| `files` beside a kind asked from outside (`port`, `http`, ...) or by another machine (`by`) | The machine's daemon places a file just before it asks the test, and the prober or the other machine asks at a moment it does not know. A test's steps order the two: a `command` that puts the file where the page is to find it, then the check |
 | `to` inside the system the image verifies -- `/usr`, the links into it, `/boot`, `/efi` | It is the image's own, verified block by block and written by its build alone: a file placed there is a machine that does not exist. Place it below `/srv`, `/var/lib` or `/etc` |
 | `to` the root itself, or in the kernel's file systems -- `/proc`, `/sys`, `/dev` | The root is no file; those hold what the kernel shows of itself and of the devices, never a file a program keeps |
 | A source that is no regular file -- a directory, a link, a pipe | A test places one file at a time, as it is |

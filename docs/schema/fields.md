@@ -221,7 +221,7 @@ row of each.
 | `tests.latency` | fact | none: a kind of test, one of which each test writes |
 | `tests.link` | fact | none: a kind of test, one of which each test writes |
 | `tests.listening` | fact | none: a kind of test, one of which each test writes |
-| `tests.logged_by` | fact | none: what a command prints is what the test asks; beside `command`, the unit that logs a line holding `contains` after it, refused without `contains` |
+| `tests.logged_by` | removed | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps, the command and then `journal` (decision 0277 §3) |
 | `tests.memory` | fact | none: a kind of test, one of which each test writes |
 | `tests.message_id` | fact | none: a line with any message identifier; beside `journal`, the one its line carries |
 | `tests.method` | fact | GET: the request curl sends, a page asked for |
@@ -240,6 +240,63 @@ row of each.
 | `tests.route` | fact | none: a kind of test, one of which each test writes |
 | `tests.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
 | `tests.status` | fact | 200 |
+| `tests.steps` | list | none: the test is of one kind; written, the test's checks and acts, one an item, taken in a world of the test's own (decision 0277 §3) |
+| `tests.steps.address` | fact | none: any address it is answered with |
+| `tests.steps.audit` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.authenticated` | fact | false: any answer, authenticated or not |
+| `tests.steps.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.steps.command` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.contains` | fact | none: whatever the answer holds |
+| `tests.steps.dhcp` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.directory` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.disk` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.disturb` | fact | none: an act, one of which a step writes where it writes no kind -- a disturbance by the word `atomos test --leave-out` takes, done once, and the machine settled after it |
+| `tests.steps.encrypted` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.file` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.files` | list | none: the test places no file |
+| `tests.steps.files.from` | fact | Refused: the file the test places; nothing else says it |
+| `tests.steps.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.steps.files.owner` | fact | root |
+| `tests.steps.files.to` | fact | Refused: where the test places it; nothing else says it |
+| `tests.steps.free` | fact | none; beside `disk`, which needs it, refused without |
+| `tests.steps.from` | fact | none; with a kind asked from outside, which needs it, refused without |
+| `tests.steps.group` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.holds` | fact | true |
+| `tests.steps.http` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.journal` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.json` | fact | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
+| `tests.steps.kernel` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.latency` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.link` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.listening` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.logged_by` | removed | none: refused wherever it is written -- a command and the line a unit logs after it are steps of their own, the command and then `journal` (decision 0277 §3) |
+| `tests.steps.memory` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.message_id` | fact | none: a line with any message identifier; beside `journal`, the one its line carries |
+| `tests.steps.method` | fact | GET: the request curl sends, a page asked for |
+| `tests.steps.mount` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.network` | fact | on `from` |
+| `tests.steps.ntp` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.package` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.ping` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.port` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.process` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.reachable` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.resolves` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.restart` | fact | none: an act, one of which a step writes where it writes no kind -- the unit restarted, and the machine settled after it |
+| `tests.steps.route` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
+| `tests.steps.status` | fact | 200 |
+| `tests.steps.sysctl` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.timeout` | tuning | 10s |
+| `tests.steps.tls` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.to` | fact | none; beside `link`, which needs it, refused without |
+| `tests.steps.unit` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.upgrade` | fact | none: an act, one of which a step writes where it writes no kind -- the machine or workload upgraded (not built: roadmap M3.158) |
+| `tests.steps.user` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.valid_for` | fact | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
+| `tests.steps.value` | fact | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
+| `tests.steps.version` | fact | none: any version installed |
+| `tests.steps.within` | fact | none; beside `latency`, which needs it, refused without |
 | `tests.sysctl` | fact | none: a kind of test, one of which each test writes |
 | `tests.timeout` | tuning | 10s |
 | `tests.tls` | fact | none: a kind of test, one of which each test writes |
@@ -485,7 +542,7 @@ row of each.
 | `tests.latency` | fact | none: a kind of test, one of which each test writes |
 | `tests.link` | fact | none: a kind of test, one of which each test writes |
 | `tests.listening` | fact | none: a kind of test, one of which each test writes |
-| `tests.logged_by` | fact | none: what a command prints is what the test asks; beside `command`, the unit that logs a line holding `contains` after it, refused without `contains` |
+| `tests.logged_by` | removed | none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps, the command and then `journal` (decision 0277 §3) |
 | `tests.memory` | fact | none: a kind of test, one of which each test writes |
 | `tests.message_id` | fact | none: a line with any message identifier; beside `journal`, the one its line carries |
 | `tests.method` | fact | GET: the request curl sends, a page asked for |
@@ -504,6 +561,63 @@ row of each.
 | `tests.route` | fact | none: a kind of test, one of which each test writes |
 | `tests.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
 | `tests.status` | fact | 200 |
+| `tests.steps` | list | none: the test is of one kind; written, the test's checks and acts, one an item, taken in a world of the test's own (decision 0277 §3) |
+| `tests.steps.address` | fact | none: any address it is answered with |
+| `tests.steps.audit` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.authenticated` | fact | false: any answer, authenticated or not |
+| `tests.steps.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.steps.command` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.contains` | fact | none: whatever the answer holds |
+| `tests.steps.dhcp` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.directory` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.disk` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.disturb` | fact | none: an act, one of which a step writes where it writes no kind -- a disturbance by the word `atomos test --leave-out` takes, done once, and the machine settled after it |
+| `tests.steps.encrypted` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.file` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.files` | list | none: the test places no file |
+| `tests.steps.files.from` | fact | Refused: the file the test places; nothing else says it |
+| `tests.steps.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.steps.files.owner` | fact | root |
+| `tests.steps.files.to` | fact | Refused: where the test places it; nothing else says it |
+| `tests.steps.free` | fact | none; beside `disk`, which needs it, refused without |
+| `tests.steps.from` | fact | none; with a kind asked from outside, which needs it, refused without |
+| `tests.steps.group` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.holds` | fact | true |
+| `tests.steps.http` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.journal` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.json` | fact | none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches |
+| `tests.steps.kernel` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.latency` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.link` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.listening` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.logged_by` | removed | none: refused wherever it is written -- a command and the line a unit logs after it are steps of their own, the command and then `journal` (decision 0277 §3) |
+| `tests.steps.memory` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.message_id` | fact | none: a line with any message identifier; beside `journal`, the one its line carries |
+| `tests.steps.method` | fact | GET: the request curl sends, a page asked for |
+| `tests.steps.mount` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.network` | fact | on `from` |
+| `tests.steps.ntp` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.package` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.ping` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.port` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.process` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.reachable` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.resolves` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.restart` | fact | none: an act, one of which a step writes where it writes no kind -- the unit restarted, and the machine settled after it |
+| `tests.steps.route` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.severity` | fact | none: a line of any severity; beside `journal`, the least severe its line is of |
+| `tests.steps.status` | fact | 200 |
+| `tests.steps.sysctl` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.timeout` | tuning | 10s |
+| `tests.steps.tls` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.to` | fact | none; beside `link`, which needs it, refused without |
+| `tests.steps.unit` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.upgrade` | fact | none: an act, one of which a step writes where it writes no kind -- the machine or workload upgraded (not built: roadmap M3.158) |
+| `tests.steps.user` | fact | none: a kind of test, one of which a step writes where it writes no act |
+| `tests.steps.valid_for` | fact | none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked |
+| `tests.steps.value` | fact | none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects |
+| `tests.steps.version` | fact | none: any version installed |
+| `tests.steps.within` | fact | none; beside `latency`, which needs it, refused without |
 | `tests.sysctl` | fact | none: a kind of test, one of which each test writes |
 | `tests.timeout` | tuning | 10s |
 | `tests.tls` | fact | none: a kind of test, one of which each test writes |

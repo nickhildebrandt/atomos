@@ -119,6 +119,15 @@ const FAILING: &str = "/run/credentials/@system/atomos.failing";
 /// start, and every test that watches it, would meet.
 const ATTACKING: &str = "/run/credentials/@system/atomos.attacks";
 
+/// What a test's step reads the journal's end by: journald's own
+/// `journalctl`.
+const JOURNAL: &str = journal::JOURNALCTL;
+
+/// What restarts a unit for a test's step, as an operator does: systemd's
+/// own `systemctl`, on the machine's manager.
+const RESTART: &dyn Fn(&str) -> Result<(), String> =
+    &|unit| systemd::restarted(systemd::MACHINE, "systemctl", unit);
+
 /// How long `systemctl reboot` is given to hand the reboot to systemd, which
 /// is all it does before it returns.
 const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
@@ -163,6 +172,10 @@ fn main() -> ExitCode {
     // asked through them (Q-251).
     tunnels::keep();
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
+    // A test's steps, and each step, are the run's to ask, one by one in the
+    // test's own world (decision 0277 §3): never in a round, nor broken in
+    // the breaking run.
+    let rounded = claim::in_rounds(&claims);
     // Each operator's test asked with the files it places in place, placed
     // just before and removed after (roadmap M3.151).
     let attacking = std::path::Path::new(ATTACKING).exists();
@@ -170,7 +183,7 @@ fn main() -> ExitCode {
     // round's first (decision 0152).
     let attacks = attacks::Round::begun();
     let (held, failed) = round(
-        &claims,
+        &rounded,
         (&unreadable, &failing, attacking),
         &Monotonic,
         attacks.asking(fixtures::ask),
@@ -183,7 +196,7 @@ fn main() -> ExitCode {
     let unbroken = std::fs::read_to_string(UNBROKEN).unwrap_or_default();
     let broke = !breaking::asked()
         || asked::present()
-        || breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
+        || breaking::run_over(&rounded, &held, (&breakers, &unbroken), systemd::MACHINE);
 
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
@@ -194,28 +207,93 @@ fn main() -> ExitCode {
     // daemon: a round of its own each time -- the machine after something was
     // done to it -- the breaking run, and one claim broken and mended while a
     // prober asks it.
-    let mut rounds = 1;
-    let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::MACHINE);
-    asked::serve(|command| match command {
+    let mut line = Line {
+        rounds: 1,
+        claims: &claims,
+        rounded: &rounded,
+        held: &held,
+        failing: &failing,
+        breaking: (&breakers, &unbroken),
+        one_by_one: breaking::OneByOne::new(&breakers, systemd::MACHINE),
+        stepping: asked::Stepping::default(),
+        journal: JOURNAL,
+        restart: RESTART,
+    };
+    asked::serve(|command| on_the_line(command, &mut line));
+    if failed == 0 && probed && broke {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// What the daemon keeps between the commands of its line ([`on_the_line`]).
+struct Line<'a> {
+    /// How many rounds were asked, the first at the start among them.
+    rounds: u32,
+    /// Every claim of the machine.
+    claims: &'a [claim::Claim],
+    /// Those its rounds ask: a test's steps, and each step, are the run's to
+    /// ask one by one (decision 0277 §3).
+    rounded: &'a [claim::Claim],
+    /// Which of those held at the first round.
+    held: &'a [bool],
+    /// The claims the test says fail where it runs.
+    failing: &'a str,
+    /// The breakers handed, and the claims no breaker breaks.
+    breaking: (&'a str, &'a str),
+    /// One claim broken and mended while a prober asks it.
+    one_by_one: breaking::OneByOne,
+    /// What a test's steps asked before, kept for those after (decision 0277
+    /// §3).
+    stepping: asked::Stepping,
+    /// What a step reads the journal's end by.
+    journal: &'a str,
+    /// What restarts a unit for a step.
+    restart: &'a dyn Fn(&str) -> Result<(), String>,
+}
+
+/// The daemon's answer to `command` on its line, where whoever runs the
+/// machine has one to the daemon: a round of its own each time -- the
+/// machine after something was done to it -- the breaking run, one claim
+/// broken and mended while a prober asks it, and a test's steps.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
+    match command {
         asked::Command::Round => {
-            rounds += 1;
-            println!("TESTD round {rounds}");
+            line.rounds += 1;
+            println!("TESTD round {}", line.rounds);
             // A round on the line is no start: its attacks are not made
             // again.
-            let _ = round(&claims, (&[], &failing, false), &Monotonic, fixtures::ask);
+            let _ = round(
+                line.rounded,
+                (&[], line.failing, false),
+                &Monotonic,
+                fixtures::ask,
+            );
         }
         asked::Command::Breaking if breaking::asked() => {
-            let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
+            let _ = breaking::run_over(line.rounded, line.held, line.breaking, systemd::MACHINE);
+        }
+        // An act among a test's steps, and the mark before each.
+        asked::Command::Step(step) => {
+            println!(
+                "{}",
+                line.stepping.answered(step, line.journal, line.restart)
+            );
         }
         asked::Command::Break(id) => reply(
             "broke",
             &id,
-            claim::by_id(&claims, &id).map_or_else(
+            claim::by_id(line.claims, &id).map_or_else(
                 || Err("no such claim".to_owned()),
-                |claim| one_by_one.broke(claim),
+                |claim| line.one_by_one.broke(claim),
             ),
         ),
-        asked::Command::Mend(id) => reply("mended", &id, one_by_one.mended(&id)),
+        asked::Command::Mend(id) => reply("mended", &id, line.one_by_one.mended(&id)),
         // Started again cleanly, as an operator would: the daemon answers
         // on the way up as at the first boot. Said first, as nothing is
         // after.
@@ -240,17 +318,12 @@ fn main() -> ExitCode {
         asked::Command::Counted(count) => println!("{}", count.said()),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
-        asked::Command::Ask(id) => asked_once(&claims, &id),
+        asked::Command::Ask(id) => asked_once(line.claims, &id, line.stepping.marked()),
         asked::Command::Breaking
         | asked::Command::Beyond(_)
         | asked::Command::At(..)
         | asked::Command::Gone(_)
         | asked::Command::Back(_) => {}
-    });
-    if failed == 0 && probed && broke {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
     }
 }
 
@@ -299,7 +372,6 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("journal-cursor") => journal::cursor_verb(rest),
         Some("journal-says") => journal::says_verb(rest),
         Some("read-journal") => journal::read_verb(rest),
-        Some("journal-after") => journal::after_verb(rest),
         // Whether the kernel lays a helper's layers for a process without
         // privileges (decision 0139).
         Some("confinement") => exited("confinement", confinement::asked(rest)),
@@ -559,16 +631,18 @@ fn round(
     (held, failed)
 }
 
-/// The claim `id` asked once and said, or said to be none of the machine's.
+/// The claim `id` asked once and said, or said to be none of the machine's
+/// -- a step's `journal` of the lines since the journal's end was `marked`,
+/// where it was, just before the act the step follows.
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-fn asked_once(claims: &[claim::Claim], id: &str) {
+fn asked_once(claims: &[claim::Claim], id: &str, marked: Option<&str>) {
     match claim::by_id(claims, id) {
         Some(claim) => {
             let started = std::time::Instant::now();
-            let answer = fixtures::ask(claim);
+            let answer = fixtures::ask_since(claim, marked);
             tell(claim, &answer, started.elapsed());
         }
         None => println!(
@@ -748,6 +822,52 @@ mod tests {
     use crate::settling::tests::Moved;
     use crate::settling::{Clock as _, DAEMON_PAUSE, SETTLING};
 
+    /// Verifies: M3.152 (decision 0277 §3). Technique: partition -- each act
+    /// of a test's step, one refused, a mark the journal cannot give, and a
+    /// claim broken, mended and asked once that is none of the machine's.
+    /// Oracle: the acts the line takes, and the mark it keeps.
+    #[test]
+    fn the_line_takes_a_step_s_acts_and_refuses_what_is_none_of_the_machine_s() {
+        let claims =
+            crate::claim::read("links:carries/ber-ham\t4\tlinks.between:3\tfile-exists\t/\n").0;
+        let restarted = RefCell::new(Vec::new());
+        let restart = |unit: &str| {
+            restarted.borrow_mut().push(unit.to_owned());
+            if unit == "refused.service" {
+                Err("refused".to_owned())
+            } else {
+                Ok(())
+            }
+        };
+        let mut line = super::Line {
+            rounds: 1,
+            claims: &claims,
+            rounded: &claims,
+            held: &[true],
+            failing: "",
+            breaking: ("", ""),
+            one_by_one: crate::breaking::OneByOne::new("", crate::systemd::MACHINE),
+            stepping: crate::asked::Stepping::default(),
+            journal: "/nonexistent/journalctl",
+            restart: &restart,
+        };
+        for command in [
+            crate::asked::Command::Step(crate::asked::StepCommand::Restart("a.service".to_owned())),
+            crate::asked::Command::Step(crate::asked::StepCommand::Restart(
+                "refused.service".to_owned(),
+            )),
+            crate::asked::Command::Step(crate::asked::StepCommand::Mark),
+            crate::asked::Command::Break("links:carries/ber-muc".to_owned()),
+            crate::asked::Command::Mend("links:carries/ber-ham".to_owned()),
+            crate::asked::Command::Ask("links:carries/ber-muc".to_owned()),
+        ] {
+            super::on_the_line(command, &mut line);
+        }
+        assert_eq!(*restarted.borrow(), ["a.service", "refused.service"]);
+        assert_eq!(line.stepping.marked(), None, "no journal, no mark");
+        assert_eq!(line.rounds, 1, "no round was asked");
+    }
+
     /// A round over `claims`, each answered by `answers` from its id and how
     /// often it was asked before, on a clock that only the round's pauses
     /// and `answers` move: which held, how many failed, the ids in the
@@ -920,8 +1040,8 @@ mod tests {
             crate::claim::read("links:carries/ber-ham\t4\tlinks.between:3\tfile-exists\t/\n");
         // Said on the daemon's line: that it holds, and that the other is
         // none of the machine's.
-        super::asked_once(&claims, "links:carries/ber-ham");
-        super::asked_once(&claims, "links:carries/ber-muc");
+        super::asked_once(&claims, "links:carries/ber-ham", None);
+        super::asked_once(&claims, "links:carries/ber-muc", None);
         assert_eq!(claims.len(), 1);
     }
 

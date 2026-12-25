@@ -382,6 +382,43 @@ mod outcomes {
     }
 
     #[test]
+    fn a_step_s_evidence_is_the_console_of_its_test_s_own_world() {
+        // Decision 0277 §3 and §6 -- requirement: each step is a result of
+        // its own, its evidence what the world it was asked in kept.
+        // Technique: example-based, a failed step answered by the
+        // machine in its test's world. Oracle: the run's layout,
+        // `steps/<name>/` (docs/cli.md, "A test's steps").
+        let run = kept_run();
+        let world = run.path().join("steps").join("seeded");
+        std::fs::create_dir_all(&world).expect("made");
+        std::fs::write(world.join("image.serial.log"), "kept").expect("written");
+        let claims = "tests:seeded\t3\ttests.steps:4\tsteps\tcheck\n\
+                      tests:seeded/1\t3\ttests.steps.file:5\tfile-exists\t/x\n";
+        let said = "TESTD failed tests:seeded/1 [tests.steps.file:5]\tgone\n";
+        let here = BTreeMap::from([(
+            "tests:seeded".to_owned(),
+            report::Answer::Failed("step 1, tests:seeded/1: gone".to_owned()),
+        )]);
+        let entries = subject(run.path()).first(&report::answers(
+            claims,
+            (said, ""),
+            (&BTreeMap::new(), &here),
+        ));
+        let step = entries
+            .iter()
+            .find(|entry| entry.id == "tests:seeded/1")
+            .expect("the step's entry");
+        assert_eq!(step.outcome, Outcome::Failed);
+        assert_eq!(
+            step.evidence
+                .iter()
+                .map(|kept| (kept.what, kept.path.clone()))
+                .collect::<Vec<_>>(),
+            [(Kept::SerialLog, world.join("image.serial.log"))]
+        );
+    }
+
+    #[test]
     fn every_outcome_of_the_breaking_run_comes_from_its_lines() {
         let forwarding = "/proc/sys/net/ipv4/ip_forward holds \"1\"";
         let run = kept_run();
@@ -744,6 +781,125 @@ mod outcomes {
             )
             .expect("an entry");
         assert_eq!(&heard, hostname);
+    }
+
+    #[test]
+    fn a_claim_broken_without_a_reason_says_its_verdict_alone_as_its_raw_answer() {
+        // Technique: boundary -- a breaking run's line with no reason
+        // before its time. Oracle: roadmap M0.268 -- the breaking run's
+        // verdict is the raw answer, `<verdict>: <why>`, and the verdict
+        // alone where the line said no why.
+        use atomos_test_world::answer::Said;
+
+        use super::super::Bytes;
+        let run = kept_run();
+        let subject = subject(run.path());
+        let said = "TESTD broken failed system:hostname/live [hostname:4]\tat=5000\n";
+        let entries = subject.broken(&report::every_broken(said), &BTreeMap::new(), CLAIMS);
+        let hostname = of(&entries, "system:hostname/live");
+        assert_eq!(
+            (
+                hostname.outcome,
+                hostname.reason.as_str(),
+                hostname.raw.clone(),
+                hostname.at_ms
+            ),
+            (
+                Outcome::Held,
+                "",
+                Some(Bytes(Said::Whole("failed while broken".to_owned()))),
+                Some(5000)
+            )
+        );
+    }
+
+    #[test]
+    fn what_the_run_answered_itself_and_told_is_recorded_from_its_own_line() {
+        // Technique: example -- the claims the run answered itself, the
+        // image it was handed and what crossed the wires, given their
+        // lines of the run's (`TESTD run ...`) before the first round is
+        // recorded. Oracle: roadmap M0.268 -- the run's line is the
+        // entry's evidence: the run as who asked, what was asked as the
+        // claims file holds it, the raw answer of what held and when; each
+        // line heard alone, the entry the round records.
+        use atomos_test_world::answer::Said;
+
+        use super::super::Bytes;
+        let run = kept_run();
+        let subject = subject(run.path());
+        let mut claims = answered();
+        let told =
+            report::told_by_the_run(&mut claims, CLAIMS, |_| report::said_value("uki"), 7000);
+        let entries = subject.first(&claims);
+        let uki = of(&entries, "output:built/uki");
+        assert_eq!(
+            (
+                uki.outcome,
+                uki.asked_by,
+                uki.kind.as_deref(),
+                uki.asked.clone(),
+                uki.raw.clone(),
+                uki.at_ms
+            ),
+            (
+                Outcome::Held,
+                Some(Asker::Run),
+                Some("artefact"),
+                Some(Bytes(Said::Whole("uki".to_owned()))),
+                Some(Bytes(Said::Whole("uki".to_owned()))),
+                Some(7000)
+            )
+        );
+        let wires = of(&entries, "wires:crossed/lan");
+        assert_eq!(
+            (
+                wires.outcome,
+                wires.asked_by,
+                wires.reason.as_str(),
+                wires.asked.clone(),
+                wires.raw.clone(),
+                wires.at_ms
+            ),
+            (
+                Outcome::Failed,
+                Some(Asker::Run),
+                "no frame crossed lan",
+                Some(Bytes(Said::Whole("lan".to_owned()))),
+                None,
+                Some(7000)
+            )
+        );
+        assert_eq!(told.lines().count(), 2, "{told}");
+        for line in told.lines() {
+            let heard = subject
+                .heard(Phase::First, line, &kinds(CLAIMS))
+                .expect("an entry");
+            assert_eq!(&heard, of(&entries, &heard.id), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_failure_nobody_answered_has_no_evidence_though_the_run_kept_some() {
+        // Technique: boundary of who answered -- nobody, in each round but
+        // the breaking run's, beside a run that kept both consoles, two
+        // cards' frames and a provider's log. Oracle: the rule that a
+        // failure's evidence is what its asker kept: none where nobody
+        // answered.
+        let run = kept_run();
+        let subject = subject(run.path());
+        for phase in [Phase::First, Phase::After("reset")] {
+            let entry = subject.evidenced(Entry {
+                outcome: Outcome::Failed,
+                reason: "nobody answered".to_owned(),
+                ..subject.entry(("tests:left", "tests.left:30:7", Some("path-is")), phase)
+            });
+            assert_eq!(
+                (entry.outcome, entry.reason.as_str(), entry.asked_by),
+                (Outcome::Failed, "nobody answered", None),
+                "{phase:?}"
+            );
+            assert!(entry.evidence.is_empty(), "{phase:?}: {:?}", entry.evidence);
+        }
     }
 
     #[test]

@@ -112,9 +112,17 @@ impl Disturbance {
             .collect()
     }
 
+    /// The one its `--leave-out` word names -- as a test's step names it
+    /// (`disturb: <word>`, decision 0277 §3) -- where the word is one.
+    pub(crate) fn named(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|disturbance| disturbance.left_out_by().word() == Some(word))
+    }
+
     /// Whether there is anything to do for it on a machine that depends on
     /// `world`.
-    fn applies(self, world: World) -> bool {
+    pub(crate) fn applies(self, world: World) -> bool {
         match self {
             // Only where its time races: on the real clock, an hour is an
             // hour, and nothing of a year in it.
@@ -361,6 +369,66 @@ impl Held {
     }
 }
 
+impl Held {
+    /// What held of the claims derived from the configuration -- the
+    /// operator's own tests left out -- of `image`'s first round and the
+    /// prober's, `probed`: what a test's step asks to hold again after an
+    /// act (decision 0277 §3, F2 (b)). As [`Held::of`] reads them: of the
+    /// prober's lines only what it probed of the image, never what its own
+    /// daemon said of the prober itself, which no round of the image's
+    /// asks again. The attacks among the image's `claims` held as
+    /// [`Held::of`] holds them: a round on the daemon's line leaves none lost.
+    pub(crate) fn derived(image: &str, probed: &str, claims: &str) -> Self {
+        let Self {
+            mut every, attacks, ..
+        } = Self::of(image, probed, claims);
+        every.retain(|id, _| !report::operators(id));
+        Self {
+            every,
+            tests: Vec::new(),
+            attacks,
+        }
+    }
+}
+
+/// How long a machine is given to settle after a test's act: every derived
+/// claim that held before it asked again, round after round, until each
+/// holds again (decision 0277 §3, F2 (b)).
+pub(crate) const SETTLING: Duration = Duration::from_mins(5);
+
+/// Every claim of `held` asked of both machines again -- the image's and
+/// the prober, where there is one, across the networks `dialled` -- round
+/// after round, until each holds again or `within` is over: each round as
+/// long as the machines take to answer it, the daemons' own settling within
+/// it. Those that did not hold in the last round, each with where it was
+/// written; none where the machine settled.
+///
+/// # Errors
+///
+/// A machine that does not answer a round in time.
+pub(crate) fn settled(
+    (image, mut prober): (&mut dyn Asked, Option<&mut dyn Asked>),
+    dialled: &[(&str, &Concentrator)],
+    held: &Held,
+    within: Duration,
+) -> Result<Vec<(String, String)>, Error> {
+    let started = std::time::Instant::now();
+    loop {
+        let again = asked_beside(
+            &mut *image,
+            prober
+                .as_mut()
+                .map(|prober| &mut **prober as &mut dyn Asked),
+            (dialled, &held.tests),
+            "again",
+        )?;
+        let lost = lost(held, &again);
+        if lost.is_empty() || started.elapsed() >= within {
+            return Ok(lost);
+        }
+    }
+}
+
 /// The claims either machine said held in `said`, each with where it was
 /// written.
 fn held_in(said: &str) -> BTreeMap<String, String> {
@@ -413,6 +481,25 @@ pub(crate) struct Machines<'a> {
     /// The image's claims, as the claims file says them: what a degraded
     /// link lets hold is read from their kinds.
     pub(crate) claims: &'a str,
+}
+
+/// The machines of a test's world, as its steps ask and disturb them
+/// (decision 0277 §3).
+impl super::steps::Pair for Machines<'_> {
+    fn lines(&mut self) -> super::steps::Lines<'_> {
+        super::steps::Lines {
+            image: &mut *self.image,
+            prober: probing(&mut self.prober),
+            dialled: self.dialled,
+        }
+    }
+
+    /// Whether every claim held again in the round after it -- what held
+    /// while a link was degraded aside: a test's step asks only that the
+    /// machine came back.
+    fn disturbed(&mut self, what: Disturbance, held: &Held) -> Result<bool, Error> {
+        once(what, self, held).map(|done| done.lost.is_empty())
+    }
 }
 
 /// Do each of `chosen` to the machine, one after the other, each followed by
@@ -1061,13 +1148,60 @@ impl failing_over::Wire for Running {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::collections::BTreeMap;
 
     use atomos_output::Summary;
 
     use super::super::impairment::Impairment;
     use super::{Disturbance, Disturbed, Held, LeftOut, Meanwhile, World, summary};
+
+    #[test]
+    fn every_disturbance_a_step_names_is_the_one_the_run_does_by_that_word() {
+        // Decision 0277 §3: a step's `disturb` takes the words
+        // `--leave-out` takes for the disturbances -- the configuration's
+        // list of them is the run's, in the run's order, and each names its
+        // own. Technique: exhaustive over the words. Oracle: `--leave-out`'s
+        // own word of each disturbance.
+        let words: Vec<&str> = Disturbance::ALL
+            .iter()
+            .filter_map(|what| what.left_out_by().word())
+            .collect();
+        assert_eq!(
+            words,
+            atomos_config::schema::operator_tests::steps::DISTURBANCES
+        );
+        for word in words {
+            assert_eq!(
+                Disturbance::named(word).and_then(|what| what.left_out_by().word()),
+                Some(word)
+            );
+        }
+        assert_eq!(Disturbance::named("lightning"), None);
+    }
+
+    #[test]
+    fn a_step_holds_the_machine_to_the_derived_claims_that_held_and_never_to_a_test() {
+        // F2 (b): after an act, what held of the claims derived from the
+        // configuration is asked again -- the operator's tests are asked
+        // once, never again (Q-186).
+        let held = Held::derived(
+            "TESTD ok system:hostname/live [hostname:4]\n\
+             TESTD ok tests:backup [tests.file:9]\n\
+             TESTD failed services:running/a [services:3]\tdown\n",
+            // The prober's own daemon's line of the prober itself: not the
+            // image's, and asked again by no round of it.
+            "TESTD probed ok ssh:reachable/private [ssh:5]\n\
+             TESTD probed ok tests:page/1 [tests.steps.http:12]\n\
+             TESTD ok packages:installed/nmap [packages:18]\n",
+            "",
+        );
+        assert_eq!(
+            held.every.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["ssh:reachable/private", "system:hostname/live"]
+        );
+        assert_eq!(held.tests, Vec::<String>::new());
+    }
 
     #[test]
     fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
@@ -1719,18 +1853,26 @@ mod tests {
     /// A daemon on its line that says, at each line it is told, the next of
     /// what it was given to say -- as a machine's daemon answers a round --
     /// and remembers what it was told.
-    struct Scripted {
+    pub(in crate::testing) struct Scripted {
         said: String,
         answers: std::collections::VecDeque<&'static str>,
-        told: Vec<String>,
+        pub(in crate::testing) told: Vec<String>,
     }
 
     impl Scripted {
-        fn saying(answers: &[&'static str]) -> Self {
+        pub(in crate::testing) fn saying(answers: &[&'static str]) -> Self {
             Self {
                 said: "[ 1.0] booted\n".to_owned(),
                 answers: answers.iter().copied().collect(),
                 told: Vec::new(),
+            }
+        }
+
+        /// One that has said `said` as it came up, and says nothing more.
+        pub(in crate::testing) fn having_said(said: &str) -> Self {
+            Self {
+                said: said.to_owned(),
+                ..Self::saying(&[])
             }
         }
     }
@@ -1947,6 +2089,101 @@ mod tests {
         )
         .expect_err("no round");
         assert_eq!(why.to_string(), "every claim answered meanwhile: not said");
+    }
+
+    #[test]
+    fn a_machine_is_asked_round_after_round_until_what_held_holds_again_or_the_bound_is_over() {
+        // F2 (b) -- requirement: after a test's act, every derived claim that
+        // held is asked again until it holds again, within a bound.
+        // Technique: state transition -- a round that finds one lost, then
+        // one that finds it again; and a bound already over after the
+        // first. Oracle: the daemons' own lines.
+        let held = Held::derived(
+            "TESTD ok dns:asks/lan [networks.role:4]\n",
+            "TESTD probed ok ssh:closed/lan [ssh:2]\n",
+            "",
+        );
+        let lost = "TESTD failed dns:asks/lan [networks.role:4]\tno answer\n\
+                    TESTD summary 0 answered, 1 failed\n";
+        let again = "TESTD ok dns:asks/lan [networks.role:4]\n\
+                     TESTD summary 1 answered, 0 failed\n";
+        let round = "TESTD probed ok ssh:closed/lan [ssh:2]\n\
+                     TESTD probed summary 1 answered, 0 failed\n";
+        let mut image = Scripted::saying(&[lost, again]);
+        let mut prober = Scripted::saying(&[round, round]);
+        let settled = super::settled((&mut image, Some(&mut prober)), &[], &held, super::SETTLING)
+            .expect("settled");
+        assert!(settled.is_empty(), "{settled:?}");
+        assert_eq!(image.told, ["ask", "ask"]);
+        let mut image = Scripted::saying(&[lost]);
+        let mut prober = Scripted::saying(&[round]);
+        let unsettled = super::settled(
+            (&mut image, Some(&mut prober)),
+            &[],
+            &held,
+            std::time::Duration::ZERO,
+        )
+        .expect("asked");
+        assert_eq!(
+            unsettled,
+            [("dns:asks/lan".to_owned(), "networks.role:4".to_owned())]
+        );
+        assert_eq!(image.told, ["ask"]);
+    }
+
+    /// Requirement decision 0277 §3: error guessing -- a machine that does
+    /// not answer a round after a test's act is the step's error, never a
+    /// machine settled. Oracle: the daemon said nothing.
+    #[test]
+    fn a_machine_that_does_not_answer_a_round_after_an_act_is_an_error() {
+        let held = Held::derived("TESTD ok dns:asks/lan [networks.role:4]\n", "", "");
+        let mut silent = Scripted::saying(&[]);
+        let refused = super::settled((&mut silent, None), &[], &held, super::SETTLING)
+            .expect_err("nothing answered");
+        assert!(
+            atomos_error::said(refused.as_ref()).contains("every claim answered again"),
+            "{refused:?}"
+        );
+    }
+
+    /// Requirement decision 0277 §3: a test's world's machines as its steps
+    /// take them -- the image on its line, no prober where there is none,
+    /// the providers it dials -- and a disturbance the machines cannot do,
+    /// the step's error. Oracle: what the machine said, and the
+    /// disturbance's own refusal.
+    #[test]
+    fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs_them() {
+        use super::super::impairment::Conditions;
+        use crate::testing::steps::Pair as _;
+        let run = tempfile::tempdir().expect("a run");
+        let serial = run.path().join("serial.log");
+        // Its kernel's verdict of Secure Boot first, as every boot says it
+        // (`Running::said`), then its daemon's summary.
+        let said = "[ 0.0] Secure boot enabled\n[ 1.0] TESTD summary 0 answered, 0 failed\n";
+        std::fs::write(&serial, said).expect("said");
+        let mut image = crate::testing::qemu::tests::running_on_a_stand_in(run.path(), serial);
+        let links = Conditions::default();
+        let mut machines = super::Machines {
+            image: &mut image,
+            cards: 1,
+            prober: None,
+            dialled: &[],
+            member: None,
+            failover: None,
+            links: &links,
+            claims: "",
+        };
+        let asked = machines.lines();
+        assert_eq!(asked.image.said().expect("said"), said);
+        assert!(asked.prober.is_none());
+        assert!(asked.dialled.is_empty());
+        let refused = machines
+            .disturbed(Disturbance::Dhcp, &Held::derived("", "", ""))
+            .expect_err("no prober serves the world");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "no prober serves the world it would take away"
+        );
     }
 
     #[test]

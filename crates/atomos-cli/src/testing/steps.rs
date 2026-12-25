@@ -1,0 +1,1778 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A test's steps (decision 0277 §3, roadmap M3.152): each test of steps
+//! taken in a world of its own -- the image and the prober booted again from
+//! their disks and waited for as the first boot is, until both have answered
+//! every claim -- its steps one after the other. A check is asked once and
+//! never again (Q-186). An act is done, and the machine settled after it:
+//! every claim derived from the configuration that held is asked again,
+//! round after round, until each holds again, within
+//! [`disturbing::SETTLING`] (F2 (b)). A command, and a request of a method
+//! that changes what it reaches, is a check and an act at once: asked, and
+//! the machine settled after it. The first step that does not hold ends the
+//! test; its outcome is the test's, and each step after it is not asked.
+//!
+//! Each world is the test's alone, booted for it and gone after it, so no
+//! test of steps sees what another did, and the order they are taken in
+//! never matters.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Duration;
+
+use anyhow::{Context as _, Error, anyhow, bail};
+use atomos_output::{Outcome, Output, Route};
+use atomos_provider_simulator::Concentrator;
+use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
+use atomos_test_world::steps::{Act, Step, Steps};
+
+use super::breaking::{self, A_TEST};
+use super::disturbing::{self, Disturbance, Held};
+use super::qemu::Asked;
+use super::report::{self, Answer, Broken, BrokenClaim};
+use super::telling::{Counting, told_broken};
+use super::{BROKEN, OPERATOR_TESTS, plan};
+
+/// The directory in a run each test of steps keeps its world's files in,
+/// one of its own by the test's name: its machines' disks and consoles.
+pub(crate) const WORLDS: &str = "steps";
+
+/// How long the image's daemon has to mark its journal.
+const MARKING: Duration = Duration::from_mins(1);
+
+/// How long the image's daemon has to restart a unit and say so: its own
+/// patience with `systemctl`, the one bound both sides keep
+/// ([`atomos_test_world::steps::RESTARTING`]), and the line it answers on,
+/// as long as a mark's.
+const RESTARTING: Duration = atomos_test_world::steps::RESTARTING.saturating_add(MARKING);
+
+/// An act a world does, as a step names it: the acts not built yet are the
+/// run's to say, and never done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Doing<'a> {
+    /// The unit restarted.
+    Restart(&'a str),
+    /// The disturbance of this `--leave-out` word done once.
+    Disturb(&'a str),
+}
+
+/// What came of an act.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Done {
+    /// Done: and whether every derived claim held again in the round the
+    /// act asked itself, after which the machine is settled.
+    Acted { settled: bool },
+    /// The machine would not do it, or there is nothing on it to do, and
+    /// why: the step fails, and each after it is not asked because of it.
+    Refused(String),
+}
+
+/// The world a test's steps are taken in: its machines as they run.
+pub(super) trait World {
+    /// The claim `id` asked once, and the line that answers it: the
+    /// machine's, or the prober's where the machine says it is asked
+    /// elsewhere.
+    ///
+    /// # Errors
+    ///
+    /// Where it is not answered in time.
+    fn ask(&mut self, id: &str) -> Result<String, Error>;
+
+    /// The machine's journal marked, where a later step's `journal` reads it
+    /// from.
+    ///
+    /// # Errors
+    ///
+    /// Where it could not be.
+    fn mark(&mut self) -> Result<(), Error>;
+
+    /// `acting` done.
+    ///
+    /// # Errors
+    ///
+    /// Where the machines do not answer in time.
+    fn act(&mut self, acting: Doing<'_>) -> Result<Done, Error>;
+
+    /// Every derived claim that held asked again, until each holds again or
+    /// [`disturbing::SETTLING`] is over: those that did not, each with where
+    /// it was written; none where the machine settled.
+    ///
+    /// # Errors
+    ///
+    /// Where the machines do not answer a round in time.
+    fn settle(&mut self) -> Result<Vec<(String, String)>, Error>;
+}
+
+/// What came of one test of steps -- or of every one, taken together.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(super) struct Ran {
+    /// Each line that answered a check, as the machine or the prober said
+    /// it: what the run's answers read with the rest.
+    pub(super) said: String,
+    /// What the run answers itself: each test, each act, each step not
+    /// asked, and each check the machine did not settle after.
+    pub(super) here: BTreeMap<String, Answer>,
+    /// The test's last check, and who answered it, where every step held:
+    /// what a breaking run breaks.
+    pub(super) last: Option<(String, Speaker)>,
+}
+
+/// One step taken: its answer, the line that answered it where a check's
+/// did, and whether its answer is the run's own.
+struct Taken {
+    answer: Answer,
+    line: Option<String>,
+    here: bool,
+}
+
+/// The steps of `test` taken in `world`, one after the other, until one does
+/// not hold.
+pub(super) fn run(test: &Steps, world: &mut dyn World) -> Ran {
+    let mut ran = Ran::default();
+    // The first step that did not hold, by its number, and the test's
+    // answer it makes.
+    let mut ended: Option<(usize, Answer)> = None;
+    let mut last = None;
+    for (index, step) in test.steps.iter().enumerate() {
+        let number = index + 1;
+        let id = step.id();
+        if let Some((at, _)) = &ended {
+            ran.here.insert(
+                id.to_owned(),
+                Answer::Unasked(format!("step {at} before it did not hold")),
+            );
+            continue;
+        }
+        let taken = taken(step, world).unwrap_or_else(|error| Taken {
+            answer: Answer::Failed(format!(
+                "it was not answered: {}",
+                atomos_error::said(error.as_ref())
+            )),
+            line: None,
+            here: true,
+        });
+        if let Some(line) = &taken.line {
+            ran.said.push_str(line);
+            ran.said.push('\n');
+            last = Line::read(line).map(|said| (id.to_owned(), said.speaker));
+        }
+        if taken.here {
+            ran.here.insert(id.to_owned(), taken.answer.clone());
+        }
+        let first = |why: &str| format!("step {number}, {id}: {why}");
+        ended = match &taken.answer {
+            Answer::Held => None,
+            Answer::Failed(why) => Some(Answer::Failed(first(why))),
+            Answer::Unbuilt(why) => Some(Answer::Unbuilt(first(why))),
+            Answer::Unasked(why) => Some(Answer::Unasked(first(why))),
+        }
+        .map(|answer| (number, answer));
+    }
+    let answer = match ended {
+        None => {
+            ran.last = last;
+            Answer::Held
+        }
+        Some((_, answer)) => answer,
+    };
+    ran.here.insert(test.id.clone(), answer);
+    ran
+}
+
+/// One step taken in `world`.
+fn taken(step: &Step, world: &mut dyn World) -> Result<Taken, Error> {
+    Ok(match step {
+        Step::Check(id) => {
+            let line = world.ask(id)?;
+            Taken {
+                answer: answer_of(&line),
+                line: Some(line),
+                here: false,
+            }
+        }
+        Step::CheckedAct(id) => {
+            world.mark()?;
+            let line = world.ask(id)?;
+            let answer = answer_of(&line);
+            let (answer, here) = if answer == Answer::Held {
+                match world.settle()? {
+                    lost if lost.is_empty() => (Answer::Held, false),
+                    lost => (Answer::Failed(unsettled(&lost)), true),
+                }
+            } else {
+                (answer, false)
+            };
+            Taken {
+                answer,
+                line: Some(line),
+                here,
+            }
+        }
+        Step::Act(_, act) => {
+            let acting = match act {
+                Act::Restart(unit) => Doing::Restart(unit),
+                Act::Disturb(disturbance) => Doing::Disturb(disturbance),
+                Act::Unbuilt(why) => {
+                    return Ok(Taken {
+                        answer: Answer::Unbuilt(why.clone()),
+                        line: None,
+                        here: true,
+                    });
+                }
+            };
+            world.mark()?;
+            let answer = match world.act(acting)? {
+                Done::Acted { settled: true } => Answer::Held,
+                Done::Acted { settled: false } => match world.settle()? {
+                    lost if lost.is_empty() => Answer::Held,
+                    lost => Answer::Failed(unsettled(&lost)),
+                },
+                Done::Refused(why) => Answer::Failed(why),
+            };
+            Taken {
+                answer,
+                line: None,
+                here: true,
+            }
+        }
+    })
+}
+
+/// The answer a daemon's `line` gives its claim.
+fn answer_of(line: &str) -> Answer {
+    match Line::read(line) {
+        Some(said) => match said.verdict {
+            Verdict::Ok => Answer::Held,
+            Verdict::Failed => Answer::Failed(said.reason),
+            Verdict::Unbuilt => Answer::Unbuilt(said.reason),
+            Verdict::Elsewhere => {
+                Answer::Unasked(format!("{}, and the prober did not ask it", said.reason))
+            }
+        },
+        None => Answer::Failed(format!("the machines said {line:?}")),
+    }
+}
+
+/// Why a step fails whose machine did not settle after it: each derived
+/// claim of `lost` that did not hold again, with where it was written.
+fn unsettled(lost: &[(String, String)]) -> String {
+    let claims: Vec<String> = lost
+        .iter()
+        .map(|(id, origin)| format!("{id} [{origin}]"))
+        .collect();
+    format!(
+        "the machine did not settle after it within {} minutes: {} did not hold again",
+        disturbing::SETTLING.as_secs() / 60,
+        claims.join(", ")
+    )
+}
+
+/// Every test of `tests`, each taken by `world_of` -- in a world of its own --
+/// and what came of all of them, together. A test whose world could not be
+/// made or taken fails, saying why, each of its steps not asked, and the
+/// next test is taken: one world's failure is its test's, never every
+/// other test's.
+pub(super) fn each(tests: &[Steps], mut world_of: impl FnMut(&Steps) -> Result<Ran, Error>) -> Ran {
+    let mut all = Ran::default();
+    for test in tests {
+        match world_of(test) {
+            Ok(ran) => {
+                all.said.push_str(&ran.said);
+                all.here.extend(ran.here);
+            }
+            Err(error) => {
+                let why = format!(
+                    "its world could not be taken: {}",
+                    atomos_error::said(error.as_ref())
+                );
+                for step in &test.steps {
+                    all.here
+                        .insert(step.id().to_owned(), Answer::Unasked(why.clone()));
+                }
+                all.here.insert(test.id.clone(), Answer::Failed(why));
+            }
+        }
+    }
+    all
+}
+
+/// What came of every test of steps of an image: their answers, and each
+/// test's outcome of the breaking run where it broke them.
+#[derive(Debug, Default)]
+pub(super) struct Stepped {
+    /// Every test's lines and the run's own answers.
+    pub(super) ran: Ran,
+    /// How each test came out of its last check being broken.
+    pub(super) broken: Vec<BrokenClaim>,
+}
+
+impl Stepped {
+    /// Every claim of `claims` -- the image's claims file -- with its
+    /// answer ([`report::answers`]): from what the image and the prober
+    /// said in the first boot, `said`, and each test of steps' lines read
+    /// with them; the claims `left` out, and those the run answered itself,
+    /// `here`, with every test's and step's of its own.
+    pub(super) fn answers(
+        &self,
+        claims: &str,
+        (image, prober): (&str, &str),
+        (left, mut here): (&BTreeMap<String, String>, BTreeMap<String, Answer>),
+    ) -> Vec<report::Claim> {
+        let said = &self.ran.said;
+        here.extend(self.ran.here.clone());
+        report::answers(
+            claims,
+            (&format!("{image}{said}"), &format!("{prober}{said}")),
+            (left, &here),
+        )
+    }
+}
+
+/// The machines of a test's world as its steps ask them, on their lines:
+/// the image, the prober where there is one, and the providers the image
+/// dials, each with the network it is in front of.
+pub(super) struct Lines<'m> {
+    pub(super) image: &'m mut dyn Asked,
+    pub(super) prober: Option<&'m mut dyn Asked>,
+    pub(super) dialled: &'m [(&'m str, &'m Concentrator)],
+}
+
+/// The machines of a test's world as they run: asked on their lines, and
+/// disturbed.
+pub(super) trait Pair {
+    /// Both, as they are asked.
+    fn lines(&mut self) -> Lines<'_>;
+
+    /// `what` done once, and its round: whether every claim of `held` held
+    /// again in it.
+    ///
+    /// # Errors
+    ///
+    /// Where the machines cannot be disturbed, or do not answer in time.
+    fn disturbed(&mut self, what: Disturbance, held: &Held) -> Result<bool, Error>;
+}
+
+/// A test's world as its machines run: what held of the claims derived from
+/// the configuration once both had answered them, and what of the world the
+/// image depends on.
+pub(super) struct Booted<'p> {
+    pub(super) machines: &'p mut dyn Pair,
+    pub(super) held: Held,
+    pub(super) world: plan::World,
+}
+
+/// What boots a test's world (decision 0277 §3): the image's own boot --
+/// from its disks, beside the prober, the providers and its neighbours --
+/// or a stand-in.
+pub(super) trait Boots {
+    /// Its steps on a route, planned before the test's own.
+    type Planned;
+
+    /// The image's claims file, as the build wrote it.
+    fn claims(&self) -> &str;
+
+    /// The image's name, as the run says it.
+    fn display(&self) -> &str;
+
+    /// The claims the breaking run leaves unbroken, each with the
+    /// `--unbroken` that said it.
+    fn unbroken(&self) -> &BTreeMap<String, String>;
+
+    /// Its steps, added to `route` before the test's own.
+    fn planned(&self, route: &Route) -> Self::Planned;
+
+    /// A world booted, its files in `at`, its steps `planned` run on
+    /// `route`; and once both machines have answered every claim, `taken`
+    /// in it.
+    ///
+    /// # Errors
+    ///
+    /// Where the world could not be booted, or `taken` failed.
+    fn taken<T>(
+        &self,
+        at: &Path,
+        planned: (&Route, Self::Planned),
+        taken: impl FnOnce(&mut Booted<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error>;
+}
+
+/// Every test of steps the image `boots` boots claims -- but those `left`
+/// out -- each taken in a world of its own, booted in `run`'s
+/// [`WORLDS`]; and, `breaking`, each that held broken by breaking its last
+/// check there -- unless the run leaves it unbroken.
+///
+/// # Errors
+///
+/// Where the claims file's steps do not read as the build writes them. A
+/// world that could not be booted fails its test alone ([`each`]).
+pub(super) fn asked(
+    output: &Output,
+    boots: &impl Boots,
+    run: &Path,
+    (left, breaking): (&BTreeMap<String, String>, bool),
+) -> Result<Stepped, Error> {
+    let tests = tests_of(boots.claims(), boots.display(), left)?;
+    let mut broken = Vec::new();
+    let ran = each(&tests, |test| {
+        let name = test
+            .id
+            .strip_prefix(atomos_config::expectations::OPERATORS_TEST)
+            .unwrap_or(&test.id);
+        let at = run.join(WORLDS).join(name);
+        std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
+        let breaks = breaking && !boots.unbroken().contains_key(&test.id);
+        let (ran, came) = in_its_world(output, (boots, test, &at), breaks)?;
+        broken.extend(came);
+        Ok(ran)
+    });
+    Ok(Stepped { ran, broken })
+}
+
+/// `left` made whole for the tests of steps `claims` holds -- `display`'s
+/// claims file: a test of steps is taken whole or not at all, so where the
+/// test or any of its steps is left out, the test and every step of it are,
+/// each the others' because named for the one left -- never a test asked
+/// with a step the machines were told not to ask, nor steps reported
+/// unanswered of a test nobody took.
+///
+/// # Errors
+///
+/// Where the claims file's steps do not read as the build writes them.
+pub(super) fn whole(
+    left: &mut BTreeMap<String, String>,
+    claims: &str,
+    display: &str,
+) -> Result<(), Error> {
+    for test in read(claims, display)? {
+        let ids: Vec<&str> = std::iter::once(test.id.as_str())
+            .chain(test.steps.iter().map(Step::id))
+            .collect();
+        let Some(named) = ids.iter().find(|id| left.contains_key(**id)) else {
+            continue;
+        };
+        let why = format!("left out with {named}: a test of steps is taken whole");
+        for id in ids {
+            left.entry(id.to_owned()).or_insert_with(|| why.clone());
+        }
+    }
+    Ok(())
+}
+
+/// The tests of steps `claims` holds -- `display`'s claims file -- but those
+/// `left` out, which nobody asks.
+fn tests_of(
+    claims: &str,
+    display: &str,
+    left: &BTreeMap<String, String>,
+) -> Result<Vec<Steps>, Error> {
+    Ok(read(claims, display)?
+        .into_iter()
+        .filter(|test| !left.contains_key(&test.id))
+        .collect())
+}
+
+/// The tests of steps `claims` holds -- `display`'s claims file -- as the
+/// one reader of them reads them.
+fn read(claims: &str, display: &str) -> Result<Vec<Steps>, Error> {
+    atomos_test_world::steps::read(claims).map_err(|refused| {
+        anyhow!(
+            "{display}: its claims file's steps: {}",
+            atomos_error::said(&refused)
+        )
+    })
+}
+
+/// Where the claim `id` of `claims` was written, `-` for none.
+fn origin_of(claims: &str, id: &str) -> String {
+    claims
+        .lines()
+        .find_map(|line| {
+            let mut fields = line.split('\t');
+            (fields.next() == Some(id)).then(|| fields.nth(1))?
+        })
+        .unwrap_or("-")
+        .to_owned()
+}
+
+/// One test's world, booted by `boots` in `at`: both machines started,
+/// waited for until each has answered every claim, the test's steps taken,
+/// and -- `breaking`, where every step held -- its last check broken,
+/// asked, mended and asked again: how the test came out of it, told.
+fn in_its_world(
+    output: &Output,
+    (boots, test, at): (&impl Boots, &Steps, &Path),
+    breaking: bool,
+) -> Result<(Ran, Option<BrokenClaim>), Error> {
+    let claims = boots.claims();
+    let route = output.route(format!("Take {} in a world of its own", test.id));
+    let planned = boots.planned(&route);
+    let stepping = route.add_timed(
+        format!("Take its {} steps, one after the other", test.steps.len()),
+        OPERATOR_TESTS,
+    );
+    let broken = breaking.then(|| {
+        route.add_timed(
+            "Break its last check, ask it, mend it and ask it again",
+            BROKEN,
+        )
+    });
+    route.plan();
+
+    boots.taken(at, (&route, planned), |world| {
+        let ran = route.run(stepping, || {
+            let ran = run(test, world);
+            told(output, test, &ran, claims);
+            Ok::<_, Error>(ran)
+        })?;
+        let came = match (broken, &ran.last) {
+            (Some(step), Some((id, speaker))) => Some(BrokenClaim {
+                id: test.id.clone(),
+                origin: origin_of(claims, &test.id),
+                broken: route.run(step, || {
+                    world.broken(id, *speaker).map(|came| last_check(id, came))
+                })?,
+                at: None,
+            }),
+            _ => None,
+        };
+        if let Some(came) = &came {
+            // Told as the breaking run tells each claim, counted.
+            let counting = Counting::saying(output, 1, "broken");
+            let told = told_broken(came.clone());
+            output.outcome(told.outcome, &counting.next(&told.what), &told.why);
+        }
+        Ok((ran, came))
+    })
+}
+
+/// What came of each step of `test` and of the test, told on `output` as
+/// every claim of a boot is, counted -- each with where `claims` says it
+/// was written.
+fn told(output: &Output, test: &Steps, ran: &Ran, claims: &str) {
+    let counting = Counting::said(output, test.steps.len() + 1);
+    for (outcome, what, why) in tellings(test, ran, claims) {
+        output.outcome(outcome, &counting.next(&what), &why);
+    }
+}
+
+/// What [`told`] tells of `test`: each step that was answered and then the
+/// test, each as it came out, `id [origin]` and why.
+fn tellings(test: &Steps, ran: &Ran, claims: &str) -> Vec<(Outcome, String, String)> {
+    let ids = test.steps.iter().map(Step::id).chain([test.id.as_str()]);
+    ids.filter_map(|id| Some((id, answered(ran, id)?)))
+        .map(|(id, answer)| {
+            let (outcome, why) = match answer {
+                Answer::Held => (Outcome::Held, String::new()),
+                Answer::Failed(why) => (Outcome::Failed, why),
+                Answer::Unbuilt(why) => (Outcome::Unbuilt, why),
+                Answer::Unasked(why) => (Outcome::Unchecked, why),
+            };
+            (outcome, format!("{id} [{}]", origin_of(claims, id)), why)
+        })
+        .collect()
+}
+
+/// What `ran` answers the claim `id`: the run's own answer, or the line
+/// that answered it.
+fn answered(ran: &Ran, id: &str) -> Option<Answer> {
+    ran.here.get(id).cloned().or_else(|| {
+        ran.said
+            .lines()
+            .rfind(|line| Line::read(line).is_some_and(|said| said.id == id))
+            .map(answer_of)
+    })
+}
+
+/// How a test came out of its last check, `id`, being broken: as the check
+/// came out, said of the check.
+fn last_check(id: &str, came: Broken) -> Broken {
+    let of = |why: String| format!("its last check, {id}: {why}");
+    match came {
+        Broken::Failed(why) => Broken::Failed(of(why)),
+        Broken::Held(why) => Broken::Held(of(why)),
+        Broken::Unmended(why) => Broken::Unmended(of(why)),
+        Broken::None(why) => Broken::None(of(why)),
+    }
+}
+
+impl Booted<'_> {
+    /// The check `id`, which `speaker` answered, broken by the image, asked
+    /// -- it must fail -- mended, and asked again -- it must hold.
+    fn broken(&mut self, id: &str, speaker: Speaker) -> Result<Broken, Error> {
+        let Lines { image, prober, .. } = self.machines.lines();
+        let prober = prober.filter(|_| speaker == Speaker::Prober);
+        breaking::broken_and_mended(image, prober, id)
+    }
+}
+
+impl World for Booted<'_> {
+    fn ask(&mut self, id: &str) -> Result<String, Error> {
+        let Lines { image, prober, .. } = self.machines.lines();
+        asked_of(image, prober, id)
+    }
+
+    fn mark(&mut self) -> Result<(), Error> {
+        marked_by(self.machines.lines().image)
+    }
+
+    fn act(&mut self, acting: Doing<'_>) -> Result<Done, Error> {
+        match acting {
+            Doing::Restart(unit) => restarted_by(self.machines.lines().image, unit),
+            Doing::Disturb(word) => disturbed_by(word, self.world, |what| {
+                self.machines.disturbed(what, &self.held)
+            }),
+        }
+    }
+
+    fn settle(&mut self) -> Result<Vec<(String, String)>, Error> {
+        let Lines {
+            image,
+            prober,
+            dialled,
+        } = self.machines.lines();
+        disturbing::settled((image, prober), dialled, &self.held, disturbing::SETTLING)
+    }
+}
+
+/// The claim `id` asked once of `image`'s daemon, and of the prober's --
+/// where there is one -- where the image's says it is asked elsewhere: the
+/// line that answers it.
+fn asked_of(
+    image: &mut dyn Asked,
+    prober: Option<&mut dyn Asked>,
+    id: &str,
+) -> Result<String, Error> {
+    let asked = format!("ask {id}");
+    let line = image.told(&asked, A_TEST, &|line| said_of(line, Speaker::Machine, id))?;
+    let elsewhere = Line::read(&line).is_some_and(|said| said.verdict == Verdict::Elsewhere);
+    match (elsewhere, prober) {
+        (true, Some(prober)) => {
+            prober.told(&asked, A_TEST, &|line| said_of(line, Speaker::Prober, id))
+        }
+        _ => Ok(line),
+    }
+}
+
+/// Whether `line` is `speaker`'s answer to the claim `id`.
+fn said_of(line: &str, speaker: Speaker, id: &str) -> bool {
+    Line::read(line).is_some_and(|said| said.speaker == speaker && said.id == id)
+}
+
+/// The journal of `image` marked by its daemon.
+fn marked_by(image: &mut dyn Asked) -> Result<(), Error> {
+    let line = image.told("mark", MARKING, &|line| marked(line).is_some())?;
+    match marked(&line) {
+        Some(Err(why)) => bail!("its journal could not be marked: {why}"),
+        _ => Ok(()),
+    }
+}
+
+/// The unit `unit` restarted by `image`'s daemon: done, the machine yet to
+/// settle; or refused, and why.
+fn restarted_by(image: &mut dyn Asked, unit: &str) -> Result<Done, Error> {
+    let line = image.told(&format!("restart {unit}"), RESTARTING, &|line| {
+        report::done(line, "restarted", unit).is_some()
+    })?;
+    Ok(match report::done(&line, "restarted", unit) {
+        Some(Err(why)) => Done::Refused(format!("{unit} was not restarted: {why}")),
+        _ => Done::Acted { settled: false },
+    })
+}
+
+/// The disturbance `word` names, done once by `done` -- which says whether
+/// every claim held again in its round -- where the machine depends on
+/// what it takes away, by `depends`.
+fn disturbed_by(
+    word: &str,
+    depends: plan::World,
+    done: impl FnOnce(Disturbance) -> Result<bool, Error>,
+) -> Result<Done, Error> {
+    let Some(what) = Disturbance::named(word) else {
+        return Ok(Done::Refused(format!("{word:?} names no disturbance")));
+    };
+    if !what.applies(depends) {
+        return Ok(Done::Refused(format!(
+            "the machine does not depend on what `disturb: {word}` takes away here, so there is \
+             nothing to do: take the step out, or test a machine that depends on it"
+        )));
+    }
+    Ok(Done::Acted {
+        settled: done(what)?,
+    })
+}
+
+/// What the image's daemon said of marking its journal, where `line` is
+/// its answer: `TESTD marked`, and after a tab why not.
+fn marked(line: &str) -> Option<Result<(), String>> {
+    const MARKED: &str = "TESTD marked";
+    let rest = line[line.find(MARKED)? + MARKED.len()..].trim_end_matches('\r');
+    if rest.is_empty() {
+        return Some(Ok(()));
+    }
+    rest.strip_prefix('\t').map(|why| Err(why.to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    use anyhow::{Error, anyhow};
+    use atomos_output::{Outcome, Route};
+    use atomos_test_world::answer::Speaker;
+    use atomos_test_world::steps::{Act, Step, Steps};
+    use proptest::prelude::*;
+
+    use super::{Booted, Boots, Doing, Done, Lines, Pair, Ran, World};
+    use crate::testing::disturbing::{Disturbance, Held};
+    use crate::testing::plan::World as Depends;
+    use crate::testing::qemu::Asked;
+    use crate::testing::report::{Answer, Broken};
+
+    /// A machine as a test's steps find it: a unit's state, the files it
+    /// keeps, and what the stand-in is told -- each answer read from it.
+    #[derive(Debug, Default)]
+    struct Machine {
+        /// Each claim's answer, by its id: `ok` or `failed`, or `elsewhere`
+        /// where the prober answers it, or an error where none comes.
+        answers: BTreeMap<String, &'static str>,
+        /// What an act does to the answers.
+        acts: BTreeMap<String, Vec<(String, &'static str)>>,
+        /// What each act comes to.
+        done: BTreeMap<String, Done>,
+        /// The derived claims that do not hold again, as each round after an
+        /// act finds them, the last again and again.
+        rounds: Vec<Vec<(String, String)>>,
+        /// What it was told, in order.
+        told: Vec<String>,
+    }
+
+    impl Machine {
+        fn answering(answers: &[(&str, &'static str)]) -> Self {
+            Self {
+                answers: answers
+                    .iter()
+                    .map(|(id, verdict)| ((*id).to_owned(), *verdict))
+                    .collect(),
+                ..Self::default()
+            }
+        }
+
+        fn line(id: &str, verdict: &str, speaker: Speaker) -> String {
+            let who = match speaker {
+                Speaker::Machine => "TESTD",
+                Speaker::Prober => "TESTD probed",
+                Speaker::Run => "TESTD run",
+            };
+            format!("{who} {verdict} {id} [tests.steps:1]\twhy {verdict}")
+        }
+    }
+
+    impl World for Machine {
+        fn ask(&mut self, id: &str) -> Result<String, Error> {
+            self.told.push(format!("ask {id}"));
+            match self.answers.get(id).copied() {
+                Some("elsewhere") => Ok(Self::line(id, "ok", Speaker::Prober)),
+                Some(verdict @ ("ok" | "failed" | "unbuilt" | "elsewhere-unasked")) => Ok(
+                    Self::line(id, verdict.trim_end_matches("-unasked"), Speaker::Machine),
+                ),
+                _ => Err(anyhow!("nothing answered {id} within 11 minutes")),
+            }
+        }
+
+        fn mark(&mut self) -> Result<(), Error> {
+            self.told.push("mark".to_owned());
+            Ok(())
+        }
+
+        fn act(&mut self, acting: Doing<'_>) -> Result<Done, Error> {
+            let word = match acting {
+                Doing::Restart(unit) => format!("restart {unit}"),
+                Doing::Disturb(word) => format!("disturb {word}"),
+            };
+            self.told.push(word.clone());
+            for (id, verdict) in self.acts.get(&word).cloned().unwrap_or_default() {
+                self.answers.insert(id, verdict);
+            }
+            Ok(self
+                .done
+                .get(&word)
+                .cloned()
+                .unwrap_or(Done::Acted { settled: false }))
+        }
+
+        fn settle(&mut self) -> Result<Vec<(String, String)>, Error> {
+            self.told.push("settle".to_owned());
+            Ok(if self.rounds.len() > 1 {
+                self.rounds.remove(0)
+            } else {
+                self.rounds.first().cloned().unwrap_or_default()
+            })
+        }
+    }
+
+    fn check(n: usize) -> Step {
+        Step::Check(format!("tests:t/{n}"))
+    }
+
+    fn steps(steps: Vec<Step>) -> Steps {
+        Steps {
+            id: "tests:t".to_owned(),
+            steps,
+        }
+    }
+
+    /// Requirement decision 0277 §3 with Q-186 (a check asked once): state transition, every step
+    /// a check that holds. Oracle: the steps' order (docs/schema/README.md).
+    #[test]
+    fn a_check_is_asked_once_and_its_line_answers_it_and_a_test_that_held_is_held() {
+        let test = steps(vec![check(1), check(2)]);
+        let mut machine = Machine::answering(&[("tests:t/1", "ok"), ("tests:t/2", "elsewhere")]);
+        let ran = super::run(&test, &mut machine);
+        assert_eq!(machine.told, ["ask tests:t/1", "ask tests:t/2"]);
+        assert_eq!(
+            ran.said,
+            "TESTD ok tests:t/1 [tests.steps:1]\twhy ok\n\
+             TESTD probed ok tests:t/2 [tests.steps:1]\twhy ok\n"
+        );
+        // The checks are their lines' to answer; the test is the run's.
+        assert_eq!(
+            ran.here,
+            BTreeMap::from([("tests:t".to_owned(), Answer::Held)])
+        );
+        // Its last check, and who answered it: the prober.
+        assert_eq!(ran.last, Some(("tests:t/2".to_owned(), Speaker::Prober)));
+    }
+
+    /// Requirement decision 0277 §3 and F2 (b): state transition through an act -- marked,
+    /// done, settled, then the next check. Oracle: the order
+    /// docs/schema/README.md gives.
+    #[test]
+    fn an_act_is_done_after_a_mark_and_holds_once_the_machine_settled_after_it() {
+        let act = Step::Act(
+            "tests:t/1".to_owned(),
+            Act::Restart("readings.service".to_owned()),
+        );
+        let test = steps(vec![act, check(2)]);
+        let mut machine = Machine::answering(&[("tests:t/2", "failed")]);
+        machine.acts.insert(
+            "restart readings.service".to_owned(),
+            vec![("tests:t/2".to_owned(), "ok")],
+        );
+        let ran = super::run(&test, &mut machine);
+        // Marked, done, settled -- and only then asked.
+        assert_eq!(
+            machine.told,
+            [
+                "mark",
+                "restart readings.service",
+                "settle",
+                "ask tests:t/2"
+            ]
+        );
+        assert_eq!(ran.here.get("tests:t/1"), Some(&Answer::Held));
+        assert_eq!(ran.here.get("tests:t"), Some(&Answer::Held));
+    }
+
+    /// Requirement decision 0277 §3 and F2 (b): state transition, a disturbance whose own round
+    /// asked every claim again. Oracle: docs/cli.md's disturbances.
+    #[test]
+    fn a_disturbance_that_came_back_whole_in_its_own_round_is_settled_without_another() {
+        let act = Step::Act("tests:t/1".to_owned(), Act::Disturb("dhcp".to_owned()));
+        let test = steps(vec![act, check(2)]);
+        let mut machine = Machine::answering(&[("tests:t/2", "ok")]);
+        machine
+            .done
+            .insert("disturb dhcp".to_owned(), Done::Acted { settled: true });
+        let ran = super::run(&test, &mut machine);
+        assert_eq!(machine.told, ["mark", "disturb dhcp", "ask tests:t/2"]);
+        assert_eq!(ran.here.get("tests:t"), Some(&Answer::Held));
+    }
+
+    /// Requirement decision 0277 §3 and F2 (b): boundary of the settling, five minutes passed.
+    /// Oracle: the failure docs/schema/README.md says, each claim named.
+    #[test]
+    fn a_machine_that_does_not_settle_within_the_bound_fails_its_act_naming_what_did_not_hold() {
+        let act = Step::Act(
+            "tests:t/1".to_owned(),
+            Act::Restart("readings.service".to_owned()),
+        );
+        let test = steps(vec![act, check(2)]);
+        let mut machine = Machine::answering(&[("tests:t/2", "ok")]);
+        machine.rounds = vec![vec![(
+            "services:readings/health".to_owned(),
+            "services.readings:4".to_owned(),
+        )]];
+        let ran = super::run(&test, &mut machine);
+        let why = "the machine did not settle after it within 5 minutes: \
+                   services:readings/health [services.readings:4] did not hold again";
+        assert_eq!(
+            ran.here.get("tests:t/1"),
+            Some(&Answer::Failed(why.to_owned()))
+        );
+        // The check after it is never asked, and the test is its first
+        // failing step's.
+        assert!(!machine.told.contains(&"ask tests:t/2".to_owned()));
+        assert_eq!(
+            ran.here.get("tests:t/2"),
+            Some(&Answer::Unasked("step 1 before it did not hold".to_owned()))
+        );
+        assert_eq!(
+            ran.here.get("tests:t"),
+            Some(&Answer::Failed(format!("step 1, tests:t/1: {why}")))
+        );
+        assert_eq!(ran.last, None);
+    }
+
+    /// Requirement decision 0277 §3: state transition through a check that is an act too.
+    /// Oracle: the order docs/schema/README.md gives.
+    #[test]
+    fn a_command_is_asked_after_a_mark_and_the_machine_settled_after_it_where_it_held() {
+        let test = steps(vec![
+            Step::CheckedAct("tests:t/1".to_owned()),
+            Step::CheckedAct("tests:t/2".to_owned()),
+            check(3),
+        ]);
+        let mut machine = Machine::answering(&[("tests:t/1", "ok"), ("tests:t/2", "ok")]);
+        machine.rounds = vec![
+            Vec::new(),
+            vec![("dns:resolves/x".to_owned(), "dns.upstream:3".to_owned())],
+        ];
+        let ran = super::run(&test, &mut machine);
+        assert_eq!(
+            machine.told,
+            [
+                "mark",
+                "ask tests:t/1",
+                "settle",
+                "mark",
+                "ask tests:t/2",
+                "settle"
+            ]
+        );
+        // Its line held, but the machine did not settle after it: the run's
+        // own answer says so over the line's.
+        assert!(matches!(
+            ran.here.get("tests:t/2"),
+            Some(Answer::Failed(why)) if why.contains("dns:resolves/x [dns.upstream:3]")
+        ));
+        assert!(ran.said.contains("TESTD ok tests:t/2"));
+    }
+
+    /// Requirement decision 0277 §3 and M3.149 (the test's outcome its
+    /// first step's that did not hold): partition of how a step does not
+    /// hold -- a command that failed, which is not settled after, and a
+    /// check nobody asked, which the machine said was the prober's where
+    /// there is none. Oracle: the record's outcomes.
+    #[test]
+    fn a_command_that_failed_and_a_check_nobody_asked_each_end_the_test_as_they_came_out() {
+        let test = steps(vec![Step::CheckedAct("tests:t/1".to_owned()), check(2)]);
+        let mut machine = Machine::answering(&[("tests:t/1", "failed"), ("tests:t/2", "ok")]);
+        let ran = super::run(&test, &mut machine);
+        assert_eq!(machine.told, ["mark", "ask tests:t/1"]);
+        assert_eq!(
+            ran.here.get("tests:t"),
+            Some(&Answer::Failed("step 1, tests:t/1: why failed".to_owned()))
+        );
+        let test = steps(vec![check(1), check(2)]);
+        let mut machine =
+            Machine::answering(&[("tests:t/1", "elsewhere-unasked"), ("tests:t/2", "ok")]);
+        let ran = super::run(&test, &mut machine);
+        assert_eq!(
+            ran.here.get("tests:t"),
+            Some(&Answer::Unasked(
+                "step 1, tests:t/1: why elsewhere, and the prober did not ask it".to_owned()
+            ))
+        );
+        assert_eq!(
+            ran.here.get("tests:t/2"),
+            Some(&Answer::Unasked("step 1 before it did not hold".to_owned()))
+        );
+    }
+
+    /// Requirement decision 0277 §3 and M3.149 (the test's outcome its first failing step's):
+    /// state transition into the ended state. Oracle: the record's outcomes.
+    #[test]
+    fn a_failing_check_ends_the_test_and_every_step_after_it_is_not_asked() {
+        let test = steps(vec![check(1), check(2), check(3)]);
+        let mut machine = Machine::answering(&[
+            ("tests:t/1", "ok"),
+            ("tests:t/2", "failed"),
+            ("tests:t/3", "ok"),
+        ]);
+        let ran = super::run(&test, &mut machine);
+        assert_eq!(machine.told, ["ask tests:t/1", "ask tests:t/2"]);
+        assert_eq!(
+            ran.here.get("tests:t"),
+            Some(&Answer::Failed("step 2, tests:t/2: why failed".to_owned()))
+        );
+        assert_eq!(
+            ran.here.get("tests:t/3"),
+            Some(&Answer::Unasked("step 2 before it did not hold".to_owned()))
+        );
+    }
+
+    /// Requirement decision 0277 §3: error guessing, a check its machine did not answer in
+    /// time. Oracle: the record's outcomes (M3.149).
+    #[test]
+    fn a_check_not_answered_in_time_fails_its_step_and_ends_the_test() {
+        let test = steps(vec![check(1), check(2)]);
+        let mut machine = Machine::answering(&[("tests:t/2", "ok")]);
+        let ran = super::run(&test, &mut machine);
+        assert_eq!(
+            ran.here.get("tests:t/1"),
+            Some(&Answer::Failed(
+                "it was not answered: nothing answered tests:t/1 within 11 minutes".to_owned()
+            ))
+        );
+        assert!(matches!(ran.here.get("tests:t"), Some(Answer::Failed(_))));
+        assert_eq!(machine.told, ["ask tests:t/1"]);
+    }
+
+    /// Requirement decision 0277 §3 and the coordinator's ruling on a
+    /// disturbance with nothing to do: partition of an act's ends --
+    /// refused, with nothing to do, not built (M3.158) -- each refused one
+    /// failing its step and the test, each step after it not asked because
+    /// of it. Oracle: the record's outcomes (M3.149).
+    #[test]
+    fn an_act_refused_or_with_nothing_to_do_fails_and_one_not_built_is_unbuilt() {
+        for why in [
+            "readings.service was not restarted: no such unit",
+            "the machine does not depend on what `disturb: dns` takes away here, so there is \
+             nothing to do",
+        ] {
+            let (done, answer) = (
+                Done::Refused(why.to_owned()),
+                Answer::Failed(why.to_owned()),
+            );
+            let act = Step::Act(
+                "tests:t/1".to_owned(),
+                Act::Restart("readings.service".to_owned()),
+            );
+            let mut machine = Machine::default();
+            machine
+                .done
+                .insert("restart readings.service".to_owned(), done);
+            let ran = super::run(&steps(vec![act, check(2)]), &mut machine);
+            assert_eq!(ran.here.get("tests:t/1"), Some(&answer));
+            assert_eq!(
+                ran.here.get("tests:t/2"),
+                Some(&Answer::Unasked("step 1 before it did not hold".to_owned()))
+            );
+            assert_eq!(
+                ran.here.get("tests:t"),
+                Some(&Answer::Failed(format!("step 1, tests:t/1: {why}")))
+            );
+            assert_eq!(machine.told, ["mark", "restart readings.service"]);
+        }
+        let unbuilt = Step::Act(
+            "tests:t/1".to_owned(),
+            Act::Unbuilt("roadmap M3.158".to_owned()),
+        );
+        let mut machine = Machine::default();
+        let ran = super::run(&steps(vec![unbuilt, check(2)]), &mut machine);
+        assert_eq!(
+            ran.here.get("tests:t"),
+            Some(&Answer::Unbuilt(
+                "step 1, tests:t/1: roadmap M3.158".to_owned()
+            ))
+        );
+        // Nothing is done of an act not built.
+        assert_eq!(machine.told, Vec::<String>::new());
+    }
+
+    /// Requirement decision 0277 §3 and M3.149: partition of who answers a
+    /// claim of a boot with tests of steps -- a claim the first boot's
+    /// image answered, a step's check its prober answered in the test's
+    /// world, a step and a test the run answered itself, one left out --
+    /// every one in the record. Oracle: the record's outcomes.
+    #[test]
+    fn a_boot_s_claims_are_answered_with_the_steps_lines_and_the_run_s_own_answers_beside_them() {
+        let stepped = super::Stepped {
+            ran: Ran {
+                said: "TESTD probed failed tests:t/1 [o]\tclosed\n".to_owned(),
+                here: BTreeMap::from([("tests:t".to_owned(), Answer::Failed("step 1".to_owned()))]),
+                last: None,
+            },
+            broken: Vec::new(),
+        };
+        let claims = "a:one\t3\to\tfile-exists\t/x\ntests:t\t3\to\tsteps\tcheck\n\
+                      tests:t/1\t3\to\tport\ttcp/22\nb:two\t3\to\tfile-exists\t/y\n\
+                      c:three\t3\to\tfile-exists\t/z\n";
+        let left = BTreeMap::from([("b:two".to_owned(), "--leave-out b:two".to_owned())]);
+        let here = BTreeMap::from([("c:three".to_owned(), Answer::Held)]);
+        let answers: Vec<(String, Answer)> = stepped
+            .answers(claims, ("TESTD ok a:one [o]\n", ""), (&left, here))
+            .into_iter()
+            .map(|claim| (claim.id, claim.answer))
+            .collect();
+        assert_eq!(
+            answers,
+            [
+                ("a:one".to_owned(), Answer::Held),
+                ("tests:t".to_owned(), Answer::Failed("step 1".to_owned())),
+                ("tests:t/1".to_owned(), Answer::Failed("closed".to_owned())),
+                (
+                    "b:two".to_owned(),
+                    Answer::Unasked("--leave-out b:two".to_owned())
+                ),
+                ("c:three".to_owned(), Answer::Held),
+            ]
+        );
+    }
+
+    /// Requirement decision 0277 §3: partition of the verdicts of a daemon's line. Oracle:
+    /// the line format of docs/boot/testd.md.
+    #[test]
+    fn a_line_answers_as_its_verdict_says() {
+        for (line, answer) in [
+            ("TESTD ok tests:t/1 [o]", Answer::Held),
+            (
+                "TESTD failed tests:t/1 [o]\tno",
+                Answer::Failed("no".to_owned()),
+            ),
+            (
+                "TESTD unbuilt tests:t/1 [o]\tlater",
+                Answer::Unbuilt("later".to_owned()),
+            ),
+            (
+                "TESTD elsewhere tests:t/1 [o]\tfrom lan",
+                Answer::Unasked("from lan, and the prober did not ask it".to_owned()),
+            ),
+            (
+                "garbled",
+                Answer::Failed("the machines said \"garbled\"".to_owned()),
+            ),
+        ] {
+            assert_eq!(super::answer_of(line), answer, "{line}");
+        }
+    }
+
+    /// Requirement decision 0277 §3: syntax of the `mark` verb's answer. Oracle: the line
+    /// format of docs/boot/testd.md.
+    #[test]
+    fn the_journal_s_mark_is_read_from_its_line() {
+        assert_eq!(super::marked("[ 9.1] TESTD marked\r"), Some(Ok(())));
+        assert_eq!(
+            super::marked("TESTD marked\tjournalctl said no"),
+            Some(Err("journalctl said no".to_owned()))
+        );
+        assert_eq!(super::marked("TESTD marked later"), None);
+        assert_eq!(super::marked("TESTD ok x [o]"), None);
+    }
+
+    /// Requirement decision 0277 §3 and M3.149: partition, a step answered by its line and by
+    /// the run's own answer. Oracle: the record's outcomes.
+    #[test]
+    fn each_step_is_answered_by_the_run_s_own_answer_over_its_line() {
+        let ran = Ran {
+            said: "TESTD ok tests:t/1 [o]\nTESTD failed tests:t/2 [o]\tno\n".to_owned(),
+            here: BTreeMap::from([("tests:t/2".to_owned(), Answer::Held)]),
+            last: None,
+        };
+        assert_eq!(super::answered(&ran, "tests:t/1"), Some(Answer::Held));
+        assert_eq!(super::answered(&ran, "tests:t/2"), Some(Answer::Held));
+        assert_eq!(super::answered(&ran, "tests:t/3"), None);
+        // Told: each step answered, then the test, as each came out, with
+        // where it was written -- a step nothing answered is not told.
+        let ran = Ran {
+            here: BTreeMap::from([
+                ("tests:t/2".to_owned(), Answer::Held),
+                (
+                    "tests:t/3".to_owned(),
+                    Answer::Unasked("not asked".to_owned()),
+                ),
+                ("tests:t".to_owned(), Answer::Unbuilt("no".to_owned())),
+            ]),
+            ..ran
+        };
+        let test = steps(vec![check(1), check(2), check(3), check(4)]);
+        let claims = "tests:t/1\t3\ttests.steps.file:5\tfile-exists\t/x\n";
+        assert_eq!(
+            super::tellings(&test, &ran, claims),
+            [
+                (
+                    Outcome::Held,
+                    "tests:t/1 [tests.steps.file:5]".to_owned(),
+                    String::new()
+                ),
+                (Outcome::Held, "tests:t/2 [-]".to_owned(), String::new()),
+                (
+                    Outcome::Unchecked,
+                    "tests:t/3 [-]".to_owned(),
+                    "not asked".to_owned()
+                ),
+                (Outcome::Unbuilt, "tests:t [-]".to_owned(), "no".to_owned()),
+            ]
+        );
+    }
+
+    /// Requirement decision 0277 §3: partition of who answers a check --
+    /// the machine, the prober where the machine says elsewhere, nobody
+    /// where there is no prober. Oracle: the daemons' lines.
+    #[test]
+    fn a_check_is_asked_of_the_machine_and_of_the_prober_where_the_machine_says_elsewhere() {
+        use crate::testing::disturbing::tests::Scripted;
+        let mut image = Scripted::saying(&["TESTD ok tests:t/1 [o]\n"]);
+        let line = super::asked_of(&mut image, None, "tests:t/1").expect("answered");
+        assert_eq!(line, "TESTD ok tests:t/1 [o]");
+        assert_eq!(image.told, ["ask tests:t/1"]);
+        let elsewhere = "TESTD elsewhere tests:t/2 [o]\tasked from a network\n";
+        let mut image = Scripted::saying(&[elsewhere]);
+        let mut prober = Scripted::saying(&["TESTD probed failed tests:t/2 [o]\tclosed\n"]);
+        let line = super::asked_of(&mut image, Some(&mut prober), "tests:t/2").expect("answered");
+        assert_eq!(line, "TESTD probed failed tests:t/2 [o]\tclosed");
+        assert_eq!(prober.told, ["ask tests:t/2"]);
+        let mut image = Scripted::saying(&[elsewhere]);
+        let line = super::asked_of(&mut image, None, "tests:t/2").expect("answered");
+        assert!(line.starts_with("TESTD elsewhere"), "{line}");
+        // Nothing answered in time.
+        let mut silent = Scripted::saying(&[]);
+        assert!(super::asked_of(&mut silent, None, "tests:t/3").is_err());
+    }
+
+    /// Requirement decision 0277 §3: partition of the daemon's answers to `mark` and
+    /// `restart`. Oracle: the line format of docs/boot/testd.md.
+    #[test]
+    fn the_journal_is_marked_and_a_unit_restarted_by_the_machine_s_daemon_or_why_not_is_said() {
+        use crate::testing::disturbing::tests::Scripted;
+        let mut image = Scripted::saying(&["TESTD marked\n"]);
+        super::marked_by(&mut image).expect("marked");
+        assert_eq!(image.told, ["mark"]);
+        let mut image = Scripted::saying(&["TESTD marked\tno journal\n"]);
+        let refused = super::marked_by(&mut image).expect_err("not marked");
+        let refused = atomos_error::said(refused.as_ref());
+        assert!(refused.contains("no journal"), "{refused}");
+        let mut image = Scripted::saying(&["TESTD restarted readings.service\n"]);
+        assert_eq!(
+            super::restarted_by(&mut image, "readings.service").expect("restarted"),
+            Done::Acted { settled: false }
+        );
+        assert_eq!(image.told, ["restart readings.service"]);
+        let mut image = Scripted::saying(&["TESTD restarted readings.service\tno such unit\n"]);
+        assert_eq!(
+            super::restarted_by(&mut image, "readings.service").expect("said"),
+            Done::Refused("readings.service was not restarted: no such unit".to_owned())
+        );
+    }
+
+    /// Requirement decision 0277 §3: partition -- a word of none, a
+    /// disturbance with nothing to do, one done that came back whole and one
+    /// that did not. Oracle: docs/cli.md's disturbances.
+    #[test]
+    fn a_disturbance_is_done_where_the_machine_depends_on_what_it_takes_away() {
+        let leased = Depends {
+            leases: true,
+            ..Depends::default()
+        };
+        let never = |_| -> Result<bool, Error> { panic!("nothing is done") };
+        assert!(matches!(
+            super::disturbed_by("lightning", leased, never),
+            Ok(Done::Refused(why)) if why.contains("lightning")
+        ));
+        assert!(matches!(
+            super::disturbed_by("dns", leased, never),
+            Ok(Done::Refused(why)) if why.contains("disturb: dns") && why.contains("nothing to do")
+        ));
+        for came_back in [true, false] {
+            assert_eq!(
+                super::disturbed_by("dhcp", leased, |what| {
+                    assert_eq!(what, crate::testing::disturbing::Disturbance::Dhcp);
+                    Ok(came_back)
+                })
+                .expect("done"),
+                Done::Acted { settled: came_back }
+            );
+        }
+    }
+
+    /// Requirement decision 0277 §3: boundary of the run's wait for a
+    /// restart -- past the daemon's own bound by the line's, never short of
+    /// it, so the run never gives up on a restart the daemon still does.
+    /// Oracle: the one bound in `atomos_test_world::steps`.
+    #[test]
+    fn the_run_waits_for_a_restart_past_the_daemon_s_own_bound() {
+        assert_eq!(
+            super::RESTARTING,
+            atomos_test_world::steps::RESTARTING + super::MARKING
+        );
+    }
+
+    /// Requirement decision 0277 §3 with Q-187 (a claim left out is asked by
+    /// nobody): partition of what is left out -- a step alone, the test
+    /// alone, nothing of a test -- each test taken whole or not at all.
+    /// Oracle: the claims file's form (docs/boot/testd.md).
+    #[test]
+    fn a_test_of_steps_is_left_out_whole_where_it_or_any_step_of_it_is() {
+        let claims = "tests:a\t3\to\tsteps\tcheck\tact\ntests:a/1\t3\to\tfile-exists\t/x\n\
+                      tests:a/2\t3\to\trestart\tx.service\n\
+                      tests:b\t3\to\tsteps\tcheck\ntests:b/1\t3\to\tfile-exists\t/y\n\
+                      tests:c\t3\to\tsteps\tcheck\ntests:c/1\t3\to\tfile-exists\t/z\n";
+        let mut left = BTreeMap::from([
+            (
+                "tests:a/2".to_owned(),
+                "left out: --leave-out tests:a/2".to_owned(),
+            ),
+            (
+                "tests:b".to_owned(),
+                "left out: --leave-out tests:b".to_owned(),
+            ),
+        ]);
+        super::whole(&mut left, claims, "gw").expect("read");
+        assert_eq!(
+            left,
+            BTreeMap::from([
+                (
+                    "tests:a".to_owned(),
+                    "left out with tests:a/2: a test of steps is taken whole".to_owned()
+                ),
+                (
+                    "tests:a/1".to_owned(),
+                    "left out with tests:a/2: a test of steps is taken whole".to_owned()
+                ),
+                (
+                    "tests:a/2".to_owned(),
+                    "left out: --leave-out tests:a/2".to_owned()
+                ),
+                (
+                    "tests:b".to_owned(),
+                    "left out: --leave-out tests:b".to_owned()
+                ),
+                (
+                    "tests:b/1".to_owned(),
+                    "left out with tests:b: a test of steps is taken whole".to_owned()
+                ),
+            ])
+        );
+        let refused = super::whole(&mut left, "tests:a\t3\to\tsteps\tcheck\n", "gw")
+            .expect_err("a step with no line");
+        let refused = atomos_error::said(refused.as_ref());
+        assert!(
+            refused.starts_with("gw: its claims file's steps: "),
+            "{refused}"
+        );
+    }
+
+    /// Requirement decision 0277 §3 with Q-187: partition, a test asked,
+    /// one left out, a file whose steps disagree. Oracle: the claims file's
+    /// form.
+    #[test]
+    fn the_tests_of_steps_are_read_from_the_claims_file_but_those_left_out() {
+        let claims = "tests:a\t3\to\tsteps\tcheck\ntests:a/1\t3\to\tfile-exists\t/x\n\
+                      tests:b\t3\to\tsteps\tcheck\ntests:b/1\t3\to\tfile-exists\t/y\n";
+        let left = BTreeMap::from([("tests:b".to_owned(), "--leave-out tests:b".to_owned())]);
+        let tests = super::tests_of(claims, "gw", &left).expect("read");
+        assert_eq!(
+            tests
+                .iter()
+                .map(|test| test.id.as_str())
+                .collect::<Vec<_>>(),
+            ["tests:a"]
+        );
+        let refused = super::tests_of("tests:a\t3\to\tsteps\tcheck\n", "gw", &left)
+            .expect_err("a step with no line");
+        let refused = atomos_error::said(refused.as_ref());
+        assert!(
+            refused.starts_with("gw: its claims file's steps: "),
+            "{refused}"
+        );
+    }
+
+    /// Requirement decision 0277 §3: partition, a claim written and one not. Oracle: the
+    /// claims file's form (docs/boot/testd.md).
+    #[test]
+    fn a_claim_s_origin_is_its_third_field() {
+        let claims = "tests:t\t3\ttests.steps:4\tsteps\tcheck\ntests:t/1\t3\ttests.steps.file:5\t\
+                      file-exists\t/x\n";
+        assert_eq!(super::origin_of(claims, "tests:t"), "tests.steps:4");
+        assert_eq!(super::origin_of(claims, "tests:u"), "-");
+    }
+
+    /// Requirement decision 0277 §3 (a test of steps broken by its last check): partition of
+    /// how the breaking came out. Oracle: the breaking run's words
+    /// (docs/cli.md).
+    #[test]
+    fn a_broken_last_check_is_said_of_the_test() {
+        let of = "its last check, tests:t/2: gone".to_owned();
+        for (came, said) in [
+            (
+                Broken::Failed("gone".to_owned()),
+                Broken::Failed(of.clone()),
+            ),
+            (Broken::Held("gone".to_owned()), Broken::Held(of.clone())),
+            (
+                Broken::Unmended("gone".to_owned()),
+                Broken::Unmended(of.clone()),
+            ),
+            (Broken::None("gone".to_owned()), Broken::None(of.clone())),
+        ] {
+            assert_eq!(super::last_check("tests:t/2", came), said);
+        }
+    }
+
+    /// A machine of a world booted from a disk: its daemon on its line,
+    /// keeping the file each restart writes -- the restarted unit's name, a
+    /// line each -- on the disk the world started from, where a world booted
+    /// again from that disk would find it; each check holding only where
+    /// nothing but its own test's unit was written, and while it is not
+    /// broken.
+    struct Disk {
+        at: PathBuf,
+        said: String,
+        broken: bool,
+    }
+
+    impl Disk {
+        /// Every unit restarted on its disk so far.
+        fn written(&self) -> String {
+            std::fs::read_to_string(self.at.join("written")).unwrap_or_default()
+        }
+
+        /// Its daemon's answer to `line`.
+        fn answer(&mut self, line: &str) -> String {
+            let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+            match word {
+                "mark" => "TESTD marked".to_owned(),
+                "restart" => {
+                    let written = format!("{}{rest}\n", self.written());
+                    std::fs::write(self.at.join("written"), written).expect("written");
+                    format!("TESTD restarted {rest}")
+                }
+                "ask" if rest.is_empty() => "TESTD summary 0 answered, 0 failed".to_owned(),
+                "ask" => {
+                    let own = |unit: &str| {
+                        rest.starts_with(&format!("tests:{}/", unit.trim_end_matches(".service")))
+                    };
+                    let ok = !self.broken && self.written().lines().all(own);
+                    let verdict = if ok { "ok" } else { "failed" };
+                    format!("TESTD {verdict} {rest} [o]\twritten: {:?}", self.written())
+                }
+                "break" => {
+                    self.broken = true;
+                    format!("TESTD broke {rest}")
+                }
+                _ => {
+                    self.broken = false;
+                    format!("TESTD mended {rest}")
+                }
+            }
+        }
+    }
+
+    impl Asked for Disk {
+        fn said(&self) -> Result<String, Error> {
+            Ok(self.said.clone())
+        }
+
+        fn tell(&mut self, line: &str) -> Result<(), Error> {
+            let answer = self.answer(line);
+            self.said.push_str(&answer);
+            self.said.push('\n');
+            Ok(())
+        }
+
+        fn until(
+            &mut self,
+            waiting_for: &str,
+            _: Duration,
+            enough: &dyn Fn(&str) -> bool,
+        ) -> Result<String, Error> {
+            if enough(&self.said) {
+                Ok(self.said.clone())
+            } else {
+                Err(anyhow!("{waiting_for}: not said"))
+            }
+        }
+
+        fn told(
+            &mut self,
+            line: &str,
+            _: Duration,
+            answered: &dyn Fn(&str) -> bool,
+        ) -> Result<String, Error> {
+            let from = self.said.len();
+            self.tell(line)?;
+            self.said[from..]
+                .lines()
+                .find(|line| answered(line))
+                .map(str::to_owned)
+                .ok_or_else(|| anyhow!("{line}: not answered"))
+        }
+    }
+
+    impl Pair for Disk {
+        fn lines(&mut self) -> Lines<'_> {
+            Lines {
+                image: self,
+                prober: None,
+                dialled: &[],
+            }
+        }
+
+        fn disturbed(&mut self, _: Disturbance, _: &Held) -> Result<bool, Error> {
+            Ok(true)
+        }
+    }
+
+    /// What boots worlds from disks: each from the directory the run gives
+    /// it -- or, `one`, every world from the same disk, as the run never
+    /// does -- remembering each directory a world was booted in; the world
+    /// whose directory is named `failing` never boots.
+    #[derive(Default)]
+    struct Disks {
+        claims: String,
+        unbroken: BTreeMap<String, String>,
+        one: Option<PathBuf>,
+        failing: Option<&'static str>,
+        booted: RefCell<Vec<PathBuf>>,
+    }
+
+    impl Boots for Disks {
+        type Planned = ();
+
+        fn claims(&self) -> &str {
+            &self.claims
+        }
+
+        fn display(&self) -> &'static str {
+            "gw"
+        }
+
+        fn unbroken(&self) -> &BTreeMap<String, String> {
+            &self.unbroken
+        }
+
+        fn planned(&self, _: &Route) {}
+
+        fn taken<T>(
+            &self,
+            at: &Path,
+            _: (&Route, ()),
+            taken: impl FnOnce(&mut Booted<'_>) -> Result<T, Error>,
+        ) -> Result<T, Error> {
+            if self.failing.is_some_and(|name| at.ends_with(name)) {
+                return Err(anyhow!("the machine did not start"));
+            }
+            self.booted.borrow_mut().push(at.to_owned());
+            let mut disk = Disk {
+                at: self.one.clone().unwrap_or_else(|| at.to_owned()),
+                said: String::new(),
+                broken: false,
+            };
+            taken(&mut Booted {
+                machines: &mut disk,
+                held: Held::derived("", "", ""),
+                world: Depends::default(),
+            })
+        }
+    }
+
+    /// The claims file of tests of steps, of those `order` names of
+    /// `count`: each its own unit restarted -- which writes the machine's
+    /// file -- and a check that reads it, before the restart where `before`
+    /// says so, else after.
+    fn claims_of(count: usize, before: &[bool], order: &[usize]) -> String {
+        use std::fmt::Write as _;
+        let mut claims = String::new();
+        for index in order.iter().filter(|index| **index < count) {
+            let id = format!("tests:t{index}");
+            let (check, act) = (
+                "file-exists\t/x".to_owned(),
+                format!("restart\tt{index}.service"),
+            );
+            let (one, two, roles) = if before.get(*index).copied().unwrap_or_default() {
+                (check, act, "check\tact")
+            } else {
+                (act, check, "act\tcheck")
+            };
+            write!(
+                claims,
+                "{id}\t3\to\tsteps\t{roles}\n{id}/1\t3\to\t{one}\n{id}/2\t3\to\t{two}\n"
+            )
+            .expect("written");
+        }
+        claims
+    }
+
+    /// Every test of steps of `disks` taken, each in its world, in `run`:
+    /// what came of them.
+    fn taken_in(disks: &Disks, run: &Path, breaking: bool) -> super::Stepped {
+        let output = atomos_output::Output::new(false);
+        super::asked(&output, disks, run, (&BTreeMap::new(), breaking)).expect("read")
+    }
+
+    /// Requirement decision 0277 §3 (order between tests never matters):
+    /// the property's oracle is not vacuous -- the same two tests taken in
+    /// worlds booted from one disk give other verdicts in the other order,
+    /// each failing where it read the other's write; booted as the run
+    /// boots them, each from a disk of its own, both hold in either.
+    /// Technique: state transition over the disks.
+    #[test]
+    fn worlds_booted_from_one_disk_make_the_order_matter_and_their_own_disks_do_not() {
+        let (claims, reversed) = (
+            claims_of(2, &[false, true], &[0, 1]),
+            claims_of(2, &[false, true], &[1, 0]),
+        );
+        let one = |claims: &str| {
+            let run = tempfile::tempdir().expect("a run");
+            let disks = Disks {
+                claims: claims.to_owned(),
+                one: Some(run.path().to_owned()),
+                ..Disks::default()
+            };
+            taken_in(&disks, run.path(), false).ran.here
+        };
+        let (first, again) = (one(&claims), one(&reversed));
+        assert!(matches!(first.get("tests:t1"), Some(Answer::Failed(_))));
+        assert_eq!(first.get("tests:t0"), Some(&Answer::Held));
+        assert!(matches!(again.get("tests:t0"), Some(Answer::Failed(_))));
+        assert_eq!(again.get("tests:t1"), Some(&Answer::Held));
+        let own = |claims: &str| {
+            let run = tempfile::tempdir().expect("a run");
+            let disks = Disks {
+                claims: claims.to_owned(),
+                ..Disks::default()
+            };
+            taken_in(&disks, run.path(), false).ran.here
+        };
+        assert_eq!(own(&claims), own(&reversed));
+    }
+
+    /// Requirement decision 0277 §3: a world that could not be taken fails
+    /// its test alone, each of its steps not asked, and the next test is
+    /// still taken. Technique: error guessing; oracle: the test's outcome
+    /// as the record reads it (M3.149).
+    #[test]
+    fn a_world_that_could_not_be_taken_fails_its_test_and_the_next_is_taken() {
+        let run = tempfile::tempdir().expect("a run");
+        let disks = Disks {
+            claims: claims_of(2, &[], &[0, 1]),
+            failing: Some("t0"),
+            ..Disks::default()
+        };
+        let ran = taken_in(&disks, run.path(), false).ran;
+        let why = "its world could not be taken: the machine did not start".to_owned();
+        assert_eq!(ran.here.get("tests:t0"), Some(&Answer::Failed(why.clone())));
+        assert_eq!(
+            ran.here.get("tests:t0/1"),
+            Some(&Answer::Unasked(why.clone()))
+        );
+        assert_eq!(ran.here.get("tests:t0/2"), Some(&Answer::Unasked(why)));
+        assert_eq!(ran.here.get("tests:t1"), Some(&Answer::Held));
+        assert!(ran.said.contains("TESTD ok tests:t1/2"), "{}", ran.said);
+        // Only the world that booted was booted, in its test's own
+        // directory.
+        assert_eq!(
+            *disks.booted.borrow(),
+            [run.path().join(super::WORLDS).join("t1")]
+        );
+    }
+
+    /// Requirement decision 0277 §3 (a test of steps broken by its last
+    /// check, in its own world) with Q-230: partition -- a test the run
+    /// breaks, and one it leaves unbroken. Oracle: the breaking run's
+    /// outcomes (docs/cli.md).
+    #[test]
+    fn a_test_that_held_is_broken_by_its_last_check_in_its_world_unless_left_unbroken() {
+        let run = tempfile::tempdir().expect("a run");
+        let disks = Disks {
+            claims: claims_of(2, &[], &[0, 1]),
+            unbroken: BTreeMap::from([("tests:t1".to_owned(), "tests:t1".to_owned())]),
+            ..Disks::default()
+        };
+        let stepped = taken_in(&disks, run.path(), true);
+        assert_eq!(stepped.ran.here.get("tests:t0"), Some(&Answer::Held));
+        assert_eq!(stepped.broken.len(), 1, "{:?}", stepped.broken);
+        let broken = &stepped.broken[0];
+        assert_eq!(
+            (broken.id.as_str(), broken.origin.as_str()),
+            ("tests:t0", "o")
+        );
+        assert!(
+            matches!(&broken.broken, Broken::Failed(why) if why.starts_with("its last check, tests:t0/2: ")),
+            "{broken:?}"
+        );
+    }
+
+    /// Requirement decision 0277 §3 and F2 (b), with the coordinator's
+    /// ruling on a disturbance with nothing to do: a world's own acts on
+    /// its machines -- a restart done by the image's daemon and the machine
+    /// settled after it, a disturbance done by the machines, one with
+    /// nothing to do on this machine failing its step -- each step
+    /// answered. Technique: state transition through the world; oracle: the
+    /// daemon's lines (docs/boot/testd.md).
+    #[test]
+    fn a_world_restarts_disturbs_and_settles_its_machines_on_their_lines() {
+        let run = tempfile::tempdir().expect("a run");
+        let disks = Disks {
+            claims: "tests:w\t3\to\tsteps\tact\tact\tact\tcheck\n\
+                     tests:w/1\t3\to\trestart\tw.service\n\
+                     tests:w/2\t3\to\tdisturb\treboot\n\
+                     tests:w/3\t3\to\tdisturb\tdns\n\
+                     tests:w/4\t3\to\tfile-exists\t/x\n"
+                .to_owned(),
+            ..Disks::default()
+        };
+        let ran = taken_in(&disks, run.path(), false).ran;
+        assert_eq!(ran.here.get("tests:w/1"), Some(&Answer::Held));
+        assert_eq!(ran.here.get("tests:w/2"), Some(&Answer::Held));
+        // The world gives the machine no resolver to take away.
+        assert!(
+            matches!(ran.here.get("tests:w/3"), Some(Answer::Failed(why)) if why.contains("nothing to do")),
+            "{ran:?}"
+        );
+        assert_eq!(
+            ran.here.get("tests:w/4"),
+            Some(&Answer::Unasked("step 3 before it did not hold".to_owned()))
+        );
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Isolation by construction (decision 0277 §3): every test of
+        /// steps the run takes -- each booted by it in a directory of its
+        /// own -- gives the same verdicts in any order, and holds: no test
+        /// sees another's write. Where every world were booted from one
+        /// disk, it would not
+        /// ([`worlds_booted_from_one_disk_make_the_order_matter_and_their_own_disks_do_not`]).
+        #[test]
+        fn any_order_of_the_tests_gives_the_same_verdicts(
+            count in 1_usize..6,
+            before in prop::collection::vec(any::<bool>(), 6),
+            order in Just((0_usize..6).collect::<Vec<_>>()).prop_shuffle(),
+        ) {
+            let taken = |order: &[usize]| {
+                let run = tempfile::tempdir().expect("a run");
+                let disks = Disks {
+                    claims: claims_of(count, &before, order),
+                    ..Disks::default()
+                };
+                let here = taken_in(&disks, run.path(), false).ran.here;
+                let booted: BTreeSet<PathBuf> = disks
+                    .booted
+                    .borrow()
+                    .iter()
+                    .filter_map(|at| at.strip_prefix(run.path()).ok().map(Path::to_owned))
+                    .collect();
+                (here, booted)
+            };
+            let in_order: Vec<usize> = (0..6).collect();
+            let ((first, booted), (again, _)) = (taken(&in_order), taken(&order));
+            prop_assert_eq!(&first, &again);
+            // Each world booted in its own test's directory.
+            prop_assert_eq!(
+                booted,
+                (0..count)
+                    .map(|index| Path::new(super::WORLDS).join(format!("t{index}")))
+                    .collect::<BTreeSet<_>>()
+            );
+            // Every test held: no test saw another's write.
+            prop_assert!(first
+                .iter()
+                .filter(|(id, _)| !id.contains('/'))
+                .all(|(_, answer)| *answer == Answer::Held));
+        }
+    }
+}

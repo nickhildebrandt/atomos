@@ -1,0 +1,4 @@
+tests:calibration	3	tests.steps:9:5	steps	checked-act	act	check
+tests:calibration/1	4	tests.steps.http:10:9	http	plant	plant	http://s/c	204	10	PUT	application/json	./c.json	-
+tests:calibration/2	3	tests.steps.restart:15:18	restart	readings.service
+tests:calibration/3	4	tests.steps.http:16:9	http-node	plant	plant	http://s/c	200	10	GET	-	-	-	$.offset	0.25

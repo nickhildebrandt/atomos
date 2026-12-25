@@ -105,23 +105,20 @@ const LOADED: &str = "n=0; until nft get element inet atomos blocked.drop '{ 192
                       >/dev/null 2>&1; do n=$((n + 1)); [ $n -lt 60 ] || exit 1; sleep 1; done";
 
 /// The operator's tests the threat protection is asked by. What a unit
-/// logs of it is asked by `logged_by` and `contains` beside the command:
-/// the test daemon reads the unit's lines after a cursor taken before the
-/// command, and waits for the line -- which journald reads from the unit's
-/// stream after the command has gone on. A read in the command raced it,
-/// and the threat tests failed so in the effect stage (2026-12-20,
+/// logs of it is asked by steps (decision 0277 §3): the command, and then a
+/// `journal` step of the unit's lines since the command -- asked once the
+/// machine settled after it, every derived claim held again, by when
+/// journald has read the unit's line from its stream. A read in the command
+/// raced it, and the threat tests failed so in the effect stage (2026-12-20,
 /// 2026-12-21: the refusal read before unbound's line of it was in). Where
 /// one feed's host alone is made unreachable, the line asked for is that
 /// feed's failed fetch -- its own, not the other's -- and that the version
 /// before is kept, the command asks of what still refuses: the name still
 /// answered NXDOMAIN, the address still in the firewall's set.
 ///
-/// The collection's tests come after Feodo Tracker's and before DROP's: a
-/// feed whose host was made unreachable is retried alone for a minute
-/// ([`atomos_feeds::program`]'s retries), and each failed fetch is followed
-/// by a test that asks that feed alone -- so the next feed's failed fetch
-/// is asked of every feed again (the self-review of 2026-12-23: after
-/// DROP's, the collection's fetch would not have been asked at all).
+/// Each test of steps is taken in a world of its own, the gateway booted
+/// for it as it first came up: a feed made unreachable in one is never so
+/// in another, and the order they are written in does not matter.
 pub(crate) fn tests() -> String {
     format!(
         "{}{}{}",
@@ -139,11 +136,12 @@ fn feodo_tests() -> String {
         "  # The world's listed name, answered at an address Feodo Tracker lists:\n\
          \x20 # refused, NXDOMAIN, and the refusal logged under the feed's word.\n\
          \x20 - name: a-listed-answer-is-refused\n\
-         \x20   timeout: 120s\n\
-         \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; dig +time=3 +tries=1 {listed} | grep -q \
+         \x20   steps:\n\
+         \x20     - timeout: 120s\n\
+         \x20       command: [/usr/bin/sh, -c, \"{FETCHED}; dig +time=3 +tries=1 {listed} | grep -q \
          'status: NXDOMAIN'\"]\n\
-         \x20   logged_by: unbound.service\n\
-         \x20   contains: \"rpz: applied [feodo] {address}/32 rpz-nxdomain\"\n\
+         \x20     - journal: unbound.service\n\
+         \x20       contains: \"rpz: applied [feodo] {address}/32 rpz-nxdomain\"\n\
          \x20 # The name let through, at the same address: answered.\n\
          \x20 - name: an-allowed-name-is-answered\n\
          \x20   resolves: allowed.example\n\
@@ -153,32 +151,35 @@ fn feodo_tests() -> String {
          \x20 # feed's own fetch fails, the version before is kept, and still\n\
          \x20 # refuses.\n\
          \x20 - name: a-failed-fetch-keeps-the-version-before\n\
-         \x20   timeout: 120s\n\
-         \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; a=$(getent ahostsv4 feodotracker.abuse.ch | \
+         \x20   steps:\n\
+         \x20     - timeout: 120s\n\
+         \x20       command: [/usr/bin/sh, -c, \"{FETCHED}; a=$(getent ahostsv4 feodotracker.abuse.ch | \
          head -n 1 | cut -d ' ' -f 1) && ip rule add to $a unreachable priority 1 && \
          {FETCH}; ip rule del to $a unreachable priority 1; \
          dig +time=3 +tries=1 {listed} | grep -q 'status: NXDOMAIN'\"]\n\
-         \x20   logged_by: atomos-feeds.service\n\
-         \x20   contains: \"feodo: fetching https://feodotracker.abuse.ch/downloads/ipblocklist_recommended.txt: \"\n\
+         \x20     - journal: atomos-feeds.service\n\
+         \x20       contains: \"feodo: fetching https://feodotracker.abuse.ch/downloads/ipblocklist_recommended.txt: \"\n\
          \x20 # The version kept said to be large, and asked for whole: the world's\n\
          \x20 # one entry is half of it vanished at once, refused, and the version\n\
          \x20 # before still refuses.\n\
          \x20 - name: a-vanished-version-is-refused\n\
-         \x20   timeout: 120s\n\
-         \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; sed -i -e 's/^entries .*/entries 4000/' -e \
+         \x20   steps:\n\
+         \x20     - timeout: 120s\n\
+         \x20       command: [/usr/bin/sh, -c, \"{FETCHED}; sed -i -e 's/^entries .*/entries 4000/' -e \
          '/^tag /d' -e '/^modified /d' {KEPT} && {FETCH}; sed -i \
          's/^entries 4000$/entries 1/' {KEPT}; dig +time=3 +tries=1 {listed} | \
          grep -q 'status: NXDOMAIN'\"]\n\
-         \x20   logged_by: atomos-feeds.service\n\
-         \x20   contains: \"feodo: what was fetched is refused: 1 entries where the version kept has \
+         \x20     - journal: atomos-feeds.service\n\
+         \x20       contains: \"feodo: what was fetched is refused: 1 entries where the version kept has \
          4000: half or more vanished at once\"\n\
          \x20 # A clock's name, never refused, found at the address the feed lists:\n\
          \x20 # the address taken out of the version, said, and out of the\n\
          \x20 # firewall's set, the clock still answered -- and the version\n\
          \x20 # fetched again once the name is the world's again.\n\
          \x20 - name: a-needed-address-is-taken-out-of-a-version\n\
-         \x20   timeout: 180s\n\
-         \x20   command: [/usr/bin/sh, -c, \"{FETCHED}; cp /etc/hosts /run/hosts.passed && echo '{address} \
+         \x20   steps:\n\
+         \x20     - timeout: 180s\n\
+         \x20       command: [/usr/bin/sh, -c, \"{FETCHED}; cp /etc/hosts /run/hosts.passed && echo '{address} \
          ptbtime1.ptb.de' >> /run/hosts.passed && mount --bind /run/hosts.passed /etc/hosts && \
          sed -i -e '/^tag /d' -e '/^modified /d' {KEPT} && {FETCH}; umount /etc/hosts; rm -f \
          /run/hosts.passed; dig +time=3 +tries=1 ptbtime1.ptb.de | grep -q 'status: NOERROR' \
@@ -187,8 +188,8 @@ fn feodo_tests() -> String {
          -i -e '/^tag /d' -e '/^modified /d' {KEPT}; {FETCH}; n=0; \
          until nft get element inet atomos blocked.feodo '{{ {address} }}' >/dev/null 2>&1; do \
          n=$((n + 1)); [ $n -lt 60 ] || break; sleep 1; done; exit $r\"]\n\
-         \x20   logged_by: atomos-feeds.service\n\
-         \x20   contains: \"feodo: it lists {address}, an address of ptbtime1.ptb.de, which the \
+         \x20     - journal: atomos-feeds.service\n\
+         \x20       contains: \"feodo: it lists {address}, an address of ptbtime1.ptb.de, which the \
          machine never refuses, which is never dropped: the rest of the version is kept\"\n"
     )
 }
@@ -208,14 +209,15 @@ fn firewall_tests() -> String {
          \x20 # interval of a day: the fetch fails, the version before is kept, and the\n\
          \x20 # set filled again holds what it held.\n\
          \x20 - name: a-failed-fetch-keeps-the-firewall-s-set\n\
-         \x20   timeout: 120s\n\
-         \x20   command: [/usr/bin/sh, -c, \"{LOADED}; a=$(getent ahostsv4 www.spamhaus.org | head -n \
+         \x20   steps:\n\
+         \x20     - timeout: 120s\n\
+         \x20       command: [/usr/bin/sh, -c, \"{LOADED}; a=$(getent ahostsv4 www.spamhaus.org | head -n \
          1 | cut -d ' ' -f 1) && sed -i \\\"s/^fetched .*/fetched $(($(date +%s) - 86500))/\\\" \
          {DROP_KEPT} && ip rule add to $a unreachable priority 1 && {FETCH}; ip rule del to $a \
          unreachable priority 1; {FILL}; nft get element inet atomos \
          blocked.drop '{{ {address} }}'\"]\n\
-         \x20   logged_by: atomos-feeds.service\n\
-         \x20   contains: \"drop: fetching https://www.spamhaus.org/drop/drop.txt: \"\n\
+         \x20     - journal: atomos-feeds.service\n\
+         \x20       contains: \"drop: fetching https://www.spamhaus.org/drop/drop.txt: \"\n\
          \x20 # The ruleset loaded alone, as at a start or a reload of the firewall,\n\
          \x20 # three times in a network namespace of its own: the floor's sets\n\
          \x20 # filled -- an address of the floor's in the narrowed set, none of no\n\
@@ -245,31 +247,34 @@ fn collection_tests() -> String {
         "\x20 # The name the organisation's TAXII 2.1 collection lists: refused,\n\
          \x20 # NXDOMAIN, and the refusal logged under the collection's word.\n\
          \x20 - name: a-collected-name-is-refused\n\
-         \x20   timeout: 120s\n\
-         \x20   command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; dig +time=3 +tries=1 {collected} | \
+         \x20   steps:\n\
+         \x20     - timeout: 120s\n\
+         \x20       command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; dig +time=3 +tries=1 {collected} | \
          grep -q 'status: NXDOMAIN'\"]\n\
-         \x20   logged_by: unbound.service\n\
-         \x20   contains: \"rpz: applied [collection] {collected}. rpz-nxdomain\"\n\
+         \x20     - journal: unbound.service\n\
+         \x20       contains: \"rpz: applied [collection] {collected}. rpz-nxdomain\"\n\
          \x20 # The collection's host made unreachable and the fetcher started: its\n\
          \x20 # fetch fails, the version before is kept, and still refuses.\n\
          \x20 - name: a-failed-collection-fetch-keeps-the-version-before\n\
-         \x20   timeout: 120s\n\
-         \x20   command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; a=$(getent ahostsv4 {host} | head -n \
+         \x20   steps:\n\
+         \x20     - timeout: 120s\n\
+         \x20       command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; a=$(getent ahostsv4 {host} | head -n \
          1 | cut -d ' ' -f 1) && ip rule add to $a unreachable priority 1 && {FETCH}; ip rule \
          del to $a unreachable priority 1; dig +time=3 +tries=1 {collected} | grep -q 'status: \
          NXDOMAIN'\"]\n\
-         \x20   logged_by: atomos-feeds.service\n\
-         \x20   contains: \"collection: fetching {COLLECTION_URL}: \"\n\
+         \x20     - journal: atomos-feeds.service\n\
+         \x20       contains: \"collection: fetching {COLLECTION_URL}: \"\n\
          \x20 # The collection's kept version said to be large: the world's two\n\
          \x20 # indicators are half of it vanished at once, refused, and the version\n\
          \x20 # before still refuses.\n\
          \x20 - name: a-vanished-collection-is-refused\n\
-         \x20   timeout: 120s\n\
-         \x20   command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; sed -i 's/^entries .*/entries 4000/' \
+         \x20   steps:\n\
+         \x20     - timeout: 120s\n\
+         \x20       command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; sed -i 's/^entries .*/entries 4000/' \
          {COLLECTION_KEPT} && {FETCH}; sed -i 's/^entries 4000$/entries 2/' {COLLECTION_KEPT}; \
          dig +time=3 +tries=1 {collected} | grep -q 'status: NXDOMAIN'\"]\n\
-         \x20   logged_by: atomos-feeds.service\n\
-         \x20   contains: \"collection: what was fetched is refused: 2 entries where the version \
+         \x20     - journal: atomos-feeds.service\n\
+         \x20       contains: \"collection: what was fetched is refused: 2 entries where the version \
          kept has 4000: half or more vanished at once\"\n"
     )
 }

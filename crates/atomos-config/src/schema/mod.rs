@@ -1460,10 +1460,18 @@ impl Config {
             })
             .into_iter()
             .collect();
-        let tests = self.tests.iter().map(|test| (test, true));
-        let asked = self.asks.iter().map(|test| (test, false));
+        // Each test, and each check among a test's steps.
+        let tests = self
+            .tests
+            .iter()
+            .flat_map(operator_tests::Test::checks)
+            .map(|test| (test, true));
+        let asked = self
+            .asks
+            .iter()
+            .map(|test| (std::borrow::Cow::Borrowed(test), false));
         for (test, own) in tests.chain(asked).filter(|(test, _)| !test.negated()) {
-            out.extend(named_by_a_test(test, own));
+            out.extend(named_by_a_test(&test, own));
         }
         if let Some(url) = self
             .kiosk

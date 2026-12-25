@@ -327,7 +327,7 @@ keys:
     not: [quarantine, isolation]
 
   - word: contains
-    sense: What a test's `file`, page or line `logged_by` a unit is to hold, a line or a part of one.
+    sense: What a test's `file`, page or a unit's `journal` is to hold, a line or a part of one.
     form: verb
     shape: value
     source: english
@@ -472,6 +472,13 @@ keys:
     shape: value
     source: english
     not: [compositor, screen, output]
+
+  - word: disturb
+    sense: Among a test's steps, a disturbance done once, by the word `atomos test --leave-out` takes.
+    form: verb
+    shape: value
+    source: english
+    not: [fault, chaos, inject]
 
   - word: dns
     sense: The settings of a machine's DNS resolver, where it forwards the names it does not serve, whether it checks DNSSEC, and the names the threat feeds never block, for one machine or for every machine of the project.
@@ -731,7 +738,7 @@ keys:
     not: [isolate, client_isolation, ap_isolation]
 
   - word: journal
-    sense: In a test, a unit's journal since the machine started, the lines the test asks of.
+    sense: In a test, a unit's journal since the machine started -- a step's after an act, since the act -- the lines the test asks of.
     form: singular
     shape: block
     variations: [test_kind]
@@ -873,13 +880,6 @@ keys:
     source: tool
     reference: GeoClue
     not: [geolocation, position]
-
-  - word: logged_by
-    sense: In a test beside `command`, the systemd unit, `office-check.service`, whose journal is to hold a line with `contains` in it after the command has run.
-    form: participle
-    shape: value
-    source: english
-    not: [unit, journal]
 
   - word: longitude
     sense: A position's angle east of the prime meridian in decimal degrees, from -180 to 180, on the WGS 84 datum a map shows.
@@ -1339,6 +1339,14 @@ keys:
     reference: RFC 1034
     not: [dns, query]
 
+  - word: restart
+    sense: Among a test's steps, a unit stopped and started again, as `systemctl restart` does it.
+    form: verb
+    shape: value
+    source: tool
+    reference: systemd
+    not: [reload, bounce, cycle]
+
   - word: restore
     sense: Whether two workloads that keep data come back to one instant when one is restored, `together` or `apart`.
     form: verb
@@ -1579,6 +1587,13 @@ keys:
     reference: RFC 9110
     not: [code, status_code]
 
+  - word: steps
+    sense: In a test, its checks and acts, one after the other, taken in a world of the test's own (decision 0277 §3).
+    form: plural
+    shape: entries
+    source: english
+    not: [scenario, sequence, actions, script]
+
   - word: subdomain
     sense: The subdomain of the project's domain a network's own names are under, written as its labels below the domain (`office` for `office.example.com`).
     form: singular
@@ -1724,6 +1739,13 @@ keys:
     source: english
     not: [upgrades, rollout]
     departure: A block named by a plural noun where S-BLOCK-2 asks for a singular one; roadmap M3.247 decides it.
+
+  - word: upgrade
+    sense: Among a test's steps, a machine or a workload moved to its next version, as atomos Migrations rehearses it.
+    form: verb
+    shape: reference
+    source: english
+    not: [update, migrate]
 
   - word: upload
     sense: A rate held one way, apart from the other, for what a network's clients send out through the machine, for the network as a whole or for one forwarding permission.

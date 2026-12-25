@@ -247,6 +247,9 @@ fn of_either_file(out: &mut Defaults) {
     use atomos_config::schema;
     let test: schema::operator_tests::Test = block("name: t\nresolves: example.com\n");
     let placed: schema::operator_tests::TestFile = block("from: a\nto: /srv/b\n");
+    let stepped: schema::operator_tests::Test =
+        block("name: t\nsteps:\n  - resolves: example.com\n");
+    let step = stepped.checks().swap_remove(0).into_owned();
     for file in ["machine", "project"] {
         default_of(
             out,
@@ -284,6 +287,43 @@ fn of_either_file(out: &mut Defaults) {
             file,
             "variables.timeout",
             format!("{}s", schema::variables::PATIENCE),
+        );
+        // A step's are the check's it reads as (decision 0277 §3).
+        default_of(
+            out,
+            file,
+            "tests.steps.files.owner",
+            placed.owner_or_default().to_owned(),
+        );
+        default_of(
+            out,
+            file,
+            "tests.steps.authenticated",
+            step.authenticated().to_string(),
+        );
+        default_of(
+            out,
+            file,
+            "tests.steps.holds",
+            (!step.negated()).to_string(),
+        );
+        default_of(
+            out,
+            file,
+            "tests.steps.method",
+            step.method_or_default().to_owned(),
+        );
+        default_of(
+            out,
+            file,
+            "tests.steps.status",
+            step.status_or_default().to_string(),
+        );
+        default_of(
+            out,
+            file,
+            "tests.steps.timeout",
+            format!("{}s", step.timeout_seconds()),
         );
     }
 }

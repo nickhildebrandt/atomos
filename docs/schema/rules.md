@@ -469,8 +469,9 @@ nothing is written -- does not exist: what was one is now the
   the project's `threats` the one list (Q-496, Q-518); `dyndns.every`, when it
   became a bound of the standard (Q-518); a machine's `journal`, when its days
   became the security evidence's in the project's `retention` and its size a
-  bound of the standard (decision 0160) -- is *removed*: never written, so its
-  absence is nothing,
+  bound of the standard (decision 0160); a test's `logged_by`, when a command
+  and the line a unit logs after it became a test's steps (decision 0277) --
+  is *removed*: never written, so its absence is nothing,
   and written it is refused at its line, naming the decision that took it
   and what follows it. A key whose meaning went to another key is no such
   row: it is a key nobody knows, refused with the keys its block takes, its
@@ -963,7 +964,7 @@ today, with what ends it.
 | `connection_limit` | How many of its cluster's connections a database may hold at most. | singular; value | tool: PostgreSQL (CREATE DATABASE ... CONNECTION LIMIT) | `max_connections`, `connections` |
 | `connections` | What each client of a network may have forwarded through its provider, connections at once and new ones a second, where it differs from what every client may. *Departs:* A block named by a plural noun where S-BLOCK-2 asks for a singular one; roadmap M3.247 decides it. | plural; block | English | `conntrack`, `limits` |
 | `containment` | The brake's limits, rates such as `2/h` or `10/d`, on machines contained, by one administrator or under `project` by all together. | mass; values | atomos: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes. | `quarantine`, `isolation` |
-| `contains` | What a test's `file`, page or line `logged_by` a unit is to hold, a line or a part of one. | verb; value | English | `matches`, `includes`, `pattern` |
+| `contains` | What a test's `file`, page or a unit's `journal` is to hold, a line or a part of one. | verb; value | English | `matches`, `includes`, `pattern` |
 | `countries` | The countries the internet may reach a service's ports from, each by its ISO 3166-1 alpha-2 code in capitals, narrowing a network in `reachable_from` that the internet reaches into. | plural; values | standard: ISO 3166-1 alpha-2 | `geoip`, `regions` |
 | `country` | The country a site is in, by its ISO 3166-1 alpha-2 code, written where its time zone is several countries' and a radio is at it, and the regulatory domain its radios obey. | singular; value | standard: ISO 3166-1 alpha-2 | `regdomain`, `region` |
 | `created` | The day a key was made, `YYYY-MM-DD`, an administrator's key, a key it renewed, the recovery key or one the recovery key replaced. | participle; value | English | `issued`, `since`, `date` |
@@ -983,6 +984,7 @@ today, with what ends it.
 | `disk` | In a test, a path on the machine whose filesystem is to have at least `free` space. | singular; value | English | `filesystem`, `volume` |
 | `disks` | How many disks a pool needs, and in the settings file the disks a pool is made of, by serial number. *Departs:* The machine file's `disks` is a count and the settings file's a list of serial numbers; M3.178 renames the settings file's `serials`, and `disks` keeps the count. | plural; value | English | `devices`, `drives`, `vdevs` |
 | `display` | What a kiosk's application is shown on, `graphical` for a graphical screen or `text` for the first console with no display server, written beside `command` and never beside `url`. | singular; value | English | `compositor`, `screen`, `output` |
+| `disturb` | Among a test's steps, a disturbance done once, by the word `atomos test --leave-out` takes. | verb; value | English | `fault`, `chaos`, `inject` |
 | `dns` | The settings of a machine's DNS resolver, where it forwards the names it does not serve, whether it checks DNSSEC, and the names the threat feeds never block, for one machine or for every machine of the project. | singular; block | standard: RFC 1034 | `resolver`, `nameservers` |
 | `dnssec` | Whether the machine's resolver checks every answer's DNSSEC signatures against the root's keys before passing it on, written only as `false`, which the build warns of. *Departs:* A yes/no named by a noun where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it. | singular; value | standard: RFC 4033 | `validate`, `validation` |
 | `domain` | The one domain name the project's instance answers to, inside its networks and from the internet, `home.arpa` for a home. | singular; value | standard: RFC 1034 | `fqdn`, `zone`, `hostname` |
@@ -1017,7 +1019,7 @@ today, with what ends it.
 | `instances` | How many machines one entry of the project is, `one` for a single machine with an identity of its own, `many` for a class of any number told apart by the installer, or `pair` for a router pair built from one file. | plural; value | English | `replicas`, `count`, `kind` |
 | `internet` | What the internet is to a network, for every machine on it, `none` where it is not behind the network, `outbound` where it is reached through somebody else's address translation, or `exposed` where it reaches into the network. | mass; value | English | `wan`, `public` |
 | `isolation` | What a network keeps apart, its clients unless written `none`, where they reach each other as hosts on one wire do. | mass; value | English | `isolate`, `client_isolation`, `ap_isolation` |
-| `journal` | In a test, a unit's journal since the machine started, the lines the test asks of. | singular; block; a test's kind | tool: systemd | `log`, `logs`, `logging`, `syslog` |
+| `journal` | In a test, a unit's journal since the machine started -- a step's after an act, since the act -- the lines the test asks of. | singular; block; a test's kind | tool: systemd | `log`, `logs`, `logging`, `syslog` |
 | `json` | In a test, a JSONPath query into an answer that is a JSON document, selecting the node the test asks of. | singular; value | standard: RFC 9535 | `path`, `jsonpath`, `query`, `select` |
 | `keep` | How long something is kept before it is deleted, a duration in whole days, `90d`, for a backup on its hub. | verb; value | English | `retention`, `max_age` |
 | `kernel` | In a test, a loaded kernel module, by its name. | singular; value | atomos: The general word is the Linux kernel's `module` (lsmod, modprobe), which the owner keeps for atomos's own modules, so the test is named for the kernel the module is loaded into. | `module`, `kmod` |
@@ -1036,7 +1038,6 @@ today, with what ends it.
 | `listening` | In a test, a port, `tcp/22`, that something on the machine listens on, asked of the machine itself whatever its firewall lets through. | participle; value | tool: iproute2 | `open`, `bound` |
 | `locale` | The machine's locale, a POSIX locale name with its character set, `de_DE.UTF-8`. | singular; value | standard: POSIX.1-2017 | `language`, `lang` |
 | `location` | How the project's desktops find out where they are, the service they ask and the key it needs, written where a machine of the project has a desktop session. | singular; block | tool: GeoClue | `geolocation`, `position` |
-| `logged_by` | In a test beside `command`, the systemd unit, `office-check.service`, whose journal is to hold a line with `contains` in it after the command has run. | participle; value | English | `unit`, `journal` |
 | `longitude` | A position's angle east of the prime meridian in decimal degrees, from -180 to 180, on the WGS 84 datum a map shows. | singular; value | standard: WGS 84 (NGA.STND.0036) | `lon`, `lng` |
 | `lookup` | The service a desktop asks for its position from the access points around it and its public address, `beacondb` or `google`, or `none` to ask nobody. | singular; value | English | `provider`, `service`, `geolocation` |
 | `machine` | The machine an entry is about, by its name in the project, a single machine or a member of a router pair by its own name. | singular; reference | English | `host`, `node` |
@@ -1097,6 +1098,7 @@ today, with what ends it.
 | `replaces_atomos` | Whether a copied file is meant to take the place of a file atomos writes itself; such a copy is refused unless this says so. *Departs:* A yes/no named by a verb phrase where S-BOOLEAN-6 asks for an adjective or a participle; the field waits for conflictdetect and decision 0275. | verb; value | atomos: No general word says that an operator's file overrides one atomos owns, and the field stays until conflictdetect and decision 0275 make touching an object atomos owns a conflict finding. | `force`, `override` |
 | `replicas` | How many identical copies of a workload run. | plural; value | tool: Kubernetes | `copies`, `scale`, `count` |
 | `resolves` | In a test, a name the machine's resolver is asked to answer with an address, asked from the network `from` at the machine's address on `network`. | verb; value | standard: RFC 1034 | `dns`, `query` |
+| `restart` | Among a test's steps, a unit stopped and started again, as `systemctl restart` does it. | verb; value | tool: systemd | `reload`, `bounce`, `cycle` |
 | `restore` | Whether two workloads that keep data come back to one instant when one is restored, `together` or `apart`. | verb; value | English | `consistency`, `group` |
 | `retention` | The project's periods for each class of the data it keeps, `personal_detail`, `security_evidence` and `anonymous_aggregates` (decision 0160), the one block every keeper reads its period from. | mass; block | English | `keep`, `max_age`, `retention_policy` |
 | `revoked_host_keys` | The SSH host keys the project has revoked, as OpenSSH public key lines, which every machine and every administrator's client refuses, certified or not. | plural; values | tool: OpenSSH |  |
@@ -1129,6 +1131,7 @@ today, with what ends it.
 | `ssh` | Remote access to the machine by SSH, the networks the service answers on and the accounts it lets in with their keys. | singular; block | standard: RFC 4251 | `sshd`, `remote_access` |
 | `ssid` | The name a wireless network is broadcast under, its service set identifier. | singular; value | standard: IEEE 802.11 | `network_name`, `essid` |
 | `status` | In a test, the HTTP status code a page is asked to be answered with, 200 unless written. | singular; value | standard: RFC 9110 | `code`, `status_code` |
+| `steps` | In a test, its checks and acts, one after the other, taken in a world of the test's own (decision 0277 §3). | plural; entries | English | `scenario`, `sequence`, `actions`, `script` |
 | `subdomain` | The subdomain of the project's domain a network's own names are under, written as its labels below the domain (`office` for `office.example.com`). | singular; value | standard: RFC 1034 | `zone`, `prefix` |
 | `subject` | Which of an acknowledged finding's subjects -- a pool, a network, an account or an administrator -- the acknowledgement answers, by its name, where the finding has one. | singular; reference | English | `object`, `target`, `scope` |
 | `subvolume` | A btrfs subvolume a mount mounts instead of its filesystem's top, by its path inside the filesystem. | singular; value | tool: Btrfs | `subvol`, `dataset` |
@@ -1148,6 +1151,7 @@ today, with what ends it.
 | `unit` | In a test, a systemd unit asked to be active, by its name (`wiki.service`). | singular; value | tool: systemd | `service`, `daemon` |
 | `unlock` | How the machine's vault opens at boot, `tpm` by a key the TPM releases, `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual machine's hypervisor hands it. | verb; value | English | `open`, `decrypt`, `unseal` |
 | `updates` | How new versions reach the machine, the networks on which its receiver takes the versions an administrator publishes. *Departs:* A block named by a plural noun where S-BLOCK-2 asks for a singular one; roadmap M3.247 decides it. | plural; block | English | `upgrades`, `rollout` |
+| `upgrade` | Among a test's steps, a machine or a workload moved to its next version, as atomos Migrations rehearses it. | verb; reference | English | `update`, `migrate` |
 | `upload` | A rate held one way, apart from the other, for what a network's clients send out through the machine, for the network as a whole or for one forwarding permission. | singular; value | English | `egress`, `outbound` |
 | `upstream` | The DNS resolvers a machine forwards the queries it cannot answer itself to, by address, each asked by how fast it answers, never by the order written. | adjective; values | English | `forwarders`, `resolvers`, `nameservers` |
 | `url` | Where something is, as an absolute URL with its scheme, the page a kiosk shows (`https://intranet.example.com`). | singular; value | standard: RFC 3986 | `to`, `address`, `link` |

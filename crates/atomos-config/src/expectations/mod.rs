@@ -783,6 +783,23 @@ pub enum Check {
     /// a unit wrote is in the journal once journald read it, which the
     /// machine settled has.
     Logged(LoggedBy),
+    /// A test's steps (decision 0277 §3, roadmap M3.152), each by its
+    /// role ([`atomos_test_world::steps::Role`]): each a claim of its own, `<id>/<number>`, done and asked by
+    /// `atomos test` one after the other in a world of the test's own, and
+    /// never in a round of the daemon's -- the claim held where every step
+    /// did.
+    ///
+    /// Asked by the run, which alone can start the machine's world again
+    /// and do what a step does to it: the daemons say it is asked
+    /// elsewhere.
+    Steps(Vec<atomos_test_world::steps::Role>),
+    /// An act among a test's steps ([`Action`]), done by `atomos test` in
+    /// the test's world -- done, and the machine settled again after it,
+    /// where it holds.
+    ///
+    /// Done by the run, as a person would do it to the machine: the daemons
+    /// say it is asked elsewhere.
+    Act(Action),
     /// This machine's clock, at its address on `on`, answers a time request
     /// sent from `network` -- or, where not `answered`, does not.
     ///
@@ -1393,6 +1410,18 @@ pub struct LoggedBy {
     pub severity: Option<atomos_journal::Priority>,
     /// Whether such a line is to be there -- else none is.
     pub logged: bool,
+}
+
+/// What an act among a test's steps does (decision 0277 §3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// The unit restarted, as `systemctl restart` restarts it.
+    Restart(String),
+    /// One disturbance done to the machine, by its `--leave-out` word.
+    Disturb(String),
+    /// The machine or workload upgraded: atomos Migrations' rehearsal
+    /// (decision 0277 §8, roadmap M3.158).
+    Upgrade(String),
 }
 
 impl Check {

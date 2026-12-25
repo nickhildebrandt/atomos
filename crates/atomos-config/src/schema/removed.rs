@@ -56,6 +56,7 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<ThreatProtection>(),
     Refusal::of::<ProjectFirewall>(),
     Refusal::of::<ServicePorts>(),
+    Refusal::of::<LoggedBy>(),
 ];
 
 /// A removal, as a value: what [`REMOVALS`] lists of each.
@@ -319,4 +320,28 @@ impl Removal for ServicePorts {
          1.0 (decision 0082). Write `speaks`";
     const BESIDE: &'static [&'static str] = &["speaks"];
     const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "services.ports")];
+}
+
+/// A command's `logged_by`, the unit whose line after the command a test
+/// waited for: removed on 2026-12-24 with a test's steps (decision 0277
+/// §2-§3, roadmap M3.152), which say the same as two steps -- the command,
+/// then a `journal` check of the unit, asked once the machine has settled
+/// after the command. One spelling for one meaning, and none translated
+/// before 1.0 (decision 0082).
+#[derive(Debug, Clone, Copy)]
+pub enum LoggedBy {}
+
+impl Removal for LoggedBy {
+    const KEY: &'static str = "logged_by";
+    const WHY: &'static str = "logged_by is no key any more: a command and the line a unit logs \
+         after it are a test's steps (decision 0277 §2-§3) -- `steps:` with the command, then \
+         `journal:` with the unit and `contains:` with what its line holds, which the test daemon \
+         asks once the machine has settled after the command; nothing is translated before 1.0 \
+         (decision 0082). Write the test as steps";
+    const PATHS: &'static [(&'static str, &'static str)] = &[
+        ("machine", "tests.logged_by"),
+        ("machine", "tests.steps.logged_by"),
+        ("project", "tests.logged_by"),
+        ("project", "tests.steps.logged_by"),
+    ];
 }

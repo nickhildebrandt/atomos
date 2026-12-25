@@ -693,19 +693,22 @@ fn a_command_under_a_timeout_of_its_own_is_given_that_long() {
     // daemon's own limit came first (Q-186).
     use std::time::Duration;
     assert_eq!(
-        super::patience_of(&["timeout", "300", "/bin/bash", "loop.sh"]),
+        super::running::patience_of(&["timeout", "300", "/bin/bash", "loop.sh"]),
         Duration::from_secs(310)
     );
     assert_eq!(
-        super::patience_of(&["sh", "-c", "\"$@\"", "sh", "timeout", "120", "/bin/false"]),
+        super::running::patience_of(&["sh", "-c", "\"$@\"", "sh", "timeout", "120", "/bin/false"]),
         Duration::from_secs(130),
         "turned round, the timeout inside"
     );
     assert_eq!(
-        super::patience_of(&["timeout", "10", "/bin/true"]),
+        super::running::patience_of(&["timeout", "10", "/bin/true"]),
         super::PATIENCE
     );
-    assert_eq!(super::patience_of(&["nmcli", "-g", "x"]), super::PATIENCE);
+    assert_eq!(
+        super::running::patience_of(&["nmcli", "-g", "x"]),
+        super::PATIENCE
+    );
 }
 
 #[test]
@@ -1355,6 +1358,23 @@ fn a_keymap_is_read_as_the_character_each_key_plainly_makes() {
     );
 }
 
+/// Requirement decision 0277 §3: partition of a test of steps' kinds,
+/// each the one word `atomos_test_world::steps` defines for the build
+/// and the daemon alike -- the run's to do and ask, never the machine's.
+/// Oracle: docs/boot/testd.md's kinds.
+#[test]
+fn a_test_of_steps_and_its_acts_are_the_run_s_by_the_world_s_own_words() {
+    use atomos_test_world::steps::{DISTURB, RESTART, STEPS, UPGRADE};
+
+    for kind in [STEPS, RESTART, DISTURB, UPGRADE] {
+        assert!(
+            matches!(super::of_the_run(kind), Some(Answer::Elsewhere(_))),
+            "{kind}"
+        );
+    }
+    assert_eq!(super::of_the_run("file-exists"), None);
+}
+
 #[test]
 fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
     for kind in [
@@ -1412,6 +1432,12 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
         "mode-from-source",
         "tree-matches-source",
         "artefact",
+        // A test's steps and its acts, which the run does and asks
+        // (decision 0277 §3).
+        "steps",
+        "restart",
+        "disturb",
+        "upgrade",
     ] {
         let Answer::Elsewhere(who) = about(&claim(kind, &["a", "b"])) else {
             panic!("{kind} is not a question for the machine itself");

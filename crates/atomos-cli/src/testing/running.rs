@@ -19,7 +19,7 @@ use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::record::{Phase, Recorder};
-use super::report::{Answer, Broken};
+use super::report::{Answer, Broken, BrokenClaim};
 use super::{
     Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, plan,
     prober_doubts_itself, report, stand_in, summary,
@@ -153,9 +153,11 @@ fn asked_and_recorded(
                 recorder.listening(Phase::First),
             )
         })?;
-    let said = (image_said.as_str(), prober_said.as_str());
+    // Each test of steps in a world of its own (decision 0277 §3): its
+    // checks' lines read with the rest, and what the run answers itself.
+    let stepped = super::steps::asked(output, &boot, run, (&left, breaking))?;
     let here = answered_here(carried, run, capture)?;
-    let mut claims = report::answers(&carried.claims, said, (&left, &here));
+    let mut claims = stepped.answers(&carried.claims, (&image_said, &prober_said), (&left, here));
     told(&mut claims, carried, run, &display)?;
     let first = recorder.first(&claims)?;
     let failed = claims
@@ -186,7 +188,7 @@ fn asked_and_recorded(
     seen?;
     came_back(output, &display, &disturbed, run)?;
     if breaking {
-        broke(output, &boot, run, &prober_said)?;
+        broke(output, &boot, run, (&prober_said, &stepped.broken))?;
     }
     Ok(())
 }
@@ -350,6 +352,7 @@ fn left_out(
     let mut left = leaving::left_claims(left_out, &carried.claims)
         .map_err(|why| anyhow!("{display}: {why}"))?;
     left.extend(stand_in::unasked(&carried.mounts, &carried.claims));
+    super::steps::whole(&mut left, &carried.claims, display)?;
     let ids = lines_of(left.keys());
     Ok((left, ids))
 }
@@ -365,9 +368,16 @@ pub(super) fn lines_of<'a>(ids: impl Iterator<Item = &'a String>) -> String {
 
 /// The breaking run (Q-239): the image booted once more, each claim that held
 /// broken, asked, mended and asked again -- each line heard by the boot's
-/// recorder as it is said, and every claim's entry taken into the record -- with a
-/// failure where one held while broken or did not hold again.
-fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<(), Error> {
+/// recorder as it is said, and every claim's entry taken into the record, each
+/// test of steps' as its last check came out in the test's own world,
+/// `stepped` -- with a failure where one held while broken or did not hold
+/// again.
+fn broke(
+    output: &Output,
+    boot: &Boot<'_>,
+    run: &Path,
+    (first, stepped): (&str, &[BrokenClaim]),
+) -> Result<(), Error> {
     let display = boot.display;
     let at = run.join("broken");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
@@ -381,7 +391,8 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
             boot.recorder.listening(Phase::Breaking),
         )
     })?;
-    let broken = report::every_broken(&said);
+    let mut broken = report::every_broken(&said);
+    broken.extend(stepped.iter().cloned());
     boot.recorder
         .broken(&broken, boot.unbroken, &boot.carried.claims)?;
     output.summary(&broken_summary(display, &broken));

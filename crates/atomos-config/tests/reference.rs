@@ -245,6 +245,20 @@ const UNWRITTEN: &[Unwritten] = &[
     },
     Unwritten {
         kind: Kind::Machine,
+        field: "tests.logged_by",
+        refused: "syntax",
+        text: "tests:\n  - name: reloads\n    command: [/usr/bin/true]\n    logged_by: \
+               intranet.service\n",
+    },
+    Unwritten {
+        kind: Kind::Project,
+        field: "tests.logged_by",
+        refused: "syntax",
+        text: "tests:\n  - name: reloads\n    on: evidence\n    command: [/usr/bin/true]\n    \
+               logged_by: intranet.service\n",
+    },
+    Unwritten {
+        kind: Kind::Machine,
         field: "firewall.client_groups",
         refused: "syntax",
         text: "firewall:\n  client_groups:\n    - name: printers\n",
@@ -355,16 +369,24 @@ fn said(kind: Kind, text: &str) -> Result<(), Error> {
 fn missing(kind: Kind) -> Vec<String> {
     let machines = reference(Kind::Machine);
     let written = reference(kind);
-    every_field(kind)
-        .iter()
-        .filter(|field| !unwritten(kind, field))
-        .filter(|field| !writes(&written, field))
-        // A field of a machine's own block in the project's file: written,
-        // where a machine's file writes it.
-        .filter(|field| {
-            !(kind == Kind::Project
+    let shown = |field: &[String]| {
+        unwritten(kind, field)
+            || writes(&written, field)
+            // A field of a machine's own block in the project's file:
+            // written, where a machine's file writes it.
+            || (kind == Kind::Project
                 && A_MACHINE_S_OWN.iter().any(|own| within(field, own))
                 && writes(&machines, field))
+    };
+    every_field(kind)
+        .iter()
+        // A check's field in a step, `tests.steps.<field>`: the test's own,
+        // a step being one check written as a test is -- shown where the
+        // test's field is. An act has no test's field and is written in a
+        // step.
+        .filter(|field| {
+            let a_check_s = field.len() > 2 && within(field, "tests.steps");
+            !(shown(field) || (a_check_s && shown(&[&field[..1], &field[2..]].concat())))
         })
         .map(|field| field.join("."))
         .collect()

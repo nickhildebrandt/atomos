@@ -124,6 +124,28 @@ pub(crate) fn finished_starting(startup: Startup) -> Result<(), String> {
     }
 }
 
+/// The unit restarted, as an operator restarts it -- an act among a test's
+/// steps (decision 0277 §3) -- by `systemctl` at `systemctl`, which waits
+/// for the start to finish as the unit's `Type=` says, `manager`'s memory
+/// of every unit's starts forgotten first, as a breaker's is: a scenario
+/// that restarts a unit is no daemon failing over and over. Why not, where
+/// it could not be.
+pub(crate) fn restarted(manager: Machine<'_>, systemctl: &str, unit: &str) -> Result<(), String> {
+    forget_starts(manager.forget)?;
+    let ran = answer::output_within(
+        &[systemctl, "restart", "--", unit],
+        atomos_test_world::steps::RESTARTING,
+    )?;
+    if ran.worked {
+        return Ok(());
+    }
+    Err(format!(
+        "systemctl restart {unit} exited with {}: {}",
+        ran.status(),
+        answer::shorten(ran.said.trim())
+    ))
+}
+
 /// The manager a breaking run asks: what makes it forget its units' starts
 /// ([`forget_starts`]), and what a mend waits for ([`finished_starting`]).
 #[derive(Debug, Clone, Copy)]
@@ -146,6 +168,50 @@ pub(crate) mod tests {
 
     use super::{FORGET, Startup, finished_starting, forget_starts, forget_starts_within};
     use stand_in::Manager;
+
+    /// Requirement decision 0277 §3 (`restart`, an act among a test's
+    /// steps): the manager forgets every unit's starts, then `systemctl
+    /// restart -- <unit>` restarts it; a unit systemctl refuses is said with
+    /// what it said, and a manager that does not forget restarts nothing.
+    /// Technique: example-based over a stand-in systemctl that logs its
+    /// arguments; oracle: systemctl(1)'s command line and exit status.
+    #[test]
+    fn a_unit_is_restarted_once_its_manager_forgot_its_starts_and_a_refusal_is_said() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (systemctl, log) = (
+            directory.path().join("systemctl"),
+            directory.path().join("log"),
+        );
+        atomos_testkit::executable::write(
+            &systemctl,
+            format!(
+                "#!/bin/sh\necho \"$*\" >> {log}\n[ \"$3\" = readings.service ] || {{ echo \
+                 \"Unit $3 not found.\" >&2; exit 5; }}\n",
+                log = log.display()
+            ),
+            0o755,
+        );
+        let systemctl = systemctl.to_str().expect("a path in UTF-8");
+        let manager = Manager::forgetting();
+        super::restarted(manager.machine(), systemctl, "readings.service").expect("restarted");
+        assert_eq!(manager.times_asked(), 1, "its starts forgotten first");
+        let why = super::restarted(manager.machine(), systemctl, "nothing.service")
+            .expect_err("a unit systemd does not have");
+        assert_eq!(
+            why,
+            "systemctl restart nothing.service exited with exit status: 5: Unit nothing.service \
+             not found."
+        );
+        let refusing = Manager::start(0);
+        let why = super::restarted(refusing.machine(), systemctl, "readings.service")
+            .expect_err("a manager that does not forget");
+        assert!(why.contains("Access denied"), "{why}");
+        assert_eq!(
+            std::fs::read_to_string(&log).expect("what systemctl was asked"),
+            "restart -- readings.service\nrestart -- nothing.service\n",
+            "nothing restarted where the manager did not forget"
+        );
+    }
 
     /// A manager of a test's own: a script that counts each time it is
     /// asked, in a directory of its own, and refuses as systemd refuses a

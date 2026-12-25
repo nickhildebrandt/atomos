@@ -8,15 +8,13 @@
 //! that key's value (Q-254): `file: /srv/backup/last`, `unit: wiki.service`,
 //! `command: [/usr/lib/office/check, --quick]` -- run on the machine with no
 //! shell. `holds: false` turns any kind round, and `timeout` is a command's or a
-//! page's time limit. Beside a `command`, `logged_by` names a unit that is
-//! to log a line with `contains` in it after the command has
-//! run -- read by the test daemon, which takes the journal's cursor before
-//! the command and waits for the line within the `timeout`; a command that
-//! reads the journal itself is refused for it. A kind asked from outside -- `port`, `route`, `ping`,
+//! page's time limit. A command that reads the journal itself is refused: what
+//! a unit logs after a command is asked by a test's `steps`, the command and
+//! then a `journal` check ([`steps`]). A kind asked from outside -- `port`, `route`, `ping`,
 //! `resolves`, `http`, `tls`, `ntp`, `dhcp`, `reachable`, `encrypted`, `audit`
 //! -- says the network the prober asks it from in `from`.
 //! What is measured, and the data's kinds, follow the plan
-//! ([`docs/planning/tests.md`](../../../../docs/planning/tests.md)).
+//! ([`docs/planning/tests.md`](../../../../../docs/planning/tests.md)).
 //!
 //! A test asked on the machine may carry `files` (roadmap M3.151, decision
 //! 0277 §4): entries of the `files` block's shape, `from`, `to`, `mode` and
@@ -25,10 +23,18 @@
 //! the test daemon copies each into place just before the test is asked --
 //! not at boot, where a pool's dataset mounted over the place would hide it
 //! -- and removes it after.
+//!
+//! A test may be a list of `steps` instead of one kind (decision 0277 §3,
+//! roadmap M3.152): each a check, written as a test is but for the test's
+//! own `name`, or an act -- a unit restarted, the machine disturbed, an
+//! upgrade -- asked in a world of the test's own ([`steps`]).
+
+pub mod steps;
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use self::steps::Step;
 use super::at;
 use super::firewall::{Protocol, parse_port};
 use super::units::{Duration, Program, Size};
@@ -169,16 +175,13 @@ pub struct Test {
     /// through `CloudNativePG` in k3s (Q-362).
     #[serde(default)]
     pub postgres: super::removed::Removed<super::removed::Postgres>,
-
-    /// Beside `command`: the unit that logs a line with `contains` in it
-    /// after the command has run, its journal waited for within the
-    /// test's `timeout` -- as journald reads the unit's line from its stream
-    /// after the unit has gone on.
+    /// Refused: a command's line in a unit's journal, which is a test's
+    /// steps now -- the command, then a `journal` check (decision 0277 §2).
     #[serde(default)]
-    pub logged_by: Option<Spanned<String>>,
+    pub logged_by: super::removed::Removed<super::removed::LoggedBy>,
 
-    /// What a `file`, a page or a line `logged_by` a unit holds: a line, or a
-    /// part of one.
+    /// What a `file`, a page or a unit's line in its `journal` holds: a
+    /// line, or a part of one.
     #[serde(default)]
     pub contains: Option<Spanned<String>>,
     /// What a `sysctl` is set to, or what a node `json` selects is.
@@ -262,6 +265,11 @@ pub struct Test {
     /// removes after it (roadmap M3.151): none unless written.
     #[serde(default)]
     pub files: Vec<TestFile>,
+
+    /// What it asks instead of one kind (decision 0277 §3, roadmap M3.152):
+    /// checks and acts, one after the other, in a world of the test's own.
+    #[serde(default)]
+    pub steps: Option<Spanned<Vec<Step>>>,
 
     /// Whether it is written in the project file rather than in the
     /// machine's own: which file its `files`' sources are relative to. Never
@@ -505,8 +513,10 @@ impl Kind<'_> {
 }
 
 impl Test {
-    /// Where each thing it writes is written: what a project's test, handed
-    /// to its machine, is said of in the project file.
+    /// Where each thing it writes as one check is written: what a project's
+    /// test, handed to its machine, is said of in the project file. Its
+    /// steps are not among them -- each step's own are its
+    /// (`steps::Step::spans`), read as the check it is.
     #[must_use]
     pub fn spans(&self) -> Vec<Location> {
         let texts = [
@@ -537,7 +547,6 @@ impl Test {
             &self.audit,
             &self.latency,
             &self.journal,
-            &self.logged_by,
             &self.contains,
             &self.value,
             &self.method,
@@ -570,6 +579,24 @@ impl Test {
             spans.extend(file.owner.as_ref().map(at));
         }
         spans
+    }
+
+    /// What it asks, each with its claim's id: the test itself where it
+    /// writes a kind, and where it writes steps each check among them, as
+    /// a test named `<name>/<number>` -- its claim `tests:<name>/<number>`,
+    /// a step counted from one (decision 0277 §6).
+    #[must_use]
+    pub fn checks(&self) -> Vec<std::borrow::Cow<'_, Self>> {
+        match &self.steps {
+            None => vec![std::borrow::Cow::Borrowed(self)],
+            Some(steps) => steps
+                .value
+                .iter()
+                .enumerate()
+                .filter(|(_, step)| step.act().is_none())
+                .map(|(index, step)| std::borrow::Cow::Owned(step.check(self, index + 1)))
+                .collect(),
+        }
     }
 
     /// Its kind, where it writes exactly one -- which the check holds it to.
@@ -706,6 +733,31 @@ pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), Error> {
     Ok(())
 }
 
+/// A test another machine asks (`by`) of steps: refused, as steps are done
+/// in a world of their own, where only the machine they are of has a line
+/// to its daemon (decision 0277 §3).
+fn no_steps_asked(path: &str, test: &Test) -> Result<(), Error> {
+    let Some(steps) = &test.steps else {
+        return Ok(());
+    };
+    let machine = test
+        .by
+        .as_ref()
+        .map_or("", |machine| machine.value.as_str());
+    Err(invalid(
+        path,
+        at(steps),
+        "tests.steps",
+        "steps asked by another machine",
+        "steps beside no `by`: the machine `on` names asks its checks of itself, and the \
+         prober from its networks",
+        format!("steps beside by: {machine}"),
+        "take `by` out, and ask what a machine is to reach of another as a test of its own \
+         with `by`: a test's steps are done in a world of their own, where only the machine \
+         they are of has a line to its daemon",
+    ))
+}
+
 /// A project's test asked by one of its machines (round 15), `machine` naming
 /// it: a test on its own terms, of a kind the machine asks as any client
 /// does -- a port over TCP of the machine `on` names, a site's certificate, a
@@ -716,12 +768,16 @@ pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), Error> {
 ///
 /// The first [`Error::Invalid`] found.
 pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
-    one(
+    no_steps_asked(path, test)?;
+    claim_named(path, test)?;
+    let kind = one_kind(path, test)?;
+    checked(
         path,
         &Test {
             on: None,
             ..test.clone()
         },
+        kind,
     )?;
     let from = test
         .by
@@ -752,8 +808,8 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
         }
     }
     no_request(path, test, &from)?;
-    match test.kind() {
-        Some(Kind::Port(port)) => match (&test.on, parse_port(&port.value)) {
+    match kind {
+        Kind::Port(port) => match (&test.on, parse_port(&port.value)) {
             (None, _) => refused(
                 at(port),
                 "tests.on",
@@ -773,8 +829,8 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
             ),
             _ => Ok(()),
         },
-        Some(Kind::Tls(named) | Kind::Resolves(named)) => named_itself(path, test, named),
-        Some(Kind::Http(url, _)) => {
+        Kind::Tls(named) | Kind::Resolves(named) => named_itself(path, test, named),
+        Kind::Http(url, _) => {
             named_itself(path, test, url)?;
             if url.value.starts_with("https://") {
                 return Ok(());
@@ -791,7 +847,7 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
                  clear is the prober's to ask: ask it from a network",
             )
         }
-        Some(kind) => {
+        kind => {
             let (key, location) = kind.from_outside().unwrap_or((kind.key(), at(&test.name)));
             refused(
                 location,
@@ -805,7 +861,6 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
                 "ask it from a network, by the prober, or write it on the machine it is of",
             )
         }
-        None => Ok(()),
     }
 }
 
@@ -853,18 +908,38 @@ fn named_itself(path: &str, test: &Test, named: &Spanned<String>) -> Result<(), 
     ))
 }
 
-/// One test, on its own terms.
+/// The kinds a test or a check among its steps writes one of.
+pub(crate) const KINDS: &str = "command, file, directory, mount, unit, process, sysctl, kernel, \
+                                user, group, package, link, listening, memory, disk, port, route, \
+                                ping, resolves, http, tls, ntp, dhcp, reachable, encrypted, audit, \
+                                latency, journal";
+
+/// One test, on its own terms: one kind, or steps.
 fn one(path: &str, test: &Test) -> Result<(), Error> {
+    claim_named(path, test)?;
+    if let Some(steps) = &test.steps {
+        return steps::validate(path, test, steps);
+    }
+    checked(path, test, one_kind(path, test)?)
+}
+
+/// A test's name, as its claim's: `tests:<name>`.
+fn claim_named(path: &str, test: &Test) -> Result<(), Error> {
     super::units::named(
         path,
         "tests.name",
         &test.name,
         super::units::NAME,
         "is its claim's, tests:<name>, in every report the test is in",
-    )?;
-    let written = test.kinds().into_iter().flatten().count();
-    if written != 1 {
-        return Err(invalid(
+    )
+}
+
+/// The one kind a test of no steps writes: refused where it writes none, or
+/// more than one.
+fn one_kind<'t>(path: &str, test: &'t Test) -> Result<Kind<'t>, Error> {
+    test.kind().ok_or_else(|| {
+        let written = test.kinds().into_iter().flatten().count();
+        invalid(
             path,
             at(&test.name),
             "tests",
@@ -873,13 +948,16 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
             } else {
                 "a test that says more than one kind"
             },
-            "one of command, file, directory, mount, unit, process, sysctl, kernel, user, group, \
-             package, link, listening, memory, disk, port, route, ping, resolves, http, tls, ntp, \
-             dhcp, reachable, encrypted, audit, latency, journal",
+            &format!("one of {KINDS}; or steps, each one of them or an act"),
             format!("{written} kinds"),
-            "write one kind a test, and a test of its own for each other",
-        ));
-    }
+            "write one kind a test, and a test of its own for each other; or write steps",
+        )
+    })
+}
+
+/// A test that writes one kind, or a check among a test's steps, on its own
+/// terms: what its kind takes and nothing another does.
+fn checked(path: &str, test: &Test, kind: Kind<'_>) -> Result<(), Error> {
     written_out(path, test)?;
     beside(path, test)?;
     placed(path, test)?;
@@ -894,50 +972,38 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
             "`on` says which machine a project's test is of, in the project file",
         ));
     }
-    match test.kind() {
-        Some(
-            Kind::File(where_, _)
-            | Kind::Directory(where_)
-            | Kind::Mount(where_)
-            | Kind::Link(where_, _)
-            | Kind::Disk(where_, _),
-        ) => absolute(path, where_, field_of(test)),
-        Some(
-            kind @ (Kind::Unit(_)
-            | Kind::Process(_)
-            | Kind::Sysctl(..)
-            | Kind::Kernel(_)
-            | Kind::User(_)
-            | Kind::Group(_)
-            | Kind::Package(..)),
-        ) => worded(path, kind),
-        Some(Kind::Listening(port)) => a_port_of(path, port, "tests.listening"),
-        Some(Kind::Port(port)) => a_port(path, port),
-        Some(Kind::Route(to, port)) => {
+    match kind {
+        Kind::File(where_, _)
+        | Kind::Directory(where_)
+        | Kind::Mount(where_)
+        | Kind::Link(where_, _)
+        | Kind::Disk(where_, _) => absolute(path, where_, field_of(test)),
+        Kind::Listening(port) => a_port_of(path, port, "tests.listening"),
+        Kind::Port(port) => a_port(path, port),
+        Kind::Route(to, port) => {
             if let Some(port) = port {
                 a_port(path, port)?;
             }
             elsewhere(path, test, to, "tests.route")
         }
-        Some(Kind::Ping(to)) => elsewhere(path, test, to, "tests.ping"),
-        Some(Kind::Resolves(name)) => a_name(path, name),
-        Some(Kind::Http(url, _)) => {
+        Kind::Ping(to) => elsewhere(path, test, to, "tests.ping"),
+        Kind::Resolves(name) => a_name(path, name),
+        Kind::Http(url, _) => {
             a_page(path, url)?;
             requested(path, test)
         }
-        Some(Kind::Tls(site)) => {
+        Kind::Tls(site) => {
             a_site(path, site)?;
             horizon(path, test)
         }
-        Some(Kind::Journal(unit)) => journaled(path, test, unit),
-        Some(Kind::Dhcp(within)) => a_range(path, within),
-        Some(Kind::Reachable(ports)) => reachable(path, test, ports),
-        Some(Kind::Encrypted(port)) => encrypted(path, port),
-        Some(Kind::Latency(port, _)) => latent(path, port),
-        Some(Kind::Audit(target)) => audited(path, target),
-        // A clock's network, which the file as a whole is held to declaring;
-        // and memory, a size, which is more than nothing as it is read.
-        Some(Kind::Command(_) | Kind::Ntp(_) | Kind::Memory(_)) | None => Ok(()),
+        Kind::Journal(unit) => journaled(path, test, unit),
+        Kind::Dhcp(within) => a_range(path, within),
+        Kind::Reachable(ports) => reachable(path, test, ports),
+        Kind::Encrypted(port) => encrypted(path, port),
+        Kind::Latency(port, _) => latent(path, port),
+        Kind::Audit(target) => audited(path, target),
+        // A name of the machine's own, each by its own words.
+        kind => worded(path, kind),
     }
 }
 
@@ -983,7 +1049,8 @@ fn written_out(path: &str, test: &Test) -> Result<(), Error> {
 }
 
 /// A kind that names something by a word: a unit, a process, a setting, a
-/// module, an account, a group or a package -- each written as it is named.
+/// module, an account, a group or a package -- each written as it is named;
+/// any other kind [`checked`] leaves here has no word to hold.
 fn worded(path: &str, kind: Kind<'_>) -> Result<(), Error> {
     match kind {
         Kind::Unit(unit) => word(
@@ -1037,6 +1104,9 @@ fn worded(path: &str, kind: Kind<'_>) -> Result<(), Error> {
                     })
             },
         ),
+        // A command; a clock's network, which the file as a whole is held
+        // to declaring; and memory, a size, which is more than nothing as it
+        // is read.
         _ => Ok(()),
     }
 }
@@ -1539,9 +1609,9 @@ fn placed(path: &str, test: &Test) -> Result<(), Error> {
             "files placed for a test another machine asks",
             "files beside a test the machine it is of asks of itself",
             format!("files beside by: {}", machine.value),
-            "a file is placed on the machine whose daemon asks the test; this one is asked by \
-             another machine, at a moment this one does not know: wait for a test's steps \
-             (roadmap M3.152), which order the two",
+            "a file is placed on the machine whose daemon asks the test, just before it asks it; \
+             this one is asked by another machine, at a moment this one does not know: write the \
+             files on a test the machine asks of itself",
         ));
     }
     if let Some((key, _)) = test.kind().and_then(Kind::from_outside) {
@@ -1554,10 +1624,11 @@ fn placed(path: &str, test: &Test) -> Result<(), Error> {
              unit, process, sysctl, kernel, user, group, package, link, listening, memory or \
              disk",
             format!("files beside {key}"),
-            "the machine's daemon places a file just before it asks the test, and the prober \
-             asks this one at a moment the machine does not know: ask what the file is for with \
-             a kind the machine asks, or wait for a test's steps (roadmap M3.152), which order \
-             the two",
+            "the machine's daemon places a file just before it asks the test, and takes it away \
+             after; the prober asks this one at a moment the machine does not know: write the \
+             test as steps -- a `command` with the files that puts them where the page is to \
+             find them, then this check -- or ask what the file is for with a kind the machine \
+             asks",
         ));
     }
     let mut seen: Vec<&Spanned<String>> = Vec::new();
@@ -1662,22 +1733,13 @@ fn within(path: &str, directory: &str) -> bool {
 
 /// Each field a kind takes: the field, where it is written, whether no
 /// kind beside it takes it, and the kinds that do.
-fn unwanted(test: &Test) -> [(&'static str, Option<Location>, bool, &'static str); 13] {
+fn unwanted(test: &Test) -> [(&'static str, Option<Location>, bool, &'static str); 12] {
     [
         (
             "tests.contains",
             test.contains.as_ref().map(at),
-            test.file.is_none()
-                && test.http.is_none()
-                && test.logged_by.is_none()
-                && test.journal.is_none(),
-            "file, http, logged_by or journal",
-        ),
-        (
-            "tests.logged_by",
-            test.logged_by.as_ref().map(at),
-            test.command.is_none(),
-            "command",
+            test.file.is_none() && test.http.is_none() && test.journal.is_none(),
+            "file, http or journal",
         ),
         (
             "tests.value",
@@ -1756,7 +1818,7 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
         }
     }
     from_outside(path, test)?;
-    logged_by(path, test)?;
+    no_journal_read(path, test)?;
     if let Some(key) = &test.sysctl
         && test.value.is_none()
     {
@@ -1787,84 +1849,31 @@ fn beside(path: &str, test: &Test) -> Result<(), Error> {
     Ok(())
 }
 
-/// A command that reads the journal: by `logged_by` and `contains` beside
-/// it,
-/// a unit's name and the line's part, never turned round -- a line not
-/// said is no answer a wait can end -- and never by `journalctl` in the
-/// command, which read it once and raced journald for a line not read
-/// from its unit's stream yet (effect stage, 2026-12-20 and 2026-12-21),
-/// or found a file rotated under it.
-fn logged_by(path: &str, test: &Test) -> Result<(), Error> {
-    if let Some(command) = &test.command
-        && crate::expectations::reading::reads_the_journal(&command.value.join(" "))
-    {
-        return Err(invalid(
-            path,
-            at(command),
-            "tests.command",
-            "a command that reads the journal itself",
-            "logged_by beside the command, the unit that logs the line, and contains, what the \
-             line holds",
-            format!("{:?}", command.value.join(" ")),
-            "take journalctl out of the command, and write `logged_by:` and `contains:` beside it: \
-             the test daemon reads the journal whole, from before the command, and waits for \
-             the line within the test's timeout",
-        ));
-    }
-    let Some(unit) = &test.logged_by else {
+/// A command that reads the journal itself, by `journalctl`: refused, as it
+/// read the journal once and raced journald for a line not read from its
+/// unit's stream yet (effect stage, 2026-12-20 and 2026-12-21), or found a
+/// file rotated under it. What a unit logs after a command is a test's
+/// steps: the command, then a `journal` check, which the test daemon asks
+/// once the machine has settled (decision 0277 §3).
+fn no_journal_read(path: &str, test: &Test) -> Result<(), Error> {
+    let Some(command) = &test.command else {
         return Ok(());
     };
-    word(
+    if !crate::expectations::reading::reads_the_journal(&command.value.join(" ")) {
+        return Ok(());
+    }
+    Err(invalid(
         path,
-        unit,
-        (
-            "tests.logged_by",
-            "a unit's name: unbound.service, atomos-feeds.service",
-        ),
-        |unit| unit.contains('.') && !unit.starts_with('.'),
-    )?;
-    // An empty needle is in every line: any line at all would hold it.
-    match &test.contains {
-        None => {
-            return Err(invalid(
-                path,
-                at(unit),
-                "tests.contains",
-                "a unit with no line to find in what it logs",
-                "contains beside logged_by: what the unit's line holds",
-                "logged_by without contains".to_owned(),
-                "write what the line the unit says after the command holds",
-            ));
-        }
-        Some(contains) if contains.value.trim().is_empty() => {
-            return Err(invalid(
-                path,
-                at(contains),
-                "tests.contains",
-                "a line of the journal that every line holds",
-                "what the unit's line holds, and not every line",
-                format!("{:?}", contains.value),
-                "write a part of the line the unit says after the command, which another line \
-                 would not hold",
-            ));
-        }
-        Some(_) => {}
-    }
-    if let Some(holds) = &test.holds
-        && !holds.value
-    {
-        return Err(invalid(
-            path,
-            at(holds),
-            "tests.holds",
-            "a line of the journal asked not to be said",
-            "holds: true, or no holds, beside logged_by",
-            "logged_by beside holds: false".to_owned(),
-            "ask for the line the unit says instead: that nothing was said is no answer a wait \
-             for it can end",
-        ));
-    }
-    Ok(())
+        at(command),
+        "tests.command",
+        "a command that reads the journal itself",
+        "a command that does what is tested, and a `journal` check of the unit after it, as \
+         steps of one test",
+        format!("{:?}", command.value.join(" ")),
+        "take journalctl out of the command, and write the test as `steps:` -- the command, then \
+         `journal:` with the unit and `contains:` with what its line holds: the test daemon reads \
+         the unit's lines from before the command, once the machine has settled after it",
+    ))
 }
 
 /// A kind with what it is held to beside it, and that beside it alone: a

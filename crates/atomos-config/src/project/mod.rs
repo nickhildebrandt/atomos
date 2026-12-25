@@ -856,11 +856,15 @@ impl Project {
         };
         for test in &self.tests {
             // A machine and a network never share a name (`names_apart`), so
-            // a machine named where a network belongs is no guess.
-            if let Some(from) = test.from.as_ref().filter(|from| {
-                self.machines
-                    .iter()
-                    .any(|entry| entry.name.value == from.value)
+            // a machine named where a network belongs is no guess -- in the
+            // test, or in a check among its steps.
+            let checks = test.checks();
+            if let Some(from) = checks.iter().find_map(|check| {
+                check.from.as_ref().filter(|from| {
+                    self.machines
+                        .iter()
+                        .any(|entry| entry.name.value == from.value)
+                })
             }) {
                 return Err(refused(
                     path,
@@ -966,13 +970,7 @@ impl Project {
                 "names a place machines are at",
             )?;
             // The machine's checks, said of the field as this file writes it.
-            let site_s = |error: Error| match error {
-                Error::Invalid(mut invalid) => {
-                    invalid.field = format!("sites.{}", invalid.field);
-                    Error::Invalid(invalid)
-                }
-                other => other,
-            };
+            let site_s = |error: Error| error.refielded(|field| format!("sites.{field}"));
             crate::schema::system::validate_timezone(path, &site.timezone).map_err(site_s)?;
             if let Some(country) = &site.country {
                 crate::schema::system::validate_country(path, country).map_err(site_s)?;

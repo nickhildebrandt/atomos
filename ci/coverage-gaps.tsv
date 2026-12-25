@@ -19,23 +19,23 @@ crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/program.rs	48
 crates/atomos-cli/src/reading.rs	5
-crates/atomos-cli/src/testing/booting.rs	382
-crates/atomos-cli/src/testing/breaking.rs	174
+crates/atomos-cli/src/testing/booting.rs	415
+crates/atomos-cli/src/testing/breaking.rs	100
 crates/atomos-cli/src/testing/building.rs	44
-crates/atomos-cli/src/testing/disturbing.rs	190
+crates/atomos-cli/src/testing/disturbing.rs	172
 crates/atomos-cli/src/testing/handing.rs	90
 crates/atomos-cli/src/testing/mod.rs	102
 crates/atomos-cli/src/testing/plan.rs	3
 crates/atomos-cli/src/testing/qemu.rs	48
 crates/atomos-cli/src/testing/report.rs	2
-crates/atomos-cli/src/testing/running.rs	151
+crates/atomos-cli/src/testing/running.rs	158
 crates/atomos-cli/src/testing/switch.rs	8
-crates/atomos-cli/src/testing/telling.rs	47
+crates/atomos-cli/src/testing/telling.rs	32
 crates/atomos-cli/src/validate.rs	5
 crates/atomos-cli/src/vault.rs	20
 crates/atomos-config/src/expectations/wire/mod.rs	4
 crates/atomos-config/src/project/links.rs	4
-crates/atomos-config/src/project/mod.rs	4
+crates/atomos-config/src/project/mod.rs	3
 crates/atomos-config/src/schema/units.rs	23
 crates/atomos-cryptography/src/tls/mod.rs	1
 crates/atomos-dyndns/src/address.rs	4
@@ -102,11 +102,11 @@ crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk 
 crates/atomos-testd/src/answer/mod.rs	58
 crates/atomos-testd/src/answer/running.rs	1
 crates/atomos-testd/src/asked.rs	20
-crates/atomos-testd/src/breaking.rs	25
+crates/atomos-testd/src/breaking.rs	24
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	11
-crates/atomos-testd/src/main.rs	28	open: M0.101, the daemon in a booted test image only: the breaking run after the round (187-188) breaks the units of the machine it runs on; the arms of the line from the host (203-250) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (254) ends the image's round; ask-time's answer (667) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
+crates/atomos-testd/src/main.rs	27	open: M0.101, the daemon in a booted test image only: the breaking run after the round (187-188) breaks the units of the machine it runs on; the arms of the line from the host (203-250) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (254) ends the image's round; ask-time's answer (667) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
 crates/atomos-testd/src/probe/audits.rs	101
 crates/atomos-testd/src/probe/crossing.rs	47
 crates/atomos-testd/src/probe/dhcp.rs	116

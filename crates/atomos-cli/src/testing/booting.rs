@@ -20,7 +20,7 @@ use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
 use super::impairment::Conditions;
-use super::qemu::Running;
+use super::qemu::{Asked, Running};
 use super::record::Listening;
 use super::report::Answer;
 use super::telling::{
@@ -863,9 +863,182 @@ fn disturbs(disturbing: &[Disturbance], (image_said, prober_said): (&str, &str))
         && !failed(prober_said, Speaker::Prober)
 }
 
+/// The steps of a boot after the first on a route -- the breaking run's, a
+/// test of steps' world (decision 0277 §3) -- that start both machines and
+/// wait for them: the prober's start where there is one, the image's, and
+/// both machines' answers.
+pub(super) struct Again {
+    standing: Option<usize>,
+    starting: usize,
+    answering: usize,
+    probing: Option<usize>,
+}
+
+/// Both machines of a boot after the first as they run, once each has said
+/// its summary, and what each said.
+pub(super) struct Started<R> {
+    pub(super) running: R,
+    pub(super) prober: Option<R>,
+    pub(super) image_said: String,
+    pub(super) prober_said: String,
+}
+
+/// What starts a machine of a boot after the first from its disk, as it
+/// runs: QEMU, or a stand-in.
+pub(super) trait Starts {
+    /// The machine as it runs, asked on its line.
+    type Running: Asked;
+
+    /// Started, its files in `run`.
+    ///
+    /// # Errors
+    ///
+    /// Where it could not be.
+    fn started(&self, run: &Path) -> Result<Self::Running, Error>;
+}
+
+/// A machine under QEMU, started from its disk.
+impl Starts for qemu::Machine<'_> {
+    type Running = Running;
+
+    fn started(&self, run: &Path) -> Result<Running, Error> {
+        self.start(run, run)
+    }
+}
+
+impl Again {
+    /// Its steps, added to `route` before the caller's: `display` started
+    /// again on its `wires`, beside the prober where there is one,
+    /// `probed`.
+    pub(super) fn planned(
+        route: &atomos_output::Route,
+        (display, wires): (&str, usize),
+        probed: bool,
+    ) -> Self {
+        let standing = probed.then(|| route.add_timed(starting_the_prober(wires), PROBER_STARTED));
+        let starting = route.add_timed(format!("Start {display} again"), MACHINE_STARTED);
+        let answering = route.add_timed("Wait for its answers", ASKED_INSIDE);
+        let probing =
+            probed.then(|| route.add_timed("Wait for the prober's answers", ASKED_OUTSIDE));
+        Self {
+            standing,
+            starting,
+            answering,
+            probing,
+        }
+    }
+
+    /// Its steps run on `route`: the prober started in `run` first, where
+    /// there is one, standing on its wires, then `display`'s `image`, and
+    /// each waited for until it has said its summary.
+    pub(super) fn ran<S: Starts>(
+        self,
+        route: &atomos_output::Route,
+        display: &str,
+        (image, prober): (&S, Option<&S>),
+        run: &Path,
+    ) -> Result<Started<S::Running>, Error> {
+        let mut prober_running = match (self.standing, prober) {
+            (Some(step), Some(prober)) => Some(route.run(step, || standing_prober(prober, run))?),
+            _ => None,
+        };
+        let mut running = route.run(self.starting, || image.started(run))?;
+        let image_said = route.run(self.answering, || {
+            last_said(
+                &mut running,
+                display,
+                "the summary of its answers",
+                ANSWERING,
+                "TESTD ",
+                |said| report::summed_up(said, "TESTD "),
+            )
+        })?;
+        let prober_said = match (self.probing, prober_running.as_mut()) {
+            (Some(step), Some(prober)) => route.run(step, || {
+                last_said(
+                    prober,
+                    "the prober",
+                    "the summary of what it asked",
+                    PROBING,
+                    "TESTD probed ",
+                    |said| report::summed_up(said, "TESTD probed "),
+                )
+            })?,
+            _ => String::new(),
+        };
+        Ok(Started {
+            running,
+            prober: prober_running,
+            image_said,
+            prober_said,
+        })
+    }
+}
+
+/// A test's world (decision 0277 §3), booted as the image's first boot is
+/// but for a run that breaks what it claims: both machines started again
+/// from their disks and waited for until each has answered every claim --
+/// what held of the claims derived from the configuration then is what the
+/// steps' acts settle on.
+impl super::steps::Boots for Boot<'_> {
+    type Planned = Again;
+
+    fn claims(&self) -> &str {
+        &self.carried.claims
+    }
+
+    fn display(&self) -> &str {
+        self.display
+    }
+
+    fn unbroken(&self) -> &BTreeMap<String, String> {
+        self.unbroken
+    }
+
+    fn planned(&self, route: &atomos_output::Route) -> Again {
+        Again::planned(
+            route,
+            (self.display, self.carried.wires.len()),
+            self.prober.is_some(),
+        )
+    }
+
+    fn taken<T>(
+        &self,
+        at: &Path,
+        (route, again): (&atomos_output::Route, Again),
+        taken: impl FnOnce(&mut super::steps::Booted<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let carried = self.carried;
+        self.booted(at, false, |image, prober, (dialled, links, member)| {
+            let Started {
+                mut running,
+                prober: mut prober_running,
+                image_said,
+                prober_said,
+            } = again.ran(route, self.display, (image, prober), at)?;
+            let mut machines = Machines {
+                image: &mut running,
+                cards: image.cards.len(),
+                prober: prober_running.as_mut(),
+                dialled,
+                member,
+                failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world),
+                links,
+                claims: &carried.claims,
+            };
+            taken(&mut super::steps::Booted {
+                machines: &mut machines,
+                held: super::disturbing::Held::derived(&image_said, &prober_said, &carried.claims),
+                world: carried.world_beside(self.neighbours),
+            })
+        })
+    }
+}
+
 /// The prober started, once it says it stands on its wires.
-fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running, Error> {
-    let mut running = prober.start(run, run)?;
+fn standing_prober<S: Starts>(prober: &S, run: &Path) -> Result<S::Running, Error> {
+    let mut running = prober.started(run)?;
     last_said(
         &mut running,
         "the prober",
@@ -1808,5 +1981,81 @@ mod tests {
             !at.join("keeper.vault.credential").exists(),
             "no credential written"
         );
+    }
+
+    /// What starts a stand-in machine: one that has said `said` as it came
+    /// up, each start remembered by the directory it was given.
+    struct Saying {
+        said: &'static str,
+        started: std::cell::RefCell<Vec<PathBuf>>,
+    }
+
+    impl Saying {
+        fn new(said: &'static str) -> Self {
+            Self {
+                said,
+                started: std::cell::RefCell::new(Vec::new()),
+            }
+        }
+    }
+
+    impl super::Starts for Saying {
+        type Running = crate::testing::disturbing::tests::Scripted;
+
+        fn started(&self, run: &Path) -> Result<Self::Running, anyhow::Error> {
+            self.started.borrow_mut().push(run.to_owned());
+            Ok(crate::testing::disturbing::tests::Scripted::having_said(
+                self.said,
+            ))
+        }
+    }
+
+    /// Requirement decision 0277 §3 and Q-239 (a boot after the first, a
+    /// test's world's or the breaking run's): state transition -- the
+    /// prober started first and standing on its wires, then the image, each
+    /// waited for until it said its summary; a prober that could stand on
+    /// nothing, and an image of no prober. Oracle: the daemons' lines
+    /// (docs/boot/testd.md).
+    #[test]
+    fn a_boot_after_the_first_starts_the_prober_then_the_image_and_waits_for_each_summary() {
+        let output = atomos_output::Output::new(false);
+        let run = Path::new("/run/steps/t");
+        let image = Saying::new("TESTD ok a:one [a:1]\nTESTD summary 1 answered, 0 failed\n");
+        let prober = Saying::new(
+            "TESTD probing on 1 wire\nTESTD probed ok b:two [b:2]\nTESTD probed summary 1 \
+             answered, 0 failed\n",
+        );
+        let route = output.route("Take tests:t in a world of its own");
+        let again = super::Again::planned(&route, ("gw", 1), true);
+        route.plan();
+        let started = again
+            .ran(&route, "gw", (&image, Some(&prober)), run)
+            .expect("both answered");
+        assert_eq!(started.image_said, image.said);
+        assert_eq!(started.prober_said, prober.said);
+        assert!(started.prober.is_some());
+        assert_eq!(*image.started.borrow(), [run]);
+        assert_eq!(*prober.started.borrow(), [run]);
+        // A prober that could stand on nothing ends the boot, saying why.
+        let lost = Saying::new("TESTD probed nothing\tno wire\n");
+        let route = output.route("Take tests:t in a world of its own");
+        let again = super::Again::planned(&route, ("gw", 1), true);
+        route.plan();
+        let Err(refused) = again.ran(&route, "gw", (&image, Some(&lost)), run) else {
+            panic!("the prober stood on nothing");
+        };
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "the prober could ask nothing: no wire"
+        );
+        // An image of no prober: its own answers alone.
+        let route = output.route("Take tests:t in a world of its own");
+        let again = super::Again::planned(&route, ("gw", 0), false);
+        route.plan();
+        let started = again
+            .ran(&route, "gw", (&image, None), run)
+            .expect("answered");
+        assert!(started.prober.is_none());
+        assert_eq!(started.prober_said, "");
     }
 }
