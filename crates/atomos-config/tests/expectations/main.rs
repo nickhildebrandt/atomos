@@ -34,6 +34,7 @@ mod operator_tests;
 mod packages;
 mod reflect;
 mod services;
+mod sockets;
 mod ssh;
 mod state;
 mod storage;

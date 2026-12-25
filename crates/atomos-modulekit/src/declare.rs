@@ -44,13 +44,12 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use atomos_composition::{
-    Catalogue, Declared, Footprint, Frame, Name, PackageName, ProjectPath, Provenance, Resource,
-};
+use atomos_composition::{Catalogue, Declared, Footprint, Frame, Provenance, Resource};
 use atomos_config::block::Block;
 use atomos_config::error::Location;
 use atomos_config::expectations::{Expectation, wire};
 use atomos_config::schema::Config;
+use atomos_objects::{Name, PackageName, ProjectPath};
 
 use crate::download::Pin;
 use crate::instances::{Instances, Presence};
