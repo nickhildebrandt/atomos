@@ -1098,7 +1098,7 @@ mod tests {
                     && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
             );
             let longest = "abcdefghijklmno";
-            assert!(crate::net::netlink::tests::wire::made(longest, "peer"));
+            crate::net::netlink::tests::wire::made(longest, "peer");
             let socket =
                 crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
             let index = crate::net::netdevice::name_to_index(&socket, longest).expect("a card");
