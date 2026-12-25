@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The vault's unlock key as the TPM keeps it (decision 0258 as amended
-//! 2026-12-23): the 32 bytes the vault's and the early key's keys are
-//! derived from by HKDF, nothing derived from a passphrase on the boot
+//! 2026-12-23 and by devicekey): the device's own 32 bytes, random, made at
+//! its installation (D-20261224-0120), which the device's keys are derived
+//! from by HKDF and the vault's master key, kept beside the seal, is
+//! wrapped under; nothing derived from a passphrase on the boot
 //! path (no Argon2id); sealed once, at installation, on every ESP of the boot set
 //! (`atomos_tpm::vault`), and opened by the keyring itself -- the keyring's
 //! unit and the early unit each, in its own unit, in the moment before
@@ -21,7 +23,7 @@ use std::path::{Path, PathBuf};
 use atomos_cryptography::tpm::{Device, Tpm};
 use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy};
 use atomos_tpm::vault::{self, Lack};
-use atomos_vault::{UNLOCK_KEY, UnlockKey};
+use atomos_vault::{MasterWrap, UNLOCK_KEY, UnlockKey};
 
 /// Where the running machine keeps the vault's seal, on the ESP it started
 /// from: `atomos_config::schema::vault::SEALED`.
@@ -35,16 +37,25 @@ pub const POLICY_KEY: &str = "/run/systemd/tpm2-pcr-public-key.pem";
 /// is sealed to [`POLICY_KEY`] until `sysinit`.
 pub const POLICY_SIGNATURE: &str = "/run/systemd/tpm2-pcr-signature.json";
 
+/// What a start that opened the vault with the device's own key says before
+/// the key's fingerprint (D-20261224-0120): what names the installation --
+/// its escrow says the same fingerprint -- and nothing of the key.
+pub const DEVICE_KEY: &str = "the vault is opened with this device's own key, its fingerprint ";
+
 /// The largest file read as the image's PCR public key: a PEM of an
 /// RSA-2048 key is about 450 bytes.
 const LARGEST_KEY: u64 = 16 << 10;
 
-/// The vault's unlock key as the TPM opened it, and the places of the boot
-/// set that keep no seal which reads.
+/// The device's unlock key as the TPM opened it, the vault's master key
+/// wrapped under it beside the seal it was opened from, and the places of
+/// the boot set that keep no seal which reads.
 #[derive(Debug)]
 pub struct Opened {
     /// The unlock key, as it was sealed.
     pub unlock: UnlockKey,
+    /// The vault's master key, wrapped under the unlock key, read beside
+    /// the seal it was opened from (D-20261224-0120).
+    pub master: MasterWrap,
     /// The seal's place it was opened from.
     pub from: PathBuf,
     /// The places that keep no seal which reads, each with why: what a
@@ -82,6 +93,39 @@ pub enum Unopened {
     /// The secret the TPM opened is not an unlock key's length.
     #[error("what the TPM opened is {0} bytes, where the vault's unlock key is {UNLOCK_KEY}")]
     NotAKey(usize),
+    /// The seal opened, and the vault's master wrap beside it could not be
+    /// read, or does not open with the key the seal opened to: an
+    /// installation that wrote it is the one that seals, so this is a file
+    /// taken away or changed since. The next place is tried first.
+    #[error(
+        "the seal at {} opened, and the vault's master wrap beside it does not read or open: \
+         {why}",
+        .place.display()
+    )]
+    NoMasterWrap {
+        /// The seal's place.
+        place: PathBuf,
+        /// Why it does not read.
+        why: Unwrapped,
+    },
+}
+
+/// Why the vault's master wrap beside a seal does not read, or does not open.
+#[derive(Debug, thiserror::Error)]
+pub enum Unwrapped {
+    /// The file could not be opened or read: what the file system said.
+    #[error("{}", atomos_error::said(.0))]
+    Unread(std::io::Error),
+    /// Its bytes are not text.
+    #[error("it is not text")]
+    NotText,
+    /// Its text is no master wrap: what is wrong with it.
+    #[error(transparent)]
+    Damaged(atomos_vault::Error),
+    /// It reads, and does not open with the key the seal beside it opened
+    /// to: changed since it was written, or another installation's.
+    #[error(transparent)]
+    Unopened(atomos_vault::Error),
 }
 
 impl Unopened {
@@ -183,25 +227,46 @@ pub fn opened(device: Device, places: &Places) -> Result<Opened, Unopened> {
     let mut unfit = None;
     for (place, sealed) in found.sealed {
         match vault::open(&mut tpm, &parent, &sealed, &moment, &signed) {
-            // One that opens to no unlock key's length is none: the next is
-            // tried.
+            // One that opens to no unlock key's length, or beside no master
+            // wrap that reads and opens with it, is none: the next is tried.
             Ok(secret) => match UnlockKey::unsealed(secret.expose_secret()) {
-                Ok(unlock) => {
-                    return Ok(Opened {
-                        unlock,
-                        from: place,
-                        lacking: found.lacking,
-                    });
-                }
-                Err(_) => unfit = Some(secret.expose_secret().len()),
+                Ok(unlock) => match master_beside(&place, &unlock) {
+                    Ok(master) => {
+                        return Ok(Opened {
+                            unlock,
+                            master,
+                            from: place,
+                            lacking: found.lacking,
+                        });
+                    }
+                    Err(why) => unfit = Some(Unopened::NoMasterWrap { place, why }),
+                },
+                Err(_) => unfit = Some(Unopened::NotAKey(secret.expose_secret().len())),
             },
             Err(why) => refusals.push((place, why)),
         }
     }
     Err(match unfit {
-        Some(length) if refusals.is_empty() => Unopened::NotAKey(length),
+        Some(unfit) if refusals.is_empty() => unfit,
         _ => Unopened::Refused(refusals),
     })
+}
+
+/// The vault's master wrap beside the seal at `seal`, read no further than
+/// a master wrap is long, and held to opening with `unlock`, the key that
+/// seal opened to.
+fn master_beside(seal: &Path, unlock: &UnlockKey) -> Result<MasterWrap, Unwrapped> {
+    use std::io::Read as _;
+    let (place, _) = atomos_tpm::device::beside(seal);
+    let file = std::fs::File::open(&place).map_err(Unwrapped::Unread)?;
+    let mut bytes = Vec::new();
+    file.take(MasterWrap::LARGEST as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(Unwrapped::Unread)?;
+    let text = String::from_utf8(bytes).map_err(|_| Unwrapped::NotText)?;
+    let master = MasterWrap::read(&text).map_err(Unwrapped::Damaged)?;
+    master.opens_with(unlock).map_err(Unwrapped::Unopened)?;
+    Ok(master)
 }
 
 /// The vault's unlock key opened by this machine's TPM from its seal, at

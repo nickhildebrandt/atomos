@@ -11,10 +11,12 @@
 //! [decision 0012](../../../docs/decisions/0012-the-vault-format.md); the key
 //! derivation is [decision 0001](../../../docs/decisions/0001-argon2-parameters.md).
 //! The passphrase gives the vault's unlock key ([`UnlockKey`]), the key its
-//! master key is wrapped with is derived from that by HKDF, and so is the
-//! machine's early key ([`EarlyKey`]); where the TPM opens the vault, it
-//! seals the unlock key itself, and a start derives nothing from a
-//! passphrase (decision 0258).
+//! master key is wrapped with is derived from that by HKDF, and so are the
+//! machine's early key ([`EarlyKey`]), its device vault's key and each of
+//! its pools' keys; where the TPM opens the vault, the unlock key is the
+//! device's own, made at its installation, the vault's master key wrapped
+//! under it ([`MasterWrap`]) and the key sealed by the TPM, and a start
+//! derives nothing from a passphrase (decision 0258, D-20261224-0120).
 //!
 //! ```text
 //! atomos vault
@@ -39,7 +41,9 @@
 
 pub mod administrator;
 pub mod authority;
+mod device;
 mod early;
+mod escrow;
 mod format;
 pub mod project;
 pub mod ssh;
@@ -53,9 +57,11 @@ use atomos_secret::{KEY, Key, SecretBox};
 
 use format::Half;
 
+pub use device::MasterWrap;
 pub use early::{EARLY_KEY, EarlyKey, hands_on_the_unlock_key};
+pub use escrow::Escrow;
 pub use format::Error;
-pub use unlock::{UNLOCK_KEY, UnlockKey};
+pub use unlock::{SOURCE, UNLOCK_KEY, UnlockKey};
 
 /// Whether a name is one a vault can hold — asked before anything is typed,
 /// so that a name that cannot be used is said before a passphrase and a
@@ -224,6 +230,47 @@ impl Vault {
         })
     }
 
+    /// Open the vault `written`, as an image carries it, on the device that
+    /// keeps its master key wrapped under its own unlock key `device`
+    /// (D-20261224-0120): the master key out of `master`, and the vault
+    /// only if every line is the one its seal was made over with that
+    /// master key. Nothing of the image's own wrapping is read: the device
+    /// never holds the image's unlock key.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::DeviceMaster`] where `device` does not open `master`;
+    /// [`Error::AnotherMaster`] where the vault is not sealed under the
+    /// master key it holds -- a vault made anew since the device was
+    /// installed; everything else is a file that is wrong.
+    pub fn open_on_device(
+        written: &str,
+        master: &MasterWrap,
+        device: UnlockKey,
+    ) -> Result<Self, Error> {
+        let file = format::read(written, Half::Build)?;
+        let key = master.opened(&device)?;
+        Ok(Self {
+            header: file.header.clone(),
+            unlock: device,
+            keyed: Keyed::sealed_whole(key, file, Error::AnotherMaster)?,
+        })
+    }
+
+    /// Its master key wrapped under `device`, a device's own unlock key
+    /// (D-20261224-0120): what the device's installation writes beside the
+    /// seal of that key, so that the device opens this vault -- and every
+    /// version's vault sealed under the same master key -- with its own key
+    /// alone.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the machine cannot produce a nonce or derive
+    /// the wrapping key.
+    pub fn wrapped_for(&self, device: &UnlockKey) -> Result<MasterWrap, Error> {
+        MasterWrap::sealed(&self.keyed.master, device)
+    }
+
     /// The unlock key it was opened or made with: what the TPM seals for a
     /// machine whose vault it opens (decision 0258).
     #[must_use]
@@ -300,9 +347,10 @@ impl Vault {
     }
 
     /// The same vault under another passphrase: its master key, and so its
-    /// entries and the key its machine's device vaults are wrapped with, as
-    /// they are -- wrapped by a key derived from `passphrase` under a salt of
-    /// its own, at the cost this one was written with. What a test opens in
+    /// entries, as they are -- wrapped by a key derived from `passphrase`
+    /// under a salt of its own, at the cost this one was written with. Its
+    /// unlock key is another, and so are the keys derived from it -- the
+    /// device vault's, each pool's and the early key (D-20261224-0120). What a test opens in
     /// place of the operator's vault (Q-170), whose passphrase never leaves
     /// the operator's machine.
     ///
@@ -340,54 +388,50 @@ impl Vault {
             .written(Half::Build, &self.header, &self.unlock.wrapping()?)
     }
 
-    /// The key a device built with this vault wraps its device vault's
-    /// master key with (Q-128): derived from this vault's master key with
-    /// HKDF-SHA256, under a label of its own. A rebuild from the same vault
-    /// file gives the same key, whatever its passphrase is now; another vault
-    /// gives another.
+    /// The key the machine that opened this vault wraps its device vault's
+    /// master key with (Q-128): derived from the unlock key it was opened
+    /// with by HKDF-SHA256, under a label of its own -- on a device the TPM
+    /// opens, the device's own key, so that two devices of one image keep
+    /// their device vaults under two keys (D-20261224-0120). A version that
+    /// brings a vault changed under the same unlock key gives the same key.
     ///
     /// # Errors
     ///
     /// [`Error::Unusable`] if the derivation refuses, which it does for no
     /// key of this length.
     pub fn device_vault_key(&self) -> Result<DeviceVaultKey, Error> {
-        // RFC 5869's both steps, with no salt -- which is a hash's length of
-        // zeros, as the key was derived from the first.
-        self.derived(DEVICE_LABEL, "the device vault's key")
+        self.unlock
+            .derived_under(DEVICE_LABEL, "the device vault's key")
             .map(DeviceVaultKey)
     }
 
-    /// The key the pool `pool` of a machine built with this vault is
-    /// encrypted with (Q-131, Q-369): derived from this vault's master key
-    /// with HKDF-SHA256, under the label `atomos pool <pool>`, and stored
-    /// nowhere -- the keyring derives it again at every boot and gives it to
-    /// the unit that loads it, as a credential, in memory. Thirty-two bytes,
-    /// the raw key `aes-256-gcm` takes (`keyformat=raw`). A rebuild from the
-    /// same vault file gives the same key, whatever its passphrase is now;
-    /// another pool, the device vault, or another vault, another.
+    /// The key the pool `pool` of the machine that opened this vault is
+    /// encrypted with (Q-131, Q-369): derived from the unlock key it was
+    /// opened with by HKDF-SHA256, under the label `atomos pool <pool>`, and
+    /// stored nowhere -- the keyring derives it again at every boot and
+    /// gives it to the unit that loads it, as a credential, in memory. On a
+    /// device the TPM opens, the unlock key is the device's own, so that two
+    /// devices of one image never share a pool's key (D-20261224-0120).
+    /// Thirty-two bytes, the raw key `aes-256-gcm` takes (`keyformat=raw`);
+    /// another pool, the device vault, the early key or another unlock key,
+    /// another.
     ///
     /// # Errors
     ///
     /// [`Error::Unusable`] if the derivation refuses, which it does for no
     /// key of this length.
     pub fn pool_key(&self, pool: &str) -> Result<SecretBox<[u8; POOL_KEY]>, Error> {
+        const _: () = assert!(KEY == POOL_KEY, "one derivation for every key");
         let mut label = POOL_LABEL.to_vec();
         label.extend_from_slice(pool.as_bytes());
-        self.derived(&label, &format!("the key of the pool {pool}"))
-    }
-
-    /// A key of 32 bytes derived from this vault's master key with
-    /// HKDF-SHA256 under `label` -- the device vault's and each pool's are
-    /// that long -- `what` it is for said where the derivation refuses.
-    fn derived(&self, label: &[u8], what: &str) -> Result<SecretBox<[u8; POOL_KEY]>, Error> {
-        const _: () = assert!(KEY == POOL_KEY, "one derivation for both keys");
-        derived_under(self.keyed.master.expose_secret().as_slice(), label, what)
+        self.unlock
+            .derived_under(&label, &format!("the key of the pool {pool}"))
     }
 }
 
 /// The key of 32 bytes `from` gives under `label` by HKDF-SHA256 (RFC 5869,
-/// [`derive::subkey`]) -- the one derivation of every key a vault derives,
-/// from its master key or from its unlock key -- `what` it is for said
+/// [`derive::subkey`]) -- the one derivation of every key a vault derives
+/// from an unlock key -- `what` it is for said
 /// where the derivation refuses, which it does for no key of this length.
 pub(crate) fn derived_under(
     from: &[u8],
@@ -409,11 +453,11 @@ pub(crate) fn derived_under(
 pub const POOL_KEY: usize = 32;
 
 /// What a pool's key is derived under, its name after it (Q-131), so that it
-/// is no other key this vault's master key could give.
+/// is no other key the unlock key could give.
 const POOL_LABEL: &[u8] = b"atomos pool ";
 
 /// What the device vault's key is derived under, so that it is no other key
-/// this vault's master key could give.
+/// the unlock key could give.
 const DEVICE_LABEL: &[u8] = b"atomos device vault";
 
 /// The key a device vault is opened with, as
@@ -428,8 +472,8 @@ impl std::fmt::Debug for DeviceVaultKey {
 
 /// A device vault (Q-016, Q-128): what a device keeps itself --
 /// its SSH host keys -- in a file of its own on its first pool, with a master
-/// key of its own, wrapped by the [`DeviceVaultKey`] of the vault it was built
-/// with. The same format as the vault's, its first line saying which half it
+/// key of its own, wrapped by the [`DeviceVaultKey`] its unlock key gives. The
+/// same format as the vault's, its first line saying which half it
 /// is, and sealed whole the same way.
 pub struct DeviceVault {
     /// The key its master key is wrapped with.
@@ -576,12 +620,17 @@ impl Keyed {
         let master = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
             key.copy_from_slice(master.expose_secret());
         });
+        Self::sealed_whole(master, file, Error::Unsealed)
+    }
+
+    /// The entries of `file` under `master`, only if every line is the one
+    /// its seal was made over with it: `unsealed` where not.
+    fn sealed_whole(master: Key, file: format::File, unsealed: Error) -> Result<Self, Error> {
         // The whole file, before any of it is trusted: an entry put back from
         // an older version of the vault opens with its name as well as it ever
         // did, and only a seal over every line says it is not this vault's
         // (Q-100).
-        seal::unseal(&master, &file.seal.sealed, &file.seal.over)
-            .map_err(|seal::Shut| Error::Unsealed)?;
+        seal::unseal(&master, &file.seal.sealed, &file.seal.over).map_err(|seal::Shut| unsealed)?;
         Ok(Self {
             master,
             entries: file.entries,

@@ -9,8 +9,9 @@ test rewrites pins nothing.
 | File | What it is | What it pins |
 | --- | --- | --- |
 | `operator.vault` | an operator's vault at the floor's cost, two entries | the unlock key by Argon2id, the master key's wrapping under the key HKDF derives from it, each entry's seal, the seal over every line |
-| `operator.device` | a device vault under the key that vault derives for it | the device vault's key, derived by HKDF |
-| `operator.keys` | the early key the unlock key derives, and the pool key the vault derives | the early key and the pool key of `tank`, each by HKDF under its label |
+| `operator.device` | a device vault under the key the vault's unlock key derives for it | the device vault's key, derived by HKDF from the unlock key |
+| `operator.keys` | the early key and the pool key of `tank` the unlock key derives, and the pool key of `tank` and the early key a device's own unlock key derives | each by HKDF under its label |
+| `operator.master` | the operator's vault's master key wrapped under a device's own unlock key, 32 bytes of `0x44` | the device's master wrap: the key HKDF derives from the device's key, AES-256-GCM-SIV bound to the wrap's first line |
 | `administrator.key` | an administrator's key file, encrypted PKCS#8 (scrypt, AES-256-CBC) under its passphrase | the key file's read |
 | `project.vault` | a project's vault for that administrator, one entry generated, anchored to the key as founder and administrator | the recipient's wrapping, the entries' seals, the anchor's seal |
 
@@ -49,13 +50,30 @@ amended): its first line and the information its key is derived under
 became `atomos device vault`. It was written by the vault of develop
 `46b25c9926`, before the rename, with those two strings set to the new
 ones and nothing else changed, from `operator.vault` as it is -- so its key
-is the one that vault's master key gives under the new label -- by the
-test below, run once and taken out again. That vault's HKDF is the
-derivation under test, so this vector pins the label and the format the
-renamed code reads, not the derivation itself: that stays pinned by the
-pool key of `operator.keys`, which `f5fd66de` wrote.
+was the one that vault's master key gave under the new label -- by the
+test below, run once and taken out again. That vault's HKDF was the
+derivation under test, so this vector pinned the label and the format the
+renamed code reads, not the derivation itself, until devicekey wrote it
+again (below).
 `operator.runtime`'s program, below, is shown as it ran, with the names of
 then.
+
+On 2026-12-24 (devicekey, D-20261224-0120) the device vault's key and each
+pool's key came to be derived from the unlock key K rather than from the
+master key two devices of one image share, and a device came to keep the
+master key wrapped under an unlock key of its own. `operator.keys`' pool
+key was written again, and `operator.master` and the device's lines of
+`operator.keys` written, that day by `python3 repin_device.py` beside
+`siv.py` -- OpenSSL's command line for Argon2id, Python's `cryptography`
+43 for HKDF and AES-256-GCM-SIV, `siv.py` for the seal over the lines --
+never by the tree it pins; that program ran before the rename, on
+`operator.runtime`, and called the master wrap `operator.device`. When
+devicekey was laid on the renamed tree, on 2026-12-27, `operator.device`'s
+wrapped line and seal were written again, under the device vault's key K
+derives, by the `repin_device.py` of that day, beside the same `siv.py`;
+it checked the old wrapping and the old seal, the master wrap and the four
+keys of `operator.keys` before it wrote, and the device vault's master key
+and entry are the ones of 2026-12-14. Both programs are below.
 
 The operator's files as they were first written, on 2026-12-14, by a program
 that depends on `atomos-vault` by path:
@@ -226,4 +244,110 @@ fn main() {
     }).unwrap();
     std::fs::write("project.vault", vault.written().unwrap()).unwrap();
 }
+```
+
+`repin_device.py`, of 2026-12-24 (the device's runtime line it printed is
+not kept: a runtime key is read by nothing but the runtime vault it opens):
+
+```python
+from siv import seal_empty_tag
+import base64, os, subprocess, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives import hashes
+KNOWN = "the passphrase of a vault written before the move"
+def b64d(t): return base64.b64decode(t + "=" * (-len(t) % 4))
+def b64e(b): return base64.b64encode(b).decode().rstrip("=")
+def hkdf(k, info): return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(k)
+lines = open("operator.vault").read().split("\n")
+assert lines[0] == "atomos vault"
+header = lines[1]
+_, name, ver, params, salt = header.split("$")
+p = dict(x.split("=") for x in params.split(","))
+salt = b64d(salt)
+out = subprocess.run(["openssl", "kdf", "-keylen", "32", "-kdfopt", "pass:" + KNOWN, "-kdfopt", "hexsalt:" + salt.hex(),
+    "-kdfopt", "iter:" + p["t"], "-kdfopt", "memcost:" + p["m"], "-kdfopt", "lanes:" + p["p"], "ARGON2ID"], capture_output=True, text=True, check=True).stdout
+K = bytes.fromhex(out.strip().replace(":", ""))
+wrapped = b64d(lines[2])
+master = AESGCMSIV(hkdf(K, b"atomos vault wrapping")).decrypt(wrapped[:12], wrapped[12:], header.encode())
+rlines = open("operator.runtime").read().split("\n")
+assert rlines[0] == "atomos runtime vault"
+rwrapped = b64d(rlines[1])
+rmaster = AESGCMSIV(hkdf(master, b"atomos runtime vault")).decrypt(rwrapped[:12], rwrapped[12:], b"atomos runtime vault")
+nonce = os.urandom(12)
+new_rwrapped = nonce + AESGCMSIV(hkdf(K, b"atomos runtime vault")).encrypt(nonce, rmaster, b"atomos runtime vault")
+rentries = [l for l in rlines[2:] if l and not l.startswith("sealed ")]
+rbody = "atomos runtime vault\n" + b64e(new_rwrapped) + "\n" + "".join(e + "\n" for e in rentries)
+old_rbody = "\n".join(rlines[:-2]) + "\n"
+old_rseal = b64d(rlines[-2][len("sealed "):])
+assert seal_empty_tag(rmaster, old_rseal[:12], b"atomos vault seal\n" + old_rbody.encode()) == old_rseal[12:]
+nonce2 = os.urandom(12)
+rseal = nonce2 + seal_empty_tag(rmaster, nonce2, b"atomos vault seal\n" + rbody.encode())
+open("new.runtime", "w").write(rbody + "sealed " + b64e(rseal) + "\n")
+D = bytes([0x44]) * 32
+nonce3 = os.urandom(12)
+dwrap = nonce3 + AESGCMSIV(hkdf(D, b"atomos vault wrapping")).encrypt(nonce3, master, b"atomos device vault master")
+open("new.device", "w").write("atomos device vault master\n" + b64e(dwrap) + "\n")
+keys = open("operator.keys").read().split("\n")
+early = [l for l in keys if l.startswith("early ")][0]
+assert early == "early " + hkdf(K, b"atomos early key").hex()
+out = early + "\n"
+out += "pool tank " + hkdf(K, b"atomos pool tank").hex() + "\n"
+out += "device pool tank " + hkdf(D, b"atomos pool tank").hex() + "\n"
+out += "device early " + hkdf(D, b"atomos early key").hex() + "\n"
+out += "device runtime " + hkdf(D, b"atomos runtime vault").hex() + "\n"
+open("new.keys", "w").write(out)
+```
+
+`repin_device.py` of 2026-12-27, on the renamed tree:
+
+```python
+from siv import seal_empty_tag
+import base64, os, subprocess, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives import hashes
+KNOWN = "the passphrase of a vault written before the move"
+def b64d(t): return base64.b64decode(t + "=" * (-len(t) % 4))
+def b64e(b): return base64.b64encode(b).decode().rstrip("=")
+def hkdf(k, info): return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(k)
+lines = open("operator.vault").read().split("\n")
+assert lines[0] == "atomos vault"
+header = lines[1]
+_, name, ver, params, salt = header.split("$")
+p = dict(x.split("=") for x in params.split(","))
+salt = b64d(salt)
+out = subprocess.run(["openssl", "kdf", "-keylen", "32", "-kdfopt", "pass:" + KNOWN, "-kdfopt", "hexsalt:" + salt.hex(),
+    "-kdfopt", "iter:" + p["t"], "-kdfopt", "memcost:" + p["m"], "-kdfopt", "lanes:" + p["p"], "ARGON2ID"], capture_output=True, text=True, check=True).stdout
+K = bytes.fromhex(out.strip().replace(":", ""))
+wrapped = b64d(lines[2])
+master = AESGCMSIV(hkdf(K, b"atomos vault wrapping")).decrypt(wrapped[:12], wrapped[12:], header.encode())
+LINE = b"atomos device vault"
+rlines = open("operator.device").read().split("\n")
+assert rlines[0] == LINE.decode()
+rwrapped = b64d(rlines[1])
+# the device vault as the tree before devicekey wrote it: under the master key's derivation
+rmaster = AESGCMSIV(hkdf(master, LINE)).decrypt(rwrapped[:12], rwrapped[12:], LINE)
+old_rbody = "\n".join(rlines[:-2]) + "\n"
+old_rseal = b64d(rlines[-2][len("sealed "):])
+assert seal_empty_tag(rmaster, old_rseal[:12], b"atomos vault seal\n" + old_rbody.encode()) == old_rseal[12:]
+nonce = os.urandom(12)
+new_rwrapped = nonce + AESGCMSIV(hkdf(K, LINE)).encrypt(nonce, rmaster, LINE)
+rentries = [l for l in rlines[2:] if l and not l.startswith("sealed ")]
+rbody = LINE.decode() + "\n" + b64e(new_rwrapped) + "\n" + "".join(e + "\n" for e in rentries)
+nonce2 = os.urandom(12)
+rseal = nonce2 + seal_empty_tag(rmaster, nonce2, b"atomos vault seal\n" + rbody.encode())
+open("new.device", "w").write(rbody + "sealed " + b64e(rseal) + "\n")
+# devicekey's master wrap and keys of 2026-12-24, checked, not written again
+D = bytes([0x44]) * 32
+mlines = open("operator.master").read().split("\n")
+assert mlines[0] == "atomos device vault master" and mlines[2:] == [""]
+dwrap = b64d(mlines[1])
+assert AESGCMSIV(hkdf(D, b"atomos vault wrapping")).decrypt(dwrap[:12], dwrap[12:], b"atomos device vault master") == master
+keys = dict(l.rsplit(" ", 1) for l in open("operator.keys").read().split("\n") if l)
+assert keys["early"] == hkdf(K, b"atomos early key").hex()
+assert keys["pool tank"] == hkdf(K, b"atomos pool tank").hex()
+assert keys["device pool tank"] == hkdf(D, b"atomos pool tank").hex()
+assert keys["device early"] == hkdf(D, b"atomos early key").hex()
+print("checked: the old wrapping and seal, the master wrap, the four keys", file=sys.stderr)
 ```
