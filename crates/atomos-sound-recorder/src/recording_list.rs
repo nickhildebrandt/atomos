@@ -220,13 +220,6 @@ impl RecordingList {
     /// window opens. The directory is made where it is not there yet, and
     /// one that cannot be made is said and an empty list.
     pub fn load(&self) {
-        // GStreamer reads its registry as it starts: on a worker thread,
-        // after the window's first frame, so that the first recording or
-        // playback finds it started (the rulebook, R12.4).
-        glib::spawn_future_local(async {
-            let starting = || gstreamer::init().map_err(Error::Started);
-            started(gio::spawn_blocking(starting).await);
-        });
         let directory = gio::File::for_path(self.shared.places.recordings());
         let list = self.clone();
         glib::spawn_future_local(async move {
@@ -522,7 +515,7 @@ impl RecordingList {
     /// the stream, a failure or the list's close. Every way it cannot be
     /// made or started is one error.
     fn decoder(&self, recording: &Recording) -> Result<Decoding, glib::Error> {
-        gstreamer::init()?;
+        atomos_gstreamer::started()?;
         let refused = |what: &str| glib::Error::new(gstreamer::CoreError::Failed, what);
         // A URI GIO writes escapes every quote and backslash: quoted, it is
         // one value of the description.
@@ -892,7 +885,7 @@ fn unread(cache: &Path) -> String {
 /// The duration of the recording at `uri`, in nanoseconds, as `GStreamer`'s
 /// discoverer finds it within its bound.
 fn duration_of(uri: &str) -> Result<u64, Error> {
-    gstreamer::init().map_err(Error::Started)?;
+    atomos_gstreamer::started().map_err(Error::Started)?;
     let bound = gstreamer::ClockTime::from_seconds(DISCOVERING);
     let discoverer = gstreamer_pbutils::Discoverer::new(bound).map_err(Error::Discovery)?;
     let info = discoverer.discover_uri(uri).map_err(Error::Discovery)?;
@@ -929,23 +922,6 @@ fn listing_ended(result: Result<(), glib::Error>) -> bool {
     }
 }
 
-/// Whether `GStreamer` started on its worker thread; where it did not, the
-/// journal says why, and each recording, playback or file read that needs
-/// it fails and says so.
-fn started(result: Result<Result<(), Error>, Box<dyn std::any::Any + Send>>) -> bool {
-    match joined(result) {
-        Ok(()) => true,
-        Err(error) => {
-            atomos_desktop_kit::journal::failed(
-                atomos_journal::Priority::Error,
-                "GStreamer could not start",
-                &error,
-            );
-            false
-        }
-    }
-}
-
 /// Journals what a cache's move or deletion could not do; a cache that is
 /// not there has nothing to tidy.
 fn tidied(what: &str, result: Result<(), Error>) {
@@ -964,7 +940,7 @@ mod tests {
     use atomos_sound_recorder_model::peaks::{self, Cache, Origin};
     use gio::prelude::*;
 
-    use super::{Error, RecordingList, cached, joined, listing_ended, started, unread};
+    use super::{Error, RecordingList, cached, joined, listing_ended, unread};
     use crate::places::Places;
     use crate::recording::Recording;
 
@@ -978,14 +954,6 @@ mod tests {
             joined::<u64>(Ok(Err(Error::Unmeasured))),
             Err(Error::Unmeasured)
         ));
-    }
-
-    #[test]
-    fn a_gstreamer_that_did_not_start_is_said_so() {
-        assert!(started(Ok(Ok(()))));
-        assert!(!started(Err(Box::new("a test panics"))));
-        let refused = glib::Error::new(glib::FileError::Failed, "a test refuses");
-        assert!(!started(Ok(Err(Error::Started(refused)))));
     }
 
     #[test]

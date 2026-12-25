@@ -171,6 +171,7 @@ disallowed-methods = [
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    { path = "gstreamer::init", reason = "GStreamer is started once, first in a program's main, before its application and its second thread, by atomos_gstreamer::start; started on a worker beside GTK it wrote GObject's unlocked table of value transformations from two threads and corrupted the heap (measurement 0345, roadmap M22.386)", allow-invalid = true },
     # The desktop's rulebook, R22.16 (decisions 0235 and 0247): a picture a
     # program must not trust -- a photo from a web page, a message, a USB
     # stick, the picture a person chose -- is decoded in the confined decode
