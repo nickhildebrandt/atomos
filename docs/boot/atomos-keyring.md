@@ -188,15 +188,24 @@ its own user, as the bus reports no capabilities: the unit asked then, a web
 server since removed, was restarted in about fifty milliseconds.
 
 **Short, in the long run** ([Q-266](../planning/the-long-run.md)): where its
-environment says `ATOMOS_PERIODS=short`, the intermediate it issues ends an
-hour after it is issued, another is issued five minutes before, and the watch
-looks every minute -- so that the eight or so hours of a machine's time on
-the virtual clock renew it several times. systemd gives every unit that
-variable where the kernel's command line says
-`systemd.setenv=ATOMOS_PERIODS=short`, which only the test fitting writes, on
-a machine under test on the virtual clock: an image as built never has it.
-It is not read off `/proc/cmdline`, which `ProcSubset=pid` does not show the
-keyring.
+configuration, `/etc/atomos/keyring.yaml`, says `periods: short`, the
+intermediate it issues ends an hour after it is issued, another is issued
+five minutes before, and the watch looks every minute -- so that the eight
+or so hours of a machine's time on the virtual clock renew it several times.
+Only the test fitting writes that file, into the image of a machine under
+test on the virtual clock, by the keyring's own writer: an image as built
+carries none, and keeps the shipped periods (one build, the difference made
+by configuration alone: [decision
+0318](../decisions/0318-one-build-for-every-image.md)). A file that is
+there and is not the keyring's -- a key it does not know, periods by a word
+it does not, a key said twice -- stops its start, as a table it cannot read
+does; a file that says nothing, empty or a comment alone, keeps the shipped
+periods, as no file does. The
+configuration is read once, before the vault opens, and handed to what
+issues and to the watch; the start says which periods it keeps in one entry
+of the journal's catalogue, `keyring-periods`, its field `ATOMOS_PERIODS`
+`shipped` or `short`, the latter at notice: a machine keeping the long
+run's periods is seen to.
 
 ## The early key
 

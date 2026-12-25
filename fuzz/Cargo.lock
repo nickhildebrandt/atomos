@@ -1170,6 +1170,8 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-vault",
  "atomos-version",
+ "atomos-yaml",
+ "serde",
  "thiserror",
 ]
 

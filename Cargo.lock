@@ -555,6 +555,7 @@ dependencies = [
  "atomos-https",
  "atomos-image",
  "atomos-init",
+ "atomos-journal",
  "atomos-login",
  "atomos-metrics",
  "atomos-modulekit",
@@ -1763,7 +1764,9 @@ dependencies = [
  "atomos-testkit",
  "atomos-vault",
  "atomos-version",
+ "atomos-yaml",
  "proptest",
+ "serde",
  "tempfile",
  "thiserror",
 ]

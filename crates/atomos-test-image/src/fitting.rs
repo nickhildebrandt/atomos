@@ -28,10 +28,6 @@ pub enum Fitting {
     /// The daemon breaks what it asked, once it has, and asks again
     /// (Q-230): [`atomos_image_names::BREAK`].
     Breaking,
-    /// What the machine times by made short, for the long run on the
-    /// virtual clock (Q-266): systemd gives every unit
-    /// `ATOMOS_PERIODS=short`, the keyring's own word.
-    ShortPeriods,
     /// The kernel's console on the serial line, which a harness reads with
     /// a pipe and nothing else (Q-184: "a console on the serial line").
     Console,
@@ -58,6 +54,12 @@ pub enum Fitting {
     /// certified by, for each program that asks one of them (Q-150, Q-151,
     /// Q-169; Q-135, decision 0089, roadmap M1.7 and M7.5).
     WorldTrust,
+    /// What the machine times by made short, for the long run on the
+    /// virtual clock (Q-266): the one place a test says so, the
+    /// configuration of each program that keeps a period -- the keyring's,
+    /// [`atomos_keyring::configuration::FILE`], saying `short`, written by
+    /// the keyring's own writer.
+    ShortPeriods,
     /// Each slot's writer of a machine an administrator pushes versions to
     /// says what it does on the console as well (decision 0098).
     UpdatesSaid,
@@ -110,13 +112,13 @@ impl Fitting {
     /// Every fitting, in the order a test image applies them.
     pub const ALL: [Self; 18] = [
         Self::Breaking,
-        Self::ShortPeriods,
         Self::Console,
         Self::JournalOnTheConsole,
         Self::Rescue,
         Self::Daemon,
         Self::Devices,
         Self::WorldTrust,
+        Self::ShortPeriods,
         Self::UpdatesSaid,
         Self::VaultOpenedLate,
         Self::Vault,
@@ -158,13 +160,13 @@ impl Fitting {
     pub const fn parameter(self) -> Option<&'static str> {
         match self {
             Self::Breaking => Some(atomos_image_names::BREAK),
-            Self::ShortPeriods => Some("systemd.setenv=ATOMOS_PERIODS=short"),
             Self::Console => Some("console=ttyS0"),
             Self::JournalOnTheConsole => Some("systemd.journald.forward_to_console=1"),
             Self::Rescue => Some(atomos_image_names::RESCUE),
             Self::Daemon
             | Self::Devices
             | Self::WorldTrust
+            | Self::ShortPeriods
             | Self::UpdatesSaid
             | Self::VaultOpenedLate
             | Self::Vault
@@ -221,14 +223,6 @@ pub const ALWAYS: [Fitting; 8] = [
     Fitting::CommandLine,
     Fitting::Policy,
 ];
-
-/// What makes the periods of a machine under test short (Q-266): the
-/// parameter [`Fitting::ShortPeriods`] adds, which this crate's tests hold
-/// to the keyring's own word.
-pub const SHORT_PERIODS: &str = match Fitting::ShortPeriods.parameter() {
-    Some(parameter) => parameter,
-    None => "",
-};
 
 /// The test fitting: what a test image is made with beyond the image it is
 /// made from -- each field a [`Fitting`] or the value one is laid with.
@@ -326,7 +320,6 @@ impl<'a> TestFitting<'a> {
             .filter(|fitting| fitting.parameter().is_some())
             .filter(|fitting| match fitting {
                 Fitting::Breaking => self.breaking,
-                Fitting::ShortPeriods => self.short_periods,
                 _ => ALWAYS.contains(fitting),
             })
             .collect()
@@ -525,27 +518,22 @@ pub const SETUP_STAGED: &str = "atomos-test: the vault is staged for its first s
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        ALWAYS, Aired, Fitting, SHORT_PERIODS, TestFitting, fitted_for_a_test, stands_in_for_setup,
-    };
+    use super::{ALWAYS, Aired, Fitting, TestFitting, fitted_for_a_test, stands_in_for_setup};
 
     /// Verifies: REQ-TESTIMAGE-2. Technique: decision-table. Oracle: specification.
     ///
     /// Every rule of the two switches a test asks for; the parameters are
-    /// the ones Q-184, Q-094, Q-230 and Q-266 name, in the order the line
-    /// has always had them.
+    /// the ones Q-184, Q-094 and Q-230 name, in the order the line has
+    /// always had them. The long run's short periods (Q-266) are no word
+    /// of the line: they are the keyring's configuration, in the layer.
     #[test]
     fn the_command_line_adds_exactly_the_fittings_asked_for() {
         let image = "atomos.upper_size=50% roothash=x";
         for (breaking, short_periods, said) in [
             (false, false, ""),
             (true, false, " atomos.break"),
-            (false, true, " systemd.setenv=ATOMOS_PERIODS=short"),
-            (
-                true,
-                true,
-                " atomos.break systemd.setenv=ATOMOS_PERIODS=short",
-            ),
+            (false, true, ""),
+            (true, true, " atomos.break"),
         ] {
             let fitting = TestFitting {
                 breaking,
@@ -568,7 +556,6 @@ mod tests {
             );
         }
         assert!(!fitted_for_a_test(image));
-        assert_eq!(SHORT_PERIODS, "systemd.setenv=ATOMOS_PERIODS=short");
     }
 
     /// The fitting `ALL` holds at `fitting`'s place, by a match the
@@ -577,13 +564,13 @@ mod tests {
     const fn place_of(fitting: Fitting) -> usize {
         match fitting {
             Fitting::Breaking => 0,
-            Fitting::ShortPeriods => 1,
-            Fitting::Console => 2,
-            Fitting::JournalOnTheConsole => 3,
-            Fitting::Rescue => 4,
-            Fitting::Daemon => 5,
-            Fitting::Devices => 6,
-            Fitting::WorldTrust => 7,
+            Fitting::Console => 1,
+            Fitting::JournalOnTheConsole => 2,
+            Fitting::Rescue => 3,
+            Fitting::Daemon => 4,
+            Fitting::Devices => 5,
+            Fitting::WorldTrust => 6,
+            Fitting::ShortPeriods => 7,
             Fitting::UpdatesSaid => 8,
             Fitting::VaultOpenedLate => 9,
             Fitting::Vault => 10,
@@ -666,7 +653,6 @@ mod tests {
             on_the_line,
             [
                 Fitting::Breaking,
-                Fitting::ShortPeriods,
                 Fitting::Console,
                 Fitting::JournalOnTheConsole,
                 Fitting::Rescue
