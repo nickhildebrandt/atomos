@@ -22,7 +22,7 @@ use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
 
 use crate::systemd::{
     Accepting, Address, Answers, ClockAccess, Command, Deadline, DevSeen, Device, Kind, Network,
-    Pids, Restart, Root, Service, Shown, Starts, Stopped, Succeeding, User,
+    Pids, Restart, Root, Service, Shown, Starts, Succeeding, User,
 };
 
 /// The variable the velocity brake's clock is handed the boot's identifier
@@ -241,7 +241,6 @@ fn slot_writer(slot: &'static str) -> Service {
     service.refused_status = Some(TAKE_REFUSED);
     service.devices = vec![Device::Slot(slot)];
     service.dev = DevSeen::ReadOnly;
-    service.stopped = Stopped::AtOnce;
     service.own_run = Some(
         [
             atomos_image::floor::DIRECTORY,

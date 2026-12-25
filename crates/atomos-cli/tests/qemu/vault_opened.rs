@@ -10,6 +10,7 @@ use std::time::Duration;
 use atomos_provider_simulator::{Concentrator, Proof};
 use atomos_qemu::machine::{self, Card, Credential};
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
+use atomos_testkit::timed::{POWERING_OFF, stopped_within};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::{declined_for, provider_saw};
@@ -96,31 +97,32 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "the machine sent its password in the clear: {seen:?}"
     );
     built_without_an_ordering_cycle(&said);
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
-
-    // The same disk, and a credential that is not the passphrase.
-    let wrong = at.join("wrong");
-    std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &wrong),
-        &wrong,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![vaulted_card()],
-            credentials: vec![credential("atomos.vault", "not the passphrase")],
-            ..described(&wrong)
-        },
+    // An ordinary shutdown, by the power button, as a person ends a day:
+    // held up by nothing.
+    let said = plain(
+        &machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}")),
     );
-    let said = plain(&machine.until(
-        &[
-            "atomos-keyring: the vault does not open",
-            "reboot: System halted",
-        ],
-        Timeout::Boot.duration(),
-    ));
+    stopped_within(&said, POWERING_OFF)
+        .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
+
+    a_credential_that_does_not_open_it_halts_the_machine_at_once(&at);
+
+    the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
+}
+
+/// What the keyring says as the vault does not open: the reason the
+/// machine halts for.
+const UNOPENED: &str = "atomos-keyring: the vault does not open";
+
+/// The machine of `at`'s disk, handed a credential that is not the
+/// passphrase: it stops, says why at its console, answers nothing -- and is
+/// halted at once, its stop held up by nothing it started. And its breaker:
+/// the same machine with the mend of measurement 0358 taken back holds its
+/// halt again, which the claim says.
+fn a_credential_that_does_not_open_it_halts_the_machine_at_once(at: &Path) {
+    let said = halted_by_a_wrong_credential(at, "wrong", Vec::new());
     assert!(
         !said.contains("TESTD summary"),
         "a machine whose vault did not open went on to answer its claims:\n{}",
@@ -129,17 +131,105 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // The reason, as a person at the console reads it: the line's priority
     // is the journal's to keep, not the screen's to show.
     assert!(
-        said.lines()
-            .any(|line| line.contains("atomos-keyring: the vault does not open"))
-            && !said.contains("<2>atomos-keyring"),
+        said.lines().any(|line| line.contains(UNOPENED)) && !said.contains("<2>atomos-keyring"),
         "{}",
         tail(&said)
     );
-    // Halted, it holds its memory until it is gone: gone before the test
-    // boots two more.
-    drop(machine);
+    // Halted at once: nothing it started holds its stop up -- the
+    // minimum's wait for the clock among them, the first process of a PID
+    // namespace of its own, which systemd's SIGTERM never reached, so that
+    // its stop waited for systemd's 90 s or the wait's own 120 s
+    // (measurement 0358).
+    stopped_within(&said, UNOPENED).unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 
-    the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
+    // The breaker: the minimum's unit stopped by SIGTERM again, by a
+    // drop-in systemd takes from a credential (`systemd.unit-dropin.`,
+    // systemd.system-credentials(7)), and the halt waits on it again -- the
+    // claim refuses it, naming the unit its stop waited on. Whether systemd
+    // waits depends on how it took the floor's process: as its own child it
+    // waits for the SIGTERM it sent to end it, which never does; taken while
+    // the process it forked first still held it ("Supervising process ...
+    // which is not our child"), it waits for no such process, and the halt
+    // is quick whatever the signal -- a race in systemd 257's
+    // `PrivatePIDs=` (fasthalt's fix round). So the breaker boots again
+    // while a boot's console says that race went the other way, at most
+    // BREAKER_BOOTS times; a boot that neither waits nor says so fails.
+    for boot in 1..=BREAKER_BOOTS {
+        let named = format!("broken-{boot}");
+        let broken = at.join(&named);
+        std::fs::create_dir_all(&broken).expect("a directory for the breaker's machine");
+        let taken_back = Credential::kept(
+            &broken.join("taken-back.credential"),
+            "systemd.unit-dropin.atomos-update-floor.service",
+            "[Service]\nKillSignal=SIGTERM\n",
+        )
+        .expect("the drop-in handed as a credential");
+        let said = halted_by_a_wrong_credential(at, &named, vec![taken_back]);
+        match stopped_within(&said, UNOPENED) {
+            Err(held) => {
+                assert!(
+                    held.waited
+                        .as_deref()
+                        .is_some_and(|line| line.contains("atomos-update-floor.service")),
+                    "{}",
+                    atomos_error::said(&*held)
+                );
+                return;
+            }
+            Ok(took) => assert!(
+                taken_as_not_its_child(&said),
+                "the mend taken back, the halt took {took:?} and nothing held it, though systemd \
+                 took the minimum's process as its own child: the breaker no longer breaks\n{}",
+                tail(&said)
+            ),
+        }
+    }
+    panic!(
+        "{BREAKER_BOOTS} boots with the mend taken back, and in each systemd took the minimum's \
+         process as not its child, so that no halt waited on it"
+    );
+}
+
+/// How many times the breaker boots the machine with the mend taken back
+/// before it holds a halt; each boot that does not costs a minute.
+const BREAKER_BOOTS: u32 = 3;
+
+/// Whether systemd said, before the machine `said` its vault does not
+/// open, that it took the minimum's process as not its child -- for which
+/// it waits at no stop.
+fn taken_as_not_its_child(said: &str) -> bool {
+    said.lines()
+        .take_while(|line| !line.contains(UNOPENED))
+        .any(|line| {
+            line.contains("atomos-update-floor.service: Supervising process")
+                && line.contains("which is not our child")
+        })
+}
+
+/// What the machine of `at`'s disk said, booted in `at`'s directory
+/// `named` with a credential that is not the passphrase and the
+/// `credentials` beside it, until it halted. Halted, it holds its memory
+/// until it is gone: gone before the test boots the next.
+fn halted_by_a_wrong_credential(at: &Path, named: &str, credentials: Vec<Credential>) -> String {
+    let wrong = at.join(named);
+    std::fs::create_dir_all(&wrong).expect("a directory for the machine");
+    let machine = Machine::start(
+        &enrolled_firmware(&at.join("keys"), &wrong),
+        &wrong,
+        &machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(at))],
+            cards: vec![vaulted_card()],
+            credentials: std::iter::once(credential("atomos.vault", "not the passphrase"))
+                .chain(credentials)
+                .collect(),
+            ..described(&wrong)
+        },
+    );
+    plain(&machine.until(
+        &[UNOPENED, "reboot: System halted"],
+        Timeout::Boot.duration(),
+    ))
 }
 
 /// What the vaulted machine `said` as it booted holds no ordering cycle:
