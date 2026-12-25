@@ -1,0 +1,25 @@
+== renewal: learnt
+gw.atomos.yaml:6:16: networks.pppoe.renewal: the standard written: a session is renewed in the span of the day the machine learnt to be its quietest without it
+  expected: no `renewal`, for the span of the day the machine learns to be its quietest; `never`; or a span of the day, two times of day on 24 hours joined by `-` -- 03:00-05:00, or 23:00-01:00 across midnight
+  found:    renewal: learnt
+  take it out: atomos's standard is written only to depart from it (Q-588, decision 0100)
+== renewal: "03:00"
+gw.atomos.yaml:6:16: expected `never` or a span of the day here -- two times of day on 24 hours, each two digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or 23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew the session in the span of the day the machine learns to be its quietest
+== renewal: 3:00-05:00
+gw.atomos.yaml:6:16: expected `never` or a span of the day here -- two times of day on 24 hours, each two digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or 23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew the session in the span of the day the machine learns to be its quietest
+== renewal: 03:60-05:00
+gw.atomos.yaml:6:16: expected `never` or a span of the day here -- two times of day on 24 hours, each two digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or 23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew the session in the span of the day the machine learns to be its quietest
+== renewal: 24:00-01:00
+gw.atomos.yaml:6:16: expected `never` or a span of the day here -- two times of day on 24 hours, each two digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or 23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew the session in the span of the day the machine learns to be its quietest
+== renewal: "03:00 - 05:00"
+gw.atomos.yaml:6:16: expected `never` or a span of the day here -- two times of day on 24 hours, each two digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or 23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew the session in the span of the day the machine learns to be its quietest
+== renewal: 0300-0500
+gw.atomos.yaml:6:16: expected `never` or a span of the day here -- two times of day on 24 hours, each two digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or 23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew the session in the span of the day the machine learns to be its quietest
+== renewal: 03:00-04:00-05:00
+gw.atomos.yaml:6:16: expected `never` or a span of the day here -- two times of day on 24 hours, each two digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or 23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew the session in the span of the day the machine learns to be its quietest
+== renewal: 04:00-04:00
+gw.atomos.yaml:6:16: a span of the day that begins where it ends, which would hold no minute, or every one: end it at another time of day than it begins
+== renewal: Never
+gw.atomos.yaml:6:16: expected `never` or a span of the day here -- two times of day on 24 hours, each two digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or 23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew the session in the span of the day the machine learns to be its quietest
+== renewal: 3am-5am
+gw.atomos.yaml:6:16: expected `never` or a span of the day here -- two times of day on 24 hours, each two digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or 23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew the session in the span of the day the machine learns to be its quietest

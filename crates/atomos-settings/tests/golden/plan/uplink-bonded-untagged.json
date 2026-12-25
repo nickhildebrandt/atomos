@@ -79,9 +79,11 @@
       "over": "external_port",
       "username": "isp-user@provider",
       "authentication": "pap",
-      "password": "isp"
+      "password": "isp",
+      "renewal": "learnt"
     }
   ],
   "wlans": [],
-  "vrrp": []
+  "vrrp": [],
+  "vetoes": []
 }

@@ -671,6 +671,13 @@ table inet atomos {
 		oifname "external" masquerade
 	}
 }
+== /etc/sysctl.d/80-atomos-connections.conf  file, 0644, 0:0
+# Written by atomos: the connection table's size, which every client's ceiling is a share of, how the SYN proxy has it track (measurements 0051 and 0097), and what it counts of each connection for a PPPoE session's renewal (roadmap M21.33).
+# Changes here are replaced on the next build; change the configuration instead.
+# Each connection's packets and bytes counted and its start stamped: the
+# Network Manager renews the PPPoE session when the line is quiet.
+net.netfilter.nf_conntrack_acct = 1
+net.netfilter.nf_conntrack_timestamp = 1
 == /etc/sysctl.d/81-atomos-connection-table.conf  file, 0644, 0:0
 # Written by atomos: the connection table's least size, which this machine sizes again for its memory.
 # Changes here are replaced on the next build; change the configuration instead.

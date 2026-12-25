@@ -53,6 +53,7 @@ crates/atomos-manual-build/src/site/pages.rs	standard	CSP Level 3's hash source 
 crates/atomos-manual-build/src/site/release.rs	content	a release's files and certificate, and the SHA256SUMS line coreutils' sha256sum checks
 crates/atomos-modules/src/apt.rs	content	a local package's bytes, as the index line written for it names them
 crates/atomos-modules/src/ingress.rs	content	the compiled XDP object's bytes, held to the digest the recipe left
+crates/atomos-network-manager/src/renewal/kept.rs	content	an account's name, its own bytes: which account a line's kept state was learnt on, held without the name itself
 crates/atomos-ntp/src/identifiers.rs	standard	an IPv6 address's sixteen bytes, whose digest's first four name it as a reference identifier (RFC 5905 section 7.3, which takes MD5's; the type's doc says why SHA-256)
 crates/atomos-oci/src/client/mod.rs	standard	the OCI image specification's content digest of a manifest
 crates/atomos-oci/src/digest.rs	standard	the OCI image specification's content digest of a blob

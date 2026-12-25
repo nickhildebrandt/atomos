@@ -41,6 +41,10 @@ atomos-netlink = { workspace = true }
 # The plan the reconciler drives the kernel towards: one definition, read
 # by one reader, beside its writer in atomos-settings.
 atomos-network-plan = { workspace = true }
+# The PPPoE client's facts -- its endings with their causes and ages, and a
+# concentrator's Time-Remaining -- which the scheduled renewal classifies
+# and learns its line's deadline from (roadmap M21.33).
+atomos-network-pppoe = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
@@ -71,6 +75,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The method a refused session names, in the renewal's tests of every
+# ending's class.
+atomos-pppoe = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # Property tests over the states the kernel starts in (§7).

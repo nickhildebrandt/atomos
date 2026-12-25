@@ -57,8 +57,13 @@ that nothing waits for (decision 0094, amended 2026-12-22). In memory, a
 machine whose real-time clock lost the time starts at its image's date
 rather than at the time it last knew, until a time server answers -- and
 the time service sets the clock from servers that prove who they are
-either way. The build says it among its decisions, and does not warn of
-it. Said once, naming every place.
+either way. Nor is **what the atomos Network Manager's scheduled renewal
+learnt of each `PPPoE` line**, which it keeps in
+`/var/lib/atomos-network-manager` (decision 0094, amended 2026-12-25): in
+memory, the deadline is learnt again from two of the provider's cuts, and
+the line is cut by its provider meanwhile as it would be without atomos.
+The build says them among its decisions, and does not warn of them. Said
+once, naming every place.
 
 ## Why it is held
 

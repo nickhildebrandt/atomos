@@ -21,238 +21,31 @@
 //! Each request is framed, and its answer read, by atomos-netlink, the one
 //! reading of netlink (decision 0312): an answer of the request's own
 //! sequence, read whole or refused, a dump asked again where the kernel
-//! changed its table while it was read. The tracker's own messages are
-//! atomos's ([`Asked`], [`Reply`]): no maintained crate reads them but one
-//! whose dependencies the workspace does not carry, and an entry is named
-//! back by the bytes the kernel wrote, which only a reader that keeps them
-//! does (decision 0312). Their attributes are walked by
-//! `netlink-packet-core`'s iterator.
+//! changed its table while it was read. The tracker's messages are its
+//! [`atomos_netlink::conntrack`], which the Network Manager reads the
+//! tracker by too; what is this crate's is which entries are deleted
+//! ([`chosen`]), the socket they are asked over ([`forget`]) and what a
+//! deletion's answer counts.
 //!
 //! An entry is deleted only where a set holds one of its ends: those a list
 //! held before could not have been made, as the sets stopped them, so this
 //! is the same as deleting those of the networks newly added -- without
 //! remembering what was loaded before, which a reload of the ruleset would
 //! leave wrong.
-//!
-//! [`read`] is pure, and fuzzed (§7).
 
-use std::net::Ipv4Addr;
-
+use atomos_netlink::conntrack::{Asked, Reply, Tracked, read};
 use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
-use netlink_packet_core::{
-    DecodeError, NLM_F_ACK, NLM_F_DUMP, NetlinkDeserializable, NetlinkHeader, NetlinkSerializable,
-    NlaBuffer, NlasIterator,
-};
+use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
 
 use crate::networks::{self, Network};
 
-/// The tracker's messages: `NFNL_SUBSYS_CTNETLINK` with `IPCTNL_MSG_CT_NEW`
-/// -- an entry of a dump -- `IPCTNL_MSG_CT_GET` and `IPCTNL_MSG_CT_DELETE`.
-const ENTRY: u16 = 1 << 8;
-const GET: u16 = (1 << 8) | 1;
-const DELETE: u16 = (1 << 8) | 2;
-/// `AF_INET`, the family of every entry asked for.
-const INET: u8 = 2;
-/// The attributes read: `CTA_TUPLE_ORIG` and `CTA_ZONE` of an entry,
-/// `CTA_TUPLE_IP` of a tuple, `CTA_IP_V4_SRC` and `CTA_IP_V4_DST` of its
-/// addresses.
-const ORIGINAL: u16 = 1;
-const ZONE: u16 = 18;
-const ADDRESSES: u16 = 1;
-const SOURCE: u16 = 1;
-const DESTINATION: u16 = 2;
-/// The length of netfilter's header (`nfgenmsg`), after netlink's.
-const NETFILTER: usize = 4;
 /// `ENOENT`: an entry gone before it was deleted.
 const GONE: i32 = 2;
 /// The most one read of a dump holds: the kernel's dump never fills more
 /// than 32 KiB for one read.
 const READ: usize = 64 * 1024;
-
-/// An entry of the tracker's, as its dump gives it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tracked {
-    /// The sender of its original direction.
-    pub source: Ipv4Addr,
-    /// The receiver of its original direction.
-    pub destination: Ipv4Addr,
-    /// The attributes that name it, as the dump gave them: its original
-    /// tuple, and its zone where it has one.
-    pub named: Vec<u8>,
-}
-
-/// A request to the tracker: its message type, netfilter's header for
-/// IPv4, and its attributes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Asked {
-    kind: u16,
-    attributes: Vec<u8>,
-}
-
-impl Asked {
-    /// The dump of every IPv4 entry.
-    #[must_use]
-    pub fn dump() -> Self {
-        Self {
-            kind: GET,
-            attributes: Vec::new(),
-        }
-    }
-
-    /// The deletion of `entry`, named by the attributes the dump gave it.
-    #[must_use]
-    pub fn deletion(entry: &Tracked) -> Self {
-        Self {
-            kind: DELETE,
-            attributes: entry.named.clone(),
-        }
-    }
-}
-
-impl NetlinkSerializable for Asked {
-    fn message_type(&self) -> u16 {
-        self.kind
-    }
-
-    fn buffer_len(&self) -> usize {
-        NETFILTER + self.attributes.len()
-    }
-
-    fn serialize(&self, buffer: &mut [u8]) {
-        // nfgenmsg: the family, NFNETLINK_V0, and no resource.
-        buffer[..NETFILTER].copy_from_slice(&[INET, 0, 0, 0]);
-        buffer[NETFILTER..].copy_from_slice(&self.attributes);
-    }
-}
-
-/// A message of the tracker's answer.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Reply {
-    /// An entry of a dump of IPv4: both ends of its original direction,
-    /// where it says them.
-    Entry(Option<Tracked>),
-    /// Any other message of the tracker's: an entry of another family, or
-    /// of another kind.
-    Other,
-}
-
-impl NetlinkDeserializable for Reply {
-    type Error = DecodeError;
-
-    /// The message whose type `header` says: netfilter's header, then its
-    /// attributes, each within the message -- one that says it is shorter
-    /// than an attribute's header or longer than what is left is no
-    /// message of the tracker's.
-    fn deserialize(header: &NetlinkHeader, payload: &[u8]) -> Result<Self, DecodeError> {
-        let (netfilter, attributes) = payload
-            .split_at_checked(NETFILTER)
-            .ok_or_else(|| DecodeError::from("a netfilter message without its header"))?;
-        if header.message_type != ENTRY || netfilter[0] != INET {
-            return Ok(Self::Other);
-        }
-        entry(attributes).map(Self::Entry)
-    }
-}
-
-/// The entries of one datagram of the tracker's dump, `datagram`, as its
-/// `answer` reads them, added to `found`: each IPv4 entry with both ends of
-/// its original direction. Whether the dump is done.
-///
-/// # Errors
-///
-/// What the kernel answered instead of its entries
-/// ([`atomos_netlink::Error`]): a refusal, or an answer that cannot be
-/// read.
-pub fn read(
-    answer: &mut Answer,
-    datagram: &[u8],
-    found: &mut Vec<Tracked>,
-) -> Result<bool, atomos_netlink::Error> {
-    let heard = answer.read(datagram, |reply| {
-        if let Reply::Entry(Some(entry)) = reply {
-            found.push(entry);
-        }
-    })?;
-    Ok(heard != Heard::Continues)
-}
-
-/// An entry's attributes, `attributes`, read for its original tuple: none
-/// where it holds no IPv4 sender and receiver.
-fn entry(attributes: &[u8]) -> Result<Option<Tracked>, DecodeError> {
-    let mut named = Vec::new();
-    let mut ends = None;
-    for attribute in attributes_of(attributes)? {
-        match attribute.kind {
-            ORIGINAL => {
-                ends = addresses_of(attribute.value)?;
-                named.extend_from_slice(attribute.whole);
-            }
-            ZONE => named.extend_from_slice(attribute.whole),
-            _ => {}
-        }
-    }
-    Ok(ends.map(|(source, destination)| Tracked {
-        source,
-        destination,
-        named,
-    }))
-}
-
-/// The sender and receiver a tuple's attributes, `tuple`, name.
-fn addresses_of(tuple: &[u8]) -> Result<Option<(Ipv4Addr, Ipv4Addr)>, DecodeError> {
-    let Some(addresses) = attributes_of(tuple)?
-        .into_iter()
-        .find(|attribute| attribute.kind == ADDRESSES)
-    else {
-        return Ok(None);
-    };
-    let (mut source, mut destination) = (None, None);
-    for attribute in attributes_of(addresses.value)? {
-        let address = <[u8; 4]>::try_from(attribute.value)
-            .ok()
-            .map(Ipv4Addr::from);
-        match attribute.kind {
-            SOURCE => source = address,
-            DESTINATION => destination = address,
-            _ => {}
-        }
-    }
-    Ok(source.zip(destination))
-}
-
-/// An attribute of a message of the tracker's, as the kernel wrote it.
-struct Attribute<'a> {
-    /// Its type, without its flags (`NLA_F_NESTED`, `NLA_F_NET_BYTEORDER`).
-    kind: u16,
-    /// The attribute whole, padded as the kernel padded it.
-    whole: &'a [u8],
-    /// Its value.
-    value: &'a [u8],
-}
-
-/// Each attribute of `attributes`, in order.
-fn attributes_of(attributes: &[u8]) -> Result<Vec<Attribute<'_>>, DecodeError> {
-    NlasIterator::new(attributes)
-        .map(|attribute| attribute.map(parts))
-        .collect()
-}
-
-/// An attribute's type, its bytes whole and padded, and its value.
-fn parts(attribute: NlaBuffer<&[u8]>) -> Attribute<'_> {
-    let kind = attribute.kind();
-    let length = usize::from(attribute.length());
-    // From the attribute's start to the end of the attributes: its own
-    // bytes are its length, padded to four where the bytes go on.
-    let rest = attribute.into_inner();
-    let whole = &rest[..length.next_multiple_of(4).min(rest.len())];
-    Attribute {
-        kind,
-        whole,
-        value: &whole[4..length],
-    }
-}
 
 /// The entries of `tracked` whose sender or receiver `cover` -- disjoint
 /// networks in order -- holds.
@@ -372,30 +165,18 @@ fn retried<T>(
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_netlink::conntrack::{Asked, Tracked};
     use atomos_netlink::{Answer, Requests};
     use atomos_syscall::net::RecvFlags;
-    use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP, NLM_F_REQUEST};
+    use netlink_packet_core::NLM_F_DUMP;
     use proptest::prelude::{any, proptest};
 
-    use super::{
-        Asked, DELETE, ENTRY, GET, GONE, READ, Tracked, Unacknowledged, answered, chosen, deleted,
-        forget, read, retried,
-    };
+    use super::{GONE, READ, Unacknowledged, answered, chosen, deleted, forget, retried};
     use crate::networks::{Network, cover};
 
     /// `NLMSG_ERROR` and `NLMSG_DONE`.
     const FAILED: u16 = 2;
     const DONE: u16 = 3;
-
-    /// An attribute of `kind` holding `value`, padded.
-    fn attribute(kind: u16, value: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
-        out.extend_from_slice(&u16::try_from(4 + value.len()).expect("small").to_ne_bytes());
-        out.extend_from_slice(&kind.to_ne_bytes());
-        out.extend_from_slice(value);
-        out.resize(out.len().next_multiple_of(4), 0);
-        out
-    }
 
     /// A netlink message of `kind` holding `body`, answering request 1.
     fn message(kind: u16, body: &[u8]) -> Vec<u8> {
@@ -417,30 +198,6 @@ mod tests {
             .answer()
     }
 
-    /// An entry of a dump: family `family`, its original tuple from `source`
-    /// to `destination` over UDP from port 5353 to 53, flagged nested as the
-    /// kernel flags it, and a zone.
-    fn entry(family: u8, source: [u8; 4], destination: [u8; 4]) -> Vec<u8> {
-        let addresses = [attribute(1, &source), attribute(2, &destination)].concat();
-        let protocol = [
-            attribute(1, &[17]),
-            attribute(2, &5353u16.to_be_bytes()),
-            attribute(3, &53u16.to_be_bytes()),
-        ]
-        .concat();
-        let tuple = [
-            attribute(0x8000 | 1, &addresses),
-            attribute(0x8000 | 2, &protocol),
-        ]
-        .concat();
-        let reply = attribute(0x8000 | 2, &[]);
-        let mut body = vec![family, 0, 0, 0];
-        body.extend(attribute(0x8000 | 1, &tuple));
-        body.extend(reply);
-        body.extend(attribute(0x4000 | 0x12, &7u16.to_be_bytes()));
-        message(ENTRY, &body)
-    }
-
     fn done() -> Vec<u8> {
         message(DONE, &[0; 4])
     }
@@ -453,143 +210,17 @@ mod tests {
         message(FAILED, &body)
     }
 
-    fn entries(messages: &[u8]) -> (Result<bool, atomos_netlink::Error>, Vec<Tracked>) {
-        let mut found = Vec::new();
-        let outcome = read(&mut answer(), messages, &mut found);
-        (outcome, found)
-    }
-
-    /// Verifies: REQ-NETLINK-7, REQ-NETLINK-2. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_dump_is_read_for_both_ends_of_each_entry_and_its_name() {
-        let messages = [
-            entry(2, [192, 0, 2, 10], [1, 10, 16, 5]),
-            entry(10, [0; 4], [0; 4]),
-            message(0x0101, &[2, 0, 0, 0]),
-            entry(2, [198, 51, 100, 7], [192, 0, 2, 10]),
-        ]
-        .concat();
-        let (outcome, found) = entries(&messages);
-        assert!(!outcome.expect("read"), "no end yet");
-        assert_eq!(found.len(), 2);
-        assert_eq!(found[0].source, Ipv4Addr::new(192, 0, 2, 10));
-        assert_eq!(found[0].destination, Ipv4Addr::new(1, 10, 16, 5));
-        assert_eq!(found[1].source, Ipv4Addr::new(198, 51, 100, 7));
-        // Named by its original tuple and its zone, as the dump gave them:
-        // the reply's tuple is no part of it.
-        let whole = entry(2, [192, 0, 2, 10], [1, 10, 16, 5]);
-        let tuple_length = usize::from(u16::from_ne_bytes([whole[20], whole[21]]));
-        let zone = &whole[whole.len() - 8..];
-        assert_eq!(
-            found[0].named,
-            [&whole[20..20 + tuple_length], zone].concat()
-        );
-        assert!(entries(&[messages, done()].concat()).0.expect("read"));
-    }
-
-    /// Verifies: REQ-NETLINK-7. Technique: partition. Oracle: specification.
-    #[test]
-    fn an_entry_without_both_ends_is_no_entry() {
-        let addresses = attribute(1, &[192, 0, 2, 10]);
-        let mut body = vec![2, 0, 0, 0];
-        body.extend(attribute(0x8000 | 1, &attribute(0x8000 | 1, &addresses)));
-        // A tuple with no addresses, an address of the wrong length, and an
-        // entry with no tuple at all.
-        let mut odd = vec![2, 0, 0, 0];
-        odd.extend(attribute(0x8000 | 1, &attribute(2, &[17])));
-        let mut short = vec![2, 0, 0, 0];
-        short.extend(attribute(
-            0x8000 | 1,
-            &attribute(
-                0x8000 | 1,
-                &[attribute(1, &[1, 2, 3]), attribute(2, &[1, 2, 3, 4])].concat(),
-            ),
-        ));
-        for body in [body, odd, short, vec![2, 0, 0, 0]] {
-            let (outcome, found) = entries(&message(ENTRY, &body));
-            assert!(!outcome.expect("read"));
-            assert_eq!(found, Vec::new(), "{body:?}");
-        }
-    }
-
-    /// Verifies: REQ-NETLINK-4. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_message_that_is_no_entry_of_the_tracker_s_refuses_the_dump() {
-        // Netfilter's header cut short, and an attribute -- of the entry,
-        // of its tuple, of its addresses -- that says it is longer than
-        // what is left: the dump is read whole or not at all.
-        let mut long = vec![2, 0, 0, 0];
-        long.extend_from_slice(&64u16.to_ne_bytes());
-        long.extend_from_slice(&1u16.to_ne_bytes());
-        let mut tuple = vec![2, 0, 0, 0];
-        tuple.extend(attribute(0x8000 | 1, &[64, 0, 1, 0]));
-        let mut addresses = vec![2, 0, 0, 0];
-        addresses.extend(attribute(0x8000 | 1, &attribute(1, &[64, 0, 1, 0])));
-        for body in [vec![2], long, tuple, addresses] {
-            assert!(
-                matches!(
-                    entries(&message(ENTRY, &body)).0,
-                    Err(atomos_netlink::Error::Undecodable)
-                ),
-                "{body:?}"
-            );
-        }
-        let mut cut = entry(2, [192, 0, 2, 10], [1, 10, 16, 5]);
-        cut.truncate(30);
-        assert!(matches!(
-            entries(&cut).0,
-            Err(atomos_netlink::Error::Undecodable)
-        ));
-    }
-
-    /// Verifies: REQ-NETLINK-3. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_dump_the_kernel_refused_or_ended_with_an_errno_is_said_with_it() {
-        // EPERM, as the tracker refuses a socket without CAP_NET_ADMIN.
-        let (outcome, _) = entries(&failed(1));
-        assert_eq!(outcome.expect_err("refused").errno(), Some(1));
-        // ENOMEM at the dump's end, after an entry: the entries read are
-        // no whole list of what the tracker holds.
-        let ended = [
-            entry(2, [192, 0, 2, 10], [1, 10, 16, 5]),
-            message(DONE, &(-12i32).to_ne_bytes()),
-        ]
-        .concat();
-        let (outcome, _) = entries(&ended);
-        assert_eq!(outcome.expect_err("ended early").errno(), Some(12));
-    }
-
-    /// Verifies: REQ-NETLINK-1, REQ-NETLINK-7. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_request_is_netfilter_s_header_for_ipv4_and_its_attributes() {
-        let entry = Tracked {
-            source: Ipv4Addr::new(192, 0, 2, 10),
-            destination: Ipv4Addr::new(1, 10, 16, 5),
-            named: vec![9, 9, 9, 9],
-        };
-        let mut requests = Requests::default();
-        let dump = requests.framed(Asked::dump(), NLM_F_DUMP);
-        let asked = requests.framed(Asked::deletion(&entry), NLM_F_ACK);
-        assert_eq!(asked.bytes().len(), 24);
-        assert_eq!(
-            u16::from_ne_bytes([asked.bytes()[4], asked.bytes()[5]]),
-            DELETE
-        );
-        assert_eq!(
-            u16::from_ne_bytes([asked.bytes()[6], asked.bytes()[7]]),
-            NLM_F_REQUEST | NLM_F_ACK
-        );
-        assert_eq!(&asked.bytes()[16..], &[2, 0, 0, 0, 9, 9, 9, 9]);
-        assert_eq!(u16::from_ne_bytes([dump.bytes()[4], dump.bytes()[5]]), GET);
-        assert_eq!(&dump.bytes()[16..], &[2, 0, 0, 0]);
-        assert_eq!(GET, 0x0101);
-    }
-
     #[test]
     fn an_entry_is_chosen_where_a_set_holds_either_end() {
         let tracked = |source: [u8; 4], destination: [u8; 4]| Tracked {
             source: Ipv4Addr::from(source),
             destination: Ipv4Addr::from(destination),
+            protocol: None,
+            id: None,
+            status: 0,
+            tcp_state: None,
+            counters: None,
+            started: None,
             named: Vec::new(),
         };
         let all = [
@@ -692,50 +323,14 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-NETLINK-7. Technique: partition. Oracle: specification.
-    #[test]
-    fn an_attribute_of_another_kind_among_the_addresses_is_read_past() {
-        let addresses = [
-            attribute(1, &[192, 0, 2, 10]),
-            attribute(9, &[0; 4]),
-            attribute(2, &[1, 10, 16, 5]),
-        ]
-        .concat();
-        let mut body = vec![2, 0, 0, 0];
-        body.extend(attribute(0x8000 | 1, &attribute(0x8000 | 1, &addresses)));
-        let (outcome, found) = entries(&message(ENTRY, &body));
-        assert!(!outcome.expect("read"));
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].destination, Ipv4Addr::new(1, 10, 16, 5));
-    }
-
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-NETLINK-4. Technique: property. Oracle: invariant.
         #[test]
-        fn a_dump_of_any_bytes_is_read_or_refused_without_a_panic(
+        fn a_deletion_s_answer_of_any_bytes_is_read_or_refused_without_a_panic(
             bytes in proptest::collection::vec(any::<u8>(), 0..512),
         ) {
-            let mut found = Vec::new();
-            let _ = read(&mut answer(), &bytes, &mut found);
             let _ = deleted(&mut answer(), &bytes);
-        }
-
-        /// Verifies: REQ-NETLINK-7. Technique: property. Oracle: relation.
-        /// Property: an entry read names itself as the dump gave it -- its
-        /// deletion carries those bytes after its headers, whatever they
-        /// are.
-        #[test]
-        fn an_entry_s_deletion_carries_the_bytes_that_named_it(
-            source in any::<[u8; 4]>(),
-            destination in any::<[u8; 4]>(),
-        ) {
-            let (outcome, found) = entries(&entry(2, source, destination));
-            proptest::prop_assert!(!outcome.expect("read"));
-            let asked = Requests::default().framed(Asked::deletion(&found[0]), NLM_F_ACK);
-            proptest::prop_assert_eq!(&asked.bytes()[20..], found[0].named.as_slice());
-            proptest::prop_assert_eq!(found[0].source, Ipv4Addr::from(source));
-            proptest::prop_assert_eq!(found[0].destination, Ipv4Addr::from(destination));
         }
     }
 }

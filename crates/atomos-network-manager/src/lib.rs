@@ -37,11 +37,15 @@
 //! - [`wifi`]: a card's station -- scans, joins, passphrases, roams and
 //!   losses as states -- its security policy, its address on each network,
 //!   and the kernel's radio switches.
+//! - [`renewal`]: whether and when a `PPPoE` session is renewed before its
+//!   provider's deadline (roadmap M21.33) -- the deadline learnt, the
+//!   endings classified, the quiet time, the moment -- and what a line
+//!   learnt, kept.
 //!
 //! The program itself is `src/main.rs`; what is here is what its tests and
 //! the fuzz targets `read_plan`, `read_control_messages`,
 //! `read_model_snapshot`, `read_bss_ies`, `read_supplicant_properties`,
-//! `read_rfkill_event` and `read_profile` reach.
+//! `read_rfkill_event`, `read_profile` and `read_renewal_state` reach.
 
 #![forbid(unsafe_code)]
 
@@ -53,6 +57,7 @@ pub mod netlink;
 pub mod profile;
 pub mod program;
 pub mod reconciler;
+pub mod renewal;
 pub mod scope;
 pub mod server;
 pub mod snapshot;

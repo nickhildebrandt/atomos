@@ -76,5 +76,6 @@
   "rules": [],
   "sessions": [],
   "wlans": [],
-  "vrrp": []
+  "vrrp": [],
+  "vetoes": []
 }

@@ -29,7 +29,9 @@
 //!   carries other machines' connections ([`connection_share`]), never less
 //!   than the size every client's ceiling is a sixteenth of; a connection
 //!   this machine translates is forgotten idle after [`ESTABLISHED_SECONDS`]
-//!   ([`translated`]), every other after the kernel's five days.
+//!   ([`translated`]), every other after the kernel's five days. On a
+//!   machine that dials a PPPoE session the tracker counts what each
+//!   connection carried and stamps when it began ([`accounted`]).
 //! - **`WireGuard` on a network the internet reaches into** is kept from
 //!   the tracker altogether ([`untracked`]): a forged datagram is never an
 //!   entry, and `WireGuard`'s own limit of handshakes per sender guards it.
@@ -45,6 +47,7 @@ use atomos_ip_address::{Family, Prefix, Reach, Scope};
 use crate::openings::{Of, Opening};
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
+use crate::schema::networks::Network;
 
 /// The IPv4 networks no sender on the internet has: every block of IANA's
 /// IPv4 Special-Purpose Address Registry (RFC 6890, as updated by RFC 8190)
@@ -364,6 +367,27 @@ pub fn connection_share(config: &Config) -> Option<u8> {
         .any(|opening| config.is_exposed(opening.network()));
     (serves || reached).then_some(CONNECTION_SHARE)
 }
+
+/// Whether the connection tracker counts what each connection carried and
+/// stamps when it began ([`ACCOUNTED`]): on a machine that dials a PPPoE
+/// session, whose Network Manager reads the tracker's entries every minute
+/// to learn when the line is quiet, and renews the session then rather
+/// than when the provider cuts it (roadmap M21.33). Elsewhere the kernel's
+/// own, which counts nothing: an entry's counters and stamps are memory
+/// nobody reads.
+#[must_use]
+pub fn accounted(config: &Config) -> bool {
+    config.networks.iter().any(Network::dials)
+}
+
+/// The kernel's settings [`accounted`] sets to 1: the tracker's counters
+/// of each connection's packets and bytes both ways, and its stamp of when
+/// each began. Each reaches an entry made after it is set, so the image
+/// sets them before anything is connected.
+pub const ACCOUNTED: [&str; 2] = [
+    "net.netfilter.nf_conntrack_acct",
+    "net.netfilter.nf_conntrack_timestamp",
+];
 
 /// [`connection_share`]'s share: 6 %, about a sixteenth -- 671,088 entries
 /// on a router of 4 GiB, 246 MiB were every one of them taken, and nothing
