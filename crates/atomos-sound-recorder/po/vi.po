@@ -374,6 +374,9 @@ msgstr "Lù_i"
 msgid "View Options"
 msgstr "Tùy chọn hiển thị"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Thu âm thông qua micrô rồi phát lại nó"
 

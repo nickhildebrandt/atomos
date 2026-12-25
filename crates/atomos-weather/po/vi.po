@@ -602,6 +602,12 @@ msgstr "Vị trí"
 msgid "View Options"
 msgstr "Tùy chọn hiển thị"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Show weather conditions and forecast"
 msgstr "Xem tình hình thời tiết và dự báo"
 

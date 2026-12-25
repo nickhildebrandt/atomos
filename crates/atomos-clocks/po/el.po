@@ -729,6 +729,9 @@ msgstr "Τοποθεσία"
 msgid "View Options"
 msgstr "Εμφάνιση επιλογών"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Ρολόγια για παγκόσμιες ώρες, για ειδοποιήσεις, με χρονόμετρο και αντίστροφη μέτρηση"
 

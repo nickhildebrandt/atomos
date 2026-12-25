@@ -564,6 +564,12 @@ msgstr "Umístění"
 msgid "View Options"
 msgstr "Volby zobrazení"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "Zobrazit aktuální procesy a sledovat stav systému"
 

@@ -551,6 +551,12 @@ msgstr "მდებარეობა"
 msgid "View Options"
 msgstr "პარამეტრების ნახვა"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "მიმდინარე პროცესების დათვალიერება და სისტემის მდგომარეობის მონიტორინგი"
 

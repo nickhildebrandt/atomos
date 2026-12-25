@@ -2186,6 +2186,12 @@ msgstr "位置"
 msgid "View Options"
 msgstr "视图选项"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "A_bout Calculator"
 msgstr "关于计算器(_B)"
 

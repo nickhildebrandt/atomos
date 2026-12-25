@@ -379,6 +379,9 @@ msgstr "_Vissza"
 msgid "View Options"
 msgstr "Nézet beállításai"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Hangfelvétel a mikrofonból és lejátszás"
 

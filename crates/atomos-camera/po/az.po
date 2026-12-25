@@ -441,6 +441,12 @@ msgstr "Məkan"
 msgid "View Options"
 msgstr "Görünüş seçimləri"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "Şəkil və video çəkin"
 

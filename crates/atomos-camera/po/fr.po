@@ -442,6 +442,12 @@ msgstr "Emplacement"
 msgid "View Options"
 msgstr "Options d’affichage"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "Prendre des photos ou enregistrer des vidéos"
 

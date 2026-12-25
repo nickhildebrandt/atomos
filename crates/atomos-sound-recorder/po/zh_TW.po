@@ -374,6 +374,9 @@ msgstr "返回(_B)"
 msgid "View Options"
 msgstr "檢視選項"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "透過麥克風錄音並回播"
 

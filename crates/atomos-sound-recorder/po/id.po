@@ -374,6 +374,9 @@ msgstr "_Kembali"
 msgid "View Options"
 msgstr "Opsi Tilikan"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Rekam suara melalui mikrofon dan putar ulang"
 

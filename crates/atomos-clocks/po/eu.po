@@ -723,6 +723,9 @@ msgstr "Kokalekua"
 msgid "View Options"
 msgstr "Ikusteko aukerak"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Ordulariak munduko orduetarako, gehi alarmak, kronometroa eta tenporizadorea"
 

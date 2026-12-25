@@ -444,6 +444,12 @@ msgstr "Τοποθεσία"
 msgid "View Options"
 msgstr "Εμφάνιση επιλογών"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "Λήψη φωτογραφιών και βίντεο"
 

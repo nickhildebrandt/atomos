@@ -387,6 +387,9 @@ msgstr "Søk"
 msgid "View Options"
 msgstr "Visingsalternativ"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Arkivhandsamar"
 

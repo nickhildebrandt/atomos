@@ -404,6 +404,9 @@ msgstr "Buscar"
 msgid "View Options"
 msgstr "Ver opcións"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Xestor de arquivos"
 

@@ -529,6 +529,9 @@ msgstr "_Voltar"
 msgid "View Options"
 msgstr "Opções de visualização"
 
+msgid "Search Commands"
+msgstr ""
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) - Editor de Texto"

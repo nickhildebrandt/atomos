@@ -544,6 +544,12 @@ msgstr "Konum"
 msgid "View Options"
 msgstr "Görünüm Seçenekleri"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "Çalışan süreçleri ve sistem durumunu gösterir"
 

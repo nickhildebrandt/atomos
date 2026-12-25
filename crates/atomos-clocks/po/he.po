@@ -744,6 +744,9 @@ msgstr "מיקום"
 msgid "View Options"
 msgstr "אפשרויות תצוגה"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "שעונים לזמנים שונים ברחבי העולם לרבות התראות, שעון עצר וקוצב זמן"
 

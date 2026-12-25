@@ -525,6 +525,9 @@ msgstr "_Geri"
 msgid "View Options"
 msgstr "Görünüm Seçenekleri"
 
+msgid "Search Commands"
+msgstr ""
+
 #. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
 msgid "%s (%s) - Text Editor"
 msgstr "%s (%s) - Metin Düzenleyici"

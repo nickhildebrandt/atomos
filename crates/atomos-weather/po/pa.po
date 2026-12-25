@@ -615,6 +615,12 @@ msgstr "ਟਿਕਾਣਾ"
 msgid "View Options"
 msgstr "ਵੇਖਣ ਚੋਣਾਂ"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Show weather conditions and forecast"
 msgstr "ਮੌਸਮ ਹਾਲਤ ਅਤੇ ਭਵਿੱਖਬਾਣੀ ਵੇਖੋ"
 

@@ -568,6 +568,12 @@ msgstr "Mesto"
 msgid "View Options"
 msgstr "Možnosti pogleda"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "View current processes and monitor system state"
 msgstr "Ogled trenutnih opravil in nadzor stanja sistema"
 

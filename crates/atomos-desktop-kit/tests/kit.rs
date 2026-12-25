@@ -344,6 +344,7 @@ fn terminal() {
         actions_with_keys(&TERMINAL),
         [
             ("app.shortcuts", &["<Control>question"][..]),
+            ("app.commands", &["<Shift><Control>p"]),
             ("app.help", &["<Control>F1"]),
             ("app.preferences", &["<Control>comma"]),
             ("win.close-tab", &["<Shift><Control>w"]),
@@ -357,13 +358,21 @@ fn terminal() {
 
 fn common_actions() {
     let application = registered();
-    for action in ["quit", "about", "shortcuts", "help", "preferences"] {
+    for action in [
+        "quit",
+        "about",
+        "shortcuts",
+        "commands",
+        "help",
+        "preferences",
+    ] {
         assert!(application.has_action(action), "app.{action}");
     }
     assert_eq!(
         actions_with_keys(&PROGRAM),
         [
             ("app.shortcuts", &["<Control>question"][..]),
+            ("app.commands", &["<Shift><Control>p"]),
             ("app.help", &["F1"]),
             ("app.preferences", &["<Control>comma"]),
             ("window.close", &["<Control>w"]),
@@ -1750,6 +1759,12 @@ fn common_rows() {
                 Some("app.shortcuts"),
                 vec!["<Control>question"]
             ),
+            (
+                "General",
+                "Search Commands",
+                Some("app.commands"),
+                vec!["<Shift><Control>p"]
+            ),
             ("General", "Show Help", Some("app.help"), vec!["F1"]),
             ("General", "Main Menu", None, vec!["F10"]),
             (
@@ -1775,6 +1790,7 @@ fn common_rows() {
             .collect::<Vec<_>>(),
         [
             "Keyboard Shortcuts",
+            "Search Commands",
             "Show Help",
             "Main Menu",
             "Close Window",
@@ -1782,7 +1798,7 @@ fn common_rows() {
         ]
     );
     assert_eq!(
-        rows_of(&shortcuts::common(&TERMINAL))[4..],
+        rows_of(&shortcuts::common(&TERMINAL))[5..],
         [
             (
                 "General",
@@ -1799,7 +1815,7 @@ fn common_rows() {
         ]
     );
     assert_eq!(
-        rows_of(&shortcuts::common(&TERMINAL))[1],
+        rows_of(&shortcuts::common(&TERMINAL))[2],
         (
             "General",
             "Show Help",
@@ -1810,15 +1826,15 @@ fn common_rows() {
     // The whole table: the common rows, then the app's own; the dialog's
     // first section holds both the common rows and the app's general one.
     let whole = shortcuts::table(&PROGRAM);
-    assert_eq!(rows_of(&whole[..6]), rows_of(&shortcuts::common(&PROGRAM)));
-    assert_eq!(rows_of(&whole[6..]), rows_of(&KEYS));
+    assert_eq!(rows_of(&whole[..7]), rows_of(&shortcuts::common(&PROGRAM)));
+    assert_eq!(rows_of(&whole[7..]), rows_of(&KEYS));
     let sections = shortcuts::sections(PROGRAM.domain, &whole);
     assert_eq!(
         sections
             .iter()
             .map(|section| (section.title.as_str(), section.items.len()))
             .collect::<Vec<_>>(),
-        [("General", 7), ("Nothing", 2)]
+        [("General", 8), ("Nothing", 2)]
     );
     // Every common message is the kit's, which every app's template lists.
     for row in shortcuts::common(&PROGRAM) {

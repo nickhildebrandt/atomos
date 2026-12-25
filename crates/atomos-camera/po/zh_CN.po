@@ -438,6 +438,12 @@ msgstr "位置"
 msgid "View Options"
 msgstr "视图选项"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Take pictures and videos"
 msgstr "拍摄照片和视频"
 

@@ -619,6 +619,12 @@ msgstr "Τοποθεσία"
 msgid "View Options"
 msgstr "Εμφάνιση επιλογών"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Show weather conditions and forecast"
 msgstr "Εμφάνιση συνθηκών καιρού και πρόβλεψης"
 

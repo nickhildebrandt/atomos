@@ -733,6 +733,9 @@ msgstr "Vieta"
 msgid "View Options"
 msgstr "Rodymo parinktys"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Pasaulio laikų laikrodžiai, taip pat žadintuvai, chronometras ir laikmatis"
 

@@ -504,6 +504,12 @@ msgstr "מיקום"
 msgid "View Options"
 msgstr "אפשרויות תצוגה"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "יצירת עותק ממוחשב של התמונות והמסמכים שלך"
 

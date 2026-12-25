@@ -301,6 +301,12 @@ msgstr "स्थान"
 msgid "View Options"
 msgstr "विकल्पहरु हेर्नुहोस्"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "कन्सोल"
 

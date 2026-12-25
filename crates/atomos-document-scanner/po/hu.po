@@ -501,6 +501,12 @@ msgstr "Hely"
 msgid "View Options"
 msgstr "Nézet beállításai"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "Készítsen digitális másolatot a fényképeiről és dokumentumairól"
 

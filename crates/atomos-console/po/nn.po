@@ -281,6 +281,12 @@ msgstr "Plassering"
 msgid "View Options"
 msgstr "Visingsalternativ"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "Konsoll"
 

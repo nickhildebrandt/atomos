@@ -288,6 +288,12 @@ msgstr "Placering"
 msgid "View Options"
 msgstr "Visningsindstillinger"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "Konsol"
 

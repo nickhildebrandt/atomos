@@ -391,6 +391,9 @@ msgstr "_Назад"
 msgid "View Options"
 msgstr "Параметры отображения"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Запись звука с помощью микрофона и последующее его воспроизведение"
 

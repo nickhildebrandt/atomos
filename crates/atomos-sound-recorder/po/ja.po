@@ -376,6 +376,9 @@ msgstr "戻る(_B)"
 msgid "View Options"
 msgstr "表示オプション"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Record sound via the microphone and play it back"
 msgstr "マイクからの音声を録音し、再生します"
 

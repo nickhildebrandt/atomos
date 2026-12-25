@@ -2187,6 +2187,12 @@ msgstr "Местоположение"
 msgid "View Options"
 msgstr "Настройки на изглед"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "A_bout Calculator"
 msgstr "О_тносно „Калкулатор“"
 

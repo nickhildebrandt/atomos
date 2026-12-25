@@ -632,6 +632,12 @@ msgstr "מיקום"
 msgid "View Options"
 msgstr "אפשרויות תצוגה"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Show weather conditions and forecast"
 msgstr "הצגת תנאים ואת תחזית מזג האוויר"
 

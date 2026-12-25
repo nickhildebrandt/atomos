@@ -509,6 +509,12 @@ msgstr "Место"
 msgid "View Options"
 msgstr "Могућности приказа"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "Направите дигитални примерак ваших фотографија и докумената"
 

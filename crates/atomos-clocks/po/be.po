@@ -731,6 +731,9 @@ msgstr "Размяшчэнне"
 msgid "View Options"
 msgstr "Параметры прагляду"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Гадзіннік з паказам часу ў розных кутках свету, будзільнікам, таймерам і секундамерам"
 

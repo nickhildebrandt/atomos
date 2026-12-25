@@ -727,6 +727,9 @@ msgstr "Locatie"
 msgid "View Options"
 msgstr "Weergaveopties"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Wereldklok, wekker, stopwatch en timer"
 

@@ -504,6 +504,12 @@ msgstr "Vieta"
 msgid "View Options"
 msgstr "Rodymo parinktys"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Make a digital copy of your photos and documents"
 msgstr "Sukurti jūsų nuotraukų bei dokumentų skaitmeninę kopiją"
 

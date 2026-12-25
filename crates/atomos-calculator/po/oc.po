@@ -2177,6 +2177,12 @@ msgstr "Emplaçament"
 msgid "View Options"
 msgstr "Opcions d'afichatge"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "A_bout Calculator"
 msgstr "A prepaus de _Calculadoira"
 

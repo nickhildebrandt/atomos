@@ -2171,6 +2171,12 @@ msgstr "Орналасуы"
 msgid "View Options"
 msgstr "Көрініс опциялары"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "A_bout Calculator"
 msgstr "Калькулятор т_уралы"
 

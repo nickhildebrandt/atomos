@@ -283,6 +283,12 @@ msgstr "Emplaçament"
 msgid "View Options"
 msgstr "Opcions d'afichatge"
 
+msgid "Search Commands"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
 msgid "Console"
 msgstr "Consòla"
 

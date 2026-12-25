@@ -382,6 +382,9 @@ msgstr "Anadi"
 msgid "View Options"
 msgstr "Wali tixtiṛiyin"
 
+msgid "Search Commands"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "Amsefrak n uɣbar"
 
