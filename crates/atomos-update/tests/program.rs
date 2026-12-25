@@ -93,27 +93,41 @@ fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
     let (status, said) = answered(&context, &["hardware"]);
     assert_eq!((status, said.as_str()), (0, ""), "held");
     let recorded = machine.updater().hardware().expect("recorded");
+    let processor = atomos_hardware::cpuid::Processor::detected();
+    assert_eq!((recorded.memory, recorded.cores), (2 << 30, 1));
     assert_eq!(
-        recorded,
-        atomos_hardware::inventory::Inventory {
-            memory: 2 << 30,
-            cores: 1,
-            capabilities: atomos_hardware::cpuid::capabilities()
-                .into_iter()
-                .chain([
-                    atomos_hardware::capability::Capability::Tpm2,
-                    atomos_hardware::capability::Capability::Uefi,
-                    atomos_hardware::capability::Capability::SecureBoot,
-                ])
-                .collect(),
-            secure_boot: atomos_hardware::sysfs::SecureBoot::On,
-            disks: vec![atomos_hardware::inventory::Disk {
-                name: "vda".to_owned(),
-                bytes: 32 << 30,
-                identity: "vda".to_owned(),
-                nvme: false,
-            }],
-            ports: vec!["enp0s2".to_owned()],
+        recorded.had(),
+        processor
+            .capabilities
+            .iter()
+            .copied()
+            .chain([
+                atomos_hardware::capability::Capability::Tpm2,
+                atomos_hardware::capability::Capability::Uefi,
+                atomos_hardware::capability::Capability::SecureBoot,
+            ])
+            .collect()
+    );
+    assert_eq!(recorded.secure_boot, atomos_hardware::sysfs::SecureBoot::On);
+    assert_eq!(
+        recorded.disks,
+        [atomos_hardware::inventory::Disk {
+            name: "vda".to_owned(),
+            bytes: 32 << 30,
+            identity: "vda".to_owned(),
+            nvme: false,
+        }]
+    );
+    assert_eq!(recorded.ports, ["enp0s2"]);
+    // The processor's flaws: its host's where it runs under a hypervisor,
+    // which a build VM's does; where it does not, this machine's kernel
+    // lists none.
+    assert_eq!(
+        recorded.flaws.word(),
+        if processor.hypervisor {
+            "host"
+        } else {
+            "not-reported"
         }
     );
     // Half a gibibyte, short of what the version that runs needs: a

@@ -121,7 +121,7 @@ that declines it.
 | configuration sense | The configuration says something it likely does not mean, or that the machine cannot keep |
 | not built yet | What the configuration says and nothing builds yet |
 | the run | What a command met on the machine it ran on, or did on its own: the archive, the cache, the files beside the configuration |
-| the hardware | A machine's hardware below what its image recommends: raised where the hardware is known -- by `atomos install`, `atomos doctor` and the machine before an update -- never by a build; `atomos install` writes nothing until it is acknowledged. Below the image's minimum, or with Secure Boot not enforced, it is refused |
+| the hardware | A machine's hardware below what its image recommends, or a finding of a rule of the hardware's ([the requirements](../requirements.md)): raised where the hardware is known -- by `atomos install`, `atomos doctor` and, for the dimensions, the machine before an update -- never by a build, and only on facts read where they are authoritative; `atomos install` writes nothing until it is acknowledged. Below the image's minimum, or with Secure Boot not enforced, it is refused |
 | the test | What a test could not show |
 | the scan | What a vulnerability scan could not show: a verdict it does not hold on all of an image |
 
@@ -214,6 +214,7 @@ Each held entry's own impact:
 | [`below-recommended-capabilities`](below-recommended-capabilities.md) | medium |
 | [`below-recommended-disks`](below-recommended-disks.md) | medium |
 | [`below-recommended-ports`](below-recommended-ports.md) | low |
+| [`processor-vulnerable`](processor-vulnerable.md) | high |
 
 ## Acknowledging a finding
 
@@ -402,6 +403,8 @@ rather than left to answer nothing:
 | [`below-recommended-capabilities`](below-recommended-capabilities.md) | the hardware | The machine lacks a capability its image recommends | held until acknowledged | -- |
 | [`below-recommended-disks`](below-recommended-disks.md) | the hardware | The machine has fewer or smaller disks than its image recommends | held until acknowledged | -- |
 | [`below-recommended-ports`](below-recommended-ports.md) | the hardware | The machine has fewer network ports than its image recommends | held until acknowledged | -- |
+| [`processor-vulnerable`](processor-vulnerable.md) | the hardware | The processor has a flaw the kernel leaves unmitigated | held until acknowledged | -- |
+| [`hardware-unread`](hardware-unread.md) | the hardware | A fact of the machine's hardware could not be read | operational | -- |
 | [`hardware-selection-not-detected`](hardware-selection-not-detected.md) | the hardware | The hardware selection was not detected on the machine that installs it | operational | -- |
 | [`not-tested`](not-tested.md) | the test | The image was built and not tested | operational | -- |
 | [`prober-doubts-itself`](prober-doubts-itself.md) | the test | The prober's claims about itself did not all hold | operational | -- |

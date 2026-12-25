@@ -19,6 +19,15 @@
 //!   listed. One shortfall says whatever of the two falls short;
 //! - **network ports**: at least as many wired ports.
 //!
+//! A capability a level asks for whose reading is not known -- not
+//! reported, unread, or a virtual machine's host's ([`crate::fact`]) -- is
+//! neither met nor short: it is listed as not judged, with why
+//! ([`Judgement::not_judged`]), and only where a level asks for it. Beyond
+//! the dimensions, each rule of [`crate::fitness::RULES`] that applies to
+//! the image judges what it reads, where that is known: its findings and
+//! what it could not judge join the same judgement (decision 0099 as
+//! amended 2026-12-24).
+//!
 //! **An update is held to what it adds** ([`for_an_update`], decision
 //! 0099). The version that runs proves the machine meets its own minimum
 //! -- it runs there -- so a shortfall of the new version's minimum that the
@@ -30,9 +39,12 @@
 //! what the new version asks beyond the running one, and the machine lacks,
 //! refuses it.
 
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 
 use crate::capability::Capability;
+use crate::fitness::{Finding, Image, NotJudged};
 use crate::inventory::Inventory;
 use crate::requirements::{
     Bound, Level, Requirements, gigabytes, gigabytes_down, mebibytes, mebibytes_down,
@@ -120,11 +132,17 @@ impl std::fmt::Display for Shortfall {
 }
 
 /// What a machine falls short of: every shortfall, of the minimum first,
-/// then of the recommended level where the minimum is met.
+/// then of the recommended level where the minimum is met; each finding of
+/// a rule; and what a level or a rule needed and could not judge.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct Judgement {
     /// Each shortfall, by level, then by dimension.
     pub shortfalls: Vec<Shortfall>,
+    /// Each finding of a rule that applies ([`crate::fitness::RULES`]).
+    pub findings: Vec<Finding>,
+    /// What a level asks for or a rule that applies reads, and is not known:
+    /// neither met nor short, said once.
+    pub not_judged: Vec<NotJudged>,
 }
 
 impl Judgement {
@@ -154,10 +172,51 @@ impl Judgement {
 
 /// `inventory` held to `requirements`: what it falls short of, the
 /// minimum's shortfalls first, and of the recommended level each dimension
-/// in which it meets the minimum and not the recommended.
+/// in which it meets the minimum and not the recommended; what each rule
+/// that applies to `image` -- what its configuration says, and whether it
+/// runs -- finds; and what neither could judge. A place that knows no
+/// image -- the unit that reads the hardware at every start, which
+/// holds the machine to the minimum of the version that runs -- passes
+/// none, and no rule is judged there.
 #[must_use]
-pub fn judged(requirements: &Requirements, inventory: &Inventory) -> Judgement {
-    judged_against(requirements, &inventory.level())
+pub fn judged(
+    requirements: &Requirements,
+    image: Option<&Image>,
+    inventory: &Inventory,
+) -> Judgement {
+    let unknown = not_known(inventory);
+    let mut judgement = judged_against(requirements, &inventory.level(), &unknown);
+    // Each once, by the lowest level that asks for it.
+    let mut asked = BTreeSet::new();
+    for (bound, level) in requirements.levels() {
+        for (capability, reading) in &inventory.capabilities {
+            if unknown.contains(capability)
+                && level.capabilities.contains(capability)
+                && asked.insert(*capability)
+            {
+                judgement
+                    .not_judged
+                    .push(NotJudged::of(capability.word(), bound.word(), reading));
+            }
+        }
+    }
+    if let Some(image) = image {
+        let (findings, not_judged) =
+            crate::fitness::judged_by(crate::fitness::RULES, image, inventory);
+        judgement.findings = findings;
+        judgement.not_judged.extend(not_judged);
+    }
+    judgement
+}
+
+/// The capabilities of `inventory` whose reading is not known.
+fn not_known(inventory: &Inventory) -> BTreeSet<Capability> {
+    inventory
+        .capabilities
+        .iter()
+        .filter(|(_, reading)| reading.known().is_none())
+        .map(|(capability, _)| *capability)
+        .collect()
 }
 
 /// A version held to a machine before it is written, that machine running
@@ -186,16 +245,22 @@ pub fn for_an_update(
     running: &Level,
 ) -> Update {
     let read = inventory.map_or_else(Level::default, Inventory::level);
+    let unknown = inventory.map_or_else(Default::default, not_known);
     Update {
-        judgement: judged_against(requirements, &read.at_least(running)),
-        contradicted: short_of(running, &read, Bound::Minimum),
+        judgement: judged_against(requirements, &read.at_least(running), &unknown),
+        contradicted: short_of(running, &read, Bound::Minimum, &unknown),
     }
 }
 
-/// What a machine that has `has` falls short of in `requirements`.
-fn judged_against(requirements: &Requirements, has: &Level) -> Judgement {
-    let minimum = short_of(&requirements.minimum, has, Bound::Minimum);
-    let recommended = short_of(&requirements.recommended, has, Bound::Recommended)
+/// What a machine that has `has` falls short of in `requirements`, the
+/// capabilities `unknown` judged neither way.
+fn judged_against(
+    requirements: &Requirements,
+    has: &Level,
+    unknown: &BTreeSet<Capability>,
+) -> Judgement {
+    let minimum = short_of(&requirements.minimum, has, Bound::Minimum, unknown);
+    let recommended = short_of(&requirements.recommended, has, Bound::Recommended, unknown)
         .into_iter()
         .filter(|shortfall| {
             !minimum
@@ -203,11 +268,20 @@ fn judged_against(requirements: &Requirements, has: &Level) -> Judgement {
                 .any(|refused| refused.dimension == shortfall.dimension)
         });
     let shortfalls = minimum.iter().cloned().chain(recommended).collect();
-    Judgement { shortfalls }
+    Judgement {
+        shortfalls,
+        ..Judgement::default()
+    }
 }
 
-/// Where a machine that has `has` falls short of `level`, by dimension.
-fn short_of(level: &Level, has: &Level, bound: Bound) -> Vec<Shortfall> {
+/// Where a machine that has `has` falls short of `level`, by dimension,
+/// the capabilities `unknown` judged neither way.
+fn short_of(
+    level: &Level,
+    has: &Level,
+    bound: Bound,
+    unknown: &BTreeSet<Capability>,
+) -> Vec<Shortfall> {
     let short = |dimension, needed: String, found: String| Shortfall {
         dimension,
         bound,
@@ -232,6 +306,7 @@ fn short_of(level: &Level, has: &Level, bound: Bound) -> Vec<Shortfall> {
     let missing: Vec<Capability> = level
         .capabilities
         .difference(&has.capabilities)
+        .filter(|capability| !unknown.contains(capability))
         .copied()
         .collect();
     if !missing.is_empty() {
@@ -318,11 +393,20 @@ mod tests {
 
     use super::{Dimension, Judgement, Shortfall, Update, for_an_update, judged};
     use crate::capability::Capability;
+    use crate::fact::{Known, Reading};
+    use crate::fitness::{Configuration, Image, NotJudged, Running};
+    use crate::inventory::tests::known;
     use crate::inventory::{Disk, Inventory};
     use crate::requirements::{Bound, Level, Requirements};
     use crate::sysfs::SecureBoot;
 
     const GIB: u64 = 1 << 30;
+
+    /// An image that takes the processors' microcode.
+    const TAKEN: Image = Image {
+        configuration: Configuration { microcode: true },
+        running: Running::Another,
+    };
     const GB: u64 = 1_000_000_000;
 
     fn requirements() -> Requirements {
@@ -349,12 +433,11 @@ mod tests {
         Inventory {
             memory: 8 * GIB,
             cores: 8,
-            capabilities: [
+            capabilities: known(&[
                 Capability::MicroarchitectureLevel,
                 Capability::Aes,
                 Capability::Tpm2,
-            ]
-            .into(),
+            ]),
             secure_boot: SecureBoot::Absent,
             disks: vec![
                 Disk {
@@ -371,12 +454,16 @@ mod tests {
                 },
             ],
             ports: vec!["eno1".to_owned(), "eno2".to_owned()],
+            flaws: Reading::Known(Known::read(Vec::new())),
         }
     }
 
     #[test]
     fn a_machine_that_meets_every_level_falls_short_of_nothing() {
-        assert_eq!(judged(&requirements(), &machine()), Judgement::default());
+        assert_eq!(
+            judged(&requirements(), Some(&TAKEN), &machine()),
+            Judgement::default()
+        );
         assert!(!Judgement::default().refuses());
     }
 
@@ -385,7 +472,7 @@ mod tests {
         let short = Inventory {
             memory: GIB + 1,
             cores: 1,
-            capabilities: [Capability::MicroarchitectureLevel].into(),
+            capabilities: known(&[Capability::MicroarchitectureLevel]),
             secure_boot: SecureBoot::Absent,
             disks: vec![Disk {
                 name: "sda".to_owned(),
@@ -394,8 +481,9 @@ mod tests {
                 nvme: false,
             }],
             ports: vec!["eno1".to_owned()],
+            flaws: Reading::Known(Known::read(Vec::new())),
         };
-        let judgement = judged(&requirements(), &short);
+        let judgement = judged(&requirements(), Some(&TAKEN), &short);
         assert!(judgement.refuses());
         assert_eq!(
             judgement.said(),
@@ -427,10 +515,10 @@ mod tests {
         let modest = Inventory {
             memory: 3 * GIB,
             cores: 2,
-            capabilities: [Capability::MicroarchitectureLevel, Capability::Tpm2].into(),
+            capabilities: known(&[Capability::MicroarchitectureLevel, Capability::Tpm2]),
             ..machine()
         };
-        let judgement = judged(&requirements(), &modest);
+        let judgement = judged(&requirements(), Some(&TAKEN), &modest);
         assert!(!judgement.refuses());
         assert_eq!(
             judgement
@@ -454,11 +542,11 @@ mod tests {
     fn the_largest_disk_asked_for_is_held_to_the_largest_there() {
         let mut swapped = machine();
         swapped.disks.reverse();
-        assert!(!judged(&requirements(), &swapped).refuses());
+        assert!(!judged(&requirements(), Some(&TAKEN), &swapped).refuses());
         let mut none = machine();
         none.disks.clear();
         assert_eq!(
-            judged(&requirements(), &none).shortfalls[0].found,
+            judged(&requirements(), Some(&TAKEN), &none).shortfalls[0].found,
             "no disk"
         );
     }
@@ -507,7 +595,7 @@ mod tests {
             (255 * GB, "an NVMe disk of 255.0 GB"),
             (256 * GB - 1, "an NVMe disk of 255.9 GB"),
         ] {
-            let judgement = judged(&plane(0), &with_disks(&[(bytes, true)]));
+            let judgement = judged(&plane(0), None, &with_disks(&[(bytes, true)]));
             assert!(judgement.refuses(), "{bytes}");
             assert_eq!(
                 judgement.shortfalls,
@@ -521,7 +609,7 @@ mod tests {
         }
         for bytes in [256 * GB, 512 * GB] {
             assert_eq!(
-                judged(&plane(0), &with_disks(&[(bytes, true)])),
+                judged(&plane(0), None, &with_disks(&[(bytes, true)])),
                 Judgement::default(),
                 "{bytes}"
             );
@@ -536,7 +624,7 @@ mod tests {
     /// Verifies: REQ-PLANE-15. Technique: partition. Oracle: specification.
     #[test]
     fn the_nvme_disk_asked_for_is_one_disk_on_nvme() {
-        let said = |disks: &[(u64, bool)]| judged(&plane(0), &with_disks(disks)).said();
+        let said = |disks: &[(u64, bool)]| judged(&plane(0), None, &with_disks(disks)).said();
         assert_eq!(
             said(&[(512 * GB, false)]),
             "disks: an NVMe disk of at least 256.0 GB at the minimum, and the machine has none \
@@ -552,7 +640,7 @@ mod tests {
         // saying both.
         let mut both = requirements();
         both.minimum.nvme = 256 * GB;
-        let judgement = judged(&both, &with_disks(&[(40 * GB, false)]));
+        let judgement = judged(&both, None, &with_disks(&[(40 * GB, false)]));
         assert_eq!(
             judgement
                 .below(Bound::Minimum)
@@ -564,7 +652,7 @@ mod tests {
             ]
         );
         // An NVMe disk the recommended level alone asks for is a warning.
-        let judgement = judged(&plane(512 * GB), &with_disks(&[(256 * GB, true)]));
+        let judgement = judged(&plane(512 * GB), None, &with_disks(&[(256 * GB, true)]));
         assert!(!judgement.refuses());
         assert_eq!(
             judgement.said(),
@@ -602,7 +690,7 @@ mod tests {
         // platform changed -- and the version that runs needs one: the
         // update, which needs one too, is written, and the TPM said.
         let misread = Inventory {
-            capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
+            capabilities: known(&[Capability::MicroarchitectureLevel, Capability::Aes]),
             ..machine()
         };
         let running = requirements().minimum;
@@ -648,6 +736,95 @@ mod tests {
         );
     }
 
+    /// Requirement: D-20261224-0220 item 2 -- a capability not known is
+    /// neither met nor short, and is said once, by the lowest level that
+    /// asks for it, only where a level does. Technique: equivalence
+    /// partitioning over the three states that are not known, a capability
+    /// asked at both levels, at one, and at none. Oracle: decision 0099 as
+    /// amended 2026-12-24 (`not_judged`).
+    #[test]
+    fn a_capability_not_known_is_neither_met_nor_short_and_said_once() {
+        let mut unread = machine();
+        unread.capabilities.insert(
+            Capability::Tpm2,
+            Reading::NotReported("no driver says".into()),
+        );
+        unread.capabilities.insert(Capability::Aes, Reading::Host);
+        unread
+            .capabilities
+            .insert(Capability::Iommu, Reading::Unread("sys/kernel".into()));
+        let mut both = requirements();
+        both.recommended.capabilities.insert(Capability::Tpm2);
+        let judgement = judged(&both, Some(&TAKEN), &unread);
+        assert!(!judgement.refuses(), "{judgement:?}");
+        assert_eq!(judgement.shortfalls, []);
+        assert_eq!(
+            judgement.not_judged,
+            [
+                NotJudged::of(
+                    "tpm-2.0",
+                    "minimum",
+                    &unread.capabilities[&Capability::Tpm2]
+                ),
+                NotJudged::of("aes", "recommended", &Reading::<bool>::Host),
+            ]
+        );
+        assert_eq!(judgement.findings, []);
+        // An update is held to it the same way: neither refused nor
+        // contradicted by what is not known.
+        let update = for_an_update(&both, Some(&unread), &both.minimum);
+        assert_eq!(update, Update::default());
+        let json = serde_json::to_string(&judgement).expect("JSON");
+        assert!(
+            json.contains(r#""not_judged":[{"subject":"tpm-2.0","needed_by":"minimum","state":"not-reported","why":"not reported: no driver says"}"#),
+            "{json}"
+        );
+    }
+
+    /// Requirement: D-20261224-0220 item 4 -- the rules' findings join the
+    /// one comparison. Technique: equivalence partitioning, the processor's
+    /// flaws known and unmitigated, and a virtual machine's. Oracle: the
+    /// rule table ([`crate::fitness::RULES`]).
+    #[test]
+    fn the_rules_findings_and_what_they_could_not_judge_join_the_judgement() {
+        let vulnerable = Inventory {
+            flaws: Reading::Known(Known::read(vec![crate::fitness::tests::flaw(
+                "spec_store_bypass",
+                "Vulnerable",
+            )])),
+            ..machine()
+        };
+        let judgement = judged(&requirements(), Some(&TAKEN), &vulnerable);
+        assert!(!judgement.refuses());
+        assert_eq!(
+            judgement
+                .findings
+                .iter()
+                .map(|finding| finding.rule().id)
+                .collect::<Vec<_>>(),
+            ["processor-vulnerable"]
+        );
+        // Where no configuration is known, no rule is judged.
+        assert_eq!(
+            judged(&requirements(), None, &vulnerable),
+            Judgement::default()
+        );
+        let guest = Inventory {
+            flaws: Reading::Host,
+            ..machine()
+        };
+        let judgement = judged(&requirements(), Some(&TAKEN), &guest);
+        assert_eq!(judgement.findings, []);
+        assert_eq!(
+            judgement.not_judged,
+            [NotJudged::of(
+                "the processor's flaws",
+                "processor-vulnerable",
+                &guest.flaws
+            )]
+        );
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
@@ -658,10 +835,10 @@ mod tests {
         ) {
             let base = Inventory { memory, cores, ..machine() };
             let more = Inventory { memory: memory + extra, cores: cores + 1, ..machine() };
-            let before = judged(&requirements(), &base).shortfalls.len();
-            let after = judged(&requirements(), &more).shortfalls.len();
+            let before = judged(&requirements(), Some(&TAKEN), &base).shortfalls.len();
+            let after = judged(&requirements(), Some(&TAKEN), &more).shortfalls.len();
             prop_assert!(after <= before);
-            prop_assert_eq!(judged(&requirements(), &base).refuses(), memory < 2 * GIB);
+            prop_assert_eq!(judged(&requirements(), Some(&TAKEN), &base).refuses(), memory < 2 * GIB);
         }
     }
 }
