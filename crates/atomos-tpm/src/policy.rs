@@ -31,7 +31,7 @@
 //! (`/run/systemd/tpm2-pcr-signature.json`, which `atomos-init` puts there):
 //! [`Moment::steps`].
 
-use atomos_cryptography::digest::Sha256;
+use atomos_cryptography::digest::{Hashing, Standard};
 use atomos_cryptography::tpm::{Authorization, SHA256_BANK, Step, Tpm, attribute};
 use atomos_init::sealed_key::{BOUND, POLICED};
 
@@ -77,11 +77,11 @@ pub fn policy_pcr(before: &[u8; 32], pcrs: &[u8], values: &[[u8; 32]]) -> [u8; 3
             .filter(|&&pcr| usize::from(pcr / 8) == index)
             .fold(0, |byte, pcr| byte | 1 << (pcr % 8));
     }
-    let mut concatenated = Sha256::new();
+    let mut concatenated = Hashing::standard(Standard::TpmPolicy);
     for value in values {
         concatenated.update(value);
     }
-    let mut digest = Sha256::new();
+    let mut digest = Hashing::standard(Standard::TpmPolicy);
     digest.update(before);
     digest.update(&POLICY_PCR.to_be_bytes());
     // TPML_PCR_SELECTION: one selection, the bank, three bytes of bitmap.
@@ -161,7 +161,10 @@ impl PolicyKey {
         public.extend_from_slice(&length.to_be_bytes());
         public.extend_from_slice(&self.modulus);
         let mut name = SHA256_ALGORITHM.to_be_bytes().to_vec();
-        name.extend_from_slice(&atomos_cryptography::digest::sha256(&public));
+        name.extend_from_slice(&atomos_cryptography::digest::standard(
+            Standard::TpmName,
+            &public,
+        ));
         name
     }
 }
@@ -233,11 +236,11 @@ impl Moment {
     pub fn digest(&self) -> [u8; 32] {
         // PolicyAuthorize: PolicyUpdate(CC, keyName, policyRef) from a
         // digest reset to noughts.
-        let mut authorised = Sha256::new();
+        let mut authorised = Hashing::standard(Standard::TpmPolicy);
         authorised.update(&[0u8; 32]);
         authorised.update(&POLICY_AUTHORISE.to_be_bytes());
         authorised.update(&self.key.name());
-        let mut referenced = Sha256::new();
+        let mut referenced = Hashing::standard(Standard::TpmPolicy);
         referenced.update(&authorised.finish());
         let authorised = referenced.finish();
         policy_pcr(&authorised, &pcrs(BOUND), &self.bound())

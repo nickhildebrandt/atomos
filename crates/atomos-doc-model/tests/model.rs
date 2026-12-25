@@ -702,7 +702,9 @@ fn every_variant_is_read_back_and_one_the_model_does_not_have_is_refused() {
         .expect("the design");
     assert_eq!(
         document.design_digest(),
-        atomos_cryptography::digest::sha512(atomos_doc_model::json::write(design).as_bytes())
+        atomos_cryptography::digest::content_sha512(
+            atomos_doc_model::json::write(design).as_bytes()
+        )
     );
     assert_eq!(atomos_doc_model::read(canonical.as_bytes()), Ok(document));
     for (name, other) in [
