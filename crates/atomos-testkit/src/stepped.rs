@@ -28,17 +28,20 @@ pub const STEPPED_AT: u64 = 1_797_978_554_334_872;
 pub const SET_AT: u64 = 1_796_083_200_500_000;
 
 /// A boot whose clock the time service found right and told synchronised:
-/// a kernel line, the steerer's `the clock is now synchronised, no leap
-/// second ahead`, a line of another unit.
+/// a kernel line, the steerer's record of the clock's status,
+/// synchronised (`clock-status-set`), a line of another unit.
 pub const SET: &[u8] = include_bytes!("../data/journal/set.journal");
 
 /// A boot whose clock started at [`RAISED`] and which the time service
 /// stepped by [`STEP`]: a kernel line and a unit's line stamped before the
-/// step, another unit's line saying a step back that never was, and two
-/// under the steerer's unit that are none of its own -- root's, whose
-/// stream's header named the unit, and one by a datagram --, the steerer's
-/// step and state, a refusal of the steerer's that records nothing, and a
-/// line after them. The steerer's lines come by its stream from its
+/// step, another unit's entry of the step's message saying a step back
+/// that never was, and two more of it under the steerer's unit that are
+/// none of its own -- root's, by its own number, and one by a stream, not
+/// the way the steerer says its records --, the steerer's records of its
+/// step and the clock's status, a refusal of the steerer's that records
+/// nothing, an entry of the steerer's of the step's message without the
+/// field of its step, which records nothing either, and a line after them.
+/// The steerer's records come by journald's native protocol from its
 /// account, numbered 469 (decision 0295).
 pub const STEPPED: &[u8] = include_bytes!("../data/journal/stepped.journal");
 
