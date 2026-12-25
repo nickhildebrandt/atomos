@@ -34,12 +34,49 @@ use std::collections::BTreeSet;
 use crate::capability::Capability;
 use crate::level::BASELINE;
 
-/// What the processor this runs on offers a program, of the capabilities
-/// that are the processor's: the baseline's level and AES-NI with
-/// PCLMULQDQ.
-#[must_use]
-pub fn capabilities() -> BTreeSet<Capability> {
-    of(&Features::detected())
+/// What the processor a machine runs on answers of itself: what it offers a
+/// program and whether it says it runs under a hypervisor.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Processor {
+    /// Of the capabilities that are the processor's, those it has: the
+    /// baseline's level and AES-NI with PCLMULQDQ.
+    pub capabilities: BTreeSet<Capability>,
+    /// Whether it sets the bit a hypervisor sets for its guests, leaf 1's
+    /// ECX bit 31 -- which the processor itself always answers nought
+    /// (Intel's Software Developer's Manual, volume 2A, CPUID, table 3-10:
+    /// "Not Used. Always returns 0"; the kernel's `X86_FEATURE_HYPERVISOR`).
+    /// A hypervisor may hide it: where it is set the machine is a virtual
+    /// one, where it is not that is only probable ([`crate::hypervisor`]).
+    pub hypervisor: bool,
+}
+
+impl Processor {
+    /// What the processor this runs on answers.
+    #[cfg(target_arch = "x86_64")]
+    #[must_use]
+    pub fn detected() -> Self {
+        Self::answered(|leaf, sub| {
+            let said = std::arch::x86_64::__cpuid_count(leaf, sub);
+            [said.eax, said.ebx, said.ecx, said.edx]
+        })
+    }
+
+    /// Nothing, on a processor of no x86.
+    #[cfg(not(target_arch = "x86_64"))]
+    #[must_use]
+    pub fn detected() -> Self {
+        Self::answered(|_, _| [0; 4])
+    }
+
+    /// What one that answers CPUID as `ask` does says of itself.
+    #[must_use]
+    pub fn answered(ask: impl Fn(u32, u32) -> [u32; 4]) -> Self {
+        let [_, _, one, _] = ask(1, 0);
+        Self {
+            capabilities: of(&Features::answered(&ask)),
+            hypervisor: one >> 31 & 1 == 1,
+        }
+    }
 }
 
 /// The processor's features a capability is read from: one flag each, as
@@ -275,7 +312,7 @@ pub(crate) fn haswell() -> Features {
 
 #[cfg(test)]
 mod tests {
-    use super::{Features, Identity, haswell, of};
+    use super::{Features, Identity, Processor, haswell, of};
     use crate::capability::Capability;
 
     #[test]
@@ -392,7 +429,32 @@ mod tests {
     fn this_processor_answers_what_its_build_assumes() {
         // atomos is compiled for the baseline (CONTRIBUTING §5): the
         // processor that runs this test has it, and says so.
-        assert!(super::capabilities().contains(&Capability::MicroarchitectureLevel));
-        assert_eq!(super::capabilities(), of(&Features::detected()));
+        let detected = Processor::detected();
+        assert!(
+            detected
+                .capabilities
+                .contains(&Capability::MicroarchitectureLevel)
+        );
+        assert_eq!(detected.capabilities, of(&Features::detected()));
+    }
+
+    /// Requirement: D-20261224-0220 -- a virtual machine is told by the
+    /// processor's own answer where it gives it. Technique: equivalence
+    /// partitioning, the hypervisor bit set and not, on the same features.
+    /// Oracle: Intel's SDM volume 2A, CPUID leaf 1, ECX bit 31.
+    #[test]
+    fn a_processor_says_a_hypervisor_by_leaf_one_s_highest_bit() {
+        let answering = |ecx: u32| {
+            move |leaf: u32, _: u32| match leaf {
+                1 => [0, 0, ecx, 0],
+                _ => [0; 4],
+            }
+        };
+        let guest = Processor::answered(answering(1 << 31 | 1 << 25 | 1 << 1));
+        assert!(guest.hypervisor);
+        assert_eq!(guest.capabilities, [Capability::Aes].into());
+        let bare = Processor::answered(answering(1 << 25 | 1 << 1));
+        assert!(!bare.hypervisor);
+        assert_eq!(bare.capabilities, guest.capabilities);
     }
 }
