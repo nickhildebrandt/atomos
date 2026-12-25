@@ -11573,7 +11573,7 @@ The image lays the schemas with the app, so the image is damaged or incomplete: 
 
 ### What it says
 
-Each page of Settings shows and changes what a service holds: the network manager, Bluetooth, the power service, the sound server, timedated, localed, AccountsService. The one the entry names could not be followed, asked or read again, for the reason it says: it refuses the person's account, or does not answer. The page says the service cannot be reached, or shows what it held before, and follows the service again as it comes back.
+Each page of Settings shows and changes what a service holds: the network manager, Bluetooth, the power service, the sound server, the time service, localed, AccountsService. The one the entry names could not be followed, asked or read again, for the reason it says: it refuses the person's account, or does not answer. The page says the service cannot be reached, or shows what it held before, and follows the service again as it comes back.
 
 ### What to do
 
