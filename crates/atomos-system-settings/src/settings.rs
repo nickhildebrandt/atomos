@@ -6,9 +6,8 @@
 //! interface settings, whose clock format the Date & Time page chooses.
 //!
 //! Upstream keeps the last panel shown and the window's state; the window's
-//! size and whether it is maximised are the kit's keys
-//! (`atomos_desktop_kit::window_state`), as every app of the desktop keeps
-//! them.
+//! size and whether it is maximised are the compositor's to keep, as every
+//! window's (decision 0361).
 
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
