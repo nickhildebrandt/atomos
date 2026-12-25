@@ -1226,6 +1226,43 @@ messages! {
                  set the vault's entry, so that it is not dialled without end.",
         finding: None,
     };
+
+    /// The expiry watch's timers failed, and are made anew.
+    KEYRING_WATCH_TIMERS_FAILED = {
+        id: "keyring-watch-timers-failed",
+        message_id: 0x5761_45a9_7517_44ee_aec7_daf2_e9c6_b21b,
+        kind: Operational,
+        category: Security,
+        title: "The expiry watch's timers failed, and are made anew",
+        explanation: "The expiry watch waits for what comes due on two timers \
+                      of the wall clock, woken as the clock is set. One of them could not be set, waited on or read, \
+                      as the entry says: both are made anew, once, and the \
+                      watch goes on with them.",
+        remedy: "Nothing, where no `keyring-watch-ended` follows; where this \
+                 is said again and again, the entry says what the kernel \
+                 answered.",
+        finding: None,
+    };
+
+    /// The expiry watch ended: its timers failed and none were made anew
+    /// that kept a wait.
+    KEYRING_WATCH_ENDED = {
+        id: "keyring-watch-ended",
+        message_id: 0x7347_3b26_d8e2_46d0_bef6_0c74_ec5a_a012,
+        kind: Operational,
+        category: Security,
+        title: "The expiry watch ended, and looks again only when the keyring starts",
+        explanation: "The expiry watch over the authorities the keyring \
+                      issues from and the certificates it issued ended: its \
+                      timers failed, and those made anew failed too before \
+                      they kept a wait, or the kernel made none anew, as the \
+                      entry says. An authority about to end is not said, and \
+                      a certificate is not issued again, until the keyring \
+                      starts again.",
+        remedy: "Restart atomos-keyring.service, or the machine; where the \
+                 watch ends again, the entry says what the kernel answered.",
+        finding: None,
+    };
 }
 
 /// How the keyring's line saying that it gave the network `name` its
