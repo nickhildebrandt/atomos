@@ -59,22 +59,6 @@ fn a_command_line_that_does_not_read_ends_with_two_and_says_why() {
 }
 
 #[test]
-fn the_program_links_the_c_library_s_own_parts_and_journald_s_decompressors() {
-    let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
-    assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
-    assert_eq!(
-        linked.libraries,
-        [
-            "libc.so.6",
-            "libgcc_s.so.1",
-            "liblzma.so.5",
-            "libm.so.6",
-            "libzstd.so.1"
-        ]
-    );
-}
-
-#[test]
 fn a_claim_asked_of_a_laid_out_machine_answers_its_record_and_says_the_journal_was_not_there() {
     // A machine with no camera at all: the claim fails, and says why.
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");

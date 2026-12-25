@@ -1804,7 +1804,6 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-kernel-modules",
- "atomos-keyring",
  "atomos-mdns",
  "atomos-modulekit",
  "atomos-node",

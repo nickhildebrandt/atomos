@@ -58,8 +58,7 @@ ureq = { workspace = true }
 # The TLS server of the publisher that answers every fetch at once, so that
 # the service's memory is measured at its worst.
 atomos-cryptography = { workspace = true }
-# What the program is linked against, how long a test waits, and the
-# publisher MET is stood for by.
+# How long a test waits, and the publisher MET is stood for by.
 atomos-testkit = { workspace = true }
 # Its readers and the cell held to any input (§7); the afl targets are
 # fuzz/targets/read_forecasts_*.rs.

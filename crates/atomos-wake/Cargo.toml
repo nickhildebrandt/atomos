@@ -12,6 +12,7 @@ description = "The one process that holds CAP_WAKE_ALARM (decision 0138): a susp
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [dependencies]

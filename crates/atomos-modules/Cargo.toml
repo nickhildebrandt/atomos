@@ -196,9 +196,6 @@ atomos-engine = { workspace = true }
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
 atomos-init = { workspace = true }
-# The libraries the keyring is linked against, which the keyring module's
-# oracle asks Debian about: held in one place with the program's own test.
-atomos-keyring = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }

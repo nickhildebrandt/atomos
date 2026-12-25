@@ -4,10 +4,10 @@
 //! The claims it is booted for are made in `atomos-config` and answered on the
 //! machine by `atomos-testd`; this is what gets them there. And the
 //! configurations tests build: the schema's pairwise [`variants`], each the
-//! project of one machine a command reads. And what a program is
-//! [`linked`] against. And a server that says something before its first
-//! word, [`prefaced`]. And an [`executable`] a test puts in place, written
-//! so that starting it is never refused as busy. And a server a test starts,
+//! project of one machine a command reads. And a server that says
+//! something before its first word, [`prefaced`]. And an [`executable`] a
+//! test puts in place, written so that starting it is never refused as
+//! busy. And a server a test starts,
 //! proven to be [`listening`] on a port of its own, by the [`sockets`] the
 //! kernel lists on the port. And the [`processes`] a test's process
 //! started, and theirs, by which a test finds its own. And documents
@@ -100,7 +100,6 @@ pub mod hosted;
 pub mod ipp;
 pub mod journal_files;
 pub mod kernel_module;
-pub mod linked;
 pub mod listening;
 pub mod logind;
 pub mod measured;

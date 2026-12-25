@@ -69,8 +69,7 @@ thiserror = { workspace = true }
 # The supplicant's name a test plays, named as wpa_supplicant's (decision
 # 0319).
 atomos-namespace = { workspace = true }
-# The program run to its end, and what it is linked against (decision
-# 0039).
+# The program run to its end.
 atomos-testkit = { workspace = true }
 # Property tests over the readers and the judgements (§7).
 proptest = { workspace = true }

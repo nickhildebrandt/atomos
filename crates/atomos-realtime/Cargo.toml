@@ -12,6 +12,7 @@ description = "The one process that holds CAP_SYS_NICE (decision 0253): realtime
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [dependencies]

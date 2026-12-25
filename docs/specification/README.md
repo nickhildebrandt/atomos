@@ -1553,6 +1553,9 @@ at the rates that measurement assumes.
 | crates/atomos-printd/src/service.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | whose jobs a caller sees and cancels, and to which printer a job goes, so an error shows or ends another person's document |
 | crates/atomos-printd/src/serving.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | the socket's connections, each caller named by the kernel; a fault refuses a caller, visibly |
 | crates/atomos-programs/ | major | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md); M15.101 | the one table of atomos's programs: each program's place, data and needs, and which an image carries; a fault lays a program in the wrong place or leaves it out, visible at the build and in the record |
+| crates/atomos-programs/src/lib.rs | major | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md); M15.101 | each program's role, place and data, and the sets the roots take |
+| crates/atomos-programs/src/linkage.rs | critical | REQ-BUILD-15; REQ-DEP-6 | the judgement of a shipped program's build against the libraries its crate declares; a fault passes the effect stage over a library compiled in or a foreign loader |
+| crates/atomos-programs/src/table.rs | major | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md); M15.101 | the generated table: every program's facts, and every shipped program's declared libraries |
 | crates/atomos-provider-simulator/ | major | Q-157; [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the provider `atomos test` dials, test code linked into atomos's command line; a failure fails the operator's test visibly |
 | crates/atomos-publicsuffix/ | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0207](../decisions/0207-the-time-service.md) | the Public Suffix List, read once for every crate that judges a domain; its critical module is named |
 | crates/atomos-publicsuffix/src/lib.rs | critical | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0207](../decisions/0207-the-time-service.md) | refuses a domain on the Public Suffix List; a fault lets a network make the machine resolve its names under a domain anybody can register |
@@ -1811,7 +1814,6 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
 | crates/atomos-testkit/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |
 | crates/atomos-testkit/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |
-| crates/atomos-testkit/src/linked.rs | minor | CONTRIBUTING §7 | what a program is linked against |
 | crates/atomos-testkit/src/listening.rs | minor | CONTRIBUTING §7 | a test's server on a port of its own |
 | crates/atomos-testkit/src/logind/ | minor | CONTRIBUTING §7; [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); M0.248 | logind of a test's own, held to systemd's interface by an oracle test; test plumbing |
 | crates/atomos-testkit/src/measured.rs | minor | M0.101 | a measured run of the acceptance tests |

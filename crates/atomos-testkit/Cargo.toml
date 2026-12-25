@@ -43,9 +43,12 @@ atomos-device-simulator = { workspace = true }
 # a network of a test's own read, and their answers (network_namespace).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
-# What a program is linked against, from its ELF header. §5 permits exactly
-# this edge, and only here: atomos-testkit holds the harness, so it may
-# depend on the crates it boots.
+# The one reader of ELF (M15.62): what a test's initramfs lays of the build
+# machine's to start a program, found by the loader's search; and the disks,
+# partition tables, ESPs, initramfs and boot entries the acceptance tests
+# lay out and read back, by the image's own writers and readers. §5 permits
+# exactly this edge: atomos-testkit holds the harness, so it may depend on
+# the crates it boots.
 atomos-image = { workspace = true }
 # A failure to accept a connection, waited out as every server of atomos's
 # waits it out: the directory the harness serves a guest over HTTP.

@@ -2113,7 +2113,8 @@ fn section_of(image: &[u8], section: Section) -> Result<&[u8], Error> {
 /// the image's archive has its own ([`COMMAND_LINE`]). What the test asks it is what the
 /// image carries; the daemon is `testd`, which needs the C library, the GCC
 /// runtime the C library itself depends on, and OpenSSL's libraries, which
-/// systemd depends on -- and so starts in every image (its `tests/linked.rs`).
+/// systemd depends on -- and so starts in every image (its `libraries` in
+/// its manifest, held on the release's bytes).
 ///
 /// Unsigned: a test image is no machine's, and the signature of the one it
 /// was made from covers bytes it no longer has.
