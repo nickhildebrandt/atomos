@@ -10,14 +10,16 @@
 //! or destroy, and thinned. The vault, which opens at boot however it opens,
 //! gives the units their keys.
 
+use atomos_backup_moment::SNAPSHOT_PREFIX;
+
 use super::{Breaker, Check, DropIn, Expectation, Level, Origin, Section, quoted, reading};
 use crate::schema::Config;
 use crate::schema::backup::{
     ALLOWED_SIGNERS, Backup, DATASETS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, Holding,
     MARKED_MOMENT, MOMENT, NAMESPACE, NOTHING_TO_FETCH, PORT, PULLED, READ_WHOLE, RECEIVED,
-    RECEIVED_AT, RECEIVES, SENDS, SETTINGS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOT_PREFIX, SNAPSHOTS,
-    SNAPSHOTTED, STAGING, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim,
-    release_unit, snapshot_unit,
+    RECEIVED_AT, RECEIVES, SENDS, SETTINGS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED,
+    STAGING, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim, release_unit,
+    snapshot_unit,
 };
 
 /// What the machine's backup claims: as a machine backed up, and as a hub.
