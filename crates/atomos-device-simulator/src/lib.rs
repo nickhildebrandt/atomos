@@ -328,6 +328,45 @@ impl<S: Send + 'static> DeviceServer<S> {
         answering: Answering<S>,
     ) -> Result<Self, Unstarted> {
         let server = name.map(certified).transpose()?;
+        Self::serving(
+            address,
+            state,
+            (server, name.unwrap_or_default()),
+            manner,
+            answering,
+        )
+    }
+
+    /// `state` served by `answering` in `manner` at `address` -- port 0 one
+    /// the kernel picks, read back -- over TLS as `tls` presents it: under
+    /// a certificate the test made itself, for what a self-certified
+    /// server's would not name -- an address, which a certificate names
+    /// apart from a host's name (RFC 5280 section 4.2.1.6). It has no name
+    /// of its own to present another certificate for.
+    ///
+    /// # Errors
+    ///
+    /// [`Unstarted`] where `address` cannot be listened on.
+    pub fn presenting(
+        address: SocketAddr,
+        state: S,
+        tls: Server,
+        manner: Manner,
+        answering: Answering<S>,
+    ) -> Result<Self, Unstarted> {
+        Self::serving(address, state, (Some(tls), ""), manner, answering)
+    }
+
+    /// `state` served by `answering` in `manner` at `address`, over the
+    /// server's TLS where one is given and plain HTTP where not, under the
+    /// name given with it.
+    fn serving(
+        address: SocketAddr,
+        state: S,
+        (server, name): (Option<Server>, &str),
+        manner: Manner,
+        answering: Answering<S>,
+    ) -> Result<Self, Unstarted> {
         let bound = bound(address)?;
         let pem = server
             .as_ref()
@@ -341,7 +380,7 @@ impl<S: Send + 'static> DeviceServer<S> {
         let changed = Arc::new(Condvar::new());
         let listening = accepting(bound, &shared, &changed, answering);
         Ok(Self {
-            name: name.unwrap_or_default().to_owned(),
+            name: name.to_owned(),
             pem,
             fingerprint,
             shared,

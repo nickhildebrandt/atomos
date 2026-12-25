@@ -549,6 +549,7 @@ mod tests {
 
     use atomos_dyndns::dyndns2::Outcome;
     use atomos_dyndns::settings::Source;
+    use atomos_testkit::dyndns2::{Credentials, Provider};
 
     use super::{Error, Keeper, Kept, PATIENCE, RECHECK, RETRY, Record, SPACING, secret, serve};
 
@@ -1074,6 +1075,10 @@ mod tests {
     /// where its directory is.
     const INSIDE: &str = "ATOMOS_DYNDNS_ORACLE_INSIDE";
 
+    /// The file of the test's directory the provider's authority is written
+    /// to: what the loop's `SSL_CERT_FILE` names.
+    const AUTHORITY: &str = "authority.pem";
+
     /// The test's full name, for it to run itself again inside.
     const NAMESPACED: &str =
         "tests::namespace_changes_within_the_spacing_are_kept_once_when_it_is_over";
@@ -1125,8 +1130,8 @@ mod tests {
             }
         }
 
-        /// Until the provider wrote down `count` updates: it writes one once
-        /// it has answered it, so heard before the loop said it, or after.
+        /// Until the provider handed on `count` updates: it hands one on as
+        /// it answers it, so heard before the loop said it, or after.
         fn asked(&mut self, count: usize) {
             while self.updates().len() < count {
                 self.until(|line| line.starts_with("provider: /"));
@@ -1165,10 +1170,10 @@ mod tests {
     }
 
     /// The loop itself, in a network of its own, against a dyndns2 provider
-    /// on the loopback (`tests/fixtures/dyndns2/provider.py`, over HTTPS with
-    /// a certificate the loop is told to trust): an address the kernel
-    /// announces is kept no sooner than the spacing after the last update,
-    /// as the address it is then -- once, however many changes and
+    /// on the loopback (`atomos_testkit::dyndns2`, a thread of the test's,
+    /// over HTTPS under an authority the loop is told to trust): an address
+    /// the kernel announces is kept no sooner than the spacing after the last
+    /// update, as the address it is then -- once, however many changes and
     /// announcements come within it, a flood among them that neither stops
     /// the loop nor is kept -- and when the spacing is over the loop wakes
     /// for it by itself. The loop's clock is the test's, and stands still
@@ -1183,7 +1188,7 @@ mod tests {
     /// from the loop's own wait ending, which the test asserts. Each step
     /// waits on what the loop or the provider says, never on a time.
     #[test]
-    #[ignore = "an oracle: needs unshare, ip, python3 and openssl, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs unshare and ip, and the mechanism stage runs it"]
     fn namespace_changes_within_the_spacing_are_kept_once_when_it_is_over() {
         use atomos_testkit::timeout::Timeout;
 
@@ -1193,29 +1198,6 @@ mod tests {
         }
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
-        // The provider's certificate, for its address, which the loop trusts.
-        let made = atomos_testkit::run::command("openssl")
-            .args([
-                "req",
-                "-x509",
-                "-newkey",
-                "ec",
-                "-pkeyopt",
-                "ec_paramgen_curve:P-256",
-            ])
-            .args(["-nodes", "-days", "2", "-subj", "/CN=127.0.0.1"])
-            .args(["-addext", "subjectAltName=IP:127.0.0.1"])
-            .arg("-keyout")
-            .arg(at.join("provider.key"))
-            .arg("-out")
-            .arg(at.join("provider.crt"))
-            .output()
-            .expect("openssl runs");
-        assert!(
-            made.status.success(),
-            "{}",
-            String::from_utf8_lossy(&made.stderr)
-        );
         // A process namespace of its own as well: the provider goes with the
         // test, however it ends.
         let out = atomos_testkit::run::command("timeout")
@@ -1240,7 +1222,7 @@ mod tests {
             ))
             .arg(std::env::current_exe().expect("the test's own binary"))
             .env(INSIDE, at)
-            .env("SSL_CERT_FILE", at.join("provider.crt"))
+            .env("SSL_CERT_FILE", at.join(AUTHORITY))
             .output()
             .expect("timeout and unshare are installed");
         let said = format!(
@@ -1253,39 +1235,27 @@ mod tests {
         print!("{said}");
     }
 
-    /// The provider, started with the certificate in `at`: each line it
-    /// writes on standard error handed to `said`.
-    fn https_provider(
-        at: &std::path::Path,
-        said: std::sync::mpsc::Sender<String>,
-    ) -> std::process::Child {
-        use std::io::BufRead as _;
-
-        let mut provider = atomos_testkit::run::command("python3")
-            .arg(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/tests/fixtures/dyndns2/provider.py"
-            ))
-            .arg(at.join("provider.crt"))
-            .arg(at.join("provider.key"))
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .expect("python3 runs");
-        let asked = provider.stderr.take().expect("its standard error");
-        std::thread::spawn(move || {
-            for line in std::io::BufReader::new(asked).lines().map_while(Result::ok) {
-                if said.send(format!("provider: {line}")).is_err() {
-                    break;
-                }
-            }
-        });
-        provider
-    }
-
     /// How far short of the spacing's end the test sets the loop's clock
     /// before the last change: the wait the loop is left with once the clock
     /// runs, which ends by itself.
     const LEFT: Duration = Duration::from_secs(2);
+
+    /// The provider, under credentials for its address: its authority, the
+    /// root the loop trusts, written in `at` where `SSL_CERT_FILE` names it
+    /// before the loop makes its client, which reads it then. Listening once
+    /// started: each update it is asked handed to `said` as
+    /// `provider: <its target>`.
+    fn trusted_provider(at: &std::path::Path, said: std::sync::mpsc::Sender<String>) -> Provider {
+        let credentials = Credentials::made().unwrap_or_else(|error| {
+            panic!("the provider's credentials: {}", atomos_error::said(&error))
+        });
+        std::fs::write(at.join(AUTHORITY), credentials.authority())
+            .unwrap_or_else(|error| panic!("the authority: {}", atomos_error::said(&error)));
+        Provider::start(&credentials, move |target| {
+            said.send(format!("provider: {target}")).unwrap_or(());
+        })
+        .unwrap_or_else(|error| panic!("the provider: {}", atomos_error::said(&error)))
+    }
 
     /// The test inside its namespace, in `at`.
     fn inside(at: &std::path::Path) {
@@ -1301,8 +1271,8 @@ mod tests {
             start,
             end: start + Timeout::Answer.duration(),
         };
-        let mut provider = https_provider(at, said.clone());
-        heard.until(|line| line == "provider: listening");
+        let provider = trusted_provider(at, said.clone());
+        let server = provider.update_url();
 
         // The loop, on a clock of the test's: `base`, as far on from it as
         // the test set it, and, once the test sets it running, as far again
@@ -1311,10 +1281,10 @@ mod tests {
         let moved: Arc<Mutex<(Duration, Option<Instant>)>> = Arc::default();
         let clock = Arc::clone(&moved);
         let program = std::thread::spawn(move || {
-            let settings = atomos_dyndns::settings::read(
-                "protocol dyndns2\nserver https://127.0.0.1:8053/nic/update\nusername office\n\
-                 domain office.example.com\ninterface uplink\n",
-            )
+            let settings = atomos_dyndns::settings::read(&format!(
+                "protocol dyndns2\nserver {server}\nusername office\n\
+                 domain office.example.com\ninterface uplink\n"
+            ))
             .expect("the settings");
             let keeper = Keeper::new(&settings, &"secret".into()).expect("a keeper");
             let now = move || {
@@ -1405,7 +1375,6 @@ mod tests {
             "the loop ended: {:?}",
             program.join()
         );
-        provider.kill().expect("the provider stopped");
-        provider.wait().expect("the provider waited for");
+        drop(provider);
     }
 }

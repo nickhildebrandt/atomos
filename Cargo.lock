@@ -1478,6 +1478,7 @@ dependencies = [
  "atomos-error",
  "atomos-init",
  "atomos-pools",
+ "atomos-syscall",
  "atomos-testkit",
  "hex",
  "proptest",
