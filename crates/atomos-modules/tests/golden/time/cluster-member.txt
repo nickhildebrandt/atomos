@@ -227,19 +227,6 @@ Before=boot-complete.target
 [Service]
 RestartMode=direct
 == /etc/systemd/system/boot-complete.target.requires/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
-== /etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.conf  file, 0644, 0:0
-# Written by atomos: the conditions of modprobe@ptp_kvm.service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-# The hypervisor's clock, which the time service reads on a virtual machine
-# (time): its driver loads where the hypervisor is KVM, and is not asked
-# anywhere else, where it refuses to load.
-#
-# An empty condition resets every condition the unit had, of every kind;
-# each one it is to ask is written again after it.
-ConditionPathExists=
-ConditionCapability=CAP_SYS_MODULE
-ConditionVirtualization=kvm
 == /etc/systemd/system/multi-user.target.wants/atomos-time-wait.service  link to ../atomos-time-wait.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-time-steer.socket  link to ../atomos-time-steer.socket, 0777, 0:0

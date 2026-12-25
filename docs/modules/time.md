@@ -321,13 +321,17 @@ of operators that agree elsewhere (decision 0207). Which hypervisor runs
 the image only the running machine knows -- the `vm` target's disks are
 for VMware and Hyper-V too:
 
-- systemd's own `modprobe@ptp_kvm.service` loads the driver, asked by a
-  drop-in only where `ConditionVirtualization=kvm` and
-  `ConditionCapability=CAP_SYS_MODULE` hold: on KVM the driver makes the
-  PTP clock that systemd's own udev rule names `/dev/ptp_kvm`; anywhere
-  else it refuses to load (`EOPNOTSUPP`), which from
-  `/etc/modules-load.d` would be `systemd-modules-load.service` failed at
-  every boot. The synchronising process wants it and starts after it;
+- systemd's own `modprobe@ptp_kvm.service` loads the driver, as systemd
+  ships it: it asks `ConditionCapability=CAP_SYS_MODULE` and runs
+  `modprobe -abq ptp_kvm` with its failure ignored (`ExecStart=-`). On
+  KVM the driver makes the PTP clock that systemd's own udev rule names
+  `/dev/ptp_kvm`; anywhere else it refuses to load (`EOPNOTSUPP`),
+  `modprobe` exits 1, and the unit ends as on KVM, finished with its
+  result a success (measured under KVM and under QEMU's emulation, TCG,
+  2026-12-24) -- where `/etc/modules-load.d` would have
+  `systemd-modules-load.service` failed at every boot. The image lays
+  nothing of its own for the unit; the synchronising process wants it and
+  starts after it;
 - `/etc/udev/rules.d/70-atomos-ptp-kvm.rules` gives the device to the
   group `atomos-time`, `0640` -- Debian leaves it root's alone, and the
   synchronising process runs as its own account from its start;
@@ -468,7 +472,7 @@ records what it was asked to install:
 | The steerer: `CAP_SYS_TIME` alone, `@clock`, `ProtectClock` left out with why, no network, a user of the moment, started once a boot; its socket `0600` and the account's | The privileges decision 0207 splits |
 | The synchronising process: an empty bounding set, its own account, the internet, `@clock` to read, its runtime directory kept, a check of the boot's assessment | The same |
 | The waiter: wanting and before `time-sync.target`, after the synchronising process, `atomos-time wait 180`, `TimeoutStartSec=200s`, no default dependencies, conflicting with `shutdown.target`, `SuccessExitStatus=3`, no network | systemd.special(7) |
-| A virtual machine, serving time or not: `hypervisor: kvm`, `char-ptp r`, the driver wanted and waited for, its conditions; the udev rule; a real machine none of it | Round 16: the hypervisor's clock where it is KVM, and nothing anywhere else |
+| A virtual machine, serving time or not: `hypervisor: kvm`, `char-ptp r`, the driver's unit, systemd's as systemd ships it, wanted and waited for; the udev rule; a real machine none of it | Round 16: the hypervisor's clock where it is KVM, and nothing anywhere else |
 | A file the program would refuse is refused by the build; a step without its inputs is refused; a sandbox that installs nothing fails the step | A machine is never built with a file its keeper refuses at boot |
 | The places the claims read are the program's own | atomos-config reads no program, and is held to it here |
 
