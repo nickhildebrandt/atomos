@@ -23,6 +23,7 @@ use atomos_cache::collection::{Collected, GRACE, Policy};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
 use atomos_engine::build::{self, Built, Delivery};
 use atomos_engine::lock::{Lock, Locking, Mode};
+use atomos_engine::mirror::race::Setting;
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::sandbox::Sandbox;
 use atomos_engine::store::Cache;
@@ -312,7 +313,6 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
     if let Some(names) = asked.names {
         modules.push(Box::new(Installs {
-            root: asked.root,
             components: asked.components,
             names,
             reference: asked.reference,
@@ -351,7 +351,12 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             lock: asked.lock,
             image: "gw".to_owned(),
             mode: asked.mode,
-        }));
+        }))
+        // The build machine names the test archive its mirror of Debian's.
+        .reaching(Setting {
+            named: [("debian".to_owned(), asked.root)].into(),
+            country: None,
+        });
     let stages = prepared.stages(&config).names().to_vec();
     let keys = prepared
         .plan()
@@ -424,8 +429,32 @@ fn said_ids(built: &Built) -> Vec<&'static str> {
         .warnings
         .iter()
         .map(|said| said.warning.id())
-        .filter(|id| *id != "debian-support-ending")
+        .filter(|id| !DEPENDS_ON_THE_DAY.contains(id))
         .collect()
+}
+
+/// The warnings whether a build says depends on the day it runs: the end
+/// of its Debian's support, and the served archive -- a named mirror --
+/// being more than a week behind (claimed where it is said).
+const DEPENDS_ON_THE_DAY: [&str; 2] = ["debian-support-ending", "mirror-behind"];
+
+/// The served archive is the machine's named mirror: said behind exactly
+/// where its newest release file, dated `newest`, is more than a week old
+/// (D-20261221-0750), naming it, `root`.
+fn said_behind_where_old(built: &Built, newest: u64, root: &str) {
+    let age = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after the epoch")
+        .as_secs()
+        .saturating_sub(newest);
+    let behind: Vec<&str> = built
+        .warnings
+        .iter()
+        .filter(|said| said.warning.id() == "mirror-behind")
+        .map(|said| said.warning.text.as_str())
+        .collect();
+    assert_eq!(behind.len(), usize::from(age > 7 * 86_400), "{behind:?}");
+    assert!(behind.iter().all(|text| text.contains(root)), "{behind:?}");
 }
 
 /// The names and versions of what the image holds, as its record names them.
@@ -612,10 +641,8 @@ fn installs_and_says(work: &Path) {
     };
     assert_eq!(source, "the test archive");
     assert_eq!(releases.len(), 1);
-    assert_eq!(
-        releases[0].url,
-        format!("{}/dists/trixie/InRelease", served.root())
-    );
+    assert_eq!(releases[0].path, "debian/dists/trixie/InRelease");
+    said_behind_where_old(built, releases[0].date, &served.root());
 
     // What the image holds: every package with its checksum.
     installed_the_root_and_the_greeting(built);
@@ -634,7 +661,7 @@ fn installs_and_says(work: &Path) {
     assert_eq!(
         recorded
             .into_iter()
-            .filter(|id| *id != "debian-support-ending")
+            .filter(|id| !DEPENDS_ON_THE_DAY.contains(id))
             .collect::<Vec<_>>(),
         said_ids(built)
     );
@@ -654,11 +681,10 @@ fn installs_and_says(work: &Path) {
         .collect();
     wanted.sort_unstable();
     assert_eq!(pinned, wanted);
-    let at = |package: &common::offline::Package| format!("{}/{}", served.root(), package.file);
     assert!(
         lock.pinned_for("gw")
-            .any(|package| package.url == at(&GREETING)),
-        "by the address the index names"
+            .any(|package| package.path == format!("debian/{}", GREETING.file)),
+        "by the path the index names, below the archives' root"
     );
 
     // The file a machine starts from, written where it was asked to be, and
@@ -945,10 +971,7 @@ fn held_to_too_little(work: &Path) {
     };
     let said = atomos_error::said(&error);
     assert!(
-        said.contains(&format!(
-            "not as locked: the programs want {}/pool/main/",
-            served.root()
-        )),
+        said.contains("not as locked: the programs want debian/pool/main/"),
         "{said}"
     );
     assert!(

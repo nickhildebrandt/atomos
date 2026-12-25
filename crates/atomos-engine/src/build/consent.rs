@@ -292,7 +292,7 @@ mod tests {
             version: "1".to_owned(),
             architecture: "amd64".to_owned(),
             sha256: None,
-            url: None,
+            path: None,
             built_from: None,
             source: None,
             built_using: Vec::new(),

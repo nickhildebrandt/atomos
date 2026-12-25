@@ -38,6 +38,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use atomos_engine::lock::{Lock, Pinned};
+use atomos_engine::mirror::{Mirrors, race};
 use atomos_engine::snapshot::{Patience, Snapshot};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, Unfetched};
@@ -65,6 +66,22 @@ const LISTED_AT_MOST: u64 = 64 << 20;
 /// How a file is fetched, by its address and the most bytes it may be: the
 /// network for the program, a fixture for a test.
 pub(crate) type Download<'a> = &'a (dyn Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync);
+
+/// How Debian's archives are reached: fetched as [`Download`] fetches, from
+/// the places the build machine's mirrors name ([`Mirrors::places`]).
+pub(crate) type Reach<'a> = (Download<'a>, &'a Mirrors);
+
+/// The mirrors this machine names of Debian's archives, as a build reads
+/// them ([`atomos_engine::mirror::race::VARIABLE`]) -- raced for none: the
+/// oracles are pinned and laid out as seldom as the manual is built.
+///
+/// # Errors
+///
+/// [`Error::Mirrors`]: the variable does not read.
+pub(crate) fn mirrors() -> Result<Mirrors, Error> {
+    let named = std::env::var_os(race::VARIABLE).map(|text| text.to_string_lossy().into_owned());
+    Ok(race::Setting::of(named.as_deref(), None)?.mirrors())
+}
 
 /// Why the oracles' packages could not be pinned or laid out.
 #[derive(Debug, thiserror::Error)]
@@ -100,18 +117,22 @@ pub(crate) enum Error {
     /// The packages do not resolve from them.
     #[error("the packages {PACKAGES} names do not resolve")]
     Unresolved(#[source] atomos_engine::resolve::Error),
+    /// The build machine's word on its mirrors does not read.
+    #[error(transparent)]
+    Mirrors(#[from] race::Error),
     /// The lock list does not read.
     #[error("{0} does not read")]
     Lock(PathBuf, #[source] atomos_engine::lock::Error),
     /// A package could not be had as the lock list pins it.
-    #[error("{name} {version}, at {url}: {why}")]
+    #[error("{name} {version}, at {path}: {why}")]
     Package {
         /// Its name.
         name: String,
         /// Its version.
         version: String,
-        /// Where the lock list says it is.
-        url: String,
+        /// Where the lock list says it is, below the root of Debian's
+        /// archives.
+        path: String,
         /// Why.
         why: String,
     },
@@ -164,8 +185,8 @@ pub(crate) fn names(list: &str) -> Result<Vec<String>, Error> {
 }
 
 /// Pin the packages `workspace`'s [`PACKAGES`] names from the archive
-/// `registry` describes, as it is `now`, into its [`LOCK`] -- and answer
-/// the lock list written.
+/// `registry` describes, as it is `now`, reached as `reach` says, into its
+/// [`LOCK`] -- and answer the lock list written.
 ///
 /// # Errors
 ///
@@ -175,13 +196,19 @@ pub(crate) fn names(list: &str) -> Result<Vec<String>, Error> {
 pub(crate) fn pin(
     workspace: &Path,
     registry: &Registry,
-    download: Download<'_>,
+    (download, mirrors): Reach<'_>,
     now: SystemTime,
 ) -> Result<Lock, Error> {
     let listed = workspace.join(PACKAGES);
     let names = names(&std::fs::read_to_string(&listed).map_err(file("reading", &listed))?)?;
     let fetch = |url: &str| download(url, LISTED_AT_MOST);
-    let heard = upstream::ask(registry, &Cache::none(), true, &fetch, now);
+    let heard = upstream::ask(
+        (registry, &Cache::none()),
+        true,
+        (mirrors, &[]),
+        &fetch,
+        now,
+    );
     let releases = match heard.asked {
         Asked::Answered { releases, .. } => releases,
         Asked::Unknown { why, .. } => return Err(Error::Unasked(why)),
@@ -191,8 +218,12 @@ pub(crate) fn pin(
             ));
         }
     };
-    let (catalogue, _) = atomos_engine::index::read(&heard.indexes, &Cache::none(), &fetch)
-        .map_err(Error::Indexes)?;
+    let (catalogue, _) = atomos_engine::index::read(&heard.indexes, &Cache::none(), &|path| {
+        mirrors
+            .fetched(path, &fetch, &|_| Ok(()))
+            .map(|(bytes, _)| bytes)
+    })
+    .map_err(Error::Indexes)?;
     let universe = atomos_engine::resolve::Universe::of(&catalogue);
     let pinned = atomos_engine::resolve::environment(&universe, &names)
         .map_err(Error::Unresolved)?
@@ -204,7 +235,7 @@ pub(crate) fn pin(
             Some(Pinned {
                 sha256: entry.sha256.clone(),
                 size: entry.size,
-                url: entry.url.clone(),
+                path: entry.path.clone(),
                 name: chosen.name,
                 version: chosen.version,
                 architecture: chosen.architecture,
@@ -219,7 +250,7 @@ pub(crate) fn pin(
 }
 
 /// Lay the packages `lock` pins out beneath `into`, in a directory named by
-/// the list's digest, fetching each with `download` -- and answer that
+/// the list's digest, fetching each as `reach` says -- and answer that
 /// directory. One laid out already is answered as it is; every other
 /// beneath `into` is removed, as a list laid out before this one.
 ///
@@ -227,7 +258,7 @@ pub(crate) fn pin(
 ///
 /// [`Error`]: the lock list does not read, a package cannot be had as it
 /// pins it, or the packages do not unpack or are not written.
-pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<PathBuf, Error> {
+pub(crate) fn lay(lock: &Path, into: &Path, reach: Reach<'_>) -> Result<PathBuf, Error> {
     let text = std::fs::read_to_string(lock).map_err(file("reading", lock))?;
     let pinned =
         atomos_engine::lock::read(&text).map_err(|error| Error::Lock(lock.to_owned(), error))?;
@@ -240,7 +271,7 @@ pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<Pa
     let mut snapshot = None;
     let mut packages = Vec::with_capacity(pinned.packages().len());
     for package in pinned.packages() {
-        let deb = fetched(package, &pinned, &mut snapshot, download)?;
+        let deb = fetched(package, &pinned, &mut snapshot, reach)?;
         packages.push((package.name.clone(), deb));
     }
     let mut tree = Rootfs::new();
@@ -283,25 +314,27 @@ fn removed_aside(into: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// `package`, held to its size and SHA-256: from the archive, or where the
-/// archive has it no more, from snapshot.debian.org at the state `lock`
-/// names -- found once, the first time one is needed.
+/// `package`, held to its size and SHA-256: from the archive, at the places
+/// `reach`'s mirrors name, or where the archive has it no more, from
+/// snapshot.debian.org at the state `lock` names -- found once, the first
+/// time one is needed.
 fn fetched(
     package: &Pinned,
     lock: &Lock,
     snapshot: &mut Option<Snapshot>,
-    download: Download<'_>,
+    (download, mirrors): Reach<'_>,
 ) -> Result<Vec<u8>, Error> {
     let refused = |why: String| Error::Package {
         name: package.name.clone(),
         version: package.version.clone(),
-        url: package.url.clone(),
+        path: package.path.clone(),
         why,
     };
     let digest = Digest::read(&format!("sha256:{}", package.sha256))
         .map_err(|error| refused(atomos_error::said(&error)))?;
-    let deb = match download(&package.url, package.size) {
-        Ok(deb) => deb,
+    let sized = |url: &str| download(url, package.size);
+    let deb = match mirrors.fetched(&package.path, &sized, &|_| Ok(())) {
+        Ok((deb, _)) => deb,
         Err(archive) => {
             let located = if let Some(located) = snapshot.take() {
                 located
@@ -317,8 +350,7 @@ fn fetched(
                     },
                 )?
             };
-            let sized = |url: &str| download(url, package.size);
-            let deb = located.fetch(&package.url, &sized).map_err(|error| {
+            let deb = located.fetch(&package.path, &sized).map_err(|error| {
                 refused(format!(
                     "{}; and from snapshot.debian.org: {}",
                     atomos_error::said(&archive),
@@ -399,7 +431,7 @@ pub(crate) mod tests {
     use atomos_modulekit::step::Step;
     use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
-    use super::{Error, IMAGE, LOCK, PACKAGES, fetched, lay, names, pin, written};
+    use super::{Error, IMAGE, LOCK, Mirrors, PACKAGES, fetched, lay, names, pin, written};
 
     /// The test archive of these tests, signed by a key of its own (made
     /// by its `make-fixtures.sh`).
@@ -409,8 +441,8 @@ pub(crate) mod tests {
     /// address, so that snapshot.debian.org keeps its history.
     const ROOT: &str = "http://deb.debian.org/debian/";
 
-    /// Its release file.
-    const RELEASE: &str = "http://deb.debian.org/debian/dists/trixie/InRelease";
+    /// Its release file, below the root of Debian's archives.
+    const RELEASE: &str = "debian/dists/trixie/InRelease";
 
     /// snapshot.debian.org's import of it, the first after its release file
     /// was signed.
@@ -448,7 +480,7 @@ pub(crate) mod tests {
                     keyring: std::fs::read(Path::new(ARCHIVE).join("signer.pgp"))
                         .expect("the test archive's key"),
                     releases: vec![Release {
-                        url: RELEASE.to_owned(),
+                        path: RELEASE.to_owned(),
                         indexes: vec!["main/binary-amd64/Packages".to_owned()],
                     }],
                 }),
@@ -507,7 +539,13 @@ pub(crate) mod tests {
     /// workspace of its own: the workspace, and the list.
     fn pinned() -> (tempfile::TempDir, Lock) {
         let workspace = workspace("greeting\n");
-        let lock = pin(workspace.path(), &registry(true), &archive, then()).expect("pinned");
+        let lock = pin(
+            workspace.path(),
+            &registry(true),
+            (&archive, &Mirrors::network()),
+            then(),
+        )
+        .expect("pinned");
         (workspace, lock)
     }
 
@@ -563,13 +601,13 @@ pub(crate) mod tests {
             lock.packages()
                 .iter()
                 .all(|package| package.images == [IMAGE.to_owned()].into()
-                    && package.url.starts_with(ROOT)),
+                    && package.path.starts_with("debian/pool/")),
             "{lock:?}"
         );
         assert_eq!(
             lock.releases()
                 .iter()
-                .map(|release| release.url.as_str())
+                .map(|release| release.path.as_str())
                 .collect::<Vec<_>>(),
             [RELEASE]
         );
@@ -582,9 +620,12 @@ pub(crate) mod tests {
     fn nothing_is_pinned_that_is_not_had_as_it_is_named() {
         // No list.
         let empty = directory();
-        let Err(Error::File { doing, path, .. }) =
-            pin(empty.path(), &registry(true), &archive, then())
-        else {
+        let Err(Error::File { doing, path, .. }) = pin(
+            empty.path(),
+            &registry(true),
+            (&archive, &Mirrors::network()),
+            then(),
+        ) else {
             panic!("no list: refused");
         };
         assert_eq!((doing, path), ("reading", empty.path().join(PACKAGES)));
@@ -594,19 +635,33 @@ pub(crate) mod tests {
         let nothing =
             |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> { panic!("asked for {url}") };
         assert!(matches!(
-            pin(named.path(), &registry(true), &nothing, then()),
+            pin(
+                named.path(),
+                &registry(true),
+                (&nothing, &Mirrors::network()),
+                then()
+            ),
             Err(Error::Name { line: 2, .. })
         ));
 
         // An archive that does not answer, and none to ask.
         let listed = workspace("greeting\n");
         let silent = |url: &str, _: u64| Err(refused(url));
-        let Err(Error::Unasked(why)) = pin(listed.path(), &registry(true), &silent, then()) else {
+        let Err(Error::Unasked(why)) = pin(
+            listed.path(),
+            &registry(true),
+            (&silent, &Mirrors::network()),
+            then(),
+        ) else {
             panic!("unanswered: refused");
         };
         assert!(why.contains(RELEASE), "{why}");
-        let Err(Error::Unasked(why)) = pin(listed.path(), &registry(false), &archive, then())
-        else {
+        let Err(Error::Unasked(why)) = pin(
+            listed.path(),
+            &registry(false),
+            (&archive, &Mirrors::network()),
+            then(),
+        ) else {
             panic!("no archive: refused");
         };
         assert_eq!(
@@ -623,15 +678,23 @@ pub(crate) mod tests {
             }
         };
         assert!(matches!(
-            pin(listed.path(), &registry(true), &unindexed, then()),
+            pin(
+                listed.path(),
+                &registry(true),
+                (&unindexed, &Mirrors::network()),
+                then()
+            ),
             Err(Error::Indexes(_))
         ));
 
         // A package no index names.
         let absent = workspace("unbound\n");
-        let Err(error @ Error::Unresolved(_)) =
-            pin(absent.path(), &registry(true), &archive, then())
-        else {
+        let Err(error @ Error::Unresolved(_)) = pin(
+            absent.path(),
+            &registry(true),
+            (&archive, &Mirrors::network()),
+            then(),
+        ) else {
             panic!("unresolved: refused");
         };
         assert_eq!(
@@ -665,7 +728,7 @@ pub(crate) mod tests {
             archive(url, most)
         };
         let listed = workspace.path().join(LOCK);
-        let laid = lay(&listed, into.path(), &counted).expect("laid out");
+        let laid = lay(&listed, into.path(), (&counted, &Mirrors::network())).expect("laid out");
         let text = std::fs::read(&listed).expect("read");
         assert_eq!(
             laid,
@@ -708,7 +771,10 @@ pub(crate) mod tests {
         assert!(laid.join("usr/sbin/helper").is_file());
 
         // Laid out already: answered as it is, nothing fetched.
-        assert_eq!(lay(&listed, into.path(), &counted).expect("laid out"), laid);
+        assert_eq!(
+            lay(&listed, into.path(), (&counted, &Mirrors::network())).expect("laid out"),
+            laid
+        );
         assert_eq!(
             asked.lock().expect("held by nobody").len(),
             lock.packages().len()
@@ -753,14 +819,14 @@ pub(crate) mod tests {
         std::fs::write(locked.join("held"), "").expect("written");
         set(&locked, 0o500);
         let gone = into.path().join("0011223344556677.gone");
-        let held = refused(lay(&listed, into.path(), &archive));
+        let held = refused(lay(&listed, into.path(), (&archive, &Mirrors::network())));
         assert!(
             matches!(&held, atomos_removal::Error::Removed { path, .. } if *path == gone),
             "{held:?}"
         );
         assert_eq!(entries(), ["0011223344556677.gone"]);
         // What was left is removed first, said where it cannot be.
-        let still = refused(lay(&listed, into.path(), &archive));
+        let still = refused(lay(&listed, into.path(), (&archive, &Mirrors::network())));
         assert!(
             matches!(&still, atomos_removal::Error::Removed { path, .. } if *path == gone),
             "{still:?}"
@@ -768,7 +834,7 @@ pub(crate) mod tests {
         set(&gone.join("locked"), 0o700);
         // And a file left under such a name goes as well.
         std::fs::write(into.path().join("notes.gone"), "left").expect("written");
-        let laid = lay(&listed, into.path(), &archive).expect("laid out");
+        let laid = lay(&listed, into.path(), (&archive, &Mirrors::network())).expect("laid out");
         assert_eq!(
             entries(),
             [laid.file_name().expect("named").to_string_lossy()]
@@ -778,7 +844,7 @@ pub(crate) mod tests {
         let earlier = into.path().join("8899aabbccddeeff");
         std::fs::create_dir(&earlier).expect("made");
         set(into.path(), 0o500);
-        let unmoved = refused(lay(&listed, into.path(), &archive));
+        let unmoved = refused(lay(&listed, into.path(), (&archive, &Mirrors::network())));
         set(into.path(), 0o700);
         assert!(
             matches!(&unmoved, atomos_removal::Error::Moved { path, .. } if *path == earlier),
@@ -815,7 +881,12 @@ pub(crate) mod tests {
                 |path| archive(&format!("{ROOT}{path}"), most),
             )
         };
-        let laid = lay(&workspace.path().join(LOCK), into.path(), &moved).expect("laid out");
+        let laid = lay(
+            &workspace.path().join(LOCK),
+            into.path(),
+            (&moved, &Mirrors::network()),
+        )
+        .expect("laid out");
         assert!(laid.join("usr/share/greeting/hello").is_file());
         assert_eq!(
             *listed.lock().expect("held by nobody"),
@@ -828,8 +899,11 @@ pub(crate) mod tests {
         // -- for a directory nothing is laid out in yet.
         let into = directory();
         let gone = |url: &str, _: u64| Err(refused(url));
-        let Err(Error::Package { why, .. }) = lay(&workspace.path().join(LOCK), into.path(), &gone)
-        else {
+        let Err(Error::Package { why, .. }) = lay(
+            &workspace.path().join(LOCK),
+            into.path(),
+            (&gone, &Mirrors::network()),
+        ) else {
             panic!("had nowhere: refused");
         };
         assert!(
@@ -843,9 +917,11 @@ pub(crate) mod tests {
                 Err(refused(url))
             }
         };
-        let Err(Error::Package { why, .. }) =
-            lay(&workspace.path().join(LOCK), into.path(), &unimported)
-        else {
+        let Err(Error::Package { why, .. }) = lay(
+            &workspace.path().join(LOCK),
+            into.path(),
+            (&unimported, &Mirrors::network()),
+        ) else {
             panic!("in no import: refused");
         };
         assert!(why.contains("; and from snapshot.debian.org: "), "{why}");
@@ -861,9 +937,11 @@ pub(crate) mod tests {
             Lock::of(lock.releases().to_vec(), packages)
         };
         let larger = altered(&|package| package.size += 1);
-        let Err(Error::Package { name, why, .. }) =
-            lay(&kept(into.path(), &larger), into.path(), &archive)
-        else {
+        let Err(Error::Package { name, why, .. }) = lay(
+            &kept(into.path(), &larger),
+            into.path(),
+            (&archive, &Mirrors::network()),
+        ) else {
             panic!("another size: refused");
         };
         let first = &lock.packages()[0];
@@ -877,15 +955,17 @@ pub(crate) mod tests {
             )
         );
         let forged = altered(&|package| package.sha256 = "0".repeat(64));
-        let Err(error @ Error::Package { .. }) =
-            lay(&kept(into.path(), &forged), into.path(), &archive)
-        else {
+        let Err(error @ Error::Package { .. }) = lay(
+            &kept(into.path(), &forged),
+            into.path(),
+            (&archive, &Mirrors::network()),
+        ) else {
             panic!("another digest: refused");
         };
         assert!(
             error.to_string().starts_with(&format!(
                 "{} {}, at {}: ",
-                first.name, first.version, first.url
+                first.name, first.version, first.path
             )),
             "{}",
             atomos_error::said(&error)
@@ -894,7 +974,7 @@ pub(crate) mod tests {
         let mut unread = first.clone();
         unread.sha256 = "not a digest".to_owned();
         assert!(matches!(
-            fetched(&unread, &lock, &mut None, &archive),
+            fetched(&unread, &lock, &mut None, (&archive, &Mirrors::network())),
             Err(Error::Package { .. })
         ));
         assert_eq!(
@@ -909,7 +989,7 @@ pub(crate) mod tests {
         let into = directory();
         let missing = into.path().join("missing.lock");
         assert!(matches!(
-            lay(&missing, into.path(), &archive),
+            lay(&missing, into.path(), (&archive, &Mirrors::network())),
             Err(Error::File {
                 doing: "reading",
                 ..
@@ -917,7 +997,9 @@ pub(crate) mod tests {
         ));
         let garbled = into.path().join("garbled.lock");
         std::fs::write(&garbled, "package what\n").expect("written");
-        let Err(error @ Error::Lock(..)) = lay(&garbled, into.path(), &archive) else {
+        let Err(error @ Error::Lock(..)) =
+            lay(&garbled, into.path(), (&archive, &Mirrors::network()))
+        else {
             panic!("garbled: refused");
         };
         assert!(
