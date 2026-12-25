@@ -694,6 +694,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "each bound of the check's stack and the one past it, in one sequence of depths"
+    )]
     fn a_file_at_every_bound_is_read_on_the_check_s_stack_and_past_one_is_refused() {
         // The file, the function's body and its parameters' group are
         // three; the rest are the body's parentheses, each after the most
