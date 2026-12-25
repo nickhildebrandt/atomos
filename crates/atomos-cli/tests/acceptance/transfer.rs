@@ -105,10 +105,27 @@ pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &P
         .press_together(&["ctrl", "v"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let held = drafted(machine, port, key, 0, "the copied answer pasted");
-    // The primary selection.
+    // The primary selection. The Calculator is made the active window by
+    // a click of its own first, and the double click comes once both
+    // windows are drawn anew: GTK counts a second press as a double click
+    // only within 400 ms of the first by its own clock, and the
+    // activation's redraw of both windows in software came between the
+    // two presses of a double click on the inactive window and left
+    // nothing selected (the block consolekept's first run: the Calculator
+    // active, its answer unselected, the middle button's paste empty).
+    click(&mut monitor(machine), THE_ANSWER, SCREEN, Button::Left, 1)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let active = settled(machine, "the Calculator active");
     click(&mut monitor(machine), THE_ANSWER, SCREEN, Button::Left, 2)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let _ = settled(machine, "the Calculator's answer selected");
+    let selected = settled(machine, "the Calculator's answer selected");
+    // Selected, the answer is drawn on the selection's colour; compared
+    // whole, never printed, as a picture is millions of numbers.
+    assert!(
+        selected != active,
+        "the double click selected nothing in the Calculator\n{}",
+        tail(&plain(&machine.said()))
+    );
     click(&mut monitor(machine), PASTED_AT, SCREEN, Button::Middle, 1)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let held = drafted(
@@ -269,7 +286,7 @@ fn draft(port: u16, key: &Path) -> String {
         port,
         key,
         "newest=$(find \"$HOME\" -path '*/de.ts13.atomos.TextEditor/drafts/*' -type f \
-         -printf '%T@ %p\\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-); \
+         ! -name '.*' -printf '%T@ %p\\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-); \
          [ -z \"$newest\" ] || cat \"$newest\"",
         "the Text Editor's drafts could not be read",
     )
