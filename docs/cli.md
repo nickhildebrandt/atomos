@@ -3733,6 +3733,9 @@ runs at a time: it holds `published/lock` from asking the machine first to
 the prune, and another waits two minutes for it, then stops naming it. A
 run cut off is run again: it goes on where the machine is, and
 where the machine runs the version asked for already, it pushes nothing.
+Where the line dropped while a system was handed over, the machine kept
+what came of it, and the run again hands over the rest alone, saying how
+much the machine holds (`gw holds the first ... of the ... bytes of ...`).
 
 **A server of a cluster keeps its quorum** (roadmap M5.244, [decision
 0148](decisions/0148-k3s-the-cluster-of-a-site.md)). A server of a site's

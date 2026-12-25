@@ -435,6 +435,8 @@ fn pushed(
         version: &hop.version,
         signed,
         on_quorum: publishing.on_quorum,
+        machine,
+        output,
     };
     output.note(&format!("Push {} to {machine}", hop.version));
     match link.push(&files)? {
@@ -957,7 +959,7 @@ mod tests {
                     .zip([&manifest.system, &manifest.verity, &manifest.uki])
             {
                 let mut bytes = Vec::new();
-                files.part(part)?.read_to_end(&mut bytes)?;
+                files.part(part, 0)?.read_to_end(&mut bytes)?;
                 if atomos_cryptography::digest::sha256(&bytes) != held.sha256 {
                     return Ok(Verdict::Failed {
                         said: format!("{part:?} is not its manifest's"),

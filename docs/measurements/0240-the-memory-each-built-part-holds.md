@@ -1,8 +1,9 @@
 # 0240 -- The memory each built part of a machine holds
 
 **Date:** 2026-12-24; amended 2026-12-25 (the rest of a machine by its
-memory, below) and 2026-12-26 (a template's instances; the pooled machine
-read on a start without the attack round, below)
+memory, below), 2026-12-26 (a template's instances; the pooled machine
+read on a start without the attack round, below) and 2026-12-27 (a slot
+written past the page cache, below)
 **Question:** Until 2026-12-23 four parts atomos builds and ships counted
 nothing in an image's hardware requirements, each waiting for "a
 measurement" (decision 0099): the services of the networks a machine
@@ -177,7 +178,7 @@ to spare, in whole mebibytes.
 | the keyring | `atomos-keyring.service` | 137,048,884 | 132 | where a vault opens, at the start; 134,217,728 of it exact; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
 | the updater | `atomos-update-floor.service`, `atomos-update-hardware.service`, `atomos-update-raise.service` | 13,264,487 | 16 | where a project publishes versions | vaulted, pooled, gateway; the floor and the hardware pushed (amended 2026-12-26, below) |
 | a push | `atomos-update-receive@`, `atomos-update-brake-clock.service`, `atomos-update-reboot.service`, `atomos-update-report@` | 52,440,269 | 63 | where administrators push versions, after the start, never beside the keyring's derivation: with the slot written, the larger of the two phases counts; one publication at a time, and beside it 15 connections that never authenticate, 2,723,840 each | pushed, pooled; the clocks, the report and the strangers pushed (amended 2026-12-26, below) |
-| a slot written | `system-atomos\x2dupdate\x2dpush\x2da.slice`, `-b.slice` | 13,031,884 | 16 and the image's UKI | where administrators push versions, one slot at a time, after the start, never beside the keyring's derivation: with a push, the larger of the two phases counts | pushed, from its console |
+| a slot written | `system-atomos\x2dupdate\x2dpush\x2da.slice`, `-b.slice` | 12,339,045 | 15 and the image's UKI | where administrators push versions, one slot at a time, after the start, never beside the keyring's derivation: with a push, the larger of the two phases counts | pushed, from its console; the slot past the page cache, a push written whole and one taken up (amended 2026-12-27, below) |
 
 Each unit's peak, and the machine that showed it, where a part has more
 than one: the ingress program 21,352,448 and 2,457,600 (vaulted); the
@@ -576,3 +577,60 @@ with it (`atomos-build2`). The two tests together ran in 392 s on
 `atomos-build2`, one after the other. The suite spends about 95 s more
 machine time for a second build and boot, and the longer of the two tests
 ends about 80 s sooner where they run beside each other.
+
+## Amended 2026-12-27: a slot written past the page cache
+
+The writer now writes the free slot's partitions, and reads them back,
+past the kernel's page cache (`O_DIRECT`,
+[measurement 0371](0371-the-update-s-slot-in-the-page-cache.md),
+decision 0067 as amended 2026-12-25), where it settled them and dropped
+them from the cache every 8 MiB before; a beginning a cut push left is read
+back past the cache the same way. The UKI it stages on the ESP, a file on
+FAT, is settled and forgotten every 8 MiB as before. So the writer's peak
+changes, and a slot written is measured again, in both of its phases: a
+push written whole, and one taken up where a cut push left it.
+
+**The runs.** The three pushed runs that make a writer's every phase:
+`pushed::a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_first`,
+two pushes written whole;
+`pushed::a_push_whose_line_is_cut_in_its_system_is_taken_up_and_the_rest_alone_carried`,
+a push cut in its system and the next one taking it up, its rest and the
+UKI written; and
+`pushed::a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whole_after`,
+a push cut, one taken up whose rest is refused before its UKI, and one
+written whole. Twice on the tree with the change (`9b86ad5c44`, on
+`atomos-build14` from 07:59 and `atomos-build15` from 08:41), and once,
+the first and the third run, on the tree before it (`0c72adf2c9`, on
+`atomos-build5` from 08:31), each writer read by the larger of its own line
+and systemd's (above, amended 2026-12-26), with a UKI of 26,248,552 or
+26,249,064 bytes. Bytes:
+
+| Writer | Settled every 8 MiB, before | Past the cache |
+| --- | --- | --- |
+| cut in its system, no UKI staged | 11,534,336 | 3,984,589 (all four) |
+| taken up, its rest refused, no UKI staged | 12,478,055 | 3,984,589 (both) |
+| taken up, its rest and the UKI written | not run | 37,539,021 and 38,587,597 |
+| written whole, the UKI with it | 40,265,319 to 40,475,034 (three) | 37,539,021 to 38,273,024 (six) |
+
+The lines the writers said themselves read 3,956,736 to 3,969,024 bytes
+for each writer past the cache that staged no UKI; systemd says the same
+3.8M of each, which the runs read as the most it stands for.
+
+**Why.** A writer's number is its group's high-water mark, which counts the
+page cache of what it writes and reads (above, amended 2026-12-26). Written
+past the cache, the slot's partitions leave none in it: a writer that
+staged no UKI held its program, its buffers and its connection alone,
+about 4.0 MB, where it held 11.5 to 12.5 MB with a piece of 8 MiB settled
+or read back at a time. A writer that stages the UKI holds the UKI whole
+in its memory, and a piece of up to 8 MiB of it in the cache as it is
+settled and read back: that phase is the peak, 2.2 to 2.7 MB below the
+writer's before -- what of the slot's pieces the cache still held as the
+UKI came, as far as these runs can tell (inferred: no run read the
+writer's `memory.stat`).
+
+**The number of a slot written.** The largest less its UKI: the writer
+that took a system up and wrote its rest and the UKI, 38,587,597 less
+26,248,552, 12,339,045 bytes, counted by 15 MiB and the image's UKI in
+place of 16. The runs before held at most 14,226,482 beside their UKI,
+within the 16 MiB they were counted by and above the 13,031,884 of
+2026-12-24.
