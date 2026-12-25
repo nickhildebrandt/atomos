@@ -19,6 +19,7 @@ use std::marker::PhantomData;
 use std::net::IpAddr;
 use std::ptr;
 
+use bitflags::bitflags;
 use libc::{c_int, c_long, c_void};
 
 use crate::asn1::{Asn1IntegerRef, Asn1ObjectRef, Asn1OctetStringRef, Asn1StringRef, Asn1TimeRef};
@@ -38,6 +39,19 @@ use crate::ssl::SslRef;
 use crate::stack::{Stack, StackRef, Stackable};
 use crate::util::{self, ForeignTypeRefExt};
 use crate::{cvt, cvt_n, cvt_p};
+
+bitflags! {
+    /// The TLS handshakes a certificate's extended key usage admits, as
+    /// OpenSSL reads it (`X509_get_extended_key_usage`, `XKU_*`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    #[repr(transparent)]
+    pub struct X509ExtendedKeyUsage: u32 {
+        /// A TLS server's: `serverAuth`.
+        const SSL_SERVER = ffi::XKU_SSL_SERVER.cast_unsigned();
+        /// A TLS client's: `clientAuth`.
+        const SSL_CLIENT = ffi::XKU_SSL_CLIENT.cast_unsigned();
+    }
+}
 
 pub mod extension;
 pub mod store;
@@ -481,6 +495,20 @@ impl X509Ref {
         // SAFETY: OS-4, OS-5: the stack is decoded for us, a
         // `GENERAL_NAMES`, whose one reference is ours.
         Some(unsafe { Stack::from_ptr(names.cast()) })
+    }
+
+    /// The TLS handshakes its extended key usage extension admits, or
+    /// `None` where it has none (`X509_get_extended_key_usage`, which says
+    /// every usage then). An extension that does not decode admits none.
+    #[must_use]
+    pub fn extended_key_usage(&self) -> Option<X509ExtendedKeyUsage> {
+        // SAFETY: OS-3: the certificate is live for the borrow; OpenSSL
+        // decodes its extensions once and caches them in it under its own
+        // lock, which a shared borrow allows (the same as `X509_check_purpose`
+        // during a verification).
+        let usages = unsafe { ffi::X509_get_extended_key_usage(self.as_ptr()) };
+        // The extension's absence (`UINT32_MAX`, x509v3_cache_extensions).
+        (usages != u32::MAX).then(|| X509ExtendedKeyUsage::from_bits_truncate(usages))
     }
 
     /// The subject's public key (`X509_get_pubkey`).
@@ -1582,6 +1610,19 @@ mod tests {
             "(a name of another form)"
         );
         assert_eq!(shown(b"\x30\x03\x82\x01\xff").0, "(a name of another form)");
+    }
+
+    /// A root without the extension says none; a leaf of both handshakes
+    /// says both.
+    #[test]
+    fn a_certificate_s_extended_key_usage_reads_back_as_built() {
+        let (root, _, leaf, _) = chain();
+        assert_eq!(root.extended_key_usage(), None);
+        assert_eq!(
+            leaf.extended_key_usage(),
+            Some(super::X509ExtendedKeyUsage::SSL_SERVER | super::X509ExtendedKeyUsage::SSL_CLIENT)
+        );
+        assert!(crate::error::ErrorStack::get().errors().is_empty());
     }
 
     /// An extension that does not decode is no alternative name, and leaves
