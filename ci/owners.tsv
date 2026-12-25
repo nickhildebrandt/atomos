@@ -262,20 +262,6 @@ type	ureq::unversioned::transport::WarnOnMissingTlsProvider	-	where-depended	an 
 # nothing.
 macro	tracing::warn	-	everywhere	a warning is an entry of the catalogue, said at the end (decision 0042, §6a)
 macro	log::warn	-	where-depended	a warning is an entry of the catalogue, said at the end (decision 0042, §6a)
-# The licence exceptions above are kept where they were granted: every
-# crate excepted from the licence policy is denied but where its one
-# dependent in the workspace, atomos-manual-build, which builds the manual,
-# or a crate of the same exception reaches it, so that no crate whose
-# program is shipped can depend on one (decision 0070). The `deps` stage
-# refuses an exception without its entry here.
-crate	font-awesome-as-a-crate	mdbook-html	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
-crate	mdbook-core	mdbook-driver,mdbook-html,mdbook-preprocessor,mdbook-renderer,mdbook-summary	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
-crate	mdbook-driver	atomos-manual-build	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
-crate	mdbook-html	mdbook-driver	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
-crate	mdbook-markdown	atomos-manual-build,mdbook-driver,mdbook-html	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
-crate	mdbook-preprocessor	atomos-manual-build,mdbook-driver	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
-crate	mdbook-renderer	mdbook-driver,mdbook-html	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
-crate	mdbook-summary	mdbook-driver	-	the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)
 # No Git library in atomos's own code (C-DEPS-2, class S; Q-491 of
 # 2026-12-16, Q-423 as amended 2026-12-20): what atomos needs of a
 # history it writes in Rust, and Git stays a person's optional tool outside

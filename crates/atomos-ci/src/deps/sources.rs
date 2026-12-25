@@ -158,6 +158,7 @@ mod tests {
             dependencies: Vec::new(),
             targets: Vec::new(),
             features: BTreeMap::new(),
+            metadata: None,
         }
     }
 

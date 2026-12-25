@@ -26,10 +26,10 @@
 //! - **the rules** of `atomos-conformance`'s set [`Set::Deps`](atomos_conformance::Set::Deps)
 //!   over the manifests, the locks and `deny.toml` ([`crate::rules`]);
 //! - **the graph** ([`graph`]): what Cargo resolved for the workspace and
-//!   the fuzz targets, every feature on -- the licence boundary of the
-//!   atomos Desktop ([`licences`]), every package published or adopted
-//!   ([`sources`]), every C library Debian's, and `tempfile` in no member
-//!   an image ships ([`development`]);
+//!   the fuzz targets, every feature on -- the licence rule, each
+//!   program's licence computed from what it links ([`licences`]), every
+//!   package published or adopted ([`sources`]), every C library Debian's,
+//!   and `tempfile` in no member an image ships ([`development`]);
 //! - **the shipped programs' features** ([`shipped()`]): each program a
 //!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`;
 //! - **the resolved features** ([`features()`]): what Cargo resolves in
@@ -45,7 +45,7 @@ pub mod metadata;
 pub mod shipped;
 pub mod sources;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Write as _;
 use std::path::Path;
@@ -77,7 +77,7 @@ const GRAPH_PLACES: &[&str] = &[
     "Cargo.toml",
     "Cargo.lock",
     "fuzz/Cargo.toml",
-    "LICENSES/GPL-3.0-or-later.txt",
+    ":(glob)LICENSES/*.txt",
     ":(glob)crates/**/ATTRIBUTION.md",
     ":(glob)**/.cargo/config",
     ":(glob)**/.cargo/config.toml",
@@ -90,7 +90,7 @@ const GRAPH_PLACES: &[&str] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Job {
     /// What Cargo resolved for both workspaces, held by the driver: the
-    /// licence boundary, the sources of the packages, the C libraries
+    /// licence rule, the sources of the packages, the C libraries
     /// ([`graph`]).
     Graph,
     /// Each program a release ships, its graph held by cargo-deny to the
@@ -403,7 +403,7 @@ impl Said {
     }
 }
 
-/// The graph's job, over the repository at `root`: the licence boundary,
+/// The graph's job, over the repository at `root`: the licence rule,
 /// the sources of every package, the C libraries -- what it found written
 /// to `log`.
 #[must_use]
@@ -460,7 +460,7 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
             )),
         }
     }
-    boundary(&tree, &root, &graphs, &mut said);
+    licence_rule(&tree, &root, &graphs, &mut said);
     published(&tree, &root, &graphs, &mut said);
     if let Some((_, workspace)) = graphs.iter().find(|(name, _)| *name == "workspace") {
         debian(&tree, workspace, &mut said);
@@ -469,12 +469,13 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
     said.outcome(log, "the dependency graph")
 }
 
-/// The licence boundary (§11, decision 0103), into `said`.
-fn boundary(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut Said) {
+/// The licence rule (§11; decision 0103; D-20261223-0809-6,
+/// D-20261224-1329-2), into `said`.
+fn licence_rule(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut Said) {
     let policy = match toml_of(tree, "deny.toml", "§11") {
         Ok(config) => Policy::of(&config),
         Err(unread) => {
-            said.fail(format!("the licence boundary: {}", unread.message));
+            said.fail(format!("the licence rule: {}", unread.message));
             return;
         }
     };
@@ -500,31 +501,57 @@ fn boundary(tree: &Tree, root: &Path, graphs: &[(&str, Metadata)], said: &mut Sa
         .iter()
         .map(|(name, metadata)| (*name, metadata))
         .collect();
-    let found = licences::held(&workspaces, &policy, &attributed);
+    let held = licences::held(&workspaces, &policy, &attributed);
     let desktop = licences::desktop_members(&workspaces);
-    if !desktop.is_empty() && tree.file("LICENSES/GPL-3.0-or-later.txt").is_none() {
-        said.fail(format!(
-            "LICENSES/GPL-3.0-or-later.txt is missing, and {} crate(s) are licensed under it (§11)",
-            desktop.len()
-        ));
+    // Each licence a member or a program is under has its text in
+    // LICENSES/: the ports' GPL-3.0-or-later, and each a program is
+    // conveyed under.
+    let mut texts: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    if !desktop.is_empty() {
+        texts
+            .entry(licences::DESKTOP)
+            .or_default()
+            .extend(desktop.iter().map(String::as_str));
     }
-    for finding in &found {
-        said.fail(format!(
-            "{finding}: license what ports GNOME GPL-3.0-or-later, grant its copyleft dependencies in deny.toml, and depend on it from GPL crates alone (decision 0103)"
-        ));
+    for computed in held.linking.iter().filter(|computed| computed.is_changed()) {
+        texts
+            .entry(computed.conveyed.as_str())
+            .or_default()
+            .push(computed.program.as_str());
     }
-    if found.is_empty() {
-        said.note(format!(
-            "{} member(s) licensed {} ({}), and no Apache-2.0 member links copyleft code",
-            desktop.len(),
-            licences::DESKTOP,
-            if desktop.is_empty() {
-                "none".to_owned()
-            } else {
-                desktop.join(", ")
-            }
-        ));
+    for (licence, under) in &texts {
+        if tree.file(&format!("LICENSES/{licence}.txt")).is_none() {
+            said.fail(format!(
+                "LICENSES/{licence}.txt is missing, and {} crate(s) or program(s) are under it: {} (§11)",
+                under.len(),
+                under.join(", ")
+            ));
+        }
     }
+    for finding in held.found {
+        said.fail(finding);
+    }
+    let list = |names: Vec<String>| {
+        if names.is_empty() {
+            "none".to_owned()
+        } else {
+            names.join(", ")
+        }
+    };
+    said.note(format!(
+        "{} member(s) licensed {} ({})",
+        desktop.len(),
+        licences::DESKTOP,
+        list(desktop.clone())
+    ));
+    // The report: every program that links copyleft code beyond its
+    // crate's licence, whose licence it changes or whose source the offer
+    // carries.
+    said.note(format!(
+        "{} program(s) link copyleft code beyond their crate's licence: {}",
+        held.linking.len(),
+        list(held.linking.iter().map(licences::Computed::said).collect())
+    ));
 }
 
 /// Every package published or adopted (§5d rule 47, decision 0149), into

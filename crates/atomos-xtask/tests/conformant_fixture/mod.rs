@@ -134,16 +134,6 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
         ),
     ),
     (
-        "deny.toml",
-        concat!(
-            "[bans]\n",
-            "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never \
-             these lines\n",
-            "deny = [\n]\n",
-            "# END ci/owners.tsv\n",
-        ),
-    ),
-    (
         "crates/atomos-wayland-protocols/src/generated/mod.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n//! Generated.\n",
     ),

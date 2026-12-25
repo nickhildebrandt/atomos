@@ -390,6 +390,9 @@ impl Fixture {
         for (path, text) in CONFORMANT {
             self.write(path, text);
         }
+        // Its deny.toml, the deps fixture's: the licence rule's list is
+        // §11's table, which the graph job holds it to.
+        self.write("deny.toml", &deps_fixture::deny());
         let bin = self.directory.path().join("bin");
         std::fs::create_dir_all(&bin).expect("made");
         atomos_testkit::executable::write(bin.join("vale"), "#!/bin/sh\nexit 0\n", 0o755);

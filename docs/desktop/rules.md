@@ -68,7 +68,8 @@ says so (§19).
     what was taken and left out.
   - What atomos writes without deriving from GNOME stays Apache-2.0: the
     kit, the harness and `atomos-gettext`.
-  - No Apache-2.0 crate depends on a GPL crate.
+  - An Apache-2.0 crate may depend on a GPL crate; every program that
+    links it is conveyed under the GPL and declares so (CONTRIBUTING §11).
 - **R1.3 Every app is always fully translated**: §9.
 - **R1.4 Later work constrains today's design:**
   - per-app isolation that is fast and not Flatpak or Snap;

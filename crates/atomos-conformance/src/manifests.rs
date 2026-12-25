@@ -1990,26 +1990,6 @@ mod tests {
             "a row no record in force decides",
             "x is decided by no record in force",
         ),
-        (
-            "C-LICENCE-1",
-            "an exception unfenced",
-            "deny.toml: mdbook-core is excepted from the licence policy and not fenced in",
-        ),
-        (
-            "C-LICENCE-1",
-            "an exception fenced with no wrapper",
-            "deny.toml: mdbook-core is excepted from the licence policy and not fenced in",
-        ),
-        (
-            "C-LICENCE-1",
-            "a shipped crate as a wrapper",
-            "deny.toml: mdbook-core may be reached through atomos-cli, which is neither atomos-manual-build nor excepted itself",
-        ),
-        (
-            "C-LICENCE-1",
-            "no configuration to read",
-            "deny.toml is not there",
-        ),
         // C-CRYPTO-1 and C-CRYPTO-2, the two fences ci/cryptography.py
         // held before them: each breaker by what its finding says.
         (

@@ -68,7 +68,7 @@ struct Declared {
 }
 
 /// The facts a program's crate may declare.
-const FACTS: [&str; 9] = [
+const FACTS: [&str; 10] = [
     "role",
     "host",
     "identifier",
@@ -78,6 +78,7 @@ const FACTS: [&str; 9] = [
     "carried",
     "tested_on_machines",
     "profile",
+    "licence",
 ];
 
 /// The program `package` declares, of its one binary `name`, or none for a
@@ -108,10 +109,15 @@ fn declared(
         .linked
         .iter()
         .any(|linked| linked == "atomos-version");
+    // A program may say, beside `host` or among a role's facts, the licence
+    // it is conveyed under, which the deps stage holds (CONTRIBUTING §11);
+    // the table does not carry it until the bill of materials reads it.
+    let licence = text("licence")?;
+    let alone = facts.len() - usize::from(licence.is_some()) == 1;
     match (text("host")?.as_deref(), text("role")?) {
-        (Some("tool"), None) if facts.len() == 1 => return Ok(None),
-        (Some("command-line"), None) if facts.len() == 1 && linked => return Ok(None),
-        (Some("command-line"), None) if facts.len() == 1 => {
+        (Some("tool"), None) if alone => return Ok(None),
+        (Some("command-line"), None) if alone && linked => return Ok(None),
+        (Some("command-line"), None) if alone => {
             return Err(format!(
                 "{package} builds {name}, installed, which does not link atomos-version \
                  (decision 0068)"
@@ -516,6 +522,88 @@ fn the_facts_of_every_program_hold_together() {
     }
 }
 
+/// One breaker per refusal of a crate's declaration: what its
+/// `[package.metadata.atomos]` holds, whether it builds a binary, and a
+/// part of what the refusal says.
+const REFUSALS: [(&str, bool, &str); 16] = [
+    ("", true, "declares neither `role` nor `host`"),
+    (
+        "role = \"daemon\"\n",
+        true,
+        "the role `daemon`, of none known",
+    ),
+    (
+        "role = \"app\"\nsurname = \"x\"\n",
+        true,
+        "`surname`, no fact of a program",
+    ),
+    (
+        "host = \"server\"\n",
+        true,
+        "`host`, which is `command-line` or `tool`",
+    ),
+    (
+        "role = \"app\"\nneeds = \"atomos-b\"\n",
+        true,
+        "`needs`, which is strings",
+    ),
+    (
+        "role = \"app\"\nneeds = [\"atomos-b\"]\n",
+        true,
+        "needs atomos-b, no program",
+    ),
+    (
+        "role = \"app\"\ndata = \"entry\"\n",
+        true,
+        "`data`, which is strings",
+    ),
+    (
+        "role = \"app\"\ndata = [\"menu\"]\n",
+        true,
+        "the data `menu`, of no kind known",
+    ),
+    (
+        "role = \"app\"\ndata = [\"icons\", \"entry\"]\n",
+        true,
+        "`data` out of its order or twice",
+    ),
+    (
+        "role = \"app\"\ndesktop = \"yes\"\n",
+        true,
+        "`desktop`, which is true or false",
+    ),
+    (
+        "role = \"app\"\nidentifier = true\n",
+        true,
+        "`identifier`, which is a string",
+    ),
+    (
+        "role = \"app\"\ntested_on_machines = \"yes\"\n",
+        true,
+        "`tested_on_machines`, which is true or false",
+    ),
+    (
+        "role = \"app\"\ntested_on_machines = true\n",
+        true,
+        "declares `tested_on_machines` and is carried",
+    ),
+    (
+        "role = \"app\"\nlicence = [\"GPL-3.0-or-later\"]\n",
+        true,
+        "`licence`, which is a string",
+    ),
+    (
+        "host = \"tool\"\nlicence = \"GPL-3.0-or-later\"\nprofile = \"release\"\n",
+        true,
+        "`host`, which is `command-line` or `tool` and alone",
+    ),
+    (
+        "role = \"app\"\n",
+        false,
+        "declares a program and builds none",
+    ),
+];
+
 /// Requirement: what a crate declares is refused where it cannot be a
 /// program's facts (the reading never passes over a fact). Technique: one
 /// breaker per refusal, on a workspace of one member. Oracle: the
@@ -523,74 +611,7 @@ fn the_facts_of_every_program_hold_together() {
 #[test]
 fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
     let version = "[dependencies]\natomos-version = { workspace = true }\n";
-    for (declared, binary, refused) in [
-        ("", true, "declares neither `role` nor `host`"),
-        (
-            "role = \"daemon\"\n",
-            true,
-            "the role `daemon`, of none known",
-        ),
-        (
-            "role = \"app\"\nsurname = \"x\"\n",
-            true,
-            "`surname`, no fact of a program",
-        ),
-        (
-            "host = \"server\"\n",
-            true,
-            "`host`, which is `command-line` or `tool`",
-        ),
-        (
-            "role = \"app\"\nneeds = \"atomos-b\"\n",
-            true,
-            "`needs`, which is strings",
-        ),
-        (
-            "role = \"app\"\nneeds = [\"atomos-b\"]\n",
-            true,
-            "needs atomos-b, no program",
-        ),
-        (
-            "role = \"app\"\ndata = \"entry\"\n",
-            true,
-            "`data`, which is strings",
-        ),
-        (
-            "role = \"app\"\ndata = [\"menu\"]\n",
-            true,
-            "the data `menu`, of no kind known",
-        ),
-        (
-            "role = \"app\"\ndata = [\"icons\", \"entry\"]\n",
-            true,
-            "`data` out of its order or twice",
-        ),
-        (
-            "role = \"app\"\ndesktop = \"yes\"\n",
-            true,
-            "`desktop`, which is true or false",
-        ),
-        (
-            "role = \"app\"\nidentifier = true\n",
-            true,
-            "`identifier`, which is a string",
-        ),
-        (
-            "role = \"app\"\ntested_on_machines = \"yes\"\n",
-            true,
-            "`tested_on_machines`, which is true or false",
-        ),
-        (
-            "role = \"app\"\ntested_on_machines = true\n",
-            true,
-            "declares `tested_on_machines` and is carried",
-        ),
-        (
-            "role = \"app\"\n",
-            false,
-            "declares a program and builds none",
-        ),
-    ] {
+    for (declared, binary, refused) in REFUSALS {
         let workspace = tempfile_workspace(declared, version, binary);
         let why = derived(workspace.path()).expect_err(declared);
         assert!(why.contains(refused), "{why}");
@@ -627,6 +648,30 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
                 .to_owned()
         )
     );
+}
+
+/// Requirement: the licence a program is conveyed under, where it is not
+/// its crate's own, is declared beside `host` or among a role's facts, and
+/// the table, which no reader of it needs yet, does not carry it
+/// (CONTRIBUTING §11). Technique: one example of each. Oracle: the
+/// declaration, and the table written without it.
+#[test]
+fn a_program_s_licence_is_declared_beside_its_other_facts_and_not_carried() {
+    let version = "[dependencies]\natomos-version = { workspace = true }\n";
+    let conveyed = tempfile_workspace(
+        "host = \"command-line\"\nlicence = \"GPL-3.0-or-later\"\n",
+        version,
+        true,
+    );
+    assert_eq!(derived(conveyed.path()), Ok(BTreeMap::new()));
+    let app = tempfile_workspace(
+        "licence = \"GPL-3.0-or-later\"\nrole = \"app\"\n",
+        version,
+        true,
+    );
+    let table = derived(app.path()).expect("an app conveyed under the GPL");
+    assert!(table.contains_key("atomos-a"));
+    assert!(!written(&table).contains("licence"));
 }
 
 /// A workspace of one member, `atomos-a`, declaring `declared` in

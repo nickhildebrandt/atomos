@@ -117,3 +117,14 @@ takes up to 9.6 s at 2^16 bits. Whether to bound the precision of these
 inexact paths -- at 2^13 bits, where `gamma` took at most 0.25 s, as
 proposed to the owner on 2026-12-23 -- is the owner's to decide; until
 then both break item 4's moment, and `budget.rs` says so.
+
+## Note of 2026-12-24: no boundary to keep the LGPL crates apart
+
+Point 3 and the amendment above describe a boundary that is gone: since
+the owner's decision D-20261224-1329-2, copyleft may be linked into any
+program of atomos's, and decision 0103's amendment of 2026-12-24 took the
+boundary's check out. The LGPL crates left the workspace with decision
+0131 (`atomos-multiprecision`, GPL-3.0-or-later, took their place); MPFR,
+MPC and GMP, Debian's, are LGPL-3.0-or-later -- weak copyleft, which a
+program that links them keeps its licence beside, carrying the
+libraries' source (CONTRIBUTING §11).

@@ -1,41 +1,53 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The licence boundary of the atomos Desktop (CONTRIBUTING §11, decision
-//! 0103), held on what Cargo resolved for both workspaces with every
-//! feature on.
+//! The licence rule (CONTRIBUTING §11; the owner's decisions of 2026-12-23,
+//! D-20261223-0809-6, and 2026-12-24, D-20261224-1329-2), held on what
+//! Cargo resolved for both workspaces with every feature on.
 //!
-//! atomos is Apache-2.0. The atomos Desktop ports GNOME, whose code,
-//! interface definitions, assets and translations are GPL; a crate that
-//! ports or derives from them is licensed GPL-3.0-or-later from its first
-//! commit, and so is everything linked with it:
+//! Any licence is taken as long as the source is open, copyleft linked
+//! into atomos's own programs included; what atomos writes itself stays
+//! Apache-2.0, its ports of GNOME GPL-3.0-or-later (decision 0103), and a
+//! program carries the licence that follows from what it links:
 //!
 //! 1. **A member's own licence** is one of three: `Apache-2.0`, atomos's;
-//!    `GPL-3.0-or-later`, a desktop crate's; or `Apache-2.0 AND
-//!    GPL-3.0-or-later`, a package that holds files under each -- the fuzz
-//!    targets, of which one feeds a desktop crate's reader.
-//! 2. **A copyleft package** is one whose licence §11's list cannot satisfy
-//!    and the desktop's grant can. Every such package is an exception of
-//!    `deny.toml`'s that names it, granting its licences and no more, and
-//!    an exception of the grant that names no copyleft package of either
-//!    lock is refused, so that the list only shrinks. An exception the grant
-//!    does not cover -- the manual's toolchain -- is the licence fence's
-//!    (decision 0070), not this.
-//! 3. **Nothing Apache-only links copyleft**: a member licensed `Apache-2.0`
-//!    alone reaches no copyleft package through any edge, directly or
-//!    through any crate between.
-//! 4. **A GPL member says where it comes from**: an `ATTRIBUTION.md` beside
-//!    its manifest; and the licence's text is in `LICENSES/`.
+//!    `GPL-3.0-or-later`, a port's, with an `ATTRIBUTION.md` beside its
+//!    manifest; or `Apache-2.0 AND GPL-3.0-or-later`, a package that holds
+//!    files under each -- the fuzz targets, of which one feeds a port.
+//! 2. **Every licence is classed** in [`LICENCES`] by how far its terms
+//!    reach into the program it is part of -- permissive, weak copyleft
+//!    (the file or the library), strong copyleft (the whole program) -- and
+//!    whether a work under the GPL, version 3, can take it in. `deny.toml`
+//!    lists exactly the classed licences a program of atomos's can carry,
+//!    and excepts no crate: the list is the whole policy, and cargo-deny
+//!    refuses a licence off it. A package whose licence has no alternative
+//!    on the list is said with the way out: an incompatible licence
+//!    (GPL-2.0-only, which neither Apache-2.0 nor GPL-3.0 can be joined
+//!    with) by name, any other as no open licence the table knows. A
+//!    package whose manifest states no SPDX expression has its expression
+//!    stated in `deny.toml`'s `[[licenses.clarify]]`, or no program's
+//!    licence could be computed over it.
+//! 3. **Each program's licence is computed**: along its normal
+//!    dependencies, procedural macros left out (their code is in no
+//!    program), each package's licence takes its alternative of the least
+//!    reach. Where strong copyleft remains, the program as a whole is
+//!    conveyed under the GPL family's licence that joins it all
+//!    ([`conveyed`]), and every package it links must join that licence,
+//!    else the two are refused by name, once for each package. A program
+//!    conveyed under another licence than its crate's own declares it,
+//!    `licence` in its `[package.metadata.atomos]`, and declares none
+//!    otherwise: so the commit in which a library takes copyleft code
+//!    shows, manifest by manifest, every program whose licence it changes.
+//!    The graph is every feature's on every platform: what any build could
+//!    link.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_conformance::licences::DESKTOP_GRANT;
-
-use super::metadata::Metadata;
+use super::metadata::{Metadata, Package};
 
 /// atomos's licence.
 pub const ATOMOS: &str = "Apache-2.0";
 
-/// A desktop crate's licence.
+/// A port's licence (decision 0103).
 pub const DESKTOP: &str = "GPL-3.0-or-later";
 
 /// The fuzz targets', which hold files under each.
@@ -44,40 +56,261 @@ pub const BOTH: &str = "Apache-2.0 AND GPL-3.0-or-later";
 /// The licences a member may be under.
 const OWN: [&str; 3] = [ATOMOS, DESKTOP, BOTH];
 
-/// An SPDX expression's tokens: parentheses, and each run of the
-/// characters an identifier or an operator is written in; cargo's old `/`
-/// is `OR`.
-fn tokens(expression: &str) -> Vec<String> {
-    let spelled = expression.replace('/', " OR ");
-    let mut tokens = Vec::new();
-    let mut word = String::new();
-    for character in spelled.chars() {
-        if character.is_ascii_alphanumeric() || matches!(character, '.' | '+' | '-') {
-            word.push(character);
-            continue;
-        }
-        if !word.is_empty() {
-            tokens.push(std::mem::take(&mut word));
-        }
-        if matches!(character, '(' | ')') {
-            tokens.push(character.to_string());
-        }
-    }
-    if !word.is_empty() {
-        tokens.push(word);
-    }
-    tokens
+/// The decision every finding of the list is under.
+const OPEN: &str = "D-20261223-0809-6";
+
+/// The decision every finding of a program's licence is under.
+const LINKED: &str = "D-20261224-1329-2";
+
+/// How far a licence's terms reach into the program it is part of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Class {
+    /// Notices kept, nothing asked of the rest of the program.
+    Permissive,
+    /// Copyleft of the file or the library: its own code's source offered,
+    /// and with a library linked statically what relinking it takes; the
+    /// program keeps its licence.
+    Weak,
+    /// Copyleft of the whole work: the program, as it is passed on, is
+    /// under it.
+    Strong,
+    /// Open, and joinable with neither atomos's Apache-2.0 nor the GPL,
+    /// version 3: no program of atomos's can carry it.
+    Incompatible,
 }
 
-/// An identifier as the SPDX list now writes it: cargo's old `+` after one
-/// is `-or-later`.
-fn spelled(token: &str) -> String {
-    token
-        .strip_suffix('+')
-        .map_or_else(|| token.to_owned(), |name| format!("{name}-or-later"))
+impl Class {
+    /// The class, as findings say it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Permissive => "permissive",
+            Self::Weak => "weak copyleft",
+            Self::Strong => "strong copyleft",
+            Self::Incompatible => "incompatible",
+        }
+    }
 }
 
-/// An expression that is no SPDX expression.
+/// A licence of the table: its SPDX identifier (with its exception, where
+/// it has one), its class, and whether a work under the GPL, version 3, can
+/// take it in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Licence {
+    /// The SPDX identifier, `<licence> WITH <exception>` for one with an
+    /// exception.
+    pub id: &'static str,
+    /// How far its terms reach.
+    pub class: Class,
+    /// Whether a program conveyed under the GPL, version 3, may link code
+    /// under it.
+    pub joins_gpl: bool,
+}
+
+/// Every licence atomos classes: the open-source licences found on
+/// crates.io and in Debian -- approved by the Open Source Initiative, or
+/// free by the Free Software Foundation's list (CC0-1.0, the Creative
+/// Commons licences, bzip2's) -- in identifier order within each class.
+/// Whether one joins the GPL, version 3, is the Free Software Foundation's
+/// list of GPL-compatible licences, and for the permissive licences it
+/// does not name (0BSD, MIT-0, bzip2-1.0.6) their terms, which ask for a
+/// notice at most. The Creative Commons licences with share-alike reach every
+/// adaptation, and code compiled into a program is one: CC-BY-SA-4.0 joins
+/// the GPL, version 3, alone (Creative Commons' one-way compatibility of
+/// 2015), CC-BY-SA-3.0 joins neither it nor Apache-2.0.
+pub const LICENCES: &[Licence] = &[
+    Licence {
+        id: "0BSD",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "Apache-2.0",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "Apache-2.0 WITH LLVM-exception",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "BSD-2-Clause",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "BSD-3-Clause",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "BSL-1.0",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "bzip2-1.0.6",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "CC-BY-4.0",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "CC0-1.0",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "ISC",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "MIT",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "MIT-0",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "NCSA",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "Unicode-3.0",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "Unicode-DFS-2016",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "Unlicense",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "Zlib",
+        class: Class::Permissive,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "CDDL-1.0",
+        class: Class::Weak,
+        joins_gpl: false,
+    },
+    Licence {
+        id: "EPL-2.0",
+        class: Class::Weak,
+        joins_gpl: false,
+    },
+    Licence {
+        id: "LGPL-2.1-only",
+        class: Class::Weak,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "LGPL-2.1-or-later",
+        class: Class::Weak,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "LGPL-3.0-only",
+        class: Class::Weak,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "LGPL-3.0-or-later",
+        class: Class::Weak,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "MPL-2.0",
+        class: Class::Weak,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "AGPL-3.0-only",
+        class: Class::Strong,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "AGPL-3.0-or-later",
+        class: Class::Strong,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "CC-BY-SA-4.0",
+        class: Class::Strong,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "GPL-2.0-or-later",
+        class: Class::Strong,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "GPL-3.0-only",
+        class: Class::Strong,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "GPL-3.0-or-later",
+        class: Class::Strong,
+        joins_gpl: true,
+    },
+    Licence {
+        id: "CC-BY-SA-3.0",
+        class: Class::Incompatible,
+        joins_gpl: false,
+    },
+    Licence {
+        id: "GPL-2.0-only",
+        class: Class::Incompatible,
+        joins_gpl: false,
+    },
+];
+
+/// The licence of the table whose identifier is `id`, matched as SPDX
+/// matches identifiers, whatever their case.
+#[must_use]
+pub fn classed(id: &str) -> Option<&'static Licence> {
+    LICENCES
+        .iter()
+        .find(|licence| licence.id.eq_ignore_ascii_case(id))
+}
+
+/// The identifiers `deny.toml` lists: every licence of the table a program
+/// of atomos's can carry.
+pub fn listed() -> impl Iterator<Item = &'static str> {
+    LICENCES
+        .iter()
+        .filter(|licence| licence.class != Class::Incompatible)
+        .map(|licence| licence.id)
+}
+
+/// How many alternatives an expression may have once its `AND`s are
+/// multiplied out: a crate's licence has a handful, and a text that has
+/// more is no licence of a crate's.
+pub const ALTERNATIVES: usize = 256;
+
+/// How deep an expression's parentheses may nest.
+pub const DEPTH: usize = 16;
+
+/// The words of an expression that are its operators, never a licence.
+const OPERATORS: [&str; 3] = ["AND", "OR", "WITH"];
+
+/// An expression that is no SPDX expression a crate writes.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unread {
     /// It ends where a licence or a parenthesis is still to come.
@@ -89,7 +322,87 @@ pub enum Unread {
     /// Tokens are left after a whole expression.
     #[error("{0:?} is no SPDX expression")]
     Left(String),
+    /// An operator or a parenthesis stands where a licence is to come.
+    #[error("{0:?} names an operator where a licence is to come")]
+    Operator(String),
+    /// A character no SPDX expression is written in.
+    #[error("{0:?} holds a character no SPDX expression is written in")]
+    Character(String),
+    /// Its parentheses nest deeper than [`DEPTH`].
+    #[error("{0:?} nests its parentheses deeper than {depth}", depth = DEPTH)]
+    Deep(String),
+    /// Multiplied out, it has more alternatives than [`ALTERNATIVES`].
+    #[error("{0:?} has more alternatives than {most}", most = ALTERNATIVES)]
+    Many(String),
 }
+
+/// An SPDX expression's tokens: parentheses, and each run of the
+/// characters an identifier or an operator is written in (letters, digits,
+/// `.`, `-`, `+`, and `:` of a document's reference); cargo's old `/` is
+/// `OR`.
+fn tokens(expression: &str) -> Result<Vec<String>, Unread> {
+    let mut tokens = Vec::new();
+    let mut word = String::new();
+    for character in expression.chars() {
+        if character.is_ascii_alphanumeric() || matches!(character, '.' | '+' | '-' | ':') {
+            word.push(character);
+            continue;
+        }
+        if !word.is_empty() {
+            tokens.push(std::mem::take(&mut word));
+        }
+        match character {
+            '(' | ')' => tokens.push(character.to_string()),
+            '/' => tokens.push("OR".to_owned()),
+            ' ' | '\t' | '\n' | '\r' => {}
+            _ => return Err(Unread::Character(expression.to_owned())),
+        }
+    }
+    if !word.is_empty() {
+        tokens.push(word);
+    }
+    Ok(tokens)
+}
+
+/// An identifier as the SPDX list now writes it: cargo's old `+` after one
+/// is `-or-later`, and a GNU licence named by its version alone -- the
+/// list's deprecated `GPL-2.0`, `LGPL-2.1`, `AGPL-3.0` -- is that version
+/// `-only`, whatever the case it is written in.
+fn spelled(token: &str) -> String {
+    if let Some(name) = token.strip_suffix('+') {
+        return format!("{name}-or-later");
+    }
+    let bare = ["GPL-", "LGPL-", "AGPL-"].iter().any(|family| {
+        token
+            .get(..family.len())
+            .filter(|prefix| prefix.eq_ignore_ascii_case(family))
+            .and_then(|_| token.get(family.len()..))
+            .is_some_and(|version| {
+                let mut parts = version.split('.');
+                matches!(
+                    (parts.next(), parts.next(), parts.next()),
+                    (Some(major), Some(minor), None)
+                        if !major.is_empty() && !minor.is_empty()
+                            && major.bytes().chain(minor.bytes()).all(|byte| byte.is_ascii_digit())
+                )
+            })
+    });
+    if bare {
+        format!("{token}-only")
+    } else {
+        token.to_owned()
+    }
+}
+
+/// An identifier the table classes, as the table writes it: SPDX matches
+/// identifiers whatever their case, and what is made of one -- the
+/// licence a program is conveyed under, the report -- reads its spelling.
+fn canonical(id: String) -> String {
+    classed(&id).map_or(id, |licence| licence.id.to_owned())
+}
+
+/// An expression's alternatives: each the licences all of which apply.
+pub type Alternatives = Vec<BTreeSet<String>>;
 
 /// A reader of an expression's tokens.
 struct Reader<'a> {
@@ -99,8 +412,8 @@ struct Reader<'a> {
     tokens: Vec<String>,
     /// Where the reader is.
     position: usize,
-    /// The licences that may be chosen.
-    allowed: &'a BTreeSet<String>,
+    /// How many parentheses are open.
+    depth: usize,
 }
 
 impl Reader<'_> {
@@ -120,58 +433,91 @@ impl Reader<'_> {
         Ok(token)
     }
 
-    /// A licence, `WITH` its exception, or an expression in parentheses.
-    fn primary(&mut self) -> Result<bool, Unread> {
+    /// The next token, read, where it is a licence's or an exception's
+    /// name.
+    fn name(&mut self) -> Result<String, Unread> {
         let token = self.take()?;
-        if token == "(" {
+        if OPERATORS.contains(&token.as_str()) || token == ")" || token == "(" {
+            return Err(Unread::Operator(self.expression.to_owned()));
+        }
+        Ok(token)
+    }
+
+    /// A licence, `WITH` its exception, or an expression in parentheses.
+    fn primary(&mut self) -> Result<Alternatives, Unread> {
+        if self.peek() == Some("(") {
+            self.take()?;
+            self.depth += 1;
+            if self.depth > DEPTH {
+                return Err(Unread::Deep(self.expression.to_owned()));
+            }
             let value = self.alternatives()?;
             if self.take()? != ")" {
                 return Err(Unread::Unclosed(self.expression.to_owned()));
             }
+            self.depth -= 1;
             return Ok(value);
         }
-        let value = self.allowed.contains(&spelled(&token));
+        let mut id = spelled(&self.name()?);
         if self.peek() == Some("WITH") {
             self.take()?;
-            self.take()?;
+            let exception = self.name()?;
+            id = format!("{id} WITH {exception}");
         }
-        Ok(value)
+        Ok(vec![BTreeSet::from([canonical(id)])])
     }
 
-    /// Licences joined by `AND`: met by all.
-    fn conjunction(&mut self) -> Result<bool, Unread> {
+    /// Licences joined by `AND`: every alternative of one side with every
+    /// one of the other.
+    fn conjunction(&mut self) -> Result<Alternatives, Unread> {
         let mut value = self.primary()?;
         while self.peek() == Some("AND") {
             self.take()?;
-            value = self.primary()? && value;
+            let other = self.primary()?;
+            if value.len().saturating_mul(other.len()) > ALTERNATIVES {
+                return Err(Unread::Many(self.expression.to_owned()));
+            }
+            value = value
+                .iter()
+                .flat_map(|left| {
+                    other
+                        .iter()
+                        .map(move |right| left.union(right).cloned().collect())
+                })
+                .collect();
         }
         Ok(value)
     }
 
-    /// Licences joined by `OR`: met by one.
-    fn alternatives(&mut self) -> Result<bool, Unread> {
+    /// Licences joined by `OR`: the alternatives of either side.
+    fn alternatives(&mut self) -> Result<Alternatives, Unread> {
         let mut value = self.conjunction()?;
         while self.peek() == Some("OR") {
             self.take()?;
-            value = self.conjunction()? || value;
+            value.extend(self.conjunction()?);
+            if value.len() > ALTERNATIVES {
+                return Err(Unread::Many(self.expression.to_owned()));
+            }
         }
         Ok(value)
     }
 }
 
-/// Whether the SPDX `expression` can be met with the licences `allowed`:
-/// an `OR` by one of its sides, an `AND` by both, `WITH` an exception by
-/// its licence.
+/// The alternatives of the SPDX `expression`, in its order: an `OR`'s
+/// sides, an `AND` multiplied out, a licence `WITH` its exception one
+/// identifier, cargo's old `+` read as `-or-later` and its `/` as `OR`, a
+/// GNU licence named by its version alone as `-only`.
 ///
 /// # Errors
 ///
-/// The expression is no SPDX expression.
-pub fn satisfiable(expression: &str, allowed: &BTreeSet<String>) -> Result<bool, Unread> {
+/// The expression is no SPDX expression, nests deeper or has more
+/// alternatives than a crate's licence does.
+pub fn alternatives(expression: &str) -> Result<Alternatives, Unread> {
     let mut reader = Reader {
         expression,
-        tokens: tokens(expression),
+        tokens: tokens(expression)?,
         position: 0,
-        allowed,
+        depth: 0,
     };
     let value = reader.alternatives()?;
     if reader.position == reader.tokens.len() {
@@ -181,32 +527,86 @@ pub fn satisfiable(expression: &str, allowed: &BTreeSet<String>) -> Result<bool,
     }
 }
 
-/// The licences an SPDX expression names, its operators, parentheses and
-/// exceptions left out.
+/// The alternative a program takes of `alternatives`: of those whose every
+/// licence is listed -- and, in a program conveyed under the GPL
+/// (`under_gpl`), joins it -- the one of the least reach; of strong
+/// copyleft ones, the one whose GPL asks the least ([`conveyed`]: the GPL
+/// before the Affero GPL, `-or-later` before `-only`); then of the fewest
+/// licences, then the first written.
 #[must_use]
-pub fn identifiers(expression: &str) -> BTreeSet<String> {
-    let mut named = BTreeSet::new();
-    let mut exception = false;
-    for token in tokens(expression) {
-        if exception {
-            exception = false;
-        } else if token == "WITH" {
-            exception = true;
-        } else if !matches!(token.as_str(), "AND" | "OR" | "(" | ")") {
-            named.insert(spelled(&token));
-        }
-    }
-    named
+pub fn chosen(alternatives: &Alternatives, under_gpl: bool) -> Option<&BTreeSet<String>> {
+    alternatives
+        .iter()
+        .filter_map(|alternative| {
+            let mut reach = Class::Permissive;
+            for id in alternative {
+                let licence = classed(id)?;
+                if licence.class == Class::Incompatible || (under_gpl && !licence.joins_gpl) {
+                    return None;
+                }
+                reach = reach.max(licence.class);
+            }
+            let gpl = if reach == Class::Strong {
+                let strong = alternative
+                    .iter()
+                    .filter(|id| classed(id).is_some_and(|licence| licence.class == Class::Strong))
+                    .cloned()
+                    .collect();
+                CONVEYED
+                    .iter()
+                    .position(|licence| *licence == conveyed(&strong))
+                    .unwrap_or(CONVEYED.len())
+            } else {
+                0
+            };
+            Some(((reach, gpl, alternative.len()), alternative))
+        })
+        .min_by_key(|(rank, _)| *rank)
+        .map(|(_, alternative)| alternative)
 }
 
-/// What `deny.toml` says of licences: §11's list, and each exception's
-/// crate with the licences it grants.
+/// The licences [`conveyed`] makes, from the one that asks the least of
+/// whoever conveys the program to the one that asks the most.
+const CONVEYED: [&str; 4] = [
+    "GPL-3.0-or-later",
+    "GPL-3.0-only",
+    "AGPL-3.0-or-later",
+    "AGPL-3.0-only",
+];
+
+/// The licence a program is conveyed under whose code includes the strong
+/// copyleft licences `strong`, beside atomos's Apache-2.0 or a port's
+/// GPL-3.0-or-later: the GPL, version 3 -- Apache-2.0 joins no earlier one,
+/// and GPL-2.0-or-later is taken under version 3 --, Affero where a part is
+/// Affero's (each licence's section 13), and "only" where a part allows no
+/// later version: one of them `-only`, or CC-BY-SA-4.0, whose compatibility
+/// is with version 3 alone.
+#[must_use]
+pub fn conveyed(strong: &BTreeSet<String>) -> String {
+    let affero = strong.iter().any(|id| id.starts_with("AGPL-"));
+    let only = strong
+        .iter()
+        .any(|id| id.ends_with("-only") || id == "CC-BY-SA-4.0");
+    format!(
+        "{}-3.0-{}",
+        if affero { "AGPL" } else { "GPL" },
+        if only { "only" } else { "or-later" }
+    )
+}
+
+/// What `deny.toml` says of licences: its list, each crate excepted from
+/// it, and each expression it states for a crate whose manifest states
+/// none.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Policy {
-    /// §11's list.
+    /// The list.
     pub allowed: BTreeSet<String>,
-    /// Each excepted crate, and what it is granted.
-    pub exceptions: BTreeMap<String, BTreeSet<String>>,
+    /// Each crate excepted from the list; an exception that names none by
+    /// what it is.
+    pub exceptions: BTreeSet<String>,
+    /// `[[licenses.clarify]]`: each crate's expression, read from its
+    /// licence files.
+    pub clarified: BTreeMap<String, String>,
 }
 
 impl Policy {
@@ -214,186 +614,457 @@ impl Policy {
     #[must_use]
     pub fn of(config: &toml::Table) -> Self {
         let licences = config.get("licenses");
-        let strings = |value: Option<&toml::Value>| -> BTreeSet<String> {
-            value
+        let entries = |key: &str| {
+            licences
+                .and_then(|licences| licences.get(key))
                 .and_then(toml::Value::as_array)
                 .into_iter()
                 .flatten()
-                .filter_map(toml::Value::as_str)
-                .map(str::to_owned)
-                .collect()
         };
         Self {
-            allowed: strings(licences.and_then(|licences| licences.get("allow"))),
-            exceptions: licences
-                .and_then(|licences| licences.get("exceptions"))
-                .and_then(toml::Value::as_array)
-                .into_iter()
-                .flatten()
+            allowed: entries("allow")
+                .filter_map(toml::Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+            exceptions: entries("exceptions")
+                .map(|entry| {
+                    entry
+                        .get("crate")
+                        .and_then(toml::Value::as_str)
+                        .unwrap_or("an entry that names no crate")
+                        .to_owned()
+                })
+                .collect(),
+            clarified: entries("clarify")
                 .filter_map(|entry| {
                     let name = entry.get("crate")?.as_str()?;
-                    Some((name.to_owned(), strings(entry.get("allow"))))
+                    let expression = entry.get("expression")?.as_str()?;
+                    Some((name.to_owned(), expression.to_owned()))
                 })
                 .collect(),
         }
     }
+
+    /// Every way it departs from the table: a licence the table lists and
+    /// it does not, one it lists and the table does not class or classes
+    /// incompatible, and every exception.
+    #[must_use]
+    pub fn departures(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        for id in listed().filter(|id| !self.allowed.contains(*id)) {
+            let class = classed(id).map_or("", |licence| licence.class.word());
+            found.push(format!(
+                "deny.toml's [licenses] does not list {id}, an open licence, {class}: list it ({OPEN})"
+            ));
+        }
+        for id in &self.allowed {
+            match classed(id) {
+                Some(licence) if licence.class == Class::Incompatible => found.push(format!(
+                    "deny.toml's [licenses] lists {id}, which no program of atomos's can carry: Apache-2.0 and the GPL, version 3, are each joined with it by none ({LINKED})"
+                )),
+                Some(_) => {}
+                None => found.push(format!(
+                    "deny.toml's [licenses] lists {id}, which the licence table does not class: class it in atomos-ci's deps::licences, or take it off ({OPEN})"
+                )),
+            }
+        }
+        for name in &self.exceptions {
+            found.push(format!(
+                "deny.toml's [licenses] excepts {name} from its list: the list is the whole policy, every open licence on it; take the exception out ({OPEN})"
+            ));
+        }
+        found
+    }
 }
 
-/// Every finding of the boundary over `workspaces` -- each a name and its
-/// graph, the workspace's and the fuzz targets' -- against `policy`, the
-/// members' manifests with an `ATTRIBUTION.md` beside them in
-/// `attributed`. A desktop grant naming no copyleft package is judged only
-/// where both graphs were said.
+/// A program that links copyleft code beyond its crate's own licence: the
+/// program, its crate's licence, the licence it is conveyed under, and each
+/// package of that code with its copyleft licences.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Computed {
+    /// The program's package.
+    pub program: String,
+    /// Its crate's own licence.
+    pub own: String,
+    /// The licence it is conveyed under: its crate's own, unless strong
+    /// copyleft makes it another.
+    pub conveyed: String,
+    /// Each package of copyleft code it links beyond its crate's licence,
+    /// with that code's licences, weak or strong.
+    pub copyleft: BTreeMap<String, String>,
+}
+
+impl Computed {
+    /// Whether it is conveyed under another licence than its crate's own.
+    #[must_use]
+    pub fn is_changed(&self) -> bool {
+        self.conveyed != self.own
+    }
+
+    /// The report's words for it.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let parts = self
+            .copyleft
+            .iter()
+            .map(|(name, licence)| format!("{name} ({licence})"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        if self.is_changed() {
+            format!(
+                "{} conveyed under {}, not {}, by {parts}",
+                self.program, self.conveyed, self.own
+            )
+        } else {
+            format!(
+                "{} under its crate's {}, the source of {parts} offered with it",
+                self.program, self.own
+            )
+        }
+    }
+}
+
+/// What the rule found over both graphs: its findings, and every program
+/// that links copyleft code beyond its crate's licence.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Held {
+    /// Each finding, said with its way out.
+    pub found: Vec<String>,
+    /// Each program that links copyleft code beyond its crate's licence,
+    /// in the order of its name.
+    pub linking: Vec<Computed>,
+}
+
+/// A package a program conveyed under the GPL links and the GPL cannot
+/// take in: the workspace, the package and its licence.
+type Conflict = (String, String, String);
+
+/// The rule over `workspaces` -- each a name and its graph, the
+/// workspace's and the fuzz targets' -- against `policy`, the members'
+/// manifests with an `ATTRIBUTION.md` beside them in `attributed`.
 #[must_use]
 pub fn held(
     workspaces: &[(&str, &Metadata)],
     policy: &Policy,
     attributed: &BTreeSet<String>,
-) -> Vec<String> {
-    let grant: BTreeSet<String> = DESKTOP_GRANT
-        .iter()
-        .map(|licence| (*licence).to_owned())
-        .collect();
-    let granted: BTreeSet<String> = policy.allowed.union(&grant).cloned().collect();
-    let mut found = Vec::new();
-    let mut named = BTreeSet::new();
+) -> Held {
+    let mut held = Held {
+        found: policy.departures(),
+        linking: Vec::new(),
+    };
+    let mut conflicts: BTreeMap<Conflict, BTreeSet<String>> = BTreeMap::new();
     for (workspace, metadata) in workspaces {
-        let mut copyleft = BTreeSet::new();
+        let mut read: BTreeMap<&str, Read> = BTreeMap::new();
         for package in &metadata.packages {
-            let licence = package.license.as_deref().unwrap_or_default();
-            let member = metadata.is_member(&package.id);
-            if member && !OWN.contains(&licence) {
-                found.push(format!(
-                    "{workspace}: {} is licensed {licence:?}, none of {} (CONTRIBUTING section 11)",
-                    package.name,
-                    OWN.join(", ")
-                ));
-                continue;
-            }
-            if licence.is_empty() {
-                continue;
-            }
-            let read = satisfiable(licence, &policy.allowed)
-                .and_then(|policed| Ok((policed, satisfiable(licence, &granted)?)));
-            let (policed, within_grant) = match read {
-                Ok(read) => read,
-                Err(unread) => {
-                    found.push(format!(
-                        "{workspace}: the licence of {} could not be read: {}",
-                        package.name,
-                        atomos_error::said(&unread)
-                    ));
-                    continue;
-                }
-            };
-            if policed || !within_grant {
-                // Outside both: the manual's toolchain, held by the licence
-                // fence (decision 0070), or a licence nothing grants, which
-                // cargo-deny refuses.
-                continue;
-            }
-            copyleft.insert(package.id.as_str());
-            named.insert(package.name.as_str());
-            if member && !attributed.contains(&package.manifest_path) && licence != BOTH {
-                found.push(format!(
-                    "{workspace}: {} is licensed {licence} and has no ATTRIBUTION.md beside its manifest naming what it ports",
-                    package.name
-                ));
-            }
-            match policy.exceptions.get(&package.name) {
-                None => found.push(format!(
-                    "{workspace}: {} is licensed {licence:?}, which deny.toml grants it nowhere (decision 0103)",
-                    package.name
-                )),
-                Some(excepted) => {
-                    let allowed: BTreeSet<String> = policy.allowed.union(excepted).cloned().collect();
-                    let named_by_licence = identifiers(licence);
-                    let beyond: Vec<&String> = excepted.difference(&named_by_licence).collect();
-                    if !satisfiable(licence, &allowed).unwrap_or(false) {
-                        found.push(format!(
-                            "{workspace}: deny.toml's exception for {} does not cover its licence {licence:?}",
-                            package.name
-                        ));
-                    } else if !beyond.is_empty() {
-                        found.push(format!(
-                            "{workspace}: deny.toml's exception for {} grants {}, which its licence {licence:?} does not name",
-                            package.name,
-                            beyond.iter().map(|licence| licence.as_str()).collect::<Vec<_>>().join(", ")
-                        ));
-                    }
-                }
+            if let Some(licence) = judged(
+                workspace,
+                metadata,
+                package,
+                policy,
+                attributed,
+                &mut held.found,
+            ) {
+                read.insert(package.id.as_str(), licence);
             }
         }
-        found.extend(linking(workspace, metadata, &copyleft));
-    }
-    // A grant is judged against both graphs: with one of them not said, a
-    // grant the other names nothing for may name a package of the one.
-    let both = workspaces.len() == 2;
-    for (name, excepted) in &policy.exceptions {
-        if both
-            && !named.contains(name.as_str())
-            && excepted.iter().all(|licence| grant.contains(licence))
+        for package in metadata
+            .packages
+            .iter()
+            .filter(|package| metadata.is_member(&package.id) && package.is_program())
         {
+            let program = Program {
+                workspace,
+                metadata,
+                package,
+                read: &read,
+            };
+            if let Some(computed) = program.computed(&mut held.found, &mut conflicts) {
+                held.linking.push(computed);
+            }
+        }
+    }
+    // One cause, one finding: a package the GPL cannot take in, with every
+    // program it is linked into.
+    for ((workspace, name, licence), programs) in conflicts {
+        held.found.push(format!(
+            "{workspace}: {name}, licensed {licence:?}, is linked into {}, conveyed under the GPL, version 3, which cannot take it in: take another crate for {name}, or for what makes each program GPL ({LINKED})",
+            programs.into_iter().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    held.linking.sort_by(|a, b| a.program.cmp(&b.program));
+    held
+}
+
+/// A package's licence, read: its expression, as its manifest or
+/// `deny.toml`'s `[[licenses.clarify]]` states it, and its alternatives.
+type Read = (String, Alternatives);
+
+/// `package`'s licence, where a program may take an alternative of it;
+/// each fault into `found`.
+fn judged(
+    workspace: &str,
+    metadata: &Metadata,
+    package: &Package,
+    policy: &Policy,
+    attributed: &BTreeSet<String>,
+    found: &mut Vec<String>,
+) -> Option<Read> {
+    let name = &package.name;
+    let stated = package
+        .license
+        .as_deref()
+        .filter(|licence| !licence.is_empty());
+    if metadata.is_member(&package.id) {
+        let licence = stated.unwrap_or_default();
+        if !OWN.contains(&licence) {
             found.push(format!(
-                "deny.toml grants {name} the desktop's licences, and it names no copyleft package of either lock"
+                "{workspace}: {name} is licensed {licence:?}, none of {}: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later (CONTRIBUTING section 11, decision 0103)",
+                OWN.join(", ")
+            ));
+            return None;
+        }
+        if licence == DESKTOP && !attributed.contains(&package.manifest_path) {
+            found.push(format!(
+                "{workspace}: {name} is licensed {licence} and has no ATTRIBUTION.md beside its manifest naming what it ports (decision 0103)"
             ));
         }
     }
-    found
+    let Some(licence) = stated.or_else(|| policy.clarified.get(name).map(String::as_str)) else {
+        found.push(format!(
+            "{workspace}: {name} states no SPDX licence in its manifest, and no program's licence can be computed over it: state its licence files' expression in deny.toml's [[licenses.clarify]] ({OPEN})"
+        ));
+        return None;
+    };
+    let alternatives = match alternatives(licence) {
+        Ok(alternatives) => alternatives,
+        Err(unread) => {
+            found.push(format!(
+                "{workspace}: the licence of {name} could not be read: {}",
+                atomos_error::said(&unread)
+            ));
+            return None;
+        }
+    };
+    if chosen(&alternatives, false).is_some() {
+        return Some((licence.to_owned(), alternatives));
+    }
+    found.push(refusal(workspace, name, licence, &alternatives));
+    None
 }
 
-/// Every member of `metadata`, the graph of `workspace`, licensed
-/// Apache-2.0 alone that reaches a package of `copyleft` through any edge,
-/// directly or through any crate between: each said.
-fn linking<'a>(
-    workspace: &str,
-    metadata: &'a Metadata,
-    copyleft: &BTreeSet<&'a str>,
-) -> Vec<String> {
-    let mut found = Vec::new();
-    // Every package that reaches a copyleft one, through any edge.
-    let edges: Vec<(&str, &str)> = metadata
-        .resolve
-        .nodes
+/// Why no program can take `licence`, the licence of the package `name`,
+/// read into `alternatives`, with the way out.
+fn refusal(workspace: &str, name: &str, licence: &str, alternatives: &Alternatives) -> String {
+    let ids: BTreeSet<&str> = alternatives.iter().flatten().map(String::as_str).collect();
+    let incompatible: Vec<&str> = ids
         .iter()
-        .flat_map(|node| {
-            node.deps
-                .iter()
-                .map(move |edge| (node.id.as_str(), edge.pkg.as_str()))
+        .copied()
+        .filter(|id| classed(id).is_some_and(|licence| licence.class == Class::Incompatible))
+        .collect();
+    let excepted: Vec<&str> = ids
+        .iter()
+        .copied()
+        .filter(|id| {
+            classed(id).is_none()
+                && id
+                    .split_once(" WITH ")
+                    .is_some_and(|(base, _)| classed(base).is_some())
         })
         .collect();
-    let mut reaching = copyleft.clone();
-    let mut grown = true;
-    while grown {
-        grown = false;
-        for (dependent, dependency) in &edges {
-            if reaching.contains(dependency) && reaching.insert(dependent) {
-                grown = true;
+    if !incompatible.is_empty() {
+        format!(
+            "{workspace}: {name} is licensed {licence:?}, and {} can be joined neither with atomos's Apache-2.0 nor with the GPL, version 3: take a release of it under a licence that joins them (for GPL-2.0-only, GPL-2.0-or-later), another crate, or its authors' grant of one ({LINKED})",
+            incompatible.join(", ")
+        )
+    } else if !excepted.is_empty() {
+        format!(
+            "{workspace}: {name} is licensed {licence:?}, whose exception the table does not class: class {} in atomos-ci's deps::licences and list it in deny.toml, or take another crate ({OPEN})",
+            excepted.join(", ")
+        )
+    } else {
+        format!(
+            "{workspace}: {name} is licensed {licence:?}, of which no alternative is an open licence the table classes: take a crate whose source is open, or, where its licence is open, class it in atomos-ci's deps::licences and list it in deny.toml ({OPEN})"
+        )
+    }
+}
+
+/// Every package the program `root` links, `root` with them: along normal
+/// dependencies, of which a procedural macro is compiled for the compiler
+/// and is in no program.
+fn linked<'a>(metadata: &'a Metadata, root: &'a str) -> BTreeSet<&'a str> {
+    let mut reached = BTreeSet::from([root]);
+    let mut waiting = vec![root];
+    while let Some(id) = waiting.pop() {
+        let edges = metadata
+            .resolve
+            .nodes
+            .iter()
+            .filter(|node| node.id == id)
+            .flat_map(|node| &node.deps);
+        for edge in edges {
+            let normal = edge
+                .dep_kinds
+                .iter()
+                .any(|declared| declared.kind.is_none());
+            let compiled = metadata
+                .package(&edge.pkg)
+                .is_some_and(Package::is_procedural_macro);
+            if normal && !compiled && reached.insert(edge.pkg.as_str()) {
+                waiting.push(edge.pkg.as_str());
             }
         }
     }
-    let apache_members = metadata.packages.iter().filter(|package| {
-        metadata.is_member(&package.id) && package.license.as_deref() == Some(ATOMOS)
-    });
-    for package in apache_members.filter(|package| reaching.contains(package.id.as_str())) {
-        let through: BTreeSet<&str> = edges
+    reached
+}
+
+/// A program of a graph, with every package's licence read.
+struct Program<'a> {
+    /// The graph's name.
+    workspace: &'a str,
+    /// The graph.
+    metadata: &'a Metadata,
+    /// The member that builds the program.
+    package: &'a Package,
+    /// Each package's licence, read, by its ID.
+    read: &'a BTreeMap<&'a str, Read>,
+}
+
+impl Program<'_> {
+    /// Each package the program links, with the alternative of its licence
+    /// it takes -- in a program conveyed under the GPL (`under_gpl`) one
+    /// that joins it --, by its name; the program's own crate under the
+    /// name `""`.
+    fn parts(
+        &self,
+        reached: &BTreeSet<&str>,
+        under_gpl: bool,
+    ) -> BTreeMap<String, BTreeSet<String>> {
+        reached
             .iter()
-            .filter(|(dependent, dependency)| {
-                *dependent == package.id && reaching.contains(dependency)
+            .filter_map(|id| {
+                let (_, alternatives) = self.read.get(id)?;
+                let alternative = chosen(alternatives, under_gpl)?;
+                let name = if *id == self.package.id {
+                    String::new()
+                } else {
+                    self.metadata
+                        .package(id)
+                        .map_or_else(|| (*id).to_owned(), |linked| linked.name.clone())
+                };
+                Some((name, alternative.clone()))
             })
-            .filter_map(|(_, dependency)| {
-                metadata
-                    .package(dependency)
-                    .map(|package| package.name.as_str())
+            .collect()
+    }
+
+    /// The licence the program is conveyed under and the copyleft code it
+    /// links beyond its crate's licence, where it links any; each fault
+    /// into `found`, each package the GPL cannot take in into `conflicts`.
+    fn computed(
+        &self,
+        found: &mut Vec<String>,
+        conflicts: &mut BTreeMap<Conflict, BTreeSet<String>>,
+    ) -> Option<Computed> {
+        let package = self.package;
+        let own = package.license.as_deref().unwrap_or_default();
+        let (_, own_alternatives) = self.read.get(package.id.as_str())?;
+        let own_names: BTreeSet<&String> = own_alternatives.iter().flatten().collect();
+        let reached = linked(self.metadata, &package.id);
+        let strong_of = |parts: &BTreeMap<String, BTreeSet<String>>| -> BTreeSet<String> {
+            parts
+                .values()
+                .flatten()
+                .filter(|id| classed(id).is_some_and(|licence| licence.class == Class::Strong))
+                .cloned()
+                .collect()
+        };
+        let mut parts = self.parts(&reached, false);
+        let mut strong = strong_of(&parts);
+        if !strong.is_empty() {
+            // Under the GPL each package takes an alternative that joins
+            // it, which may itself be strong copyleft of another kind.
+            let read = reached
+                .iter()
+                .filter_map(|id| Some((id, self.read.get(id)?)));
+            for (id, (licence, alternatives)) in read {
+                if chosen(alternatives, true).is_none() {
+                    let name = self
+                        .metadata
+                        .package(id)
+                        .map_or_else(|| (*id).to_owned(), |linked| linked.name.clone());
+                    conflicts
+                        .entry((self.workspace.to_owned(), name, licence.clone()))
+                        .or_default()
+                        .insert(package.name.clone());
+                }
+            }
+            parts = self.parts(&reached, true);
+            strong = strong_of(&parts);
+        }
+        let expected = (!strong.is_empty())
+            .then(|| conveyed(&strong))
+            .filter(|under| !own_names.contains(under));
+        let copyleft: BTreeMap<String, String> = parts
+            .iter()
+            .filter(|(name, _)| !name.is_empty())
+            .filter_map(|(name, alternative)| {
+                let beyond: Vec<&str> = alternative
+                    .iter()
+                    .filter(|id| {
+                        !own_names.contains(id)
+                            && classed(id).is_some_and(|licence| licence.class != Class::Permissive)
+                    })
+                    .map(String::as_str)
+                    .collect();
+                (!beyond.is_empty()).then(|| (name.clone(), beyond.join(" AND ")))
             })
             .collect();
-        found.push(format!(
-            "{workspace}: {} is licensed Apache-2.0 and links copyleft code through {} (decision 0103)",
-            package.name,
-            through.into_iter().collect::<Vec<_>>().join(", ")
-        ));
+        self.declared(expected.as_deref(), &copyleft, found);
+        (!copyleft.is_empty()).then(|| Computed {
+            program: package.name.clone(),
+            own: own.to_owned(),
+            conveyed: expected.unwrap_or_else(|| own.to_owned()),
+            copyleft,
+        })
     }
-    found
+
+    /// The program's declaration held to `expected`, the licence it is
+    /// conveyed under where it is not its crate's own, which the strong
+    /// copyleft of `copyleft` makes it; each fault into `found`.
+    fn declared(
+        &self,
+        expected: Option<&str>,
+        copyleft: &BTreeMap<String, String>,
+        found: &mut Vec<String>,
+    ) {
+        let package = self.package;
+        let workspace = self.workspace;
+        let own = package.license.as_deref().unwrap_or_default();
+        match (expected, package.conveyed()) {
+            (Some(expected), Some(declared)) if expected == declared => {}
+            (Some(expected), declared) => {
+                let through: Vec<String> = copyleft
+                    .iter()
+                    .filter(|(_, licence)| {
+                        licence
+                            .split(" AND ")
+                            .any(|id| classed(id).is_some_and(|licence| licence.class == Class::Strong))
+                    })
+                    .map(|(name, licence)| format!("{name} ({licence})"))
+                    .collect();
+                found.push(format!(
+                    "{workspace}: {} links {} and is conveyed under {expected}, not {own}: declare `licence = \"{expected}\"` in its [package.metadata.atomos]{} ({LINKED})",
+                    package.name,
+                    through.join(", "),
+                    declared.map_or_else(String::new, |declared| format!(", for {declared}"))
+                ));
+            }
+            (None, Some(declared)) => found.push(format!(
+                "{workspace}: {} declares its licence {declared}, and is conveyed under its crate's own, {own}: take the declaration out ({LINKED})",
+                package.name
+            )),
+            (None, None) => {}
+        }
+    }
 }
 
 /// The members of `workspaces` licensed GPL-3.0-or-later, by name, in
@@ -422,16 +1093,29 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{ATOMOS, BOTH, DESKTOP, Policy, Unread, held, identifiers, satisfiable};
-    use crate::deps::metadata::{Edge, Metadata, Node, Package, Resolve};
+    use super::{
+        ATOMOS, BOTH, Class, Computed, DESKTOP, Held, LICENCES, Policy, Unread, alternatives,
+        chosen, classed, conveyed, held, listed,
+    };
+    use crate::deps::metadata::{
+        Declared, Edge, Facts, Metadata, Node, Package, Resolve, Target, Tools,
+    };
 
-    /// A graph of `packages` (name and licence), `edges` (pairs of names)
-    /// and `members` (names): each package's ID its name.
-    fn graph(packages: &[(&str, &str)], edges: &[(&str, &str)], members: &[&str]) -> Metadata {
+    /// A package of a case: its name, its licence, its one target's kind
+    /// (`bin`, `lib` or `proc-macro`), and the licence its program declares.
+    type Of<'a> = (&'a str, &'a str, &'a str, Option<&'a str>);
+
+    /// An edge of a case: dependent, dependency, and the kind declared --
+    /// `None` for `[dependencies]`.
+    type To<'a> = (&'a str, &'a str, Option<&'a str>);
+
+    /// A graph of `packages`, `edges` and `members`: each package's ID its
+    /// name.
+    fn graph(packages: &[Of<'_>], edges: &[To<'_>], members: &[&str]) -> Metadata {
         Metadata {
             packages: packages
                 .iter()
-                .map(|(name, licence)| Package {
+                .map(|(name, licence, kind, declared)| Package {
                     id: (*name).to_owned(),
                     name: (*name).to_owned(),
                     version: "1.0.0".to_owned(),
@@ -441,23 +1125,37 @@ mod tests {
                     categories: Vec::new(),
                     links: None,
                     dependencies: Vec::new(),
-                    targets: Vec::new(),
+                    targets: vec![Target {
+                        name: (*name).to_owned(),
+                        kind: vec![(*kind).to_owned()],
+                        src_path: format!("/{name}/src/main.rs"),
+                        required_features: Vec::new(),
+                        test: true,
+                        doctest: false,
+                    }],
                     features: BTreeMap::new(),
+                    metadata: Some(Tools {
+                        atomos: Some(Facts {
+                            licence: declared.map(str::to_owned),
+                        }),
+                    }),
                 })
                 .collect(),
             workspace_members: members.iter().map(|name| (*name).to_owned()).collect(),
             resolve: Resolve {
                 nodes: packages
                     .iter()
-                    .map(|(name, _)| Node {
+                    .map(|(name, ..)| Node {
                         id: (*name).to_owned(),
                         deps: edges
                             .iter()
-                            .filter(|(parent, _)| parent == name)
-                            .map(|(_, child)| Edge {
+                            .filter(|(parent, ..)| parent == name)
+                            .map(|(_, child, kind)| Edge {
                                 pkg: (*child).to_owned(),
                                 name: (*child).to_owned(),
-                                dep_kinds: Vec::new(),
+                                dep_kinds: vec![Declared {
+                                    kind: kind.map(str::to_owned),
+                                }],
                             })
                             .collect(),
                         features: Vec::new(),
@@ -467,22 +1165,12 @@ mod tests {
         }
     }
 
-    /// §11's list, as the cases take it.
-    fn policy(exceptions: &[(&str, &[&str])]) -> Policy {
+    /// The policy as `deny.toml` says it: the table's list, no exception,
+    /// no expression clarified.
+    fn policy() -> Policy {
         Policy {
-            allowed: ["Apache-2.0", "MIT"]
-                .iter()
-                .map(|licence| (*licence).to_owned())
-                .collect(),
-            exceptions: exceptions
-                .iter()
-                .map(|(name, allow)| {
-                    (
-                        (*name).to_owned(),
-                        allow.iter().map(|licence| (*licence).to_owned()).collect(),
-                    )
-                })
-                .collect(),
+            allowed: listed().map(str::to_owned).collect(),
+            ..Policy::default()
         }
     }
 
@@ -490,275 +1178,742 @@ mod tests {
         names.iter().map(|name| (*name).to_owned()).collect()
     }
 
-    /// A case: what it is, the packages with their licences, the edges,
-    /// the members, the exceptions, the members attributed, the findings.
+    /// The rule over one graph against `policy`, every member attributed.
+    fn under(policy: &Policy, packages: &[Of<'_>], edges: &[To<'_>], members: &[&str]) -> Held {
+        let metadata = graph(packages, edges, members);
+        let attributed = members
+            .iter()
+            .map(|name| format!("/{name}/Cargo.toml"))
+            .collect();
+        held(&[("case", &metadata)], policy, &attributed)
+    }
+
+    /// The rule over one graph, as `deny.toml` says it.
+    fn over(packages: &[Of<'_>], edges: &[To<'_>], members: &[&str]) -> Held {
+        under(&policy(), packages, edges, members)
+    }
+
+    /// A case: what it is, the packages, the edges, the members, the
+    /// findings, and the programs that link copyleft code beyond their
+    /// crate's licence, each with the licence it is conveyed under.
     type Case<'a> = (
         &'a str,
+        &'a [Of<'a>],
+        &'a [To<'a>],
+        &'a [&'a str],
+        &'a [&'a str],
         &'a [(&'a str, &'a str)],
-        &'a [(&'a str, &'a str)],
-        &'a [&'a str],
-        &'a [(&'a str, &'a [&'a str])],
-        &'a [&'a str],
-        &'a [&'a str],
     );
-    /// The cases.
+
+    /// The finding of a package that states no expression.
+    const BARE: &str = "case: bare states no SPDX licence in its manifest, and no program's licence can be computed over it: state its licence files' expression in deny.toml's [[licenses.clarify]] (D-20261223-0809-6)";
+
+    /// The partition of the licences a program of atomos's links, by
+    /// class, and of what the rule says of each (CONTRIBUTING §11).
     const CASES: &[Case<'static>] = &[
         (
-            "a desktop crate on an Apache crate and an LGPL library",
+            "permissive: a program on MIT and BSD code stays Apache-2.0",
             &[
-                ("app", DESKTOP),
-                ("kit", ATOMOS),
-                ("rug", "LGPL-3.0+"),
-                ("gtk", "MIT"),
+                ("tool", ATOMOS, "bin", None),
+                ("a", "MIT", "lib", None),
+                ("b", "BSD-3-Clause AND BSD-2-Clause", "lib", None),
             ],
-            &[("app", "kit"), ("app", "rug"), ("kit", "gtk")],
-            &["app", "kit"],
-            &[("app", &[DESKTOP]), ("rug", &["LGPL-3.0-or-later"])],
-            &["app"],
-            &[],
-        ),
-        (
-            "an Apache crate on a GPL crate",
-            &[("app", DESKTOP), ("tool", ATOMOS)],
-            &[("tool", "app")],
-            &["app", "tool"],
-            &[("app", &[DESKTOP])],
-            &["app"],
-            &[
-                "case: tool is licensed Apache-2.0 and links copyleft code through app (decision 0103)",
-            ],
-        ),
-        (
-            "an Apache crate on a permissive crate that links LGPL",
-            &[
-                ("tool", ATOMOS),
-                ("wrapper", "MIT"),
-                ("rug", "LGPL-3.0-or-later"),
-            ],
-            &[("tool", "wrapper"), ("wrapper", "rug")],
+            &[("tool", "a", None), ("a", "b", None)],
             &["tool"],
-            &[("rug", &["LGPL-3.0-or-later"])],
             &[],
-            &[
-                "case: tool is licensed Apache-2.0 and links copyleft code through wrapper (decision 0103)",
-            ],
+            &[],
         ),
         (
-            "an LGPL library no exception grants",
-            &[("app", DESKTOP), ("rug", "LGPL-3.0-or-later")],
-            &[("app", "rug")],
-            &["app"],
-            &[("app", &[DESKTOP])],
-            &["app"],
+            "bzip2's licence, the owner's own example",
             &[
-                "case: rug is licensed \"LGPL-3.0-or-later\", which deny.toml grants it nowhere (decision 0103)",
+                ("tool", ATOMOS, "bin", None),
+                ("bz", "bzip2-1.0.6", "lib", None),
             ],
+            &[("tool", "bz", None)],
+            &["tool"],
+            &[],
+            &[],
         ),
         (
-            "an exception that names nothing",
+            "weak copyleft: LGPL, MPL and EPL code leave the program its licence",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("lib", "LGPL-2.1-or-later", "lib", None),
+                ("mpl", "MPL-2.0", "lib", None),
+                ("epl", "EPL-2.0", "lib", None),
+            ],
+            &[
+                ("tool", "lib", None),
+                ("tool", "mpl", None),
+                ("tool", "epl", None),
+            ],
+            &["tool"],
+            &[],
             &[("tool", ATOMOS)],
-            &[],
-            &["tool"],
-            &[("gone", &[DESKTOP])],
-            &[],
-            &[
-                "deny.toml grants gone the desktop's licences, and it names no copyleft package of either lock",
-            ],
         ),
         (
-            "a GPL member without its attribution",
-            &[("app", DESKTOP)],
-            &[],
-            &["app"],
-            &[("app", &[DESKTOP])],
-            &[],
+            "strong copyleft declared: the program is conveyed under the GPL",
             &[
-                "case: app is licensed GPL-3.0-or-later and has no ATTRIBUTION.md beside its manifest naming what it ports",
+                ("tool", ATOMOS, "bin", Some("GPL-3.0-or-later")),
+                ("gpl", "GPL-2.0-or-later", "lib", None),
             ],
+            &[("tool", "gpl", None)],
+            &["tool"],
+            &[],
+            &[("tool", "GPL-3.0-or-later")],
+        ),
+        (
+            "strong copyleft through a library of atomos's, undeclared",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("kit", ATOMOS, "lib", None),
+                ("gpl", "GPL-3.0-only", "lib", None),
+            ],
+            &[("tool", "kit", None), ("kit", "gpl", None)],
+            &["tool", "kit"],
+            &[
+                "case: tool links gpl (GPL-3.0-only) and is conveyed under GPL-3.0-only, not Apache-2.0: declare `licence = \"GPL-3.0-only\"` in its [package.metadata.atomos] (D-20261224-1329-2)",
+            ],
+            &[("tool", "GPL-3.0-only")],
+        ),
+        (
+            "strong copyleft declared otherwise",
+            &[
+                ("tool", ATOMOS, "bin", Some("GPL-3.0-or-later")),
+                ("agpl", "AGPL-3.0-or-later", "lib", None),
+            ],
+            &[("tool", "agpl", None)],
+            &["tool"],
+            &[
+                "case: tool links agpl (AGPL-3.0-or-later) and is conveyed under AGPL-3.0-or-later, not Apache-2.0: declare `licence = \"AGPL-3.0-or-later\"` in its [package.metadata.atomos], for GPL-3.0-or-later (D-20261224-1329-2)",
+            ],
+            &[("tool", "AGPL-3.0-or-later")],
+        ),
+        (
+            "a declaration nothing linked calls for",
+            &[
+                ("tool", ATOMOS, "bin", Some("GPL-3.0-or-later")),
+                ("a", "MIT", "lib", None),
+            ],
+            &[("tool", "a", None)],
+            &["tool"],
+            &[
+                "case: tool declares its licence GPL-3.0-or-later, and is conveyed under its crate's own, Apache-2.0: take the declaration out (D-20261224-1329-2)",
+            ],
+            &[],
+        ),
+        (
+            "a port links GPL code and keeps its own licence, undeclared",
+            &[
+                ("app", DESKTOP, "bin", None),
+                ("kit", ATOMOS, "lib", None),
+                ("model", DESKTOP, "lib", None),
+            ],
+            &[("app", "kit", None), ("app", "model", None)],
+            &["app", "kit", "model"],
+            &[],
+            &[],
+        ),
+        (
+            "no source: a licence no table classes",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("shut", "LicenseRef-Proprietary", "lib", None),
+            ],
+            &[("tool", "shut", None)],
+            &["tool"],
+            &[
+                "case: shut is licensed \"LicenseRef-Proprietary\", of which no alternative is an open licence the table classes: take a crate whose source is open, or, where its licence is open, class it in atomos-ci's deps::licences and list it in deny.toml (D-20261223-0809-6)",
+            ],
+            &[],
+        ),
+        (
+            "GPL-2.0-only, refused by name with the way out",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("old", "GPL-2.0-only", "lib", None),
+            ],
+            &[("tool", "old", None)],
+            &["tool"],
+            &[
+                "case: old is licensed \"GPL-2.0-only\", and GPL-2.0-only can be joined neither with atomos's Apache-2.0 nor with the GPL, version 3: take a release of it under a licence that joins them (for GPL-2.0-only, GPL-2.0-or-later), another crate, or its authors' grant of one (D-20261224-1329-2)",
+            ],
+            &[],
+        ),
+        (
+            "a dual licence whose other side is taken",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("either", "MIT OR GPL-2.0-only", "lib", None),
+            ],
+            &[("tool", "either", None)],
+            &["tool"],
+            &[],
+            &[],
+        ),
+        (
+            "the GPL cannot take EPL-2.0 in, said once for two programs",
+            &[
+                ("app", DESKTOP, "bin", None),
+                ("other", DESKTOP, "bin", None),
+                ("epl", "EPL-2.0", "lib", None),
+                ("bare", "", "lib", None),
+            ],
+            &[
+                ("app", "epl", None),
+                ("other", "epl", None),
+                ("app", "bare", None),
+            ],
+            &["app", "other"],
+            &[
+                BARE,
+                "case: epl, licensed \"EPL-2.0\", is linked into app, other, conveyed under the GPL, version 3, which cannot take it in: take another crate for epl, or for what makes each program GPL (D-20261224-1329-2)",
+            ],
+            &[],
+        ),
+        (
+            "under the GPL, a dual licence takes the side that joins it",
+            &[
+                ("tool", ATOMOS, "bin", Some("AGPL-3.0-only")),
+                ("gpl", "GPL-3.0-or-later", "lib", None),
+                ("either", "EPL-2.0 OR AGPL-3.0-only", "lib", None),
+            ],
+            &[("tool", "gpl", None), ("tool", "either", None)],
+            &["tool"],
+            &[],
+            &[("tool", "AGPL-3.0-only")],
+        ),
+        (
+            "a procedural macro and the tests' and build's dependencies are in no program",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("derive", "GPL-3.0-or-later", "proc-macro", None),
+                ("tested", "GPL-3.0-or-later", "lib", None),
+                ("built", "GPL-3.0-or-later", "lib", None),
+                ("under", "GPL-3.0-or-later", "lib", None),
+            ],
+            &[
+                ("tool", "derive", None),
+                ("derive", "under", None),
+                ("tool", "tested", Some("dev")),
+                ("tool", "built", Some("build")),
+            ],
+            &["tool"],
+            &[],
+            &[],
         ),
         (
             "a member under a licence of its own choosing",
-            &[("tool", "MIT")],
+            &[("tool", "MIT", "bin", None)],
             &[],
             &["tool"],
-            &[],
-            &[],
             &[
-                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later (CONTRIBUTING section 11)",
+                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later (CONTRIBUTING section 11, decision 0103)",
             ],
-        ),
-        (
-            "a dual licence section 11 satisfies",
-            &[("tool", ATOMOS), ("either", "MIT OR GPL-2.0-or-later")],
-            &[("tool", "either")],
-            &["tool"],
-            &[],
-            &[],
             &[],
         ),
         (
-            "the fuzz targets, under both, on a desktop reader",
-            &[("fuzz", BOTH), ("model", DESKTOP)],
-            &[("fuzz", "model")],
+            "the fuzz targets, under both, on a port",
+            &[("fuzz", BOTH, "bin", None), ("model", DESKTOP, "lib", None)],
+            &[("fuzz", "model", None)],
             &["fuzz", "model"],
-            &[("model", &[DESKTOP]), ("fuzz", &[DESKTOP])],
-            &["model"],
+            &[],
             &[],
         ),
         (
-            "an exception that grants more than the licence names",
-            &[("app", DESKTOP), ("rug", "LGPL-3.0+")],
-            &[("app", "rug")],
-            &["app"],
+            "a licence that is no expression, and one that names none",
             &[
-                ("app", &[DESKTOP]),
-                ("rug", &["LGPL-3.0-or-later", "CC-BY-SA-3.0"]),
+                ("tool", ATOMOS, "bin", None),
+                ("odd", "MIT AND (", "lib", None),
+                ("bare", "", "lib", None),
             ],
-            &["app"],
+            &[("tool", "odd", None), ("tool", "bare", None)],
+            &["tool"],
             &[
-                "case: deny.toml's exception for rug grants CC-BY-SA-3.0, which its licence \"LGPL-3.0+\" does not name",
+                "case: the licence of odd could not be read: \"MIT AND (\" ends before its end",
+                BARE,
             ],
-        ),
-        (
-            "a grant to a member that is not copyleft",
-            &[("fuzz", ATOMOS)],
             &[],
-            &["fuzz"],
-            &[("fuzz", &[DESKTOP])],
-            &[],
+        ),
+        (
+            "CC-BY-SA-4.0 reaches the program, which takes the GPL, version 3, alone",
             &[
-                "deny.toml grants fuzz the desktop's licences, and it names no copyleft package of either lock",
+                ("tool", ATOMOS, "bin", Some("GPL-3.0-only")),
+                ("sa", "CC-BY-SA-4.0", "lib", None),
             ],
-        ),
-        (
-            "an exception that does not cover the licence",
-            &[("app", DESKTOP), ("rug", "LGPL-3.0-only")],
-            &[("app", "rug")],
-            &["app"],
-            &[("app", &[DESKTOP]), ("rug", &["CC-BY-SA-3.0"])],
-            &["app"],
-            &["case: deny.toml's exception for rug does not cover its licence \"LGPL-3.0-only\""],
-        ),
-        (
-            "a dependency that names no licence, which cargo-deny refuses",
-            &[("tool", ATOMOS), ("bare", "")],
-            &[("tool", "bare")],
+            &[("tool", "sa", None)],
             &["tool"],
             &[],
-            &[],
+            &[("tool", "GPL-3.0-only")],
+        ),
+        (
+            "CC-BY-SA-3.0 joins neither licence of atomos's",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("sa", "CC-BY-SA-3.0", "lib", None),
+            ],
+            &[("tool", "sa", None)],
+            &["tool"],
+            &[
+                "case: sa is licensed \"CC-BY-SA-3.0\", and CC-BY-SA-3.0 can be joined neither with atomos's Apache-2.0 nor with the GPL, version 3: take a release of it under a licence that joins them (for GPL-2.0-only, GPL-2.0-or-later), another crate, or its authors' grant of one (D-20261224-1329-2)",
+            ],
             &[],
         ),
         (
-            "a licence that is no expression",
-            &[("tool", ATOMOS), ("odd", "MIT AND (")],
-            &[("tool", "odd")],
+            "the list's deprecated GNU identifiers, and identifiers in another case",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("old", "GPL-2.0", "lib", None),
+                ("lower", "mit", "lib", None),
+            ],
+            &[("tool", "old", None), ("tool", "lower", None)],
+            &["tool"],
+            &[
+                "case: old is licensed \"GPL-2.0\", and GPL-2.0-only can be joined neither with atomos's Apache-2.0 nor with the GPL, version 3: take a release of it under a licence that joins them (for GPL-2.0-only, GPL-2.0-or-later), another crate, or its authors' grant of one (D-20261224-1329-2)",
+            ],
+            &[],
+        ),
+        (
+            "a licence none can carry, refused where no program links it",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("generator", "GPL-2.0-only", "lib", None),
+            ],
+            &[("tool", "generator", Some("build"))],
+            &["tool"],
+            &[
+                "case: generator is licensed \"GPL-2.0-only\", and GPL-2.0-only can be joined neither with atomos's Apache-2.0 nor with the GPL, version 3: take a release of it under a licence that joins them (for GPL-2.0-only, GPL-2.0-or-later), another crate, or its authors' grant of one (D-20261224-1329-2)",
+            ],
+            &[],
+        ),
+        (
+            "strong copyleft written in another case",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("agpl", "agpl-3.0-or-later", "lib", None),
+            ],
+            &[("tool", "agpl", None)],
+            &["tool"],
+            &[
+                "case: tool links agpl (AGPL-3.0-or-later) and is conveyed under AGPL-3.0-or-later, not Apache-2.0: declare `licence = \"AGPL-3.0-or-later\"` in its [package.metadata.atomos] (D-20261224-1329-2)",
+            ],
+            &[("tool", "AGPL-3.0-or-later")],
+        ),
+        (
+            "a deprecated GNU identifier written in another case",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                ("old", "gpl-2.0", "lib", None),
+            ],
+            &[("tool", "old", None)],
+            &["tool"],
+            &[
+                "case: old is licensed \"gpl-2.0\", and GPL-2.0-only can be joined neither with atomos's Apache-2.0 nor with the GPL, version 3: take a release of it under a licence that joins them (for GPL-2.0-only, GPL-2.0-or-later), another crate, or its authors' grant of one (D-20261224-1329-2)",
+            ],
+            &[],
+        ),
+        (
+            "strong copyleft alternatives, the GPL asking the least taken",
+            &[
+                ("tool", ATOMOS, "bin", Some("GPL-3.0-or-later")),
+                ("either", "AGPL-3.0-only OR GPL-3.0-or-later", "lib", None),
+            ],
+            &[("tool", "either", None)],
             &["tool"],
             &[],
+            &[("tool", "GPL-3.0-or-later")],
+        ),
+        (
+            "an exception the table does not class",
+            &[
+                ("tool", ATOMOS, "bin", None),
+                (
+                    "cp",
+                    "GPL-2.0-or-later WITH Classpath-exception-2.0",
+                    "lib",
+                    None,
+                ),
+            ],
+            &[("tool", "cp", None)],
+            &["tool"],
+            &[
+                "case: cp is licensed \"GPL-2.0-or-later WITH Classpath-exception-2.0\", whose exception the table does not class: class GPL-2.0-or-later WITH Classpath-exception-2.0 in atomos-ci's deps::licences and list it in deny.toml, or take another crate (D-20261223-0809-6)",
+            ],
             &[],
-            &["case: the licence of odd could not be read: \"MIT AND (\" ends before its end"],
         ),
     ];
 
-    /// The fixed cases of `ci/licence-boundary.py`, each with the number of
-    /// findings the script answered: the port's differential, as a
-    /// combinatorial table of member licences, copyleft edges, grants and
-    /// attributions.
     #[test]
-    fn the_script_s_cases_are_answered_as_it_answered_them() {
-        // The second graph empty: the script read both locks as one.
-        let empty = graph(&[], &[], &[]);
-        for (what, packages, edges, members, exceptions, attributed, expected) in CASES {
-            let metadata = graph(packages, edges, members);
-            let attributed: BTreeSet<String> = attributed
+    fn each_class_of_licence_is_taken_or_refused_as_section_11_says() {
+        // Requirement: REQ-DEP-24 and REQ-CI-529 -- any open licence is
+        // taken, a program's licence follows what it links, and two that
+        // cannot be joined are refused by name with the way out
+        // (D-20261223-0809-6, D-20261224-1329-2). Technique: equivalence
+        // partitions, a case for each class -- permissive, bzip2's, weak
+        // and strong copyleft, no source, incompatible -- and each way a
+        // program meets the GPL. Oracle: the findings and licences written
+        // by hand.
+        for (what, packages, edges, members, findings, linking) in CASES {
+            let held = over(packages, edges, members);
+            assert_eq!(held.found, *findings, "{what}");
+            let conveyed: Vec<(&str, &str)> = held
+                .linking
                 .iter()
-                .map(|name| format!("/{name}/Cargo.toml"))
+                .map(|computed| (computed.program.as_str(), computed.conveyed.as_str()))
                 .collect();
-            let found = held(
-                &[("case", &metadata), ("empty", &empty)],
-                &policy(exceptions),
-                &attributed,
-            );
-            assert_eq!(found, *expected, "{what}");
+            assert_eq!(conveyed, *linking, "{what}");
         }
     }
 
     #[test]
-    fn a_grant_is_not_judged_against_one_graph_alone() {
-        // Oracle: the fuzz targets' graph not said, a grant the workspace's
-        // names nothing for is no finding -- the unsaid graph is the one --
-        // while a member's licence is judged all the same.
-        let metadata = graph(&[("tool", "MIT")], &[], &["tool"]);
-        let found = held(
-            &[("case", &metadata)],
-            &policy(&[("gone", &[DESKTOP])]),
-            &BTreeSet::new(),
+    fn a_program_conveyed_under_the_gpl_names_what_makes_it_so() {
+        // Requirement: the report shows which programs change their
+        // licence, and by what, and which link weak copyleft (REQ-DEP-24).
+        // Technique: one example. Oracle: the computed licence and the
+        // report's words written by hand.
+        let held = over(
+            &[
+                ("tool", ATOMOS, "bin", Some("GPL-3.0-or-later")),
+                ("kit", ATOMOS, "lib", None),
+                ("gpl", "GPL-3.0-or-later", "lib", None),
+                ("lgpl", "LGPL-3.0-only", "lib", None),
+            ],
+            &[
+                ("tool", "kit", None),
+                ("kit", "gpl", None),
+                ("kit", "lgpl", None),
+            ],
+            &["tool", "kit"],
         );
+        assert_eq!(held.found, Vec::<String>::new());
+        let computed = Computed {
+            program: "tool".to_owned(),
+            own: ATOMOS.to_owned(),
+            conveyed: "GPL-3.0-or-later".to_owned(),
+            copyleft: BTreeMap::from([
+                ("gpl".to_owned(), "GPL-3.0-or-later".to_owned()),
+                ("lgpl".to_owned(), "LGPL-3.0-only".to_owned()),
+            ]),
+        };
+        assert_eq!(held.linking, std::slice::from_ref(&computed));
+        assert!(computed.is_changed());
         assert_eq!(
-            found,
+            computed.said(),
+            "tool conveyed under GPL-3.0-or-later, not Apache-2.0, by gpl (GPL-3.0-or-later), lgpl (LGPL-3.0-only)"
+        );
+    }
+
+    #[test]
+    fn a_package_that_states_no_expression_is_read_as_deny_toml_clarifies_it() {
+        // Requirement: a crate whose manifest names only its licence files
+        // is computed over by the expression deny.toml's
+        // [[licenses.clarify]] states (REQ-DEP-24). Technique: one example,
+        // weak copyleft, whose source the offer carries. Oracle: the
+        // report's words written by hand.
+        let mut clarified = policy();
+        clarified
+            .clarified
+            .insert("bare".to_owned(), "LGPL-3.0-only".to_owned());
+        let held = under(
+            &clarified,
+            &[("tool", ATOMOS, "bin", None), ("bare", "", "lib", None)],
+            &[("tool", "bare", None)],
+            &["tool"],
+        );
+        assert_eq!(held.found, Vec::<String>::new());
+        let said: Vec<String> = held.linking.iter().map(Computed::said).collect();
+        assert_eq!(
+            said,
             [
-                "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later (CONTRIBUTING section 11)"
+                "tool under its crate's Apache-2.0, the source of bare (LGPL-3.0-only) offered with it"
             ]
         );
     }
 
     #[test]
-    fn expressions_are_read_as_spdx_writes_them() {
-        // Partition: OR met by one side, AND by both, WITH by its licence,
-        // cargo's old slash, parentheses; malformed: unclosed, trailing.
-        let allowed = set(&["MIT", "Apache-2.0"]);
-        assert_eq!(satisfiable("MIT OR Apache-2.0", &set(&["MIT"])), Ok(true));
-        assert_eq!(satisfiable("MIT AND LGPL-3.0+", &set(&["MIT"])), Ok(false));
+    fn a_gpl_member_without_its_attribution_is_said() {
+        // Requirement: a port says where it comes from (decision 0103).
+        // Technique: one breaker. Oracle: the finding written by hand.
+        let metadata = graph(&[("app", DESKTOP, "lib", None)], &[], &["app"]);
+        let held = held(&[("case", &metadata)], &policy(), &BTreeSet::new());
         assert_eq!(
-            satisfiable(
-                "(MIT OR GPL-3.0-only) AND Apache-2.0 WITH LLVM-exception",
-                &allowed
-            ),
-            Ok(true)
-        );
-        assert_eq!(
-            satisfiable("MIT/Apache-2.0", &set(&["Apache-2.0"])),
-            Ok(true)
-        );
-        assert_eq!(
-            satisfiable("LGPL-3.0+", &set(&["LGPL-3.0-or-later"])),
-            Ok(true)
-        );
-        assert_eq!(
-            satisfiable("(MIT", &allowed),
-            Err(Unread::Ended("(MIT".to_owned()))
-        );
-        assert_eq!(
-            satisfiable("(MIT MIT", &allowed),
-            Err(Unread::Unclosed("(MIT MIT".to_owned()))
-        );
-        assert_eq!(
-            satisfiable("MIT MIT", &allowed),
-            Err(Unread::Left("MIT MIT".to_owned()))
-        );
-        assert_eq!(satisfiable("", &allowed), Err(Unread::Ended(String::new())));
-        assert_eq!(
-            identifiers("(MIT OR LGPL-3.0+) AND Apache-2.0 WITH LLVM-exception"),
-            set(&["MIT", "LGPL-3.0-or-later", "Apache-2.0"])
+            held.found,
+            [
+                "case: app is licensed GPL-3.0-or-later and has no ATTRIBUTION.md beside its manifest naming what it ports (decision 0103)"
+            ]
         );
     }
 
     #[test]
+    fn deny_toml_lists_exactly_the_licences_a_program_can_carry() {
+        // Requirement: deny.toml's list is the table's, and excepts no
+        // crate (REQ-CI-529). Technique: one breaker of each kind and the
+        // list as the table says it. Oracle: the findings written by hand.
+        assert_eq!(policy().departures(), Vec::<String>::new());
+        let mut broken = policy();
+        broken.allowed.remove("MPL-2.0");
+        broken.allowed.insert("GPL-2.0-only".to_owned());
+        broken.allowed.insert("SSPL-1.0".to_owned());
+        broken.exceptions.insert("mdbook-core".to_owned());
+        assert_eq!(
+            broken.departures(),
+            [
+                "deny.toml's [licenses] does not list MPL-2.0, an open licence, weak copyleft: list it (D-20261223-0809-6)",
+                "deny.toml's [licenses] lists GPL-2.0-only, which no program of atomos's can carry: Apache-2.0 and the GPL, version 3, are each joined with it by none (D-20261224-1329-2)",
+                "deny.toml's [licenses] lists SSPL-1.0, which the licence table does not class: class it in atomos-ci's deps::licences, or take it off (D-20261223-0809-6)",
+                "deny.toml's [licenses] excepts mdbook-core from its list: the list is the whole policy, every open licence on it; take the exception out (D-20261223-0809-6)",
+            ]
+        );
+        // The departures come first among the rule's findings.
+        let metadata = graph(&[("tool", "MIT", "bin", None)], &[], &["tool"]);
+        let found = held(&[("case", &metadata)], &broken, &BTreeSet::new()).found;
+        let mut wanted = broken.departures();
+        wanted.push(
+            "case: tool is licensed \"MIT\", none of Apache-2.0, GPL-3.0-or-later, Apache-2.0 AND GPL-3.0-or-later: what atomos writes is Apache-2.0, a port of GNOME GPL-3.0-or-later (CONTRIBUTING section 11, decision 0103)"
+                .to_owned(),
+        );
+        assert_eq!(found, wanted);
+    }
+
+    #[test]
     fn deny_toml_s_policy_is_read() {
-        let config: toml::Table = "[licenses]\nallow = [\"MIT\"]\nexceptions = [{ crate = \"a\", allow = [\"MPL-2.0\"] }, { allow = [] }]\n"
+        let config: toml::Table = "[licenses]\nallow = [\"MIT\", 1]\nexceptions = [{ crate = \"a\", allow = [\"MPL-2.0\"] }, { allow = [] }]\nclarify = [{ crate = \"b\", expression = \"MIT\" }, { crate = \"c\" }]\n"
             .parse()
             .expect("TOML");
         let policy = Policy::of(&config);
         assert_eq!(policy.allowed, set(&["MIT"]));
-        assert_eq!(policy.exceptions.get("a"), Some(&set(&["MPL-2.0"])));
-        assert_eq!(policy.exceptions.len(), 1);
+        assert_eq!(
+            policy.exceptions,
+            set(&["a", "an entry that names no crate"])
+        );
+        assert_eq!(
+            policy.clarified,
+            BTreeMap::from([("b".to_owned(), "MIT".to_owned())])
+        );
         assert_eq!(Policy::of(&toml::Table::new()), Policy::default());
     }
 
-    /// Licence identifiers for the properties.
-    const NAMES: [&str; 4] = ["MIT", "Apache-2.0", "GPL-3.0-only", "ISC"];
+    #[test]
+    fn the_table_classes_each_licence_once_in_its_order() {
+        // Requirement: one class for each identifier, and the list
+        // deny.toml holds is every class a program can carry. Technique:
+        // the table's invariants. Oracle: the classes' order, and the
+        // identifiers sorted as the table writes them.
+        let ids: Vec<&str> = LICENCES.iter().map(|licence| licence.id).collect();
+        let unique: BTreeSet<&str> = ids.iter().copied().collect();
+        assert_eq!(unique.len(), ids.len());
+        for pair in LICENCES.windows(2) {
+            assert!(
+                (pair[0].class, pair[0].id.to_lowercase())
+                    < (pair[1].class, pair[1].id.to_lowercase()),
+                "{} before {}",
+                pair[0].id,
+                pair[1].id
+            );
+        }
+        assert_eq!(listed().count(), LICENCES.len() - 2);
+        assert_eq!(
+            classed("gpl-2.0-ONLY").map(|licence| licence.class),
+            Some(Class::Incompatible)
+        );
+        assert_eq!(
+            classed("bzip2-1.0.6").map(|licence| licence.class),
+            Some(Class::Permissive)
+        );
+        assert!(classed("SSPL-1.0").is_none());
+        let words = [
+            Class::Permissive,
+            Class::Weak,
+            Class::Strong,
+            Class::Incompatible,
+        ]
+        .map(Class::word);
+        assert_eq!(
+            words,
+            [
+                "permissive",
+                "weak copyleft",
+                "strong copyleft",
+                "incompatible"
+            ]
+        );
+    }
 
-    /// An expression over [`NAMES`], and the truth it has where the first
-    /// two are allowed.
+    #[test]
+    fn the_gpl_a_program_is_conveyed_under_joins_its_parts() {
+        // Requirement: the licence that follows from what a program links
+        // (D-20261224-1329-2). Technique: decision table over Affero and
+        // "only". Oracle: the GPL family's rules of combination.
+        for (strong, under) in [
+            (&["GPL-2.0-or-later"][..], "GPL-3.0-or-later"),
+            (&["GPL-3.0-or-later", "GPL-3.0-only"], "GPL-3.0-only"),
+            (
+                &["AGPL-3.0-or-later", "GPL-3.0-or-later"],
+                "AGPL-3.0-or-later",
+            ),
+            (&["AGPL-3.0-or-later", "GPL-3.0-only"], "AGPL-3.0-only"),
+            (&["CC-BY-SA-4.0", "GPL-2.0-or-later"], "GPL-3.0-only"),
+        ] {
+            assert_eq!(conveyed(&set(strong)), under, "{strong:?}");
+        }
+    }
+
+    #[test]
+    fn expressions_are_read_as_spdx_writes_them() {
+        // Partition: OR's sides, AND multiplied out, WITH one identifier,
+        // cargo's old slash and plus, the list's deprecated identifiers,
+        // a document's reference, parentheses; malformed: unclosed,
+        // trailing, empty, an operator for a licence, a foreign character,
+        // too deep, too many alternatives.
+        assert_eq!(
+            alternatives("MIT OR Apache-2.0"),
+            Ok(vec![set(&["MIT"]), set(&["Apache-2.0"])])
+        );
+        assert_eq!(
+            alternatives("(MIT OR GPL-3.0+) AND Apache-2.0 WITH LLVM-exception"),
+            Ok(vec![
+                set(&["MIT", "Apache-2.0 WITH LLVM-exception"]),
+                set(&["GPL-3.0-or-later", "Apache-2.0 WITH LLVM-exception"]),
+            ])
+        );
+        assert_eq!(
+            alternatives("MIT/Apache-2.0"),
+            Ok(vec![set(&["MIT"]), set(&["Apache-2.0"])])
+        );
+        // The list's deprecated GNU identifiers, a version alone, are
+        // `-only`; any other form is passed on as written.
+        let written = "GPL-2.0 OR LGPL-2.1+ OR\tAGPL-3.0\nOR GPL-3 OR GPL-3.0.1 OR GPL-a.0 OR GPL-.0 OR GPL-3.";
+        let read: Vec<BTreeSet<String>> = [
+            "GPL-2.0-only",
+            "LGPL-2.1-or-later",
+            "AGPL-3.0-only",
+            "GPL-3",
+            "GPL-3.0.1",
+            "GPL-a.0",
+            "GPL-.0",
+            "GPL-3.",
+        ]
+        .iter()
+        .map(|id| set(&[id]))
+        .collect();
+        assert_eq!(alternatives(written), Ok(read));
+        // An identifier the table classes is read as the table writes it,
+        // whatever its case; one it does not is passed on as written.
+        assert_eq!(
+            alternatives(
+                "agpl-3.0-or-later OR gpl-2.0 OR mit OR apache-2.0 WITH llvm-exception OR lgpl-2.1+ OR LicenseRef-x"
+            ),
+            Ok([
+                "AGPL-3.0-or-later",
+                "GPL-2.0-only",
+                "MIT",
+                "Apache-2.0 WITH LLVM-exception",
+                "LGPL-2.1-or-later",
+                "LicenseRef-x",
+            ]
+            .iter()
+            .map(|id| set(&[id]))
+            .collect())
+        );
+        assert_eq!(
+            alternatives("DocumentRef-a:LicenseRef-b"),
+            Ok(vec![set(&["DocumentRef-a:LicenseRef-b"])])
+        );
+        assert_eq!(alternatives("(MIT"), Err(Unread::Ended("(MIT".to_owned())));
+        assert_eq!(
+            alternatives("(MIT MIT"),
+            Err(Unread::Unclosed("(MIT MIT".to_owned()))
+        );
+        assert_eq!(
+            alternatives("MIT MIT"),
+            Err(Unread::Left("MIT MIT".to_owned()))
+        );
+        assert_eq!(alternatives(""), Err(Unread::Ended(String::new())));
+        assert_eq!(
+            alternatives("MIT OR ("),
+            Err(Unread::Ended("MIT OR (".to_owned()))
+        );
+        for operator in ["MIT OR )", "AND MIT", "MIT WITH OR", "()"] {
+            assert_eq!(
+                alternatives(operator),
+                Err(Unread::Operator(operator.to_owned())),
+                "{operator}"
+            );
+        }
+        assert_eq!(
+            alternatives("MIT;"),
+            Err(Unread::Character("MIT;".to_owned()))
+        );
+        let deep = format!("{}MIT{}", "(".repeat(17), ")".repeat(17));
+        assert_eq!(alternatives(&deep), Err(Unread::Deep(deep.clone())));
+        let deepest = format!("{}MIT{}", "(".repeat(16), ")".repeat(16));
+        assert_eq!(alternatives(&deepest), Ok(vec![set(&["MIT"])]));
+        let wide = ["(A OR B)"; 9].join(" AND ");
+        assert_eq!(alternatives(&wide), Err(Unread::Many(wide.clone())));
+        let long = ["A"; 257].join(" OR ");
+        assert_eq!(alternatives(&long), Err(Unread::Many(long.clone())));
+        assert_eq!(
+            alternatives(&["(A OR B)"; 8].join(" AND ")).map(|read| read.len()),
+            Ok(256)
+        );
+        for (unread, said) in [
+            (
+                Unread::Deep("x".to_owned()),
+                "\"x\" nests its parentheses deeper than 16",
+            ),
+            (
+                Unread::Many("x".to_owned()),
+                "\"x\" has more alternatives than 256",
+            ),
+        ] {
+            assert_eq!(unread.to_string(), said);
+        }
+    }
+
+    #[test]
+    fn the_alternative_of_the_least_reach_is_taken() {
+        // Requirement: a program takes the alternative that asks the least
+        // of it, and under the GPL one that joins it. Technique: decision
+        // table. Oracle: the classes' order.
+        let read = |text: &str| alternatives(text).expect("an expression");
+        assert_eq!(
+            chosen(&read("GPL-3.0-only OR LGPL-3.0-only OR MIT"), false),
+            Some(&set(&["MIT"]))
+        );
+        assert_eq!(
+            chosen(&read("(MIT AND ISC) OR Zlib"), false),
+            Some(&set(&["Zlib"]))
+        );
+        assert_eq!(
+            chosen(&read("EPL-2.0 OR GPL-2.0-or-later"), false),
+            Some(&set(&["EPL-2.0"]))
+        );
+        assert_eq!(
+            chosen(&read("EPL-2.0 OR GPL-2.0-or-later"), true),
+            Some(&set(&["GPL-2.0-or-later"]))
+        );
+        // Of strong copyleft alternatives, the one whose GPL asks the
+        // least: the GPL before the Affero GPL, -or-later before -only.
+        assert_eq!(
+            chosen(&read("AGPL-3.0-only OR GPL-3.0-or-later"), false),
+            Some(&set(&["GPL-3.0-or-later"]))
+        );
+        assert_eq!(
+            chosen(&read("GPL-3.0-only OR GPL-2.0-or-later"), true),
+            Some(&set(&["GPL-2.0-or-later"]))
+        );
+        assert_eq!(
+            chosen(&read("AGPL-3.0-only OR AGPL-3.0-or-later"), false),
+            Some(&set(&["AGPL-3.0-or-later"]))
+        );
+        assert_eq!(chosen(&read("GPL-2.0-only OR SSPL-1.0"), false), None);
+        assert_eq!(chosen(&read("CDDL-1.0"), true), None);
+    }
+
+    /// Licence identifiers for the properties: the first two permissive.
+    const NAMES: [&str; 4] = ["MIT", "Apache-2.0", "GPL-2.0-only", "SSPL-1.0"];
+
+    /// An expression over [`NAMES`], and whether a program can take it.
     fn expression() -> impl Strategy<Value = (String, bool)> {
         let leaf = (0..NAMES.len()).prop_map(|index| (NAMES[index].to_owned(), index < 2));
         leaf.prop_recursive(4, 16, 2, |inner| {
@@ -774,17 +1929,25 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
-        fn an_expression_is_met_as_its_boolean_reading(case in expression()) {
-            // Oracle: the expression's Boolean value over the licences
-            // allowed, computed as it was built.
+        fn an_expression_is_taken_as_its_boolean_reading(case in expression()) {
+            // Oracle: the expression's Boolean value over the licences a
+            // program can carry, computed as it was built.
             let (text, truth) = case;
-            prop_assert_eq!(satisfiable(&text, &set(&NAMES[..2])), Ok(truth));
+            match alternatives(&text) {
+                // Wider than a crate's licence: refused, as it says.
+                Err(Unread::Many(said)) => prop_assert_eq!(said, text),
+                read => {
+                    let read = read.expect("an expression");
+                    prop_assert_eq!(chosen(&read, false).is_some(), truth);
+                }
+            }
         }
 
         #[test]
         fn any_text_is_read_without_a_panic(text in ".{0,60}") {
-            let _ = satisfiable(&text, &set(&NAMES));
-            let _ = identifiers(&text);
+            if let Ok(read) = alternatives(&text) {
+                prop_assert!(!read.is_empty() && read.iter().all(|alternative| !alternative.is_empty()));
+            }
         }
     }
 }

@@ -51,9 +51,9 @@ pub const ALARMS_UNIT: &str = "atomos-clocks-alarms.service";
 
 /// The name the alarm service owns on the person's session bus, and the
 /// identity its notifications are shown under: the GPL crate's
-/// `interface::NAME`, written here again because an Apache crate depends on
-/// none of the GPL's (CONTRIBUTING §11), and held equal to it by that
-/// crate's test.
+/// `interface::NAME`, written here again so that no program that links
+/// this crate is conveyed under the GPL for a name (CONTRIBUTING §11), and
+/// held equal to it by that crate's test.
 pub const ALARMS_BUS_NAME: &str = "de.ts13.atomos.Clocks.Alarms";
 
 /// The Clocks app's identifier: its icon's name, which the alarm service's

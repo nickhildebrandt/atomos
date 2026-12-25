@@ -1,5 +1,5 @@
-# cargo-deny configuration. This file is where CONTRIBUTING.md §3 (no C) and
-# §11 (Apache 2.0, compatible dependencies) stop being prose.
+# cargo-deny configuration. This file is where CONTRIBUTING.md §4 (one
+# version, known sources) and §11 (open licences) stop being prose.
 
 [graph]
 targets = [
@@ -14,97 +14,67 @@ yanked = "deny"
 ignore = []
 
 [licenses]
-# §11: Apache 2.0 for everything we write, and nothing incompatible pulled in.
+# §11, the owner's decisions of 2026-12-23 (D-20261223-0809-6: any licence,
+# as long as the source is open) and 2026-12-24 (D-20261224-1329-2:
+# copyleft linked into atomos's own programs too, a program's licence
+# following what it links). What atomos writes stays Apache-2.0
+# (D-20261223-0532), its ports of GNOME GPL-3.0-or-later (decision 0103).
+#
+# The list is every licence a program of atomos's can carry, by how far its
+# terms reach into the program: permissive; weak copyleft, of the file or
+# the library, which leaves the program its licence; strong copyleft, under
+# which the program as a whole is conveyed -- the deps stage's graph job
+# computes each program's licence and holds its declaration in the
+# program's manifest to it. The list is atomos-ci's licence table
+# (deps::licences) word for word, which the graph job holds it to: a
+# licence is added there, with its class, and here.
+#
+# Not on it: GPL-2.0-only and CC-BY-SA-3.0, open but joinable neither
+# with atomos's Apache-2.0 nor with the GPL, version 3, which every program
+# of atomos's carries one of -- the graph job names them with the way out
+# -- and every licence whose source is not open. No crate is excepted: the
+# list is the whole policy. A crate whose manifest states no expression
+# has the one its licence files say in a [[licenses.clarify]] entry.
 allow = [
+    # Permissive.
+    "0BSD",
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
-    "MIT",
     "BSD-2-Clause",
     "BSD-3-Clause",
+    "BSL-1.0",
+    "bzip2-1.0.6",
+    "CC-BY-4.0",
+    "CC0-1.0",
     "ISC",
+    "MIT",
+    "MIT-0",
+    "NCSA",
     "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Unlicense",
     "Zlib",
+    # Weak copyleft. CDDL-1.0 and EPL-2.0 the GPL cannot take in: a
+    # program conveyed under it links neither.
+    "CDDL-1.0",
+    "EPL-2.0",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "MPL-2.0",
+    # Strong copyleft.
+    "AGPL-3.0-only",
+    "AGPL-3.0-or-later",
+    "CC-BY-SA-4.0",
+    "GPL-2.0-or-later",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
 ]
 confidence-threshold = 0.93
 # The list is §11's policy, word for word, not what the tree holds today: a
 # licence on it that no crate has at the moment is not a mistake to warn of.
 unused-allowed-license = "allow"
-# Copyleft is not allowed in: the anti-tivoization reasoning in §11 applies to
-# anything linked into a signed, sealed image.
-#
-# The one exception is a tool, never a program atomos ships (decision 0070,
-# Q-407): mdBook, which `cargo xtask manual` builds the manual with, is
-# MPL-2.0 -- copyleft by the file, which asks of whoever passes its files on
-# that the files stay MPL-2.0 and their source can be had, and asks nothing
-# of the code beside them -- and the icons its pages draw are Font Awesome's,
-# CC-BY-4.0, which asks for their attribution. No program links them: the
-# `bans` table below lets their crates in as atomos-manual-build's alone.
-exceptions = [
-    { crate = "mdbook-core", allow = ["MPL-2.0"] },
-    { crate = "mdbook-driver", allow = ["MPL-2.0"] },
-    { crate = "mdbook-html", allow = ["MPL-2.0"] },
-    { crate = "mdbook-markdown", allow = ["MPL-2.0"] },
-    { crate = "mdbook-preprocessor", allow = ["MPL-2.0"] },
-    { crate = "mdbook-renderer", allow = ["MPL-2.0"] },
-    { crate = "mdbook-summary", allow = ["MPL-2.0"] },
-    { crate = "font-awesome-as-a-crate", allow = ["CC-BY-4.0"] },
-    # The atomos Desktop (decision 0103): the crates that port GNOME's code
-    # are GPL-3.0-or-later from their first commit, and so is the fuzz
-    # package where a target of theirs is in it, and so are the numbers the
-    # Calculator counts with, adopted from rug (decision 0131), with which
-    # the last LGPL-3.0-or-later grant went. The deps stage's graph job holds
-    # what this list cannot: that no
-    # crate licensed Apache-2.0 alone reaches one of them, and that every
-    # grant here is used.
-    { crate = "atomos-calculator", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-calculator-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-clocks", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-clocks-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-places", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-weather", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-weather-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-clocks-interface", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-clocks-alarms", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-sound-recorder", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-sound-recorder-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-image-viewer-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-picture", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-picture-loader", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-archive-manager", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-archive-manager-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-archive-reader", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-compositor", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-multiprecision", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-giac", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-text-editor", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-text-editor-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-system-monitor", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-system-monitor-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-system-settings", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-system-settings-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-files", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-files-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-files-thumbnailer", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-console", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-console-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-console-host", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-camera", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-camera-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-polkit-agent", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-polkit-agent-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-greeter", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-greeter-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-login-client", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-shell", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-shell-interface", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-notifications", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-shell-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-settingsd", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-document-scanner", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-document-scanner-model", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-scanner-interface", allow = ["GPL-3.0-or-later"] },
-    { crate = "atomos-fuzz", allow = ["GPL-3.0-or-later"] },
-]
 
 [bans]
 # §4: two versions of the same crate means two behaviours in one binary.
@@ -129,28 +99,14 @@ allow-wildcard-paths = true
 #
 # What is denied here is the owner table's (ci/owners.tsv, CONTRIBUTING.md §7a
 # rule 17): each crate no crate may depend on, or only the crates named as its
-# wrappers, with why -- the licence exceptions kept where they were granted,
-# the crates a decision took out, the one secret type's, the executors beside
-# GLib's main loop and the scanner of the Wayland protocols -- and the format
-# table's (ci/formats.tsv, CONTRIBUTING.md §4, C-FORMATS-1): each library of
-# a data format refused to every crate but the format's owner. The list
-# below is generated from both.
+# wrappers, with why -- the crates a decision took out, the one secret
+# type's, the terminal libraries, the command line's error type, the
+# executors beside GLib's main loop and the scanner of the Wayland
+# protocols -- and the format table's (ci/formats.tsv, CONTRIBUTING.md §4,
+# C-FORMATS-1): each library of a data format refused to every crate but
+# the format's owner. The list below is generated from both.
 # BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines
 deny = [
-    # The licence exceptions above are kept where they were granted: every
-    # crate excepted from the licence policy is denied but where its one
-    # dependent in the workspace, atomos-manual-build, which builds the manual,
-    # or a crate of the same exception reaches it, so that no crate whose
-    # program is shipped can depend on one (decision 0070). The `deps` stage
-    # refuses an exception without its entry here.
-    { crate = "font-awesome-as-a-crate", wrappers = ["mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
-    { crate = "mdbook-core", wrappers = ["mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
-    { crate = "mdbook-driver", wrappers = ["atomos-manual-build"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
-    { crate = "mdbook-html", wrappers = ["mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
-    { crate = "mdbook-markdown", wrappers = ["atomos-manual-build", "mdbook-driver", "mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
-    { crate = "mdbook-preprocessor", wrappers = ["atomos-manual-build", "mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
-    { crate = "mdbook-renderer", wrappers = ["mdbook-driver", "mdbook-html"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
-    { crate = "mdbook-summary", wrappers = ["mdbook-driver"], reason = "the manual's toolchain, outside the licence policy: atomos-manual-build's alone (decision 0070)" },
     # No Git library in atomos's own code (C-DEPS-2, class S; Q-491 of
     # 2026-12-16, Q-423 as amended 2026-12-20): what atomos needs of a
     # history it writes in Rust, and Git stays a person's optional tool outside
