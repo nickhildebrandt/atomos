@@ -520,6 +520,7 @@ crates/atomos-wayland/src/clients/spent.rs	Duration::from_millis(100)	the proces
 crates/atomos-wayland/tests/clients.rs	Duration::from_micros(100)	the processor time one request costs the test's compositor where a test makes it costly, far more than writing it costs the client; the tests' subject
 crates/atomos-wayland/tests/clients.rs	Duration::from_millis(1)	the processor time of the test's compositor after which a machine that stalls says its stall again, so that the stall goes with the clock; the test's subject
 crates/atomos-wayland/tests/clients.rs	Duration::from_micros(10)	the processor time making one region costs the test's compositor on a machine that takes all of it, so that a client making objects without a pause keeps it past the budget; the test's subject
+crates/atomos-wayland/tests/clients.rs	Duration::from_millis(250)	the time between two bursts on the clients' clock, the spacing the window is for; the tests' subject
 crates/atomos-picture-loader/tests/confined.rs	Duration::from_millis(200)	the deadline a silent decode helper is given, the test's subject: the loader gives the helper up at it and says it
 crates/atomos-picture/src/client.rs	Duration::from_millis(50)	the deadline a silent decode helper is given, the test's subject: the exchange gives the helper up at it and says it
 crates/atomos-camera/src/pipeline.rs	Duration::from_millis(33)	the frame budget asserted on the processor's measured conversion: a frame's period at 30 frames a second
