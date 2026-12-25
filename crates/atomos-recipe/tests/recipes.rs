@@ -1871,7 +1871,10 @@ fn kbd_s_programs_load_no_library_by_dlopen() {
 /// specification's variable, and the moment each recipe cites: its
 /// project's own signature where it signs, as `gpg --list-packets` read it
 /// on 2026-12-24 (OpenSSL's `.asc`, kernel.org's `.tar.sign`, zlib-rs's
-/// signed tag), and its announcement where it signs nothing (`announced`).
+/// signed tag), its announcement where it signs nothing (`announced`), and
+/// the moment its signature says where atomos checks no signature of its
+/// key's kind (MPC's and nghttp2's DSA keys: `gpg --list-packets` on a build
+/// VM, 2026-12-24).
 #[test]
 fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
     let mut moments = Vec::new();
@@ -1913,8 +1916,10 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("libtirpc".to_owned(), 1_789_309_279),
             ("libxcrypt".to_owned(), 1_762_795_951),
             ("lz4".to_owned(), 1_794_289_748),
+            ("mpc".to_owned(), 1_776_343_261),
             ("mpfr".to_owned(), 1_742_462_545),
             ("ncurses".to_owned(), 1_767_174_573),
+            ("nghttp2".to_owned(), 1_797_856_047),
             ("openssl".to_owned(), 1_796_135_136),
             ("pcre2".to_owned(), 1_797_328_417),
             ("systemd".to_owned(), 1_797_518_573),
