@@ -95,7 +95,7 @@ impl MessageDigest {
 
     /// The object, for a call that takes the algorithm.
     #[must_use]
-    pub fn as_ptr(self) -> *const ffi::EVP_MD {
+    pub(crate) fn as_ptr(self) -> *const ffi::EVP_MD {
         self.0
     }
 
@@ -283,7 +283,7 @@ mod tests {
     use std::ffi::c_uint;
 
     use super::{DigestBytes, Hasher, MAXIMUM, MessageDigest, hash};
-    use crate::error::ErrorStack;
+    use crate::error::{ErrorStack, Refusal};
 
     /// The digest of `data`, a hexadecimal text, under `algorithm`, in
     /// hexadecimal.
@@ -388,8 +388,9 @@ mod tests {
         })
         .expect("written");
         assert_eq!(digest.len(), MAXIMUM);
-        let refused = DigestBytes::written(|_, _| Err(ErrorStack::internal_error("refused")))
-            .expect_err("refused");
+        let refused =
+            DigestBytes::written(|_, _| Err(ErrorStack::refused(Refusal::Unsupported("refused"))))
+                .expect_err("refused");
         assert!(
             refused.to_string().ends_with(":refused"),
             "{}",

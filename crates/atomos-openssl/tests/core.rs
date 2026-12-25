@@ -3,16 +3,14 @@
 //! The core of the binding through its public interface: the encodings and
 //! digests against each other over arbitrary input (§7: every parser
 //! boundary), and the preconditions the readers and writers of DER and PEM
-//! rest on -- a callback's panic does not unwind into OpenSSL (OS-8), a
-//! buffer is never handed over longer than OpenSSL counts (OS-6), a string
+//! rest on -- a buffer is never handed over longer than OpenSSL counts
+//! (OS-6; a callback's panic, OS-8, is held by `pkey`'s own tests), a string
 //! with a NUL is refused (OS-7), and malformed input is an error, not an
 //! object (OS-4).
 
 use std::ffi::c_int;
-use std::panic::{self, AssertUnwindSafe};
 
 use atomos_openssl::base64::{decode_block, encode_block};
-use atomos_openssl::error::ErrorStack;
 use atomos_openssl::hash::{MessageDigest, hash};
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::sha::{Sha256, sha1, sha224, sha256, sha384, sha512};
@@ -78,42 +76,11 @@ fn encrypted(passphrase: &[u8]) -> (PKey<Private>, Vec<u8>) {
 }
 
 #[test]
-fn an_encrypted_key_opens_under_its_passphrase_from_either_reader() {
+fn an_encrypted_key_opens_under_its_passphrase() {
     let (key, pem) = encrypted(b"a passphrase");
     let opened = PKey::private_key_from_pem_passphrase(&pem, b"a passphrase").expect("opened");
     assert!(opened.public_eq(&key));
-    let opened = PKey::private_key_from_pem_callback(&pem, |buffer| {
-        buffer[..12].copy_from_slice(b"a passphrase");
-        Ok(12)
-    })
-    .expect("opened");
-    assert!(opened.public_eq(&key));
     assert!(PKey::private_key_from_pem_passphrase(&pem, b"another").is_err());
-}
-
-#[test]
-fn a_panic_of_the_passphrase_callback_reaches_the_caller_after_openssl_returned() {
-    let (_, pem) = encrypted(b"a passphrase");
-    let unwound = panic::catch_unwind(AssertUnwindSafe(|| {
-        PKey::private_key_from_pem_callback(&pem, |_| panic!("the callback's own panic"))
-    }))
-    .expect_err("the panic resumed");
-    assert_eq!(
-        unwound.downcast_ref::<&str>(),
-        Some(&"the callback's own panic")
-    );
-    // OpenSSL returned normally: its queue on this thread is usable.
-    drop(ErrorStack::get());
-    assert!(PKey::private_key_from_pem_passphrase(&pem, b"a passphrase").is_ok());
-}
-
-#[test]
-fn a_callback_s_error_or_overlong_answer_is_no_passphrase() {
-    let (_, pem) = encrypted(b"a passphrase");
-    let refused = PKey::private_key_from_pem_callback(&pem, |_| Err(ErrorStack::get()));
-    assert!(refused.is_err());
-    let refused = PKey::private_key_from_pem_callback(&pem, |buffer| Ok(buffer.len() + 1));
-    assert!(refused.is_err());
 }
 
 #[test]

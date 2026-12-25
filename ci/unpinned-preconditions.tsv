@@ -10,14 +10,3 @@
 # columns:	crate	id	decision or question	why
 atomos-graphics	GR-10	decision 0286	until: 2027-03-22	row: M0.180	a scanout buffer outlives its target and goes back to its surface: held by tests/gbm.rs's a_scanout_buffer_outlives_its_target_and_goes_back_to_its_surface_gr_10_gr_13, which needs a render node at /dev/dri/renderD128 that no build machine has, and so is ignored
 atomos-graphics	GR-13	decision 0286	until: 2027-03-22	row: M0.180	a scanout buffer's GEM handle read while the buffer lives: held by the same ignored render-node test of tests/gbm.rs, for the same reason
-atomos-openssl	OS-1	decision 0286	until: 2027-03-22	row: M0.269	the declarations are OpenSSL 3.5's, held at load and at the start: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-2	decision 0286	until: 2027-03-22	row: M0.269	OpenSSL initialised before an object is made: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-3	decision 0286	until: 2027-03-22	row: M0.269	a pointer handed to OpenSSL is a live object's: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-4	decision 0286	until: 2027-03-22	row: M0.269	a pointer OpenSSL returns checked for null and wrapped as its call hands it: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-5	decision 0286	until: 2027-03-22	row: M0.269	an owner frees its object exactly once: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-6	decision 0286	until: 2027-03-22	row: M0.269	a buffer OpenSSL writes passed with its length: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-7	decision 0286	until: 2027-03-22	row: M0.269	a string handed to OpenSSL ends in its only NUL: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-8	decision 0286	until: 2027-03-22	row: M0.269	a callback's state outlives every call OpenSSL makes of it, and no panic unwinds into OpenSSL: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-9	decision 0286	until: 2027-03-22	row: M0.269	a type is Send and Sync as OpenSSL's threading rules allow: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-10	decision 0286	until: 2027-03-22	row: M0.269	a required field of an ASN.1 template present in every object OpenSSL made: no test of the adopted crate says it holds it yet
-atomos-openssl	OS-11	decision 0286	until: 2027-03-22	row: M0.269	a key's type parameter says what it holds: no test of the adopted crate says it holds it yet
