@@ -262,11 +262,15 @@ fn hardware_acknowledged(more: &str) -> String {
 
 #[test]
 fn an_acknowledgement_nothing_answers_is_refused_once_every_finding_is_known() {
-    let config = alone(
-        "acknowledge:\n  - warning: account-id-displaced\n    subject: svcaal\n    digest: \
-         f0de85594f74bdc505d84898eb081ef35fcaad06adac7efd1b400900a37f0acc\n    because: its \
-         files move with it by name\n",
-    )
+    // The digest of the facts the finding raised below says.
+    let digest = Warning::held(&warnings::POOL_ON_EXTERNAL_DISKS, "the facts", "said")
+        .of("data")
+        .digest()
+        .expect("a finding with facts");
+    let config = alone(&format!(
+        "acknowledge:\n  - warning: pool-on-external-disks\n    subject: data\n    digest: \
+         {digest}\n    because: its disks stay where the machine stays\n"
+    ))
     .expect("accepted");
     let said = warnings::said(&config, Vec::new(), Some(Known::Configuration));
     assert_eq!(said.len(), 1, "{said:?}");
@@ -276,7 +280,7 @@ fn an_acknowledgement_nothing_answers_is_refused_once_every_finding_is_known() {
         said[0]
             .warning
             .text
-            .contains("\"account-id-displaced\" of \"svcaal\"")
+            .contains("\"pool-on-external-disks\" of \"data\"")
             && said[0].warning.text.contains("line 2"),
         "{}",
         said[0].warning.text
@@ -297,17 +301,17 @@ fn an_acknowledgement_nothing_answers_is_refused_once_every_finding_is_known() {
     assert_eq!(warnings::said(&config, Vec::new(), None), Vec::new());
     // Raised for its subject, it is answered; for another, it is not.
     let raised =
-        vec![Warning::held(&warnings::ACCOUNT_ID_DISPLACED, "the facts", "said").of("svcaal")];
+        vec![Warning::held(&warnings::POOL_ON_EXTERNAL_DISKS, "the facts", "said").of("data")];
     let said = warnings::said(&config, raised, Some(Known::Configuration));
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].because.is_some());
     let other =
-        vec![Warning::held(&warnings::ACCOUNT_ID_DISPLACED, "the facts", "said").of("svcaab")];
+        vec![Warning::held(&warnings::POOL_ON_EXTERNAL_DISKS, "the facts", "said").of("spare")];
     let said = warnings::said(&config, other, Some(Known::Configuration));
     assert_eq!(said.len(), 2, "{said:?}");
     assert_eq!(
         said[0].because, None,
-        "another account's finding is not answered"
+        "another pool's finding is not answered"
     );
     assert_eq!(said[1].warning.id(), "acknowledged-but-not-raised");
 }
@@ -315,8 +319,7 @@ fn an_acknowledgement_nothing_answers_is_refused_once_every_finding_is_known() {
 #[test]
 fn an_acknowledgement_is_refused_by_the_first_command_that_knows_its_entry() {
     let config = alone(
-        "acknowledge:\n  - warning: account-id-held-by-the-image\n    subject: svcaal\n    \
-         because: its files move with it by name\n  - warning: below-recommended-memory\n    \
+        "acknowledge:\n  - warning: below-recommended-memory\n    \
          because: a router of little memory, measured enough\n  - warning: root-over-ssh\n    \
          because: the console is remote\n  - warning: known-vulnerability\n    subject: \
          CVE-2024-6387 openssh 1:9.2p1-2\n    digest: \
@@ -336,19 +339,21 @@ fn an_acknowledgement_is_refused_by_the_first_command_that_knows_its_entry() {
     let validated = refused(Known::Configuration);
     assert_eq!(validated.len(), 1, "{validated:?}");
     assert!(validated[0].contains("\"root-over-ssh\""), "{validated:?}");
-    // `build` reads its tree too.
+    // `build` reads its tree too, which knows no held finding of its own
+    // (an account's id the image holds is refused, REQ-PERM-184).
     let built = refused(Known::Tree);
-    assert_eq!(built.len(), 2, "{built:?}");
-    assert!(
-        built
-            .iter()
-            .any(|said| said.contains("\"account-id-held-by-the-image\" of \"svcaal\"")),
-        "{built:?}"
-    );
+    assert_eq!(built.len(), 1, "{built:?}");
     // The hardware, read last, knows every one but the finished image's,
     // which the software-advisory step alone holds to the feeds: it refuses
     // that one, and only that one (decision 0162).
-    assert_eq!(refused(Known::Hardware).len(), 3);
+    let known = refused(Known::Hardware);
+    assert_eq!(known.len(), 2, "{known:?}");
+    assert!(
+        known
+            .iter()
+            .any(|said| said.contains("\"below-recommended-memory\"")),
+        "{known:?}"
+    );
     let of_the_image: Vec<String> = warnings::said_of_the_image(&config, Vec::new(), true)
         .into_iter()
         .map(|said| said.warning.text)

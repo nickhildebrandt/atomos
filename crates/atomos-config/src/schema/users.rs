@@ -55,6 +55,18 @@ pub struct User {
     /// on every account (decision 0100): a person or a program is a fact,
     /// and taking it for a person's gave the account the more rights.
     pub service: Spanned<bool>,
+
+    /// The id the account has (Q-125, amended 2026-12-24). It may be
+    /// written on any account; it is needed where the one its name leads to
+    /// would be another declared account's too. A fact, the number its files on a pool or a mounted home carry. Absent,
+    /// the id is the one its name leads to; two accounts that would share
+    /// one are refused, naming both, and never given another, so that no
+    /// other account the file declares, removes or renames moves it. One an
+    /// account the image already has holds is refused by the build where a
+    /// pool or a mount keeps files that outlive the image; and once a build
+    /// gave it, the project's lock list keeps it.
+    #[serde(default)]
+    pub uid: Option<Spanned<u32>>,
 }
 
 /// The shell of an account that logs in nowhere: a service account's.
@@ -202,8 +214,41 @@ pub(super) fn validate(path: &str, users: &[User]) -> Result<(), Error> {
         if let Some(shell) = &user.shell {
             validate_shell(path, shell)?;
         }
+        validate_uid(path, user)?;
     }
     Ok(())
+}
+
+/// A written id in the account's own range: a person's among the persons',
+/// a service account's in the system range -- the one thing the system
+/// treats differently by an id.
+fn validate_uid(path: &str, user: &User) -> Result<(), Error> {
+    let Some(uid) = &user.uid else {
+        return Ok(());
+    };
+    let range = crate::accounts::range_of(user);
+    if range.contains(&uid.value) {
+        return Ok(());
+    }
+    let kind = if user.is_a_service() {
+        "a service account's"
+    } else {
+        "a person's"
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(uid),
+        field: "users.uid".to_owned(),
+        problem: format!("outside {kind} ids"),
+        expected: format!("an id from {} to {}", range.start, range.end - 1),
+        found: uid.value.to_string(),
+        remedy: format!(
+            "{kind} id is one of {} to {}: the system tells a person from a service by it",
+            range.start,
+            range.end - 1
+        ),
+    }
+    .at())
 }
 
 /// A name by the one grammar, at most 32 characters, which `useradd` takes;

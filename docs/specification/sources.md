@@ -397,7 +397,7 @@ entered by the block that adds it.
 | Q-122 | - | in force | REQ-BUILD-351, REQ-BUILD-352, REQ-CONFIG-12, REQ-CONFIG-13, REQ-VAULT-33, REQ-VAULT-248 |
 | Q-123 | - | superseded by Q-405 | REQ-CONFIG-307, REQ-VAULT-87, REQ-VAULT-88, REQ-VAULT-89, REQ-VAULT-263, REQ-VM-18 |
 | Q-124 | amended 2026-12-16 | in force in part; superseded in part by M5.64 | REQ-FIREWALL-49, REQ-FIREWALL-66, REQ-NET-614 |
-| Q-125 | - | in force | REQ-PERM-9 |
+| Q-125 | amended 2026-12-24 | in force | REQ-PERM-9, REQ-PERM-181, REQ-PERM-184, REQ-PERM-185 |
 | Q-126 | - | in force | REQ-CONFIG-67, REQ-CONFIG-68 |
 | Q-127 | - | in force | REQ-CONFIG-67, REQ-CONFIG-69 |
 | Q-128 | amended 2026-12-14 | in force | REQ-BOOT-73, REQ-LOGIN-101, REQ-LOGIN-102, REQ-LOGIN-103, REQ-STORAGE-96, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-55, REQ-VAULT-59, REQ-VAULT-73, REQ-VAULT-253 |
