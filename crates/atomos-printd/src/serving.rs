@@ -49,15 +49,8 @@ use atomos_syscall_process::Errno;
 use crate::http::{self, Framing};
 use crate::service::{Caller, LONGEST_DOCUMENT, Service};
 
-/// The socket unit: systemd listens at [`SOCKET`], every person's programs
-/// may connect.
-pub const SOCKET_UNIT: &str = include_str!("../data/atomos-printd.socket");
-
-/// The service unit it starts: a user of the moment, its state directory,
-/// the hardening baseline of every atomos unit and the local network.
-pub const SERVICE_UNIT: &str = include_str!("../data/atomos-printd.service");
-
-/// The socket systemd listens on for the service (`atomos-printd.socket`).
+/// The socket systemd listens on for the service (`atomos-printd.socket`,
+/// which the desktop's printing module writes).
 pub const SOCKET: &str = "/run/atomos-printd/ipp";
 
 /// How long the program waits for a connection, with no job left, before
@@ -70,6 +63,15 @@ pub const CONNECTIONS: usize = 32;
 /// The most connections of one account's answered at once, and of all
 /// users no account names together.
 pub const CONNECTIONS_A_USER: usize = 8;
+
+/// How many threads the program runs at most: its own, which accepts; one
+/// for each connection it answers at once ([`CONNECTIONS`]); and one worker
+/// for each printer with a job ([`crate::directory::MOST_PRINTERS`]). No
+/// thread resolves a name beside them: a printer's name is resolved on the
+/// thread that asks it, and the HTTPS client is handed the address taken,
+/// which it resolves on no thread of its own. The printing module sets the
+/// unit's `TasksMax=` from it.
+pub const MOST_THREADS: usize = 1 + CONNECTIONS + crate::directory::MOST_PRINTERS;
 
 /// How long a connection may say nothing, or take nothing of its answer,
 /// before it is closed.
@@ -453,7 +455,6 @@ mod tests {
         encoded, ended, left,
     };
     use crate::jobs::PATIENCE;
-    use crate::printers::Network;
     use crate::service::{Places, Service};
 
     /// What systemd was told.
@@ -603,8 +604,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let journal = std::fs::File::create(directory.path().join("journal")).expect("a journal");
         let service = Service::new(
-            // No printer is named, and no network asked.
-            Box::new(Network::default()),
+            // No printer is named, and no address admitted.
+            Box::new(|_| false),
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),
