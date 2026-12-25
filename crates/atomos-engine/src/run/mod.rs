@@ -750,25 +750,24 @@ impl Sandbox for Supplied<'_> {
         let packages = wanted
             .iter()
             .map(|one| {
-                let url = unquoted(&one.url)
-                    .ok_or_else(|| refused(format!("{} is not an address", one.url)))?;
-                let entry = supplies.catalogue.at(&url).ok_or_else(|| {
+                let path = &one.path;
+                let entry = supplies.catalogue.at(path).ok_or_else(|| {
                     refused(format!(
-                        "the programs want {url}, which no index this build verified names"
+                        "the programs want {path}, which no index this build verified names"
                     ))
                 })?;
                 if let Some(admitted) = supplies.admitted
                     && !admitted.sha256.contains(&entry.sha256)
                 {
                     return Err(refused(format!(
-                        "not as locked: the programs want {url}, which the lock list does not pin \
+                        "not as locked: the programs want {path}, which the lock list does not pin \
                          for {}: a build held to it installs nothing else. `atomos build` \
                          without --locked adds it to the lock list",
                         admitted.image
                     )));
                 }
                 Ok(crate::pool::Package {
-                    url,
+                    path: path.clone(),
                     file: one.file.clone(),
                     sha256: entry.sha256.clone(),
                     size: one.size,
@@ -889,24 +888,6 @@ impl Packages for Supplied<'_> {
             .collect::<Result<Vec<_>, Refusal>>()?;
         crate::bootstrap::extract(image, &read).map_err(|error| Refusal(atomos_error::said(&error)))
     }
-}
-
-/// An address as apt prints it, its `%xx` escapes undone -- as the index
-/// names the file.
-fn unquoted(url: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(url.len());
-    let mut rest = url.as_bytes();
-    while let Some((&byte, after)) = rest.split_first() {
-        if byte == b'%' {
-            let hex = after.get(..2)?;
-            bytes.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
-            rest = &after[2..];
-        } else {
-            bytes.push(byte);
-            rest = after;
-        }
-    }
-    String::from_utf8(bytes).ok()
 }
 
 /// What a step did, against what it declared (Q-106).
