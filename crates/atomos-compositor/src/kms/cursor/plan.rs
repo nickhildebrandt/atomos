@@ -105,6 +105,179 @@ pub fn fits(size: Size<Logical>, plane: (u32, u32)) -> bool {
     size.width > 0 && size.height > 0 && within(size.width, plane.0) && within(size.height, plane.1)
 }
 
+/// The sizes a cursor plane recommends, in its order of preference, from
+/// its `SIZE_HINTS` blob: an array of the kernel's `struct
+/// drm_plane_size_hint`, two native-endian `__u16`, the width and then the
+/// height (Linux 6.8, `drm_plane.c`). A size with a side of nought is no
+/// size, and bytes short of a whole hint at the end are none; a blob that
+/// holds no size names none, and the plane's size is then the device's
+/// (`DRM_CAP_CURSOR_WIDTH` and `_HEIGHT`), as the property's documentation
+/// asks.
+#[must_use]
+pub fn size_hints(blob: &[u8]) -> Vec<(u32, u32)> {
+    blob.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&[w0, w1, h0, h1]| {
+            (
+                u32::from(u16::from_ne_bytes([w0, w1])),
+                u32::from(u16::from_ne_bytes([h0, h1])),
+            )
+        })
+        .filter(|&(width, height)| width > 0 && height > 0)
+        .collect()
+}
+
+/// The size of the cursor planes' buffers, of the planes' `sizes` in their
+/// order of preference, for the pointer's `images` on the heads: the first
+/// size every image fits that fits any of them -- an image that fits none
+/// is drawn into its head's frames whatever the size --, the first that
+/// fits the first such image where no one size fits them all, and the
+/// first of all where none fits any. A plane's buffer is scanned out whole
+/// every frame, the rows it covers fetched from memory as they are shown,
+/// so the smallest that holds the image asks the least of the memory
+/// (roadmap M22.419 measures what that is worth); the kernel lists its
+/// sizes so that the first that does is taken (`SIZE_HINTS`). None where
+/// there are no sizes.
+#[must_use]
+pub fn size_for(sizes: &[(u32, u32)], images: &[Size<Logical>]) -> Option<(u32, u32)> {
+    let placeable: Vec<Size<Logical>> = images
+        .iter()
+        .copied()
+        .filter(|&image| sizes.iter().any(|&size| fits(image, size)))
+        .collect();
+    let all = |size: &&(u32, u32)| placeable.iter().all(|&image| fits(image, **size));
+    sizes
+        .iter()
+        .find(all)
+        .or_else(|| {
+            placeable
+                .first()
+                .and_then(|&image| sizes.iter().find(|&&size| fits(image, size)))
+        })
+        .or_else(|| sizes.first())
+        .copied()
+}
+
+/// How long, in microseconds, the pointer's images have to fit a smaller
+/// size than the planes' buffers before the buffers are made that size:
+/// a pointer animated by its client or its theme changes its image every
+/// 20 to 200 ms, and one that grows and shrinks with each would cost two
+/// buffers and a test at every change; a second is no frame of such an
+/// animation. Growing never waits: an image larger than the buffers would
+/// leave the planes.
+pub const SHRINK_AFTER_US: i64 = 1_000_000;
+
+/// A smaller size the pointer's buffers are to take, and since when the
+/// images have fitted it, in microseconds ([`resized`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shrink {
+    /// The size.
+    pub size: (u32, u32),
+    /// Since when every image fits it.
+    pub since_us: i64,
+}
+
+impl Shrink {
+    /// When the buffers are made its size, the images still fitting it.
+    #[must_use]
+    pub const fn due_us(&self) -> i64 {
+        self.since_us.saturating_add(SHRINK_AFTER_US)
+    }
+}
+
+/// The size the pointer's buffers, of `current` size, are to take now for
+/// the `images` on the heads, of the planes' `sizes` ([`size_for`]), and
+/// the smaller size waited for, `waiting` before: larger buffers at once
+/// where an image the planes can show does not fit the buffers -- or the
+/// planes no longer take their size --; smaller ones only once the images
+/// have fitted them for [`SHRINK_AFTER_US`] by `now_us`, until when the
+/// shrink waits; neither where the size is the one needed, or no image
+/// is there to need one -- a pointer hidden keeps its size.
+#[must_use]
+pub fn resized(
+    sizes: &[(u32, u32)],
+    images: &[Size<Logical>],
+    current: (u32, u32),
+    waiting: Option<Shrink>,
+    now_us: i64,
+) -> (Option<(u32, u32)>, Option<Shrink>) {
+    // A pointer hidden, or whose image is not there yet, keeps its size.
+    let placeable = images
+        .iter()
+        .any(|&image| sizes.iter().any(|&size| fits(image, size)));
+    let Some(needed) = size_for(sizes, images).filter(|_| placeable) else {
+        return (None, None);
+    };
+    if needed == current {
+        return (None, None);
+    }
+    let outgrown = images
+        .iter()
+        .any(|&image| sizes.iter().any(|&size| fits(image, size)) && !fits(image, current));
+    if outgrown || !sizes.contains(&current) {
+        return (Some(needed), None);
+    }
+    let since_us = waiting
+        .filter(|shrink| shrink.size == needed)
+        .map_or(now_us, |shrink| shrink.since_us);
+    let shrink = Shrink {
+        size: needed,
+        since_us,
+    };
+    if now_us >= shrink.due_us() {
+        (Some(needed), None)
+    } else {
+        (None, Some(shrink))
+    }
+}
+
+/// The pixels `pixels` of a buffer of `from` pixels, ARGB8888 rows of four
+/// bytes a pixel, as a buffer of `to` holds them: the image in the top
+/// left corner kept as far as it reaches, the rest transparent -- what an
+/// image that fits both sizes is drawn as in either.
+#[must_use]
+pub fn reframed(pixels: &[u8], from: (u32, u32), to: (u32, u32)) -> Vec<u8> {
+    let length = |side: u32| usize::try_from(side).unwrap_or(0);
+    let (from_row, to_row) = (length(from.0) * 4, length(to.0) * 4);
+    let mut framed = vec![0; to_row * length(to.1)];
+    let kept = from_row.min(to_row);
+    for (row, out) in pixels
+        .chunks(from_row.max(1))
+        .take(length(from.1))
+        .zip(framed.chunks_mut(to_row.max(1)))
+    {
+        for (into, &from) in out.iter_mut().zip(row).take(kept) {
+            *into = from;
+        }
+    }
+    framed
+}
+
+/// The sizes the cursor planes of the heads all take, in the first's order
+/// of preference, from each plane's `hints` ([`size_hints`]): the sizes
+/// every plane recommends; the device's size, `device`, alone where a
+/// plane recommends none or they recommend none in common.
+#[must_use]
+pub fn sizes_of<'a>(
+    hints: impl IntoIterator<Item = &'a [(u32, u32)]>,
+    device: (u32, u32),
+) -> Vec<(u32, u32)> {
+    let mut planes = hints.into_iter();
+    let Some(first) = planes.next() else {
+        return vec![device];
+    };
+    let mut common = first.to_vec();
+    for other in planes {
+        common.retain(|size| other.contains(size));
+    }
+    if common.is_empty() {
+        vec![device]
+    } else {
+        common
+    }
+}
+
 /// The buffer of a head's two that is to hold `image`, and whether it must
 /// be written first: the one that holds it already, where one does; else
 /// the one the plane does not show, `committed`, so that no buffer is
@@ -477,6 +650,14 @@ impl State {
         self.carrying = None;
     }
 
+    /// The plane given buffers of another size while it still shows one of
+    /// the old ones: neither new buffer holds an image, and what it shows
+    /// stays until a commit shows the new one, so that the pointer never
+    /// leaves the screen between the two.
+    pub const fn forget_images(&mut self) {
+        self.holds = [None, None];
+    }
+
     /// The plane's buffers let go of, its framebuffer on the screen removed,
     /// which turned it off: it is off, as after a mode set, and neither
     /// buffer holds an image; where the pointer is wanted is kept, so that
@@ -568,8 +749,9 @@ mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Carried, EVASION_US, Image, Shown, State, Step, argb_of_rgba, assignments, buffer_for,
-        commit_carrying, deadline, fits, latch_after, pending, placed,
+        Carried, EVASION_US, Image, SHRINK_AFTER_US, Shown, Shrink, State, Step, argb_of_rgba,
+        assignments, buffer_for, commit_carrying, deadline, fits, latch_after, pending, placed,
+        reframed, resized, size_for, size_hints, sizes_of,
     };
     use crate::kms::plan::{Assignment, Object, Value};
 
@@ -916,6 +1098,205 @@ mod tests {
                 }
                 None => prop_assert!(latch - EVASION_US <= now),
             }
+        }
+    }
+
+    /// The hints as the kernel writes them: `struct drm_plane_size_hint`,
+    /// two native-endian `__u16` each.
+    fn blob(hints: &[(u16, u16)]) -> Vec<u8> {
+        hints
+            .iter()
+            .flat_map(|&(width, height)| [width.to_ne_bytes(), height.to_ne_bytes()].concat())
+            .collect()
+    }
+
+    /// Requirement: the `SIZE_HINTS` property's layout (Linux 6.8,
+    /// `drm_plane.c`). Technique: equivalence partitions -- i915's three
+    /// sizes, an empty blob, a side of nought, bytes short of a hint.
+    /// Oracle: the sizes in the kernel's order, with no size of nought.
+    #[test]
+    fn a_plane_s_size_hints_are_read_in_its_order_without_empty_sizes() {
+        assert_eq!(
+            size_hints(&blob(&[(64, 64), (128, 128), (256, 256)])),
+            [(64, 64), (128, 128), (256, 256)]
+        );
+        assert_eq!(size_hints(&[]), []);
+        assert_eq!(size_hints(&blob(&[(0, 64), (64, 0), (96, 48)])), [(96, 48)]);
+        let mut short = blob(&[(64, 64)]);
+        short.extend([1, 2, 3]);
+        assert_eq!(size_hints(&short), [(64, 64)], "three bytes are no hint");
+        assert_eq!(size_hints(&blob(&[(u16::MAX, 1)])), [(65_535, 1)]);
+    }
+
+    /// Requirement: the first size the image fits (`SIZE_HINTS`), and
+    /// roadmap M22.419. Technique: boundary values of the image against
+    /// i915's sizes, and partitions of the heads' images. Oracle: the
+    /// smallest size every placeable image fits; an image too large for
+    /// every size left to the frames; none where there are no sizes.
+    #[test]
+    fn the_buffers_are_the_first_size_every_placeable_image_fits() {
+        let i915 = [(64, 64), (128, 128), (256, 256)];
+        let side = |pixels| Size::new(pixels, pixels);
+        assert_eq!(size_for(&i915, &[]), Some((64, 64)), "none placed yet");
+        assert_eq!(size_for(&i915, &[side(24)]), Some((64, 64)));
+        assert_eq!(size_for(&i915, &[side(64)]), Some((64, 64)), "the bound");
+        assert_eq!(size_for(&i915, &[side(65)]), Some((128, 128)));
+        assert_eq!(size_for(&i915, &[side(24), side(96)]), Some((128, 128)));
+        assert_eq!(
+            size_for(&i915, &[side(24), side(300)]),
+            Some((64, 64)),
+            "300 is drawn into its frames"
+        );
+        assert_eq!(size_for(&i915, &[Size::new(200, 40)]), Some((256, 256)));
+        // Sizes no one of which holds both: the first image's.
+        let apart = [(128, 32), (32, 128)];
+        assert_eq!(
+            size_for(&apart, &[Size::new(100, 20), Size::new(20, 100)]),
+            Some((128, 32))
+        );
+        assert_eq!(size_for(&[], &[side(24)]), None);
+    }
+
+    /// Requirement: the property's documentation -- a plane that lists no
+    /// sizes is sized by `DRM_CAP_CURSOR_WIDTH` and `_HEIGHT`. Technique:
+    /// partitions of the planes' lists. Oracle: the sizes all recommend in
+    /// the first's order; the device's alone where one recommends none, or
+    /// none in common, or there is no plane.
+    #[test]
+    fn the_planes_take_the_sizes_all_recommend_or_the_device_s() {
+        let device = (256, 256);
+        let i915: &[(u32, u32)] = &[(64, 64), (128, 128), (256, 256)];
+        assert_eq!(sizes_of([i915, i915], device), i915);
+        assert_eq!(
+            sizes_of([i915, &[(256, 256), (128, 128)][..]], device),
+            [(128, 128), (256, 256)]
+        );
+        assert_eq!(
+            sizes_of([i915, &[][..]], device),
+            [device],
+            "one lists none"
+        );
+        assert_eq!(
+            sizes_of([&[(64, 64)][..], &[(128, 128)][..]], device),
+            [device]
+        );
+        assert_eq!(sizes_of(std::iter::empty(), device), [device]);
+    }
+
+    /// Requirement: the coordinator's condition of 2026-12-25 -- grow at
+    /// once, shrink only once the smaller size held. Technique: a state
+    /// transition over time by the images' sizes. Oracle: an image larger
+    /// than the buffers grows them now; a smaller fit waits from its first
+    /// sight for [`SHRINK_AFTER_US`], a larger image between ending the
+    /// wait and a later fit starting it anew; buffers of a size the planes
+    /// no longer take change at once; nothing where the size is needed.
+    #[test]
+    fn buffers_grow_at_once_and_shrink_once_the_smaller_size_held() {
+        let i915 = [(64, 64), (128, 128), (256, 256)];
+        let side = |pixels| Size::new(pixels, pixels);
+        assert_eq!(
+            resized(&i915, &[side(200)], (64, 64), None, 0),
+            (Some((256, 256)), None)
+        );
+        assert_eq!(
+            resized(&i915, &[side(200)], (256, 256), None, 0),
+            (None, None)
+        );
+        let waiting = Shrink {
+            size: (64, 64),
+            since_us: 10,
+        };
+        assert_eq!(
+            resized(&i915, &[side(48)], (256, 256), None, 10),
+            (None, Some(waiting))
+        );
+        assert_eq!(
+            resized(
+                &i915,
+                &[side(48)],
+                (256, 256),
+                Some(waiting),
+                9 + SHRINK_AFTER_US
+            ),
+            (None, Some(waiting)),
+            "a microsecond short"
+        );
+        assert_eq!(
+            resized(
+                &i915,
+                &[side(48)],
+                (256, 256),
+                Some(waiting),
+                10 + SHRINK_AFTER_US
+            ),
+            (Some((64, 64)), None)
+        );
+        assert_eq!(waiting.due_us(), 10 + SHRINK_AFTER_US);
+        // Another smaller size starts its own wait.
+        assert_eq!(
+            resized(&i915, &[side(100)], (256, 256), Some(waiting), 20),
+            (
+                None,
+                Some(Shrink {
+                    size: (128, 128),
+                    since_us: 20
+                })
+            )
+        );
+        // Too large for any: drawn into the frames, the buffers kept.
+        assert_eq!(
+            resized(&i915, &[side(300)], (64, 64), None, 0),
+            (None, None)
+        );
+        // A size the planes no longer take.
+        assert_eq!(
+            resized(&i915, &[side(48)], (96, 96), None, 0),
+            (Some((64, 64)), None)
+        );
+        assert_eq!(resized(&[], &[side(48)], (64, 64), None, 0), (None, None));
+        // Hidden, or its image not there yet: the size kept, nothing waits.
+        assert_eq!(
+            resized(&i915, &[], (256, 256), Some(waiting), 0),
+            (None, None)
+        );
+    }
+
+    /// Technique: boundary values of the two sizes. Oracle: the image in
+    /// the top left corner kept as far as the new size reaches, the rest
+    /// transparent, of the new size's bytes.
+    #[test]
+    fn a_picture_reframed_keeps_its_top_left_corner() {
+        // Two by two pixels, each pixel's four bytes its own number.
+        let two: Vec<u8> = (1..=4_u8).flat_map(|pixel| [pixel; 4]).collect();
+        let three = reframed(&two, (2, 2), (3, 3));
+        assert_eq!(three.len(), 3 * 3 * 4);
+        assert_eq!(three[..12], [1, 1, 1, 1, 2, 2, 2, 2, 0, 0, 0, 0]);
+        assert_eq!(three[12..24], [3, 3, 3, 3, 4, 4, 4, 4, 0, 0, 0, 0]);
+        assert_eq!(three[24..], [0; 12]);
+        assert_eq!(reframed(&three, (3, 3), (2, 2)), two, "and back");
+        assert_eq!(reframed(&two, (2, 2), (1, 1)), [1, 1, 1, 1]);
+        assert_eq!(reframed(&two, (2, 2), (0, 0)), Vec::<u8>::new());
+        assert_eq!(reframed(&[], (0, 0), (1, 1)), [0, 0, 0, 0]);
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Technique: property-based testing over any bytes. Oracle: every
+        /// size read has two sides above nought; no more are read than the
+        /// whole hints the bytes hold; and hints written are read back.
+        #[test]
+        fn any_blob_reads_as_whole_hints_of_sizes_above_nought(
+            bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..64),
+            hints in proptest::collection::vec((1_u16.., 1_u16..), 0..8),
+        ) {
+            let read = size_hints(&bytes);
+            prop_assert!(read.len() <= bytes.len() / 4);
+            prop_assert!(read.iter().all(|&(width, height)| width > 0 && height > 0));
+            let back: Vec<(u32, u32)> = hints
+                .iter()
+                .map(|&(width, height)| (u32::from(width), u32::from(height)))
+                .collect();
+            prop_assert_eq!(size_hints(&blob(&hints)), back);
         }
     }
 
