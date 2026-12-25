@@ -301,6 +301,7 @@ mod tests {
                 step: Step::new(APT, "packages", Limit::minutes(2)).installs(names.to_vec()),
                 module: APT,
                 key: Key::root(),
+                own: Key::root(),
                 installs: !names.is_empty(),
             }],
         }
@@ -406,6 +407,7 @@ mod tests {
             step: Step::new(APT, "packages", Limit::minutes(2)).installs(names.to_vec()),
             module: APT,
             key: Key::root(),
+            own: Key::root(),
             installs: !names.is_empty(),
         };
         let plan = Plan {
