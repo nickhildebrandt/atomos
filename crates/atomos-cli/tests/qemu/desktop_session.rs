@@ -28,6 +28,7 @@ use std::time::Duration;
 
 use atomos_qemu::machine::{Display, Network};
 use atomos_testkit::qemu::{Machine, plain, workspace};
+use atomos_testkit::timed::{POWERING_OFF, stopped_within};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance;
@@ -600,9 +601,15 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         port,
         (&key, &root),
     );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    // Shut down as a person ends a day, by the power button: held up by
+    // nothing the session or the machine runs (measurement 0358).
+    let said = plain(
+        &machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}")),
+    );
+    stopped_within(&said, POWERING_OFF)
+        .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 
     // Booted once more, made to break what it claims (Q-230).
     broken_again(

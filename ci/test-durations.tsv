@@ -571,6 +571,12 @@ crates/atomos-ci/src/times.rs	Duration::from_mins(9)	the oracle: the deadline a 
 crates/atomos-testkit/src/timed.rs	Duration::from_secs(41)	a moment, the seconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_micros(804_832)	a moment, the microseconds of a console line's kernel stamp
 crates/atomos-testkit/src/timed.rs	Duration::from_millis(500)	a moment, the kernel stamp of a console line read
+crates/atomos-testkit/src/timed.rs	Duration::from_micros(8_296_287 - 6_720_765)	a stop's length, the mended halt's: its last word's kernel stamp less its reason's (measurement 0358)
+crates/atomos-testkit/src/timed.rs	Duration::from_millis(1500)	a stop's length, between two console lines' kernel stamps
+crates/atomos-testkit/src/timed.rs	Duration::from_secs(1)	a stop's length, from its reason's kernel stamp to the last word's, a line of systemd's before the reason passed over
+crates/atomos-testkit/src/timed.rs	Duration::from_secs(2)	a stop's length between kernel stamps: from the first stamped line after an unstamped reason, from the first of two lines holding it, or held by what systemd said
+crates/atomos-testkit/src/timed.rs	Duration::from_micros(30_000_001)	a stop's length, a microsecond past its bound
+crates/atomos-testkit/src/timed.rs	Duration::from_micros(130_974_608 - 8_936_086)	a stop's length, the held halt's: its last word's kernel stamp less its reason's (measurement 0358)
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(100)	the claim: ITU-T Y.1541 class 0's mean transfer delay, which the delay profile's mean is
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(50)	the claim: ITU-T Y.1541 class 0's delay variation, which the delay profile's spread is
 crates/atomos-cli/src/testing/impairment.rs	Duration::from_millis(125)	the claim: the longest the delay profile holds a frame, which a latency bound is weighed against

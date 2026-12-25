@@ -1155,8 +1155,10 @@ fn setup_stand_in() -> String {
          # never carries it.\n\
          Slice={TEST_SLICE}\n\
          ImportCredential={SETUP_CREDENTIAL}\n\
-         # Root's, in a PID namespace of its own, as every unit of root's is.\n\
+         # Root's, in a PID namespace of its own, as every unit of root's is,\n\
+         # so stopped by the one signal that reaches it there.\n\
          PrivatePIDs=yes\n\
+         KillSignal=SIGKILL\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
          ExecStart=/usr/bin/mkdir -p {SEALED_DIRECTORY}\n\
