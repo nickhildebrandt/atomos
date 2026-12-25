@@ -15,8 +15,8 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Output, Stdio};
 
-use atomos_search_feed::grant::Refusal;
-use atomos_search_feed::{GRANT, LIMIT, PATIENCE};
+use atomos_search_feed_interface::refusal::Refusal;
+use atomos_search_feed_interface::{GRANT, LIMIT, PATIENCE};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;

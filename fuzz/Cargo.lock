@@ -439,6 +439,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-compositor-interface"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-config"
 version = "0.1.0"
 dependencies = [
@@ -843,9 +852,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-error",
+ "atomos-forecasts-interface",
  "atomos-https",
  "atomos-journal",
- "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -858,12 +867,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-forecasts-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-namespace",
+ "atomos-varlink",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-frametrace"
 version = "0.1.0"
 dependencies = [
+ "atomos-compositor-interface",
  "atomos-output",
- "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -899,6 +917,7 @@ dependencies = [
  "atomos-compliance",
  "atomos-composition",
  "atomos-compositor",
+ "atomos-compositor-interface",
  "atomos-config",
  "atomos-confinement",
  "atomos-conformance",
@@ -926,6 +945,7 @@ dependencies = [
  "atomos-files-model",
  "atomos-files-thumbnailer",
  "atomos-forecasts",
+ "atomos-forecasts-interface",
  "atomos-frametrace",
  "atomos-gettext",
  "atomos-giac",
@@ -1011,7 +1031,7 @@ dependencies = [
  "atomos-scand",
  "atomos-scanner-interface",
  "atomos-search",
- "atomos-search-feed",
+ "atomos-search-feed-interface",
  "atomos-secret",
  "atomos-secret-patterns",
  "atomos-secret-service",
@@ -1041,7 +1061,7 @@ dependencies = [
  "atomos-usb",
  "atomos-varlink",
  "atomos-vault",
- "atomos-wake",
+ "atomos-wake-interface",
  "atomos-wayland",
  "atomos-wayland-protocols",
  "atomos-wayland-scanner",
@@ -2131,7 +2151,7 @@ dependencies = [
  "atomos-journal",
  "atomos-matching",
  "atomos-namespace",
- "atomos-search-feed",
+ "atomos-search-feed-interface",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-version",
@@ -2141,18 +2161,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-search-feed"
+name = "atomos-search-feed-interface"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
- "atomos-journal",
- "atomos-mounts",
  "atomos-namespace",
- "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-varlink",
- "atomos-version",
  "serde_json",
  "thiserror",
 ]
@@ -2572,15 +2588,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-wake"
+name = "atomos-wake-interface"
 version = "0.1.0"
 dependencies = [
- "atomos-error",
- "atomos-journal",
- "atomos-peer",
- "atomos-syscall",
- "atomos-syscall-process",
- "atomos-version",
  "thiserror",
 ]
 
@@ -2630,9 +2640,9 @@ dependencies = [
 name = "atomos-weather-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-forecasts-interface",
  "atomos-gettext",
  "atomos-matching",
- "atomos-namespace",
  "atomos-places",
  "jiff",
  "serde_json",

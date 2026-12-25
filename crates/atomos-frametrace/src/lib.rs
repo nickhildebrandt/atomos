@@ -36,8 +36,9 @@
 //! [`latency`] measures input to latch. [`batch`] judges the runs of an
 //! animation together, twenty in the desktop's suites. [`statistics`] holds
 //! the order statistics they are said in, with a distribution-free confidence interval for each
-//! percentile a gate reads. [`compositor`] reads the compositor's own frame
-//! records and holds them to the kernel's trace.
+//! percentile a gate reads. [`compositor`] holds the compositor's own frame
+//! records, as `atomos-compositor-interface` reads them, to the kernel's
+//! trace.
 //!
 //! ## The noise model
 //!

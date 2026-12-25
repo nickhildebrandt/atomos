@@ -8,9 +8,10 @@
 
 mod common;
 
+use atomos_forecasts_interface::symbol::well_formed;
 use atomos_testkit::floats;
 use atomos_weather_model::Timestamp;
-use atomos_weather_model::condition::{Condition, Icon, Symbol, Variant, well_formed};
+use atomos_weather_model::condition::{Condition, Icon, Symbol, Variant};
 use atomos_weather_model::forecast::{Error, Forecast, Length, Period, STEPS, Step, read};
 use proptest::prelude::*;
 use serde_json::Value;
@@ -94,7 +95,7 @@ fn a_symbol_met_adds_reads_and_a_code_of_another_form_is_refused() {
     value["forecast"]["steps"][0]["periods"][0]["symbol"] = Value::from("Sandstorm");
     assert_eq!(
         read(&value).map_err(|error| error.to_string()),
-        Err("the forecast service's answer is malformed: forecast.steps[0].periods[0].symbol \"Sandstorm\" is no symbol's form".to_owned())
+        Err("the forecast service's answer is malformed: forecast.steps[0].periods[0].symbol is no symbol's form".to_owned())
     );
 }
 
