@@ -124,7 +124,9 @@ after the next update, whose UKI measures differently; bound to nothing but
 the TPM, any image that boots on the machine -- another machine's of the
 project, signed with the same db key, or one with a rescue shell on its
 command line -- could open it. What every machine of a systemd distribution
-does instead is the **signed PCR policy**: the secret is sealed to a public
+does instead is the **signed PCR policy** *(amended 2026-12-24,
+D-20261224-1352: the boot image carries no rescue shell any more, so no
+image has one on its command line)*: the secret is sealed to a public
 key, and the TPM opens it wherever PCR 11 holds a value that key signed. The
 UKI carries the key's public half in `.pcrpkey` and the signed values in
 `.pcrsig`; `systemd-creds` seals to the one and the service manager opens

@@ -13,8 +13,7 @@
 use crate::collection::{Domain, Layout, Place};
 
 /// Where under a cache what steps produced is kept -- and what was read of
-/// the indexes, the rescue shell, the compressed blocks and the answers
-/// remembered beside it.
+/// the indexes, the compressed blocks and the answers remembered beside it.
 pub const STEPS: &str = "steps";
 
 /// Where under a cache every download of a known digest is kept, by it --
