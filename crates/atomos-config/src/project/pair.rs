@@ -487,8 +487,8 @@ pub(super) fn shared(
             let own = networks
                 .iter()
                 .find(|there| there.name.value == network)
-                .and_then(|there| there.address.value.fixed())
-                .map_or_default(|fixed| fixed.host().to_string());
+                .and_then(crate::schema::networks::Network::own_address)
+                .unwrap_or_default();
             Shared {
                 network,
                 address,
