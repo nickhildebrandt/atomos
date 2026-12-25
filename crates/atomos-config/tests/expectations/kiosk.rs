@@ -2,7 +2,7 @@
 
 //! A kiosk and an application: what each shows, on what, and as whom.
 
-use atomos_config::expectations::{Check, Level};
+use atomos_config::expectations::{Breaker, Check, Level};
 
 use super::common::claims::claims;
 
@@ -136,11 +136,17 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
         argv[2].contains(
             "--value atomos-kiosk.service) && [ \"$pid\" -gt 0 ] && nsenter --target \"$pid\" \
              --mount sh -c '[ -z \"$(find /dev -type b)\" ] && [ ! -e /dev/mem ] && [ ! -e \
-             /dev/kmsg ] && [ -c /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]'"
+             /dev/kmsg ] && [ ! -e /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]'"
         ),
         "{}",
         argv[2]
     );
+    // No console in a graphical session's `/dev`, which its holder holds
+    // (decision 0293, rule 2): broken by binding one in.
+    let Breaker::Commands { breaks, .. } = &devices.breaker else {
+        panic!("commands: {:?}", devices.breaker);
+    };
+    assert!(breaks.contains("BindPaths=/dev/tty1"), "{breaks}");
     // Exactly the clock's grant the baseline implies, each grant a line,
     // sorted by bytes: nothing else.
     assert!(
