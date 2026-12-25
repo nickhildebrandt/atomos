@@ -161,6 +161,10 @@ mod atomos_test;
 // The Management Plane's machine below its floor and on it (Q-513).
 #[path = "qemu/plane_floor.rs"]
 mod plane_floor;
+// The desktop's start suites: each app's start held to its processor
+// time, and a hundred crashes of one (roadmap M22.32, measurement 0380).
+#[path = "qemu/started.rs"]
+mod started;
 
 use std::path::Path;
 

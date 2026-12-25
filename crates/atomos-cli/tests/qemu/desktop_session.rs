@@ -551,8 +551,8 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
         println!(
             "started {kind}: {}\n  of them on a quiet host, its processors wanted less than \
              {QUIET_PRESSURE} % of the last 10 s: {}",
-            spread(&times),
-            spread(&quiet)
+            spread(&times, "boots"),
+            spread(&quiet, "boots")
         );
     }
 }

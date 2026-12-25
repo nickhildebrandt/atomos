@@ -248,6 +248,9 @@ enum Error {
     /// The process could not be made undumpable.
     #[error("the compositor could not be made undumpable")]
     Undumpable(#[source] atomos_syscall_process::Errno),
+    /// The process's memory could not be kept from transparent huge pages.
+    #[error("the compositor could not turn transparent huge pages off for its memory")]
+    HugePages(#[source] atomos_syscall_process::Errno),
     /// A desktop's lock's record could not be kept where its unit keeps
     /// one: the session is not served without it.
     #[error(transparent)]
@@ -315,6 +318,12 @@ fn run() -> Result<u8, Error> {
     // `/proc/<pid>/fd`, or changes its mode there, nor reads this process's
     // memory -- as the secret service keeps its own (`lock_record`).
     atomos_syscall::process::set_dumpable(false).map_err(Error::Undumpable)?;
+    // No transparent huge pages, before the screen's driver allocates: a
+    // software driver's memory is sparse -- on softpipe some 200 MiB
+    // allocated, a quarter of it touched -- and `khugepaged` makes each
+    // 2 MiB range of it resident whole, 16 MiB every ten seconds, until the
+    // compositor holds 150 MiB more than it touched (desktop-quality ST-5).
+    atomos_syscall::process::disable_transparent_huge_pages().map_err(Error::HugePages)?;
     // Then, before anything of the process's makes a descriptor: what
     // systemd kept for the compositor before this one, its lock's record.
     let handed = lock_record::handed(

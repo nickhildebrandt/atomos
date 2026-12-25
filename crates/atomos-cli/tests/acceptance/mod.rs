@@ -43,6 +43,7 @@ pub(crate) mod session_scope;
 pub(crate) mod settings;
 pub(crate) mod shipped;
 pub(crate) mod slots;
+pub(crate) mod starts;
 pub(crate) mod threats;
 pub(crate) mod transfer;
 pub(crate) mod variants;

@@ -56,12 +56,14 @@ pub(crate) fn gettid() -> i32 {
 }
 
 /// `prctl(2)` with integer arguments alone: the bounding set, the
-/// `no_new_privs` bit, whether the process may be dumped.
+/// `no_new_privs` bit, whether the process may be dumped, whether its
+/// memory takes transparent huge pages.
 pub(crate) fn prctl(option: libc::c_int, argument: libc::c_ulong) -> Result<libc::c_int, Errno> {
     // SAFETY: SC-16 -- the options this crate passes (`PR_CAPBSET_DROP`,
     // `PR_GET_NO_NEW_PRIVS`, `PR_SET_NO_NEW_PRIVS`, `PR_GET_DUMPABLE`,
-    // `PR_SET_DUMPABLE`) take integers, and the unused arguments are nought
-    // as each requires; none reads or writes memory of ours.
+    // `PR_SET_DUMPABLE`, `PR_SET_THP_DISABLE`) take integers, and the
+    // unused arguments are nought as each requires; none reads or writes
+    // memory of ours.
     checked(unsafe { libc::prctl(option, argument, 0_u64, 0_u64, 0_u64) })
 }
 
