@@ -471,6 +471,7 @@ dependencies = [
  "atomos-doc-model",
  "atomos-error",
  "atomos-feeds",
+ "atomos-gettext",
  "atomos-grafana",
  "atomos-graph",
  "atomos-hardware",
@@ -1408,6 +1409,7 @@ name = "atomos-journal"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-programs",
  "atomos-syscall",
  "thiserror",
 ]
@@ -1766,8 +1768,6 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "hex",
- "netlink-packet-core",
- "netlink-packet-route",
  "thiserror",
 ]
 
@@ -2699,7 +2699,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-escl-simulator",
- "atomos-etcd",
+ "atomos-gettext",
  "atomos-hardware",
  "atomos-http",
  "atomos-image-names",
