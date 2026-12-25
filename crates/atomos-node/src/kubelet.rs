@@ -9,11 +9,10 @@
 //! the slices' (decision 0152), and written as a drop-in of k3s's
 //! configuration that the kubelet reads.
 //!
-//! And the controllers the kubelet requires of the control group it puts
-//! the pods' slice in -- the workload's slice, not the root -- enabled for
-//! it ([`delegated`]): systemd enables the controllers it manages for a
-//! slice, and not `hugetlb`, which the kubelet refuses to start without
-//! where the kernel has it.
+//! It writes no control group: the controllers the kubelet requires of its
+//! root are delegated to k3s's unit by name, so that systemd, the one writer
+//! of the groups it made, enables them
+//! (`atomos_config::project::DELEGATED_CONTROLLERS`, roadmap M5.180).
 //!
 //! The rule is decision 0152's, worked out by the one implementation of it
 //! `atomos-init` lays the slices' bounds by (`atomos_init::layers::of`):
@@ -48,19 +47,6 @@ pub const WORKLOAD_TASKS_PERCENT: u64 = 80;
 const DISKS: &str =
     "nodefs.available<10%,nodefs.inodesFree<5%,imagefs.available<15%,imagefs.inodesFree<5%";
 
-/// Where the kernel's control groups are.
-pub const CGROUPS: &str = "/sys/fs/cgroup";
-
-/// The workload's slice (decision 0152), whose control group holds the
-/// pods' slice: the one the layers name (`atomos_config::layers::WORKLOAD`,
-/// held to it by a test of the modules).
-pub const SLICE: &str = "workload.slice";
-
-/// The controllers the kubelet requires of its control group root, each
-/// that the kernel has: Kubernetes's own list (`cgroup_manager_linux.go`,
-/// `getSupportedUnifiedControllers`).
-pub const CONTROLLERS: [&str; 5] = ["cpu", "cpuset", "hugetlb", "memory", "pids"];
-
 /// The machine as the kernel says it at this start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Machine {
@@ -77,14 +63,6 @@ pub enum Error {
     /// A file of the kernel's could not be read.
     #[error("reading {path}")]
     Read {
-        /// Where.
-        path: String,
-        /// Why not.
-        source: std::io::Error,
-    },
-    /// A control group's controllers could not be enabled.
-    #[error("writing {path}")]
-    Write {
         /// Where.
         path: String,
         /// Why not.
@@ -192,119 +170,13 @@ impl Reserved {
     }
 }
 
-/// The controllers of [`CONTROLLERS`] the kernel has, by the root's
-/// `cgroup.controllers` under `cgroups` ([`CGROUPS`]), enabled for the
-/// children of the root and of the workload's slice -- so that the
-/// workload's slice and the pods' slice in it have each -- and named.
-///
-/// # Errors
-///
-/// [`Error::Read`] where the root's controllers cannot be read,
-/// [`Error::Write`] where they cannot be enabled: the slice is not there,
-/// or the kernel refuses one.
-pub fn delegated(cgroups: &Path) -> Result<Vec<&'static str>, Error> {
-    let path = cgroups.join("cgroup.controllers");
-    let has = std::fs::read_to_string(&path).map_err(|source| Error::Read {
-        path: path.display().to_string(),
-        source,
-    })?;
-    let enabled: Vec<&'static str> = CONTROLLERS
-        .into_iter()
-        .filter(|controller| has.split_whitespace().any(|one| one == *controller))
-        .collect();
-    let line = enabled
-        .iter()
-        .map(|controller| format!("+{controller}"))
-        .collect::<Vec<_>>()
-        .join(" ");
-    for group in [cgroups.to_path_buf(), cgroups.join(SLICE)] {
-        let path = group.join("cgroup.subtree_control");
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .and_then(|mut file| std::io::Write::write_all(&mut file, line.as_bytes()))
-            .map_err(|source| Error::Write {
-                path: path.display().to_string(),
-                source,
-            })?;
-    }
-    Ok(enabled)
-}
-
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
-    use super::{MIB, Machine, SLICE, delegated, reserved};
+    use super::{MIB, Machine, reserved};
 
     const GIB: u64 = 1 << 30;
-
-    /// A root of control groups under a directory of the test's own, its
-    /// kernel having `has`, and the workload's slice in it.
-    fn cgroups(has: &str) -> tempfile::TempDir {
-        let directory = tempfile::tempdir().expect("a directory");
-        std::fs::create_dir(directory.path().join(SLICE)).expect("made");
-        for name in [
-            "cgroup.subtree_control".to_owned(),
-            format!("{SLICE}/cgroup.subtree_control"),
-        ] {
-            std::fs::write(directory.path().join(name), "").expect("written");
-        }
-        std::fs::write(directory.path().join("cgroup.controllers"), has).expect("written");
-        directory
-    }
-
-    #[test]
-    fn the_kubelet_s_controllers_the_kernel_has_are_enabled_down_to_the_pods_slice() {
-        // The kernel of a member: hugetlb there, which systemd leaves off.
-        let root = cgroups("cpuset cpu io memory hugetlb pids rdma misc\n");
-        assert_eq!(
-            delegated(root.path()).expect("enabled"),
-            ["cpu", "cpuset", "hugetlb", "memory", "pids"]
-        );
-        for group in ["", SLICE] {
-            assert_eq!(
-                std::fs::read_to_string(root.path().join(group).join("cgroup.subtree_control"))
-                    .expect("read"),
-                "+cpu +cpuset +hugetlb +memory +pids"
-            );
-        }
-        // A kernel without hugetlb: only what it has, so the kubelet asks
-        // for no more.
-        let root = cgroups("cpu memory pids");
-        assert_eq!(
-            delegated(root.path()).expect("enabled"),
-            ["cpu", "memory", "pids"]
-        );
-    }
-
-    #[test]
-    fn controllers_that_cannot_be_read_or_enabled_are_said_with_their_file() {
-        let nothing = tempfile::tempdir().expect("a directory");
-        let refused = delegated(nothing.path()).expect_err("refused");
-        assert_eq!(
-            refused.to_string(),
-            format!(
-                "reading {}",
-                nothing.path().join("cgroup.controllers").display()
-            )
-        );
-        // No workload's slice: its controllers are not enabled.
-        let root = cgroups("cpu memory");
-        std::fs::remove_file(root.path().join(SLICE).join("cgroup.subtree_control"))
-            .expect("removed");
-        let refused = delegated(root.path()).expect_err("refused");
-        assert_eq!(
-            refused.to_string(),
-            format!(
-                "writing {}",
-                root.path()
-                    .join(SLICE)
-                    .join("cgroup.subtree_control")
-                    .display()
-            )
-        );
-    }
 
     /// A kernel's files under a directory of the test's own.
     fn kernel(meminfo: &str, pid_max: &str, threads_max: &str) -> tempfile::TempDir {

@@ -19,12 +19,25 @@ use atomos_feeds::sets::TABLE;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::project::{
-    API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, ETCD_CLIENT_PORT, ETCD_PEER_PORT,
-    K3S_PROGRAM, K3S_SHA256, K3S_UNIT, KUBELET_PORT, PODS_FILE, PODS_SET, PODS_SLICE,
-    POLICY_MANIFEST,
+    API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, DELEGATED_CONTROLLERS, ETCD_CLIENT_PORT,
+    ETCD_PEER_PORT, K3S_PROGRAM, K3S_SHA256, K3S_UNIT, KUBELET_PORT, PODS_FILE, PODS_SET,
+    PODS_SLICE, POLICY_MANIFEST, UNMANAGED_CONTROLLER,
 };
 use crate::requirements::CLUSTER_MEMORY;
 use crate::schema::Config;
+
+/// What a member's kernel command line says beyond every image's line
+/// (decision 0148): the one controller of the kubelet's list that systemd
+/// does not manage ([`UNMANAGED_CONTROLLER`]) is off. The kubelet requires
+/// every controller of its list that the kernel has, and systemd is the one
+/// writer of the root and of the slices it made. With the controller off,
+/// the kubelet requires only what k3s's unit is delegated, and nothing but
+/// systemd has to write a control group systemd made (`CGROUP_DELEGATION.md`;
+/// D-20261223-0720). The kernel takes the word for any controller, on
+/// cgroup v2 too (`cgroup_disable=`, `kernel/cgroup/cgroup.c`), and lists
+/// the controller nowhere after that. `k3s:controllers` asks whether it
+/// took the word.
+pub const CLUSTER_COMMAND_LINE: &[&str] = &["cgroup_disable=hugetlb"];
 
 /// Where a member's k3s keeps its certificates: the cluster's authorities
 /// the vault laid down, and what k3s issued with them.
@@ -289,6 +302,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     ]
     .into_iter()
     .chain(started_below_the_base(origin("sites.cluster")))
+    .chain([controllers(name, origin("sites.cluster"))])
     .chain(
         LISTENERS
             .iter()
@@ -492,6 +506,93 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
 /// start takes.
 const BELOW_THE_BASE_WITHIN: &str = "420";
 
+/// The kubelet's controllers, held by systemd alone. `$0` is the member's
+/// node, `$1` the kubelet's root (the workload's slice), `$2` the controller
+/// systemd does not manage, and every argument after them one that k3s's
+/// unit is delegated. First, what the kubelet requires on this kernel
+/// (each controller of its list the root's `cgroup.controllers` names, as
+/// the kubelet reads it) must be exactly what k3s is delegated, which shows
+/// the kernel took [`CLUSTER_COMMAND_LINE`]. Then systemd reloads its units
+/// and is asked for k3s's delegation as it now reads it
+/// (`DelegateControllers`): exactly those controllers. The kubelet's root
+/// cannot answer that question. The kubelet's own systemd manager
+/// (libcontainer's `fs2.CreateCgroupPath`) writes every controller the root
+/// lists into each group on the way to the slices it makes, at every start
+/// of it, and those slices outlive a restart of k3s. Only the kubelet's
+/// first start at boot stands on systemd's delegation alone, and the boot's
+/// `k3s:node` asks that. Last, k3s starts again: the kubelet's root must
+/// have each controller, and the kubelet that started with k3s must answer
+/// (its health through the API server's proxy to it) with its node Ready.
+/// A restart ends the old kubelet with k3s, so a health that answers after
+/// it is the new kubelet's, and the kubelet refuses to start where its root
+/// lacks a controller.
+const CONTROLLERS: &str = "\
+node=$0 root=/sys/fs/cgroup/$1 unmanaged=$2
+shift 2
+delegated=\" $* \" kernel=\" $(cat /sys/fs/cgroup/cgroup.controllers) \" required=
+for controller in \"$@\" \"$unmanaged\"; do
+  case $kernel in *\" $controller \"*) required=\"$required$controller \" ;; esac
+done
+[ \" $required\" = \"$delegated\" ] || { echo \"the kubelet requires $required on this kernel, and k3s is delegated$delegated\"; exit 1; }
+systemctl daemon-reload || { echo 'systemd did not reload its units'; exit 1; }
+said=$(systemctl show -p DelegateControllers --value k3s.service)
+[ \"$said\" = \"$*\" ] || { echo \"systemd delegates k3s.service '$said', not '$*'\"; exit 1; }
+systemctl restart k3s.service || { echo 'k3s did not start again'; exit 1; }
+has=\" $(cat \"$root/cgroup.controllers\") \"
+for controller in \"$@\"; do
+  case $has in *\" $controller \"*) ;; *) echo \"$root lacks $controller: it has$has\"; exit 1 ;; esac
+done
+said=
+for i in $(seq 60); do
+  said=$(/usr/bin/k3s kubectl --request-timeout=30s get --raw=\"/api/v1/nodes/$node/proxy/healthz\" 2>&1) \\
+&& [ \"$said\" = ok ] && [ \"$(/usr/bin/k3s kubectl --request-timeout=30s get node \"$node\" \\
+-o 'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}')\" = True ] && exit 0
+  sleep 2
+done
+echo \"the kubelet did not answer ready again: $said\"; exit 1";
+
+/// How long the claim of the kubelet's controllers is given: k3s's start
+/// again, up to four minutes as a start takes, and two more for its
+/// kubelet to answer ready.
+const CONTROLLERS_WITHIN: &str = "420";
+
+/// What the breaker of the kubelet's controllers lays over k3s's unit: no
+/// delegation. systemd reads it at the reload the drop-in's own commands
+/// ask for, and the claim fails on systemd's answer before it would start
+/// k3s again. The running k3s is left as it is.
+const UNDELEGATED: &str = "Delegate=no\n";
+
+/// The kubelet's controllers: what it requires, delegated to k3s's unit
+/// alone, as systemd reads the unit after a reload, in the kubelet's root
+/// after k3s starts again, and the kubelet ready ([`CONTROLLERS`]). Broken
+/// by a drop-in that takes the delegation away ([`UNDELEGATED`]), and mended
+/// by taking the drop-in away again.
+fn controllers(name: &str, origin: Origin) -> Expectation {
+    let drop_in = super::DropIn::new(K3S_UNIT, super::BROKEN_DROP_IN);
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: drop_in.laid(&[(super::Section::Service, UNDELEGATED)]),
+            mends: drop_in.taken(),
+        },
+        id: "k3s:controllers".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: ["timeout".to_owned(), CONTROLLERS_WITHIN.to_owned()]
+                .into_iter()
+                .chain(shell(
+                    CONTROLLERS,
+                    &[
+                        &[name, crate::layers::WORKLOAD, UNMANAGED_CONTROLLER][..],
+                        &DELEGATED_CONTROLLERS[..],
+                    ]
+                    .concat(),
+                ))
+                .collect(),
+        },
+    }
+}
+
 /// Every member of the site's block a voter of the cluster's etcd.
 fn voters(cluster: &Cluster, origin: Origin) -> Expectation {
     let members: Vec<&str> = cluster
@@ -566,6 +667,7 @@ mod tests {
                 "k3s:memory",
                 "k3s:started",
                 "k3s:below_the_base",
+                "k3s:controllers",
                 "k3s:tls/api",
                 "k3s:tls/kubelet",
                 "k3s:tls/etcd",
@@ -636,6 +738,73 @@ mod tests {
             &claims[6].check,
             Check::CommandOutputContains { needle, .. } if needle == "k3s starts: "
         ));
+    }
+
+    #[test]
+    fn the_kubelet_s_controllers_are_asked_of_systemd_after_a_reload_and_broken_by_a_drop_in() {
+        let claims = one_member();
+        let asked = argv(&claims, "k3s:controllers");
+        // The shell, then the node, the kubelet's root, the controller
+        // systemd does not manage and each one k3s is delegated, under a
+        // timeout of its own that the daemon gives it.
+        assert_eq!(
+            [&asked[..4], &asked[5..]].concat(),
+            [
+                "timeout",
+                "420",
+                "sh",
+                "-c",
+                "node1",
+                "workload.slice",
+                "hugetlb",
+                "cpu",
+                "cpuset",
+                "memory",
+                "pids"
+            ]
+        );
+        let script = &asked[4];
+        let steps = [
+            "kernel=\" $(cat /sys/fs/cgroup/cgroup.controllers) \"",
+            "for controller in \"$@\" \"$unmanaged\"; do",
+            "[ \" $required\" = \"$delegated\" ] || {",
+            "systemctl daemon-reload || {",
+            "said=$(systemctl show -p DelegateControllers --value k3s.service)",
+            "[ \"$said\" = \"$*\" ] || {",
+            "systemctl restart k3s.service || {",
+            "has=\" $(cat \"$root/cgroup.controllers\") \"",
+            "get --raw=\"/api/v1/nodes/$node/proxy/healthz\"",
+            "[ \"$said\" = ok ]",
+            "jsonpath={.status.conditions[?(@.type==\"Ready\")].status}')\" = True ] && exit 0",
+        ];
+        // Each step there, in this order: the kernel's requirement, the
+        // reload, systemd's delegation, the restart, the kubelet's root and
+        // the kubelet's answer.
+        let at: Vec<usize> = steps
+            .iter()
+            .map(|step| script.find(step).unwrap_or_else(|| panic!("{step}")))
+            .collect();
+        assert!(at.is_sorted(), "{at:?}");
+        assert!(matches!(
+            &claims.iter().find(|claim| claim.id == "k3s:controllers").map(|claim| &claim.breaker),
+            Some(Breaker::Commands { breaks, mends })
+                if breaks == "mkdir -p '/run/systemd/system/k3s.service.d' && printf %s \
+                    '[Service]\nDelegate=no\n' > \
+                    '/run/systemd/system/k3s.service.d/atomos-broken.conf' && systemctl daemon-reload"
+                    && mends == "rm '/run/systemd/system/k3s.service.d/atomos-broken.conf' && \
+                    systemctl daemon-reload"
+        ));
+    }
+
+    #[test]
+    fn a_member_s_kernel_turns_off_the_one_controller_systemd_does_not_manage() {
+        assert_eq!(
+            super::CLUSTER_COMMAND_LINE,
+            [format!(
+                "cgroup_disable={}",
+                crate::project::UNMANAGED_CONTROLLER
+            )]
+        );
     }
 
     #[test]
@@ -734,8 +903,9 @@ mod tests {
             }
         }
         // The client of the readiness, the node, the voters, the layer,
-        // the policy's two and the pods' sources.
-        assert_eq!(asked, 7);
+        // the kubelet's health and its node after its controllers, the
+        // policy's two and the pods' sources.
+        assert_eq!(asked, 9);
     }
 
     #[test]

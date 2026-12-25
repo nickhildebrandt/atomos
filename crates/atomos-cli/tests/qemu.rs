@@ -2093,9 +2093,10 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // ready, its node Ready, the three voters, TLS 1.3 by ML-KEM alone on
     // the API server, the kubelet and etcd's two ports, k3s and its pods in
     // the workload's slice below the base, which serves while k3s is frozen
-    // and killed, no namespace labelled below the restricted standard,
-    // its pods held to its own subnet, and how it started, read back from
-    // its journal. Then the
+    // and killed, the kubelet's controllers delegated by systemd alone and
+    // its kubelet Ready again after a reload and a restart, no namespace
+    // labelled below the restricted standard, its pods held to its own
+    // subnet, and how it started, read back from its journal. Then the
     // founder is stopped where it is a minute, and every claim is asked
     // again while it is gone: two of three keep the quorum. Each claim is
     // broken and mended, k3s stopped and started again from its data each
@@ -2154,6 +2155,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         "k3s:memory",
         "k3s:started",
         "k3s:below_the_base",
+        "k3s:controllers",
         "k3s:tls/api",
         "k3s:tls/kubelet",
         "k3s:tls/etcd",
@@ -2180,6 +2182,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:node",
             "k3s:voters",
             "k3s:below_the_base",
+            "k3s:controllers",
             "k3s:tls/api",
             "k3s:tls/etcd",
             "k3s:pod_security_labels",

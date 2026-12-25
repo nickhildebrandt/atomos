@@ -2078,7 +2078,9 @@ fn forwarding(config: &Config, out: &mut Vec<Expectation>) {
 }
 
 /// What the kubelet holds the kernel to, on a member of a cluster (decision
-/// 0148): each setting a claim of its own.
+/// 0148), and no huge page there (roadmap M5.180): each setting a claim of
+/// its own, the value the whole of what `sysctl` answers -- a count of huge
+/// pages of 10 holds a 0 too.
 fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
     for (key, value) in config.cluster_sysctls() {
         out.push(Expectation {
@@ -2100,10 +2102,7 @@ fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
                 "sites.cluster",
                 config.cluster.as_ref().map(|cluster| cluster.entered.line),
             ),
-            check: Check::CommandOutputContains {
-                argv: sysctl(key),
-                needle: (*value).to_owned(),
-            },
+            check: super::answers(&format!("sysctl -n {key}"), value),
         });
     }
 }

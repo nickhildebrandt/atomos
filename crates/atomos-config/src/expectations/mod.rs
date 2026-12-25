@@ -85,6 +85,7 @@ pub use hardening::{
     unprofiled_on,
 };
 pub use health::CRASH_STORE;
+pub use k3s::CLUSTER_COMMAND_LINE;
 pub use networks::{
     ASKING, Asking, DIALS_WITH_ITS_PASSWORD, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN,
     PUBLISHED, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,

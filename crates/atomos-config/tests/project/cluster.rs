@@ -150,19 +150,6 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
         .expect("k3s's dataset");
     assert_eq!(dataset.path, project::CLUSTER_DATA);
     assert!(node.forwards(), "a member forwards its pods' packets");
-    assert_eq!(
-        node.cluster_sysctls()
-            .iter()
-            .map(|(key, _)| *key)
-            .collect::<Vec<_>>(),
-        [
-            "vm.overcommit_memory",
-            "vm.panic_on_oom",
-            "kernel.panic_on_oops",
-            "kernel.keys.root_maxkeys",
-            "kernel.keys.root_maxbytes",
-        ]
-    );
     // Each broken by a value the kernel takes: the keyring's counts by one,
     // as none of either it refuses.
     let claims = atomos_config::expectations::derive(node);
@@ -245,6 +232,64 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
         ("/".to_owned(), vec![project::CLUSTER_DATA.to_owned()])
     );
     assert_eq!(passed_over(desk), ("/".to_owned(), Vec::new()));
+}
+
+#[test]
+fn a_member_reserves_no_huge_page_and_each_count_is_claimed_whole() {
+    // No huge page on a member, whose kernel has no hugetlb controller to
+    // bound one (roadmap M5.180): both counts in its settings at 0, each
+    // asked whole -- 10 holds a 0 -- and broken by reserving one page,
+    // mended by none.
+    let files = members();
+    let machines = cluster_lab(LAB, three(&files)).expect("the lab assembles");
+    let node = machines
+        .iter()
+        .find(|config| config.name.value == "node1")
+        .expect("node1");
+    // What the kubelet holds the kernel to, and the two counts of huge
+    // pages at 0.
+    assert_eq!(
+        node.cluster_sysctls(),
+        [
+            ("vm.overcommit_memory", "1"),
+            ("vm.panic_on_oom", "0"),
+            ("kernel.panic_on_oops", "1"),
+            ("kernel.keys.root_maxkeys", "1000000"),
+            ("kernel.keys.root_maxbytes", "25000000"),
+            ("vm.nr_hugepages", "0"),
+            ("vm.nr_overcommit_hugepages", "0"),
+        ]
+    );
+    let claims = atomos_config::expectations::derive(node);
+    for key in ["vm.nr_hugepages", "vm.nr_overcommit_hugepages"] {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == format!("hardening:{key}"))
+            .expect("claimed");
+        assert!(
+            matches!(
+                &claim.check,
+                atomos_config::expectations::Check::CommandSucceeds { argv }
+                    if *argv == [
+                        "sh".to_owned(),
+                        "-c".to_owned(),
+                        format!("test \"$(sysctl -n {key}; echo .)\" = '0\n.'"),
+                    ]
+            ),
+            "{:?}",
+            claim.check
+        );
+        assert!(
+            matches!(
+                &claim.breaker,
+                atomos_config::expectations::Breaker::Commands { breaks, mends }
+                    if *breaks == format!("sysctl -q -w '{key}=1'")
+                        && *mends == format!("sysctl -q -w '{key}=0'")
+            ),
+            "{:?}",
+            claim.breaker
+        );
+    }
 }
 
 #[test]

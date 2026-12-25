@@ -259,11 +259,13 @@ impl Module for Hardening {
             "net.ipv4.ip_forward = {}",
             if forwards == "true" { "1" } else { "0" }
         );
-        // A member of a cluster's: what the kubelet holds the kernel to.
+        // A member of a cluster's: what the kubelet holds the kernel to, and
+        // no huge page.
         if let Some(cluster) = step.inputs.get("cluster").filter(|lines| !lines.is_empty()) {
             let _ = writeln!(
                 contents,
-                "# A member of a cluster: what the kubelet holds the kernel to (decision 0148)."
+                "# A member of a cluster: what the kubelet holds the kernel to (decision 0148),\n\
+                 # and no huge page, which no control group could bound there (M5.180)."
             );
             let _ = writeln!(contents, "{cluster}");
         }

@@ -37,12 +37,15 @@ fs.protected_hardlinks = 1
 dev.tty.legacy_tiocsti = 0
 vm.unprivileged_userfaultfd = 0
 net.ipv4.ip_forward = 1
-# A member of a cluster: what the kubelet holds the kernel to (decision 0148).
+# A member of a cluster: what the kubelet holds the kernel to (decision 0148),
+# and no huge page, which no control group could bound there (M5.180).
 vm.overcommit_memory = 1
 vm.panic_on_oom = 0
 kernel.panic_on_oops = 1
 kernel.keys.root_maxkeys = 1000000
 kernel.keys.root_maxbytes = 25000000
+vm.nr_hugepages = 0
+vm.nr_overcommit_hugepages = 0
 == /etc/udev/rules.d/72-atomos-graphics-device.rules  file, 0644, 0:0
 # Written by atomos: decision 0293, rule 1: no person is granted a graphics
 # card's primary node; the session's compositor is handed it by logind.

@@ -53,7 +53,9 @@
 use std::collections::BTreeMap;
 
 use atomos_config::accounts::MACHINE_PIDS;
-use atomos_config::expectations::{CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE};
+use atomos_config::expectations::{
+    CLUSTER_COMMAND_LINE, CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE,
+};
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Profile, Section};
 use atomos_kernel_modules::Name;
@@ -382,7 +384,9 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 ///
 /// A machine with a screen a session draws on keeps the firmware's logo on
 /// it until the compositor takes it ([`SCREEN_COMMAND_LINE`], decision
-/// 0269).
+/// 0269). A member of a site's cluster turns off the kubelet's one
+/// controller that systemd does not manage ([`CLUSTER_COMMAND_LINE`],
+/// decision 0148).
 ///
 /// A measured image's ([`crate::measured`]) starts its first program before
 /// `atomos-init` ([`crate::measured::PARAMETER`]): before the parameters a
@@ -391,7 +395,8 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
     let screen = SCREEN_COMMAND_LINE.iter().filter(|_| booted.screen);
-    for word in KERNEL_COMMAND_LINE.iter().chain(screen) {
+    let cluster = CLUSTER_COMMAND_LINE.iter().filter(|_| booted.cluster);
+    for word in KERNEL_COMMAND_LINE.iter().chain(screen).chain(cluster) {
         line.push(' ');
         line.push_str(word);
     }
@@ -420,6 +425,9 @@ pub struct Booted<'a> {
     /// Whether a session draws on its screen: a desktop's
     /// ([`SCREEN_COMMAND_LINE`]).
     pub screen: bool,
+    /// Whether it is a member of a site's cluster, whose kubelet requires
+    /// the controllers its kernel has ([`CLUSTER_COMMAND_LINE`]).
+    pub cluster: bool,
     /// Its system in its slot, by its verity
     /// ([`atomos_image::verity::Verity::cmdline`]).
     pub verity: &'a str,
@@ -2490,8 +2498,9 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{
-        Aired, Booted, KEYRING_HELD_BACK, SCREEN_COMMAND_LINE, cmdline, directory, followed,
-        menu_release, needed, setup_release, stands_in_for_setup, tests_drop_ins, update_said,
+        Aired, Booted, CLUSTER_COMMAND_LINE, KERNEL_COMMAND_LINE, KEYRING_HELD_BACK,
+        SCREEN_COMMAND_LINE, cmdline, directory, followed, menu_release, needed, setup_release,
+        stands_in_for_setup, tests_drop_ins, update_said,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -2552,6 +2561,7 @@ mod tests {
             let booted = Booted {
                 virtual_machine: false,
                 screen,
+                cluster: false,
                 verity: "roothash=0",
             };
             cmdline(booted, false)
@@ -2568,6 +2578,42 @@ mod tests {
             .filter(|said| !SCREEN_COMMAND_LINE.contains(&said.as_str()))
             .collect();
         assert_eq!(rest, unseen);
+    }
+
+    #[test]
+    fn a_member_of_a_cluster_turns_off_the_controller_systemd_does_not_manage() {
+        // Decision 0148: a member's line turns off hugetlb, so that its
+        // kubelet requires only the controllers k3s's unit is delegated;
+        // a machine of no cluster keeps every controller its kernel has.
+        // The word comes last of the image's own, and nothing else of the
+        // line differs.
+        let words = |cluster: bool| -> Vec<String> {
+            let booted = Booted {
+                virtual_machine: false,
+                screen: false,
+                cluster,
+                verity: "roothash=0",
+            };
+            cmdline(booted, false)
+                .split(' ')
+                .map(str::to_owned)
+                .collect()
+        };
+        let (member, other) = (words(true), words(false));
+        let last = KERNEL_COMMAND_LINE.last().expect("a word");
+        let at = member
+            .iter()
+            .position(|said| said == last)
+            .expect("the image's words");
+        assert_eq!(
+            member[at + 1..=at + CLUSTER_COMMAND_LINE.len()],
+            *CLUSTER_COMMAND_LINE
+        );
+        let rest: Vec<String> = member
+            .into_iter()
+            .filter(|said| !CLUSTER_COMMAND_LINE.contains(&said.as_str()))
+            .collect();
+        assert_eq!(rest, other);
     }
 
     #[test]
