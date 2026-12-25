@@ -70,7 +70,7 @@ source that owes them named in the inventory.
 | SCAN | The vulnerability scan and its feeds | `REQ-SCAN-<n>` | -- | `atomos-scan`, `atomos-feeds` |
 | BUS | D-Bus and Varlink | `REQ-BUS-<n>` | -- | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
 | NAMESPACE | The one namespace every name atomos coins is built from, and the names a program asks a bus for | `REQ-NAMESPACE-<n>` | [namespace.md](namespace.md) | `atomos-namespace` |
-| FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | -- | `atomos-archive`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader` |
+| FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | [format.md](format.md) | `atomos-archive`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader`, `atomos-protobuf` |
 | NUM | The numbers the Calculator counts with: GMP, MPFR and MPC behind a safe interface, and the Calculator's numerical operations on them | `REQ-NUM-<n>` | [numbers.md](numbers.md) | `atomos-multiprecision`, `crates/atomos-calculator-model/src/number/`, `crates/atomos-calculator-model/src/budget.rs` |
 | CBOR | CBOR: the one codec, its reader and writer and their forms | `REQ-CBOR-<n>` | [cbor.md](cbor.md) | `atomos-cbor` |
 | DATABASE | The PostgreSQL pooler and its protocol | `REQ-DATABASE-<n>` | -- | `atomos-pooler`, `atomos-pgwire` |
@@ -82,6 +82,7 @@ source that owes them named in the inventory.
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
 | QR | QR codes: the reader and the one writer of `atomos-qr`, and the Camera that reads its viewfinder with them | `REQ-QR-<n>` | [qr.md](qr.md) | `atomos-qr`; `crates/atomos-camera/src/codes.rs` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
+| KMS | etcd's encryption at rest: the KMS v2 plugin, its messages, its sealing of the API servers' seeds and its key IDs | `REQ-KMS-<n>` | [kms.md](kms.md) | `atomos-kms` |
 
 ## The integrity level of every module
 
@@ -1205,6 +1206,11 @@ at the rates that measurement assumes.
 | crates/atomos-keyring/src/secrets.rs | critical | [0032](../decisions/0032-networkmanager-asks-the-keyring.md); REQ-VAULT-129; REQ-VAULT-134 | which of NetworkManager's secrets are which vault entries; a misread hands a profile another's secret |
 | crates/atomos-keyring/src/watch.rs | major | Q-162; Q-202; REQ-VAULT-144; REQ-VAULT-145; REQ-VAULT-146; REQ-VAULT-151 | watches when the CA's root and intermediate end; a fault lets one expire unsaid, which fails connections visibly |
 | crates/atomos-kiosk-options/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | what a kiosk's configuration hands its compositor |
+| crates/atomos-kms/ | major | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md); M5.36 | the KMS v2 plugin's core; its modules are named one by one |
+| crates/atomos-kms/src/key.rs | critical | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md); REQ-KMS-10 | the key ID of a cluster's key; a fault gives two keys one ID, and a seed is opened under the wrong key or refused |
+| crates/atomos-kms/src/lib.rs | major | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | declares the modules |
+| crates/atomos-kms/src/message.rs | critical | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md); REQ-KMS-6; REQ-KMS-7 | reads what an API server sends and writes what it takes; a fault reads a seed other than the one sent |
+| crates/atomos-kms/src/plugin.rs | critical | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md); REQ-KMS-8; REQ-KMS-9 | seals and opens the seeds every Secret of a cluster is encrypted under; a fault breaches every Secret |
 | crates/atomos-label-colour/ | minor | M22.288 | the desktop's label colours by their words, cosmetic |
 | crates/atomos-ledger/ | major | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the one append-only log engine |
 | crates/atomos-ledger/src/anchor.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-107; REQ-UPDATE-108; REQ-UPDATE-109; REQ-UPDATE-110; [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | the velocity brake's ledger anchor in the TPM, so an error lets a rolled-back ledger pass the brake |
@@ -1556,6 +1562,8 @@ at the rates that measurement assumes.
 | crates/atomos-printd/src/service.rs | critical | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | whose jobs a caller sees and cancels, and to which printer a job goes, so an error shows or ends another person's document |
 | crates/atomos-printd/src/serving.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | the socket's connections, each caller named by the kernel; a fault refuses a caller, visibly |
 | crates/atomos-programs/ | major | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md); M15.101 | the one table of atomos's programs: each program's place, data and needs, and which an image carries; a fault lays a program in the wrong place or leaves it out, visible at the build and in the record |
+| crates/atomos-protobuf/ | major | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md); REQ-FORMAT-252; REQ-FORMAT-253 | protocol buffers' wire, which the KMS plugin and OTLP read and write with; a fault reads another seed or key ID than was sent |
+| crates/atomos-protobuf/src/lib.rs | critical | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md); REQ-FORMAT-252; REQ-FORMAT-253 | the wire format's reader and writer, input from outside the plugin |
 | crates/atomos-provider-simulator/ | major | Q-157; [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the provider `atomos test` dials, test code linked into atomos's command line; a failure fails the operator's test visibly |
 | crates/atomos-publicsuffix/ | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0207](../decisions/0207-the-time-service.md) | the Public Suffix List, read once for every crate that judges a domain; its critical module is named |
 | crates/atomos-publicsuffix/src/lib.rs | critical | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0207](../decisions/0207-the-time-service.md) | refuses a domain on the Public Suffix List; a fault lets a network make the machine resolve its names under a domain anybody can register |

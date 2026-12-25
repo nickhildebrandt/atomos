@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	83dcc0cc2c65a4a6
+inputs	7e01eefd1f51ebf2
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -102,6 +102,7 @@ workspace	atomos-jsonpath 0.1.0	-
 workspace	atomos-kernel-modules 0.1.0	-
 workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
+workspace	atomos-kms 0.1.0	-
 workspace	atomos-label-colour 0.1.0	-
 workspace	atomos-ledger 0.1.0	-
 workspace	atomos-location 0.1.0	-
@@ -149,6 +150,7 @@ workspace	atomos-power 0.1.0	-
 workspace	atomos-pppoe 0.1.0	-
 workspace	atomos-printd 0.1.0	-
 workspace	atomos-programs 0.1.0	-
+workspace	atomos-protobuf 0.1.0	-
 workspace	atomos-provider-simulator 0.1.0	-
 workspace	atomos-publicsuffix 0.1.0	-
 workspace	atomos-pulseaudio 0.1.0	-
@@ -605,6 +607,7 @@ workspace-tests	atomos-jsonpath 0.1.0	-
 workspace-tests	atomos-kernel-modules 0.1.0	-
 workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
+workspace-tests	atomos-kms 0.1.0	-
 workspace-tests	atomos-label-colour 0.1.0	-
 workspace-tests	atomos-ledger 0.1.0	-
 workspace-tests	atomos-location 0.1.0	-
@@ -652,6 +655,7 @@ workspace-tests	atomos-power 0.1.0	-
 workspace-tests	atomos-pppoe 0.1.0	-
 workspace-tests	atomos-printd 0.1.0	-
 workspace-tests	atomos-programs 0.1.0	-
+workspace-tests	atomos-protobuf 0.1.0	-
 workspace-tests	atomos-provider-simulator 0.1.0	-
 workspace-tests	atomos-publicsuffix 0.1.0	-
 workspace-tests	atomos-pulseaudio 0.1.0	-
@@ -1071,6 +1075,7 @@ atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pools 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
+atomos-cli	atomos-protobuf 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
@@ -1240,6 +1245,7 @@ atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
+atomos-manual-build	atomos-protobuf 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-

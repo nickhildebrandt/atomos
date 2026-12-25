@@ -1,0 +1,37 @@
+[package]
+name = "atomos-kms"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "etcd's encryption at rest through Kubernetes' KMS v2 (roadmap M5.36, decision 0384): the plugin's messages read and written, a data encryption key's seed sealed with AES-256-GCM-SIV under a key derived of the cluster's key encryption key and bound to its key ID and cluster, the key ID named by its generation, and the three calls answered with no input or output"
+
+[dependencies]
+# The seal under a long-lived key (AES-256-GCM-SIV, Q-236) and the HKDF a
+# key ID and the key that seals are derived by, chosen in the one place
+# atomos chooses cryptography (decision 0074).
+atomos-cryptography = { workspace = true }
+# The plugin's messages read and written by the workspace's one protocol
+# buffers' wire format (decision 0384).
+atomos-protobuf = { workspace = true }
+# The key encryption key and every seed held in the box every secret is
+# held in, wiped and never printed.
+atomos-secret = { workspace = true }
+# A key ID's derived bytes written in hexadecimal.
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Seeds, keys and requests drawn, and any bytes answered without a panic
+# (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

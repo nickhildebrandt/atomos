@@ -10,7 +10,8 @@
 //! A field the schema does not know is read past, of any wire type but a
 //! group, as protobuf requires; a `partial_success` given twice is merged.
 
-use super::wire::Fields;
+use atomos_protobuf::Fields;
+
 use super::{Answer, Error};
 
 /// The bytes as an answer.
@@ -24,14 +25,14 @@ use super::{Answer, Error};
 pub fn read(bytes: &[u8]) -> Result<Answer, Error> {
     let mut answer = Answer::default();
     let mut fields = Fields::of(bytes, "the answer");
-    while let Some(field) = fields.next()? {
+    while let Some(field) = fields.next_field()? {
         // ExportLogsServiceResponse.partial_success = 1.
-        if field.number != 1 {
+        if field.number() != 1 {
             continue;
         }
         let mut partial = field.message("the answer's partial success")?;
-        while let Some(field) = partial.next()? {
-            match field.number {
+        while let Some(field) = partial.next_field()? {
+            match field.number() {
                 // ExportLogsPartialSuccess.rejected_log_records = 1, an int64:
                 // a negative one is ten bytes of varint, its top bit set.
                 1 => {
@@ -40,7 +41,7 @@ pub fn read(bytes: &[u8]) -> Result<Answer, Error> {
                         varint
                     } else {
                         return Err(Error::NegativeCount {
-                            at: field.at,
+                            at: field.at(),
                             count: varint.cast_signed(),
                         });
                     };

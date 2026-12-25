@@ -1202,7 +1202,14 @@ reconciler exists, so that its contract with the world -- observations in,
 fenced effects and waits with their limits out, time and chance handed in
 -- is what the deterministic simulation drives the planner and the executor
 through, and the simulation a crate of test code of its own,
-`atomos-migrate-simulator`, which no program links.
+`atomos-migrate-simulator`, which no program links;
+and [decision 0384](docs/decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md),
+which moved protocol buffers' wire format out of atomos-node's OTLP into a
+leaf of its own, `atomos-protobuf`, before a second reader of it was
+written, and made the KMS v2 plugin of etcd's encryption at rest a crate
+of its own, `atomos-kms`, so that the keyring stays a process that answers
+a local socket with no HTTP/2 stack (the cluster-secrets research, section
+4.4).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1419,6 +1426,8 @@ can test.
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 | `atomos-s3` | The S3 protocol as atomos serves it, adopted from s3s (decision 0348): a request read and verified without input or output -- SigV4 in its header or its query, an aws-chunked body pushed through a bounded decoder, every header and body read by a fuzzed parser -- and the operations generated from AWS's model, each one atomos does not serve refused |
 | `atomos-s3-generator` | Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time |
+| `atomos-protobuf` | Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output |
+| `atomos-kms` | etcd's encryption at rest through Kubernetes' KMS v2 (roadmap M5.36, decision 0384): the plugin's messages read and written, a data encryption key's seed sealed with AES-256-GCM-SIV under a key derived of the cluster's key encryption key and bound to its key ID and cluster, the key ID named by its generation, and the three calls answered with no input or output |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2132,6 +2141,19 @@ inherited from the workspace, each by the crate it is:
   a security document, the scan, the engine that writes atomos's own
   namespace of a bill and the advisory step to come, reads each format the
   one way (decision 0281).
+- `atomos-protobuf` depends on nothing of this project. It reads and
+  writes protocol buffers' wire format and does nothing else -- no
+  schema, no code generator, no input or output: what a message is, field
+  by field, is its caller's, written against its `.proto` -- so that OTLP's
+  requests and answers (atomos-node) and KMS v2's messages (`atomos-kms`)
+  read with one reader (decision 0384).
+- `atomos-kms` depends on nothing of this project but `atomos-protobuf`,
+  whose wire its messages are read and written in, `atomos-cryptography`,
+  whose seal under a long-lived key and whose key derivation it takes
+  (decision 0074), and `atomos-secret`, whose box holds the key encryption key and
+  every seed. It does no input or output: the gRPC server that carries its
+  calls and the service on the vault's key are its callers (decision
+  0384).
 - `atomos-syscall` depends on nothing of this project but
   `atomos-syscall-process`, and any crate may depend on either, PID 1 among
   them: every system call atomos makes beyond the standard library's goes
@@ -4831,6 +4853,7 @@ asking is mandatory:
 | The archive's signature, as our own verifier reads it (Q-083) | `sqv`, the verifier apt runs, and `gpgv`, on Debian's own release files with random edits — never more lenient than either |
 | A DNS update signed with TSIG over DNS over TLS, and the answers believed ([decision 0038](docs/decisions/0038-the-dyndns-program.md)) | BIND's `nsupdate -S` — the update `atomos-dyndns` signs carries the MAC nsupdate's carries, byte for byte, and an answer nsupdate refuses is refused |
 | OpenTelemetry's logs as `atomos-node` writes them ([decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md)) | Debian's `protoc` (`protobuf-compiler`), Google's C++ runtime, over opentelemetry-proto's own `.proto` files pinned by SHA-256 — every request decoded field by field, encoded again to the same bytes, and read without a schema to the same numbers |
+| KMS v2's messages as `atomos-kms` reads and writes them ([decision 0384](docs/decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md)) | Debian's `protoc` (`protobuf-compiler`), Google's C++ runtime, over Kubernetes' own `api.proto` of v1.37.4 pinned by SHA-256 — every response decoded to the fields the plugin wrote and encoded again to the same bytes, requests it encodes read as their text says, a field given twice read as its last as protoc reads it |
 | A machine's certificate for the telemetry receiver, as the internal CA issues it (decision 0122) | `openssl verify -purpose sslclient` against the project's root — and refused for `sslserver` |
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate -S` and `dig +tls` against its zone server, which speaks DNS over TLS alone — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over socat's TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |

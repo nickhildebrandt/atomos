@@ -183,3 +183,11 @@ crates/atomos-cbor/src/write.rs	The writer: a value in a form -- the preferred s
 # holds every trace to the invariants, a miss of which lets a faulty
 # planner or executor through unseen.
 crates/atomos-migrate-simulator/src/invariants.rs	the invariants a rollout is judged by, replayed over its trace -- judged by the simulation (M16.12)
+# A reader of what comes from outside (M0.17): protocol buffers' wire,
+# which OTLP's answers and KMS v2's requests are read with (decision 0384),
+# and the KMS v2 plugin, whose sealing keeps every Secret of a cluster's
+# etcd (roadmap M5.36).
+crates/atomos-protobuf/src/lib.rs	Protocol buffers' wire format, read field by field within what remains of each message -- read from outside (M0.17)
+crates/atomos-kms/src/message.rs	KMS v2's messages as an API server sends and takes them, read as proto3 reads them within the plugin's bound -- read from outside (M0.17)
+crates/atomos-kms/src/key.rs	A cluster's name, a key's generation and the key ID made of them and bytes derived of the key, which keeps two keys' sealings apart
+crates/atomos-kms/src/plugin.rs	The plugin's calls: a seed sealed under a key derived of the key encryption key and bound to its key ID and cluster, opened only under them
