@@ -804,6 +804,50 @@ fn the_bus_going_while_network_manager_is_asked_ends_the_answering() {
     );
 }
 
+/// Technique: error guessing over the keyring's letting a session dial
+/// once NetworkManager took it. Oracle: the registration's own rule --
+/// NetworkManager's refusal or silence is said and gone on from, and the
+/// bus going while it is asked for the session's profile ends the
+/// answering as `Closed`, never said as a session not let dial.
+#[test]
+fn the_bus_going_while_a_session_is_let_dial_ends_the_answering() {
+    let bus = network_manager_s_bus("gone-dialling");
+    let (known, taken) = mpsc::channel();
+    let answering = agent(&bus, known);
+    let mut nm = NetworkManager::start(&bus);
+    // Taken, its answer sent here rather than the sessions answered.
+    let taking = std::cell::RefCell::new(None);
+    nm.registration_answered(|call| {
+        taking.replace(Some(Message::method_return(call).expect("an answer")));
+        None
+    });
+    let taking = taking.into_inner().expect("the registration answered");
+    nm.connection.send(&taking, PATIENCE).expect("answered");
+    taken.recv_timeout(PATIENCE).expect("taken");
+    // Asked for the session's profile, and never answered: the bus goes
+    // first.
+    loop {
+        let call = nm
+            .connection
+            .receive(PATIENCE)
+            .expect("the bus")
+            .expect("the keyring lets the session dial");
+        if call
+            .member()
+            .is_some_and(|member| *member == "GetConnectionByUuid")
+        {
+            break;
+        }
+    }
+    drop(bus);
+    let ended = answering.join().expect("the keyring's thread");
+    assert!(
+        matches!(ended, Error::Closed),
+        "{}",
+        atomos_error::said(&ended)
+    );
+}
+
 /// systemd, as a test stands for it: every state the keyring tells it, sent
 /// on as it is told.
 struct Told(mpsc::Sender<String>);
