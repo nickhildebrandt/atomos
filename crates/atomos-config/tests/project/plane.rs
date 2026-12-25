@@ -3,7 +3,7 @@
 //! The project's kind and its plane's place (roadmap M9.56): each test
 //! traced to the decision it holds -- Q-511 (the plane, indivisible, one
 //! per managed project, written), Q-515 (two administrators need one; a
-//! shared key is one), Q-621 (the boundary's list) and Q-622/Q-345 with
+//! shared key is one), Q-621 (the boundary's list) and Q-622 with
 //! D-20261223-0828 (the perimeter, by facts) -- its technique named.
 
 use std::fmt::Write as _;
@@ -332,10 +332,10 @@ fn best(machines: &[(&str, &str)]) -> Option<String> {
 /// Verifies: REQ-PLANE-12. Technique: partition. Oracle: specification.
 #[test]
 fn the_plane_goes_off_the_perimeter_before_anything_else_counts() {
-    // Partition of the model's first fact (Q-345's precedent without kinds
-    // of machine, D-20261223-0828): serving a network and being reached
-    // from the internet each put a machine behind one that is neither,
-    // whatever else the first has.
+    // Partition of the model's first fact (the perimeter known by facts,
+    // never by kinds of machine: D-20261223-0828): serving a network and
+    // being reached from the internet each put a machine behind one that
+    // is neither, whatever else the first has.
     assert_eq!(
         best(&[("gw", ROUTER), ("nas", SLEEPS)]).as_deref(),
         Some("nas")
@@ -442,9 +442,9 @@ fn every_machine_is_told_what_it_is_to_the_plane() {
 /// Verifies: REQ-PLANE-13. Technique: partition. Oracle: specification.
 #[test]
 fn a_plane_on_the_perimeter_where_another_machine_is_not_says_which() {
-    // Q-345's precedent: `alpha` is reached from the internet and serves
-    // `lan`; `beta` is neither -- the plane on `alpha` is told so, on
-    // `beta` nothing is.
+    // The perimeter by facts: `alpha` is reached from the internet and
+    // serves `lan`; `beta` is neither -- the plane on `alpha` is told so,
+    // on `beta` nothing is.
     let read = Read::written(&[Reason::Network], Some("alpha"));
     let said = plane::managed(&read.project, &read.files());
     let Management::Plane {

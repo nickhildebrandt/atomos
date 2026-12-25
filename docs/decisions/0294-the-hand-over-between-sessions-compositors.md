@@ -1,15 +1,18 @@
 # 0294 -- The hand-over between sessions' compositors
 
-**Date:** 2026-12-22 · **Status:** accepted (the owner, 2026-12-22,
+**Date:** 2026-12-22 · **Status:** amended; accepted (the owner, 2026-12-22,
 22:16, through the coordinator: one compositor per session, decision
 0269's direction, with the corrections of the examination he ordered --
 the exact hand-over with `DRM_IOCTL_MODE_CLOSEFB`, the greeter's calm last
 frame handed over and cross-faded into the desktop, display settings that
 only change by blanking the machine's, the CVEs and the switch by key
 corrected; built in part as roadmap M22.166, the rest in M22.9, M22.16,
-M22.17 and M22.76) · **Measurements:**
+M22.17 and M22.76); point 5 amended 2026-12-25 · **Measurements:**
 [0143](../measurements/0143-kernel-mode-setting-on-vkms.md),
 [0187](../measurements/0187-the-firmware-s-logo-through-debian-s-kernel.md)
+· **Amended by:** the owner's answers D-20261225-0414-6 and
+D-20261225-0425-2 (2026-12-25: HDR is out altogether, on screens, in
+programs and in the desktop; point 5)
 
 ## Context
 
@@ -147,6 +150,14 @@ and back.
    wallpaper, the colour pipeline (night light, calibration), brightness,
    and the refresh rate where the panel changes it seamlessly. The
    Displays page (M22.76) shows the machine's settings as the machine's.
+   **Amended 2026-12-25** (the owner, voice, 04:14 and 04:25;
+   D-20261225-0414-6, D-20261225-0425-2): HDR is out altogether, with no
+   HDR support and no code for it kept (D-20261225-0414-6); on screens,
+   in programs and in the desktop it stays out, converting HDR videos
+   aside (D-20261225-0425-2). So "HDR on or off" is no setting at all,
+   the machine's or a person's. The words above stand as the list of
+   2026-12-22, which put HDR with the machine's settings because
+   switching it is a full mode set (Context); that measured fact stays.
 
 6. **A switch by key is announced.** The compositor reads Ctrl+Alt+F*n*
    and conceals before it asks for the switch (with the login's wiring,
