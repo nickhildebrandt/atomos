@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	1940c96a6520f765
+inputs	89c73dd1096b1a65
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -123,6 +123,7 @@ workspace	atomos-openssl 0.1.0	-
 workspace	atomos-output 0.1.0	-
 workspace	atomos-palette 0.1.0	-
 workspace	atomos-password-policy 0.1.0	-
+workspace	atomos-pdf-lab 0.1.0	-
 workspace	atomos-pdf-syntax 0.1.0	-
 workspace	atomos-peer 0.1.0	-
 workspace	atomos-permissions 0.1.0	-
@@ -590,6 +591,7 @@ workspace-tests	atomos-openssl 0.1.0	-
 workspace-tests	atomos-output 0.1.0	-
 workspace-tests	atomos-palette 0.1.0	-
 workspace-tests	atomos-password-policy 0.1.0	-
+workspace-tests	atomos-pdf-lab 0.1.0	-
 workspace-tests	atomos-pdf-syntax 0.1.0	-
 workspace-tests	atomos-peer 0.1.0	-
 workspace-tests	atomos-permissions 0.1.0	-
@@ -1092,6 +1094,7 @@ atomos-cli	zmij 1.0.23	-
 atomos-cli	zstd 0.14.5	pkg-config
 atomos-cli	zstd-safe 8.4.0	alloc,pkg-config,std
 atomos-cli	zstd-sys 2.2.0+zstd.1.6.0	pkg-config,std
+atomos-manual-build	adler2 2.0.1	-
 atomos-manual-build	aho-corasick 1.1.5	perf-literal,std
 atomos-manual-build	alloc-no-stdlib 3.0.0	-
 atomos-manual-build	alloc-stdlib 0.3.0	-
@@ -1145,6 +1148,7 @@ atomos-manual-build	atomos-oci 0.1.0	-
 atomos-manual-build	atomos-openssl 0.1.0	-
 atomos-manual-build	atomos-output 0.1.0	-
 atomos-manual-build	atomos-password-policy 0.1.0	-
+atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools 0.1.0	-
@@ -1195,7 +1199,7 @@ atomos-manual-build	clap_lex 1.1.1	-
 atomos-manual-build	clap_mangen 0.3.4	default
 atomos-manual-build	const-oid 0.10.3	-
 atomos-manual-build	cpufeatures 0.3.1	-
-atomos-manual-build	crc32fast 1.5.2	std
+atomos-manual-build	crc32fast 1.5.2	default,std
 atomos-manual-build	crypto-common 0.2.2	-
 atomos-manual-build	darling 0.20.11	default,suggestions
 atomos-manual-build	darling_core 0.20.11	strsim,suggestions
@@ -1209,8 +1213,9 @@ atomos-manual-build	elasticlunr-rs 3.1.0	-
 atomos-manual-build	equivalent 1.0.3	-
 atomos-manual-build	fastrand 2.5.0	-
 atomos-manual-build	fastrand 2.5.0	alloc,default,std
+atomos-manual-build	fdeflate 0.3.7	-
 atomos-manual-build	find-msvc-tools 0.1.13	-
-atomos-manual-build	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
+atomos-manual-build	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
 atomos-manual-build	fnv 1.0.7	default,std
 atomos-manual-build	foldhash 0.2.0	-
 atomos-manual-build	font-awesome-as-a-crate 0.3.1	-
@@ -1247,6 +1252,8 @@ atomos-manual-build	mdbook-preprocessor 0.5.4	-
 atomos-manual-build	mdbook-renderer 0.5.4	-
 atomos-manual-build	mdbook-summary 0.5.4	-
 atomos-manual-build	memchr 2.8.3	alloc,default,std
+atomos-manual-build	miniz_oxide 0.8.9	default,simd,simd-adler32,with-alloc
+atomos-manual-build	miniz_oxide 0.9.1	default,simd,simd-adler32,with-alloc
 atomos-manual-build	netlink-packet-core 0.9.0	-
 atomos-manual-build	netlink-packet-route 0.34.0	-
 atomos-manual-build	new_debug_unreachable 1.0.6	-
@@ -1269,6 +1276,7 @@ atomos-manual-build	phf_generator 0.13.1	-
 atomos-manual-build	phf_shared 0.13.1	default,std
 atomos-manual-build	pin-project-lite 0.2.19	-
 atomos-manual-build	pkg-config 0.3.34	-
+atomos-manual-build	png 0.18.1	-
 atomos-manual-build	precomputed-hash 0.1.1	-
 atomos-manual-build	prettyplease 0.3.0	-
 atomos-manual-build	proc-macro2 1.0.107	default,proc-macro
@@ -1293,6 +1301,7 @@ atomos-manual-build	serde_spanned 1.1.3	alloc,serde,std
 atomos-manual-build	sha2 0.11.3	alloc,default,oid
 atomos-manual-build	sharded-slab 0.1.7	-
 atomos-manual-build	shlex 2.0.1	default,std
+atomos-manual-build	simd-adler32 0.3.10	const-generics,default,std
 atomos-manual-build	siphasher 1.0.5	default,std
 atomos-manual-build	smallvec 1.16.1	-
 atomos-manual-build	stacker 0.1.25	-

@@ -523,6 +523,9 @@ atomos-keyring = { path = "../crates/atomos-keyring" }
 # `read_pdf_revisions`, `decode_pdf_filter`, `read_postscript_tokens`).
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
+# The PDF engine's reference lab (decision 0254 section 8): the corpus's
+# manifest, read and written again by its survey (`read_pdf_lab_manifest`).
+atomos-pdf-lab = { path = "../crates/atomos-pdf-lab" }
 
 [[bin]]
 name = "check_machine"
@@ -1888,6 +1891,10 @@ path = "targets/read_pdf_revisions.rs"
 [[bin]]
 name = "decode_pdf_filter"
 path = "targets/decode_pdf_filter.rs"
+
+[[bin]]
+name = "read_pdf_lab_manifest"
+path = "targets/read_pdf_lab_manifest.rs"
 
 [[bin]]
 name = "read_postscript_tokens"

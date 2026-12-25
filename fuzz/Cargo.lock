@@ -722,6 +722,7 @@ dependencies = [
  "atomos-oci",
  "atomos-openraster",
  "atomos-password-policy",
+ "atomos-pdf-lab",
  "atomos-pdf-syntax",
  "atomos-peer",
  "atomos-permissions",
@@ -1245,6 +1246,22 @@ dependencies = [
  "atomos-cryptography",
  "atomos-matching",
  "atomos-secret",
+ "thiserror",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "atomos-pdf-lab"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-oci",
+ "flate2",
+ "hex",
+ "png",
+ "serde_json",
  "thiserror",
  "unicode-normalization",
 ]
