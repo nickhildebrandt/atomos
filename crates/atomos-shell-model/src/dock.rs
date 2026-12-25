@@ -13,14 +13,16 @@
 //! (`js/ui/appDisplay.js`, sorted by name with `localeCompare`). Here the
 //! grid's order is the dock's, with no favourites before it; a running app
 //! is marked by its dot, as in the dash, and not moved. Names are compared
-//! by the desktop's one folding of case and accents
-//! ([`atomos_matching::folded`]), so that a name beginning with an A
-//! umlaut stands among the a's in every language, as `localeCompare` puts
-//! it.
+//! in the desktop's one order of names ([`atomos_matching::compare_names`],
+//! decision 0205), so that a name beginning with an A umlaut stands among
+//! the a's in every language, as `localeCompare` puts it, and a number in a
+//! name by its value.
 //!
 //! A window's application is matched to a desktop entry as gnome-shell's
 //! `ShellWindowTracker` does first: the window's app identifier with
 //! `.desktop` added is the entry's desktop identifier.
+
+use atomos_matching::compare_names;
 
 use crate::desktop::Desktop;
 use crate::launcher::{Entry, Launchers};
@@ -62,25 +64,19 @@ pub fn app_id(desktop_id: &str) -> &str {
 }
 
 /// The dock's items from the apps installed, the desktop's windows and
-/// the launcher entries: every app by its name folded, then by its name
-/// and its identifier, so that two of one name keep one order; then the
-/// running windows of no installed app.
+/// the launcher entries: every app in the one order of names, then by its
+/// identifier, so that two of one name keep one order; then the running
+/// windows of no installed app.
 #[must_use]
 pub fn items(installed: &[App], desktop: &Desktop, launchers: &Launchers) -> Vec<Item> {
-    let mut apps: Vec<(String, &App)> = installed
-        .iter()
-        .map(|app| (atomos_matching::folded(&app.name), app))
-        .collect();
-    apps.sort_by(|(one_key, one), (other_key, other)| {
-        one_key
-            .cmp(other_key)
-            .then_with(|| one.name.cmp(&other.name))
-            .then_with(|| one.id.cmp(&other.id))
+    let mut apps: Vec<&App> = installed.iter().collect();
+    apps.sort_by(|one, other| {
+        compare_names(&one.name, &other.name).then_with(|| one.id.cmp(&other.id))
     });
     let focused = desktop.focused_application();
     let mut items: Vec<Item> = apps
         .into_iter()
-        .map(|(_, app)| {
+        .map(|app| {
             let id = app_id(&app.id);
             Item {
                 id: app.id.clone(),
@@ -147,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn every_app_by_its_folded_name_then_windows_of_no_app() {
+    fn every_app_in_the_one_order_of_names_then_windows_of_no_app() {
         let installed = [
             app("org.gnome.Nautilus.desktop", "Files"),
             app("de.ts13.atomos.Clocks.desktop", "Clocks"),
@@ -189,6 +185,34 @@ mod tests {
         assert_eq!(shown[4].id, "a.desktop");
         assert_eq!(shown[2].entry.progress(), Some(0.5));
         assert!(shown[2].installed && !shown[6].installed);
+    }
+
+    /// Verifies: R23.4. Technique: partition. Oracle: specification (the
+    /// one order of names, decision 0205).
+    /// A number in a name stands by its value -- Player 2 before Player 10,
+    /// where names folded alone put Player 10 first -- and a capital and an
+    /// accent stand with their letter.
+    #[test]
+    fn the_apps_are_in_the_desktops_one_order_of_names() {
+        let installed = [
+            app("ten.desktop", "Player 10"),
+            app("two.desktop", "Player 2"),
+            app("e.desktop", "\u{C9}diteur"),
+            app("d.desktop", "editor"),
+            app("f.desktop", "Fichiers"),
+        ];
+        let shown = items(&installed, Client::new().desktop(), &Launchers::new());
+        let names: Vec<&str> = shown.iter().map(|item| item.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "\u{C9}diteur",
+                "editor",
+                "Fichiers",
+                "Player 2",
+                "Player 10"
+            ]
+        );
     }
 
     #[test]
