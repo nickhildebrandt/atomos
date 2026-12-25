@@ -701,6 +701,7 @@ Slice=base-network.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-connection-table
 Restart=no
+KillSignal=SIGKILL
 # As root (§12b): this unit sizes what the kernel holds by the machine's memory: what it writes -- a module's parameter, or files systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
 User=root
 Group=root
