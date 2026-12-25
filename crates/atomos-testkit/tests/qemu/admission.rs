@@ -238,7 +238,7 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Scenario.duration()));
+    let said = plain(&machine.finished(Timeout::Scenario));
     // Stopped before the disks are read: the bytes are the ones a machine
     // that is no longer there left.
     drop(machine);

@@ -1718,8 +1718,7 @@ pub(crate) mod tests {
             let directory = tempfile::tempdir().expect("a directory");
             let kept = directory.path().join("kept.img");
             std::fs::write(&kept, b"kept").expect("written");
-            std::fs::set_permissions(&kept, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-                .expect("read only");
+            atomos_testkit::mode::set(&kept, 0o444).expect("read only");
             let said = atomos_error::said(
                 Onto::opened(&kept, None)
                     .map(drop)

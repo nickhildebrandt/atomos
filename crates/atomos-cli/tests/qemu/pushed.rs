@@ -51,14 +51,12 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() 
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    until_said(&machine, "TESTD summary", Timeout::Boot);
     let publishing = update.publishing(port);
     let ended = starting(&update.after);
-    let said = plain(
-        &machine.waiting_for(Timeout::Scenario.duration() * 2, |said| {
-            after_the_last(&plain(said), &ended).contains("TESTD broken summary")
-        }),
-    );
+    let said = plain(&machine.waiting_for(Timeout::Acceptance, |said| {
+        after_the_last(&plain(said), &ended).contains("TESTD broken summary")
+    }));
     let at_each = [&update.before, &barrier, &update.after].map(|version| {
         said.find(&starting(version))
             .unwrap_or_else(|| panic!("{version} never started:\n{}", tail(&said)))
@@ -91,7 +89,7 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    until_said(&machine, "TESTD summary", Timeout::Boot);
     let publishing = update.publishing(port);
     let pushing = format!("Push {barrier} to flipped");
     let until = std::time::Instant::now() + Timeout::Scenario.duration();
@@ -111,11 +109,9 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     assert!(!cut.contains("proven and marked good\n"), "{cut}");
     let again = update.publishing(port);
     let ended = starting(&update.after);
-    let said = plain(
-        &machine.waiting_for(Timeout::Scenario.duration() * 2, |said| {
-            after_the_last(&plain(said), &ended).contains("TESTD broken summary")
-        }),
-    );
+    let said = plain(&machine.waiting_for(Timeout::Acceptance, |said| {
+        after_the_last(&plain(said), &ended).contains("TESTD broken summary")
+    }));
     // The barrier written once -- by the run cut off, where it had all of
     // it, or by the run again -- and the version after it once.
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
@@ -149,11 +145,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(
-        &machine,
-        "TESTD broken summary",
-        Timeout::Scenario.duration(),
-    );
+    let said = until_said(&machine, "TESTD broken summary", Timeout::Scenario);
     let (published, publication) = update.publishing_elsewhere(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -177,7 +169,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     );
     assert!(!publication.contains("Push "), "{publication}");
     // A while for anything the refusal might have started.
-    let later = plain(&machine.waiting_for(Timeout::Answer.duration(), |_| false));
+    let later = plain(&machine.waiting_for(Timeout::Answer, |_| false));
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
     assert_eq!(later.matches(&starting(&update.before)).count(), 1);
     held_with_the_updater(&said, &["updates:slot"]);
@@ -223,11 +215,7 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(
-        &machine,
-        "TESTD broken summary",
-        Timeout::Scenario.duration(),
-    );
+    let said = until_said(&machine, "TESTD broken summary", Timeout::Scenario);
     // No handshake: at most a TLS alert record (content type 21), never a
     // line of the writer's.
     let answer = answered_plainly(port, b"manifest\n");
@@ -269,7 +257,7 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
         .map(|mut tls| tls.read_to_end(&mut Vec::new()));
     assert!(matches!(read, Err(_) | Ok(Err(_))), "{read:?}");
     // Both refusals in the journal, and nothing after them.
-    let later = plain(&machine.waiting_for(Timeout::Answer.duration(), |said| {
+    let later = plain(&machine.waiting_for(Timeout::Answer, |said| {
         plain(said).matches("atomos-update: refused ").count() >= 2
     }));
     assert_eq!(

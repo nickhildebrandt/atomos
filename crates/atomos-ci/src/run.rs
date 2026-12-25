@@ -1174,8 +1174,6 @@ mod tests {
 
     #[test]
     fn a_run_that_cannot_be_taken_away_is_said() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let runs = directory.path().join("ci");
         let locked = runs.join("1797800000-9").join("locked");
@@ -1184,9 +1182,9 @@ mod tests {
         std::fs::create_dir_all(runs.join("1797900000-1")).expect("made");
         // A file in a folder its owner may not write to cannot be taken
         // out of it.
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("set");
+        atomos_testkit::mode::set(&locked, 0o500).expect("set");
         let refused = pruned(&runs, 1);
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).expect("set");
+        atomos_testkit::mode::set(&locked, 0o700).expect("set");
         assert_eq!(
             refused.map_err(|error| error.kind()),
             Err(std::io::ErrorKind::PermissionDenied)

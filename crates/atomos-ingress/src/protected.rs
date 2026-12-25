@@ -68,6 +68,10 @@ pub fn state(directory: &Path, interface: &str, port: u32) -> Result<(), std::io
     let at = directory.join(interface);
     let beside = at.join(format!(".{FILE}"));
     std::fs::write(&beside, written(port))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the statement is readable by everybody at 0644, whatever the umask"
+    )]
     std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(STATED))?;
     std::fs::rename(&beside, at.join(FILE))
 }

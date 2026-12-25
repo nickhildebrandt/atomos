@@ -224,7 +224,9 @@ mod tests {
         drop(held);
         let next = Locked::try_exclusive(next).expect("let go, a copy carried or not");
         drop(carrying.stdin.take());
-        let ended = carrying.wait().expect("cat ends");
+        let ended =
+            atomos_testkit::run::reaped(&mut carrying, atomos_testkit::timeout::Timeout::Answer)
+                .expect("cat ends");
         assert!(ended.success(), "{ended}");
         assert!(
             matches!(Locked::try_shared(opened()), Err(Untaken::Held(_))),

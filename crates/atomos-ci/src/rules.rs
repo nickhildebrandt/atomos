@@ -645,6 +645,7 @@ mod tests {
             "docs/test-kinds.md",
             "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
              | atomos-ci | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-cli | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
              | atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-desktop-kit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
@@ -653,6 +654,8 @@ mod tests {
              | atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
              | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-settings | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
+             | atomos-testkit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ), // The places of the rules of single files: the processor's level,
         // the modules' contract, and the manual's one directory the kit's
@@ -665,6 +668,19 @@ mod tests {
         (
             "crates/atomos-modules/tests/contract.rs",
             "//! The contract.\n",
+        ),
+        (
+            "crates/atomos-cli/tests/module_contract.rs",
+            "//! A half of the contract.\n",
+        ),
+        (
+            "crates/atomos-settings/tests/module_contract.rs",
+            "//! A half of the contract.\n",
+        ),
+        (
+            "crates/atomos-testkit/src/module_contract.rs",
+            "//! The crates that hold a half of the contract.\n\n/// The crates.\npub const ELSEWHERE: \
+             &[(&str, &[&str])] = &[(\"atomos-cli\", &[]), (\"atomos-settings\", &[])];\n",
         ),
         (
             "crates/atomos-desktop-kit/src/help.rs",

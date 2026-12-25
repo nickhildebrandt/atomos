@@ -250,6 +250,10 @@ impl UsbScanners {
             Probe::Not => None,
             Probe::Asking => {
                 let plug = attached.plug();
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the question whether the scanner scans is waited for within ANSWERED_WITHIN, the most the daemon's own question takes"
+                )]
                 let (known, _) = self
                     .answered
                     .wait_timeout_while(locked(&self.known), ANSWERED_WITHIN, |known| {

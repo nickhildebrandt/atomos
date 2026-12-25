@@ -59,7 +59,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     it_handed_over(&said);
     for claim in VAULTED_CLAIMS {
@@ -97,7 +97,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     );
     built_without_an_ordering_cycle(&said);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     // The same disk, and a credential that is not the passphrase.
@@ -119,7 +119,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
             "atomos-keyring: the vault does not open",
             "reboot: System halted",
         ],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     assert!(
         !said.contains("TESTD summary"),
@@ -222,7 +222,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     machine.type_line(&own);
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     for claim in [
         "vault:held_open/passphrase",
@@ -301,7 +301,7 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     let seen = provider.seen();
     assert!(

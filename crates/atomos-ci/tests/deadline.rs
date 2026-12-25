@@ -178,9 +178,11 @@ fn kept_as(directory: &Path, runs: &[(u32, &str, &[u8], &str)]) -> PathBuf {
 }
 
 proptest! {
-    // Each case starts awk once: 64 of them compare as many histories as
-    // the default's 256 would, in a quarter of the processes.
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(atomos_testkit::property::cases(
+        64,
+        "each case starts awk once: 64 of them compare as many histories as the default's \
+         256 would, in a quarter of the processes"
+    ))]
 
     // Requirement: as above, past what the machines happened to record --
     // runs that hung among those that passed, windows of every length,

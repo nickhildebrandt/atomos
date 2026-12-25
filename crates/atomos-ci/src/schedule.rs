@@ -650,6 +650,11 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
     let program = std::env::current_exe().map_err(Failed::Program)?;
     let copy = libexec.join(INSTALLED);
     let beside = libexec.join(format!(".atomos-xtask.{}", std::process::id()));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the running task program is copied whole for systemd to start, closed before it \
+                  is renamed into place; this process never starts it"
+    )]
     std::fs::copy(&program, &beside)
         .and_then(|_| std::fs::rename(&beside, &copy))
         .map_err(written(&copy))?;

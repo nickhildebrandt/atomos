@@ -48,7 +48,7 @@
 //! is the file itself: a directory there is refused, where `install` would
 //! otherwise write into it under the name `stdin` and succeed.
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -60,7 +60,10 @@ use atomos_syscall_process::locked::{Locked, Untaken};
 const WRITER: &str = "/usr/bin/install";
 
 /// Write `contents` to `path` as an executable file of mode `mode`, through
-/// a process of its own, and return once that process has closed it.
+/// a process of its own, and return once that process has closed it --
+/// waited for within [`Timeout::Answer`](crate::timeout::Timeout::Answer)
+/// on the calling thread, no other made, so that a process that makes a
+/// namespace of its own next may call it.
 ///
 /// A file already at `path` is replaced by a new one.
 ///
@@ -96,13 +99,23 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>, mode: u32) {
         .take()
         .expect("the writer's standard input, piped")
         .write_all(contents.as_ref());
-    let ended = writer.wait_with_output().expect("the writer is waited for");
+    // Waited for on this thread alone, and what it said read once it ended
+    // -- a line or two, which its pipe holds: a write makes no thread, and a
+    // process that makes a namespace of its own next, which `unshare(2)`
+    // refuses to one of more than one thread, may write first.
+    let status = crate::run::reaped(&mut writer, crate::timeout::Timeout::Answer)
+        .expect("the writer is waited for");
+    let mut said = String::new();
+    let _ = writer
+        .stderr
+        .take()
+        .expect("the writer's standard error, piped")
+        .read_to_string(&mut said);
     assert!(
-        ended.status.success() && handed.is_ok(),
-        "{} was not written ({}, handed over: {handed:?}): {}",
+        status.success() && handed.is_ok(),
+        "{} was not written ({status}, handed over: {handed:?}): {}",
         path.display(),
-        ended.status,
-        String::from_utf8_lossy(&ended.stderr).trim()
+        said.trim()
     );
 }
 
@@ -348,6 +361,11 @@ mod tests {
 
     /// The pattern this module replaces: the file written and made
     /// executable through descriptors of the test process.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the hazard of §5d rule 36 shown held still: the file made executable by the \
+                  test process, as no other test may"
+    )]
     fn written_in_process(path: &Path) {
         std::fs::write(path, SCRIPT).expect("written");
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).expect("executable");
@@ -440,7 +458,11 @@ mod tests {
             atomos_error::said(&refused)
         );
         drop(holder.stdin.take());
-        assert!(holder.wait().expect("cat ends").success());
+        assert!(
+            crate::run::reaped(&mut holder, crate::timeout::Timeout::Answer)
+                .expect("cat ends")
+                .success()
+        );
         started(&renamed).expect("startable once nobody holds it");
     }
 
@@ -509,6 +531,59 @@ mod tests {
             std::os::unix::fs::MetadataExt::ino(&after),
             std::os::unix::fs::MetadataExt::ino(&before),
             "a new file, not the old one written over"
+        );
+    }
+
+    /// The variable that has this test binary, started again for the test
+    /// below alone, write programs into the directory it names and count
+    /// its threads around each write.
+    const COUNTED: &str = "ATOMOS_TESTKIT_EXECUTABLE_COUNTED";
+
+    /// The threads of this process, as the kernel lists them now.
+    fn threads() -> usize {
+        std::fs::read_dir("/proc/self/task")
+            .expect("this process's threads")
+            .count()
+    }
+
+    /// Verifies: REQ-CI-645. Technique: state-transition. Oracle:
+    /// observation, the kernel's list of this process's threads.
+    ///
+    /// A process that writes a program and then makes a namespace of its
+    /// own -- the engine's sandbox, whose outermost part writes another
+    /// program over its own file and then unshares -- is refused the
+    /// namespace while it has a second thread (`unshare(2)`, `EINVAL`), and
+    /// a thread that has ended may still be counted. So the write waits for
+    /// its writer on this thread alone: the process has the threads after a
+    /// write that it had before, round after round. A process of the test's
+    /// own, started for this test alone, counts them; the test binary's
+    /// other tests would make threads of their own meanwhile.
+    #[test]
+    fn a_write_leaves_the_process_with_the_threads_it_had() {
+        if let Some(into) = std::env::var_os(COUNTED) {
+            let before = threads();
+            for round in 0..20 {
+                write(
+                    Path::new(&into).join(format!("program-{round}")),
+                    SCRIPT,
+                    0o755,
+                );
+                assert_eq!(threads(), before, "round {round}");
+            }
+            return;
+        }
+        let temporary = directory();
+        let mut counting = crate::run::test_started(
+            "executable::tests::a_write_leaves_the_process_with_the_threads_it_had",
+            COUNTED,
+            temporary.path(),
+        )
+        .expect("this test, started again");
+        let ended = crate::run::reaped(&mut counting, Timeout::Start).expect("it ended");
+        assert!(
+            ended.success(),
+            "a thread of a write outlived it, or a write failed: {ended} (set {COUNTED} to a \
+             directory and run the test alone to see which round)"
         );
     }
 
@@ -649,8 +724,7 @@ mod tests {
         let source = program(sources.path(), "atomos", "this build");
         let under = temporary.path().join("alone");
         std::fs::create_dir(&under).expect("made");
-        std::fs::set_permissions(&under, std::fs::Permissions::from_mode(0o555))
-            .expect("made read-only");
+        crate::mode::set(&under, 0o555).expect("made read-only");
         drop(alone(&source, &under));
     }
 
@@ -813,7 +887,7 @@ mod tests {
             .collect();
         std::fs::write(stage.path().join("go"), b"").expect("written");
         for asker in askers {
-            let ended = asker.wait_with_output().expect("ended");
+            let ended = crate::run::finished(asker, Timeout::Answer).expect("ended");
             assert!(
                 ended.status.success(),
                 "{}\n{}{}",

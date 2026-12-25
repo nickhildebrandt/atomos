@@ -928,7 +928,6 @@ fn a_pinned_download_kept_is_given_to_a_fresh_build_and_one_damaged_is_fetched_a
 
 #[test]
 fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
-    use std::os::unix::fs::PermissionsExt as _;
     atomos_testkit::heard::listen();
     let published = Published::start();
     posted(&published, "2026-12", b"DE");
@@ -938,7 +937,7 @@ fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
     let cache = common::cache(directory.path());
     let blobs = directory.path().join(atomos_engine::store::BLOBS);
     std::fs::create_dir_all(&blobs).expect("its place");
-    std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500)).expect("read-only");
+    atomos_testkit::mode::set(&blobs, 0o500).expect("read-only");
     let fetch = from(&published);
     let fetching = Fetching {
         cache: &cache,
@@ -961,8 +960,7 @@ fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
             .any(|line| line.starts_with(&start) && line.contains("Permission denied")),
         "{heard:?}"
     );
-    std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))
-        .expect("its own again, to be removed");
+    atomos_testkit::mode::set(&blobs, 0o700).expect("its own again, to be removed");
 }
 
 /// A module whose steps -- two at most -- download `wanted`, a step each,

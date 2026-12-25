@@ -526,9 +526,9 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
         !at.join("building-second").exists(),
         "nor builds while it waits"
     );
-    first.kill().expect("killed");
-    let _ = first.wait().expect("ended");
-    let ended = second.wait_with_output().expect("ended");
+    atomos_testkit::run::stopped(&mut first);
+    let ended = atomos_testkit::run::finished(second, atomos_testkit::timeout::Timeout::Answer)
+        .expect("ended");
     assert!(ended.status.success(), "the second went on: {ended:?}");
     assert_eq!(said("second").as_deref(), Some("Built"));
     assert_eq!(said("first"), None, "the first was killed before it said");
@@ -542,8 +542,14 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
     let fourth = builder("fourth", 2, std::process::Stdio::null());
     until("the fourth waits for the key", &|| blocked(fourth.id()));
     drop(third.stdin.take());
-    assert!(third.wait().expect("ended").success(), "the third built");
-    let ended = fourth.wait_with_output().expect("ended");
+    assert!(
+        atomos_testkit::run::reaped(&mut third, atomos_testkit::timeout::Timeout::Answer)
+            .expect("ended")
+            .success(),
+        "the third built"
+    );
+    let ended = atomos_testkit::run::finished(fourth, atomos_testkit::timeout::Timeout::Answer)
+        .expect("ended");
     assert!(ended.status.success(), "the fourth went on: {ended:?}");
     assert_eq!(said("third").as_deref(), Some("Built"));
     assert_eq!(said("fourth").as_deref(), Some("Kept"));

@@ -253,8 +253,7 @@ impl Drop for Daemon {
         if let Some((pipeline, _connection)) = self.camera.take() {
             let _ = pipeline.set_state(gstreamer::State::Null);
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        atomos_testkit::run::stopped(&mut self.child);
     }
 }
 

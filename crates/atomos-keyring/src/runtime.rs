@@ -218,6 +218,10 @@ impl Kept {
 /// Writes `runtime` to `path` so that the file is whole or the old one: to a
 /// file beside it, onto the disk, then over it, and the directory onto the
 /// disk too. Root's alone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the runtime's record is root's alone at 0600"
+)]
 fn write(path: &Path, runtime: &Runtime) -> Result<(), Failure> {
     let written = runtime.written().map_err(|source| Failure::Vault {
         path: path.to_owned(),

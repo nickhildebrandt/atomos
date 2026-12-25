@@ -565,6 +565,11 @@ impl Drop for Partial {
 /// `contents` at `mode` in a file of its own in `directory`, on the disk,
 /// for `file`: a hidden name this process has not used, made new, never one
 /// that is there -- and shorter than any name it is put in place as.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "key material is written at the mode of its kind, 0600 for a private key and 0644 \
+              for a certificate: never a program"
+)]
 fn written_beside(
     directory: &Path,
     file: &str,
@@ -717,13 +722,11 @@ mod tests {
 
     #[test]
     fn a_directory_that_cannot_keep_a_key_stops_the_build_before_it_starts() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("unwritable");
         std::fs::create_dir_all(&directory.path).expect("made");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(&directory.path, 0o500).expect("read-only");
         let refused = ready(&directory.path, &wanted());
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
+        atomos_testkit::mode::set(&directory.path, 0o700)
             .expect("writable again, so it can be removed");
         let said = format!("{:#}", refused.expect_err("refused"));
         assert!(said.contains("cannot be written to"), "{said}");
@@ -752,7 +755,6 @@ mod tests {
         // where it is missing -- an update signed with another key strands
         // every installed machine at its next start -- but says how one is
         // made; asked for one where one is, it is refused.
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("pcr-policy");
         let said = format!(
             "{:#}",
@@ -796,7 +798,7 @@ mod tests {
             print(&made)
         );
         // One others may read is not trusted; one that is no key is said.
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
+        atomos_testkit::mode::set(&path, 0o644).expect("chmod");
         let said = format!(
             "{:#}",
             super::pcr_policy_key(&directory.path).expect_err("read by others")
@@ -968,13 +970,12 @@ mod tests {
 
     #[test]
     fn a_key_or_directory_others_can_touch_is_not_trusted() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("open");
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         keep(&directory.path, &material).expect("it is written");
 
         let key = directory.path.join("ssh-nick");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("opened");
+        atomos_testkit::mode::set(&key, 0o644).expect("opened");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("refused")
@@ -982,15 +983,13 @@ mod tests {
         assert!(said.contains("can be read by others"), "{said}");
         assert!(said.contains("chmod 600"), "and says how: {said}");
 
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("closed");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
-            .expect("opened");
+        atomos_testkit::mode::set(&key, 0o600).expect("closed");
+        atomos_testkit::mode::set(&directory.path, 0o777).expect("opened");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("refused")
         );
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
-            .expect("closed again");
+        atomos_testkit::mode::set(&directory.path, 0o700).expect("closed again");
         assert!(said.contains("can be written to by others"), "{said}");
     }
 
@@ -999,13 +998,11 @@ mod tests {
         // A umask of 002 with a group per user leaves every directory
         // writable by that group, which is the builder alone; any other group
         // is other people.
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("group");
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
         keep(&directory.path, &material).expect("it is written");
         let mode = |bits| {
-            std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(bits))
-                .expect("chmod");
+            atomos_testkit::mode::set(&directory.path, bits).expect("chmod");
         };
 
         mode(0o770);
@@ -1065,16 +1062,12 @@ mod tests {
     }
 
     fn private_dir(directory: &Directory) {
-        use std::os::unix::fs::PermissionsExt as _;
         std::fs::create_dir_all(&directory.path).expect("made");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
-            .expect("the builder's alone");
+        atomos_testkit::mode::set(&directory.path, 0o700).expect("the builder's alone");
     }
 
     #[test]
     fn the_secure_boot_key_is_both_halves_always_and_the_builder_s_alone() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = Directory::new("secure-boot");
         private_dir(&directory);
         let (key, certificate) = (
@@ -1096,14 +1089,14 @@ mod tests {
         let said = format!("{:#}", secure_boot(&directory.path).expect_err("half"));
         assert!(said.starts_with("no Secure Boot db key in "), "{said}");
         std::fs::write(&key, "the key").expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         let (held, said_with) = secure_boot(&directory.path).expect("both");
         assert_eq!(
             (held.expose_secret(), said_with.as_str()),
             ("the key", "the certificate")
         );
         // Readable by others: not trusted.
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o644).expect("a mode");
         let said = format!("{:#}", secure_boot(&directory.path).expect_err("readable"));
         assert!(
             said.starts_with(&format!(
@@ -1113,7 +1106,7 @@ mod tests {
             "{said}"
         );
         // The key without its certificate.
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         std::fs::remove_file(&certificate).expect("removed");
         let said = format!(
             "{:#}",
@@ -1134,12 +1127,10 @@ mod tests {
         // directory of keys is before the private key goes in, not after:
         // into one anybody may write to, somebody else could have put a
         // link where the key goes, or take it away again.
-        use std::os::unix::fs::PermissionsExt as _;
 
         let directory = Directory::new("open");
         std::fs::create_dir_all(&directory.path).expect("made");
-        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
-            .expect("open to all");
+        atomos_testkit::mode::set(&directory.path, 0o777).expect("open to all");
         let said = format!(
             "{:#}",
             secure_boot_made(&directory.path, "test").expect_err("open to all")
@@ -1169,8 +1160,6 @@ mod tests {
 
     #[test]
     fn a_key_that_is_no_file_or_cannot_be_opened_is_refused_saying_which() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = Directory::new("unopened");
         private_dir(&directory);
         let key = directory.path.join("ssh-nick");
@@ -1185,12 +1174,12 @@ mod tests {
         );
         std::fs::remove_dir(&key).expect("removed");
         std::fs::write(&key, "a key").expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o000)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o000).expect("a mode");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("unopened")
         );
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         assert!(
             said.starts_with(&format!("reading the key at {}", key.display())),
             "{said}"
@@ -1201,13 +1190,11 @@ mod tests {
     /// no UTF-8 are refused, naming the file and nothing of what it holds.
     #[test]
     fn a_key_that_is_no_text_is_refused_without_its_bytes() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let directory = Directory::new("binary");
         private_dir(&directory);
         let key = directory.path.join("ssh-nick");
         std::fs::write(&key, [b's', b'e', 0xff, 0xfe]).expect("written");
-        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        atomos_testkit::mode::set(&key, 0o600).expect("a mode");
         let said = format!(
             "{:#}",
             given(&directory.path, &wanted()).expect_err("no text")

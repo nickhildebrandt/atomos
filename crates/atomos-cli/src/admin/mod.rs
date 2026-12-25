@@ -213,6 +213,10 @@ fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool, Erro
     partial.push(format!(".{}.partial", std::process::id()));
     let partial = PathBuf::from(partial);
     let _ = std::fs::remove_file(&partial);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a private key is made new, its owner's alone at 0600, as OpenSSH insists"
+    )]
     let mut new = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)

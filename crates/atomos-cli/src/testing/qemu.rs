@@ -754,6 +754,10 @@ impl Running {
     ///
     /// It stopped or halted, as [`Self::until`] says it; or a passphrase it
     /// asked for could not be typed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     pub(crate) fn watched(
         &mut self,
         waiting_for: &str,
@@ -939,6 +943,10 @@ impl Watched {
 
 impl Drop for Running {
     /// The machine stopped, then its TPM: no machine runs on without it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn drop(&mut self) {
         let _ = self.guest.kill();
         let _ = self.guest.wait();
@@ -949,6 +957,10 @@ impl Drop for Running {
 impl Emulator {
     /// Stopped -- or found ended already, as QEMU let go of it -- and its
     /// state taken away. Once done, done again is nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     fn stopped(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
@@ -1066,6 +1078,10 @@ fn logged(tpm: &Tpm) -> Result<File, Error> {
 ///
 /// It did not start, it ended otherwise, or `patience` ran out: with what it
 /// said in `log`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos test's own machine and its TPM, the product's children: looked at, killed and reaped by the tester as its run ends -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 fn ended(
     started: Result<Child, std::io::Error>,
     log: &Path,
@@ -2000,7 +2016,7 @@ mod tests {
         std::fs::write(state.join("tpm2-00.permall"), earlier).expect("written");
         let super::Readied {
             variables,
-            mut emulator,
+            emulator,
         } = machine.readied(at).expect("readied");
         assert_eq!(variables, at.join("gw.vars.fd"));
         assert_eq!(std::fs::read(&variables).expect("written"), b"the store");
@@ -2024,7 +2040,7 @@ mod tests {
             "swtpm takes connections"
         );
         assert_eq!(emulator.tpm.state(), state);
-        assert!(emulator.process.try_wait().expect("asked").is_none());
+        assert!(!atomos_testkit::run::has_ended(&emulator.process).expect("asked"));
         // Another machine of the run: a TPM of its own, made by the same
         // authority.
         let neighbour = named("files").readied(at).expect("readied");
@@ -2198,7 +2214,7 @@ mod tests {
             variables,
             mut emulator,
         } = machine.readied(&beside).expect("readied");
-        assert!(emulator.process.try_wait().expect("asked").is_none());
+        assert!(!atomos_testkit::run::has_ended(&emulator.process).expect("asked"));
         let directory = Directory::open(&run).expect("the run's directory");
         let tpm = emulator.tpm.socket();
         assert!(tpm.as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);

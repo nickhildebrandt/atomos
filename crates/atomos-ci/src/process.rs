@@ -505,6 +505,10 @@ impl Program {
     /// # Errors
     ///
     /// Where it could not be started or waited for.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the CI's driver waits for its own child, a stage, bounded by the stage's deadline it keeps itself -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     pub fn run_in_place(&self) -> Result<Exit, Error> {
         let mut child = self.spawned(&mut self.command())?;
         child
@@ -606,6 +610,10 @@ impl Started {
     /// # Errors
     ///
     /// What the kernel answered the wait with.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the CI's driver waits for its own child, a stage, bounded by the stage's deadline it keeps itself -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     pub fn ended(&mut self) -> Result<bool, std::io::Error> {
         if !self.exited {
             self.exited = match self.group {
@@ -628,6 +636,10 @@ impl Started {
     /// # Errors
     ///
     /// What the kernel answered the wait with.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the CI's driver waits for its own child, a stage, bounded by the stage's deadline it keeps itself -- a product's wait, no test's (CONTRIBUTING.md §5d rule 35)"
+    )]
     pub fn waited(&mut self) -> Result<Exit, std::io::Error> {
         // Its account, while it is still there to read: an ended process
         // not yet reaped keeps its `/proc/<pid>/stat`, with the processor
@@ -1326,7 +1338,7 @@ mod tests {
         alone.kill();
         // Without an ID, its end is the standard library's own wait's: once
         // that has waited for it, it says it ended.
-        alone.child.wait().expect("ended");
+        atomos_testkit::run::reaped(&mut alone.child, Timeout::Answer).expect("ended");
         assert!(alone.ended().expect("looked"));
         assert_eq!(
             alone.waited().expect("waited"),
@@ -1388,8 +1400,7 @@ mod tests {
             let _ = ending.send(said.read_to_end(&mut Vec::new()));
         });
         assert_eq!(
-            ended
-                .recv_timeout(Timeout::Answer.duration())
+            atomos_testkit::waited::received(&ended, Timeout::Answer)
                 .expect("the sleep lived on")
                 .expect("read"),
             0,

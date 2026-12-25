@@ -286,7 +286,7 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
     // test about a terminal.
     let started = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration() * 2,
+        Timeout::Scenario,
     ));
     let said = after_staging(&started);
 
@@ -447,7 +447,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
 
     it_handed_over(&said);
@@ -777,7 +777,7 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         after.split_whitespace().all(|used| used == "0"),
         "what the login that was killed wrote is still there: {after}"
     );
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = plain(&machine.ask_again(Timeout::Scenario));
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }
@@ -952,7 +952,7 @@ fn let_in_past_the_refusals(
     let anew = |said: &str| {
         plain(said).matches(opened.as_str()).count() > before.matches(opened.as_str()).count()
     };
-    let said = machine.waiting_for(Timeout::Start.duration(), anew);
+    let said = machine.waiting_for(Timeout::Start, anew);
     assert!(
         anew(&said),
         "sshd opened no penalty of 10.0.2.2 anew as it refused the keys: {opened:?} is not \
@@ -1055,7 +1055,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             ..described(&prober_at)
         },
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wires:\n{}",
@@ -1085,8 +1085,8 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             },
         ),
     );
-    let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
-    let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
+    let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot);
+    let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario);
 
     every_claim_it_makes_about_itself(&gateway_said, &[], 40);
     every_claim_it_makes_about_itself(&prober_said, &[], 10);
@@ -1126,10 +1126,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
             ..described(&shipped_at)
         },
     );
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
     assert!(
         said.contains("Secure boot enabled") && said.contains("Reached target multi-user.target"),
         "the signed image did not come up with Secure Boot on:\n{}",
@@ -1170,7 +1167,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
             ..described(&tested_at)
         },
     );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",
@@ -1202,10 +1199,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
             ..described(&changed_at)
         },
     );
-    let said = plain(&machine.until_any(
-        &["Linux version", "Access Denied"],
-        Timeout::Boot.duration(),
-    ));
+    let said = plain(&machine.until_any(&["Linux version", "Access Denied"], Timeout::Boot));
     assert!(
         said.contains("Access Denied") && !said.contains("Linux version"),
         "a changed UKI was not refused:\n{}",
@@ -1549,7 +1543,8 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         "router.atomos.yaml",
         "desk.atomos.yaml",
     ] {
-        std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(BEHIND).join(file), project.join(file))
+            .expect("the fixture");
     }
     // The router's clock is served over NTS from the instance's CA (Q-263),
     // whose root the build makes into the vault.
@@ -1624,7 +1619,8 @@ fn a_desk_trusts_the_instance_s_root_until_its_member_and_link_are_set_aside() {
         "router.atomos.yaml",
         "desk.atomos.yaml",
     ] {
-        std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(BEHIND).join(file), project.join(file))
+            .expect("the fixture");
     }
     // The root is the instance's CA's, which the build makes into the vault.
     let vault = project.as_os_str();
@@ -1683,7 +1679,8 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
         "router.atomos.yaml",
         "desk.atomos.yaml",
     ] {
-        std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(BEHIND).join(file), project.join(file))
+            .expect("the fixture");
     }
     let vault = project.as_os_str();
     admitted(vault);
@@ -1729,7 +1726,8 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
         "gw-berlin.atomos.yaml",
         "gw-hamburg.atomos.yaml",
     ] {
-        std::fs::copy(Path::new(LINKED).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(LINKED).join(file), project.join(file))
+            .expect("the fixture");
     }
     let vault = project.as_os_str();
     admitted(vault);

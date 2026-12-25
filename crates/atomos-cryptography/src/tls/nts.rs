@@ -679,7 +679,9 @@ mod tests {
         }
         let acceptor = acceptor.build();
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its port")
+            .number();
         let (said, heard) = mpsc::channel();
         std::thread::spawn(move || {
             let (accepted, _) = listener.accept().expect("a connection");
@@ -705,8 +707,7 @@ mod tests {
 
     /// What the server of [`served`] said.
     fn heard(heard: &mpsc::Receiver<Result<Vec<u8>, String>>) -> Result<Vec<u8>, String> {
-        heard
-            .recv_timeout(Timeout::Answer.duration())
+        atomos_testkit::waited::received(heard, Timeout::Answer)
             .expect("the server ends its handshake")
     }
 
@@ -1183,7 +1184,9 @@ mod tests {
         acceptor.set_private_key(&key).expect("its key");
         let acceptor = acceptor.build();
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its port")
+            .number();
         std::thread::spawn(move || {
             let (accepted, _) = listener.accept().expect("a connection");
             let _ = acceptor.accept(Uninterrupted::new(accepted, Timeout::Answer.duration()));
@@ -1301,7 +1304,9 @@ mod tests {
     /// handshake failed.
     fn serving_nts(server: NtsServer) -> (u16, mpsc::Receiver<Result<Vec<u8>, String>>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its port")
+            .number();
         let (said, heard) = mpsc::channel();
         std::thread::spawn(move || {
             let (accepted, _) = listener.accept().expect("a connection");

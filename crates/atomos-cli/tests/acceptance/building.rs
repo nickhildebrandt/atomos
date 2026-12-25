@@ -780,10 +780,12 @@ pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device:
     // The table alone, as far as a table of 4096-byte sectors reaches -- 48
     // sectors of 512 bytes -- read through QEMU's own reader.
     let table = disk.with_extension("table");
+    // QEMU's reader opening the whole disk: longer than an answer.
     let read = atomos_testkit::run::command("qemu-img")
         .args(["dd", "-O", "raw", "bs=512", "count=48"])
         .arg(format!("if={}", disk.display()))
         .arg(format!("of={}", table.display()))
+        .timeout(Timeout::Start)
         .output()
         .expect("qemu-img runs");
     assert!(
@@ -989,7 +991,7 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
 /// enrols it in -- and a PCR policy key (decision 0065); each unless one is
 /// there already.
 pub(crate) fn signing_keys(keys: &Path) {
-    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+    use std::os::unix::fs::DirBuilderExt as _;
 
     let policy = keys.join("pcr-policy.key");
     let key = keys.join("secure-boot-db.key");
@@ -1009,7 +1011,7 @@ pub(crate) fn signing_keys(keys: &Path) {
                 .as_bytes(),
         )
         .expect("the policy key");
-        std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
+        atomos_testkit::mode::set(&policy, 0o600).expect("its own");
     }
     if key.exists() {
         return;
@@ -1021,9 +1023,9 @@ pub(crate) fn signing_keys(keys: &Path) {
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
-    std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
+    atomos_testkit::mode::set(keys, 0o700).expect("its own");
     std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
-    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+    atomos_testkit::mode::set(&key, 0o600).expect("its own");
     std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
@@ -1052,7 +1054,8 @@ pub(crate) fn the_project_keys_of(first: &Path, second: &Path) {
         .expect("a keys directory");
     for name in PROJECT_KEYS {
         // A copy keeps the file's mode: the key stays the builder's alone.
-        std::fs::copy(first.join("keys").join(name), keys.join(name)).expect("the project's key");
+        atomos_testkit::mode::copied(first.join("keys").join(name), keys.join(name))
+            .expect("the project's key");
     }
 }
 

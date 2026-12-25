@@ -5,11 +5,12 @@
 use std::io::{BufRead, BufReader, Read};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStdin, ExitStatus, Stdio};
 use std::time::Duration;
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
@@ -92,7 +93,7 @@ pub(crate) fn handed_as(
         .take()
         .map(|mut stdin| stdin.write_all(input))
         .transpose();
-    let out = ssh.wait_with_output().expect("ssh ends");
+    let out = atomos_testkit::run::finished(ssh, Timeout::Answer).expect("ssh ends");
     (
         out.status.success() && handed.is_ok(),
         format!(
@@ -182,7 +183,9 @@ impl HeldLogin {
                 .read_to_string(&mut said)
                 .expect("what SSH said of the login");
         }
-        let status = self.ssh.wait().expect("ssh is waited for");
+        let status =
+            atomos_testkit::run::reaped(&mut self.ssh, atomos_testkit::timeout::Timeout::Answer)
+                .expect("ssh is waited for");
         (status, said)
     }
 }
@@ -190,10 +193,7 @@ impl HeldLogin {
 impl Drop for HeldLogin {
     /// A login a failed test leaves is ended with SSH.
     fn drop(&mut self) {
-        if matches!(self.ssh.try_wait(), Ok(None)) {
-            let _ = self.ssh.kill();
-            let _ = self.ssh.wait();
-        }
+        atomos_testkit::run::stopped(&mut self.ssh);
     }
 }
 
@@ -257,7 +257,7 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
             ),
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
     it_handed_over(&said);
     for claim in [
         "memory:logins/session",

@@ -104,7 +104,7 @@ impl Provider {
         self.seen
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(what);
+            .say(what);
     }
 
     /// The address the session hands the machine: the first session's is
@@ -157,8 +157,8 @@ impl Provider {
         };
         let line = format!("unanswered: {what}");
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        if seen.last() != Some(&line) {
-            seen.push(line);
+        if seen.lines().last() != Some(&line) {
+            seen.say(line);
         }
     }
 
@@ -731,7 +731,10 @@ mod tests {
     }
 
     fn seen(provider: &Provider) -> Vec<String> {
-        provider.seen.lock().map_or_default(|seen| seen.clone())
+        provider
+            .seen
+            .lock()
+            .map_or_default(|seen| seen.lines().to_vec())
     }
 
     /// A frame as the machine sends it.

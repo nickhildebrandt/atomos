@@ -68,7 +68,7 @@ fn end_pause_and_resume_reach_the_person_s_own_process() {
     reader.send(&target, Action::Resume).expect("resumed");
     reaches(child.id(), State::Sleeping);
     reader.send(&target, Action::End).expect("ended");
-    let status = child.wait().expect("its end");
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("its end");
     // `SIGTERM`, 15 on Linux.
     assert_eq!(status.signal(), Some(15));
 }
@@ -80,7 +80,12 @@ fn force_stop_ends_the_process_at_once() {
     let target = target_of(&child, &reader);
     reader.send(&target, Action::ForceStop).expect("stopped");
     // `SIGKILL`, 9 on Linux.
-    assert_eq!(child.wait().expect("its end").signal(), Some(9));
+    assert_eq!(
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+            .expect("its end")
+            .signal(),
+        Some(9)
+    );
 }
 
 #[test]
@@ -93,13 +98,12 @@ fn another_user_s_process_is_refused_before_any_signal() {
         reader.send(&target, Action::ForceStop),
         Err(Error::NotPermitted)
     );
-    assert_eq!(
-        child.try_wait().expect("a status"),
-        None,
+    assert!(
+        !atomos_testkit::run::has_ended(&child).expect("a status"),
         "the process lives on"
     );
     child.kill().expect("killed");
-    child.wait().expect("its end");
+    atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("its end");
 }
 
 #[test]
@@ -109,13 +113,12 @@ fn a_process_whose_start_differs_is_gone_and_untouched() {
     let mut target = target_of(&child, &reader);
     target.start_ticks += 1;
     assert_eq!(reader.send(&target, Action::ForceStop), Err(Error::Gone));
-    assert_eq!(
-        child.try_wait().expect("a status"),
-        None,
+    assert!(
+        !atomos_testkit::run::has_ended(&child).expect("a status"),
         "the process lives on"
     );
     child.kill().expect("killed");
-    child.wait().expect("its end");
+    atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("its end");
 }
 
 #[test]
@@ -124,7 +127,7 @@ fn a_process_that_ended_is_gone() {
     let mut child = sleeper();
     let target = target_of(&child, &reader);
     child.kill().expect("killed");
-    child.wait().expect("its end");
+    atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("its end");
     assert_eq!(reader.send(&target, Action::End), Err(Error::Gone));
     let mut beyond = target;
     beyond.pid = u32::MAX;

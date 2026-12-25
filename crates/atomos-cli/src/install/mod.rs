@@ -928,6 +928,11 @@ pub(crate) fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf, Error> 
     };
     let beside = under.join("atomos-install");
     std::fs::create_dir_all(&beside).with_context(|| format!("making {}", beside.display()))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the installation's directory is its owner's alone at 0700: nobody else makes a \
+                  name in it first"
+    )]
     std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o700))
         .with_context(|| format!("making {} its own", beside.display()))?;
     Ok(beside)
@@ -1102,6 +1107,10 @@ fn typed(question: &str, hostname: &str, output: &Output) -> Result<(), Error> {
 /// its name by then. Whatever was at the name -- a link someone else put
 /// there among them -- is taken away, and the file is readable by its
 /// owner alone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a disk image is made new, its owner's alone at 0600"
+)]
 pub(crate) fn raw_at(at: &Path, laid: &crate::device::Laid<'_>) -> Result<std::fs::File, Error> {
     use std::os::unix::fs::OpenOptionsExt as _;
     match std::fs::remove_file(at) {
@@ -1740,11 +1749,8 @@ mod tests {
         // Again: the same entries taken again, nothing written -- the
         // variables made read-only, so that any write would fail.
         for name in ["Boot0001", "Boot0002", "BootOrder"] {
-            std::fs::set_permissions(
-                efivars.join(format!("{name}-{VENDOR}")),
-                std::os::unix::fs::PermissionsExt::from_mode(0o444),
-            )
-            .expect("a mode");
+            atomos_testkit::mode::set(efivars.join(format!("{name}-{VENDOR}")), 0o444)
+                .expect("a mode");
         }
         let again = entries(
             &Firmware::Variables(efivars.clone()),
@@ -2391,8 +2397,7 @@ mod tests {
         if !atomos_syscall::process::geteuid().is_root() {
             let fixed = at.join("fixed.raw");
             a_disk(&fixed);
-            std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-                .expect("read-only");
+            atomos_testkit::mode::set(&fixed, 0o444).expect("read-only");
             refusals.push((fixed.clone(), format!("cannot write {}", fixed.display())));
             if let Some(disk) = crate::admission::tests::a_disk_of_this_machine() {
                 refusals.push((

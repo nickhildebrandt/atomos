@@ -118,6 +118,10 @@ impl Profiles {
             }
             _ => {}
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a profile holds secrets: the daemon's alone at 0600"
+        )]
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)

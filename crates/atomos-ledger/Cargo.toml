@@ -23,6 +23,8 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # What a test or an oracle says of an error, whole (§5d rule 39).
 atomos-error = { workspace = true }
+# A property test's own case count, set with its reason (§5d rule 34).
+atomos-testkit = { workspace = true }
 # The known answers of C2SP's and RFC 9162's vectors, as their documents
 # write them (decision 0053).
 hex = { workspace = true }

@@ -306,7 +306,7 @@ pub(crate) fn settings_binding(
 /// cables out, the network over them is down; put back, and after a reset,
 /// every claim holds again.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
-    let settled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let settled = plain(&router.ask_again(Timeout::Scenario));
     every_claim_it_makes_about_itself(&settled, &[], 30);
 
     for card in [1, 2] {
@@ -314,7 +314,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, false)
             .unwrap_or_else(|why| panic!("pulling the cable of card {card}: {why}"));
     }
-    let pulled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let pulled = plain(&router.ask_again(Timeout::Scenario));
     assert!(
         reported(&pulled)
             .iter()
@@ -327,7 +327,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, true)
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
-    let back = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let back = plain(&router.ask_again(Timeout::Scenario));
     every_claim_it_makes_about_itself(&back, &[], 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon

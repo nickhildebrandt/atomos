@@ -467,7 +467,9 @@ fn files_that_cannot_be_read_or_written_and_a_network_not_asked_are_said() {
     let quiet = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
     let found = Served::with(
         Box::new(Network::at(
-            quiet.local_addr().expect("its address"),
+            atomos_testkit::port::Port::of_datagrams(&quiet)
+                .expect("its port")
+                .address(),
             Duration::from_millis(100),
         )),
         &format!("office {OFFICE} {key}\n"),

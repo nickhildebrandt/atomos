@@ -353,6 +353,10 @@ fn gathered_said(identifiers: &[privacy::Identifier]) -> String {
 
 /// `bytes` written to `path`, mode 0600, whole before it has its name:
 /// written beside it and renamed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a capture is kept at 0600, its user's alone: an archive, never a program"
+)]
 fn written(path: &std::path::Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     let partial = path.with_extension("tar.partial");
     // A part left by a run that stopped is never written into: its mode

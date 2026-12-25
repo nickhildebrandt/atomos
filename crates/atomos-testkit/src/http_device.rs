@@ -5,9 +5,10 @@
 //! IPP printer ([`crate::ipp`]) share, each answering its own requests by
 //! a function over its own state.
 //!
-//! The server binds port 0 itself and reads the port it got (§5d rule
-//! 37). Each connection is served by a thread of its own, eight at once
-//! at most -- an answer held in flight must not keep a request on another
+//! The server binds port 0 itself and reads the port it got through a
+//! [`Port`], held bound until its server ended (§5d rule 37). Each
+//! connection is served by a thread of its own, eight at once at most --
+//! an answer held in flight must not keep a request on another
 //! connection waiting -- kept open while its client keeps it, closed where
 //! the client asks; every request is answered under one lock, in the order
 //! the requests came, and heard as its method and path and the `Host` it
@@ -33,6 +34,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::{Fingerprint, Server, Uninterrupted};
 
+use crate::port::Port;
 use crate::timeout::Timeout;
 
 /// How many connections are served at once.
@@ -204,6 +206,9 @@ pub(crate) type Answering<S> = fn(&mut DeviceState<S>, &Request, u64) -> Answer;
 #[derive(Debug)]
 pub(crate) struct DeviceServer<S> {
     port: u16,
+    /// The listener's port, held bound while the device runs; none over
+    /// IPP over USB.
+    bound: Option<Port>,
     name: String,
     pem: String,
     fingerprint: Option<Fingerprint>,
@@ -243,7 +248,8 @@ impl<S: Send + 'static> DeviceServer<S> {
             .map_or_else(String::new, |server| server.certificate().to_owned());
         let fingerprint = tls.as_ref().map(Server::fingerprint);
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let port = listener.local_addr().expect("its address").port();
+        let bound = Port::of_listener(&listener).expect("its port");
+        let port = bound.number();
         let shared = Arc::new(Mutex::new(DeviceState::new(
             state,
             tls.map(Arc::new),
@@ -281,6 +287,7 @@ impl<S: Send + 'static> DeviceServer<S> {
         });
         Self {
             port,
+            bound: Some(bound),
             name: name.unwrap_or_default().to_owned(),
             pem,
             fingerprint,
@@ -314,6 +321,7 @@ impl<S: Send + 'static> DeviceServer<S> {
             .collect();
         Self {
             port: 0,
+            bound: None,
             name: String::new(),
             pem: String::new(),
             fingerprint: None,
@@ -396,10 +404,9 @@ impl<S: Send + 'static> DeviceServer<S> {
         within: Timeout,
         done: impl Fn(&DeviceState<S>) -> bool,
     ) -> bool {
-        let (held, _) = self
-            .changed
-            .wait_timeout_while(self.locked(), within.duration(), |held| !done(held))
-            .unwrap_or_else(PoisonError::into_inner);
+        let (held, _) =
+            crate::waited::notified(&self.changed, self.locked(), within, |held| !done(held))
+                .unwrap_or_else(PoisonError::into_inner);
         done(&held)
     }
 }
@@ -424,6 +431,8 @@ impl<S> Drop for DeviceServer<S> {
         let _ = TcpStream::connect(("127.0.0.1", self.port));
         // Taken once, here: a device is dropped once.
         let _ = self.serving.take().map(JoinHandle::join);
+        // Its port let go only once its server ended.
+        drop(self.bound.take());
     }
 }
 

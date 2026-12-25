@@ -44,6 +44,9 @@ atomos-desktop-testkit = { workspace = true }
 # The label colours an item written and read back carries (decision
 # 0267).
 atomos-label-colour = { workspace = true }
+# The mode a test gives a file, through atomos_testkit::mode (§5d rule
+# 36).
+atomos-testkit = { workspace = true }
 # Any item the engine reads, written and read back.
 proptest = { workspace = true }
 # The folders the hand-over's files are made in (§5d rule 31).

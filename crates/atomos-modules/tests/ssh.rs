@@ -1654,8 +1654,7 @@ fn shown_by_sshd(
     let emptied = scanned(port);
     stopped(pid, socket);
     let gone = scanned(port);
-    let _ = sshd.kill();
-    let _ = sshd.wait();
+    atomos_testkit::run::stopped(&mut sshd);
     (
         [seen, emptied, gone],
         std::fs::read_to_string(&log).unwrap_or_default(),
@@ -1789,7 +1788,7 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
         let root = temporary.path();
         let units = root.join("usr/lib/systemd/system");
         std::fs::create_dir_all(&units).expect("made");
-        std::fs::copy(
+        atomos_testkit::mode::copied(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures/units/sshd-keygen.service"),
             units.join("sshd-keygen.service"),

@@ -275,7 +275,7 @@ mod tests {
     use std::os::fd::{AsFd as _, OwnedFd};
 
     use atomos_syscall_process::Errno;
-    use proptest::prelude::{ProptestConfig, Strategy, any, prop, prop_oneof, proptest};
+    use proptest::prelude::{Strategy, any, prop, prop_oneof, proptest};
 
     use super::{Filter, Instruction, Invalid, LONGEST, Size};
     use crate::event::{PollFd, PollFlags};
@@ -464,10 +464,11 @@ mod tests {
     }
 
     proptest! {
-        // More than the tier's count: each case is a few system calls, and
-        // the programs the kernel refuses and takes are many kinds -- jumps
-        // past the end, no answer last, either length bound.
-        #![proptest_config(ProptestConfig::with_cases(512))]
+        #![proptest_config(atomos_testkit::property::cases(
+            512,
+            "each case is a few system calls, and the programs the kernel refuses and takes \
+             are many kinds -- jumps past the end, no answer last, either length bound"
+        ))]
 
         /// Verifies: REQ-SYSCALL-2. Technique: property, differential. Oracle: reference.
         #[test]

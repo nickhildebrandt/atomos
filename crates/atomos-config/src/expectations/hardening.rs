@@ -2768,9 +2768,11 @@ mod tests {
     }
 
     proptest! {
-        // Each case starts `sh`, the oracle: sixty-four cover the patterns'
-        // shapes as the tier's count would, at a fraction of its processes.
-        #![proptest_config(ProptestConfig::with_cases(64))]
+        #![proptest_config(atomos_testkit::property::cases(
+            64,
+            "each case starts `sh`, the oracle: sixty-four cover the patterns' shapes as the \
+             tier's count would, at a fraction of its processes"
+        ))]
 
         /// Verifies: REQ-SEC-2: the claims' patterns read as the running machine reads
         /// them. Technique: a property over generated patterns and names;

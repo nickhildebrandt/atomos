@@ -14,7 +14,7 @@
 
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_qemu::directory::Directory;
@@ -26,6 +26,9 @@ use atomos_qemu::machine::{
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 
+use crate::run::{Command, stopped};
+use crate::timeout::Timeout;
+
 /// Why a machine could not be stopped by its power button.
 #[derive(Debug, thiserror::Error)]
 pub enum Unstopped {
@@ -35,8 +38,8 @@ pub enum Unstopped {
     /// The machine still ran when its time was up.
     #[error("the machine did not stop within {patience:?} of its power button")]
     Running {
-        /// How long it had.
-        patience: Duration,
+        /// How long it had: its category.
+        patience: Timeout,
     },
 }
 
@@ -413,7 +416,7 @@ impl Machine {
     /// which the `effect` stage checks for before it runs anything.
     #[must_use]
     pub fn start(firmware: &Firmware, workspace: &Path, described: &machine::Machine) -> Self {
-        std::fs::copy(&firmware.variables, &described.variables)
+        crate::mode::copied(&firmware.variables, &described.variables)
             .expect("the firmware variables are readable");
         if let Identity::Bench { table } = &described.identity {
             std::fs::write(table, machine::bench_table()).expect("a writable workspace");
@@ -476,8 +479,8 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`]), or no
     /// round ended within `patience`.
-    pub fn ask_again(&mut self, patience: Duration) -> String {
-        self.told("ask", round_in, patience)
+    pub fn ask_again(&mut self, patience: Timeout) -> String {
+        self.told("ask", round_in, patience.duration())
     }
 
     /// Each place it writes to filled until a write is refused, held full
@@ -490,8 +493,8 @@ impl Machine {
     ///
     /// Where it was not started to be asked again ([`asked`]), or the
     /// daemon did not say it was done within `patience`.
-    pub fn filled(&mut self, patience: Duration) -> String {
-        self.told("full", filled_in, patience)
+    pub fn filled(&mut self, patience: Timeout) -> String {
+        self.told("full", filled_in, patience.duration())
     }
 
     /// `line` told the daemon on its line, and what the machine said from
@@ -597,7 +600,11 @@ impl Machine {
     /// # Errors
     ///
     /// When QEMU cannot be asked, or the machine has not stopped in time.
-    pub fn power_off(&mut self, patience: Duration) -> Result<String, Unstopped> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "QEMU's end, waited for on its pidfd within the patience just before, asked without a wait: the kit's machine (CONTRIBUTING.md §5d rule 35)"
+    )]
+    pub fn power_off(&mut self, patience: Timeout) -> Result<String, Unstopped> {
         monitor::power_button(&self.qmp)?;
         let said = self.finished(patience);
         match self.guest.try_wait() {
@@ -644,7 +651,11 @@ impl Machine {
     /// Returns what was said either way, because a machine that did not stop
     /// is something the caller has to be able to show.
     #[must_use]
-    pub fn finished(&mut self, patience: Duration) -> String {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "QEMU's end, waited for on its pidfd within the patience just before, asked without a wait: the kit's machine (CONTRIBUTING.md §5d rule 35)"
+    )]
+    pub fn finished(&mut self, patience: Timeout) -> String {
         // QEMU's end waited for on its pidfd, until the patience is spent.
         let _ = crate::processes::ended_within(self.guest.id(), patience);
         if matches!(self.guest.try_wait(), Ok(Some(_)) | Err(_)) {
@@ -662,7 +673,7 @@ impl Machine {
     /// it failed, so waiting for all of them would be waiting for lines that
     /// were never going to come.
     #[must_use]
-    pub fn until_any(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until_any(&self, markers: &[&str], patience: Timeout) -> String {
         self.waiting_for(patience, |said| {
             markers.iter().any(|marker| said.contains(marker))
         })
@@ -673,8 +684,8 @@ impl Machine {
     /// wait for whole lines ever sees -- or has said any one of `or_any`;
     /// and return all it said.
     #[must_use]
-    pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Duration) -> String {
-        let deadline = Instant::now() + patience;
+    pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Timeout) -> String {
+        let deadline = Instant::now() + patience.duration();
         loop {
             let said = self.said();
             let asked = plain(&said).ends_with(prompt);
@@ -704,7 +715,7 @@ impl Machine {
     /// Returns what was said either way: a caller that waited for something
     /// that never came has to be able to show that.
     #[must_use]
-    pub fn until(&self, markers: &[&str], patience: Duration) -> String {
+    pub fn until(&self, markers: &[&str], patience: Timeout) -> String {
         self.waiting_for(patience, |said| {
             markers.iter().all(|marker| said.contains(marker))
         })
@@ -717,8 +728,8 @@ impl Machine {
     /// started more than once. A machine whose QEMU has ended says no more,
     /// and is not waited for; nor is one that halted, `reboot: System halted`.
     #[must_use]
-    pub fn waiting_for(&self, patience: Duration, enough: impl Fn(&str) -> bool) -> String {
-        let deadline = Instant::now() + patience;
+    pub fn waiting_for(&self, patience: Timeout, enough: impl Fn(&str) -> bool) -> String {
+        let deadline = Instant::now() + patience.duration();
         loop {
             // Asked before it is read: what QEMU said before it ended is all
             // in the file, and nothing more is coming.
@@ -755,12 +766,6 @@ impl Drop for Machine {
         stopped(&mut self.guest);
         self.tpm.iter_mut().for_each(stopped);
     }
-}
-
-/// `child` killed, and waited for: gone, whatever it was doing.
-fn stopped(child: &mut Child) {
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 /// Wait for `program` to listen on its socket at `socket`, for at most
@@ -830,14 +835,7 @@ fn manufacture(tpm: &Tpm) {
 /// ([`crate::run::ended`]): nothing where it did not end by then, and it is
 /// stopped.
 fn waited(mut program: Child, patience: Duration) -> Option<std::process::ExitStatus> {
-    let ended = crate::run::ended_within(&program, patience);
-    if !matches!(ended, Ok(Ok(()))) {
-        // Reaped before a wait that failed is said.
-        stopped(&mut program);
-        let _overrun = ended.expect("waited for");
-        return None;
-    }
-    Some(program.wait().expect("its status"))
+    crate::run::reaped_by(&mut program, Timeout::Answer, patience).ok()
 }
 
 /// The log of `tpm`, open to be added to.
@@ -920,8 +918,7 @@ impl Served {
 
 impl Drop for Served {
     fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
+        stopped(&mut self.process);
     }
 }
 
@@ -1427,6 +1424,10 @@ fn prepared(described: &machine::Machine) -> Prepared {
 
 /// The serial line's socket, connected at its address once QEMU listens on
 /// it: a moment after it starts. None where QEMU ended first.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "whether QEMU ended while its serial line is not yet open, asked without a wait between two tries to connect: the kit's machine (CONTRIBUTING.md §5d rule 35)"
+)]
 fn connected(
     (socket, address): &(PathBuf, PathBuf),
     guest: &mut Child,
@@ -1651,7 +1652,7 @@ mod tests {
             .spawn()
             .expect("this binary runs");
         assert_eq!(
-            crate::processes::ended_within(child.id(), crate::timeout::Timeout::Answer.duration()),
+            crate::processes::ended_within(child.id(), crate::timeout::Timeout::Answer),
             Ok(true),
             "it never ended"
         );
@@ -1707,15 +1708,12 @@ mod tests {
         assert!(crate::listening::ended(machine.pid()));
         let started = std::time::Instant::now();
         assert_eq!(
-            machine.until(&["TESTD summary"], crate::timeout::Timeout::Boot.duration()),
+            machine.until(&["TESTD summary"], crate::timeout::Timeout::Boot),
             "could not set up host forwarding rule\nhalf a line"
         );
         assert!(started.elapsed() < crate::timeout::Timeout::Answer.duration());
         assert_eq!(
-            machine.until(
-                &["host forwarding"],
-                crate::timeout::Timeout::Boot.duration()
-            ),
+            machine.until(&["host forwarding"], crate::timeout::Timeout::Boot),
             "could not set up host forwarding rule\n"
         );
     }
@@ -1828,7 +1826,7 @@ mod tests {
         assert_eq!(described(at).tpm.as_ref(), Some(&tpm));
         stopped(&mut emulator);
         assert!(
-            emulator.try_wait().expect("asked").is_some(),
+            crate::run::reaped(&mut emulator, crate::timeout::Timeout::Answer).is_ok(),
             "gone once stopped"
         );
         // Started again, as the machine is: the TPM it had, not made again.
@@ -2140,7 +2138,7 @@ mod tests {
             .expect("a directory outside");
         let outside = temporary_outside.path();
         std::fs::write(outside.join("theirs"), b"outside the workspace").unwrap();
-        std::fs::set_permissions(outside, std::fs::Permissions::from_mode(0o500)).unwrap();
+        crate::mode::set(outside, 0o500).unwrap();
         std::os::unix::fs::symlink(outside, base.join("out")).unwrap();
 
         super::emptied_within(base);
@@ -2157,7 +2155,7 @@ mod tests {
             b"outside the workspace",
             "and its file"
         );
-        std::fs::set_permissions(outside, std::fs::Permissions::from_mode(0o700)).unwrap();
+        crate::mode::set(outside, 0o700).unwrap();
         // An entry already gone is nothing to remove.
         super::emptied(&base.join("key"));
         assert!(base.is_dir());
@@ -2169,7 +2167,6 @@ mod tests {
     /// said, naming it and why, where that program could not.
     #[test]
     fn a_workspace_the_tester_cannot_take_away_is_taken_away_by_the_sandbox_or_said() {
-        use std::os::unix::fs::PermissionsExt as _;
         let temporary = tempfile::Builder::new()
             .prefix("atomos-unwritable-")
             .tempdir()
@@ -2177,7 +2174,7 @@ mod tests {
         let parent = temporary.path().join("parent");
         let path = parent.join("workspace");
         let shut = |mode| {
-            std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(mode)).unwrap();
+            crate::mode::set(&parent, mode).unwrap();
         };
         // Stand-ins for the sandbox's program, asked as `atomos` is: one
         // that takes the workspace away, and one that says why it could not.
@@ -2696,10 +2693,38 @@ mod tests {
                     .expect("said");
                 heard
             });
-            let answer = machine.filled(crate::timeout::Timeout::Answer.duration());
+            let answer = machine.filled(crate::timeout::Timeout::Answer);
             assert_eq!(answering.join().expect("it answered"), "full\n");
             // What was said before the line is no answer to it.
             assert_eq!(answer, "TESTD full upper 7\nTESTD full done\n");
+        }
+
+        #[test]
+        fn a_machine_asked_again_answers_with_its_next_round() {
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let mut machine = super::ended_before_its_line(temporary.path(), "TESTD round 0\n");
+            let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
+            machine.asked = Some(ours);
+            let serial = machine.serial.clone();
+            // The daemon: reads the question, then says its round on the
+            // console after what was said before.
+            let answering = std::thread::spawn(move || {
+                let mut heard = String::new();
+                std::io::BufReader::new(daemon)
+                    .read_line(&mut heard)
+                    .expect("a line told");
+                let mut console = std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&serial)
+                    .expect("the console");
+                console
+                    .write_all(b"TESTD round 1\nTESTD summary 3 passed\n")
+                    .expect("said");
+                heard
+            });
+            let answer = machine.ask_again(crate::timeout::Timeout::Answer);
+            assert_eq!(answering.join().expect("it answered"), "ask\n");
+            assert_eq!(answer, "TESTD round 1\nTESTD summary 3 passed\n");
         }
 
         #[test]
@@ -2709,7 +2734,7 @@ mod tests {
             let mut machine = super::ended_before_its_line(temporary.path(), "");
             let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
             machine.asked = Some(ours);
-            let _ = machine.ask_again(Duration::ZERO);
+            let _ = machine.told("ask", crate::qemu::round_in, Duration::ZERO);
         }
     }
 

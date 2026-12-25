@@ -196,7 +196,7 @@ pub(crate) fn the_person_logs_out_and_back_in(
     // frame, and an app is shown: its window covers some of the
     // background. Not waited still -- the System Monitor, on top where it
     // started last, redraws its graphs each second.
-    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+    let said = plain(&machine.waiting_for(Timeout::Boot, |said| {
         plain(said).matches(PASSAGE).count() > revealed
     }));
     assert!(
@@ -225,7 +225,7 @@ const UNSERVED: &str = "the camera is shown once the system has a camera portal:
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path, logins: usize) {
-    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+    let said = plain(&machine.waiting_for(Timeout::Boot, |said| {
         plain(said).matches(UNSERVED).count() >= logins
     }));
     let forwarded = said.matches(UNSERVED).count();

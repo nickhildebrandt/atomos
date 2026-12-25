@@ -356,7 +356,7 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, identifier) = nm.registration();
     assert_eq!(identifier, IDENTIFIER);
-    taken.recv_timeout(PATIENCE).expect("and says it was taken");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("and says it was taken");
     let mut nm = nm.connection;
 
     let answer = ask(&mut nm, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
@@ -567,7 +567,7 @@ fn network_manager_there_first_is_registered_with_at_once() {
     agent(&bus, known);
     let (agent_name, identifier) = nm.registration();
     assert_eq!(identifier, IDENTIFIER);
-    taken.recv_timeout(PATIENCE).expect("taken");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken");
     let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }
@@ -617,10 +617,10 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
                 }
             }
         }));
-        starting.recv_timeout(PATIENCE).expect("the trickle runs");
+        atomos_testkit::waited::received(&starting, Timeout::Answer).expect("the trickle runs");
         Some(Message::method_return(call).expect("an answer"))
     });
-    taken.recv_timeout(PATIENCE).expect("taken");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken");
     let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe");
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     trickle
@@ -643,7 +643,7 @@ fn network_manager_coming_back_is_registered_with_again() {
     agent(&bus, known);
     let mut first = NetworkManager::start(&bus);
     first.registration();
-    taken.recv_timeout(PATIENCE).expect("taken the first time");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken the first time");
     let gone = first.connection.unique_name().to_string();
     drop(first);
 
@@ -651,7 +651,7 @@ fn network_manager_coming_back_is_registered_with_again() {
     // it registers again; the one that went is no longer answered.
     let mut second = NetworkManager::start(&bus);
     let (agent_name, _) = second.registration();
-    taken.recv_timeout(PATIENCE).expect("taken again");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken again");
     assert_ne!(second.connection.unique_name().to_string(), gone);
     let answer =
         ask(&mut second.connection, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
@@ -678,7 +678,7 @@ fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
     let mut second = NetworkManager::start(&bus);
     second.registration();
     // Told once: the refusal was no taking.
-    taken.recv_timeout(PATIENCE).expect("taken by the second");
+    atomos_testkit::waited::received(&taken, Timeout::Answer).expect("taken by the second");
     assert!(taken.try_recv().is_err());
 }
 

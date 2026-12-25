@@ -409,6 +409,10 @@ pub(super) fn finished(
 /// A file in `directory` for what writes write over, its own and nobody
 /// else's: made without a name (`O_TMPFILE`), readable by its owner alone,
 /// so that it goes with the run however the run ends.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a spool file without a name is its owner's alone at 0600"
+)]
 fn spooled(directory: &Path) -> Result<File, Error> {
     use std::os::unix::fs::OpenOptionsExt as _;
     std::fs::OpenOptions::new()
@@ -2416,8 +2420,7 @@ pub(crate) mod tests {
         // A disk that cannot be written.
         let fixed = directory.path().join("fixed.raw");
         std::fs::write(&fixed, b"x").expect("written");
-        std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o444))
-            .expect("read-only");
+        atomos_testkit::mode::set(&fixed, 0o444).expect("read-only");
         let unwritable = format!(
             "{:#}",
             prepared(

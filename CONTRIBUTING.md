@@ -2834,8 +2834,11 @@ where rustc refuses an inner doc, says it in a plain comment); the `contract`
 stage fails a `src/bin/`, a crate README and a non-Rust file under `src/`; the
 `lint` stage's rule of rule 7, atomos-conformance's `data_places`, fails a
 path that reaches into another crate's `src/` or `tests/`, against
-`ci/data-places.tsv`, which only shrinks: two files that read another
-crate's source as source; and its rule §5d rule 8 fails a `fn` or a `const`
+`ci/data-places.tsv`, which only shrinks and has held no file since
+M0.164: what a crate needs of another's code it asks through that crate's
+API, as the module contract asks `atomos-config` for the claims' ids and the
+harness for the tests of other crates, each of which holds its own; and its
+rule §5d rule 8 fails a `fn` or a `const`
 two build scripts both define.
 Stage 1's conformance rule `C-FORM-2` (decision 0286) reads every crate root
 -- a library's, a program's, a build script and each test, bench and example
@@ -3172,14 +3175,21 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     asks for it.
 34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
     through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
-    256); a test sets its own only with `ProptestConfig::with_cases` and a
-    comment on the line above saying why. A float is drawn from a range by
+    256); a test sets its own only through
+    `atomos_testkit::property::cases(n, why)`, which takes the count
+    together with its reason, so that no count is written without one and
+    a blank reason fails the test. Proptest's own `with_cases` is refused
+    everywhere else by its row of the owner table (§7a rule 17), Clippy's
+    `disallowed-methods`. Not held yet: the configuration written by hand,
+    as a struct or a field set on the one `cases` hands (M0.403). A float
+    is drawn from a range by
     `atomos_testkit::floats::within`, an integer scaled onto the range,
     never by the range itself: proptest 1.12.0's sampler of a range of
     floats fails its own debug assertion now and then, before the test's
     body runs (the Image Viewer's model, 2026-12-23).
 
-    **Enforcement:** the lint stage's repository rule (`atomos-conformance`,
+    **Enforcement:** of the case count, the owner table's row; of the
+    float, the lint stage's repository rule (`atomos-conformance`,
     decision 0200), §5d rule 34. It reads every Rust file of the crates and
     the fuzz targets but the tests' fixtures and goldens, and fails a range
     with a float bound -- a float literal, a path through `f32` or `f64`, a
@@ -3194,9 +3204,29 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     a literal; a test without one gets the strictest (§7). A category's value
     is never shorter than a bound a test of it had: a test that passes is
     not slowed, and one that fails may take up to its category's value to
-    say so. A program of the workspace a test runs to its end -- `atomos`,
-    which derives keys, builds and signs -- is run by
-    `atomos_testkit::run`, its category counted on its own time -- the
+    say so. This holds by construction for every timed wait the standard
+    library offers: each takes a `Timeout`, never a `Duration`. A value on
+    a channel, a
+    change a condition variable is told of and a connection are waited for
+    through `atomos_testkit::waited` -- `received`, `notified`,
+    `connected` -- and the standard library's timed waits, which take any
+    duration -- `Receiver::recv_timeout`, `Condvar::wait_timeout`,
+    `wait_timeout_while` and `wait_timeout_ms`, `TcpStream::connect_timeout`
+    -- are refused by their rows of the owner table everywhere but there,
+    in a product that keeps a bound of its own and says why in an `expect`,
+    and in the kit's own machinery that waits for the rest of a bound the
+    code keeps (§7a rule 17). The kit's own waits take a category too:
+    `processes::ended_within`, `watched::until` and `made`,
+    `heard::awaited`, `received::Received::refused_within`, the QEMU
+    machine's `until`, `waiting_for`, `finished` and the rest, and
+    `atomos_desktop_testkit::main_loop::ran_until`. A window -- nothing to
+    arrive within a while -- is no timeout: it is written as the event it
+    waits for (rule 44), or kept as a pause's debt in `ci/pauses.tsv`.
+    Every program a test runs to its end -- `atomos`, which
+    derives keys, builds and signs, and every program of the system a test
+    asks -- is run by `atomos_testkit::run` (`Run`, or the `output` and
+    `status` of `run::command`'s `Command`, which speaks the standard
+    library's words), its category counted on its own time -- the
     clock less what its main thread waited for a processor -- not on the
     clock alone: a category bounds what the program does, not the
     machine's load, and the clock still ends the wait, at ten times the
@@ -3205,7 +3235,18 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     block I/O, what it had in swap -- so that a wait for memory or a disk,
     which counts as its own, is read rather than guessed. A program a test
     drives while it runs is waited for to its end by
-    `atomos_testkit::run::ended`, on the same terms.
+    `atomos_testkit::run::ended` and reaped by `run::reaped`, read to its
+    end by `atomos_testkit::run::finished`, or ended at once by
+    `run::stopped`, on the same terms. The standard library's own waits for
+    a program's end -- `Command::output`, `Command::status`,
+    `Child::wait_with_output`, `Child::wait`, and `Child::try_wait`, which
+    a loop makes a wait by the clock -- have none, and the owner table
+    refuses them outside a product's own child and the kit's machinery,
+    each of which says why in an `expect` (§7a rule 17). Not held by any
+    check yet, each a row of the roadmap: a wait a test writes itself as a
+    loop to a deadline of `Instant`s, and a verdict by the clock (rule 45;
+    M0.386); and a started program's pipe read to its end, which waits as
+    long as the program holds it (M0.401).
     This is a mechanism, not a cause found: reproduced on one processor
     beside forty busy loops, `atomos admin init`, an Argon2id derivation
     of a second and a half, waited out the 60 s of `Timeout::Start` for a
@@ -3236,8 +3277,13 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     `O_CLOEXEC` closes the copy only at the exec, and a rename moves the
     name, not the file the copy holds; the testkit's module says why each
     falls short. A program a test needs from the system is read and written
-    the same way, not copied. Outside the tests, a process writes a file it
-    starts before it has a thread that forks, and a comment says so.
+    the same way, not copied -- or copied alone by
+    `atomos_testkit::executable::alone`. Every other mode a test gives, and
+    every file it copies, goes through `atomos_testkit::mode`, which fails
+    the test that gives anything but a directory an execute bit, or copies a
+    program: a file the test process makes is never one a fork can start.
+    Outside the tests, a process writes a file it starts before it has a
+    thread that forks, and a comment says so.
 37. **A server a test starts listens on a port proven its own.** A port
     found free -- bound to port 0, read, and given up -- is free only while
     it is read: the kernel may hand it to another test's server before this
@@ -3286,7 +3332,20 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     `listening::refusing_datagrams`, held bound and connected to the
     discard port, so that the kernel answers anybody else's datagram with
     port unreachable; code under test in the test's own process that binds by
-    number and says when it cannot takes `listening::candidate`.
+    number and says when it cannot takes `listening::candidate`. A port a
+    test reads from a socket it bound -- a server of its own thread, told
+    port 0 -- is read through `atomos_testkit::port::Port`, the one way to
+    it: the standard library's `local_addr` of a listener or a datagram
+    socket is refused by its rows of `ci/owners.tsv`. A `Port` holds a
+    duplicate of the socket's descriptor, so the socket stays bound while
+    the `Port` lives, wherever the socket itself went, and a port found free
+    and given up fails at once where it is bound again; a `Port` lives, bound
+    to a name, as long as its number is used. That last is held by review
+    alone: a `Port` that is a temporary of the statement copying its number
+    out compiles, and its port is free again at the statement's end where
+    the socket was given up too (M0.402); where the socket moves into a
+    server's thread, the socket holds the port and a temporary `Port` is no
+    breach.
 38. **A socket given a timeout is read through
     `atomos_cryptography::tls::Uninterrupted`** -- the product's, a
     test's and the harness's alike, a stream's or a datagram socket's,
@@ -3516,7 +3575,8 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     **A pause is refused by construction** (C-TEST-44, roadmap M0.170):
     clippy's `disallowed-methods` (`clippy.toml`) refuses
     `std::thread::sleep`, `sleep_until` and `park_timeout` in every crate,
-    so a wait is written on its event -- a channel's `recv_timeout`, a
+    so a wait is written on its event -- a value on a channel
+    (`atomos_testkit::waited::received`), a
     process's end on its pidfd (`atomos_testkit::processes::ended_within`),
     a program's word on a named pipe (`atomos_testkit::told`), a state of
     the file system as inotify says its directory changed
@@ -3606,7 +3666,12 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     refusal within five seconds, the engine's refused build before any
     download -- is no budget: it runs in the build measured for coverage
     too, whose lines it covers. The bounds of 2026-12-21 and what became of
-    each are measurement 0170's appendix.
+    each are measurement 0170's appendix. No check holds this rule yet: a
+    verdict by the clock, or a wait a test writes as a loop to a deadline
+    of `Instant`s, passes every gate, and the clock cannot be refused in
+    tests alone, since Clippy has no scope of tests and every product reads
+    it; the forms found, and the construction still to come, are roadmap
+    M0.386.
 
 46. **A macro is for generated code and for clear repetition alone** (the
     owner's decision of 2026-12-21): the code a generator's macro writes --
@@ -3656,39 +3721,67 @@ record of `atomos-conformance` a key only a build's record has -- `outputs`,
 `hardware_warnings`, `initramfs`, `steps`, `tooling` -- written as a JSON key, in a literal or a `json!`, outside
 atomos-engine's manifest module (rule 32; a record of `requirements` alone
 is beyond it, since the doctor's answer has that key too, and review holds
-it); `check_property_cases` a case count
-set as the struct's field or without its comment; and `check_test_durations`
-a `Duration` literal in a test outside the testkit's categories,
-`atomos_testkit::timeout::Timeout` -- a pause, `sleep(...)`, passed over, and
-a duration that is the test's subject rather than its timeout on
-`ci/test-durations.tsv` with why, a list that only shrinks;
-`check_executables_written_apart`, in test code -- the `tests/` of a crate,
-the testkit, and a file's test module -- a file one function writes and then
-gives a mode with an execute bit (a literal or a constant of the file), under
-any name a `let` bound it to; a file opened with such a mode; and a program
-copied from `/usr/bin`, `/usr/sbin`, `/bin` or `/sbin`, or the test binary or
-one of the crate's programs. Whether a file is started is beyond a reading of
-the source, so the check holds every file a test makes executable, started or
-not; a file named by a loop variable, or written and made executable in two
-functions, is beyond it, and so is code outside the tests -- review holds
-those; and `check_released_ports` a port found free and given up anywhere
-(rule 37): `ci/released-ports.py` reads a
-socket bound to port 0 whose port outlives it -- a temporary whose port the
-statement reads, a socket dropped before its port is used, or one that ends
-with a block its port leaves -- and asks itself its `FIXED` cases first.
-A server told port 0 and read for the port it got is no socket the test
-binds, and is not a finding, and neither is a fixed port in a network
-namespace of the server's own: a `FIXED` case holds the check to each. And
-`check_bounded_programs` (rule 35): `ci/bounded-programs.py` reads every
-Rust file of a crate for `Command::new` handed a program of the workspace --
-Cargo's `env!("CARGO_BIN_EXE_<name>")`, the acceptance tests'
-`released::alone()`, or a `let`, `const` or `static` of the file bound to
-either -- which `atomos_testkit::run::Run` runs instead; a program a test
-drives while it runs is a row of `ci/bounded-programs.tsv`, its file, its
-count, met exactly, and how each wait for its end is bounded, a list that
-only shrinks; it asks itself its `FIXED` cases first. A path handed to a
-function and started there under another name is beyond the reading, and
-review holds it. Rule 38
+it); rule 34 by construction: a test's own case count is an argument of
+`atomos_testkit::property::cases`, beside its reason, which may not be
+blank, and `disallowed-methods` refuses proptest's `with_cases` everywhere
+but there, by its row of `ci/owners.tsv` -- a configuration written as
+proptest's struct with a `cases` field (`ProptestConfig { cases: n, .. }`),
+which no Clippy list can refuse by a path, is beyond it and held by review,
+and there is none in the tree today; rule 35 by construction, in the
+`clippy` stage: `disallowed-methods` refuses the standard library's timed
+waits -- `Receiver::recv_timeout`, `Condvar::wait_timeout`,
+`wait_timeout_while` and `wait_timeout_ms`, `TcpStream::connect_timeout` --
+everywhere but `atomos_testkit::waited`, whose `received`, `notified` and
+`connected` take a `Timeout`, the kit's own machinery and a product that
+keeps a bound of its own, each by its row of `ci/owners.tsv`, and a test's
+window kept as a pause's debt by its row of `ci/pauses.tsv`; the kit's
+waits rule 35 names take a `Timeout`, never a `Duration` or an `Instant`,
+so that a literal is never a test's timeout, and a literal that is a test's
+subject -- a value handed to the code, a time computed with, a lower bound
+-- stands where it is, listed nowhere. What it does not reach: a product's
+own function that takes a `Duration` as its patience, which a test hands a
+value of its subject, and the desktop test kit's `picture` and `layout`
+waits, whose own tests reach their failure at once with a bound of zero --
+review holds both;
+rule 36 by construction, in the `clippy` stage: the standard library's ways
+for the test process to give a file an execute bit -- `PermissionsExt`'s
+`from_mode` and `set_mode`, `OpenOptionsExt::mode`, and `std::fs::copy`,
+which keeps a program's mode -- are refused everywhere by their rows of
+`ci/owners.tsv`; a test gives a file or a directory its mode through
+`atomos_testkit::mode`, which fails the test that gives anything but a
+directory an execute bit, writes a file it starts through
+`atomos_testkit::executable::write` and copies a program by
+`executable::alone`; a product that sets a mode itself -- a secret its
+owner's alone, a socket its group's, a file of the image it lays out -- says
+why in an `expect`. A mode copied from another file's own metadata, which
+names no mode, atomos-syscall's own calls that take a mode, and a file the
+test process makes executable by any other means are beyond it, and review
+holds them. Rule 37's port found free and given up is made impossible by
+construction, in the `clippy` stage: the standard library's `local_addr` of
+a listener and of a datagram socket is refused by its rows of the owner
+table everywhere but in `atomos_testkit::port` and a product's own server
+that binds port 0 and says the address it got, each saying why in an
+`expect`; a test reads a port through `atomos_testkit::port::Port`, which
+holds a duplicate of the socket's descriptor and so keeps the socket bound
+while it lives, wherever the socket itself was moved or dropped -- a port
+read from a socket bound to port 0 and handed to a server while its `Port`
+lives fails that server's bind at once, never racing another test. A
+connection's own end, `TcpStream::local_addr`, is no port found free and is
+not refused. What it does not reach: a number copied out of a `Port` --
+a `Port` that is a temporary of the statement taking its number among
+them -- and used after the `Port` is dropped, which review holds.
+Rule 35's bound on a program run to its end is held by construction, in
+the `clippy` stage: the standard library's `Command::output`,
+`Command::status` and `Child::wait_with_output`, which wait without an end,
+are refused by their rows of the owner table everywhere but in a product's
+one way to start a program, which says why in an `expect`; a test starts
+every program through `atomos_testkit::run::command`, whose `Command`
+speaks the standard library's words and runs `output` and `status` within
+its `Timeout` category of the program's own time, ending its process group
+at the bound, and a program a test drives while it runs is waited for by
+`run::ended`, a `run::Bound` or `run::finished`. What it does not reach: a
+`Child::wait` of a program not known to have ended, which review holds.
+Rule 38
 is held by the compiler, not by this stage (its entries in `clippy.toml`,
 the `clippy` stage): a socket with no timeout is restarted after a stop, so
 what OpenSSL is handed needs no check of its own, and a TLS feature of
@@ -4878,7 +4971,10 @@ held by `atomos-config`'s breakers test, and the rest by
 `crates/atomos-modules/tests/contract.rs`: a row for every module naming the
 tests that are its oracle, its virtual-machine scenario and its fault
 injections — each a test that is there — or why it has none
-([the contract](docs/build/modules.md#the-rest-of-the-contract)).
+([the contract](docs/build/modules.md#the-rest-of-the-contract)). A test of
+another crate is one `atomos-testkit`'s `module_contract::ELSEWHERE` lists
+for it, and that crate's `tests/module_contract.rs` holds it to its own
+tests.
 
 ### Expectations derived from the configuration
 

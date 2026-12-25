@@ -92,13 +92,12 @@ fn scratch(name: &str) -> tempfile::TempDir {
 /// `contents` written to `path` for its owner alone, as OpenSSH wants a
 /// private key.
 fn private(path: &Path, contents: &str) {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)
-        .expect("made");
+    let mut file = atomos_testkit::mode::creating(
+        std::fs::OpenOptions::new().write(true).create_new(true),
+        0o600,
+    )
+    .open(path)
+    .expect("made");
     std::io::Write::write_all(&mut file, contents.as_bytes()).expect("written");
 }
 
@@ -123,7 +122,8 @@ fn run(program: &str, arguments: &[&str], at: &Path, input: Option<&[u8]>) -> (b
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(input.unwrap_or_default()).expect("written");
     }
-    let out = child.wait_with_output().expect("it ran");
+    let out = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)
+        .expect("it ran");
     (
         out.status.success(),
         format!(

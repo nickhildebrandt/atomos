@@ -82,7 +82,7 @@ fn booted_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> String {
             ..described(at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     // The whole console, kept in the run's log as its evidence.
     eprintln!("the guest booted with {line}:\n{said}");
     assert!(

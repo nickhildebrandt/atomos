@@ -412,7 +412,9 @@ const REVEALED_AT_ONCE: &str =
 const REVEALED_AT_THE_DEADLINE: &str = "no client drew within 3000 ms of the first frame";
 
 /// What the compositor says once the reveal ended, before how long it
-/// took and in how many frames: "... over 200 ms in 13 frames".
+/// took and in how many frames: "... over 200 ms in 13 frames". It says it
+/// from the presentation times of the frames it flipped, so the reveal's
+/// last frame is on the screen by the time the line is read.
 pub(crate) const PASSAGE: &str = "the content was revealed over ";
 
 /// Whether `said` holds the compositor's word that it reveals the session:
@@ -428,10 +430,6 @@ fn says_revealed(said: &str) -> bool {
 /// the text console that wipes the firmware's logo (measurement 0187).
 const CONSOLE_TAKEN: &str = "Console: switching to colour frame buffer device";
 
-/// How long the screen is watched after the compositor said it reveals
-/// the session: the reveal's 200 ms and a margin for a loaded VM.
-const AFTER_THE_REVEAL: Duration = Duration::from_secs(3);
-
 /// The side of the square cells a picture is compared in, in pixels: what
 /// changed is kept by cell, so that the logo's own place is judged once
 /// the compositor has said where it is, and the firmware's own text in a
@@ -439,28 +437,26 @@ const AFTER_THE_REVEAL: Duration = Duration::from_secs(3);
 /// for the logo changing.
 const CELL: usize = 32;
 
-/// The longest the screen may be black at the compositor's mode set, on
-/// QEMU's standard VGA alone: `bochs-drm` sets a mode by enabling the
-/// display anew, which QEMU answers by clearing the first screen of video
-/// memory (`hw/display/vga.c`, without `VBE_DISPI_NOCLEARMEM`), the frame
-/// that set the mode with it where it lies there; the compositor draws it
-/// again at once (`kms/mod.rs`), and the screen is black until that frame's
-/// flip. Measured from the first black picture to the next that is not:
-/// two frames of the software rasteriser on the reference VM, which drew
-/// three in 621 ms (measurement 0187). A GPU that keeps a buffer through a
-/// mode set shows none: [`black_allowed`].
-const BLACK_AT_THE_MODE_SET: Duration = Duration::from_millis(600);
-
-/// How long the screen may be black at the compositor's mode set on
-/// `display`: [`BLACK_AT_THE_MODE_SET`] on QEMU's standard VGA, which
-/// clears its video memory there; nothing on a virtio GPU, which scans out
-/// the buffer the compositor drew and clears none.
-fn black_allowed(display: machine::Display) -> Duration {
-    if display == machine::Display::Vga {
-        BLACK_AT_THE_MODE_SET
-    } else {
-        Duration::ZERO
-    }
+/// Whether the screen may be black at the compositor's mode set on
+/// `display`, until the compositor's next frame is flipped: on QEMU's
+/// standard VGA, where `bochs-drm` sets a mode by enabling the display
+/// anew, which QEMU answers by clearing the first screen of video memory
+/// (`hw/display/vga.c`, without `VBE_DISPI_NOCLEARMEM`), the frame that set
+/// the mode with it where it lies there; the compositor draws it again at
+/// once (`kms/mod.rs`), and the screen is black until that frame's flip.
+/// Not on a virtio GPU, which scans out the buffer the compositor drew and
+/// clears none.
+///
+/// What is held is the order -- one run of black pictures, the first after
+/// the compositor said it serves, ended by a picture of a frame of its own
+/// ([`black_at_the_mode_set`]) -- and never how long it lasted: QEMU draws
+/// in software, so that time is the rasteriser's pace on a shared host --
+/// two frames, three of which took 621 ms on the reference VM (measurement
+/// 0187) -- and a bound on it is a claim on the hardware it holds on, real
+/// hardware's (decision 0269), not on a gate's VM (CONTRIBUTING rule 45). The
+/// pictures' times are said.
+fn black_allowed(display: machine::Display) -> bool {
+    display == machine::Display::Vga
 }
 
 /// One picture after the firmware's logo, as it is judged: when it was
@@ -595,15 +591,21 @@ fn the_session_s_lines(said: &str) -> String {
 }
 
 /// Watches the screen of `machine`, started at `started`, from power-on
-/// until [`AFTER_THE_REVEAL`] after the compositor said it reveals the
-/// session. Each picture that differs in kind from the one before -- black
-/// or not, how many cells differ, revealed or not -- is kept in `at`, the
-/// test's directory, named by its time, for a failure's reader.
+/// until the first picture taken after the compositor's word that the
+/// reveal ended ([`PASSAGE`]) was read: that word comes once the reveal's
+/// last frame was on the screen, so the picture after it shows the session
+/// revealed -- the event, where a window of seconds after the reveal began
+/// was a guess that load could outrun. Each picture that differs in kind
+/// from the one before -- black or not, how many cells differ, revealed or
+/// not -- is kept in `at`, the test's directory, named by its time, for a
+/// failure's reader. Waited for within a boot's category, a liveness
+/// bound (CONTRIBUTING rule 35).
 pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> FromPowerOn {
     let deadline = started + Timeout::Boot.duration();
     let mut logo: Option<(Picture, Duration)> = None;
     let mut taken = Vec::new();
-    let mut revealed: Option<Instant> = None;
+    // Whether the reveal's end had been read before this picture was taken.
+    let mut ended = false;
     loop {
         let picture = machine
             .screen()
@@ -646,7 +648,7 @@ pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> F
                     )
                 };
                 if taken.last().is_none_or(|last| kind(last) != kind(&this)) {
-                    let _kept = std::fs::copy(
+                    let _kept = atomos_testkit::mode::copied(
                         at.join("screen.ppm"),
                         at.join(format!("picture-{:09.3}.ppm", when.as_secs_f64())),
                     );
@@ -654,10 +656,7 @@ pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> F
                 taken.push(this);
             }
         }
-        if revealed.is_none() && revealing {
-            revealed = Some(Instant::now());
-        }
-        if revealed.is_some_and(|when| when.elapsed() >= AFTER_THE_REVEAL) {
+        if ended {
             let (logo, logo_at) = logo.unwrap_or_else(|| {
                 panic!(
                     "the firmware's logo was never on the screen\n{}",
@@ -672,9 +671,10 @@ pub(crate) fn from_power_on(machine: &Machine, started: Instant, at: &Path) -> F
                 said,
             };
         }
+        ended = said.contains(PASSAGE);
         assert!(
             Instant::now() < deadline,
-            "the compositor never revealed the session\n{}\n{}\n{}",
+            "the compositor never said it revealed the session to its end\n{}\n{}\n{}",
             timeline(&taken),
             the_session_s_lines(&said),
             tail(&said)
@@ -709,13 +709,13 @@ pub(crate) fn said_at(said: &str, marker: &str) -> Option<Duration> {
         .and_then(atomos_testkit::timed::kernel_time)
 }
 
-/// The pictures that were black where the compositor set the mode, for no
-/// longer than `allowed` ([`black_allowed`]): the first black ones in a row after it
-/// said it serves, where the next picture came within the bound of the
-/// first -- a reveal from the first frame is under way by then, and no
-/// frame of it is black. Any other black picture is a black
-/// frame.
-fn black_at_the_mode_set(taken: &[Taken], allowed: Duration) -> Vec<Duration> {
+/// The pictures that were black where the compositor set the mode, where
+/// it may be ([`black_allowed`]): the first black ones in a row after it
+/// said it serves, ended by a picture that is not black -- the frame it drew
+/// again, flipped; a reveal from the first frame is under way by then, and
+/// no frame of it is black. Any other black picture is a black frame, and
+/// so is a run no picture of the compositor's own ends.
+fn black_at_the_mode_set(taken: &[Taken], allowed: bool) -> Vec<Duration> {
     let Some(first) = taken.iter().position(|taken| taken.serving && taken.black) else {
         return Vec::new();
     };
@@ -723,8 +723,7 @@ fn black_at_the_mode_set(taken: &[Taken], allowed: Duration) -> Vec<Duration> {
         .iter()
         .position(|taken| !taken.black)
         .map_or(taken.len(), |after| first + after);
-    let ended = taken.get(end).map_or(Duration::MAX, |taken| taken.at);
-    if allowed.is_zero() || ended.saturating_sub(taken[first].at) > allowed {
+    if !allowed || end == taken.len() {
         return Vec::new();
     }
     taken[first..end].iter().map(|taken| taken.at).collect()
@@ -747,7 +746,7 @@ fn black_at_the_mode_set(taken: &[Taken], allowed: Duration) -> Vec<Duration> {
 /// said 531 ms later). Where the compositor waits for a client of its own,
 /// whose word reveals the session, a picture with the logo changed before
 /// that word was read is a change before the reveal as well.
-fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str, allowed: Duration) {
+fn the_logo_held_until_the_reveal(watched: &FromPowerOn, logo_line: &str, allowed: bool) {
     let said = &watched.said;
     let (width, height, x, y) =
         logo_place(logo_line).unwrap_or_else(|| panic!("no place in {logo_line:?}"));
@@ -840,9 +839,10 @@ pub(crate) fn handed_over_from_the_firmware(watched: &FromPowerOn, display: mach
         tail(said)
     );
     println!(
-        "{} black picture(s) at the compositor's mode set on {display:?}, {allowed:?} allowed: \
-         {cleared:?}",
-        cleared.len()
+        "{} black picture(s) at the compositor's mode set on {display:?}, which {} its video \
+         memory there: {cleared:?}",
+        cleared.len(),
+        if allowed { "clears" } else { "keeps" }
     );
     the_logo_held_until_the_reveal(watched, logo_line, allowed);
     // The reveal is a passage, not a cut: the compositor flipped its first
@@ -1005,7 +1005,7 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
         "kill -TERM \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor asked to stop",
     );
-    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+    let said = plain(&machine.waiting_for(Timeout::Boot, |said| {
         let said = plain(said);
         said.contains(LEFT) || said.contains(NOT_LEFT)
     }));
@@ -1311,8 +1311,7 @@ impl Hostile {
     /// Ends the login, and with it the client.
     fn hang_up(mut self) {
         drop(self.requests);
-        let _killed = self.login.kill();
-        let _ = self.login.wait();
+        atomos_testkit::run::stopped(&mut self.login);
     }
 }
 
@@ -1488,8 +1487,7 @@ fn a_flood_is_ended(machine: &Machine, port: u16, key: &Path, at: &Path) -> u32 
         writer.join().expect("the writer"),
         std::io::ErrorKind::BrokenPipe
     );
-    let _killed = login.kill();
-    let _ = login.wait();
+    atomos_testkit::run::stopped(&mut login);
     said_on_the_console(
         machine,
         &format!("the client of process {pid} was disconnected: "),
@@ -1875,7 +1873,7 @@ fn until_answered(machine: &Machine, (name, since): (&str, usize), lines: &[&str
             .find(|line| line.contains(&tag) && lines.iter().any(|wanted| line.contains(wanted)))
             .map(str::to_owned)
     };
-    let said = machine.waiting_for(Timeout::Start.duration(), |said| answered(said).is_some());
+    let said = machine.waiting_for(Timeout::Start, |said| answered(said).is_some());
     let line = answered(&said)
         .unwrap_or_else(|| panic!("{name} said none of {lines:?}:\n{}", tail(&plain(&said))));
     println!("{line}");
@@ -2009,9 +2007,14 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
 /// opens it, each step held to its reference picture. Files calls the Text
 /// Editor's `org.freedesktop.Application.Open`; the bus starts the Text
 /// Editor by its own unit, as its file of the session bus names it -- the
-/// name's owner runs in that unit, without the loader's variable -- within
-/// the 25 s a launcher waits, and the Text Editor shows the file: its
-/// session names it, and its window is held to its reference picture.
+/// name's owner runs in that unit, without the loader's variable -- and the
+/// Text Editor shows the file: its session names it, and its window is
+/// held to its reference picture. How long the bus took to start it is
+/// said, never judged: a launcher gives an app GDBus's default 25 s
+/// (decision 0239), and in QEMU, which draws in software on a shared host,
+/// an app's start is the host's pace -- a bound on it is a claim on real
+/// hardware, the test laptop's, while this test holds the order and
+/// waits within its categories (CONTRIBUTING rule 45).
 pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u16, key: &Path) {
     const EDITOR: &str = "de.ts13.atomos.TextEditor";
     const FILES: &str = "de.ts13.atomos.Files";
@@ -2070,11 +2073,6 @@ pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u
     println!(
         "Files opened the note in the Text Editor in {:.1} s, the bus starting it",
         answered.as_secs_f64()
-    );
-    // A launcher waits GDBus's default 25 s for the answer (decision 0239).
-    assert!(
-        answered < Duration::from_secs(25),
-        "Files would have given up on the Text Editor"
     );
     ran_in_its_unit(port, key, EDITOR, &editor);
     let session = format!("~/.local/share/{EDITOR}/session.json");
@@ -2428,14 +2426,17 @@ fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Picture {
     arranged
 }
 
-/// The longest the overview may take from Super to resting wholly open on
-/// a build VM's software rasteriser, its passage of 200 ms drawn at the
-/// two or three frames that rasteriser manages in that time. It bounds the
-/// time to rest; it does not reproduce the stall the passage had before
-/// block shellpolish (porting record D-34), which the window test
-/// `the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session`
-/// shows: here other clients' commits may wake the compositor as well.
-const OVERVIEW_WITHIN: Duration = Duration::from_secs(5);
+/// How long the overview is waited for from Super to resting wholly open:
+/// an answer's category, a liveness bound (CONTRIBUTING rule 35) that a passage
+/// which stalls and is never woken reaches. How long it took is said,
+/// never judged: its passage of 200 ms is drawn at the two or three frames
+/// a build VM's software rasteriser manages, at a shared host's pace, and
+/// a bound on the time to rest is a claim on real hardware, the test
+/// laptop's (CONTRIBUTING rule 45). The stall the passage had before block
+/// shellpolish (porting record D-34) is the window test
+/// `the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session`'s:
+/// here other clients' commits may wake the compositor as well.
+const OVERVIEW_WITHIN: Timeout = Timeout::Answer;
 
 /// The screen, taken as often as QEMU answers, from `since` until it shows
 /// what `done` looks for or `within` passed: answers each picture's time
@@ -2445,11 +2446,11 @@ fn watched(
     machine: &Machine,
     from: &Picture,
     since: Instant,
-    within: Duration,
+    within: Timeout,
     done: impl Fn(&Picture) -> bool,
 ) -> (Vec<(Duration, f64)>, bool) {
     let mut taken = Vec::new();
-    while since.elapsed() < within {
+    while since.elapsed() < within.duration() {
         let now = machine
             .screen()
             .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
@@ -2519,7 +2520,8 @@ pub(crate) fn the_overview_and_the_switcher(machine: &Machine, port: u16, key: &
     );
     assert!(
         open,
-        "the overview did not come to rest open within {OVERVIEW_WITHIN:?}\n{}",
+        "the overview did not come to rest open within {:?}, {OVERVIEW_WITHIN:?}'s bound\n{}",
+        OVERVIEW_WITHIN.duration(),
         tail(&plain(&machine.said()))
     );
     let overview = settled(machine, "the overview");

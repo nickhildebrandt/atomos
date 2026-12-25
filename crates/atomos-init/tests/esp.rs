@@ -1030,9 +1030,11 @@ fn a_small_esp() -> (u64, Vec<(u64, Vec<u8>)>) {
 }
 
 proptest::proptest! {
-    // Fewer than the tier's count: each case writes a volume of its own, and
-    // the fuzz target repair_esp runs the long search.
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+    #![proptest_config(atomos_testkit::property::cases(
+        64,
+        "fewer than the tier's count: each case writes a volume of its own, and the fuzz \
+         target repair_esp runs the long search"
+    ))]
 
     #[test]
     fn a_damaged_esp_is_read_and_repaired_without_a_panic(

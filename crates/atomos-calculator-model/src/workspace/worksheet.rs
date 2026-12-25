@@ -743,6 +743,10 @@ fn write_atomically(path: &Path, text: &str) -> Result<(), Error> {
     {
         return Err(failed(source));
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a worksheet is made new, its owner's alone at 0600: a document, never a program"
+    )]
     let written = fs::OpenOptions::new()
         .write(true)
         .create_new(true)

@@ -286,6 +286,10 @@ fn report(journal: &Journal<'_>, unheard: Duration, demoted: &[Demoted], refuse:
 
 /// The canary: cheeps into `song` every `cheep`, at the time `clock`
 /// says, until `stop` ends.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the canary cheeps every `cheep`, its own period, until it is told to stop"
+)]
 pub(crate) fn sing(song: &Song, cheep: Duration, clock: fn() -> Instant, stop: &Receiver<()>) {
     song.cheep(clock());
     while stop.recv_timeout(cheep) == Err(RecvTimeoutError::Timeout) {
@@ -297,6 +301,10 @@ pub(crate) fn sing(song: &Song, cheep: Duration, clock: fn() -> Instant, stop: &
 /// says, until `stop` ends, and demotes every thread `guard` holds by
 /// `scheduler` where the canary starved, said to `journal` where the
 /// refusal begins.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the watchdog looks every `cheep`, the canary's own period, until it is told to stop"
+)]
 pub(crate) fn watch(
     (scheduler, clock): (&dyn Scheduler, fn() -> Instant),
     song: &Song,

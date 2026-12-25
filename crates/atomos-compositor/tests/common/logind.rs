@@ -216,7 +216,7 @@ impl FakeLogind {
         let address = bus.address().to_owned();
         let kept = Arc::clone(&logged);
         let thread = std::thread::spawn(move || play(&address, &keeping, &kept, &heard, &ready));
-        started.recv_timeout(PATIENCE).expect("logind on the bus");
+        atomos_testkit::waited::received(&started, Timeout::Start).expect("logind on the bus");
         Self {
             logged,
             say: Some(say),

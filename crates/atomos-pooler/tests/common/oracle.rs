@@ -159,7 +159,9 @@ impl Postgres {
             .logs()
             .contains("database system is ready to accept connections")
         {
-            if let Ok(Some(status)) = self.child.try_wait() {
+            if atomos_testkit::run::has_ended(&self.child).unwrap_or(false)
+                && let Ok(status) = atomos_testkit::run::reaped(&mut self.child, Timeout::Answer)
+            {
                 panic!(
                     "PostgreSQL ended with {status} before it listened: {}",
                     self.logs()
@@ -244,8 +246,7 @@ impl Postgres {
         self.child
             .kill()
             .unwrap_or_else(|error| panic!("unshare is killed: {}", said(&error)));
-        self.child
-            .wait()
+        atomos_testkit::run::reaped(&mut self.child, Timeout::Answer)
             .unwrap_or_else(|error| panic!("unshare ends: {}", said(&error)));
     }
 }

@@ -326,6 +326,10 @@ pub fn kept_offset(
 
 /// `offset` written to `path`, readable by the service alone, whole or
 /// not at all.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the offset kept is the service's alone at 0600"
+)]
 fn keep(path: &std::path::Path, offset: &Offset) -> Result<(), std::io::Error> {
     use std::os::unix::fs::OpenOptionsExt as _;
     let partial = path.with_extension("partial");

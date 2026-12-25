@@ -61,7 +61,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     // before sysinit.target, nothing asked and no credential the keyring
     // opens it by, sealed again in full -- into the directory Setup made,
     // which the unit that makes one leaves -- and the TPM's mark left.
-    let said = plain(&machine.waiting_for(Timeout::Boot.duration() * 2, |said| {
+    let said = plain(&machine.waiting_for(Timeout::Scenario, |said| {
         let said = plain(said);
         said.contains(STAGED_BY_THE_STAND_IN)
             && after_the_last(&said, STAGED_BY_THE_STAND_IN).contains("TESTD summary")
@@ -95,7 +95,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     // alone, nothing sealed again, and marked good.
     let publishing = Sealed::publishing(&sealed.second, port);
     let second = starting(&sealed.second.version);
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+    let said = plain(&machine.waiting_for(Timeout::Scenario, |said| {
         after_the_last(&plain(said), &second).contains("TESTD summary")
     }));
     let booted = after_the_last(&said, &second);
@@ -117,13 +117,11 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     // The third, spoiled past its parity: each try fails, and after three
     // the second starts again and opens the vault as before.
     let publishing = Sealed::publishing(&sealed.third, port);
-    let said = plain(
-        &machine.waiting_for(Timeout::Scenario.duration() * 4, |said| {
-            let said = plain(said);
-            said.matches(ON_TRIAL).count() >= 3
-                && after_the_last(&said, ON_TRIAL).contains("TESTD summary")
-        }),
-    );
+    let said = plain(&machine.waiting_for(Timeout::Acceptance, |said| {
+        let said = plain(said);
+        said.matches(ON_TRIAL).count() >= 3
+            && after_the_last(&said, ON_TRIAL).contains("TESTD summary")
+    }));
     let back = after_the_last(&said, ON_TRIAL);
     assert!(back.contains(&second), "{}", tail(back));
     assert!(back.contains(HANDED_IN_FULL), "{}", tail(back));
@@ -136,7 +134,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         "{publication}"
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .expect("the machine shut down");
     drop(machine);
 
@@ -144,7 +142,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     // -- and opens nothing; the keyring opens nothing either, asks for
     // nothing, says how the vault is recovered, and the machine stops.
     let Started { machine, .. } = sealed.started(&at, &the_firmware(&at, true));
-    let refused = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+    let refused = plain(&machine.waiting_for(Timeout::Boot, |said| {
         plain(said).contains("reboot: System halted")
     }));
     for line in [

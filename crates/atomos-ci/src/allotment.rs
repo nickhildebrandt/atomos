@@ -196,6 +196,10 @@ impl Bank {
     /// # Errors
     ///
     /// What the jobserver answered a request with.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the tokens are waited for until the caller's deadline, the rest of it each time one arrives: a bound the caller hands in"
+    )]
     pub fn waited(
         &mut self,
         count: usize,

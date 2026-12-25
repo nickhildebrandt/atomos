@@ -118,6 +118,10 @@ pub fn read(path: &Path) -> Result<Option<Moment>, Error> {
 /// [`Error::Unbounded`] for a time outside the image's dates, which is not
 /// written; [`Error::Unwritten`] where the file cannot be made or its time
 /// set.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the saved clock's own mode, readable by every reader and executable by none, set on the file itself as the service's umask masks it (CONTRIBUTING.md §5d rule 36)"
+)]
 pub fn write(path: &Path, at: SystemTime, bounds: Bounds) -> Result<(), Error> {
     let moment = moment(at);
     bounds
@@ -315,7 +319,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("clock");
         std::fs::write(&path, "").expect("made");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("0600");
+        atomos_testkit::mode::set(&path, 0o600).expect("0600");
         write(&path, at(TODAY, 0), Bounds::of_the_image(EPOCH)).expect("saved");
         let mode = std::fs::metadata(&path)
             .expect("the file")
@@ -386,7 +390,7 @@ mod tests {
         );
         // Nor is one written through: the file it names keeps its mode and
         // its time.
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("set");
+        atomos_testkit::mode::set(&file, 0o600).expect("set");
         let before = std::fs::metadata(&file)
             .expect("there")
             .modified()

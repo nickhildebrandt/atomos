@@ -342,7 +342,8 @@ fn a_test_s_files_are_placed_on_the_pool_s_dataset_just_before_it_is_asked() {
         "tests/readings.csv",
         "tests/readings.sha256",
     ] {
-        std::fs::copy(Path::new(PLACED).join(file), project.join(file)).expect("the fixture");
+        atomos_testkit::mode::copied(Path::new(PLACED).join(file), project.join(file))
+            .expect("the fixture");
     }
     let (said, passed) = atomos_test(&project.join("placed.atomos.yaml"), &at);
     assert!(passed, "the claims did not all hold:\n{said}");

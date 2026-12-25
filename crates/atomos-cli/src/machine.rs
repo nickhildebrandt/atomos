@@ -1102,10 +1102,12 @@ mod tests {
     }
 
     proptest::proptest! {
-        // Each case assembles, checks and binds a whole machine of up to
-        // three sessions; 64 of them reach every binding and every
-        // acknowledgement of each network within a test's time.
-        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+        #![proptest_config(atomos_testkit::property::cases(
+            64,
+            "each case assembles, checks and binds a whole machine of up to three sessions; \
+             64 of them reach every binding and every acknowledgement of each network within \
+             a test's time"
+        ))]
 
         /// REQ: A-7, M4.29, Q-547's answer -- on a machine of one to three
         /// PPPoE sessions, each bound untagged, tagged, on a bond of its own

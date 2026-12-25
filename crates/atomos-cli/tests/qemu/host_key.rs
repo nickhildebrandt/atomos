@@ -71,7 +71,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         });
         let said = plain(&machine.until(
             &["TESTD summary", "Reached target multi-user.target"],
-            Timeout::Boot.duration(),
+            Timeout::Boot,
         ));
         it_handed_over(&said);
         for claim in KEPT_CLAIMS {
@@ -88,7 +88,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         // And no key of another kind: the machine has the one.
         let others = host_keys_at(port, "rsa,ecdsa", Timeout::Boot.duration());
         machine
-            .power_off(Timeout::Boot.duration())
+            .power_off(Timeout::Boot)
             .unwrap_or_else(|why| panic!("{why}"));
         assert_eq!(keys.len(), 1, "one Ed25519 host key: {keys:?}");
         assert!(keys[0].starts_with("ssh-ed25519 "), "{keys:?}");
@@ -154,7 +154,7 @@ fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
         let signed = host_keys_at(port, "ed25519", Timeout::Boot.duration());
         assert_eq!(signed, key, "not signed with the same key after: {act}");
     }
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = plain(&machine.ask_again(Timeout::Scenario));
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }

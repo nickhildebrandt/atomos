@@ -20,7 +20,6 @@ use std::ffi::{OsStr, OsString};
 use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd, RawFd};
 use std::os::unix::net::UnixStream;
-use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -35,6 +34,7 @@ use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::{Pid, Signal};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -273,9 +273,7 @@ fn parent(layers: &[String]) -> ! {
         let _ = std::io::BufReader::new(&reading).read_line(&mut line);
         let _ = sender.send(line);
     });
-    let said = receiver
-        .recv_timeout(Timeout::Answer.duration())
-        .unwrap_or_default();
+    let said = atomos_testkit::waited::received(&receiver, Timeout::Answer).unwrap_or_default();
     let process = process_of(&helper);
     let _ = write!(std::io::stdout().lock(), "{process} {said}");
     std::process::exit(0)
@@ -687,7 +685,7 @@ fn said(channel: &UnixStream, helper: &mut Helper) -> Option<String> {
         let _ =
             sender.send((!line.is_empty()).then(|| String::from_utf8_lossy(&line).into_owned()));
     });
-    let Ok(said) = receiver.recv_timeout(Timeout::Answer.duration()) else {
+    let Ok(said) = atomos_testkit::waited::received(&receiver, Timeout::Answer) else {
         let ended = helper.end();
         panic!(
             "the probe said nothing within {:?}: {ended:?}",
@@ -856,7 +854,8 @@ fn landlock_refuses_a_tcp_connection_and_without_it_it_is_made() -> Result<(), F
     // Bound by the test and held while the probe connects: the kernel's
     // port, the test's alone (§5d rule 37).
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bound");
-    let port = listener.local_addr().expect("its port").port().to_string();
+    let bound = Port::of_listener(&listener).expect("its port");
+    let port = bound.number().to_string();
     let broken = breaker(
         &["connect", &port],
         "privileges,access",

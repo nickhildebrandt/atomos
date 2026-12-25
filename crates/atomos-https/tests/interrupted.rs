@@ -30,6 +30,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{Client, Server, Uninterrupted};
+use atomos_testkit::port::Port;
 use atomos_testkit::published::{Document, Published};
 use atomos_testkit::timeout::Timeout;
 
@@ -204,7 +205,7 @@ impl Drop for Stopper {
         // The shell reads to the end of what it is sent: it finishes a stop
         // it began, continuing the process, before it ends.
         drop(self.asking.take());
-        let _ = self.shell.wait();
+        let _ = atomos_testkit::run::reaped(&mut self.shell, Timeout::Answer);
     }
 }
 
@@ -230,8 +231,8 @@ fn server_and_client() -> (Arc<Server>, Client) {
 
 /// A connection to `listener`, and the one it accepted.
 fn connected(listener: &TcpListener) -> (TcpStream, TcpStream) {
-    let client =
-        TcpStream::connect(listener.local_addr().expect("its address")).expect("connected");
+    let listening = Port::of_listener(listener).expect("its port");
+    let client = TcpStream::connect(listening.address()).expect("connected");
     let (accepted, _) = listener.accept().expect("accepted");
     (client, accepted)
 }
@@ -280,9 +281,8 @@ fn a_stop_ends_a_handshake_over_a_bare_socket_on_either_side() {
                 .map_err(|error| atomos_error::said(&error))
         }
     });
-    let thread = heard
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the server's thread");
+    let thread =
+        atomos_testkit::waited::received(&heard, Timeout::Answer).expect("the server's thread");
     stopper.when_reading(&thread);
     let server_said = serving.join().expect("the server's thread ends");
     // The server has ended; what the client makes of that is its own.
@@ -299,9 +299,8 @@ fn a_stop_ends_a_handshake_over_a_bare_socket_on_either_side() {
             .map(drop)
             .map_err(|error| atomos_error::said(&error))
     });
-    let thread = heard
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the client's thread");
+    let thread =
+        atomos_testkit::waited::received(&heard, Timeout::Answer).expect("the client's thread");
     stopper.when_reading(&thread);
     drop(accepted);
     let answered = asked.join().expect("the client's thread ends");
@@ -342,9 +341,8 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
             Ok::<_, String>(())
         }
     });
-    let thread = heard
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the server's thread");
+    let thread =
+        atomos_testkit::waited::received(&heard, Timeout::Answer).expect("the server's thread");
     stopper.when_reading(&thread);
     let mut word = [0_u8; 4];
     let asked = client
@@ -364,7 +362,8 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
 
     // This crate's client, waiting for the server's hello, which is held
     // back until the stops are done: the page fetched.
-    let port = listener.local_addr().expect("its address").port();
+    let listening = Port::of_listener(&listener).expect("its port");
+    let port = listening.number();
     let config = ureq::Agent::config_builder().timeout_global(Some(Timeout::Answer.duration()));
     let agent = atomos_https::agent_trusting_only(config, server.certificate()).expect("an agent");
     let (said, heard) = mpsc::channel();
@@ -376,9 +375,8 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
             .and_then(|mut answer| answer.body_mut().read_to_string())
             .map_err(|error| format!("the fetch: {}", atomos_error::said(&error)))
     });
-    let thread = heard
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the client's thread");
+    let thread =
+        atomos_testkit::waited::received(&heard, Timeout::Answer).expect("the client's thread");
     let (accepted, _) = listener.accept().expect("the client's connection");
     stopper.when_reading(&thread);
     let server_said = server

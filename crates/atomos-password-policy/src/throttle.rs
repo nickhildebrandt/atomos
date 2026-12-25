@@ -341,6 +341,10 @@ impl Throttle {
         let text = written(&self.runs);
         // Readable by the daemon alone: who failed to log in, and when, is
         // nobody else's to read.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "who failed to log in is the daemon's alone to read, at 0600"
+        )]
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create(true)

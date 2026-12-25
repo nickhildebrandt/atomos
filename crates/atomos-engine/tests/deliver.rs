@@ -1496,10 +1496,12 @@ fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
 }
 
 proptest::proptest! {
-    // Fewer than the tier's count: each case builds a test image whole and
-    // reads both archives back, and the sets of files it draws differ in
-    // count, depth and mode within the first few dozen.
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(32))]
+    #![proptest_config(atomos_testkit::property::cases(
+        32,
+        "fewer than the tier's count: each case builds a test image whole and reads both \
+         archives back, and the sets of files it draws differ in count, depth and mode within \
+         the first few dozen"
+    ))]
 
     /// Roadmap M3.151, decision 0277 §4 and Q-146: the files an operator's
     /// tests place are in the test's layer, each below the daemon's own
@@ -2301,8 +2303,7 @@ impl SoftwareTpm {
 
 impl Drop for SoftwareTpm {
     fn drop(&mut self) {
-        let _ = self.emulator.kill();
-        let _ = self.emulator.wait();
+        atomos_testkit::run::stopped(&mut self.emulator);
     }
 }
 

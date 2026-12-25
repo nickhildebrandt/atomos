@@ -92,7 +92,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &world_at,
         &world_described,
     );
-    let standing = world.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = world.until(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand as the router's world:\n{}",
@@ -105,7 +105,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     );
     let router_said = plain(&router.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     // The client once the router answers, so that what it is handed is the
     // router's and not a timeout's.
@@ -116,7 +116,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     );
     let client_said = plain(&client.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
 
     for said in [&router_said, &client_said] {
@@ -139,7 +139,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // stands no more.
     let stood = world.until(
         &["TESTD probed summary", "TESTD probed nothing"],
-        Timeout::Scenario.duration(),
+        Timeout::Scenario,
     );
     assert!(
         stood.contains("TESTD probed summary 0 answered, 0 failed"),

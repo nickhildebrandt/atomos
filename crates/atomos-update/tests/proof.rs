@@ -261,11 +261,7 @@ fn a_manifest_that_does_not_read_proves_nothing() {
     std::fs::remove_dir(machine.path(&manifest_at())).expect("taken away");
     kept(&machine, |_| {});
     let mode = |mode| {
-        std::fs::set_permissions(
-            machine.path(&manifest_at()),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("set");
+        atomos_testkit::mode::set(machine.path(&manifest_at()), mode).expect("set");
     };
     mode(0o000);
     let unread = unproven(&machine);

@@ -9,7 +9,9 @@
 //! that every test of a binary may call it, in any order.
 
 use std::sync::{Condvar, Mutex, Once};
-use std::time::Instant;
+use std::time::Duration;
+
+use crate::timeout::Timeout;
 
 /// Every line logged at `debug` or louder, with its level, in the order it
 /// was.
@@ -42,25 +44,30 @@ pub fn heard() -> Vec<(tracing::Level, String)> {
     HEARD.lock().expect("what was heard").clone()
 }
 
-/// Whether a line `matching` is heard by `until` -- a deadline a
-/// [`Timeout`](crate::timeout::Timeout) sets: at once where one was heard
-/// already, and otherwise as soon as one is said -- an event waited for,
-/// never a while (§5d rule 44): what a sandbox's programs print, say, which
-/// their build logs from a thread of its own.
+/// Whether a line `matching` is heard within `within`: at once where one
+/// was heard already, and otherwise as soon as one is said -- an event
+/// waited for, never a while (§5d rule 44): what a sandbox's programs
+/// print, say, which their build logs from a thread of its own.
 ///
 /// # Panics
 ///
 /// Where a test panicked while it held what was heard.
 #[must_use]
-pub fn awaited(matching: impl Fn(&str) -> bool, until: Instant) -> bool {
+pub fn awaited(matching: impl Fn(&str) -> bool, within: Timeout) -> bool {
+    awaited_by(matching, within.duration())
+}
+
+/// [`awaited`] with a bound of any length: its tests show a bound of none,
+/// which no category is.
+fn awaited_by(matching: impl Fn(&str) -> bool, bound: Duration) -> bool {
     let heard = |held: &Vec<(tracing::Level, String)>| held.iter().any(|(_, line)| matching(line));
-    let (held, _) = SAID
-        .wait_timeout_while(
-            HEARD.lock().expect("what was heard"),
-            until.saturating_duration_since(Instant::now()),
-            |held| !heard(held),
-        )
-        .expect("what was heard");
+    let (held, _) = crate::waited::notified_by(
+        &SAID,
+        HEARD.lock().expect("what was heard"),
+        bound,
+        |held| !heard(held),
+    )
+    .expect("what was heard");
     heard(&held)
 }
 
@@ -104,9 +111,10 @@ impl tracing::Subscriber for Heard {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
+    use std::time::Duration;
 
-    use super::{awaited, heard, listen};
+    use super::{awaited, awaited_by, heard, listen};
+    use crate::timeout::Timeout;
 
     #[test]
     fn a_line_is_heard_with_its_level_and_a_span_is_no_line() {
@@ -119,44 +127,56 @@ mod tests {
         span.record("step", "apt");
         {
             let _inside = span.enter();
-            tracing::info!(step = "apt", "heard: a line from inside a span");
+            tracing::info!(step = "apt", "heard here: a line from inside a span");
         }
-        tracing::debug!("heard: quiet, and still heard");
-        tracing::trace!("heard: too quiet to keep");
+        tracing::debug!("heard here: quiet, and still heard");
+        tracing::trace!("heard here: too quiet to keep");
         let said: Vec<(tracing::Level, String)> = heard()
             .split_off(before)
             .into_iter()
-            .filter(|(_, line)| line.starts_with("heard: "))
+            // Its own lines alone: the other tests of the binary, on threads
+            // of their own, are heard meanwhile.
+            .filter(|(_, line)| line.starts_with("heard here: "))
             .collect();
         assert_eq!(
             said,
             [
                 (
                     tracing::Level::INFO,
-                    "heard: a line from inside a span".to_owned()
+                    "heard here: a line from inside a span".to_owned()
                 ),
                 (
                     tracing::Level::DEBUG,
-                    "heard: quiet, and still heard".to_owned()
+                    "heard here: quiet, and still heard".to_owned()
                 ),
             ]
         );
     }
 
     #[test]
-    fn a_line_is_awaited_as_it_is_said_and_one_never_said_is_not() {
+    fn a_line_is_awaited_as_it_is_said_and_found_once_it_was() {
         listen();
         let said = |line: &str| line == "heard: said by another thread";
         // Said once the waiter waits, from a thread of its own; a line said
         // earlier is found at once.
-        let until = || Instant::now() + crate::timeout::Timeout::Answer.duration();
-        let waiting = std::thread::spawn(move || awaited(said, until()));
+        let waiting = std::thread::spawn(move || awaited(said, Timeout::Answer));
         let speaker = std::thread::spawn(|| tracing::info!("heard: said by another thread"));
         speaker.join().expect("said");
         assert!(waiting.join().expect("awaited"), "heard as it was said");
-        assert!(awaited(said, until()), "and afterwards");
-        // A line never said is not heard once its deadline has passed: one
-        // passed already here.
-        assert!(!awaited(|line| line == "heard: never said", Instant::now()));
+        assert!(awaited(said, Timeout::Answer), "and afterwards");
+    }
+
+    /// Verifies: REQ-CI-647. Technique: boundary. Oracle: specification.
+    ///
+    /// A line never said, awaited with a bound of none -- over as the wait
+    /// begins: it is not heard, and the wait ends at its bound rather than
+    /// going on for a line that does not come.
+    #[test]
+    fn a_line_never_said_is_not_heard_once_its_bound_is_over() {
+        listen();
+        assert!(!awaited_by(
+            |line| line == "heard: never said",
+            Duration::ZERO
+        ));
     }
 }

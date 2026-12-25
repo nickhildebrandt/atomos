@@ -66,11 +66,11 @@ fn the_vaulted_machine_booted(
     );
     let said = plain(&started.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     it_handed_over(&said);
     started
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     said
 }

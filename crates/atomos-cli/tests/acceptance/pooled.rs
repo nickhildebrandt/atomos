@@ -51,7 +51,7 @@ pub(crate) fn started_on_its_pool(
 ) -> (Machine, u16, PathBuf, String) {
     let own = pooled_built(at);
     let (machine, port) = pooled_started(at, at, &own, clock);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)
@@ -131,7 +131,7 @@ const RESTARTING: &str = "reboot: Restarting system";
 pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path) {
     let own = pooled_built(at);
     let (machine, _) = pooled_started(at, at, &own, None);
-    let creating = plain(&machine.until(&[CREATING], Timeout::Boot.duration()));
+    let creating = plain(&machine.until(&[CREATING], Timeout::Boot));
     assert!(
         creating.contains(CREATING),
         "the first start did not create its pool:\n{}",
@@ -140,7 +140,7 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    let said = plain(&machine.until(&[RESTARTING, "TESTD summary"], Timeout::Boot.duration() * 2));
+    let said = plain(&machine.until(&[RESTARTING, "TESTD summary"], Timeout::Scenario));
     assert!(
         said.contains(RESTARTING),
         "the reboot asked was not done:\n{}",
@@ -230,6 +230,7 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
 /// machine.
 fn the_zfs_answers_tests(at: &Path) -> Vec<u8> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+    // cargo builds the target where it is not built yet: as long as a build.
     let out = atomos_testkit::run::command(cargo)
         .args([
             "test",
@@ -244,6 +245,7 @@ fn the_zfs_answers_tests(at: &Path) -> Vec<u8> {
         ])
         .env("CARGO_TARGET_DIR", at.join("zfs-answers-tests"))
         .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .timeout(Timeout::Build)
         .output()
         .expect("cargo runs");
     assert!(

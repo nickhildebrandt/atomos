@@ -44,10 +44,12 @@ static SOUNDED: AtomicUsize = AtomicUsize::new(0);
 static HELD: (Mutex<(bool, bool)>, std::sync::Condvar) =
     (Mutex::new((false, false)), std::sync::Condvar::new());
 
-/// The longest a source waits in its start: shorter than a test's wait for
-/// anything, so that a window whose main thread were held by the start
-/// would see the wait over before it could look.
-pub(crate) const HOLD: std::time::Duration = std::time::Duration::from_secs(10);
+/// The longest a source waits in its start: a liveness bound (CONTRIBUTING.md
+/// section 5d, rules 35 and 45). A test that holds the starts lets them go once it has looked,
+/// so a test that passes never reaches it; it ends the wait of a window
+/// whose main thread the start holds, which nothing else would let go, and
+/// that window fails once it looks: the start no longer waits.
+pub(crate) const HOLD: atomos_testkit::timeout::Timeout = atomos_testkit::timeout::Timeout::Answer;
 
 /// Makes the cameras' sources wait in their start, or lets them go.
 pub(crate) fn hold_starts(holding: bool) {
@@ -75,8 +77,7 @@ fn waited() {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     held.1 = held.0;
-    let (mut held, _) = changed
-        .wait_timeout_while(held, HOLD, |held| held.0)
+    let (mut held, _) = atomos_testkit::waited::notified(changed, held, HOLD, |held| held.0)
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     held.1 = false;
 }
@@ -264,8 +265,7 @@ pub(crate) fn held() -> Held {
             gstreamer::PadProbeReturn::Ok
         },
     );
-    waits
-        .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
+    atomos_testkit::waited::received(&waits, atomos_testkit::timeout::Timeout::Answer)
         .unwrap_or_else(|error| {
             panic!(
                 "no frame reached the source's pad: {}",

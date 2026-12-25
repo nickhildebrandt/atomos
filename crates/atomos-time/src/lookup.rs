@@ -260,6 +260,10 @@ fn answered(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec
 
 /// The answer to `asked` over TCP (RFC 7766), each message after its
 /// length.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the time service's own connection to a resolver, bounded by the patience its caller keeps -- a product's bound, no test's (CONTRIBUTING.md §5d rule 35)"
+)]
 fn over_tcp(asked: &Query, resolver: SocketAddr, within: Duration) -> Result<Vec<IpAddr>, Error> {
     let stream = TcpStream::connect_timeout(&resolver, within)?;
     let mut stream = Uninterrupted::new(stream, within);

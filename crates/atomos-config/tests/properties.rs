@@ -256,9 +256,11 @@ fn plausible_sources() -> impl Strategy<Value = Sources> {
 }
 
 proptest! {
-    // More than the tier's count: the files are the one surface that takes
-    // input from outside the project, and a case is read in memory.
-    #![proptest_config(ProptestConfig::with_cases(512))]
+    #![proptest_config(atomos_testkit::property::cases(
+        512,
+        "more than the tier's count: the files are the one surface that takes input from \
+         outside the project, and a case is read in memory"
+    ))]
 
     /// The files are the only surface that takes input from outside the
     /// project, and a panic there is a stack trace where an error message

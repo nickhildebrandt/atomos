@@ -26,7 +26,7 @@ use atomos_ci::release::sign::{
 use atomos_ci::release::sums::{Digest, Entry};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
-use proptest::prelude::{ProptestConfig, Strategy, prop, prop_assert, prop_assert_eq};
+use proptest::prelude::{Strategy, prop, prop_assert, prop_assert_eq};
 use proptest::proptest;
 
 const PACKAGE: &str = "atomos_0.1.0~nightly.20261222-1_amd64.deb";
@@ -208,7 +208,11 @@ fn signer(exchange: PathBuf, credentials: PathBuf) -> std::thread::JoinHandle<Op
 
 /// The lane's request of `commit` from `first` and `second`, answered by a
 /// signer with `credentials` where one is given, its answer checked with
-/// the public halves in `keys`.
+/// the public halves in `keys`. The lane's patience is the product's, on
+/// the clock: a category where a signer answers, a short one where none is
+/// there -- nothing answers then however long the lane waits, so its
+/// patience ends the wait by its cause, which the tests of an absent signer
+/// assert as the lane's refusal, and load only ends it later (§5d rule 45).
 fn requested(
     root: &Path,
     commit: &str,
@@ -905,9 +909,11 @@ fn lists() -> impl Strategy<Value = Vec<Entry>> {
 }
 
 proptest! {
-    // Each case makes two signatures with openssl, an ML-DSA-87 one
-    // among them: sixteen cases keep the property within seconds.
-    #![proptest_config(ProptestConfig::with_cases(16))]
+    #![proptest_config(atomos_testkit::property::cases(
+        16,
+        "each case makes two signatures with openssl, an ML-DSA-87 one among them: \
+         sixteen cases keep the property within seconds"
+    ))]
 
     #[test]
     fn what_the_signer_signs_is_exactly_the_list_both_builders_wrote(
@@ -1228,7 +1234,12 @@ fn packaged_by(directory: &Path, script: &str) -> PathBuf {
 #[test]
 fn a_release_build_past_its_deadline_is_ended_and_leaves_no_release() {
     // Boundary of the deadline: a build of the commit's own script that
-    // sleeps past a second given to it.
+    // sleeps past a second given to it. The deadline is the build's own, on
+    // the clock, counted from the script's start; the script would sleep
+    // ten minutes, which no load brings within it, and then end as one that
+    // succeeded, so the build's word that it ran past its deadline and was
+    // ended is the deadline's cause, asserted (§5d rule 45). The whole
+    // build within a category is the liveness bound of rule 35.
     use atomos_ci::release::build::{Asked, Environment, build};
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     // It sleeps as long as a test waits for an answer at the most: a build

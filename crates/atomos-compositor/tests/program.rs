@@ -191,8 +191,7 @@ struct Killed(std::process::Child);
 impl Drop for Killed {
     fn drop(&mut self) {
         // A child already waited for is not signalled again.
-        let _killed = self.0.kill();
-        let _waited = self.0.wait();
+        run::stopped(&mut self.0);
     }
 }
 
@@ -271,7 +270,7 @@ fn its_end(mut started: Started) -> (bool, String, tempfile::TempDir) {
         run::ended(child, Timeout::Answer).expect("its end waited for"),
         "the program did not stop"
     );
-    let status = child.wait().expect("its status");
+    let status = run::reaped(child, Timeout::Answer).expect("its status");
     let said = said_to_the_end(
         &mut started.lines,
         Instant::now() + Timeout::Answer.duration(),
@@ -1095,6 +1094,31 @@ fn a_kiosk_tells_systemd_it_is_ready_and_serves_one_client_at_a_time_on_wayland_
     );
 }
 
+/// What the main thread of the process `pid` has waited for a processor
+/// since it began, as the kernel counts it (`/proc/<pid>/schedstat`, its
+/// second field, in nanoseconds).
+fn queued_for_a_processor(pid: u32) -> Duration {
+    let schedstat = std::fs::read_to_string(format!("/proc/{pid}/schedstat"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let waited = schedstat
+        .split_whitespace()
+        .nth(1)
+        .and_then(|nanoseconds| nanoseconds.parse().ok())
+        .unwrap_or_else(|| panic!("a run queue's wait in {schedstat:?}"));
+    Duration::from_nanos(waited)
+}
+
+/// Boundary of the watchdog's time, two seconds; oracle systemd's watchdog
+/// (`WatchdogSec=`, `sd_watchdog_enabled(3)`): a sign of life comes before
+/// `WATCHDOG_USEC` has passed, which the program sends every half of it.
+/// The time between two signs is counted as the program and the test
+/// spend it (CONTRIBUTING rule 45): the test's own time waiting for the second sign
+/// -- the clock less what its thread waited for a processor -- less what
+/// the program's main thread, its loop, waited for one meanwhile. A loop
+/// that stands still, or one that sends at the watchdog's time, passes the
+/// two seconds; a loaded machine's run queues do not count. That the signs
+/// are half the time apart, not sent at once, is a lower bound on the
+/// clock, which load only lengthens.
 #[test]
 fn a_watched_kiosk_tells_systemd_it_is_alive_every_half_of_the_watchdog_s_time() {
     // systemd's watchdog (WatchdogSec=, sd_watchdog_enabled(3)): told from
@@ -1103,12 +1127,22 @@ fn a_watched_kiosk_tells_systemd_it_is_alive_every_half_of_the_watchdog_s_time()
     let (program, systemd, _directory) = started_as_watched_kiosk(Some("2000000"));
     assert_eq!(systemd_was_told(&systemd), "READY=1");
     assert_eq!(systemd_was_told(&systemd), "WATCHDOG=1");
+    let pid = program.child.0.id();
     let first = std::time::Instant::now();
-    assert_eq!(systemd_was_told(&systemd), "WATCHDOG=1");
+    let queued_before = queued_for_a_processor(pid);
+    let (told, waited) = atomos_testkit::own_time::own_time(|| systemd_was_told(&systemd));
+    let queued = queued_for_a_processor(pid).saturating_sub(queued_before);
     let between = first.elapsed();
+    assert_eq!(told, "WATCHDOG=1");
     assert!(
-        between >= Duration::from_millis(500) && between < Duration::from_secs(2),
+        between >= Duration::from_millis(500),
         "{between:?} between two signs of life"
+    );
+    let own = waited.saturating_sub(queued);
+    assert!(
+        own < Duration::from_secs(2),
+        "{own:?} between two signs of life as the program and the test spent it: \
+         {between:?} by the clock, {queued:?} of it the program's loop waited for a processor"
     );
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
@@ -1182,9 +1216,8 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
     // Her manager was asked nothing by it: the first call it had is the
     // test's own, made once the program had ended.
     stop_as_the_test(&bus, "the-test.target");
-    let first = asked
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the manager was asked");
+    let first =
+        atomos_testkit::waited::received(&asked, Timeout::Answer).expect("the manager was asked");
     assert_eq!(
         first.call.body().expect("its body"),
         ["the-test.target".into(), "replace".into()]

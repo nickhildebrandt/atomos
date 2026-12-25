@@ -395,6 +395,10 @@ const KEYS: [&str; 10] = [
 /// # Errors
 ///
 /// What the system said of the write, the mode or the rename.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the record's own mode, readable by every reader of the clock's state and executable by none (CONTRIBUTING.md §5d rule 36)"
+)]
 pub fn write(path: &Path, status: &Status) -> Result<(), std::io::Error> {
     let beside = path.with_extension("new");
     std::fs::write(&beside, status.written())?;

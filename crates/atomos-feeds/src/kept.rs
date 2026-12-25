@@ -806,6 +806,10 @@ fn removed(place: &Path) -> Result<bool, std::io::Error> {
 ///
 /// What the system says, and `AlreadyExists` when something is planted
 /// beside `place` between the unlink and the creation.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a feed kept is readable by every loader at 0644: data, never a program"
+)]
 pub fn replaced(place: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     let mut beside = place.as_os_str().to_owned();
     beside.push(".new");

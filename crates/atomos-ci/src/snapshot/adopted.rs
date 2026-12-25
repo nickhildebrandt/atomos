@@ -392,6 +392,11 @@ fn linked(place: &Path, home: &Path) -> Result<(), Error> {
         let path = path.to_owned();
         move |source| Error::Written { path, source }
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the snapshot's directory is readable by every user of the machine at 0755: a \
+                  directory, never started"
+    )]
     std::fs::set_permissions(home, std::fs::Permissions::from_mode(0o755)).map_err(fail(home))?;
     let link = place.join(INDEX);
     let previous = std::fs::canonicalize(&link).ok();
@@ -768,9 +773,7 @@ done
         )
         .expect("written");
         {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500))
-                .expect("closed");
+            atomos_testkit::mode::set(&closed, 0o500).expect("closed");
         }
         let refused = refresh(&closed, &database, None, &audit).expect_err("closed");
         assert!(
@@ -855,7 +858,11 @@ done
 
     /// Verifies: REQ-CI-5. Technique: state transition -- the lock free,
     /// held by another, let go; held past the wait. Oracle: specification
-    /// -- one refresh at a time, the second waiting at most its bound.
+    /// -- one refresh at a time, the second waiting at most its bound. The
+    /// other holder is the test's own, held until the wait has ended: no
+    /// load lets the lock go first, and the bound, the refresh's own on the
+    /// clock, ends the wait by its cause -- the lock held by another --
+    /// which the test asserts (§5d rule 45).
     #[test]
     fn a_refresh_holds_the_lock_alone_and_waits_at_most_its_bound() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");

@@ -64,7 +64,7 @@ impl std::ops::Deref for Workspace {
 /// already: every build signs with them, and none builds without them. The
 /// directory and the keys the builder's alone.
 pub(crate) fn signing_keys(keys: &Path) {
-    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+    use std::os::unix::fs::DirBuilderExt as _;
 
     let policy = keys.join("pcr-policy.key");
     let key = keys.join("secure-boot-db.key");
@@ -84,7 +84,7 @@ pub(crate) fn signing_keys(keys: &Path) {
                 .as_bytes(),
         )
         .expect("the policy key");
-        std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
+        atomos_testkit::mode::set(&policy, 0o600).expect("its own");
     }
     if key.exists() {
         return;
@@ -96,9 +96,9 @@ pub(crate) fn signing_keys(keys: &Path) {
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
-    std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
+    atomos_testkit::mode::set(keys, 0o700).expect("its own");
     std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
-    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
+    atomos_testkit::mode::set(&key, 0o600).expect("its own");
     std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }
 
@@ -119,8 +119,8 @@ pub(crate) fn state() -> std::path::PathBuf {
 /// `atomos` started from `program` -- the tests' own, or a copy of it --
 /// with its state in [`state`]: the way a test starts it, so that none
 /// reads or writes the state of the person running the tests. A program a
-/// test drives while it runs, started by `Command::new` as
-/// ci/bounded-programs.tsv admits it, is handed [`state`] where it starts.
+/// test drives while it runs, started by `run::command` and waited for by
+/// `run::ended` or `run::finished`, is handed [`state`] where it starts.
 pub(crate) fn atomos(program: impl AsRef<std::ffi::OsStr>) -> Run {
     Run::new(program).env("XDG_STATE_HOME", state())
 }
@@ -310,7 +310,7 @@ pub(crate) fn copied(from: &Path, to: &Path) {
         if entry.file_type().expect("its type").is_dir() {
             copied(&path, &into);
         } else {
-            std::fs::copy(&path, &into).expect("the file");
+            atomos_testkit::mode::copied(&path, &into).expect("the file");
         }
     }
 }

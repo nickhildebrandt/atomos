@@ -11,6 +11,8 @@ use std::path::Path;
 use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::project::Trust;
 use atomos_modules::trust::bundle::{self, Bundle};
+use atomos_testkit::mode;
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 
 /// What a script says and whether it worked, run as root of a user and mount
@@ -331,7 +333,7 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     std::fs::create_dir_all(at.join("certs")).expect("a directory");
     let site = "wiki.office.example.com";
     issued(at, site);
-    std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
+    mode::copied(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
     std::fs::write(at.join("hosts"), "127.0.0.1 localhost\n").expect("written");
     std::fs::write(at.join("resolv.conf"), "nameserver 127.0.0.1\n").expect("written");
     let unbound = the_router_s_resolver(at, site);
@@ -470,7 +472,7 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
     let site = "wiki.office.example.com";
     issued(at, site);
     issued(&at.join("stranger"), site);
-    std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
+    mode::copied(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
     std::fs::write(
         at.join("hosts"),
         format!("127.0.0.1 localhost\n127.0.0.1 {site}\n"),
@@ -506,8 +508,7 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
     // failed failed of what its server did, not of a name or a bundle.
     let mut seen = std::collections::BTreeMap::new();
     for _ in 0..2 + RACED + 1 + 2 {
-        let by = connections
-            .recv_timeout(Timeout::Answer.duration())
+        let by = atomos_testkit::waited::received(&connections, Timeout::Answer)
             .expect("every connection served");
         *seen.entry(by).or_insert(0_usize) += 1;
     }
@@ -578,7 +579,7 @@ fn closing_before_the_handshake(
 ) -> u16 {
     use std::io::Read as _;
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-    let port = listener.local_addr().expect("its address").port();
+    let port = Port::of_listener(&listener).expect("its port").number();
     std::thread::spawn(move || {
         for _ in 0..clients {
             let (mut stream, _) = listener.accept().expect("a client");
@@ -611,7 +612,7 @@ fn closing_after_the_handshake(
     let tls = atomos_cryptography::tls::Server::presenting(&read("site.crt"), &read("site.key"))
         .expect("a TLS 1.3 server");
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-    let port = listener.local_addr().expect("its address").port();
+    let port = Port::of_listener(&listener).expect("its port").number();
     std::thread::spawn(move || {
         for _ in 0..clients {
             let (stream, _) = listener.accept().expect("a client");
@@ -639,7 +640,7 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
     }
     issued(at, "wiki.office.example.com");
-    std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
+    mode::copied(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
     let page = "status.example.net";
     let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[page.to_owned()])
         .expect("the world signed");

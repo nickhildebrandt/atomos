@@ -195,6 +195,10 @@ pub fn materialise(image: &Rootfs, root: &Path) -> Result<Manifest, io::Error> {
     // gives it a mode: an image's root is 0755, whatever the builder's umask
     // made it. Under 077 it was 0700, and a maintainer script that dropped to
     // its own account -- mandb, as `man` -- could not reach its own library.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "an image's root directory is 0755, whatever the builder's umask"
+    )]
     fs::set_permissions(root, fs::Permissions::from_mode(0o755))?;
     let mut manifest = Manifest::default();
     // A hard link is another name for a file that has to exist already, and
@@ -308,6 +312,11 @@ pub(super) fn belong(root: &Path, belongs: &Belongs) -> Result<(), io::Error> {
     // unconditionally for anything that is not a directory -- so a tree
     // written and then given away loses every setuid bit the root had. `su`, `mount` and `passwd` came back as 0755 on every build that
     // installed a package, and nothing said so.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the image's tree takes the modes its packages record, its programs among them, \
+                  for the sandbox's programs to run"
+    )]
     if let Some(mode) = belongs.mode {
         fs::set_permissions(&target, fs::Permissions::from_mode(mode)).map_err(&at)?;
     }
@@ -739,8 +748,7 @@ mod tests {
                 .expect("a directory of the test's own");
             let at = temporary.path();
             fs::write(at.join("file"), b"x").expect("a file");
-            fs::set_permissions(at.join("file"), fs::Permissions::from_mode(0o640))
-                .expect("a mode");
+            atomos_testkit::mode::set(at.join("file"), 0o640).expect("a mode");
             // Given to whoever runs the test, the one owner it may give a file
             // outside a namespace.
             let us = Owner::user(

@@ -1442,15 +1442,12 @@ mod tests {
         let blobs = unkeeping.path().join("blobs");
         std::fs::create_dir_all(&blobs).expect("its place");
         {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500))
-                .expect("read-only");
+            atomos_testkit::mode::set(&blobs, 0o500).expect("read-only");
             assert!(
                 held(&cache, &download, "https://c/crate", &sha256, 64).is_ok(),
                 "not kept is no failure"
             );
-            std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))
-                .expect("its own again, to be removed");
+            atomos_testkit::mode::set(&blobs, 0o700).expect("its own again, to be removed");
         }
     }
 

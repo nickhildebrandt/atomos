@@ -566,6 +566,10 @@ impl Cache {
 
     /// `bytes` written to `name` -- `part` of the cache -- in `directory`,
     /// itself `holding`, whole or not at all, marked asked at `now`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the cache's file is the service's alone at 0600"
+    )]
     fn written(
         (directory, holding): (&Path, Part),
         (name, part): (&str, Part),
@@ -840,7 +844,7 @@ mod tests {
 
     /// The mode of `path`, set.
     fn mode(path: &std::path::Path, mode: u32) {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
+        atomos_testkit::mode::set(path, mode).expect("its mode");
     }
 
     #[test]

@@ -26,6 +26,8 @@ use atomos_namespace::name;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 use atomos_syscall::time::Timespec;
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit::waited;
 
 use common::bus::PATIENCE;
 use common::fake::{Fake, SILENCE, UNIQUE, file};
@@ -167,7 +169,7 @@ fn messages_that_came_together_are_handed_on_without_waiting() {
     let fake = Fake::serve(move |peer| {
         peer.authenticate(true);
         peer.welcome();
-        going.recv_timeout(SILENCE).expect("the client is open");
+        waited::received(&going, Timeout::Answer).expect("the client is open");
         // Two signals in one write, and the last one's first half.
         let signal = |serial| {
             Message::signal("/a", "de.ts13.atomos.Test", "Together")
@@ -179,7 +181,7 @@ fn messages_that_came_together_are_handed_on_without_waiting() {
         let third = signal(3);
         bytes.extend_from_slice(&third[..third.len() / 2]);
         peer.stream.write_all(&bytes).expect("sent");
-        let _ = waiting.recv_timeout(SILENCE);
+        let _ = waited::received(&waiting, Timeout::Answer);
     });
     let mut connection = opened(&fake);
     assert!(!connection.pending(), "nothing sent yet");
@@ -578,7 +580,7 @@ fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
         peer.authenticate(true);
         peer.welcome();
         // Nothing read again until the client gave up.
-        let _ = waiting.recv_timeout(SILENCE);
+        let _ = waited::received(&waiting, Timeout::Answer);
     });
     let mut connection = opened(&fake);
     // Far more than a socket's buffer holds.

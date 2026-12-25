@@ -537,6 +537,13 @@ mod tests {
         qemu.join().expect("QEMU's side");
     }
 
+    /// Boundary of the wait: an event QEMU never says -- its side says
+    /// another and holds the connection open, saying nothing more until the
+    /// test's side closes -- is said unheard once the bound is spent, by its
+    /// cause, the time over; no time at all, before anything is read.
+    /// Oracle: `Qmp::awaited`'s specification. The bound is the code's own
+    /// on the wall clock, and nothing load does brings the event before it:
+    /// load only makes the wait end later, by the same cause (§5d rule 45).
     #[test]
     fn an_event_that_does_not_come_in_time_is_said_unheard() {
         let (_directory, socket, qemu) = qemu_saying("{\"event\": \"RESUME\"}\n", false);
@@ -544,7 +551,17 @@ mod tests {
         let unheard = qmp
             .awaited("WAKEUP", Duration::from_millis(200))
             .expect_err("not in time");
-        assert!(matches!(unheard, Error::Unheard { .. }), "{unheard:?}");
+        assert!(
+            matches!(
+                &unheard,
+                Error::Unheard { why, .. }
+                    if matches!(
+                        why.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    )
+            ),
+            "{unheard:?}"
+        );
         let said = atomos_error::said(&unheard);
         assert!(said.starts_with("QMP, waiting for WAKEUP: "), "{said}");
         // No time at all: said so before anything is read.

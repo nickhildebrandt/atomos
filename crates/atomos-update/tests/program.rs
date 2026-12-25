@@ -679,11 +679,7 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     // A reason that cannot be left: the machine is not started again.
     std::fs::remove_file(machine.path(RESTART).join(Restart::Trial.file())).expect("taken away");
     let restart_mode = |mode| {
-        std::fs::set_permissions(
-            machine.path(RESTART),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("set");
+        atomos_testkit::mode::set(machine.path(RESTART), mode).expect("set");
     };
     restart_mode(0o500);
     let unwritten = ran(&context, &["trial"]);
@@ -714,11 +710,7 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     assert_eq!(ran(&context, &["trial"]), 1, "no try left");
     // An ESP that does not list, and a variable that does not read.
     let mode = |mode| {
-        std::fs::set_permissions(
-            machine.path("efi/EFI/Linux"),
-            std::os::unix::fs::PermissionsExt::from_mode(mode),
-        )
-        .expect("set");
+        atomos_testkit::mode::set(machine.path("efi/EFI/Linux"), mode).expect("set");
     };
     mode(0o300);
     let unlisted = ran(&context, &["trial"]);

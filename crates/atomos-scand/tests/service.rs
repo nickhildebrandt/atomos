@@ -21,6 +21,7 @@ use atomos_mdns::browse::{Instance, Unasked};
 use atomos_scand::service::{Discovery, Network};
 use atomos_scand::serving::{self, Ended};
 use atomos_testkit::escl::{Device, Faults, Scanner};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
@@ -559,11 +560,9 @@ fn keys_that_cannot_be_read_or_kept_are_said_and_nothing_is_confirmed() {
 fn the_network_is_asked_and_what_could_not_be_asked_is_said() {
     // A responder that never answers: nothing found, nothing wrong.
     let quiet = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
+    let quiet_port = Port::of_datagrams(&quiet).expect("its port");
     let served = service_with(
-        Network::at(
-            quiet.local_addr().expect("its address"),
-            std::time::Duration::from_millis(100),
-        ),
+        Network::at(quiet_port.address(), std::time::Duration::from_millis(100)),
         "keys",
         |service| service,
     );
@@ -1307,8 +1306,7 @@ fn an_app_that_goes_while_the_scanner_holds_a_page_is_answered_cancelled() {
     };
     let ended = std::thread::scope(|scope| {
         let scanning = scope.spawn(|| served.service.scan(&asked, user(), &mut handing));
-        let page = pages
-            .recv_timeout(Timeout::Answer.duration())
+        let page = atomos_testkit::waited::received(&pages, Timeout::Answer)
             .unwrap_or_else(|_| panic!("no page handed over: {}", served.said()));
         let page = read_to_the_hold(page, 10_000, 5);
         drop(theirs);

@@ -69,7 +69,7 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     // Refused: the machine shows a certificate no root of the receiver's
     // issued, and the receiver takes nothing -- until it asks for one of
     // the project's, on the port the machine was built with.
-    let refused_after = refused_within(&received, &machine, (0, Timeout::Boot.duration()));
+    let refused_after = refused_within(&received, &machine, (0, Timeout::Boot));
     assert_eq!(
         received.bodies(),
         Vec::<(u16, Vec<u8>)>::new(),
@@ -86,7 +86,7 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
         world_key.as_bytes(),
         built.roots.as_bytes(),
     );
-    let refusing_after = refused_within(&received, &machine, (refusals, Timeout::Boot.duration()));
+    let refusing_after = refused_within(&received, &machine, (refusals, Timeout::Boot));
     assert_eq!(
         received.bodies(),
         Vec::<(u16, Vec<u8>)>::new(),
@@ -102,7 +102,7 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
 
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     let booted_after = booting.elapsed();
     it_handed_over(&said);

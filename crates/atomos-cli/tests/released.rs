@@ -893,7 +893,7 @@ fn every_atomos_a_test_starts_keeps_its_state_in_the_tests_own_directory() {
     // Every `atomos` a test starts, the tests' own or a copy of it, is
     // handed the state directory of the build's tests (`common::state`) --
     // by `common::atomos`, or where it starts, as a program a test drives
-    // while it runs is (ci/bounded-programs.tsv): none reads or writes the
+    // while it runs is (`run::command`, `run::ended`): none reads or writes the
     // state of the person or the gate running the tests (roadmap M0.125,
     // M0.144). One started by `Run::new`, or by `run::command` or
     // `run::cleared` -- the one way a test starts a program (CONTRIBUTING.md

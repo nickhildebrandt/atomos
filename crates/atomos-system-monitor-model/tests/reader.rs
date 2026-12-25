@@ -213,27 +213,20 @@ fn a_process_that_ended_while_it_was_read_is_passed_over() {
 
 #[test]
 fn a_process_the_kernel_does_not_show_is_passed_over() {
-    use std::os::unix::fs::PermissionsExt as _;
     let root = machine();
     let at = root.path();
     // Another user's directory under `hidepid=noaccess`: listed, and its
     // opening refused.
     lay_process(at, 80, "hidden", 1001);
-    std::fs::set_permissions(at.join("proc/80"), std::fs::Permissions::from_mode(0o000))
-        .expect("a directory refused");
+    atomos_testkit::mode::set(at.join("proc/80"), 0o000).expect("a directory refused");
     // A process whose file a security module refuses.
     lay_process(at, 81, "guarded", 1001);
-    std::fs::set_permissions(
-        at.join("proc/81/stat"),
-        std::fs::Permissions::from_mode(0o000),
-    )
-    .expect("a file refused");
+    atomos_testkit::mode::set(at.join("proc/81/stat"), 0o000).expect("a file refused");
     let sample = Reader::open(at)
         .expect("a reader")
         .sample(&listed())
         .expect("a sample");
-    std::fs::set_permissions(at.join("proc/80"), std::fs::Permissions::from_mode(0o755))
-        .expect("removable again");
+    atomos_testkit::mode::set(at.join("proc/80"), 0o755).expect("removable again");
     let pids: Vec<u32> = sample
         .processes
         .iter()
@@ -615,7 +608,6 @@ fn a_process_that_is_not_one_is_refused_with_why() {
 
 #[test]
 fn a_process_s_memory_maps_are_read_and_bounded() {
-    use std::os::unix::fs::PermissionsExt as _;
     let root = machine();
     let at = root.path();
     lay(
@@ -656,11 +648,7 @@ fn a_process_s_memory_maps_are_read_and_bounded() {
             reader::MEMORY_MAPS_FILE
         )
     );
-    std::fs::set_permissions(
-        at.join("proc/4242/smaps"),
-        std::fs::Permissions::from_mode(0o000),
-    )
-    .expect("refused");
+    atomos_testkit::mode::set(at.join("proc/4242/smaps"), 0o000).expect("refused");
     let refused = reader
         .process_files()
         .memory_maps(&target(4242))
@@ -689,7 +677,6 @@ fn a_process_s_memory_maps_are_read_and_bounded() {
 
 #[test]
 fn a_process_s_open_files_are_named_by_their_links_and_sockets() {
-    use std::os::unix::fs::PermissionsExt as _;
     let root = machine();
     let at = root.path();
     let descriptors = at.join("proc/4242/fd");
@@ -757,14 +744,12 @@ fn a_process_s_open_files_are_named_by_their_links_and_sockets() {
         "{}",
         said(&refused)
     );
-    std::fs::set_permissions(&descriptors, std::fs::Permissions::from_mode(0o000))
-        .expect("refused");
+    atomos_testkit::mode::set(&descriptors, 0o000).expect("refused");
     let refused = reader
         .process_files()
         .open_files(&target(4242))
         .expect_err("refused");
-    std::fs::set_permissions(&descriptors, std::fs::Permissions::from_mode(0o755))
-        .expect("removable again");
+    atomos_testkit::mode::set(&descriptors, 0o755).expect("removable again");
     assert!(
         matches!(refused, Error::Refused { pid: 4242 }),
         "{}",

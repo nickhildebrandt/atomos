@@ -853,9 +853,9 @@ mod tests {
     #[test]
     fn a_loop_on_an_interface_not_there_says_it_has_no_address_yet() {
         let lines = looping(Source::Interface("atomos-none0".to_owned()));
-        let first = lines
-            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
-            .expect("the loop's first look");
+        let first =
+            atomos_testkit::waited::received(&lines, atomos_testkit::timeout::Timeout::Answer)
+                .expect("the loop's first look");
         assert_eq!(first, "program: the public network has no address yet");
     }
 
@@ -869,9 +869,9 @@ mod tests {
             url: "https://127.0.0.1:9/".to_owned(),
             every: RECHECK,
         });
-        let first = lines
-            .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
-            .expect("the loop's first look");
+        let first =
+            atomos_testkit::waited::received(&lines, atomos_testkit::timeout::Timeout::Answer)
+                .expect("the loop's first look");
         assert!(
             first.starts_with("program: the address could not be learned: ")
                 && first.ends_with("; the record stays as it was"),
@@ -892,7 +892,9 @@ mod tests {
             atomos_cryptography::tls::Server::self_certified("localhost").expect("a certificate");
         let certificate = server.certificate().to_owned();
         let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = atomos_testkit::port::Port::of_listener(&listener)
+            .expect("its port")
+            .number();
         let serving = std::thread::spawn(move || {
             listener.set_nonblocking(true).expect("not blocking");
             for answer in answers {
@@ -1099,18 +1101,19 @@ mod tests {
         lines: std::sync::mpsc::Receiver<String>,
         log: Vec<String>,
         start: Instant,
-        /// When every wait of the test ends: one bound for all, below the
-        /// outer one, so that a test that never hears something says what
-        /// it heard.
-        end: Instant,
     }
 
     impl Events {
-        /// Until a line `wanted` is heard.
+        /// Until a line `wanted` is heard, each line waited for within
+        /// [`Timeout::Answer`](atomos_testkit::timeout::Timeout::Answer),
+        /// below the outer bound, so that a test that never hears something
+        /// says what it heard.
         fn until(&mut self, wanted: impl Fn(&str) -> bool) {
             loop {
-                let left = self.end.saturating_duration_since(Instant::now());
-                let Ok(line) = self.lines.recv_timeout(left) else {
+                let Ok(line) = atomos_testkit::waited::received(
+                    &self.lines,
+                    atomos_testkit::timeout::Timeout::Answer,
+                ) else {
                     panic!(
                         "never heard what was waited for; heard:\n{}",
                         self.log.join("\n")
@@ -1291,15 +1294,12 @@ mod tests {
     fn inside(at: &std::path::Path) {
         use std::sync::{Arc, Mutex};
 
-        use atomos_testkit::timeout::Timeout;
-
         let (said, lines) = std::sync::mpsc::channel();
         let start = Instant::now();
         let mut heard = Events {
             lines,
             log: Vec::new(),
             start,
-            end: start + Timeout::Answer.duration(),
         };
         let mut provider = https_provider(at, said.clone());
         heard.until(|line| line == "provider: listening");
@@ -1406,6 +1406,7 @@ mod tests {
             program.join()
         );
         provider.kill().expect("the provider stopped");
-        provider.wait().expect("the provider waited for");
+        atomos_testkit::run::reaped(&mut provider, atomos_testkit::timeout::Timeout::Answer)
+            .expect("the provider waited for");
     }
 }

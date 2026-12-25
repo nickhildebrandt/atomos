@@ -118,7 +118,7 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
     });
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     it_handed_over(&said);
 

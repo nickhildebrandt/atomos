@@ -32,6 +32,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::{Server, Uninterrupted};
 
+use crate::port::Port;
 use crate::timeout::Timeout;
 
 /// The most bytes of a request's head read.
@@ -99,7 +100,12 @@ impl Received {
     #[must_use]
     pub fn start(certificate: &[u8], key: &[u8], client_roots: &[u8]) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
+        // The number alone is kept: the listener holds the port while it
+        // serves, and away gives it up -- a Port's duplicate would keep the
+        // socket listening, and a client heard -- until back binds it again.
+        let address = Port::of_listener(&listener)
+            .expect("the port it was given")
+            .address();
         let mut received = Self {
             address,
             server: Arc::new(Mutex::new(Arc::new(server(certificate, key, client_roots)))),
@@ -198,13 +204,22 @@ impl Received {
     /// have -- each waited for as the receiver's thread counts it -- or once
     /// `patience` is over without: the count then, fewer than `least`.
     #[must_use]
-    pub fn refused_within(&self, least: usize, patience: Duration) -> usize {
-        self.shared
-            .refusal
-            .wait_timeout_while(self.shared.heard(), patience, |heard| heard.refused < least)
-            .unwrap_or_else(PoisonError::into_inner)
-            .0
-            .refused
+    pub fn refused_within(&self, least: usize, patience: Timeout) -> usize {
+        self.refused_by(least, patience.duration())
+    }
+
+    /// [`Received::refused_within`] with a patience of any length: its
+    /// tests show a patience of none, which no category is.
+    fn refused_by(&self, least: usize, patience: Duration) -> usize {
+        crate::waited::notified_by(
+            &self.shared.refusal,
+            self.shared.heard(),
+            patience,
+            |heard| heard.refused < least,
+        )
+        .unwrap_or_else(PoisonError::into_inner)
+        .0
+        .refused
     }
 
     /// Where it is on the host.
@@ -457,19 +472,24 @@ mod tests {
         assert_eq!(request(&mut endless.as_slice()), None);
     }
 
+    /// Verifies: REQ-CI-647. Technique: boundary. Oracle: specification.
+    ///
+    /// A wait for more refusals than came, with a patience of none -- over
+    /// as it begins: it ends at the count then, fewer than waited for,
+    /// before a refusal and after one alike; a wait for as many as came ends
+    /// at the count once the receiver's thread made it.
     #[test]
     fn a_wait_for_more_refusals_than_came_ends_with_its_patience_at_the_count() {
-        // A patience of none: the count as it is, whatever is waited for.
         let (certificate, key, roots) = world();
         let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
-        assert_eq!(received.refused_within(1, Duration::ZERO), 0);
+        assert_eq!(received.refused_by(1, Duration::ZERO), 0);
         drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
         assert_eq!(
-            received.refused_within(1, Timeout::Answer.duration()),
+            received.refused_within(1, Timeout::Answer),
             1,
             "a client that shows nothing"
         );
-        assert_eq!(received.refused_within(2, Duration::ZERO), 1);
+        assert_eq!(received.refused_by(2, Duration::ZERO), 1);
         assert_eq!(received.refused(), 1);
     }
 
@@ -495,12 +515,10 @@ mod tests {
                 let task = std::fs::read_link("/proc/thread-self").expect("its own entry");
                 task_told.send(task).expect("the test listens");
                 answer_told
-                    .send(received.refused_within(1, Timeout::Start.duration()))
+                    .send(received.refused_within(1, Timeout::Start))
                     .expect("the test listens");
             });
-            let task = task
-                .recv_timeout(Timeout::Answer.duration())
-                .expect("the waiter's entry");
+            let task = crate::waited::received(&task, Timeout::Answer).expect("the waiter's entry");
             let syscall = std::path::Path::new("/proc").join(task).join("syscall");
             let waits = || {
                 let said = std::fs::read_to_string(&syscall).expect("its system call");
@@ -519,7 +537,7 @@ mod tests {
                 std::thread::yield_now();
             }
             received.shared.refused();
-            assert_eq!(answer.recv_timeout(Timeout::Answer.duration()), Ok(1));
+            assert_eq!(crate::waited::received(&answer, Timeout::Answer), Ok(1));
         });
     }
 
@@ -539,7 +557,7 @@ mod tests {
         // receiver's thread after the client is gone: the count waited for.
         let refused = |received: &Received, least: usize| {
             drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
-            received.refused_within(least, Timeout::Answer.duration())
+            received.refused_within(least, Timeout::Answer)
         };
         assert_eq!(refused(&received, 1), 1, "a client that shows nothing");
         received.asking(

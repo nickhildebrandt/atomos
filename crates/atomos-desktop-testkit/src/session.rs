@@ -236,8 +236,7 @@ impl Services {
             let main_loop = main_loop.clone();
             move || serve(&asked, &main_loop, &ready)
         });
-        let connection = started
-            .recv_timeout(Timeout::Answer.duration())
+        let connection = atomos_testkit::waited::received(&started, Timeout::Answer)
             .map_err(Error::Silent)?
             .map_err(Error::Unserved)?;
         Ok(Self {
@@ -421,12 +420,14 @@ pub(crate) fn ended() {
         main_loop.context().invoke(move || main_loop.quit());
         // Nothing more is sent: the channel disconnects as the thread's
         // work has ended, at once where an earlier call waited for it.
-        let _ = services
-            .serving
-            .started
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .recv_timeout(Timeout::Answer.duration());
+        let _ = atomos_testkit::waited::received(
+            &services
+                .serving
+                .started
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            Timeout::Answer,
+        );
     }
 }
 

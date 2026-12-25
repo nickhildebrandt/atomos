@@ -1064,9 +1064,11 @@ fn a_directory_entry_is_found_by_its_name_kind_and_both_halves_of_its_cluster() 
 }
 
 proptest::proptest! {
-    // More than the tier's count: a change matters only where it lands on a
-    // field the reader trusts, and a disk is read in memory.
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(512))]
+    #![proptest_config(atomos_testkit::property::cases(
+        512,
+        "more than the tier's count: a change matters only where it lands on a field the \
+         reader trusts, and a disk is read in memory"
+    ))]
 
     /// Whatever is changed in a disk -- bytes overwritten, most of them in
     /// the first pages where the headers, the GPT and the tables are, and

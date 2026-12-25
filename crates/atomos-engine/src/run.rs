@@ -1810,7 +1810,6 @@ mod tests {
 
     #[test]
     fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() {
-        use std::os::unix::fs::PermissionsExt;
         let catalogue = catalogue();
         let fetch =
             |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(DEB.to_vec()) };
@@ -1858,11 +1857,9 @@ mod tests {
         // A directory nothing may be written into: the file it would have
         // been is named.
         let archives = at.join("archives");
-        std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o500))
-            .expect("closed");
+        atomos_testkit::mode::set(&archives, 0o500).expect("closed");
         let said = refused(&Keeping(at.to_path_buf()), wanted());
-        std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o700))
-            .expect("open again");
+        atomos_testkit::mode::set(&archives, 0o700).expect("open again");
         assert!(said.contains("libc6_2.41-12+deb13u4_amd64.deb: "), "{said}");
     }
 

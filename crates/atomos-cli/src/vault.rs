@@ -1794,7 +1794,8 @@ mod tests {
 
         // The keys directory brought: the same vault, kept as it is.
         crate::material::make(&elsewhere).expect("its directory");
-        std::fs::copy(here.join(MACHINE_VAULT), elsewhere.join(MACHINE_VAULT)).expect("brought");
+        atomos_testkit::mode::copied(here.join(MACHINE_VAULT), elsewhere.join(MACHINE_VAULT))
+            .expect("brought");
         paired_as_kept(&project, "gw", &elsewhere).expect("one pair");
         let brought = of_the_machine(&project, &theirs, "gw", &wanted(&["pppoe-isp"]), &elsewhere)
             .expect("brought along");
@@ -1843,16 +1844,14 @@ mod tests {
         // and nothing else -- the half a build stopped between the two
         // leaves, refused at the next build as a vault without its
         // passphrase.
-        use std::os::unix::fs::PermissionsExt as _;
         let (at, project, theirs, key) = a_project_s_vault();
         let keys = at.path().join("atomos.project.keys/gw");
         locked(&beside(&project), std::time::Duration::ZERO).expect("the lock's file made");
-        let directory = std::fs::Permissions::from_mode;
-        std::fs::set_permissions(at.path(), directory(0o500)).expect("read-only");
+        atomos_testkit::mode::set(at.path(), 0o500).expect("read-only");
         let stopped = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]), &keys)
             .map(|_| ())
             .expect_err("the project's vault is not written");
-        std::fs::set_permissions(at.path(), directory(0o700)).expect("writable again");
+        atomos_testkit::mode::set(at.path(), 0o700).expect("writable again");
         let stopped = atomos_error::said(stopped.as_ref());
         assert!(stopped.contains("writing the vault at"), "{stopped}");
         assert!(keys.join(MACHINE_VAULT).is_file(), "the vault first");

@@ -598,10 +598,8 @@ fn kea_leases() {
     let ours = lease_of(own.until(Input::Started, |output| matches!(output, Output::Bound(_))));
     assert!(pool.contains(&ours.address));
     assert_eq!(own.heard, [Kind::Offer, Kind::Ack]);
-    server.kill().expect("Kea stopped");
-    holder.kill().expect("Kea's namespace given up");
-    let _ = server.wait();
-    let _ = holder.wait();
+    atomos_testkit::run::stopped(&mut server);
+    atomos_testkit::run::stopped(&mut holder);
 }
 
 /// A client discovered and bound by Kea, as the policy takes Kea's
@@ -708,8 +706,7 @@ fn busybox_discovers() {
         (CLIENT_PORT, SERVER_PORT),
         Instant::now() + Timeout::Answer.duration(),
     );
-    let _ = client.kill();
-    let _ = client.wait();
+    atomos_testkit::run::stopped(&mut client);
     let (source, destination, payload) = found.expect("busybox's discovery heard");
     assert_eq!(
         source,
@@ -814,8 +811,6 @@ fn time_to_an_address() {
             times.len()
         );
     }
-    server.kill().expect("Kea stopped");
-    holder.kill().expect("Kea's namespace given up");
-    let _ = server.wait();
-    let _ = holder.wait();
+    atomos_testkit::run::stopped(&mut server);
+    atomos_testkit::run::stopped(&mut holder);
 }

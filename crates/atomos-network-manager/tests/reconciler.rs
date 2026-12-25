@@ -22,7 +22,7 @@ use atomos_network_manager::intended::{Facts, Intended, IntendedRoute, intended}
 use atomos_network_manager::kernel::{Action, MAIN, PROTOCOL, UNICAST};
 use atomos_network_manager::reconciler::{Conflict, Missing, Reconciler, compare};
 use atomos_network_plan::{Family, Prefix};
-use proptest::prelude::{ProptestConfig, any, prop_assert, prop_assert_eq, proptest};
+use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
 use common::{CARDS, Fake, KERNEL, gateway, leased, name, prefix};
 
@@ -1091,10 +1091,11 @@ fn protected_at_every_step(mut kernel: Fake, asked: &[Action]) -> bool {
 }
 
 proptest! {
-    // Each case makes two passes of some forty writes at most; a hundred
-    // cases cover the gateway's fourteen links taken away or not, and its
-    // objects, many times over.
-    #![proptest_config(ProptestConfig::with_cases(100))]
+    #![proptest_config(atomos_testkit::property::cases(
+        100,
+        "each case makes two passes of some forty writes at most; a hundred cases cover the \
+         gateway's fourteen links taken away or not, and its objects, many times over"
+    ))]
 
     #[test]
     fn from_any_state_a_pass_converges_and_the_next_writes_nothing(

@@ -23,6 +23,7 @@ use atomos_dns::name::{self, Name};
 use atomos_dns::tsig::hmac_sha256;
 use atomos_dyndns::tsig::{self, FUDGE, Key, Unbelieved};
 use atomos_dyndns::update::{self, Error, Server};
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 
 const KEY_NAME: &str = "office-update.example.net";
@@ -82,7 +83,7 @@ fn serve_dns(
 /// A port on the loopback, and the one connection it takes.
 fn accepting() -> (u16, JoinHandle<TcpStream>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-    let port = listener.local_addr().expect("its address").port();
+    let port = Port::of_listener(&listener).expect("its port").number();
     let handle = std::thread::spawn(move || {
         // Accepted once a connection waits on the listener: its readiness,
         // within the bound, an event of the kernel's.
@@ -242,7 +243,7 @@ fn nsupdate(server: &Server, certificate: &str) -> std::process::Output {
             .as_bytes(),
         )
         .expect("its script");
-    child.wait_with_output().expect("nsupdate ends")
+    atomos_testkit::run::finished(child, Timeout::Answer).expect("nsupdate ends")
 }
 
 #[test]

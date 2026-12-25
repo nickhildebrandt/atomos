@@ -919,8 +919,7 @@ mod tests {
         .take(500)
         .flatten()
         .next();
-        let _ = child.kill();
-        let _ = child.wait();
+        atomos_testkit::run::stopped(&mut child);
         let row = row.expect("the child is seen as it is");
         let sleep = std::fs::canonicalize(
             std::env::split_paths(&std::env::var_os("PATH").expect("a PATH"))

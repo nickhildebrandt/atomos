@@ -1044,7 +1044,6 @@ mod tests {
 
     #[test]
     fn a_run_whose_removal_stops_part_of_the_way_never_looks_new() {
-        use std::os::unix::fs::PermissionsExt as _;
         let temporary = tempfile::Builder::new()
             .prefix("atomos-cli-taken-")
             .tempdir()
@@ -1053,7 +1052,7 @@ mod tests {
         let runs = root.join("test");
         let gw = root.join("gw.efi");
         let set = |path: &Path, mode| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
+            atomos_testkit::mode::set(path, mode).expect("set");
         };
         let entries = || {
             let mut names: Vec<String> = std::fs::read_dir(&runs)
@@ -1263,7 +1262,7 @@ mod tests {
         let open = temporary.path().join("open");
         let keys = open.join("prober.atomos.keys");
         std::fs::create_dir_all(&keys).expect("made");
-        std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o777)).expect("open");
+        atomos_testkit::mode::set(&keys, 0o777).expect("open");
         let refused = format!(
             "{:#}",
             super::own_keys(&open.join("prober.atomos.yaml")).expect_err("open to all")
@@ -1357,7 +1356,6 @@ mod tests {
         // Review of f5fd66de, m2: a test stopped between two keys left half
         // a set, and every later build of the prober failed with advice
         // about `atomos init` and the project's keys, which are not these.
-        use std::os::unix::fs::PermissionsExt as _;
         let temporary = tempfile::Builder::new()
             .prefix("atomos-prober-half-")
             .tempdir()
@@ -1398,8 +1396,7 @@ mod tests {
             );
             assert!(!keys.join(file).exists(), "{file}: nothing made");
             std::fs::write(keys.join(file), kept).expect("put back");
-            std::fs::set_permissions(keys.join(file), std::fs::Permissions::from_mode(0o600))
-                .expect("the builder's alone");
+            atomos_testkit::mode::set(keys.join(file), 0o600).expect("the builder's alone");
         }
         // Two missing are named together.
         for file in [
@@ -1437,11 +1434,9 @@ mod tests {
         // And a half-made set that cannot be taken away.
         let partial = parent.join("prober.atomos.keys.partial");
         std::fs::create_dir_all(partial.join("inner")).expect("made");
-        std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o500))
-            .expect("not to be emptied");
+        atomos_testkit::mode::set(&partial, 0o500).expect("not to be emptied");
         let refused = format!("{:#}", super::made_whole(&stuck).expect_err("stuck"));
-        std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o700))
-            .expect("as it was");
+        atomos_testkit::mode::set(&partial, 0o700).expect("as it was");
         assert!(
             refused.starts_with(&format!("removing {}, keys half made", partial.display())),
             "{refused}"
@@ -1723,7 +1718,7 @@ mod tests {
             }
         });
         assert_eq!(
-            heard.recv_timeout(Timeout::Answer.duration()),
+            atomos_testkit::waited::received(&heard, Timeout::Answer),
             Ok("waits"),
             "the second said it waits while the first held it"
         );
@@ -1762,7 +1757,7 @@ mod tests {
         );
         drop(first);
         assert_eq!(
-            heard.recv_timeout(Timeout::Answer.duration()),
+            atomos_testkit::waited::received(&heard, Timeout::Answer),
             Ok("took"),
             "the second took it once the first let go"
         );

@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_cryptography::tls::Uninterrupted;
 
+use crate::port::Port;
 use crate::timeout::Timeout;
 
 /// A relay to a server, each client sent a preface first, until this is
@@ -39,7 +40,12 @@ impl Prefaced {
     #[must_use]
     pub fn start(upstream: u16, preface: Vec<u8>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
+        // The number alone is kept: the listener holds the port while its
+        // thread serves, and a drop gives it up -- a Port's duplicate would
+        // keep the socket listening after the relay's end.
+        let address = Port::of_listener(&listener)
+            .expect("the port it was given")
+            .address();
         let stop = Arc::new(AtomicBool::new(false));
         std::thread::spawn({
             let stop = Arc::clone(&stop);
@@ -106,11 +112,12 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
 
     use super::Prefaced;
+    use crate::port::Port;
 
     #[test]
     fn each_client_is_sent_the_preface_and_then_what_the_server_says() {
         let server = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let upstream = server.local_addr().expect("its address").port();
+        let upstream = Port::of_listener(&server).expect("its port");
         // An echo of what it is sent, twice: once for each client.
         let echoing = std::thread::spawn(move || {
             for _ in 0..2 {
@@ -120,7 +127,7 @@ mod tests {
                 accepted.write_all(&asked).expect("answered");
             }
         });
-        let relay = Prefaced::start(upstream, b"first:".to_vec());
+        let relay = Prefaced::start(upstream.number(), b"first:".to_vec());
         for asked in [b"ping", b"pong"] {
             let mut client = TcpStream::connect(("127.0.0.1", relay.port())).expect("connected");
             client.write_all(asked).expect("asked");
@@ -134,8 +141,8 @@ mod tests {
     #[test]
     fn once_dropped_it_takes_no_more_connections() {
         let server = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let upstream = server.local_addr().expect("its address").port();
-        let relay = Prefaced::start(upstream, Vec::new());
+        let upstream = Port::of_listener(&server).expect("its port");
+        let relay = Prefaced::start(upstream.number(), Vec::new());
         let port = relay.port();
         drop(relay);
         // Its listener goes as its thread ends, which is not waited for.

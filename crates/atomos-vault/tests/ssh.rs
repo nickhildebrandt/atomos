@@ -236,8 +236,7 @@ fn connected(
         .args(["-p", &port.to_string(), "-l", "nobody", "127.0.0.1", "true"])
         .output()
         .expect("ssh");
-    let _ = sshd.kill();
-    let _ = sshd.wait();
+    atomos_testkit::run::stopped(&mut sshd);
     said(&output)
 }
 

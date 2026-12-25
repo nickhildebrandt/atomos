@@ -304,7 +304,10 @@ pub(crate) mod tests {
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
-    use super::{Board, Line, TICK};
+    use atomos_testkit::timeout::Timeout;
+    use atomos_testkit::waited::received;
+
+    use super::{Board, Line};
     use crate::look::Look;
 
     /// Bytes written, kept for the test to read.
@@ -505,6 +508,9 @@ pub(crate) mod tests {
         );
     }
 
+    /// State transition of a drawn board (a line added, then nothing
+    /// said), oracle the module's contract: the indicator and the time are
+    /// drawn again each tick on their own, and the board stays one line.
     #[test]
     fn the_indicator_and_the_time_move_on_their_own() {
         let (board, kept, told) = told_board(60);
@@ -512,19 +518,27 @@ pub(crate) mod tests {
         // What the line's adding wrote is told already: the ticker alone
         // writes after it, and where it drew in between, it draws again.
         while told.try_recv().is_ok() {}
-        // The ticker's drawing waited for, for a minute at most --
-        // `Timeout::Start`'s, which this crate's tests do not reach -- never
-        // a pause it must have drawn within, which a loaded machine's
-        // scheduler outlasts.
-        let drawn = told.recv_timeout(TICK * 600);
+        // The ticker's drawing waited for, within a start's liveness bound
+        // -- a minute, which a passing test does not reach -- never a pause
+        // it must have drawn within, which a loaded machine's scheduler
+        // outlasts.
+        let drawn = received(&told, Timeout::Start);
         assert_eq!(drawn, Ok(()), "drawn again without anything said");
         assert_eq!(seen(&kept).len(), 1, "and still one line");
     }
 
+    /// State transition of a drawn board (drawn, suspended, drawn again),
+    /// oracle the contract of `Board::suspended`: while the work runs the
+    /// board is off the screen and nothing of it is drawn, and afterwards
+    /// it is back.
     #[test]
     fn a_question_has_the_terminal_to_itself() {
         let (board, kept, told) = told_board(60);
         board.add(step("Open the vault"), None);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a window that is the case's subject (§5d rule 44): two ticks and a half in which the suspended board is not to be drawn; an event would be the ticker's word that it ticked twice while the board was suspended, which the board does not give"
+        )]
         let asked = board.suspended(|| {
             let screen = seen(&kept);
             assert!(screen.iter().all(String::is_empty), "{screen:?}");

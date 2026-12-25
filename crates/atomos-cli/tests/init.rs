@@ -239,11 +239,7 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
     let (_parent, at) = named_directory("kept");
     // The keys directory made by hand, and a .gitignore that says it.
     std::fs::create_dir(at.join("atomos.project.keys")).expect("made");
-    std::fs::set_permissions(
-        at.join("atomos.project.keys"),
-        std::fs::Permissions::from_mode(0o700),
-    )
-    .expect("the operator's alone");
+    atomos_testkit::mode::set(at.join("atomos.project.keys"), 0o700).expect("the operator's alone");
     let gitignore = "/atomos.project.keys/\n";
     std::fs::write(at.join(".gitignore"), gitignore).expect("written");
     let (ok, said) = run(

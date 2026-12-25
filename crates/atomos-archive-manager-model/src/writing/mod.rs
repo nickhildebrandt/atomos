@@ -802,8 +802,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let left = partial.path().to_path_buf();
         let permitted = |mode| {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&shut, fs::Permissions::from_mode(mode))
+            atomos_testkit::mode::set(&shut, mode)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         };
         permitted(0o555);

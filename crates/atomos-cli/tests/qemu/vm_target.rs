@@ -118,7 +118,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
 
     it_handed_over(&said);
@@ -146,7 +146,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     nothing_failed_to_start(&said);
     every_claim_it_makes_about_itself(&said, &UNSET_ON_A_BENCH, 30);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     // Booted once more, made to break what it claims (Q-230): the

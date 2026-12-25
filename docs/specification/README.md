@@ -106,8 +106,6 @@ at the rates that measurement assumes.
 | ci/adopted.py | major | REQ-CI-542 | an upstream fix to adopted code missed shows when the watch fails |
 | ci/adopted.tsv | major | REQ-CI-542 | the versions adopted code follows |
 | ci/affected.py | critical | REQ-CI-484; REQ-CI-485; REQ-CI-486; REQ-CI-487 | how much a block is tested |
-| ci/bounded-programs.py | major | REQ-CI-548 | the reading of programs a test runs without a bound |
-| ci/bounded-programs.tsv | major | REQ-CI-548 | the programs a test drives while they run |
 | ci/coverage-exceptions.tsv | critical | REQ-CI-417; REQ-CI-418 | the lines excepted from coverage |
 | ci/coverage-gaps.tsv | critical | REQ-CI-422 | the lines a file may keep uncovered |
 | ci/coverage-machines.tsv | critical | REQ-CI-419; REQ-CI-420 | the figures held in the release tier |
@@ -122,11 +120,9 @@ at the rates that measurement assumes.
 | ci/manual-layout.py | minor | REQ-CI-534 | the manual's layout and colours in a browser |
 | ci/oracles/ | critical | REQ-CI-555; REQ-CI-570 | the pinned packages the oracles ask; an unpinned program can pass an oracle no image runs |
 | ci/release-install.sh | critical | REQ-SIGN-134 | the release's check as a user makes it |
-| ci/released-ports.py | major | REQ-CI-550 | the reading of ports found free and given up |
 | ci/run-all.sh | critical | REQ-CI-343; REQ-CI-370 | the shim the hook and the gates start; it passes the status |
 | ci/skips-allowed.tsv | critical | REQ-CI-337; REQ-CI-373; REQ-CI-563 | the skips a run may make |
 | ci/slots-install.sh | major | REQ-CI-502 | the slots held to their promises |
-| ci/test-durations.tsv | major | REQ-CI-547 | the durations a test may write as its subject |
 | ci/test-programs.py | critical | REQ-CI-399; REQ-CI-400; REQ-CI-402; REQ-CI-403; REQ-CI-404; REQ-CI-405; REQ-CI-406; REQ-CI-407; REQ-CI-408; REQ-CI-409 | the test runner; a program never run or run against another build passes the gate |
 | ci/tools.tsv | major | REQ-CI-379; REQ-CI-382; REQ-CI-383 | the host's one list |
 | crates/atomos-accounts/ | major | [0290](../decisions/0290-one-reader-of-the-account-databases.md) | the one reader of passwd and group lines; a misread account fails a build or a login, visibly |
@@ -1717,14 +1713,18 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/linked.rs | minor | CONTRIBUTING §7 | what a program is linked against |
 | crates/atomos-testkit/src/listening.rs | minor | CONTRIBUTING §7 | a test's server on a port of its own |
 | crates/atomos-testkit/src/measured.rs | minor | M0.101 | a measured run of the acceptance tests |
+| crates/atomos-testkit/src/mode.rs | major | REQ-CI-646 | the mode a test gives a path, never an execute bit to a file, and a copy that refuses a program |
+| crates/atomos-testkit/src/module_contract.rs | minor | Q-230 | the module contract's tests of other crates, each crate holding its own |
 | crates/atomos-testkit/src/network_namespace.rs | minor | CONTRIBUTING §7 | a network of a test process's own |
 | crates/atomos-testkit/src/oracle.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | Debian's programs an oracle test asks |
 | crates/atomos-testkit/src/own_time.rs | minor | CONTRIBUTING §5d | a test's own thread time |
 | crates/atomos-testkit/src/pairwise.rs | minor | CONTRIBUTING §7a | pairwise combinations |
 | crates/atomos-testkit/src/peers.rs | minor | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | the files a peer test stands the machine in by |
 | crates/atomos-testkit/src/polled.rs | minor | CONTRIBUTING §5d | a poll bounded by a deadline |
+| crates/atomos-testkit/src/port.rs | major | REQ-CI-644 | the port of a socket a test bound, read while the socket stays bound |
 | crates/atomos-testkit/src/prefaced.rs | minor | CONTRIBUTING §7 | a relay that says a preface |
 | crates/atomos-testkit/src/processes.rs | minor | CONTRIBUTING §7 | a process's children |
+| crates/atomos-testkit/src/property.rs | minor | REQ-CI-643 | a property test's own case count, given with its reason |
 | crates/atomos-testkit/src/published.rs | minor | [0075](../decisions/0075-the-vulnerability-scan.md), amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | feeds published on the loopback |
 | crates/atomos-testkit/src/qemu/ | minor | CONTRIBUTING §7 | boots a machine and keeps what it said; it asserts nothing |
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
@@ -1740,6 +1740,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/told.rs | minor | CONTRIBUTING §5d | what a program tells a test through a named pipe |
 | crates/atomos-testkit/src/transcript.rs | critical | CONTRIBUTING §8; CONTRIBUTING §8a; CONTRIBUTING §7a | the one matcher every transcript of the documentation and the manual is held to, so an error lets a CI check pass on a page the program does not print |
 | crates/atomos-testkit/src/variants.rs | minor | CONTRIBUTING §7a | the configuration's pairwise variants |
+| crates/atomos-testkit/src/waited.rs | major | REQ-CI-647 | a wait with a bound, within a timeout's category |
 | crates/atomos-testkit/src/watched.rs | minor | CONTRIBUTING §5d | a state of the file system a test waits for |
 | crates/atomos-testkit/src/wire.rs | minor | CONTRIBUTING §7 | the Wayland wire spoken by hand |
 | crates/atomos-testkit/src/zfs_answers.rs | minor | CONTRIBUTING §7 | what OpenZFS answered to each kind of call the backup programs make, recorded for their tests |

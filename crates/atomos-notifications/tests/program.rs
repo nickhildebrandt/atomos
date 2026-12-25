@@ -83,8 +83,7 @@ impl Daemon {
     }
 
     fn line(&mut self) -> String {
-        self.said
-            .recv_timeout(PATIENCE)
+        atomos_testkit::waited::received(&self.said, Timeout::Answer)
             .expect("the daemon says a line")
     }
 
@@ -97,7 +96,7 @@ impl Daemon {
             run::ended(&self.child, Timeout::Answer).expect("waited for"),
             "the daemon outlived SIGTERM"
         );
-        let status = self.child.wait().expect("its status");
+        let status = run::reaped(&mut self.child, Timeout::Answer).expect("its status");
         (status.success(), self.line())
     }
 
@@ -120,7 +119,7 @@ impl Daemon {
             run::ended(&self.child, Timeout::Answer).expect("waited for"),
             "the daemon outlived its bus"
         );
-        let status = self.child.wait().expect("its status");
+        let status = run::reaped(&mut self.child, Timeout::Answer).expect("its status");
         assert!(!status.success(), "{status:?}");
         self.line()
     }
@@ -129,8 +128,7 @@ impl Daemon {
 /// A daemon a failed test leaves is not left running.
 impl Drop for Daemon {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        run::stopped(&mut self.child);
     }
 }
 

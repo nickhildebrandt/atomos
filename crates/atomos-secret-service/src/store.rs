@@ -473,6 +473,10 @@ impl Store {
 ///
 /// [`Error::Unsealed`] where the seal failed, [`Error::File`] where a file
 /// could not be written.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a sealed collection is the person's alone at 0600"
+)]
 pub fn keep(bytes: &[u8], directory: &Path, key: &Key) -> Result<(), Error> {
     let sealed = seal::seal(key, bytes, MAGIC).map_err(Error::Unsealed)?;
     let writing = directory.join(WRITING);
@@ -508,6 +512,10 @@ pub fn keep(bytes: &[u8], directory: &Path, key: &Key) -> Result<(), Error> {
 /// # Errors
 ///
 /// What the kernel said where it could not be made.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the store's directory is the person's alone at 0700"
+)]
 pub fn directory(directory: &Path) -> Result<(), std::io::Error> {
     std::fs::DirBuilder::new()
         .recursive(true)
@@ -1003,8 +1011,7 @@ mod tests {
         assert_eq!(mode(&deeper), 0o700);
         let found = dir.path().join("found");
         std::fs::create_dir(&found).expect("made");
-        std::fs::set_permissions(&found, std::fs::Permissions::from_mode(0o755))
-            .expect("opened to others");
+        atomos_testkit::mode::set(&found, 0o755).expect("opened to others");
         directory(&found).expect("taken");
         assert_eq!(mode(&found), 0o700);
     }

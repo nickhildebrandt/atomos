@@ -47,6 +47,7 @@ use std::net::Ipv4Addr;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -71,9 +72,42 @@ pub const MACHINE: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
 /// also the name server the provider hands out.
 pub const BEYOND: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 254);
 
-/// What the concentrator saw, a line a step: what a test reads to say why a
-/// session did not come up. Never a password.
-pub type Seen = Arc<Mutex<Vec<String>>>;
+/// What the concentrator saw, a line a step, shared by its wires' threads:
+/// what a test reads to say why a session did not come up. Never a
+/// password.
+pub type Seen = Arc<Mutex<Said>>;
+
+/// The lines the concentrator said, and the listener each is told to as it
+/// is said, where one listens ([`Concentrator::told`]).
+#[derive(Debug, Default)]
+pub struct Said {
+    /// Every line said, the first first.
+    lines: Vec<String>,
+    /// Who is told each line as it is said, where one listens.
+    listener: Option<Sender<String>>,
+}
+
+impl Said {
+    /// `line` said: kept, and told to the listener, where there is one --
+    /// one that is gone is not told, and nothing else follows from it.
+    pub(crate) fn say(&mut self, line: String) {
+        if let Some(listener) = &self.listener {
+            let _ = listener.send(line.clone());
+        }
+        self.lines.push(line);
+    }
+
+    /// The lines said, the first first.
+    pub(crate) fn lines(&self) -> &[String] {
+        &self.lines
+    }
+
+    /// Each line said from now on told to `listener` too, in place of the
+    /// listener before it.
+    fn listened(&mut self, listener: Sender<String>) {
+        self.listener = Some(listener);
+    }
+}
 
 /// How long a socket is waited on before the concentrator looks whether it is
 /// to stop.
@@ -342,7 +376,7 @@ impl Concentrator {
         self.seen
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(what.to_owned());
+            .say(what.to_owned());
     }
 
     /// What the machine's card is plugged into to reach it.
@@ -374,7 +408,24 @@ impl Concentrator {
         self.seen
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+            .lines()
+            .to_vec()
+    }
+
+    /// Each line it says from this call on, as it says it, in the order it
+    /// says them: what a test waits on for the concentrator's word that it
+    /// has handled a frame, rather than reading [`Concentrator::seen`] again
+    /// and again. One listener at a time: a second call's receiver takes the
+    /// first's place, which is told nothing more. A receiver dropped is
+    /// simply not told.
+    #[must_use]
+    pub fn told(&self) -> Receiver<String> {
+        let (listener, receiver) = std::sync::mpsc::channel();
+        self.seen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .listened(listener);
+        receiver
     }
 }
 

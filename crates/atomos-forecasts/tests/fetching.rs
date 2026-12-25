@@ -1249,8 +1249,7 @@ fn a_forecast_that_cannot_be_kept_is_said_and_given() {
         .path()
         .join("1000-person1000")
         .join(oslo().file_name());
-    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o400))
-        .expect("its mode");
+    atomos_testkit::mode::set(&file, 0o400).expect("its mode");
     clock.to(60);
     assert!(matches!(
         service.answer(Request::Forecast(oslo()), USER),

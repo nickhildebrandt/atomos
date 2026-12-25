@@ -7,7 +7,9 @@
 //! project of one machine a command reads. And what a program is
 //! [`linked`] against. And a server that says something before its first
 //! word, [`prefaced`]. And an [`executable`] a test puts in place, written
-//! so that starting it is never refused as busy. And a server a test starts,
+//! so that starting it is never refused as busy, and the [`mode`] a test
+//! gives every other file, never one that lets it be started. And a server a
+//! test starts,
 //! proven to be [`listening`] on a port of its own, by the [`sockets`] the
 //! kernel lists on the port. And the [`processes`] a test's process
 //! started, and theirs, by which a test finds its own. And documents
@@ -62,6 +64,14 @@
 //! And the one way a property test draws a float from a range, an integer
 //! scaled onto it, never proptest's own sampler, which fails now and then:
 //! [`floats`].
+//! And a wait with a bound -- a value on a channel, a change a
+//! condition variable is told of, a connection -- [`waited`] for within a
+//! timeout's category, never a duration. And the [`property`] tests' case
+//! count, the tier's or one a test sets with its reason.
+//! And the [`port`] of a socket a test bound, read only while the socket
+//! stays bound.
+//! And the tests of other crates the module contract names, which each of
+//! them holds to its own tests: [`module_contract`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -86,14 +96,18 @@ pub mod kernel_module;
 pub mod linked;
 pub mod listening;
 pub mod measured;
+pub mod mode;
+pub mod module_contract;
 pub mod network_namespace;
 pub mod oracle;
 pub mod own_time;
 pub mod pairwise;
 pub mod peers;
 mod polled;
+pub mod port;
 pub mod prefaced;
 pub mod processes;
+pub mod property;
 pub mod published;
 pub mod qemu;
 pub mod received;
@@ -109,6 +123,7 @@ pub mod timeout;
 pub mod told;
 pub mod transcript;
 pub mod variants;
+pub mod waited;
 pub mod watched;
 pub mod wire;
 pub mod zfs_answers;

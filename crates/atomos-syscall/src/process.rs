@@ -688,7 +688,12 @@ mod tests {
             WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
         )
         .expect("ended");
-        assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGKILL));
+        assert_eq!(
+            atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+                .expect("waited")
+                .signal(),
+            Some(libc::SIGKILL)
+        );
         assert_eq!(
             super::pidfd_send_signal(process.as_fd(), Signal::KILL),
             Err(Errno::SRCH)
@@ -755,7 +760,7 @@ mod tests {
         );
         let mut child = child;
         child.kill().expect("killed");
-        child.wait().expect("waited");
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("waited");
         assert_eq!(
             Rlimit::of(libc::rlimit64 {
                 rlim_cur: libc::RLIM64_INFINITY,
@@ -1075,24 +1080,20 @@ mod tests {
         assert_eq!(pidfd_ended(&process), Ok(false), "a running process");
         child.kill().expect("killed");
         // Ended, and not yet reaped: the kernel still has it, as a zombie,
-        // and says so by the pidfd ready to read -- waited for a minute at
-        // most, as this crate cannot reach atomos-testkit's categories,
-        // which depend on it (§5d rule 35).
-        let minute = crate::time::Timespec {
-            tv_sec: 60,
-            tv_nsec: 0,
-        };
+        // and says so by the pidfd ready to read -- waited for a program's
+        // start at most, the poll's own bound (§5d rule 35).
+        let bound = crate::time::Timespec::from(Timeout::Start.duration());
         let ready = crate::event::poll(
             &mut [crate::event::PollFd::new(
                 &process,
                 crate::event::PollFlags::IN,
             )],
-            Some(&minute),
+            Some(&bound),
         )
         .expect("its end waited for");
         assert_eq!(ready, 1, "the end is seen");
         assert_eq!(pidfd_ended(&process), Ok(true), "an ended process");
-        child.wait().expect("reaped");
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("reaped");
         assert_eq!(pidfd_ended(&process), Ok(true), "a reaped process");
     }
 

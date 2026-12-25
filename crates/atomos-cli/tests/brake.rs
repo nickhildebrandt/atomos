@@ -613,7 +613,7 @@ fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
     refused(&["--machine", "other"], "is no machine of");
     let other = at.join("other-keys");
     std::fs::create_dir_all(other.join("published")).expect("made");
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         to.join(&name).join("published").join("manifest"),
         other.join("published/manifest"),
     )

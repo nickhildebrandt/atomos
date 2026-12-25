@@ -1486,7 +1486,7 @@ mod tests {
             .iter()
             .map(|name| {
                 let unit = directory.join(name);
-                std::fs::copy(
+                atomos_testkit::mode::copied(
                     std::path::Path::new(atomos_testkit::systemd::VENDOR_UNITS).join(name),
                     &unit,
                 )

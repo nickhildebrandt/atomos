@@ -867,14 +867,10 @@ mod tests {
 
     #[test]
     fn a_vault_that_cannot_be_written_is_said_with_the_entries_it_was_to_keep() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let (at, project, passphrase, _) = a_project();
-        std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o500))
-            .expect("read-only");
+        atomos_testkit::mode::set(at.path(), 0o500).expect("read-only");
         let refused = renewed(&project, &[Key::root()], &passphrase);
-        std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o700))
-            .expect("writable again");
+        atomos_testkit::mode::set(at.path(), 0o700).expect("writable again");
         let said = format!("{:#}", refused.expect_err("refused"));
         assert!(said.contains("keeping ca_root in"), "{said}");
     }

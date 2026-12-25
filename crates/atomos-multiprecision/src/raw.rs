@@ -1552,9 +1552,7 @@ mod tests {
     use std::thread;
 
     use atomos_testkit::floats;
-    use proptest::prelude::{
-        ProptestConfig, any, prop_assert, prop_assert_eq, prop_oneof, proptest,
-    };
+    use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_oneof, proptest};
     use proptest::strategy::{Just, Strategy};
 
     use super::{Complex, Float, Integer, Rational};
@@ -2202,11 +2200,12 @@ mod tests {
     }
 
     proptest! {
-        // More than the tier's count: decision 0131's claim that an exact
-        // operand gives what MPFR's mixed functions give, bit for bit but
-        // for the sign of a zero made with a zero integer, rests on this
-        // property.
-        #![proptest_config(ProptestConfig::with_cases(2_000))]
+        #![proptest_config(atomos_testkit::property::cases(
+            2_000,
+            "more than the tier's count: decision 0131's claim that an exact operand gives \
+             what MPFR's mixed functions give, bit for bit but for the sign of a zero made \
+             with a zero integer, rests on this property"
+        ))]
 
         #[test]
         fn an_exact_operand_gives_what_mpfr_s_integer_and_double_functions_give(

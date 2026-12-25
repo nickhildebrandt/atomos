@@ -131,8 +131,7 @@ impl Bus {
             let _ = BufReader::new(said).read_line(&mut line);
             let _ = sender.send(line);
         });
-        let address = received
-            .recv_timeout(Timeout::Start.duration())
+        let address = atomos_testkit::waited::received(&received, Timeout::Start)
             .expect("dbus-daemon says its address once it listens")
             .trim()
             .to_owned();
@@ -150,8 +149,7 @@ impl Bus {
 
     /// Stops the bus: its connections see their socket closed.
     pub(crate) fn stop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
+        atomos_testkit::run::stopped(&mut self.daemon);
     }
 }
 

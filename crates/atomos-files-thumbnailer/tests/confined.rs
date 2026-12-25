@@ -298,7 +298,7 @@ impl Probe {
             let _ = sender
                 .send((!line.is_empty()).then(|| String::from_utf8_lossy(&line).into_owned()));
         });
-        let Ok(said) = receiver.recv_timeout(Timeout::Answer.duration()) else {
+        let Ok(said) = atomos_testkit::waited::received(&receiver, Timeout::Answer) else {
             let ended = self.helper.end();
             panic!(
                 "the probe said nothing within {:?}: {ended:?}",

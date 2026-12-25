@@ -222,6 +222,10 @@ fn stand(index: usize, count: usize, point: &Point) -> Result<String, String> {
 
     // Root's alone, as the list it came from is.
     let file = told(index);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the radio's configuration is root's alone at 0600, as the list it came from is"
+    )]
     {
         use std::io::Write as _;
         use std::os::unix::fs::OpenOptionsExt as _;

@@ -38,6 +38,8 @@ use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
+use crate::timeout::Timeout;
+
 /// The processes `process` started, and theirs, as the machine's kernel
 /// lists them now; never `process` itself.
 #[must_use]
@@ -94,7 +96,13 @@ fn listed_under(proc: &Path, process: u32) -> Vec<u32> {
 /// process gone -- or to `poll(2)`; a signal handled meanwhile
 /// ([`Errno::INTR`]) is no answer, and the wait goes on for the time left
 /// (the kit's own `polled` module).
-pub fn ended_within(process: u32, within: Duration) -> Result<bool, Errno> {
+pub fn ended_within(process: u32, within: Timeout) -> Result<bool, Errno> {
+    ended_by(process, within.duration())
+}
+
+/// [`ended_within`] with a bound of any length: its tests show a bound of
+/// none, which no category is.
+fn ended_by(process: u32, bound: Duration) -> Result<bool, Errno> {
     let Some(pid) = i32::try_from(process).ok().and_then(Pid::from_raw) else {
         return Ok(true);
     };
@@ -102,7 +110,7 @@ pub fn ended_within(process: u32, within: Duration) -> Result<bool, Errno> {
         Err(Errno::SRCH) => return Ok(true),
         opened => opened?,
     };
-    let deadline = Instant::now() + within;
+    let deadline = Instant::now() + bound;
     let ready = crate::polled::within(deadline, |left| {
         poll(&mut [PollFd::new(&named, PollFlags::IN)], Some(left))
     })?;
@@ -114,7 +122,7 @@ mod tests {
     use std::process::Stdio;
     use std::time::Duration;
 
-    use super::{descendants, ended_within, listed, listed_under};
+    use super::{descendants, ended_by, ended_within, listed, listed_under};
     use crate::timeout::Timeout;
 
     /// State transition of a child, oracle `pidfd_open(2)`'s contract: running
@@ -129,17 +137,18 @@ mod tests {
             .spawn()
             .expect("cat runs");
         assert_eq!(
-            ended_within(child.id(), Duration::ZERO),
+            ended_by(child.id(), Duration::ZERO),
             Ok(false),
             "cat waits on its input"
         );
         drop(child.stdin.take());
-        assert_eq!(
-            ended_within(child.id(), Timeout::Answer.duration()),
-            Ok(true)
+        assert_eq!(ended_within(child.id(), Timeout::Answer), Ok(true));
+        assert!(
+            crate::run::reaped(&mut child, crate::timeout::Timeout::Answer)
+                .expect("cat ended")
+                .success()
         );
-        assert!(child.wait().expect("cat ended").success());
-        assert_eq!(ended_within(child.id(), Duration::ZERO), Ok(true), "reaped");
+        assert_eq!(ended_by(child.id(), Duration::ZERO), Ok(true), "reaped");
     }
 
     /// Boundary values of the ID, oracle `pidfd_open(2)`'s range: nought and
@@ -147,8 +156,8 @@ mod tests {
     /// Verifies: STD-TEST-12
     #[test]
     fn an_id_no_process_has_has_ended() {
-        assert_eq!(ended_within(0, Duration::ZERO), Ok(true));
-        assert_eq!(ended_within(u32::MAX, Duration::ZERO), Ok(true));
+        assert_eq!(ended_within(0, Timeout::Answer), Ok(true));
+        assert_eq!(ended_within(u32::MAX, Timeout::Answer), Ok(true));
     }
 
     #[test]
@@ -194,6 +203,10 @@ mod tests {
             "cat starts none"
         );
         drop(child.stdin.take());
-        assert!(child.wait().expect("cat ended").success());
+        assert!(
+            crate::run::reaped(&mut child, crate::timeout::Timeout::Answer)
+                .expect("cat ended")
+                .success()
+        );
     }
 }

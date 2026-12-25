@@ -236,9 +236,10 @@ fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
 fn the_statement_says_any_version_and_name_it_is_given() {
     use proptest::prelude::*;
     proptest!(
-        // Each case starts a shell to read the file back, so it runs fewer
-        // than a tier's count: 64 still reach both forms' lengths.
-        ProptestConfig::with_cases(64), |(
+        atomos_testkit::property::cases(
+            64,
+            "each case starts a shell to read the file back; 64 still reach both forms' lengths"
+        ), |(
         version in "[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}(-[a-z0-9.]{1,12})?",
         name in "[a-z][a-z0-9-]{0,20}",
     )| {

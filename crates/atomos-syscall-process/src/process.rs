@@ -298,7 +298,9 @@ pub fn parent_process_death_signal() -> Result<Option<Signal>, Errno> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
+    use std::os::unix::process::ExitStatusExt as _;
+
+    use atomos_testkit::timeout::Timeout;
 
     use super::{Pid, Signal, WaitId, WaitIdOptions};
     use crate::Errno;
@@ -319,7 +321,7 @@ mod tests {
         let pid = Pid::from_child(child.id()).expect("a child's ID");
         assert_eq!(pid.as_raw_nonzero().get().cast_unsigned(), child.id());
         super::kill_process(pid, Signal::KILL).expect("killed");
-        let status = child.wait().expect("waited");
+        let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("waited");
         assert_eq!(status.signal(), Some(Signal::KILL.as_raw()));
     }
 
@@ -404,7 +406,12 @@ mod tests {
         super::kill_process(pid, Signal::CONT).expect("continued");
         assert_eq!(state_once(child.id(), 'S'), 'S');
         super::kill_process(pid, Signal::KILL).expect("killed");
-        assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGKILL));
+        assert_eq!(
+            atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+                .expect("waited")
+                .signal(),
+            Some(libc::SIGKILL)
+        );
     }
 
     #[test]
@@ -416,7 +423,12 @@ mod tests {
             .expect("started");
         let group = Pid::from_child(child.id()).expect("a child's ID");
         super::kill_process_group(group, Signal::TERM).expect("signalled");
-        assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGTERM));
+        assert_eq!(
+            atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+                .expect("waited")
+                .signal(),
+            Some(libc::SIGTERM)
+        );
         assert_eq!(
             super::kill_process_group(group, Signal::TERM),
             Err(Errno::SRCH)
@@ -452,7 +464,12 @@ mod tests {
         assert_eq!(super::waitid(WaitId::All, at_once), Ok(Some(pid)));
         // Its group is still its own: no other process has its ID.
         assert_eq!(super::kill_process(pid, Signal::KILL), Ok(()));
-        assert_eq!(child.wait().expect("waited").signal(), Some(libc::SIGKILL));
+        assert_eq!(
+            atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+                .expect("waited")
+                .signal(),
+            Some(libc::SIGKILL)
+        );
         assert_eq!(
             super::waitid(WaitId::Pid(pid), WaitIdOptions::EXITED),
             Err(Errno::CHILD)

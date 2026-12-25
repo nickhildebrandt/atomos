@@ -95,7 +95,7 @@ fn the_kernel_s_ppp_carries_a_pppoe_session_s_channel_through_a_unit_and_refuses
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     drop(machine);
     let probe: BTreeMap<&str, &str> = reported(&said);
     assert!(

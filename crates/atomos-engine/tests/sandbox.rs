@@ -1963,8 +1963,7 @@ fn directories(work: &Path) -> Vec<PathBuf> {
 }
 
 fn set_mode(path: &Path, mode: u32) {
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+    atomos_testkit::mode::set(path, mode).expect("a mode");
 }
 
 /// The file this process was started from, replaced as a package manager
@@ -2430,6 +2429,13 @@ fn nothing_to_write_to_outside(work: &Path) {
 /// A maintainer script that hangs, run past its stage's limit: the watchdog
 /// ends it, names the package and the script, and the sandbox runs the next
 /// program as if the run had failed any other way (decision 0051).
+///
+/// State transition of a run: begun, past its limit, ended, and the sandbox
+/// ready for the next. Oracle: decision 0051 and the watchdog's contract. The
+/// end is held by its cause, never by how soon it came (§5d rule 45): the
+/// script, left alone, sleeps ten minutes and succeeds, so a run that fails
+/// was ended, and the overrun names what the watchdog found running. The ten
+/// minutes are the only bound on a watchdog that never ends it.
 fn ended_past_its_limit(work: &Path) {
     use atomos_engine::progress::Silent;
     use atomos_engine::watchdog::{self, Bound, Running};
@@ -2462,16 +2468,13 @@ fn ended_past_its_limit(work: &Path) {
         what: "step \"Install demo\" (module demo)".to_owned(),
         limit: atomos_modulekit::limit::Limit::seconds(3),
     }];
-    let started = std::time::Instant::now();
     let (ran, overran) = watchdog::within(&bounds, (&Silent, &sandbox), None, |progress| {
         progress.began(0);
         sandbox.run(&mut image, &hangs, &environment)
     });
-    let took = started.elapsed();
-    assert!(ran.is_err(), "a run whose programs were killed fails");
     assert!(
-        took < std::time::Duration::from_secs(60),
-        "ended in {took:?}"
+        ran.is_err(),
+        "a run whose programs were killed fails; one left to its end succeeds"
     );
     let overran = overran.expect("past its limit");
     assert_eq!(
@@ -2596,8 +2599,10 @@ fn killed_build(beside: &Path) -> ExitCode {
                 &path_only(),
             );
         });
-        let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        if atomos_testkit::heard::awaited(|line| line.trim() == "started", until) {
+        if atomos_testkit::heard::awaited(
+            |line| line.trim() == "started",
+            atomos_testkit::timeout::Timeout::Start,
+        ) {
             let own = atomos_syscall_process::process::Pid::from_child(std::process::id())
                 .expect("this process's ID");
             let _ = atomos_syscall_process::process::kill_process(
@@ -2704,7 +2709,8 @@ fn a_first_process_left_runs_nothing(work: &Path) {
         .expect("started");
     let in_time = atomos_testkit::run::ended(&child, atomos_testkit::timeout::Timeout::Start)
         .expect("waited for");
-    let ended = child.wait_with_output().expect("its end");
+    let ended = atomos_testkit::run::finished(child, atomos_testkit::timeout::Timeout::Answer)
+        .expect("its end");
     assert!(in_time, "it ended at once");
     let said = String::from_utf8_lossy(&ended.stderr);
     assert!(!ended.status.success(), "{said}");

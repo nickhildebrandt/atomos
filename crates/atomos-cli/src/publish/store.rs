@@ -132,6 +132,10 @@ impl Store {
     pub(crate) fn at(at: PathBuf, wait: std::time::Duration) -> Result<Self, Error> {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::create_dir_all(&at).with_context(|| format!("making {}", at.display()))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the store of published versions is its owner's alone at 0700"
+        )]
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700))
             .with_context(|| format!("making {} its owner's", at.display()))?;
         let lock = crate::material::locked(
@@ -238,6 +242,11 @@ impl Store {
             (&record_at, &staged.join(RECORD)),
             (&proof, &staged.join(PROOF)),
         ]) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a built version's files are copied into the store as they were built, \
+                          each synced: an image's files, which atomos never starts"
+            )]
             std::fs::copy(from, to)
                 .and_then(|_| std::fs::File::open(to)?.sync_all())
                 .with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
@@ -423,6 +432,10 @@ pub(crate) fn kept_before(directory: &Path) -> Result<(), Error> {
     }
     let staged = directory.join(format!("{BEFORE}{STAGED}"));
     let at = directory.join(BEFORE);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the published manifest is copied aside and synced: a manifest, never started"
+    )]
     std::fs::copy(&published, &staged)
         .and_then(|_| std::fs::File::open(&staged)?.sync_all())
         .and_then(|()| std::fs::rename(&staged, &at))
@@ -807,7 +820,6 @@ mod tests {
 
     #[test]
     fn a_store_says_what_it_cannot_make_list_or_keep_and_passes_over_what_is_no_version() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         // A directory that is another's is never taken for the store.
@@ -882,10 +894,9 @@ mod tests {
         let locked = staged.join("locked");
         std::fs::create_dir_all(&locked).expect("made");
         std::fs::write(locked.join("held"), "").expect("written");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("locked");
+        atomos_testkit::mode::set(&locked, 0o500).expect("locked");
         refused("taking away ");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700))
-            .expect("unlocked");
+        atomos_testkit::mode::set(&locked, 0o700).expect("unlocked");
         let kept = store.keep(&uki).expect("kept");
         assert_eq!(kept.version, "20240601T0000Z");
         // A store whose directory is gone cannot be listed.
@@ -925,9 +936,8 @@ mod tests {
 
     #[test]
     fn a_version_is_taken_away_whole_and_what_cannot_be_is_said_and_tried_again() {
-        use std::os::unix::fs::PermissionsExt as _;
         let mode = |path: &std::path::Path, mode| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
+            atomos_testkit::mode::set(path, mode).expect("set");
         };
         let (barrier, between, newest, next) = (
             "20240501T0000Z",
@@ -1068,7 +1078,6 @@ mod tests {
 
     #[test]
     fn a_manifest_that_cannot_be_kept_before_or_put_in_place_is_said() {
-        use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         let read = |file: &str| std::fs::read_to_string(at.join(file)).expect("there");
@@ -1077,10 +1086,10 @@ mod tests {
         assert!(!at.join(super::BEFORE).exists());
         std::fs::write(at.join(super::MANIFEST), "published").expect("written");
         // A directory nothing is written into: said, nothing changed.
-        std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o500)).expect("locked");
+        atomos_testkit::mode::set(at, 0o500).expect("locked");
         let unkept = super::kept_before(at).err();
         let unput = super::put(at, "planned", true).err();
-        std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
+        atomos_testkit::mode::set(at, 0o700).expect("unlocked");
         let said =
             |error: Option<anyhow::Error>| atomos_error::said(error.expect("refused").as_ref());
         let unkept = said(unkept);

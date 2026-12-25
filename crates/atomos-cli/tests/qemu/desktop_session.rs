@@ -67,7 +67,7 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     the_compositor_s_cost(&watched, port, &key);
     a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -86,7 +86,7 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     the_compositor_s_cost(&watched, port, &key);
     a_stopped_session_leaves_its_handover_frame(&machine, port, &key);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -99,7 +99,7 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_screen_s_console_claimed(machine: &Machine) {
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
     let claim = "TESTD ok desktop:screen/console";
     let console = said
         .lines()
@@ -223,7 +223,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
 
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
     it_handed_over(&said);
     for claim in [
         "memory:logins/each",
@@ -248,7 +248,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = plain(&machine.ask_again(Timeout::Scenario));
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
 
@@ -299,7 +299,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let first_app = acceptance::desktop::first_app_frame(&machine, powered_on, after);
     println!("the compositor served {after:?} after the kernel started");
     println!("the first app's window: {first_app:?} after power-on");
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
     // Mesa's Wayland platform in each app finds none to draw on, starts
@@ -360,7 +360,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     );
     nothing_failed_to_start(&plain(&machine.said()));
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     // Booted once more, made to break what it claims (Q-230).
@@ -394,7 +394,7 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
     acceptance::pointer::the_pointer_moves_on_its_plane(&machine, port, &key);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -431,7 +431,7 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
     for number in 1..=SERVED_MACHINES {
         let one = at.join(format!("machine-{number}"));
         std::fs::create_dir(&one).expect("a directory of the machine's own");
-        std::fs::copy(started_from(&at), started_from(&one))
+        atomos_testkit::mode::copied(started_from(&at), started_from(&one))
             .expect("a copy of the disk not yet started from");
         for (boot, boots) in [("the first time", &mut first), ("again", &mut again)] {
             let (mut machine, _) = a_desktop_started(&at, &one);
@@ -445,7 +445,7 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
             );
             boots.push((took, met));
             machine
-                .power_off(Timeout::Boot.duration())
+                .power_off(Timeout::Boot)
                 .unwrap_or_else(|why| panic!("{why}"));
         }
         std::fs::remove_dir_all(&one).expect("the machine's directory, removed");

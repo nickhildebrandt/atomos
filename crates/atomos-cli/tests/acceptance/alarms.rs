@@ -21,12 +21,13 @@
 )]
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::Duration;
 
 use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
@@ -61,8 +62,7 @@ pub(crate) struct Desktop {
 
 impl Drop for Desktop {
     fn drop(&mut self) {
-        let _ = self.session.kill();
-        let _ = self.session.wait();
+        atomos_testkit::run::stopped(&mut self.session);
     }
 }
 
@@ -225,7 +225,7 @@ pub(crate) fn a_desktop_with(
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 20);
     let until = std::time::Instant::now() + Timeout::Boot.duration();

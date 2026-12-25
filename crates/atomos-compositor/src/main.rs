@@ -353,6 +353,11 @@ fn serve<S: session::Screen + 'static>(
             // compositor's group: the socket is the group's to connect to,
             // which connect(2) asks write permission on it for. Everything
             // else the compositor makes stays its own.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the kiosk's socket is opened to the compositor's group, whose program \
+                          connects to it"
+            )]
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(KIOSK_SOCKET_MODE))
                 .map_err(Error::SocketMode)?;
             let serving = format!(

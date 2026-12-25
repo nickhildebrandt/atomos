@@ -79,6 +79,10 @@ fn device(said: &str) -> Option<&str> {
 /// puts no byte of a question on the wire, in the clear or otherwise
 /// (`traffic:encrypted`). A signal to the daemon -- a child of its ending --
 /// is no silence: the handshake is waited out whole.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "whatever listens is given the caller's patience to answer the handshake, the probe's own bound"
+)]
 fn answered(at: SocketAddrV4, patience: Duration) -> Result<(), String> {
     TcpStream::connect_timeout(&at.into(), patience)
         .map(drop)
@@ -96,6 +100,7 @@ mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
     use std::time::Duration;
 
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     /// A world on the loopback that takes one connection, and where it is:
@@ -105,7 +110,7 @@ mod tests {
         let world = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let at = SocketAddrV4::new(
             Ipv4Addr::LOCALHOST,
-            world.local_addr().expect("its address").port(),
+            Port::of_listener(&world).expect("its port").number(),
         );
         let answering = std::thread::spawn(move || {
             let (mut asked, _) = world.accept().expect("asked");

@@ -19,7 +19,7 @@ use atomos_network_manager::profile::{
 use atomos_network_manager::supplicant::network::{Block, KeyManagement, Passphrase, Protection};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_plan::{InterfaceName, Link, LinkKind, Peer, Plan, Prefix, SecretReference};
-use proptest::prelude::{ProptestConfig, prop_assert, proptest};
+use proptest::prelude::{prop_assert, proptest};
 
 /// A `WireGuard` key of zeros, as `wg` prints one: no key anybody holds.
 const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
@@ -460,7 +460,7 @@ fn a_partial_file_a_crash_left_is_never_written_through() {
         .join(format!(".{}.partial", everyone.file_name()));
     // Left readable by all: the secret is not written into it.
     std::fs::write(&partial, "left").unwrap();
-    std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o644)).unwrap();
+    atomos_testkit::mode::set(&partial, 0o644).unwrap();
     profiles.save(&everyone).unwrap();
     let kept = directory.path().join(everyone.file_name());
     let mode = std::fs::metadata(&kept).unwrap().permissions().mode();
@@ -640,8 +640,6 @@ proptest! {
     // secret is never rendered. Oracle: the secret's text is in no
     // rendering; secrets of 12 or more characters, which no rendering
     // holds by chance, printable or of any script.
-    #![proptest_config(ProptestConfig::with_cases(256))]
-
     #[test]
     fn a_wi_fi_secret_is_never_rendered(secret in "[!-~]{12,63}|\\PC{12,40}") {
         for rendering in renderings(&secret) {

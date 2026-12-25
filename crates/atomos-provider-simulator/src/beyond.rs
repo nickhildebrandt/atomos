@@ -135,7 +135,7 @@ impl Beyond {
             self.seen
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .push(format!("the world beyond at {}", hardware(card)));
+                .say(format!("the world beyond at {}", hardware(card)));
         }
         std::mem::take(&mut self.waiting)
             .iter()

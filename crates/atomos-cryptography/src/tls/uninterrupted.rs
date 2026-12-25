@@ -290,6 +290,7 @@ mod tests {
     use std::io::{ErrorKind, Read as _, Write as _};
     use std::time::Duration;
 
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Socket, Uninterrupted};
@@ -462,6 +463,12 @@ mod tests {
         );
     }
 
+    /// Boundary of the bound: a read whose socket said its timeout once the
+    /// bound has passed, and a write and a receive given no time at all,
+    /// each time out, said with the bound, and are not asked again. Oracle:
+    /// the type's specification. The scripted read outlasts the bound by
+    /// its pause, which the clock never cuts short and load only lengthens
+    /// -- a lower bound -- so no load decides the case (§5d rule 45).
     #[test]
     fn once_the_bound_has_passed_a_read_a_write_and_a_receive_time_out() {
         // The kernel's timeout said once the bound has passed by this
@@ -505,6 +512,13 @@ mod tests {
         );
     }
 
+    /// State transition of an exchange: a deadline ends it though every
+    /// read is within its bound, no read is given more than is left of the
+    /// deadline, and without the deadline the bound alone limits again.
+    /// Oracle: the type's specification. Each scripted read takes at least
+    /// its pause, which load only lengthens -- a lower bound -- so at most
+    /// three reads begin before the deadline, and fewer under load: no load
+    /// decides the case (§5d rule 45).
     #[test]
     fn a_deadline_ends_an_exchange_whose_every_read_is_within_its_bound() {
         // A peer that sends a byte every 20 ms, well within each read's
@@ -585,8 +599,8 @@ mod tests {
     fn the_standard_librarys_streams_are_given_what_is_left_of_the_bound() {
         let within = Timeout::Answer.duration();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let mut client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
-            .expect("connected");
+        let port = Port::of_listener(&listener).expect("its port");
+        let mut client = std::net::TcpStream::connect(port.address()).expect("connected");
         let (accepted, _) = listener.accept().expect("accepted");
         let mut served = Uninterrupted::new(accepted, within);
         client.write_all(b"asked").expect("asked");
@@ -621,12 +635,19 @@ mod tests {
         bounded(theirs.write_timeout(), within);
     }
 
+    /// Partition of the standard library's datagram sockets, UDP and Unix:
+    /// each given its bound, a datagram waiting there received, and a
+    /// receive with none to come timed out by the bound. Oracle: the type's
+    /// specification. The one peer is the test's own, which sends one
+    /// datagram and is held to the end: nothing more ever arrives, so the
+    /// bound ends the last receive by its cause, which the test asserts,
+    /// and load only ends it later (§5d rule 45).
     #[test]
     fn the_standard_librarys_datagram_sockets_are_bounded_and_received_from() {
         let within = Timeout::Answer.duration();
         let udp = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
-        udp.send_to(b"u", udp.local_addr().expect("its address"))
-            .expect("sent");
+        let port = Port::of_datagrams(&udp).expect("its port");
+        udp.send_to(b"u", port.address()).expect("sent");
         let mut frame = [0_u8; 1];
         let length = Uninterrupted::new(&udp, within)
             .received(|socket| socket.recv(&mut frame))

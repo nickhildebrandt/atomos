@@ -420,6 +420,11 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     let lock = lock_of(&checkout)?;
     let part = builds.join(format!("{commit}.part"));
     fs::create_dir_all(&part).map_err(unmade(&part))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a release's files are readable by everyone at 0644, whatever mask the build ran \
+                  under: published, never started here"
+    )]
     for entry in sums.entries() {
         let to = part.join(&entry.name);
         fs::rename(out.join(&entry.name), &to)

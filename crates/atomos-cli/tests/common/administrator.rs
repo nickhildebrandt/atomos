@@ -237,12 +237,14 @@ pub(crate) fn atomos_typed_within(
 
 /// The lock beside the key at `key`, held: its directory made as `atomos
 /// admin init` makes it, the person's alone, and the lock waited for until
-/// it is let go -- an event -- but no longer than the longest one `atomos
-/// admin init` is waited for by the clock ([`atomos_testkit::run::ceiling`]
-/// of [`Timeout::Start`]): the test that holds it holds it for one, which
-/// [`atomos_testkit::run`] ends by then, and lets it go by name when it is
-/// done ([`atomos_syscall_process::locked::Locked`]), or as it panics. A test that waited
-/// finds the key made and lets the lock go at once; where the holder failed
+/// it is let go -- an event -- within [`Timeout::Build`], a liveness bound
+/// no shorter than the longest one `atomos admin init` is waited for by the
+/// clock ([`atomos_testkit::run::ceiling`] of [`Timeout::Start`], ten
+/// minutes, which the wait asserts): the test that holds it holds it for
+/// one, which [`atomos_testkit::run`] ends by then, and lets it go by name
+/// when it is done ([`atomos_syscall_process::locked::Locked`]), or as it
+/// panics. A test that waited finds the key made and lets the lock go at
+/// once; where the holder failed
 /// to make it, the next makes it, waited for as long.
 ///
 /// A lock `flock` takes, of the open file: two tests of one process exclude
@@ -264,8 +266,12 @@ fn held(key: &Path) -> atomos_syscall_process::locked::Locked {
     std::thread::spawn(move || {
         let _ = taken.send(atomos_syscall_process::locked::Locked::exclusive(lock));
     });
-    let longest = atomos_testkit::run::ceiling(Timeout::Start.duration());
-    match waited.recv_timeout(longest) {
+    let longest = Timeout::Build;
+    assert!(
+        longest.duration() >= atomos_testkit::run::ceiling(Timeout::Start.duration()),
+        "the wait for the lock is shorter than the longest a holder's `atomos admin init` runs"
+    );
+    match atomos_testkit::waited::received(&waited, longest) {
         Ok(Ok(held)) => held,
         Ok(Err(error)) => panic!(
             "the lock beside {}: {}",
@@ -273,9 +279,10 @@ fn held(key: &Path) -> atomos_syscall_process::locked::Locked {
             atomos_error::said(&error)
         ),
         Err(error) => panic!(
-            "the lock beside {} was held past {longest:?}, the longest one `atomos admin init` \
-             is waited for: {}",
+            "the lock beside {} was held past {:?}, no shorter than the longest one `atomos \
+             admin init` is waited for: {}",
             key.display(),
+            longest.duration(),
             atomos_error::said(&error)
         ),
     }

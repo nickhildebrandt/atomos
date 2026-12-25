@@ -149,6 +149,10 @@ impl Connector for TcpConnector {
             None => details.addrs.clone(),
         };
         let within = ends.map(|ends| ends.saturating_duration_since(Instant::now()));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "each address is given its share of the request's own deadline, which its caller set"
+        )]
         let stream = connected(&addresses, within, |address, share| match share {
             Some(share) => TcpStream::connect_timeout(address, share),
             None => TcpStream::connect(address),
@@ -534,6 +538,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
     use ureq::unversioned::transport::time;
     use ureq::unversioned::transport::{LazyBuffers, NextTimeout, Transport as _};
@@ -565,8 +570,8 @@ mod tests {
     /// end of it.
     fn pair() -> (TcpStream, TcpStream) {
         let listener = TcpListener::bind(address(0)).expect("a port");
-        let client =
-            TcpStream::connect(listener.local_addr().expect("its address")).expect("a connection");
+        let listening = Port::of_listener(&listener).expect("its port");
+        let client = TcpStream::connect(listening.address()).expect("a connection");
         let (server, _) = listener.accept().expect("accepted");
         (client, server)
     }
@@ -650,7 +655,8 @@ mod tests {
         // refuses, a firewall of the machine's refusing a third, and the
         // fourth listening: each moves on, in the resolver's order.
         let listener = TcpListener::bind(address(0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let listening = Port::of_listener(&listener).expect("its port");
+        let port = listening.number();
         let unreachable = SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 1));
         let addresses = [unreachable, address(2), address(3), address(port)];
         let mut given = Vec::new();
@@ -744,6 +750,10 @@ mod tests {
         assert_eq!(late.to_string(), "no address of 1 taken in time");
     }
 
+    /// State transition of a connection: written, silent, answered, closed.
+    /// Oracle: ureq's `Transport` contract -- what is written is sent, what
+    /// comes back is read, a read past its bound is the timeout of a
+    /// response, and a connection the peer closed is done.
     #[test]
     fn what_is_written_is_sent_what_is_sent_back_read_and_silence_a_timeout() {
         let (client, mut server) = pair();
@@ -758,7 +768,10 @@ mod tests {
         server.read_exact(&mut asked).expect("heard");
         assert_eq!(&asked, b"GET");
         // Nothing said back: the read waits out its bound, and is the
-        // timeout ureq named.
+        // timeout ureq named. The 30 ms are the bound under test, handed to
+        // the code, and held by their cause -- the timeout the read says --
+        // never by how soon it came (§5d rule 45); nothing can arrive within
+        // them, since the server writes only after the read has answered.
         let silent = transport
             .await_input(next(Some(Duration::from_millis(30))))
             .expect_err("nothing came");
@@ -797,7 +810,8 @@ mod tests {
     )]
     fn an_agent_given_no_timeout_asks_over_plain_http_through_it() {
         let listener = TcpListener::bind(address(0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let listening = Port::of_listener(&listener).expect("its port");
+        let port = listening.number();
         let serving = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("a connection");
             let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());

@@ -61,7 +61,7 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
         (false, None),
         &[PASSPHRASE],
     );
-    std::fs::copy(
+    atomos_testkit::mode::copied(
         at.join("keys").join("secure-boot-db.crt"),
         at.join("atomos.project.keys").join("secure-boot-db.crt"),
     )

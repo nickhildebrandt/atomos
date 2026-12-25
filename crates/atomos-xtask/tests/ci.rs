@@ -16,7 +16,6 @@ mod deps_fixture;
 
 use std::fmt::Write as _;
 use std::os::unix::net::UnixListener;
-use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -305,6 +304,23 @@ const CONFORMANT: &[(&str, &str)] = &[
         "crates/atomos-modules/tests/contract.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n//! The contract.\n",
     ),
+    // The contract's halves, in the crates whose tests its rows name.
+    (
+        "crates/atomos-cli/tests/module_contract.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! A half of the contract.\n",
+    ),
+    (
+        "crates/atomos-settings/tests/module_contract.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! A half of the contract.\n",
+    ),
+    // The list of the crates that hold a half, which the contract's rule
+    // reads.
+    (
+        "crates/atomos-testkit/src/module_contract.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The crates that hold a half of the \
+         contract.\n\n/// The crates.\npub const ELSEWHERE: &[(&str, &[&str])] = \
+         &[(\"atomos-cli\", &[]), (\"atomos-settings\", &[])];\n",
+    ),
     // The manual's one directory, which the kit's Help and a desktop
     // session both name.
     (
@@ -379,7 +395,7 @@ const CONFORMANT: &[(&str, &str)] = &[
         concat!(
             "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
             "| atomos-alpha | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
-            "| atomos-cli | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-cli | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
             "| atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-desktop-kit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
@@ -389,6 +405,8 @@ const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-login | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
             "| atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-settings | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n",
+            "| atomos-testkit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-xtask | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ),
@@ -1687,7 +1705,7 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
         atomos_testkit::run::ended(&unread, Timeout::Answer).expect("waited"),
         "it never ended"
     );
-    let said = Said::from(unread.wait_with_output().expect("reaped"));
+    let said = Said::from(atomos_testkit::run::finished(unread, Timeout::Answer).expect("reaped"));
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains("the names could not be read"),
@@ -1815,7 +1833,7 @@ fn gone(what: &str, pid: &str) {
         .parse()
         .unwrap_or_else(|_| panic!("{what}: no process ID: {pid}"));
     assert_eq!(
-        atomos_testkit::processes::ended_within(pid, Timeout::Start.duration()),
+        atomos_testkit::processes::ended_within(pid, Timeout::Start),
         Ok(true),
         "{what}, not within Timeout::Start"
     );
@@ -1964,7 +1982,7 @@ fn send(signal: &str, pid: &str) {
 fn status_of(mut reaper: std::process::Child) -> std::process::ExitStatus {
     let ended = atomos_testkit::run::ended(&reaper, Timeout::Answer).expect("waited for");
     assert!(ended, "the reaper did not end within Timeout::Answer");
-    reaper.wait().expect("its status")
+    atomos_testkit::run::reaped(&mut reaper, Timeout::Answer).expect("its status")
 }
 
 /// The driver started on `fixture` with a stage that sleeps until it is
@@ -2162,8 +2180,7 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
         send("-TERM", &reaper.id().to_string());
         let errors = reaper.stderr.take().expect("its errors");
         let status = status_of(reaper);
-        let _ = holder.kill();
-        let _ = holder.wait();
+        atomos_testkit::run::stopped(&mut holder);
         assert_eq!(status.code(), Some(128 + 15), "{held}");
         // At once: within the grace a program of the driver's own is given,
         // not after the minute a sweep waits for a build, nor the twelve a

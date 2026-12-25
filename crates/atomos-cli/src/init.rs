@@ -499,8 +499,6 @@ mod tests {
 
     #[test]
     fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let temporary = tempfile::Builder::new()
             .prefix("atomos-init-unmade-")
             .tempdir()
@@ -527,7 +525,7 @@ mod tests {
         for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
             std::fs::create_dir_all(held.join(half)).unwrap();
         }
-        std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700)).unwrap();
+        atomos_testkit::mode::set(&held, 0o700).unwrap();
         assert_eq!(
             secure_boot_keys(&held, "office").unwrap(),
             format!("kept in {}", held.display()),
@@ -561,9 +559,9 @@ mod tests {
         // Nor where its file cannot be written.
         let unwritable = root.join("unwritable");
         std::fs::create_dir_all(&unwritable).unwrap();
-        std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o500)).unwrap();
+        atomos_testkit::mode::set(&unwritable, 0o500).unwrap();
         let said = format!("{:#}", secure_boot_keys(&unwritable, "office").unwrap_err());
-        std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        atomos_testkit::mode::set(&unwritable, 0o700).unwrap();
         assert!(
             said.starts_with(&format!(
                 "writing {}",
