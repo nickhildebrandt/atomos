@@ -127,6 +127,152 @@ fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_ch
     }
 }
 
+/// An example's first build ([`built_once`]): where its files are as its
+/// repository holds them, the checkout it was built in, the cache it was
+/// built into, what it said, and whether any machine's record says a step
+/// ran.
+struct FirstBuild {
+    /// The example's files as its repository holds them.
+    repository: PathBuf,
+    /// The checkout it was built in.
+    checkout: PathBuf,
+    /// The cache it was built into.
+    cache: PathBuf,
+    /// What the build said.
+    said: String,
+    /// Whether a record says a step of its machine ran, rather than came
+    /// from the cache.
+    steps_ran: bool,
+}
+
+/// The example `example` built once under `at`: checked out of its
+/// repository ([`repository`]) with keys of the test's own
+/// ([`checked_out`]), and built as its row says into a cache of its own --
+/// which is not refused ([`checkout_built`]), and records each machine it
+/// builds, by its name, with every file the record names beside it, the
+/// one it names, and no other machine ([`every_machine_recorded`]).
+fn built_once(at: &Path, example: Example) -> FirstBuild {
+    let at = at.join(example.name);
+    let cache = at.join("cache");
+    shared_with_every_test(&cache);
+    let repository = repository(&at, example);
+    let checkout = checked_out(&at.join("first"), &repository, None);
+    let said = checkout_built(&checkout, (example, None), &cache);
+    every_machine_recorded(example, &checkout, &said);
+    let steps_ran = build_records(&checkout)
+        .iter()
+        .flat_map(|record| recorded_steps(record))
+        .any(|step| step["from_cache"] != true);
+    FirstBuild {
+        repository,
+        checkout,
+        cache,
+        said,
+        steps_ran,
+    }
+}
+
+/// Every machine the build of the checkout at `project` wrote a record of
+/// -- `<machine>.manifest.json` beside its file -- joined to the other
+/// images of the run, signed with the db key the project keeps for it
+/// ([`KEYS`]): every example machine built from the release's programs is
+/// one build of what it shares with them (decision 0318).
+fn every_machine_joined(project: &Path) {
+    let mut joined = 0;
+    for entry in std::fs::read_dir(project).expect("the checkout") {
+        let path = entry.expect("an entry").path();
+        let Some(machine) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".manifest.json"))
+        else {
+            continue;
+        };
+        crate::acceptance::concordance::joined_to_its_run(
+            project,
+            &project.join(KEYS).join(machine),
+            &std::fs::read_to_string(&path).expect("the record"),
+        );
+        joined += 1;
+    }
+    assert!(joined > 0, "{}: no record of a machine", project.display());
+}
+
+#[test]
+#[should_panic(expected = "beyond the bound")]
+fn a_warm_build_that_fetched_more_than_the_archive_s_indexes_fails_the_gate() {
+    // Technique: fault injection, the breaker of the warm build's fetch
+    // gate (ci/budgets.tsv, its rows warm-fetches-*): a summary of a
+    // machine that fetched nothing and one of a machine that fetched a
+    // file more than the bound. Oracle: the gate's bound, the archive's
+    // signed indexes alone.
+    fetched_within_the_bound(
+        "office",
+        "\u{2502} Fetched          nothing, every file at hand                \u{2502}\n\
+         \u{2502} Fetched          4 files, 151.2 KiB in 0.3 s, at most 3 connections at once \u{2502}\n",
+    );
+}
+
+#[test]
+#[should_panic(expected = "beyond the bound")]
+fn a_cache_keeping_a_step_no_record_reaches_fails_the_gate() {
+    // Technique: fault injection, the breaker of the store's count gate
+    // (ci/budgets.tsv, its rows warm-store-*: = 0 entries, BT-6): the
+    // place of the steps keeping an entry used lately that no root
+    // reaches. Oracle: the gate's bound, the store the set the project's
+    // records reach.
+    let width = 120;
+    let line = |text: &str| format!("\u{2502} {text:<inner$} \u{2502}\n", inner = width - 4);
+    let rule =
+        |(left, right): (char, char)| format!("{left}{}{right}\n", "\u{2500}".repeat(width - 2));
+    let shown = [
+        rule(('\u{250c}', '\u{2510}')),
+        line("Cache  /var/cache/atomos"),
+        rule(('\u{251c}', '\u{2524}')),
+        line("files  nothing kept, nothing used lately, nothing the next collection takes"),
+        line(
+            "steps  31 entries, 4.0 MiB kept, 1 entry, 4.0 KiB used lately, nothing the next \
+             collection takes",
+        ),
+        rule(('\u{2514}', '\u{2518}')),
+    ]
+    .concat();
+    kept_within_the_bound("office", &shown);
+}
+
+#[test]
+#[should_panic(expected = "steps ran again")]
+fn a_warm_build_of_which_one_step_ran_fails_the_gate() {
+    // Technique: fault injection, the breaker of the warm build's count
+    // gate (ci/budgets.tsv, its rows warm-steps-*: = 0 steps): a record
+    // whose one step did not come from the cache, and a summary that says
+    // one ran. Oracle: the gate's bound, no step runs (decision 0279
+    // section 4).
+    let at = tempfile::tempdir().expect("a directory");
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a machine");
+    let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
+        .expect("held");
+    let version = "20261224T1200Z";
+    let moment = atomos_engine::moment::of_version(version).expect("a version");
+    let record = atomos_engine::manifest::Manifest {
+        steps: vec![atomos_engine::manifest::Step {
+            module: "packages",
+            summary: "Install packages".to_owned(),
+            key: "a key".to_owned(),
+            outcome: atomos_engine::miss::Outcome::Ran(atomos_engine::miss::Miss::Absent),
+            cost: atomos_engine::accounting::Cost::default(),
+        }],
+        ..atomos_engine::manifest::Manifest::of(
+            &config,
+            (moment, version),
+            (b"MZ, the UKI", &held.verity),
+            Vec::new(),
+        )
+    };
+    std::fs::write(at.path().join("gw.manifest.json"), record.json()).expect("a record");
+    every_step_from_the_cache("office", at.path(), "│ Steps │ 1 run, 0 from the cache │\n");
+}
+
 /// Every entry of [`EXAMPLES`], by its name, sorted; each one a project.
 fn examples() -> Vec<String> {
     let mut found: Vec<String> =

@@ -160,6 +160,7 @@ mod tests {
             summary: summary.to_owned(),
             key: key.to_owned(),
             outcome,
+            cost: crate::accounting::Cost::default(),
         }
     }
 
