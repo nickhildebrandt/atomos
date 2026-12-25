@@ -120,6 +120,32 @@ fn a_command_is_a_program_by_its_absolute_path() {
     }
 }
 
+/// Verifies: R18.7. Technique: partition. Oracle: specification.
+///
+/// A service's package is a package the image carries as its `packages`
+/// are: one that ships a sound server other than PipeWire is refused at
+/// the service's `package`, with the one sound stack and what serves its
+/// programs instead; PipeWire's own layer is not.
+#[test]
+fn a_service_s_package_of_a_second_sound_server_is_refused_where_it_is_written() {
+    let refused = refused_at_home(&one(
+        "    package: jackd2\n    command: [/usr/bin/jackd, -d, alsa]\n",
+    ));
+    assert_eq!(refused.field, "services.package");
+    assert_eq!(refused.problem, "a second sound server: JACK's server");
+    assert_eq!(refused.found, "\"jackd2\"");
+    assert_eq!(refused.location.line, 7);
+    for part in ["Q-593", "R18.7", "pipewire-jack"] {
+        assert!(
+            format!("{} {}", refused.expected, refused.remedy).contains(part),
+            "{part}: {refused}"
+        );
+    }
+    accepted_at_home(&one(
+        "    package: pipewire-jack\n    command: [/usr/bin/pw-jack, /usr/bin/true]\n",
+    ));
+}
+
 #[test]
 fn no_service_runs_a_postgresql_server_and_cloudnativepg_is_said() {
     // One way for one function (Q-362): PostgreSQL runs through
