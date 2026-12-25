@@ -1876,8 +1876,8 @@ const A_SHORT_START: Duration = Duration::from_secs(60);
 pub(crate) const THE_MINIMUM_S_CHECK: &str = "atomos-update-floor.service";
 
 /// How a wait for the clock is said as it ends, by `atomos-time wait` and
-/// by the minimum's check alike (`atomos_time_record::waiting::Waited`):
-/// the clock synchronised, or not. A line of either in the journal of
+/// by the minimum's check alike (`atomos_update::clock`): the clock
+/// synchronised, or not. A line of either in the journal of
 /// [`THE_MINIMUM_S_CHECK`] is a wait it called.
 pub(crate) const A_WAIT_ENDED: [&str; 2] =
     ["the clock is synchronised", "the clock is not synchronised"];
