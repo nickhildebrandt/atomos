@@ -186,6 +186,13 @@ StartLimitBurst=3
 Restart=on-failure
 RestartSec=5s
 RestartMode=direct
+== /etc/systemd/system/atomos-ingress.service.d/10-atomos-kept-on.conf  file, 0644, 0:0
+# Written by atomos: atomos-ingress.service holds a protection of the running machine, kept on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it running -- a protection is changed in the project, tested, then rolled out as a new version; the atomos Manual says why under "A protection stays on while the machine runs".
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Documentation=file:///etc/systemd/system/%n.d/10-atomos-kept-on.conf
+RefuseManualStop=yes
+IgnoreOnIsolate=yes
 == /etc/systemd/system/atomos-ingress@lab.service  file, 0644, 0:0
 # Written by atomos: the atomos-ingress@lab service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -203,6 +210,7 @@ Slice=base-network.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-ingress attach 1:lab=early
 ExecStopPost=/usr/lib/atomos/atomos-ingress detach 1:lab=early
+ExecReload=/usr/lib/atomos/atomos-ingress reattach 1:lab=early
 Restart=no
 User=atomos-ingress
 Group=atomos-ingress
@@ -243,6 +251,13 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit loads the XDP program that drops what the ruleset drops anyway before the network stack, and attaches it to the machine's interfaces (decision 0086), and therefore makes the bpf system call, which @system-service leaves out.
+== /etc/systemd/system/atomos-ingress@lab.service.d/10-atomos-kept-on.conf  file, 0644, 0:0
+# Written by atomos: atomos-ingress@lab.service holds a protection of the running machine, kept on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it running -- a protection is changed in the project, tested, then rolled out as a new version; the atomos Manual says why under "A protection stays on while the machine runs".
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Documentation=file:///etc/systemd/system/%n.d/10-atomos-kept-on.conf
+RefuseManualStop=yes
+IgnoreOnIsolate=yes
 == /etc/systemd/system/boot-complete.target.requires/atomos-ingress-assessment.service  link to ../atomos-ingress-assessment.service, 0777, 0:0
 == /etc/systemd/system/boot-complete.target.requires/atomos-ingress.service  link to ../atomos-ingress.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/run-atomos\x2dingress-bpf.mount  link to ../run-atomos\x2dingress-bpf.mount, 0777, 0:0
@@ -263,6 +278,13 @@ Options=nodev,nosuid,noexec,mode=0750,uid=487,gid=487
 
 [Install]
 WantedBy=local-fs.target
+== /etc/systemd/system/run-atomos\x2dingress-bpf.mount.d/10-atomos-kept-on.conf  file, 0644, 0:0
+# Written by atomos: run-atomos\x2dingress-bpf.mount holds a protection of the running machine, kept on while it runs (decision 0086): a stop by hand is refused and an isolation leaves it running -- a protection is changed in the project, tested, then rolled out as a new version; the atomos Manual says why under "A protection stays on while the machine runs".
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Documentation=file:///etc/systemd/system/%n.d/10-atomos-kept-on.conf
+RefuseManualStop=yes
+IgnoreOnIsolate=yes
 == /etc/systemd/system/sys-subsystem-net-devices-lab.device.d/10-atomos-upholds.conf  file, 0644, 0:0
 # Written by atomos: the ingress program protects a network whenever its interface is there.
 # Changes here are replaced on the next build; change the configuration instead.

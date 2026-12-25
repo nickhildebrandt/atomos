@@ -9,11 +9,11 @@ Every protection layer, for every topology the reference projects build, and the
 
 | Topology | Firewall | Isolation | Rate limits | Encryption | DNS validation | NTS | Intrusion detection | Mandatory access control |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A machine on a network it joins | 2 claims | does not apply | 4 claims | 1 claim | does not apply | 1 claim | planned, M5.58 | planned, M4.9 |
-| A router with networks, the internet reaching in | 15 claims | 15 claims | 29 claims | 9 claims | 3 claims | 8 claims | planned, M5.58 | planned, M4.9 |
-| A router going out by several ways | 13 claims | 5 claims | 16 claims | 8 claims | 3 claims | 4 claims | planned, M5.58 | planned, M4.9 |
-| A machine dialling its provider (PPPoE) | 2 claims | does not apply | 3 claims | 1 claim | does not apply | 1 claim | planned, M5.58 | planned, M4.9 |
-| Two sites linked by WireGuard | 5 claims | 3 claims | 10 claims | 5 claims | 3 claims | 4 claims | planned, M5.58 | planned, M4.9 |
+| A machine on a network it joins | 4 claims | does not apply | 10 claims | 1 claim | does not apply | 1 claim | planned, M5.58 | planned, M4.9 |
+| A router with networks, the internet reaching in | 17 claims | 15 claims | 41 claims | 9 claims | 3 claims | 8 claims | planned, M5.58 | planned, M4.9 |
+| A router going out by several ways | 15 claims | 5 claims | 26 claims | 8 claims | 3 claims | 4 claims | planned, M5.58 | planned, M4.9 |
+| A machine dialling its provider (PPPoE) | 4 claims | does not apply | 3 claims | 1 claim | does not apply | 1 claim | planned, M5.58 | planned, M4.9 |
+| Two sites linked by WireGuard | 7 claims | 3 claims | 18 claims | 5 claims | 3 claims | 4 claims | planned, M5.58 | planned, M4.9 |
 | A router pair | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 |
 | A cluster | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 |
 
@@ -23,9 +23,9 @@ The machine of `crates/atomos-cli/data/machines/neighbours/desk.atomos.yaml`, bo
 
 | Layer | Held by |
 | --- | --- |
-| Firewall | `firewall:answers`, `firewall:before_the_network` |
+| Firewall | `firewall:answers`, `firewall:before_the_network`, `firewall:kept_on`, `firewall:kept_through_isolation` |
 | Isolation | does not apply: it serves no network and forwards nothing, so no flow passes it from one network to another |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `ingress:verdicts` |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `ingress:kept_on` (3), `ingress:kept_through_isolation` (3), `ingress:verdicts` |
 | Encryption | `traffic:encrypted` |
 | DNS validation | does not apply: it runs no resolver; the one of the network it joins validates, which is its router's cell |
 | NTS | `time:steerer_alone` |
@@ -38,9 +38,9 @@ The machine of `crates/atomos-cli/data/machines/gateway/gateway.atomos.yaml`, bo
 
 | Layer | Held by |
 | --- | --- |
-| Firewall | `firewall:answers` (4), `firewall:before_the_network`, `firewall:blocked` (4), `firewall:unspoofed` (3), `ssh:unreachable` (3) |
+| Firewall | `firewall:answers` (4), `firewall:before_the_network`, `firewall:blocked` (4), `firewall:kept_on`, `firewall:kept_through_isolation`, `firewall:unspoofed` (3), `ssh:unreachable` (3) |
 | Isolation | `firewall:closed` (9), `firewall:routes` (3), `networks:isolation` (3) |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (23), `ingress:dhcp_flood` (2), `ingress:verdicts` |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (23), `ingress:dhcp_flood` (2), `ingress:kept_on` (6), `ingress:kept_through_isolation` (6), `ingress:verdicts` |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `ssh:audited`, `ssh:policy`, `time:nts_audited` (3), `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
 | NTS | `time:nts` (3), `time:nts_given`, `time:nts_served` (3), `time:steerer_alone` |
@@ -53,9 +53,9 @@ The machine of `crates/atomos-cli/data/machines/uplinks/router.atomos.yaml`, boo
 
 | Layer | Held by |
 | --- | --- |
-| Firewall | `firewall:answers` (3), `firewall:before_the_network`, `firewall:blocked` (4), `firewall:bogons`, `firewall:unspoofed` (3), `ssh:unreachable` |
+| Firewall | `firewall:answers` (3), `firewall:before_the_network`, `firewall:blocked` (4), `firewall:bogons`, `firewall:kept_on`, `firewall:kept_through_isolation`, `firewall:unspoofed` (3), `ssh:unreachable` |
 | Isolation | `firewall:closed` (2), `firewall:routes` (2), `networks:isolation` |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:handshake_thresholds`, `firewall:limit` (8), `firewall:synproxy` (2), `ingress:dhcp_flood`, `ingress:verdicts` |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:handshake_thresholds`, `firewall:limit` (8), `firewall:synproxy` (2), `ingress:dhcp_flood`, `ingress:kept_on` (5), `ingress:kept_through_isolation` (5), `ingress:verdicts` |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `ssh:audited` (2), `ssh:policy`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
 | NTS | `time:nts`, `time:nts_given`, `time:nts_served`, `time:steerer_alone` |
@@ -68,7 +68,7 @@ The machine of `crates/atomos-cli/data/machines/dialing/dialing.atomos.yaml`, bo
 
 | Layer | Held by |
 | --- | --- |
-| Firewall | `firewall:answers`, `firewall:before_the_network` |
+| Firewall | `firewall:answers`, `firewall:before_the_network`, `firewall:kept_on`, `firewall:kept_through_isolation` |
 | Isolation | does not apply: it serves no network and forwards nothing, so no flow passes it from one network to another |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table` |
 | Encryption | `traffic:encrypted` |
@@ -83,9 +83,9 @@ The machine of `crates/atomos-cli/data/machines/linked/gw-berlin.atomos.yaml`, b
 
 | Layer | Held by |
 | --- | --- |
-| Firewall | `firewall:answers` (2), `firewall:before_the_network`, `firewall:reverse_path`, `firewall:unspoofed` |
+| Firewall | `firewall:answers` (2), `firewall:before_the_network`, `firewall:kept_on`, `firewall:kept_through_isolation`, `firewall:reverse_path`, `firewall:unspoofed` |
 | Isolation | `firewall:closed` (2), `networks:isolation` |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (6), `ingress:verdicts` |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (6), `ingress:kept_on` (4), `ingress:kept_through_isolation` (4), `ingress:verdicts` |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
 | NTS | `time:nts`, `time:nts_given`, `time:nts_served`, `time:steerer_alone` |

@@ -39,11 +39,12 @@
 //!   name made, a dummy, so that the network is there and unserved.
 //! - `ingress:dhcp_held_back/<network>`, once a machine where Kea serves a
 //!   network: on the first that arrives tagged, or else the first, the
-//!   network's Kea does not run while the program does not protect it --
-//!   its unit held in its start -- every other network's Kea runs on
-//!   undisturbed, and the network's holds a socket again once the unit
-//!   attaches. Broken by the network's Kea's binding to the network's unit
-//!   taken out of its unit file.
+//!   network's Kea's unit is bound to the network's unit (`BindsTo=`), so
+//!   that it does not run while the program does not protect the network.
+//!   Read, never tried: holding the program back to see the Kea fall
+//!   silent takes it off the network, which the QEMU test of the gateway
+//!   alone asks, by the test daemon's `held-back`. Broken by the Kea's
+//!   binding to the network's unit taken out of its unit file.
 //! - `ingress:dhcp_restarted/<network>`, once a machine where Kea serves a
 //!   VLAN beside a network with an address of the machine's own: on the
 //!   first that arrives tagged, the state in which Kea 2.6.3 took the
@@ -67,13 +68,21 @@
 //!   while it is gone and every other network's runs on undisturbed; once
 //!   the card is back the program runs on its new port, and each network's
 //!   Kea, started again after the network's unit attached it, holds a socket
-//!   there. Broken by the image's rule of udev's, which starts a network's
-//!   unit as its interface appears, held aside.
+//!   there. Broken by what starts a network's unit as its interface
+//!   appears -- its device's upholding drop-in -- and the image's rule of
+//!   udev's, which reloads it as a card of its bond comes back, held aside.
 //! - `ingress:vlan_remade/<network>`, once a machine, on the first network
 //!   Kea serves that arrives tagged: NetworkManager takes the VLAN down and
 //!   makes it again, its port staying -- the network's unit starts again as
 //!   the new interface appears, and its Kea after it, on the new interface.
 //!   Broken as `late_port` is.
+//! - `ingress:bond_card/<network>`, once a machine, on the first network
+//!   Kea serves that arrives on a bond of two cards or more: the bond's
+//!   first card taken off its bus and found again, the bond staying on the
+//!   cards left -- once the card is back in the bond, the program runs on
+//!   every card of it, the network's unit was reloaded and not started
+//!   again, and every network's Kea ran on in its start. Broken as
+//!   `late_port` is.
 //! - `ingress:privilege_unheld`: once the machine has settled, no process of
 //!   atomos's units but the daemon's holds a right to the `bpf` call --
 //!   `CAP_BPF`, or `CAP_SYS_ADMIN`, which permits it too -- Kea's units
@@ -208,6 +217,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(restarted(config, &served));
     out.extend(late(config, &served, (&names, &every)));
     out.extend(remade(config, &served, &every));
+    out.extend(bond_card(config, &served, &every));
     out.extend(floods(config, &served, &attachments));
     out
 }
@@ -232,7 +242,7 @@ fn attached(config: &Config) -> Vec<Expectation> {
             },
             breaker: Breaker::Commands {
                 breaks: unlinked(config, name),
-                mends: format!("systemctl restart {}", quoted(&instance(name))),
+                mends: super::restarted(&instance(name), super::Restart::Waited),
             },
         });
         // A frame judged as the network's is one the program records under
@@ -293,8 +303,14 @@ fn misjudged(attachment: &Attachment, vlan: u16) -> Breaker {
         drop_in.taken(),
     );
     Breaker::Commands {
-        breaks: format!("{breaks} && systemctl restart {}", quoted(&unit)),
-        mends: format!("{mends} && systemctl restart {}", quoted(&unit)),
+        breaks: format!(
+            "{breaks} && {}",
+            super::restarted(&unit, super::Restart::Waited)
+        ),
+        mends: format!(
+            "{mends} && {}",
+            super::restarted(&unit, super::Restart::Waited)
+        ),
     }
 }
 
@@ -340,11 +356,11 @@ fn unserved(name: &str) -> Breaker {
     }
 }
 
-/// What starts a network's unit as its interface or a card of it appears
-/// anew held aside under `/run`, out of every place systemd and udev read:
-/// each of `networks`' device's upholding drop-in -- every network the
-/// program is attached for -- and the image's rule of udev's, systemd and
-/// udev told. Mended by each put back, both told, and each network's unit
+/// What starts a network's unit as its interface appears anew, and what
+/// reloads it as a card of its bond comes back, held aside under `/run`,
+/// out of every place systemd and udev read: each of `networks`' device's
+/// upholding drop-in -- every network the program is attached for -- and
+/// the image's rule of udev's, systemd and udev told. Mended by each put back, both told, and each network's unit
 /// started again: whichever appeared anew while they were aside, nothing
 /// started.
 fn rule_held_aside(networks: &[&str]) -> Breaker {
@@ -357,9 +373,9 @@ fn rule_held_aside(networks: &[&str]) -> Breaker {
         .iter()
         .map(|network| format!("mv {} {}", held(network), quoted(&upholding(network))))
         .collect();
-    let units: Vec<String> = networks
+    let restarts: Vec<String> = networks
         .iter()
-        .map(|network| quoted(&instance(network)))
+        .map(|network| super::restarted(&instance(network), super::Restart::Waited))
         .collect();
     Breaker::Commands {
         breaks: format!(
@@ -368,9 +384,9 @@ fn rule_held_aside(networks: &[&str]) -> Breaker {
         ),
         mends: format!(
             "{} && mv {RULES_HELD} {RULES} && systemctl daemon-reload && udevadm control \
-             --reload && systemctl restart {}",
+             --reload && {}",
             mends.join(" && "),
-            units.join(" ")
+            restarts.join(" && ")
         ),
     }
 }
@@ -410,9 +426,15 @@ fn floods(
 
 /// A network's Kea held back where the program does not protect: once, on
 /// the first of `served` that arrives tagged -- the interface made last --
-/// or else the first. Broken by the Kea's binding to the network's unit --
-/// its `BindsTo=` and `After=` -- taken out of its unit file, the file kept
-/// under `/run`: a dependency is one no drop-in can take away.
+/// or else the first, the Kea's unit read to be bound to the network's unit
+/// (`BindsTo=`), so that it stops with it and starts only once it attached
+/// the program. Read, never tried: holding the program back takes it off
+/// the network, which no claim an image carries does (D-20261224-1421, the
+/// coordinator's ruling of 2026-12-25); the QEMU test of the gateway asks
+/// that by the test daemon's `held-back`. Broken by the Kea's binding to
+/// the network's unit -- its `BindsTo=` and `After=` -- taken out of its
+/// unit file, the file kept under `/run`: a dependency is one no drop-in
+/// can take away.
 fn held_back(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectation> {
     let (network, dhcp) = served
         .iter()
@@ -427,10 +449,14 @@ fn held_back(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectatio
         id: format!("ingress:dhcp_held_back/{name}"),
         level: Level::Three,
         origin: Origin::placed("networks.dhcp", &dhcp.range),
-        check: Check::DhcpHeldBack {
-            interface: name.clone(),
-            holding: super::holding_back(name),
-            releasing: super::releasing(name),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=BindsTo".to_owned(),
+                kea_unit(name),
+            ],
+            needle: binding,
         },
         breaker: Breaker::Commands {
             breaks: format!(
@@ -442,10 +468,9 @@ fn held_back(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectatio
                 kept = quoted(&kept)
             ),
             mends: format!(
-                "mv {} {} && systemctl daemon-reload && systemctl restart {}",
+                "mv {} {} && systemctl daemon-reload",
                 quoted(&kept),
                 quoted(&unit),
-                quoted(&binding)
             ),
         },
     })
@@ -594,6 +619,30 @@ fn remade(config: &Config, served: &[(&Network, &Dhcp)], every: &[&str]) -> Opti
     })
 }
 
+/// A card of a bond plugged in again while the bond stays: once, on the
+/// first of `served` that arrives on a bond of two cards or more. Broken as
+/// [`late`] is: with the image's rule held aside, nothing reloads the
+/// network's unit as the card comes back, and the program is not linked on
+/// it.
+fn bond_card(config: &Config, served: &[(&Network, &Dhcp)], every: &[&str]) -> Option<Expectation> {
+    let machine = config.machine.as_ref()?;
+    let (network, dhcp) = served.iter().find(|(network, _)| {
+        machine
+            .bond_of(&network.name.value)
+            .is_some_and(|bond| bond.sockets.len() >= 2)
+    })?;
+    let name = &network.name.value;
+    Some(Expectation {
+        id: format!("ingress:bond_card/{name}"),
+        level: Level::Four,
+        origin: Origin::placed("networks.dhcp", &dhcp.range),
+        check: Check::IngressBondCard {
+            interface: name.clone(),
+        },
+        breaker: rule_held_aside(every),
+    })
+}
+
 /// Whether the networks `one` and `other` arrive on one socket, as the
 /// machine's binding names it.
 fn on_one_card(config: &Config, one: &str, other: &str) -> bool {
@@ -648,12 +697,14 @@ fn unlimited(attachments: &[Attachment], name: &str) -> Breaker {
         .collect();
     let kea = quoted(&kea_unit(name));
     Breaker::Commands {
-        breaks: format!("{breaks} && systemctl restart {}", quoted(&unit)),
+        breaks: format!(
+            "{breaks} && {}",
+            super::restarted(&unit, super::Restart::Waited)
+        ),
         mends: format!(
-            "{mends} && systemctl stop {kea} && rm -f {} && systemctl restart {} && systemctl \
-             start {kea}",
+            "{mends} && systemctl stop {kea} && rm -f {} && {} && systemctl start {kea}",
             forgotten.join(" "),
-            quoted(&unit)
+            super::restarted(&unit, super::Restart::Waited)
         ),
     }
 }

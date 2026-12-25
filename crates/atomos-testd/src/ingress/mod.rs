@@ -3,11 +3,13 @@
 //! The XDP ingress program asked of the kernel that runs it (decision
 //! 0086): `xdp-verdicts`, `xdp-attached` and `xdp-judged`; and the units
 //! around it -- each network's Kea serving what the program protects,
-//! `xdp-served`, held back where it does not, `dhcp-held-back`, on its own
-//! interface alone across a stop and a start, `dhcp-restarted`, after a
-//! card plugged in, `xdp-late-port`, and after a VLAN made again,
-//! `xdp-vlan-remade` -- and no process left holding the right to load it,
-//! `bpf-unheld` (docs/boot/testd.md).
+//! `xdp-served`, on its own interface alone across a stop and a start,
+//! `dhcp-restarted`, after a card plugged in, `xdp-late-port`, after a
+//! VLAN made again, `xdp-vlan-remade`, and after a card of a bond plugged
+//! in again, `xdp-bond-card` -- and no process left holding the right to
+//! load it, `bpf-unheld` (docs/boot/testd.md). A network's Kea held back
+//! where the program does not protect is no claim's: `held-back`, a
+//! command of the daemon's, asks it in the QEMU test of the gateway alone.
 //!
 //! `xdp-verdicts` and `xdp-attached` load the image's object themselves, an
 //! instance with maps of its own, through `atomos-ingress`'s own loader: the
@@ -17,14 +19,15 @@
 //! - [`frames`]: the frames, and a server's answer known when one is seen.
 //! - `units`: what the checks of the units ask of the machine, and how they
 //!   pace themselves.
-//! - `served`, `held`, `restarted`, `late`, `remade`, `judged` and
-//!   `unheld`: those checks.
+//! - `served`, `held`, `restarted`, `late`, `remade`, `bonded`, `judged`
+//!   and `unheld`: those checks.
 //! - `stopped`: runs of the program stopped and continued while they run,
 //!   in a process of their own -- what `atomos_ingress::xdp::runs` relies
 //!   on, asked as part of `xdp-verdicts`.
 //! - `kernel`: the kernel and the units asked, the one file here that asks
 //!   them.
 
+mod bonded;
 pub(crate) mod frames;
 mod held;
 mod judged;
@@ -181,15 +184,30 @@ pub(crate) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
 /// The command [`stopped_runs`] answers to.
 pub(crate) const STOPPED_RUNS: &str = stopped::COMMAND;
 
+/// The program held back from the interface `arguments` name by the
+/// script they hand, and released by the other (`held`): asked by the QEMU
+/// test of the gateway alone, never by a claim.
+///
+/// # Errors
+///
+/// How it is called, where `arguments` are not an interface and two
+/// scripts, or what was not as it is to be.
+pub(crate) fn held_back(arguments: &[String]) -> Result<(), String> {
+    held::verb(arguments, &mut kernel::Machine)
+}
+
+/// The command [`held_back`] answers to.
+pub(crate) const HELD_BACK: &str = held::COMMAND;
+
 /// The claims about the ingress program, answered: none where `kind` is
 /// none of them.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
     match kind {
-        held::KIND => held::about(fields, &mut kernel::Machine),
         restarted::KIND => restarted::about(fields, &mut kernel::Machine),
         served::KIND => served::about(fields, &mut kernel::Machine),
         late::KIND => late::about(fields, &mut kernel::Machine, &mut kernel::Machine),
         remade::KIND => remade::about(fields, &mut kernel::Machine, &mut kernel::Machine),
+        bonded::KIND => bonded::about(fields, &mut kernel::Machine, &mut kernel::Machine),
         judged::KIND => judged::about(fields, &mut kernel::Machine),
         unheld::KIND => unheld::about(fields, &mut kernel::Machine),
         "xdp-verdicts" | "xdp-attached" => about_with(kind, fields, &mut kernel::Machine),
@@ -1210,16 +1228,25 @@ mod tests {
     }
 
     #[test]
+    fn held_back_asked_of_no_interface_holds_nothing_back_and_says_how() {
+        assert_eq!(
+            super::held_back(&[]),
+            Err("usage: held-back <interface> <holding> <releasing>".to_owned())
+        );
+        assert_eq!(super::HELD_BACK, "held-back");
+    }
+
+    #[test]
     fn a_kind_of_another_s_or_the_wrong_fields_is_not_the_ingress_program_s() {
         assert_eq!(about("file-equals", &["/etc/hostname", "gw"]), None);
         // Asked of no interface, nothing of the machine's is held back,
         // served, taken off its bus or looked through.
         for kind in [
-            "dhcp-held-back",
             "dhcp-restarted",
             "xdp-served",
             "xdp-late-port",
             "xdp-vlan-remade",
+            "xdp-bond-card",
             "xdp-judged",
         ] {
             assert_eq!(about(kind, &[]), None, "{kind}");
