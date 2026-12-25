@@ -183,6 +183,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-label-colour | yes | yes | yes | no -- a word is looked up among nine, which its property test holds over any text; the untrusted word a provider sends is read through `atomos-shell-model`, whose target `read_provided_items` fuzzes it |
 | atomos-namespace | yes | yes | yes | no -- it reads no input from outside the repository: every name it checks is a constant of a program, checked as the program is compiled, or a file a crate ships, read by its test; its property tests hold the check over arbitrary text |
 | atomos-palette | yes | no -- constants alone: the compositor's window tests read its background back from the screen, the portal's settings tests the accents it serves, and the desktop's QEMU test the backdrop and the accent | no -- reads nothing | no -- reads nothing |
+| atomos-monitor | yes | yes | yes | yes |
+| atomos-display-scale | yes | no -- one type and its arithmetic, pure functions held by its unit and property tests; `atomos-wayland`'s output and fractional-scale tests tell clients by it, and the compositor's window tests draw by it | yes | yes |
 | atomos-event-loop | yes | yes | yes | no -- it reads no format: a signalfd record is read into the C library's structure inside `atomos-syscall`'s `raw` module, and every other event is a token epoll hands back as the loop gave it |
 | atomos-wake | yes | yes | yes | yes |
 | atomos-mdns | yes | yes | yes | yes |

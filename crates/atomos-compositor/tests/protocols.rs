@@ -13,11 +13,11 @@ use std::os::unix::net::{UnixListener, UnixStream};
 
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{Session, listen_on_sandboxes};
+use atomos_display_scale::Scale;
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland::output::Scale;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::security_context::client::wp_security_context_manager_v1;

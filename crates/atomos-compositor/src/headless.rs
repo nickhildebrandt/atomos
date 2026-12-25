@@ -20,8 +20,8 @@
 //! test moves, so that the blank a frame is shown at depends on what the
 //! session did and never on how long the machine took to do it.
 
+use atomos_display_scale::Scale;
 use atomos_graphics::{Display, Error, Frame, Offscreen, Rect, Renderer, Size};
-use atomos_wayland::output::Scale;
 
 use crate::compose::{Check, Composer, Target};
 use crate::desktop::Desktop;

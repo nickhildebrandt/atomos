@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	4d2f7f373c6f6d98
+inputs	5f7e9b09d91c8a84
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -61,6 +61,7 @@ workspace	atomos-debian 0.1.0	-
 workspace	atomos-desktop-kit 0.1.0	-
 workspace	atomos-desktop-testkit 0.1.0	-
 workspace	atomos-dhcp 0.1.0	-
+workspace	atomos-display-scale 0.1.0	-
 workspace	atomos-dns 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
@@ -108,6 +109,7 @@ workspace	atomos-mdns 0.1.0	-
 workspace	atomos-microphones 0.1.0	-
 workspace	atomos-modulekit 0.1.0	-
 workspace	atomos-modules 0.1.0	-
+workspace	atomos-monitor 0.1.0	-
 workspace	atomos-motion 0.1.0	-
 workspace	atomos-mounts 0.1.0	-
 workspace	atomos-multiprecision 0.1.0	-
@@ -532,6 +534,7 @@ workspace-tests	atomos-debian 0.1.0	-
 workspace-tests	atomos-desktop-kit 0.1.0	-
 workspace-tests	atomos-desktop-testkit 0.1.0	-
 workspace-tests	atomos-dhcp 0.1.0	-
+workspace-tests	atomos-display-scale 0.1.0	-
 workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
@@ -579,6 +582,7 @@ workspace-tests	atomos-mdns 0.1.0	-
 workspace-tests	atomos-microphones 0.1.0	-
 workspace-tests	atomos-modulekit 0.1.0	-
 workspace-tests	atomos-modules 0.1.0	-
+workspace-tests	atomos-monitor 0.1.0	-
 workspace-tests	atomos-motion 0.1.0	-
 workspace-tests	atomos-mounts 0.1.0	-
 workspace-tests	atomos-multiprecision 0.1.0	-

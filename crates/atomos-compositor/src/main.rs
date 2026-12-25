@@ -71,10 +71,10 @@ use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::logind::{self, Logind};
 use atomos_compositor::session::{self, Seat, Session, SessionLocations};
 use atomos_compositor::time::Monotonic;
+use atomos_display_scale::Scale;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
 use atomos_kiosk_options::Chord;
-use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
 
 /// The screen the command line asked for.

@@ -581,11 +581,13 @@ dependencies = [
  "atomos-bus",
  "atomos-dbus",
  "atomos-desktop-testkit",
+ "atomos-display-scale",
  "atomos-error",
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-journal",
  "atomos-kiosk-options",
+ "atomos-monitor",
  "atomos-motion",
  "atomos-namespace",
  "atomos-palette",
@@ -872,6 +874,13 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-display-scale"
+version = "0.1.0"
+dependencies = [
+ "proptest",
 ]
 
 [[package]]
@@ -1703,6 +1712,15 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "atomos-monitor"
+version = "0.1.0"
+dependencies = [
+ "atomos-display-scale",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -3073,6 +3091,7 @@ name = "atomos-wayland"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-display-scale",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",

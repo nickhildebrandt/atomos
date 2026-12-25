@@ -15,11 +15,11 @@ use std::time::Duration;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::{Seat, Session, watch_seat};
+use atomos_display_scale::Scale;
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::Point;
-use atomos_wayland::output::Scale;
 use atomos_wayland::seat::{AxisFrame, AxisValue};
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use atomos_wayland_protocols::xdg_shell::client::{

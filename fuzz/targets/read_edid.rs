@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Verifies: R22.41. Technique: syntax. Oracle: invariant.
+//!
 //! A monitor's EDID as the compositor reads it from a connector's `EDID`
-//! property, through `atomos_compositor::monitor::edid::read`
+//! property, through `atomos_monitor::edid::read`
 //! (CONTRIBUTING.md 7: every parser boundary). What is checked: it reads or
 //! refuses, never panics; the base block alone decides what is read, the
 //! bytes after it only counted; the maker is three letters of the PNP
@@ -9,7 +11,7 @@
 //! the thirteen bytes a descriptor holds, without padding; a size is of
 //! whole millimetres both ways; a timing's totals reach its picture.
 
-use atomos_compositor::monitor::edid;
+use atomos_monitor::edid;
 
 /// The bytes of a base block.
 const BLOCK: usize = 128;

@@ -1211,6 +1211,8 @@ can test.
 | `atomos-palette` | The atomos Desktop's colours drawn without a stylesheet: libadwaita's accent colours, the overview's backdrop and the background where no window is, as sRGB bytes -- a leaf on nothing, which the compositor draws by, the portal tells apps, and the tests look for |
 | `atomos-label-colour` | The desktop's label colours (decision 0267, R23.16): libadwaita's nine accent colours by their words, the colour a person gives an item they name -- a leaf on nothing, which the kit draws, an app's model keeps and the shell's model reads from a provider's live item |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for; a leaf on nothing |
+| `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
+| `atomos-display-scale` | The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-giac` | Giac, Debian's computer algebra, behind a safe interface: one session per process, a text in and Giac's answer out, its watchdog never armed -- linked only by the Calculator's helper process and the model's tests (decision 0204) |
@@ -1469,10 +1471,28 @@ inherited from the workspace, each by the crate it is:
   judges every caller of its privileged interfaces by the pidfd the bus
   hands over (decision 0219); on `atomos-motion`, whose duration and
   curves its overview and a capture's flash move by, as the apps do
-  (decision 0257); and on `atomos-palette`, whose colours it draws where
-  no stylesheet reaches.
+  (decision 0257); on `atomos-palette`, whose colours it draws where
+  no stylesheet reaches; on `atomos-monitor`, which decides every
+  monitor's mode, scale and place and each set's configuration without a
+  device (decision 0341); and on `atomos-display-scale`, the one type of
+  the scale it keeps in each output's state and draws at.
 - `atomos-motion` depends on nothing: the desktop's one motion, which the
   kit and the compositor both reach.
+- `atomos-monitor` depends on `atomos-display-scale` alone of this
+  project: the monitors' decisions without a device -- a monitor's EDID,
+  its mode and scale, the set it makes, the machine's layouts and each
+  person's preferences, read and written -- in the one place the
+  compositor applies them from and the Settings' Displays page shows them
+  from, so that the two never decide apart (decision 0341). GPL, as the
+  Mutter it follows (§11).
+- `atomos-display-scale` depends on nothing: the one type of a monitor's
+  scale, in 120ths from 1 to 4, and the arithmetic it is drawn by -- its
+  ceiling for a client without fractional scaling, a logical coordinate on
+  the nearest pixel and a mode's logical size -- which `atomos-monitor`
+  chooses and keeps, `atomos-wayland` tells clients and the compositor
+  draws at, so that no part of the desktop holds a scale of another kind
+  (decision 0341). An Apache leaf, so that the GPL monitors' crate and
+  compositor and the Apache `atomos-wayland` all reach it (§11).
 - `atomos-palette` depends on nothing: the colours drawn without a
   stylesheet -- libadwaita's accents, the overview's backdrop, the
   background where no window is -- in the one place the compositor draws

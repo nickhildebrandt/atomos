@@ -54,6 +54,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use atomos_display_scale::Scale;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_graphics::Renderer;
 use atomos_journal::Priority;
@@ -64,7 +65,7 @@ use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
-use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
+use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::presentation::{self, Presented, Refresh};
 use atomos_wayland::seat::KeymapFile;
 use atomos_wayland::security_context::{ContextAccepted, ContextListenerSource};
@@ -201,7 +202,7 @@ pub struct Head {
     /// How long its vertical blank lasts, in microseconds: the frame
     /// clock's deadlines end where it begins. 0 where there is none.
     pub vblank_duration_us: i64,
-    /// The scale it shows the logical space at (`crate::monitor`): its
+    /// The scale it shows the logical space at (`atomos_monitor`): its
     /// area of the space is its mode at this scale, and every client on it
     /// is told it.
     pub scale: Scale,

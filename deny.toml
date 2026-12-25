@@ -74,6 +74,7 @@ exceptions = [
     { crate = "atomos-archive-manager-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-archive-reader", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-compositor", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-monitor", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-multiprecision", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-giac", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-text-editor", allow = ["GPL-3.0-or-later"] },
