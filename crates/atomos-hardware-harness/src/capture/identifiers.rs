@@ -31,6 +31,7 @@ use std::net::Ipv6Addr;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_dbus::address::Address;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value as BusValue;
@@ -639,7 +640,7 @@ fn wifi(machine: &Machine, gathered: &mut Gathered, patience: Duration) {
     if interfaces.is_empty() || !machine.path(BUS).exists() {
         return;
     }
-    let address = format!("unix:path={}", machine.path(BUS).display());
+    let address = Address::of_socket(&machine.path(BUS)).to_string();
     let asked = Connection::open(&address, patience).and_then(|mut bus| {
         let mut found = Vec::new();
         for interface in &interfaces {
@@ -1438,18 +1439,18 @@ mod tests {
     /// supplicant answers `questions` questions as `answer` says.
     fn asked(answer: Answer, questions: usize) -> super::Gathered {
         let bus = Bus::start("capture");
-        let directory = tempfile::tempdir().expect("a directory");
+        // A root whose path holds a comma: an address that does not escape
+        // it names another socket.
+        let directory = tempfile::Builder::new()
+            .prefix("a,root")
+            .tempdir()
+            .expect("a directory");
         let machine = laid_out(
             directory.path(),
             &[("/sys/class/net/wlan0/wireless/x", b"")],
         );
         std::fs::create_dir_all(machine.path("/run/dbus")).expect("laid out");
-        let socket = bus
-            .address()
-            .strip_prefix("unix:path=")
-            .and_then(|address| address.split(',').next())
-            .expect("a path address");
-        std::os::unix::fs::symlink(socket, machine.path(BUS)).expect("linked");
+        std::os::unix::fs::symlink(bus.path(), machine.path(BUS)).expect("linked");
         let answering = supplicant(&bus, answer, questions);
         let found = gathered_within(&machine, resource_manager, PATIENCE);
         answering.join().expect("answered");

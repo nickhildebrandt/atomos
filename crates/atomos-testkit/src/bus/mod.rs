@@ -210,8 +210,9 @@ pub struct Bus {
     ended: Option<Mutex<mpsc::Receiver<Result<(), event_loop::Error>>>>,
     /// Each connection the bus ended, with why.
     endings: Mutex<mpsc::Receiver<(PeerId, Ending)>>,
-    /// The directory its socket is in, removed with it.
-    _directory: tempfile::TempDir,
+    /// The directory of its own its socket is in, removed with it; none
+    /// for a socket in a directory its caller keeps ([`Bus::at`]).
+    _directory: Option<tempfile::TempDir>,
     /// Its socket.
     path: PathBuf,
     /// Where it is, as a connection is told.
@@ -256,6 +257,33 @@ impl Bus {
         listener: OwnedFd,
         configuration: Configuration,
     ) -> Self {
+        let path = directory.path().join(SOCKET);
+        Self::run(Some(directory), path, listener, configuration)
+    }
+
+    /// A bus as `configuration` says, listening at `socket`, in a
+    /// directory its caller keeps and removes: a machine's, whose QEMU
+    /// joins the bus by the socket's name there. `socket` is the address
+    /// this process binds, reached through the directory's descriptor
+    /// where its path is too long for one (`atomos_qemu::directory`), and
+    /// is the bus's address for as long as that is held.
+    ///
+    /// # Panics
+    ///
+    /// Where its socket cannot be made, or its thread started.
+    #[must_use]
+    pub fn at(socket: &Path, configuration: Configuration) -> Self {
+        let listener = UnixListener::bind(socket).expect("the bus's socket, listening");
+        Self::run(None, socket.to_owned(), listener.into(), configuration)
+    }
+
+    /// The bus on `listener`, listening at `path`, its loop started.
+    fn run(
+        directory: Option<tempfile::TempDir>,
+        path: PathBuf,
+        listener: OwnedFd,
+        configuration: Configuration,
+    ) -> Self {
         let (stop, stopped) = UnixStream::pair().expect("a pair of sockets");
         let (said, endings) = mpsc::channel();
         let (done, ended) = mpsc::channel();
@@ -272,13 +300,12 @@ impl Bus {
                 let _ = done.send(served);
             })
             .expect("the bus's thread");
-        let path = directory.path().join(SOCKET);
         Self {
             stop: Some(stop),
             ended: Some(Mutex::new(ended)),
             endings: Mutex::new(endings),
             _directory: directory,
-            address: format!("unix:path={}", path.display()),
+            address: atomos_dbus::address::Address::of_socket(&path).to_string(),
             path,
         }
     }
@@ -379,6 +406,7 @@ mod tests {
     use std::io::Write as _;
     use std::os::unix::net::UnixStream;
 
+    use atomos_dbus::address::Address;
     use atomos_dbus::connection::Error;
     use atomos_dbus::message::Message;
     use atomos_dbus::signature::Type;
@@ -469,8 +497,26 @@ mod tests {
     #[test]
     fn a_bus_is_named_by_its_socket_s_path() {
         let bus = Bus::start("bus-test");
-        assert_eq!(bus.address(), format!("unix:path={}", bus.path().display()));
+        assert_eq!(bus.address(), Address::of_socket(bus.path()).to_string());
         assert!(bus.path().ends_with("bus"), "{}", bus.path().display());
+    }
+
+    #[test]
+    fn a_bus_at_a_socket_of_its_caller_s_is_reached_there_and_leaves_the_directory() {
+        // Requirement: a bus served in a directory its caller keeps -- a
+        // machine's, whose QEMU joins it -- is at that socket, and leaves
+        // the directory to its caller once stopped. Technique: state
+        // transition (served, stopped). Oracle: a client greeted there;
+        // the socket gone and the directory left.
+        // Shallow (§5d rule 31): the bus binds the socket by its path.
+        let directory =
+            crate::shallow::directory("bus-test").expect("a directory of the test's own");
+        let socket = directory.path().join("display.bus");
+        let mut bus = Bus::at(&socket, Configuration::session());
+        assert_eq!(bus.address(), Address::of_socket(&socket).to_string());
+        assert!(bus.connect().unique_name().to_string().starts_with(':'));
+        bus.stop();
+        assert!(!socket.exists() && directory.path().is_dir());
     }
 
     #[test]

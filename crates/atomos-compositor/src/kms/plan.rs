@@ -24,6 +24,7 @@
 //! never by default (desktop-quality FL-9). A flip sets one property, the
 //! primary plane's framebuffer ([`flip`]).
 
+use atomos_journal::Priority;
 use atomos_wayland::output::Scale;
 
 use crate::monitor::edid::Edid;
@@ -584,6 +585,25 @@ pub fn describe(
     }
 }
 
+/// The head `was`, kept on `connector`, described anew by `described` from
+/// its number: another monitor plugged into the same connector may have
+/// brought another mode or another scale. Its line ([`introduction`]) is
+/// said again into `said` where what it says changed, so that what a
+/// person's monitor is shown at is said whenever it changes.
+pub fn kept(
+    said: &mut Vec<(Priority, String)>,
+    was: &crate::session::Head,
+    connector: &Connector,
+    described: impl FnOnce(u64) -> crate::session::Head,
+) -> crate::session::Head {
+    let now = described(was.serial);
+    let line = introduction(&now, connector.built_in);
+    if line != introduction(was, connector.built_in) {
+        said.push((Priority::Info, line));
+    }
+    now
+}
+
 /// The line said of a monitor that comes to be shown, `head`, a built-in
 /// panel where `built_in` says so: its name, maker and model, mode and
 /// scale.
@@ -605,13 +625,14 @@ pub fn introduction(head: &crate::session::Head, built_in: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::Priority;
     use atomos_wayland::output::Scale;
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
         Assignment, Carried, Connector, Crtc, Inventory, Object, Plane, PlaneKind, Unshown, Value,
-        can, carry, describe, fit, flip, flipped, introduction, link_failed, match_crtcs, modeset,
-        plan, resolve, size_millimetres, unchanged,
+        can, carry, describe, fit, flip, flipped, introduction, kept, link_failed, match_crtcs,
+        modeset, plan, resolve, size_millimetres, unchanged,
     };
     use crate::monitor::Candidate;
     use crate::monitor::edid::Edid;
@@ -1154,5 +1175,42 @@ mod tests {
         let described = describe(&monitor, &heads[1], (3840, 2160), &timing, 6);
         assert_eq!(described.model, "0xa0b1");
         assert_eq!(described.description, "0xa0b1");
+    }
+
+    #[test]
+    fn a_kept_head_whose_monitor_changed_is_said_again_and_one_alike_is_not() {
+        // Requirement: a head kept across a hot plug whose line changed --
+        // another scale, another mode -- is said again, and one whose line
+        // is the same is not. Technique: state transition (kept alike,
+        // kept at another scale). Oracle: the introduction's own text.
+        let inventory = laptop();
+        let (heads, _) = plan(&inventory);
+        let timing = crate::timing::Timing {
+            clock_khz: 148_500,
+            htotal: 2200,
+            vdisplay: 1080,
+            vtotal: 1125,
+            double_scan: false,
+            interlace: false,
+            vscan: 0,
+        };
+        let monitor = &inventory.connectors[heads[1].connector];
+        // Shown at 1.5 before the hot plug, at 1 after it.
+        let mut dense = heads[1].clone();
+        dense.scale = Scale::from_120ths(180).expect("a scale");
+        let was = describe(monitor, &dense, (3840, 2160), &timing, 6);
+        let mut said = Vec::new();
+        let alike = kept(&mut said, &was, monitor, |serial| {
+            describe(monitor, &dense, (3840, 2160), &timing, serial)
+        });
+        assert_eq!((alike, said.len()), (was.clone(), 0));
+        let mut rescaled = heads[1].clone();
+        rescaled.scale = Scale::ONE;
+        let now = kept(&mut said, &was, monitor, |serial| {
+            describe(monitor, &rescaled, (3840, 2160), &timing, serial)
+        });
+        assert_eq!(now.serial, was.serial);
+        assert_eq!(said, [(Priority::Info, introduction(&now, false))]);
+        assert!(said[0].1.ends_with(", scale 1"), "{}", said[0].1);
     }
 }

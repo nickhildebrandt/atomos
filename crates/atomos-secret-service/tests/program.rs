@@ -1014,6 +1014,12 @@ fn the_provider_s_places_are_the_session_s_base_directories() {
             bus: "unix:path=/run/user/1000/bus".to_owned(),
         })
     );
+    // A runtime directory holding a comma, which ends a value of an
+    // address unescaped: written as the D-Bus Specification escapes it.
+    assert_eq!(
+        of(&[("XDG_RUNTIME_DIR", "/run/a,b"), ("HOME", "/home/ada")]).map(|places| places.bus),
+        Ok("unix:path=/run/a%2cb/bus".to_owned())
+    );
     assert_eq!(
         of(&[
             ("XDG_RUNTIME_DIR", "/run/user/1000"),

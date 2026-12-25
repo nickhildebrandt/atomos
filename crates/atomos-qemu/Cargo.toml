@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests"
 
 [dependencies]
+# A monitors' bus's socket written as a D-Bus address, by the writer every
+# program of the workspace writes one with.
+atomos-dbus = { workspace = true }
 # The test daemon's and the clock's ports and the firmware's files, named
 # from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }

@@ -995,7 +995,7 @@ mod tests {
         let within = Duration::from_millis(200);
         let start = Instant::now();
         let failed = Interfaces::opened(
-            &format!("unix:path={}", path.display()),
+            &atomos_dbus::address::Address::of_socket(&path).to_string(),
             Callers::machine(),
             within,
         )

@@ -86,7 +86,7 @@ pub(crate) fn a_desktop_machine_showing(
     display: machine::Display,
 ) -> (Machine, u16, PathBuf) {
     let key = a_desktop_built(at);
-    let (machine, port) = a_desktop_started_showing(at, at, (display, Vec::new()));
+    let (machine, port) = a_desktop_started_showing(at, at, (display, Vec::new()), None);
     (machine, port, key)
 }
 
@@ -101,6 +101,28 @@ pub(crate) fn a_desktop_machine_attacked(at: &Path) -> (Machine, u16, PathBuf) {
             machine::Display::Vga,
             vec![atomos_testkit::qemu::attacked()],
         ),
+        None,
+    );
+    (machine, port, key)
+}
+
+/// [`a_desktop_machine`], its screen a virtio GPU with `plugged` on its
+/// heads: told it over the bus its D-Bus display joins, a socket in `at`,
+/// before the machine runs ([`machine::Monitors`]).
+pub(crate) fn a_desktop_machine_on(
+    at: &Path,
+    plugged: Vec<machine::Monitor>,
+) -> (Machine, u16, PathBuf) {
+    let key = a_desktop_built(at);
+    let monitors = machine::Monitors {
+        bus: at.join("display.bus"),
+        plugged,
+    };
+    let (machine, port) = a_desktop_started_showing(
+        at,
+        at,
+        (machine::Display::VirtioVga, Vec::new()),
+        Some(&monitors),
     );
     (machine, port, key)
 }
@@ -146,15 +168,16 @@ pub(crate) fn a_desktop_project(at: &Path, public: &str) -> PathBuf {
 /// a test's machine. Answers the machine, booted, and the port its SSH is
 /// forwarded to.
 pub(crate) fn a_desktop_started(at: &Path, workspace: &Path) -> (Machine, u16) {
-    a_desktop_started_showing(at, workspace, (machine::Display::Vga, Vec::new()))
+    a_desktop_started_showing(at, workspace, (machine::Display::Vga, Vec::new()), None)
 }
 
-/// [`a_desktop_started`], its screen on `display` and `handed` handed to
-/// it.
+/// [`a_desktop_started`], its screen on `display`, `handed` handed to it,
+/// with `monitors` where it is told some.
 fn a_desktop_started_showing(
     at: &Path,
     workspace: &Path,
     (display, handed): (machine::Display, Vec<machine::Credential>),
+    monitors: Option<&machine::Monitors>,
 ) -> (Machine, u16) {
     with_ssh_forwarded(|network| {
         Machine::start(
@@ -165,6 +188,7 @@ fn a_desktop_started_showing(
                 ports: vec![asked(workspace)],
                 display,
                 credentials: handed.clone(),
+                monitors: monitors.cloned(),
                 ..its_hardware(workspace, network)
             },
         )
@@ -1594,6 +1618,17 @@ fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
 /// itself begins, whatever the claims before it left open: the screen,
 /// once still, is the compositor's background alone, and is returned.
 pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Picture {
+    every_app_stopped_below(machine, port, key, BAR_HEIGHT)
+}
+
+/// [`every_app_stopped`] on a screen whose top bar takes `bar` rows: its
+/// [`BAR_HEIGHT`] at the monitor's scale.
+pub(crate) fn every_app_stopped_below(
+    machine: &Machine,
+    port: u16,
+    key: &Path,
+    bar: usize,
+) -> Picture {
     let units = app_units();
     as_ada(
         port,
@@ -1602,7 +1637,7 @@ pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Pic
         "the apps could not be stopped",
     );
     let empty = settled(machine, "no app on the screen");
-    let below = below_the_bar(&empty);
+    let below = below_the_bar(&empty, bar);
     assert!(
         below.share_of(BACKGROUND, 2) > 0.99,
         "the screen below the bar is not the compositor's background alone: mostly {:?}",
@@ -1615,9 +1650,9 @@ pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Pic
 /// at the Desktop's 11 pt Cantarell.
 pub(crate) const BAR_HEIGHT: usize = 32;
 
-/// `picture` without the top bar's rows: the desktop below it.
-fn below_the_bar(picture: &Picture) -> Picture {
-    let rows = BAR_HEIGHT.min(picture.height);
+/// `picture` without the top bar's `bar` rows: the desktop below it.
+fn below_the_bar(picture: &Picture, bar: usize) -> Picture {
+    let rows = bar.min(picture.height);
     Picture {
         width: picture.width,
         height: picture.height - rows,
@@ -1799,7 +1834,7 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
     );
     let empty = settled(machine, "no app on the screen");
     assert!(
-        below_the_bar(&empty).share_of(BACKGROUND, 2) > 0.99,
+        below_the_bar(&empty, BAR_HEIGHT).share_of(BACKGROUND, 2) > 0.99,
         "a window is on the screen"
     );
     let id = "a1a2a3a4a5a6a7a8a9aaabacadaeafb0";
@@ -2410,7 +2445,7 @@ fn held_to_reference(machine: &Machine, name: &str, keys: &[&str]) {
 /// date and the time of day, centred in the bar, which every picture shows
 /// and no reference can hold. Left out of every picture, painted black on
 /// the black bar.
-const CLOCK: [usize; 4] = [520, 0, 760, 32];
+pub(crate) const CLOCK: [usize; 4] = [520, 0, 760, 32];
 
 /// `shown`, the picture `name`, with the bar's [`CLOCK`] and the part
 /// [`MEASURED`] names for it painted black.
