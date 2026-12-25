@@ -137,8 +137,9 @@ use std::panic::Location;
 use std::path::PathBuf;
 
 use atomos_hardware::throttling::{Found, Gpus, Silence, Throttling, Unsaid};
-use atomos_journal::entry::{Entry, FieldName, Place};
-use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED, Message};
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{FRAME_RATE_FELL, FRAMES_PRESENTED};
 use atomos_journal::{Journal, Priority};
 
 use crate::desktop::WindowNumber;
@@ -888,14 +889,11 @@ impl Record {
             .iter()
             .map(|(name, value)| (name.clone(), value.as_str()))
             .collect();
-        journal.record(&Entry {
-            priority: self.priority,
-            message: &self.text,
-            identity: Some(self.message),
-            fields: &fields,
-            place: Place::Source(self.location),
-            audit: false,
-        });
+        journal.record(
+            &Entry::new(self.priority, self.message, &self.text)
+                .with(&fields)
+                .at(self.location),
+        );
     }
 
     /// The value of its field `name`, where it has one.

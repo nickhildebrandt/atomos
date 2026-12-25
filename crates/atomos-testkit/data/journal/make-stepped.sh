@@ -26,12 +26,13 @@
 #                     the time service stepped forward by 253 days at 18.2 s
 #                     -- the clocked QEMU test's boot of 2026-12-22, its
 #                     stamps as journald wrote them -- with a line of
-#                     another unit saying a step back that never was, two
-#                     more under the steerer's unit that are none of its
-#                     own: root's, whose stream's header named the unit
-#                     and whose process had ended, and one by a datagram
-#                     -- and a line of the steerer's that is no record (a
-#                     refusal)
+#                     another unit's entry of the step's message saying a
+#                     step back that never was, two more of it under the
+#                     steerer's unit that are none of its own -- root's,
+#                     by its own number, and one by a stream, not the way
+#                     the steerer says its records --, an entry of the
+#                     steerer's that is no record (a refusal), and one of
+#                     the step's message without the field of its step
 #   mixed.journal     a boot nothing set the clock of (2025-12-22), and a
 #                     boot set after it (2026-12-15) written on into the
 #                     same file
@@ -50,12 +51,20 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 machine=0a70f1c5f1c5f1c5f1c5f1c5f1c5f1c5
-# The steerer's lines: its unit, its stream, and its account's number,
-# the one its name leads to (decision 0295) -- `_TRANSPORT` is each
-# entry's own.
+# The steerer's entries: its unit, the way it says them (`_TRANSPORT`, each
+# entry's own), and its account's number, the one its name leads to
+# (decision 0295).
 unit="_SYSTEMD_UNIT=atomos-time-steer.service"
 steerer="$unit
 _UID=469"
+# The steerer's records as it says them (decision 0256): the catalogue's
+# messages by their identifiers, each with its datum in a field of its own
+# (atomos_journal::message::time, atomos_time::record).
+stepped_id="MESSAGE_ID=72f34bad63394be6bb7de4656310e479"
+status_id="MESSAGE_ID=c00cc4501fdd43929ad68dcd51fadcdc"
+refused_id="MESSAGE_ID=fe3473f178144655a98ee89ddc38d1ff"
+synchronised=("$status_id" "ATOMOS_CLOCK_STATUS=synchronised" \
+    "MESSAGE=the clock is now synchronised, no leap second ahead")
 
 # One entry of the export format: realtime and monotonic in microseconds,
 # the boot, then the fields.
@@ -90,8 +99,8 @@ set_at=1796083200000000   # 2026-12-01T00:00:00Z
         "_TRANSPORT=kernel" "PRIORITY=5" "SYSLOG_IDENTIFIER=kernel" \
         "MESSAGE=Linux version 6.12 (an earlier boot)"
     entry $((set_at + 20000000)) 20000000 $set_boot \
-        "_TRANSPORT=stdout" "PRIORITY=6" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
-        "MESSAGE=atomos-time: the clock is now synchronised, no leap second ahead"
+        "_TRANSPORT=journal" "PRIORITY=6" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
+        "${synchronised[@]}"
     entry $((set_at + 60000000)) 60000000 $set_boot \
         "_TRANSPORT=stdout" "PRIORITY=6" "SYSLOG_IDENTIFIER=atomos" \
         "_SYSTEMD_UNIT=atomos-node.service" "MESSAGE=atomos-set-line"
@@ -115,24 +124,33 @@ early | written early
 {
     early
     entry $((offset + 9000000)) 9000000 $stepped_boot \
-        "_TRANSPORT=stdout" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos" \
+        "_TRANSPORT=journal" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos" \
         "_SYSTEMD_UNIT=atomos-node.service" \
-        "MESSAGE=atomos-time: the clock stepped by -86400000000000 nanoseconds"
+        "$stepped_id" "ATOMOS_STEP_NANOSECONDS=-86400000000000" \
+        "MESSAGE=the clock stepped by -86400000000000 nanoseconds"
     entry $((offset + 9100000)) 9100000 $stepped_boot \
-        "_TRANSPORT=stdout" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos-time" "$unit" "_UID=0" \
-        "MESSAGE=atomos-time: the clock stepped by -172800000000000 nanoseconds"
+        "_TRANSPORT=journal" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos-time" "$unit" "_UID=0" \
+        "$stepped_id" "ATOMOS_STEP_NANOSECONDS=-172800000000000" \
+        "MESSAGE=the clock stepped by -172800000000000 nanoseconds"
     entry $((offset + 9200000)) 9200000 $stepped_boot \
-        "_TRANSPORT=journal" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
-        "MESSAGE=atomos-time: the clock stepped by -259200000000000 nanoseconds"
-    entry $((moved + 18200000)) 18200000 $stepped_boot \
         "_TRANSPORT=stdout" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
-        "MESSAGE=atomos-time: the clock stepped by $step nanoseconds"
+        "$stepped_id" "ATOMOS_STEP_NANOSECONDS=-259200000000000" \
+        "MESSAGE=the clock stepped by -259200000000000 nanoseconds"
+    entry $((moved + 18200000)) 18200000 $stepped_boot \
+        "_TRANSPORT=journal" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
+        "$stepped_id" "ATOMOS_STEP_NANOSECONDS=$step" \
+        "MESSAGE=the clock stepped by $step nanoseconds"
     entry $((moved + 18210000)) 18210000 $stepped_boot \
-        "_TRANSPORT=stdout" "PRIORITY=6" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
-        "MESSAGE=atomos-time: the clock is now synchronised, no leap second ahead"
+        "_TRANSPORT=journal" "PRIORITY=6" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
+        "${synchronised[@]}"
     entry $((moved + 25000000)) 25000000 $stepped_boot \
-        "_TRANSPORT=stdout" "PRIORITY=4" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
-        "MESSAGE=atomos-time: refused a step of 5000000000 ns: a step of a clock set since the machine booted, which is slewed and never stepped"
+        "_TRANSPORT=journal" "PRIORITY=4" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
+        "$refused_id" \
+        "MESSAGE=refused a step of 5000000000 ns: a step of a clock set since the machine booted, which is slewed and never stepped"
+    entry $((moved + 26000000)) 26000000 $stepped_boot \
+        "_TRANSPORT=journal" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
+        "$stepped_id" \
+        "MESSAGE=the clock stepped, its step in no field of its own"
     entry $((moved + 30000000)) 30000000 $stepped_boot \
         "_TRANSPORT=stdout" "PRIORITY=6" "SYSLOG_IDENTIFIER=atomos" \
         "_SYSTEMD_UNIT=atomos-node.service" "MESSAGE=atomos-late-line"
@@ -149,14 +167,15 @@ after=1797292800000000    # 2026-12-15T00:00:00Z
         "_TRANSPORT=kernel" "PRIORITY=5" "SYSLOG_IDENTIFIER=kernel" \
         "MESSAGE=Linux version 6.12 (a boot nothing set the clock of)"
     entry $((behind + 60000000)) 60000000 $unset_boot \
-        "_TRANSPORT=stdout" "PRIORITY=6" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
-        "MESSAGE=atomos-time: the clock is now unsynchronised"
+        "_TRANSPORT=journal" "PRIORITY=6" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
+        "$status_id" "ATOMOS_CLOCK_STATUS=unsynchronised" \
+        "MESSAGE=the clock is now unsynchronised"
     entry $((after + 500000)) 500000 $next_boot \
         "_TRANSPORT=kernel" "PRIORITY=5" "SYSLOG_IDENTIFIER=kernel" \
         "MESSAGE=Linux version 6.12 (the boot after it)"
     entry $((after + 20000000)) 20000000 $next_boot \
-        "_TRANSPORT=stdout" "PRIORITY=6" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
-        "MESSAGE=atomos-time: the clock is now synchronised, no leap second ahead"
+        "_TRANSPORT=journal" "PRIORITY=6" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
+        "${synchronised[@]}"
 } | written mixed
 
 for file in set early stepped mixed; do

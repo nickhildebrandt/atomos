@@ -301,8 +301,8 @@ const THE_NETWORKS_CHECK: &str = "atomos-update-networks.service";
 /// What `atomos-update trial` says as it leaves its reason to start the
 /// machine again: a version on trial whose boot did not complete
 /// (`acceptance::slots`'s own words for it).
-const STARTED_AGAIN: &str = "atomos-update: the version that runs is on trial, and its boot did \
-                             not complete: the machine starts again, a try counted off";
+const STARTED_AGAIN: &str = "[trial-fall-back] the version that runs is on trial, and its boot \
+                             did not complete: the machine starts again, a try counted off";
 
 /// [`SAVED_CONFIGURATION`] with versions pushed from `uplink` too, `changed`
 /// further, in `at`'s project -- `uplink` given the range its receiver's
@@ -390,11 +390,11 @@ fn a_version_on_trial_whose_update_network_s_cable_is_out_is_marked_good() {
     );
     let checked = the_networks_check_s(port, &root);
     assert!(
-        checked.contains("atomos-update: uplink's card has no link"),
+        checked.contains("[update-network-unreached] uplink's card has no link"),
         "the check did not say uplink has no link:\n{checked}"
     );
     assert!(
-        checked.contains("atomos-update: NetworkManager brought up lan's profile on its card"),
+        checked.contains("[update-network-up] NetworkManager brought up lan's profile on its card"),
         "the check did not say lan was brought up:\n{checked}"
     );
     assert!(
@@ -469,8 +469,8 @@ fn a_version_on_trial_whose_update_network_s_profile_is_none_for_its_card_falls_
     {
         eprintln!("serial: {}", line.trim_end());
     }
-    let idle = "atomos-update: NetworkManager has not brought up uplink's profile on its card, \
-                which has its link";
+    let idle = "[update-network-faulted] NetworkManager has not brought up uplink's profile on \
+                its card, which has its link";
     assert!(
         said.contains(idle),
         "the check did not say {idle:?}:\n{}",

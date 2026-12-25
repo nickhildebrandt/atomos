@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::Connection;
 use atomos_journal::Priority;
+use atomos_journal::message::realtime::REALTIME_SERVICE_FAILED;
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_peer::Roots;
 use atomos_realtime::canary::Watch;
@@ -24,17 +25,13 @@ use atomos_realtime::service::{self, Bounds, Settings};
 /// How long a call of the service's own to the bus is waited for.
 const PATIENCE: Duration = Duration::from_secs(25);
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
     let words: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    let journal = &mut std::io::stderr();
+    let journal = &mut atomos_journal::Process;
     let address =
         std::env::var("DBUS_SYSTEM_BUS_ADDRESS").unwrap_or_else(|_| SYSTEM_BUS.to_owned());
     let settings = Settings {
@@ -54,19 +51,14 @@ fn main() -> ExitCode {
             })
         });
     match served {
-        Ok(()) => {
-            service::say(
-                journal,
-                Priority::Info,
-                format_args!("the system bus ended"),
-            );
-            ExitCode::SUCCESS
-        }
+        // The bus ended, as it does when the machine stops: systemd says
+        // the unit's end.
+        Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            service::say(
-                journal,
+            atomos_journal::say(
                 Priority::Error,
-                format_args!("{}", atomos_error::said(&error)),
+                &REALTIME_SERVICE_FAILED,
+                atomos_error::said(&error),
             );
             ExitCode::FAILURE
         }
