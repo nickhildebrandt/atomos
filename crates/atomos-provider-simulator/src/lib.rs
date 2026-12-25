@@ -342,6 +342,9 @@ impl Concentrator {
             workers.push(std::thread::spawn(move || {
                 listen(&machine_side, &stop, |frame, now| {
                     let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                    // Ordering: Relaxed -- only the flag's own value is read, whether the provider
+                    // answers; it publishes no other data, and the state it answers from is under
+                    // the mutex.
                     let silent = silent.load(Ordering::Relaxed);
                     let (to_card, to_world_card) =
                         state.answer_machine(frame, now, silent, to_world.is_some());
@@ -375,12 +378,18 @@ impl Concentrator {
                 workers.push(std::thread::spawn(move || {
                     listen(&world_side, &stop, |frame, _| {
                         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                        // Ordering: Relaxed -- only the flag's own value is read, whether the
+                        // provider answers; it publishes no other data, and the state it answers
+                        // from is under the mutex.
                         let (replies, into) =
                             state.answer_world(frame?, silent.load(Ordering::Relaxed));
                         for reply in replies {
                             let _ = world_side.send_to(&reply, &world_card);
                         }
                         for frame in into {
+                            // Ordering: Relaxed -- only the flag's own value is read; what is
+                            // done on it reads the state behind its mutex, not data the flag
+                            // publishes.
                             let _ = to_machine.send_to(&frame, &card);
                         }
                         // The world's side runs no timer.
@@ -512,11 +521,15 @@ impl Concentrator {
     /// reaches it. What reaches the provider is seen all the same.
     pub fn go_silent(&self) {
         self.said("the line went dead");
+        // Ordering: Relaxed -- the flag publishes no data: what is seen is behind its own
+        // mutex, and the workers read only the flag's value.
         self.silent.store(true, Ordering::Relaxed);
     }
 
     /// The line is back: what the machine sends from now on is answered.
     pub fn speak_again(&self) {
+        // Ordering: Relaxed -- the flag publishes no data: the workers read only its
+        // value, and the state they answer from is behind its mutex.
         self.silent.store(false, Ordering::Relaxed);
         self.said("the line is back");
     }
@@ -563,6 +576,8 @@ impl Concentrator {
 
 impl Drop for Concentrator {
     fn drop(&mut self) {
+        // Ordering: Relaxed -- the stop flag publishes no data; the joins below
+        // synchronise with the workers.
         self.stop.store(true, Ordering::Relaxed);
         for worker in self.workers.drain(..) {
             let _ = worker.join();
@@ -630,6 +645,8 @@ fn listen(
 ) {
     let mut frame = [0_u8; 2048];
     let mut socket = Uninterrupted::new(socket, LOOKING);
+    // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the worker ends
+    // and reads nothing the stopper wrote before setting it.
     while !stop.load(Ordering::Relaxed) {
         let received = socket.received(|socket| socket.recv(&mut frame)).ok();
         let woken = answer(received.map(|length| &frame[..length]), Instant::now());

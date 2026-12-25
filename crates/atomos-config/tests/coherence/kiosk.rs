@@ -6,6 +6,7 @@ use super::accepts;
 use crate::common::projects::alone;
 use crate::common::refusals::expect_contradiction;
 
+/// Verifies: REQ-PERM-19. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_kiosk_runs_as_a_declared_service_account() {
     // A requirement, named and never made up; and a service account, because
@@ -114,6 +115,7 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
     ));
 }
 
+/// Verifies: REQ-PERM-19. Technique: decision-table, syntax. Oracle: specification.
 #[test]
 fn a_kiosk_runs_as_its_account_and_never_as_root() {
     accepts(

@@ -717,6 +717,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-81, REQ-BOOT-82. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_uki_s_alias_is_told_apart_from_every_other_name() {
         for alias in [
@@ -746,6 +747,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-65. Technique: partition. Oracle: specification.
     #[test]
     fn a_try_is_left_where_a_uki_counts_none_or_has_tries_to_count() {
         let left = |names: &[&str]| a_try_left(&set(names));
@@ -771,6 +773,7 @@ mod tests {
         assert!(!left(&[]));
     }
 
+    /// Verifies: REQ-BOOT-81. Technique: partition. Oracle: specification.
     #[test]
     fn a_name_that_differs_from_the_kept_one_only_in_case_is_never_forgotten() {
         // FAT holds one file for both spellings: forgetting the other
@@ -794,6 +797,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-81, REQ-BOOT-82. Technique: decision-table. Oracle: specification.
     #[test]
     fn of_names_on_one_chain_the_one_that_starts_least_often_is_kept() {
         let none = Started::default();
@@ -912,6 +916,7 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-BOOT-81, REQ-BOOT-82. Technique: property. Oracle: invariant.
         #[test]
         fn of_a_set_on_one_chain_one_name_is_kept_or_none_is_forgotten(
             names in proptest::collection::btree_set(a_name(), 2..5),
@@ -950,6 +955,8 @@ mod tests {
             let _ = machine_id(&bytes);
         }
 
+        /// Verifies: REQ-BOOT-73. Technique: property.
+        /// Oracle: relation (bytes written as the GUID's text, read back).
         #[test]
         fn a_guid_written_as_text_reads_back_as_the_bytes_it_was_made_of(
             bytes in proptest::array::uniform16(proptest::num::u8::ANY),
@@ -973,6 +980,7 @@ mod tests {
             proptest::prop_assert_eq!(guid(&text), Some(bytes));
         }
 
+        /// Verifies: REQ-BOOT-74, REQ-BOOT-75. Technique: property. Oracle: relation (made, read).
         #[test]
         fn every_fresh_id_is_one_a_later_boot_reads_back(
             random in proptest::array::uniform16(proptest::num::u8::ANY),
@@ -998,6 +1006,7 @@ mod tests {
         bytes
     }
 
+    /// Verifies: REQ-BOOT-73. Technique: partition. Oracle: specification.
     #[test]
     fn a_guid_is_stored_with_its_first_three_groups_backwards() {
         assert_eq!(guid(ESP), Some(ESP_BYTES));
@@ -1012,6 +1021,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-BOOT-73. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_variable_systemd_stub_sets_is_read_as_the_partition_s_guid() {
         assert_eq!(partition_guid(&variable(ESP)), Some(ESP_BYTES));
@@ -1038,6 +1048,7 @@ mod tests {
         header
     }
 
+    /// Verifies: REQ-BOOT-73. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_entries_are_where_the_header_says_in_the_disk_s_own_blocks() {
         assert_eq!(
@@ -1073,6 +1084,7 @@ mod tests {
         assert_eq!(entries(&header(2, 128, 8192), 512), None);
     }
 
+    /// Verifies: REQ-BOOT-73. Technique: partition. Oracle: specification.
     #[test]
     fn a_partition_is_found_by_its_own_guid_and_counted_from_one() {
         let mut table = vec![0u8; 4 * 128];
@@ -1087,6 +1099,7 @@ mod tests {
         assert_eq!(partition_number(&typed, 128, ESP_BYTES), None);
     }
 
+    /// Verifies: REQ-BOOT-75. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_machine_id_is_thirty_two_lowercase_hex_digits_and_not_all_noughts() {
         let id = "4f2a9c1e7b3d4e5f8a6b0c1d2e3f4a5b";
@@ -1109,6 +1122,7 @@ mod tests {
         assert_eq!(machine_id(&[0xff; 32]), None);
     }
 
+    /// Verifies: REQ-BOOT-74, REQ-BOOT-75. Technique: boundary. Oracle: specification.
     #[test]
     fn a_fresh_machine_id_is_a_version_four_uuid_of_its_random_bytes() {
         let made = fresh_machine_id([0xff; 16]);

@@ -280,11 +280,14 @@ impl Mark {
 
     /// The account begins at `at`.
     pub(crate) fn set(&self, at: Duration) {
+        // Ordering: Relaxed -- the word is the mark's value alone and publishes no other data: a
+        // handler reads where the account begins, and nothing beside it.
         self.0.store(Self::word(at), Ordering::Relaxed);
     }
 
     /// Where the account begins, once it is kept.
     pub(crate) fn get(&self) -> Option<Duration> {
+        // Ordering: Relaxed -- the word is the mark's value alone and publishes no other data.
         match self.0.load(Ordering::Relaxed) {
             Self::UNSET => None,
             nanoseconds => Some(Duration::from_nanos(nanoseconds)),

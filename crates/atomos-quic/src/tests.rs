@@ -67,6 +67,8 @@ pub(crate) mod pair {
     /// A port for a client no other client of the test run had: where a test
     /// moves its client to another address.
     pub(crate) fn next_client_port() -> u16 {
+        // Ordering: Relaxed -- a sequence that only makes ports unique: the read-modify-write
+        // gives each client its own, and no other data is published.
         CLIENT_PORTS.fetch_add(1, Ordering::Relaxed)
     }
 
@@ -189,6 +191,8 @@ pub(crate) mod pair {
 
         /// A pair of the endpoints given.
         pub(crate) fn new_from_endpoint(client: Endpoint, server: Endpoint) -> Self {
+            // Ordering: Relaxed -- a sequence that only makes ports unique: the read-modify-write
+            // gives each server its own, and no other data is published.
             let server_address = SocketAddr::new(
                 Ipv6Addr::LOCALHOST.into(),
                 SERVER_PORTS.fetch_add(1, Ordering::Relaxed),

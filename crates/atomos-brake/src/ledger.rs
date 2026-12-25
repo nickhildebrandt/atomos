@@ -879,6 +879,7 @@ mod tests {
         assert_eq!(super::signers_said(&["anna".to_owned()]), "anna");
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: syntax. Oracle: relation (the round trip).
     #[test]
     fn a_ledger_s_leaves_read_back_as_its_entries_at_their_places() {
         let mut ledger = ledger();
@@ -1027,6 +1028,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-102. Technique: partition. Oracle: specification.
     #[test]
     fn what_was_decided_last_of_a_statement_is_its_outcome() {
         let ledger = ledger();
@@ -1083,6 +1085,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: partition. Oracle: specification.
     #[test]
     fn a_record_that_would_not_read_back_as_itself_is_refused_and_nothing_added() {
         // The security review, finding 4: an approval recorded with nobody
@@ -1194,7 +1197,9 @@ mod tests {
         assert_eq!(blocked.granted("nick", &at(1)), Vec::<String>::new());
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: partition. Oracle: specification.
     #[test]
+    /// Verifies: REQ-UPDATE-101. Technique: syntax. Oracle: specification.
     fn a_leaf_that_is_no_entry_is_refused_at_its_place() {
         let leaves = ledger().appended().to_vec();
         let leaf = String::from_utf8(leaves[1].clone()).expect("text");
@@ -1248,6 +1253,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-102. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn an_epoch_holds_every_count_unknown_for_a_day_and_ages_what_came_before() {
         let broken = Ledger::anew(b"what did not read", at(1_000));
@@ -1622,6 +1628,8 @@ mod tests {
         assert_eq!(ledger.entries(), before.entries());
     }
 
+    /// Verifies: REQ-UPDATE-101. Technique: partition. Oracle: specification (the SHA-256 of
+    /// the line as written).
     #[test]
     fn an_entry_s_leaf_is_its_clocks_then_its_record() {
         let entry = Entry {
@@ -1679,6 +1687,7 @@ mod tests {
             let _ = Ledger::of_leaves(0, &[bytes], None);
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: property. Oracle: relation (the round trip).
         #[test]
         fn any_ledger_reads_back_as_written(
             weights in proptest::collection::vec(1u64..1_000_000, 0..20),
@@ -1703,6 +1712,8 @@ mod tests {
             proptest::prop_assert_eq!(record.entries(), ledger.entries());
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: syntax, property. Oracle: specification (the
+        /// first line is the format's name alone).
         #[test]
         fn a_record_begins_with_its_name_alone_and_nothing_else_reads_as_one(
             first in proptest::prop_oneof![proptest::strategy::Just("atomos-brake-record".to_owned()), "[ -~]{0,30}"],
@@ -1721,6 +1732,8 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: property. Oracle: relation (the round trip,
+        /// both ways).
         #[test]
         fn a_record_is_appended_exactly_where_it_reads_back_as_itself(
             actor in "[ -~]{0,8}",
@@ -1767,6 +1780,7 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-UPDATE-101. Technique: property. Oracle: relation (the round trip).
         #[test]
         fn every_record_of_names_and_signers_is_appended_and_reads_back(
             actor in "[a-z0-9-]{1,12}",

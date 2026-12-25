@@ -385,6 +385,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-330, REQ-CI-340. Technique: exhaustive. Oracle: specification.
     #[test]
     fn the_stages_are_the_tiers_of_decision_0059() {
         let in_tier = |tier| -> Vec<&str> {
@@ -485,6 +486,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-390. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_run_is_kept_under_the_tier_its_stages_belong_to() {
         assert_eq!(

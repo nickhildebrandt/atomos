@@ -1437,6 +1437,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-33. Technique: partition. Oracle: specification (RFC 9580's
+    /// version-4 framing of the key packet, and the fingerprint the measurement names).
     #[test]
     fn the_release_built_is_the_one_whose_known_defects_were_read() {
         // Decision 0054, zfscheck F1: OpenZFS's open defects that meet
@@ -1612,6 +1614,12 @@ mod tests {
     /// equivalence classes of what the steps before wrote -- the project's
     /// keys, keys made for the run, none -- and the key's own inputs, another
     /// kernel's modules another.
+    /// Verifies: REQ-BUILD-3. Technique: partition, metamorphic. Oracle: relation.
+    ///
+    /// The key OpenZFS is kept under is the same for a build
+    /// the second (`atomos build --recipes-only`). The cases are what the
+    /// steps before wrote -- the project's keys, keys made for the run,
+    /// none -- and the key's own inputs, another kernel's another.
     #[test]
     fn the_key_is_the_same_whatever_keys_the_steps_before_laid_and_another_for_another_kernel() {
         let keys_of = |laid: &[(&str, &str)]| {
@@ -2009,6 +2017,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-37. Technique: partition. Oracle: specification (the module shipped is
+    /// the signer's output, compressed after it).
     #[test]
     #[expect(
         clippy::disallowed_methods,
@@ -2108,6 +2118,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-64. Technique: partition. Oracle: specification.
     #[test]
     #[expect(
         clippy::disallowed_methods,
@@ -2423,6 +2434,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-BUILD-3. Technique: property. Oracle: relation.
         #[test]
         fn the_key_is_the_same_for_the_same_inputs_and_another_for_any_other(
             epoch in any::<[u8; 32]>(),

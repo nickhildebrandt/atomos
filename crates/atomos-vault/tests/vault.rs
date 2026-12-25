@@ -46,6 +46,7 @@ fn two_entries() -> (Vault, String) {
     (vault, written)
 }
 
+/// Verifies: REQ-VAULT-18, REQ-VAULT-29. Technique: partition. Oracle: relation (a round trip).
 #[test]
 fn what_went_in_comes_out_again() {
     let (_, written) = two_entries();
@@ -60,6 +61,7 @@ fn what_went_in_comes_out_again() {
     );
 }
 
+/// Verifies: REQ-VAULT-15. Technique: partition. Oracle: specification.
 #[test]
 fn the_names_are_readable_without_the_passphrase() {
     // The whole reason the file is shaped the way it is: `atomos validate`
@@ -75,6 +77,7 @@ fn the_names_are_readable_without_the_passphrase() {
     );
 }
 
+/// Verifies: REQ-VAULT-18. Technique: partition. Oracle: specification.
 #[test]
 fn another_passphrase_does_not_open_it() {
     let (_, written) = two_entries();
@@ -93,6 +96,7 @@ fn another_passphrase_does_not_open_it() {
     );
 }
 
+/// Verifies: REQ-VAULT-24, REQ-VAULT-25. Technique: partition. Oracle: specification.
 #[test]
 fn a_cheaper_derivation_in_the_header_is_refused_rather_than_used() {
     // An attacker who can rewrite the file could otherwise ask for a key
@@ -116,6 +120,7 @@ fn a_cheaper_derivation_in_the_header_is_refused_rather_than_used() {
     );
 }
 
+/// Verifies: REQ-VAULT-27. Technique: boundary. Oracle: specification.
 #[test]
 fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
     // The cost is read before anything in the vault can be checked: a header
@@ -154,6 +159,7 @@ fn a_derivation_no_machine_finishes_is_refused_before_it_is_started() {
     );
 }
 
+/// Verifies: REQ-VAULT-38. Technique: partition. Oracle: specification.
 #[test]
 fn an_entry_written_twice_is_damage_rather_than_an_update() {
     // A merge that kept both lines would otherwise open with whichever came
@@ -177,6 +183,7 @@ fn an_entry_written_twice_is_damage_rather_than_an_update() {
     );
 }
 
+/// Verifies: REQ-VAULT-21. Technique: partition. Oracle: specification.
 #[test]
 fn a_header_that_was_edited_at_all_stops_the_vault_opening() {
     // Even an edit that raises the cost: the header is associated data, so a
@@ -207,6 +214,7 @@ fn a_header_that_was_edited_at_all_stops_the_vault_opening() {
     );
 }
 
+/// Verifies: REQ-VAULT-20, REQ-VAULT-30. Technique: partition. Oracle: specification.
 #[test]
 fn an_entry_moved_to_another_name_does_not_open() {
     // Each entry is sealed against its own name, so renaming one in an editor
@@ -227,6 +235,7 @@ fn an_entry_moved_to_another_name_does_not_open() {
     );
 }
 
+/// Verifies: REQ-VAULT-30. Technique: partition. Oracle: specification.
 #[test]
 fn a_secret_that_was_edited_stops_being_a_secret() {
     let (_, written) = two_entries();
@@ -246,6 +255,7 @@ fn a_secret_that_was_edited_stops_being_a_secret() {
     );
 }
 
+/// Verifies: REQ-VAULT-30. Technique: partition. Oracle: specification.
 #[test]
 fn an_entry_put_back_from_an_older_version_does_not_open() {
     // Q-100: each entry is sealed with its own name, so a line from git
@@ -282,6 +292,7 @@ fn an_entry_put_back_from_an_older_version_does_not_open() {
     );
 }
 
+/// Verifies: REQ-VAULT-30, REQ-VAULT-31. Technique: partition. Oracle: specification.
 #[test]
 fn a_line_taken_away_or_added_stops_the_vault_opening() {
     let (_, written) = two_entries();
@@ -321,6 +332,7 @@ fn a_line_taken_away_or_added_stops_the_vault_opening() {
     ));
 }
 
+/// Verifies: REQ-VAULT-19, REQ-VAULT-29. Technique: partition. Oracle: relation.
 #[test]
 fn the_same_vault_written_twice_holds_the_same_secrets() {
     // Not the same bytes: the master key is wrapped with a fresh nonce each
@@ -360,6 +372,7 @@ fn an_entry_can_be_replaced_and_taken_out() {
     );
 }
 
+/// Verifies: REQ-VAULT-37. Technique: partition. Oracle: specification.
 #[test]
 fn a_name_a_vault_cannot_hold_is_refused_when_it_is_put_in() {
     let mut vault = Vault::create(&phrase("a long passphrase"), Cost::FLOOR).expect("a vault");
@@ -378,6 +391,7 @@ fn a_name_a_vault_cannot_hold_is_refused_when_it_is_put_in() {
     );
 }
 
+/// Verifies: REQ-VAULT-25. Technique: partition. Oracle: specification.
 #[test]
 fn a_vault_cannot_be_made_below_the_floor_either() {
     // The floor is not a rule about files somebody else wrote: it is a rule
@@ -403,6 +417,8 @@ fn a_vault_says_how_many_entries_it_has_and_nothing_else() {
     assert!(!printed.contains("master"), "{printed}");
 }
 
+/// Verifies: REQ-VAULT-28. Technique: scenario. Oracle: observation.
+///
 /// What the shipped cost actually costs, on this machine.
 ///
 /// Decision 0001 sets the budget at about a second of wall clock and makes
@@ -505,6 +521,7 @@ fn kept(device_vault: &DeviceVault, name: &str) -> Vec<u8> {
         .to_vec()
 }
 
+/// Verifies: REQ-VAULT-51, REQ-VAULT-53. Technique: partition. Oracle: specification.
 #[test]
 fn a_machine_s_device_vault_opens_with_the_vault_it_was_built_with() {
     // Made on a first boot with the key the image's vault gives, and opened
@@ -553,6 +570,7 @@ fn a_machine_s_device_vault_opens_with_the_vault_it_was_built_with() {
     );
 }
 
+/// Verifies: REQ-VAULT-51, REQ-VAULT-30. Technique: partition. Oracle: specification.
 #[test]
 fn a_device_vault_is_sealed_whole_as_the_vault_is() {
     let (vault, _) = two_entries();
@@ -612,6 +630,7 @@ fn a_device_vault_is_sealed_whole_as_the_vault_is() {
     assert_eq!(kept(&opened, "ssh_host_ed25519_key"), b"the second key");
 }
 
+/// Verifies: REQ-VAULT-54. Technique: partition. Oracle: specification.
 #[test]
 fn one_half_is_never_read_as_the_other() {
     let (vault, written) = two_entries();
@@ -632,6 +651,7 @@ fn one_half_is_never_read_as_the_other() {
     ));
 }
 
+/// Verifies: REQ-VAULT-52. Technique: partition. Oracle: relation.
 #[test]
 fn the_device_vault_key_is_the_vault_s_own_and_no_other() {
     // One vault gives one key, however often it is asked and however it was
@@ -655,6 +675,7 @@ fn the_device_vault_key_is_the_vault_s_own_and_no_other() {
     );
 }
 
+/// Verifies: REQ-VAULT-75. Technique: partition. Oracle: relation.
 #[test]
 fn a_pool_s_key_is_the_vault_s_own_for_that_pool_and_no_other() {
     // Q-131, Q-369: thirty-two bytes, the raw key ZFS takes; the same for
@@ -675,6 +696,7 @@ fn a_pool_s_key_is_the_vault_s_own_for_that_pool_and_no_other() {
     assert!(data.iter().any(|byte| *byte != 0));
 }
 
+/// Verifies: REQ-VAULT-238. Technique: partition. Oracle: relation.
 #[test]
 fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
     // The shadow a test opens (Q-170): every entry as the operator's vault
@@ -1020,6 +1042,7 @@ fn a_vault_made_anew_is_said_as_another_master_key_on_a_device() {
     ));
 }
 
+/// Verifies: REQ-VAULT-238. Technique: partition. Oracle: specification.
 #[test]
 fn a_passphrase_nobody_chose_is_a_new_one_each_time_and_typeable() {
     let (one, other) = (
@@ -1035,6 +1058,7 @@ fn a_passphrase_nobody_chose_is_a_new_one_each_time_and_typeable() {
     assert_ne!(one.expose_secret(), other.expose_secret());
 }
 
+/// Verifies: REQ-VAULT-242. Technique: partition, boundary. Oracle: specification.
 #[test]
 fn a_generated_secret_is_letters_and_digits_of_its_length_and_each_as_likely() {
     // Q-224: what `vault set --generate` puts in.
@@ -1082,6 +1106,7 @@ fn a_generated_secret_is_letters_and_digits_of_its_length_and_each_as_likely() {
 /// What the operator's vaults of `fixtures/known/` are sealed under.
 const KNOWN: &str = "the passphrase of a vault written before the move";
 
+/// Verifies: REQ-VAULT-247, REQ-VAULT-22. Technique: partition. Oracle: approved.
 #[test]
 fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     // Known answers in the format this atomos writes (fixtures/known/): an
@@ -1155,6 +1180,7 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     assert_ne!(keys["device pool tank"], keys["pool tank"]);
 }
 
+/// Verifies: REQ-VAULT-247, REQ-VAULT-178. Technique: partition. Oracle: approved.
 #[test]
 fn the_pinned_administrator_key_opens_the_pinned_project_vault_and_its_anchor() {
     // An administrator's key file in encrypted PKCS#8 and a project's vault

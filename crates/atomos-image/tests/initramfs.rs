@@ -75,6 +75,7 @@ fn built(build: impl FnOnce(&mut Initramfs)) -> Vec<u8> {
     out
 }
 
+/// Verifies: REQ-BOOT-27. Technique: partition. Oracle: specification (the newc format).
 #[test]
 fn a_file_comes_back_with_its_contents_and_its_mode() {
     let archive = built(|fs| {
@@ -87,6 +88,7 @@ fn a_file_comes_back_with_its_contents_and_its_mode() {
     assert_eq!(init.mode, 0o100_755, "a regular file with mode 755");
 }
 
+/// Verifies: REQ-BOOT-27. Technique: partition. Oracle: specification (the newc format).
 #[test]
 fn a_symlink_stores_its_target_as_the_body() {
     // The one place where the format puts something other than file contents
@@ -101,6 +103,7 @@ fn a_symlink_stores_its_target_as_the_body() {
     assert_eq!(link.data, b"../sbin/init");
 }
 
+/// Verifies: REQ-BOOT-27. Technique: partition. Oracle: specification (the newc format).
 #[test]
 fn a_directory_carries_no_data() {
     let archive = built(|fs| {
@@ -111,6 +114,8 @@ fn a_directory_carries_no_data() {
     assert_eq!(directory.data, b"");
 }
 
+/// Verifies: REQ-BOOT-27. Technique: partition. Oracle: specification (each parent once,
+/// before what it holds, mode 0755).
 #[test]
 fn parents_are_created_before_the_entry_that_needs_them() {
     // An archive whose files arrive before their directories unpacks into the
@@ -138,6 +143,8 @@ fn parents_are_created_before_the_entry_that_needs_them() {
     assert_eq!(entries["usr"].mode, 0o040_755);
 }
 
+/// Verifies: REQ-BOOT-27. Technique: partition. Oracle: specification (mode 0755 only where
+/// none is declared).
 #[test]
 fn a_directory_that_was_asked_for_keeps_the_mode_it_was_given() {
     // Not the 0755 an implied parent gets: an explicit entry is a decision.
@@ -154,6 +161,7 @@ fn a_directory_that_was_asked_for_keeps_the_mode_it_was_given() {
     );
 }
 
+/// Verifies: REQ-BOOT-27. Technique: partition. Oracle: specification (each parent once).
 #[test]
 fn one_directory_is_written_once_however_many_entries_need_it() {
     let archive = built(|fs| {
@@ -169,6 +177,8 @@ fn one_directory_is_written_once_however_many_entries_need_it() {
     );
 }
 
+/// Verifies: REQ-BOOT-27. Technique: partition. Oracle: specification (mtime 0, uid and gid
+/// 0, nlink 1).
 #[test]
 fn nothing_records_the_machine_it_was_built_on() {
     // §13. Time, owner and link count are the three fields that would
@@ -186,6 +196,8 @@ fn nothing_records_the_machine_it_was_built_on() {
     }
 }
 
+/// Verifies: REQ-BOOT-27. Technique: metamorphic. Oracle: relation (the same tree, the same
+/// bytes).
 #[test]
 fn the_same_tree_gives_the_same_bytes() {
     let build = |fs: &mut Initramfs| {
@@ -202,6 +214,7 @@ fn the_same_tree_gives_the_same_bytes() {
     assert_eq!(built(build), built(build));
 }
 
+/// Verifies: REQ-BOOT-27. Technique: partition. Oracle: specification (the newc trailer).
 #[test]
 fn the_archive_ends_where_the_kernel_stops_reading() {
     // Without the trailer the kernel keeps reading into whatever follows the
@@ -218,6 +231,8 @@ fn the_archive_ends_where_the_kernel_stops_reading() {
     );
 }
 
+/// Verifies: REQ-BOOT-27. Technique: boundary. Oracle: specification (newc's four-byte
+/// alignment).
 #[test]
 fn every_header_is_aligned_the_way_the_format_requires() {
     // parse() asserts the magic at each header, so a misplaced pad would fail
@@ -274,6 +289,7 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 
 // --- what is refused ---------------------------------------------------
 
+/// Verifies: REQ-BOOT-27. Technique: partition. Oracle: specification (inodes numbered).
 #[test]
 fn every_entry_has_an_inode_of_its_own() {
     // A reader that sees two entries with one inode may take the second for
@@ -312,6 +328,7 @@ fn every_entry_has_an_inode_of_its_own() {
     assert_eq!(distinct.len(), inodes.len(), "{inodes:?}");
 }
 
+/// Verifies: REQ-BOOT-28. Technique: partition. Oracle: specification.
 #[test]
 fn a_path_an_archive_cannot_carry_is_refused_with_the_reason() {
     for (path, expected) in [
@@ -335,6 +352,8 @@ fn a_path_an_archive_cannot_carry_is_refused_with_the_reason() {
     }
 }
 
+/// Verifies: REQ-BOOT-28. Technique: partition. Oracle: specification (a leading slash is
+/// none of the refused forms).
 #[test]
 fn a_leading_slash_is_dropped_rather_than_refused() {
     // Absolute is how people write these paths and how they read them back;
@@ -346,6 +365,7 @@ fn a_leading_slash_is_dropped_rather_than_refused() {
     assert!(parse(&archive).contains_key("init"));
 }
 
+/// Verifies: REQ-BOOT-28. Technique: partition. Oracle: specification.
 #[test]
 fn the_same_path_twice_is_refused_rather_than_letting_the_second_win() {
     let mut fs = Initramfs::new();
@@ -361,6 +381,8 @@ fn the_same_path_twice_is_refused_rather_than_letting_the_second_win() {
     );
 }
 
+/// Verifies: REQ-BOOT-27. Technique: partition. Oracle: specification (each parent before
+/// what it holds).
 #[test]
 fn a_directory_named_after_what_is_in_it_still_comes_first() {
     // The kernel creates a file in a directory that is already there and
@@ -375,6 +397,7 @@ fn a_directory_named_after_what_is_in_it_still_comes_first() {
     assert_eq!(parse(&archive)["modules"].mode, 0o040_700);
 }
 
+/// Verifies: REQ-BOOT-28. Technique: partition. Oracle: specification.
 #[test]
 fn nothing_can_be_beneath_a_file_or_a_link() {
     // Written as the directory the path needs, the file lost its contents

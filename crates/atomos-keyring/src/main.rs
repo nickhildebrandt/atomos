@@ -79,17 +79,17 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_KEY, KEYRING_DEVICE_KEY_FROM_WRAPS, KEYRING_DEVICE_KEY_WRAP_LACKING,
-    KEYRING_DEVICE_VAULT_IN_MEMORY, KEYRING_EARLY_KEY_FAILED, KEYRING_EARLY_KEY_NOT_OPENED,
-    KEYRING_GATE_OPEN, KEYRING_GATE_SHUT, KEYRING_GATE_SHUT_BY_THE_MACHINE,
-    KEYRING_HANDED_KEY_OPENS_NO_VAULT, KEYRING_HANDED_OVER, KEYRING_HANDED_OVER_LEFT_BEHIND,
-    KEYRING_MACHINE_UNNAMED, KEYRING_NOT_HANDED_OVER, KEYRING_PASSPHRASE_REFUSED,
-    KEYRING_SEAL_LACKING, KEYRING_STOPPED, KEYRING_VAULT_NOT_OPENED, KEYRING_VAULT_OPENED_BY_TPM,
+    KEYRING_EARLY_KEY_FAILED, KEYRING_EARLY_KEY_NOT_OPENED, KEYRING_GATE_OPEN, KEYRING_GATE_SHUT,
+    KEYRING_GATE_SHUT_BY_THE_MACHINE, KEYRING_HANDED_KEY_OPENS_NO_VAULT, KEYRING_HANDED_OVER,
+    KEYRING_HANDED_OVER_LEFT_BEHIND, KEYRING_MACHINE_UNNAMED, KEYRING_NOT_HANDED_OVER,
+    KEYRING_PASSPHRASE_REFUSED, KEYRING_SEAL_LACKING, KEYRING_STOPPED, KEYRING_VAULT_NOT_OPENED,
+    KEYRING_VAULT_OPENED_BY_TPM,
 };
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
 use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::credentials;
-use atomos_keyring::device_vault::{self, Kept, MARKS, Place, Refusal};
+use atomos_keyring::device_vault::{self, Kept, MARKS};
 use atomos_keyring::networkmanager::Secrets;
 use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
@@ -1012,7 +1012,7 @@ fn answer(
     journal: &mut dyn Journal,
 ) -> Result<(Arc<Vault>, Arc<Mutex<String>>), Failure> {
     let marks = Some(PathBuf::from(MARKS));
-    let mut kept = match place(kept_in, on_a_pool, journal) {
+    let mut kept = match gate::place(kept_in, on_a_pool, journal) {
         Ok(place) => Kept::open(place, vault.device_vault_key()?, &vault, marks)?,
         Err(refusal) => Kept::refused(refusal, marks),
     };
@@ -1078,34 +1078,6 @@ fn answer(
     std::thread::spawn(move || give::serve(&giving, &giver, &mut atomos_journal::Process));
     std::thread::spawn(move || keep::serve(&keeping, &keeper, &mut atomos_journal::Process));
     Ok((vault, open))
-}
-
-/// Where the device vault is kept: in `kept_in`, where that is on a pool
-/// as `pooled` finds, and in memory on a machine with no pool at all, said
-/// in `journal` (Q-114) -- or why it is refused: `kept_in` not on its pool
-/// at this start, not open, where it is never kept in memory in its place
-/// (D-20261225-0413-3; the coordinator's ruling of 2026-12-29).
-fn place(
-    kept_in: Option<&Path>,
-    pooled: impl Fn(&Path) -> bool,
-    journal: &mut dyn Journal,
-) -> Result<Place, Refusal> {
-    match kept_in {
-        // A machine with no pool keeps nothing, as it is meant to (Q-114).
-        None => {
-            journal.say(
-                Priority::Info,
-                &KEYRING_DEVICE_VAULT_IN_MEMORY,
-                "this machine has no pool: what it keeps -- its SSH host key -- is kept in \
-                 memory, and is gone when it stops (Q-114)",
-            );
-            Ok(Place::Memory)
-        }
-        Some(directory) if pooled(directory) => Ok(Place::File(directory.join(device_vault::FILE))),
-        Some(directory) => Err(Refusal::NotOpen {
-            directory: directory.to_owned(),
-        }),
-    }
 }
 
 /// Whether `directory` is on a pool -- a ZFS dataset, which the image's own
@@ -1202,12 +1174,11 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use atomos_vault::{EarlyKey, UnlockKey, Vault};
 
-    use super::gate::kept_said;
+    use super::gate::{kept_said, place};
     use super::{
         Configuration, Failure, NO_KEYBOARD, Opening, Periods, Systemd, Ways, asked, by_passphrase,
         by_the_handed, configured, degraded, early_at_boot, early_given, early_giving,
-        early_unlocked, hand_over, hold, machine, open, opened, opened_by, outcome, place, tables,
-        told,
+        early_unlocked, hand_over, hold, machine, open, opened, opened_by, outcome, tables, told,
     };
 
     /// A directory of the test's own, shallow (§5d rule 31): the program's
@@ -1241,6 +1212,7 @@ mod tests {
         (file, public)
     }
 
+    /// Verifies: REQ-VAULT-253. Technique: partition. Oracle: specification.
     #[test]
     fn a_kept_file_and_its_public_half_are_taken_from_where_they_were() {
         let mut heard = Recording::default();
@@ -1258,6 +1230,7 @@ mod tests {
         assert_eq!(heard.entries[0].priority, Priority::Info);
     }
 
+    /// Verifies: REQ-VAULT-253. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_kept_file_that_cannot_be_taken_away_fails_the_hand_over() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -1419,6 +1392,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-67, REQ-VAULT-74. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_credential_tables_are_read_in_the_order_of_their_names_and_none_is_no_table() {
         let at = directory();
@@ -1846,6 +1821,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-81. Technique: partition. Oracle: specification.
     #[test]
     fn a_handed_unlock_key_opens_its_vault_or_is_passed_over_and_no_vault_is_refused() {
         // Partition of what the early unit handed the keyring: nothing, the
@@ -2056,6 +2032,8 @@ mod tests {
     /// transition from the vault's file to the opening, one case of each
     /// outcome. Oracle: the opening against the vault written, its entries
     /// counted by `Vault::names`.
+    /// Verifies: REQ-VAULT-104, REQ-VAULT-81. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_vault_written_at_its_path_opens_or_is_a_cause_and_an_unnamed_way_a_failure() {
         let at = directory();
@@ -2431,6 +2409,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-109, REQ-VAULT-104. Technique: partition, fault-injection.
+    /// Oracle: specification.
     #[test]
     fn the_early_unit_ends_once_its_time_is_up_and_fails_where_the_key_does_not_open() {
         let mut heard = Recording::default();
@@ -2577,6 +2557,7 @@ mod tests {
         given
     }
 
+    /// Verifies: REQ-VAULT-109. Technique: scenario. Oracle: specification.
     #[test]
     fn the_early_unit_gives_the_key_and_the_unlock_key_once_each_and_ends() {
         let at = directory();
@@ -2605,7 +2586,8 @@ mod tests {
         let until = std::time::Instant::now() + Timeout::Answer.duration();
         // Asked once the unit says it is ready, as systemd waits for it: its
         // socket's file is there from bind(2), and a connection before
-        // listen(2) is refused (the flakes3 block, 2026-12-21).
+        // listen(2) is refused (measurement 0170,
+        // docs/measurements/0170-the-third-flake-round.md).
         let notify = at.path().join("notify");
         let told = std::os::unix::net::UnixDatagram::bind(&notify).expect("a notify socket");
         let served = {

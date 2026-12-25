@@ -317,6 +317,8 @@ mod tests {
 
     use super::{Error, body_size};
 
+    /// Verifies: REQ-BOOT-28. Technique: boundary. Oracle: specification (a file of 4 GiB or
+    /// more is refused).
     #[test]
     fn a_body_the_header_cannot_describe_is_refused() {
         assert_eq!(

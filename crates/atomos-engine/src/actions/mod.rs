@@ -695,6 +695,8 @@ impl<'r> Seat<'r> {
     /// The machine's build went through: it asks for nothing more, and a
     /// step only it would have taken is never started.
     pub fn ended(self) {
+        // Ordering: Relaxed -- the flag is set and read on this same thread: `ended` takes the
+        // seat, and its drop at the function's end reads it.
         self.through.store(true, Ordering::Relaxed);
         let mut state = self.run.state();
         state.withdrawn(self.machine);
@@ -706,6 +708,8 @@ impl Drop for Seat<'_> {
     /// Dropped before [`Seat::ended`]: the machine's build failed, and the
     /// run starts nothing more.
     fn drop(&mut self) {
+        // Ordering: Relaxed -- only this seat's own thread set the flag, in `ended` just before
+        // the drop; it publishes no other data.
         if self.through.load(Ordering::Relaxed) {
             return;
         }

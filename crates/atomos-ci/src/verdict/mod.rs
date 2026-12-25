@@ -1293,10 +1293,12 @@ mod tests {
         assert_eq!(two.quarantined, None);
     }
 
-    /// Verifies: REQ-CI-603, REQ-CI-606. Technique: equivalence
-    /// partitioning of what a job's log may say besides its tests -- a
+    /// Verifies: REQ-CI-603, REQ-CI-606. Technique: partition. Oracle: specification
+    /// (decision 0259, section 9).
+    ///
+    /// The partitions are what a job's log may say besides its tests -- a
     /// finding no failed program came before, a program that failed
-    /// naming no test. Oracle: 0259 §9 -- only failures of quarantined
+    /// naming no test: only failures of quarantined
     /// tests make a job quarantined; an unnamed failure is a class of its
     /// own, never foreign.
     #[test]
@@ -1369,11 +1371,13 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-603. Technique: state transition of a held test
-    /// that passed in the stage: repeated all the same, and flaky in its
+    /// Verifies: REQ-CI-603. Technique: state-transition. Oracle: specification (decision
+    /// 0259, section 9: "it still runs in every gate, several times, every outcome counted").
+    ///
+    /// A held test
+    /// that passed in the stage is repeated all the same: flaky in its
     /// repetitions it is quarantined; passing them all it is counted and
-    /// nothing more. Oracle: 0259 §9, "it still runs in every gate,
-    /// several times, every outcome counted".
+    /// nothing more.
     #[test]
     fn a_held_test_that_passed_runs_as_often_and_is_counted() {
         let held = [entry("opens")];
@@ -1504,10 +1508,12 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-606. Technique: boundary value at
-    /// [`REPEATED_AT_MOST`] failures of one job, and a failure with no
-    /// start kept and one a harness of its own names. Oracle: the module's
-    /// bound -- the first failures are run again, the rest unrepeated.
+    /// Verifies: REQ-CI-606. Technique: boundary, partition. Oracle: specification (the
+    /// module's bound: the first failures are run again, the rest unrepeated).
+    ///
+    /// The boundary is at
+    /// [`REPEATED_AT_MOST`] failures of one job; the partitions a failure with no
+    /// start kept and one a harness of its own names.
     #[test]
     fn failures_beyond_the_bound_or_without_a_start_are_unrepeated() {
         let owned: Vec<String> = (0..=REPEATED_AT_MOST).map(|n| format!("t{n:02}")).collect();
@@ -1606,8 +1612,11 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
         assert_eq!(tests, before);
     }
 
-    /// Verifies: REQ-CI-603. Technique: decision table of the job's
-    /// outcome as its program ended and the verdict. Oracle: 0259 §9 -- quarantined only where every failure
+    /// Verifies: REQ-CI-603. Technique: decision-table. Oracle: specification (decision 0259,
+    /// section 9).
+    ///
+    /// The table is the job's
+    /// outcome as its program ended and the verdict: quarantined only where every failure
     /// was a quarantined test's, never a pass made of a failure.
     #[test]
     fn a_job_s_outcome_follows_its_verdict_and_never_turns_a_red_green() {
@@ -1642,10 +1651,12 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
         );
     }
 
-    /// Verifies: REQ-CI-603. Technique: equivalence partitioning of the
+    /// Verifies: REQ-CI-603. Technique: partition. Oracle: specification (libtest's command
+    /// line, `<filter> --exact` runs one test).
+    ///
+    /// The partitions are the
     /// arguments cargo handed a program -- flags kept, options with their
     /// values kept, filters and `--exact` replaced by the one name.
-    /// Oracle: libtest's command line, `<filter> --exact` runs one test.
     #[test]
     fn a_test_runs_alone_with_its_program_s_options_and_its_name_exactly() {
         let start = Recorded {
@@ -1687,12 +1698,16 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
         );
     }
 
-    /// Verifies: REQ-CI-603. Technique: equivalence partitioning of a
+    /// Verifies: REQ-CI-603. Technique: partition. Oracle: specification (libtest's
+    /// `test <name> ... ok` and its panic's form).
+    ///
+    /// The partitions are a
     /// repetition's end -- passed and said so, a `should_panic` test
     /// passed with its mode said after its name, ended well saying nothing
     /// (a filter that ran no test), failed with its panic, failed saying
     /// nothing. Oracle: libtest's `test <name> ... ok`, with ` - should
     /// panic` after a `should_panic` test's name, and its panic's form.
+    /// nothing.
     #[test]
     fn a_repetition_passes_only_where_libtest_said_the_test_passed() {
         assert_eq!(super::repetition("test a::b ... ok\n", "a::b", true), None);
@@ -1724,10 +1739,12 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
         );
     }
 
-    /// Verifies: REQ-CI-603. Technique: decision table of a row on the
+    /// Verifies: REQ-CI-603. Technique: decision-table. Oracle: specification (a change
+    /// never quarantines its own reds: only a row its base holds alike is honoured).
+    ///
+    /// The table is a row on the
     /// change's list and its base's -- on both alike, on the change's alone,
-    /// altered, no base. Oracle: the rule that a change never quarantines
-    /// its own reds: only a row its base holds alike is honoured.
+    /// altered, no base.
     #[test]
     fn only_a_row_the_base_holds_alike_is_honoured() {
         let header = "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
@@ -1756,7 +1773,10 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
         assert_eq!(super::honoured(None, Some(&base)), []);
     }
 
-    /// Verifies: REQ-CI-602. Technique: scenario over a run's directory --
+    /// Verifies: REQ-CI-602. Technique: scenario. Oracle: specification
+    /// (`ci/test-programs.py record`'s line form).
+    ///
+    /// Over a run's directory:
     /// starts in two files, a line that does not read, no directory.
     /// Oracle: the runner's line form, `atomos_ci::programs::recorded`'s.
     #[test]
@@ -1781,9 +1801,11 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
         assert_eq!(read["/w/a-01"].arguments, ["--quiet"]);
     }
 
-    /// Verifies: REQ-CI-602. Technique: equivalence partitioning of the
-    /// coverage stage's log -- naming its kept run, and not. Oracle:
-    /// `coverage_run_failed`'s action line in ci/legacy.sh.
+    /// Verifies: REQ-CI-602. Technique: partition. Oracle: specification
+    /// (`coverage_run_failed`'s action line in ci/legacy.sh).
+    ///
+    /// The partitions are the
+    /// coverage stage's log naming its kept run, and not.
     #[test]
     fn the_coverage_stage_s_kept_run_is_found_by_its_log() {
         assert_eq!(
@@ -1796,11 +1818,13 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
         assert_eq!(kept_whole("nothing kept\n", Path::new("/r")), None);
     }
 
-    /// Verifies: REQ-CI-602, REQ-CI-603. Technique: scenario -- a job's
+    /// Verifies: REQ-CI-602, REQ-CI-603. Technique: scenario. Oracle: specification
+    /// (every test written, nothing quarantined without a row).
+    ///
+    /// A job's
     /// log and its run on disk judged whole, the quarantine read from the
     /// root's `ci/quarantine.tsv` (absent here), its failed test's start
-    /// not kept. Oracle: the module's contract -- every test written,
-    /// nothing quarantined without a row.
+    /// not kept.
     #[test]
     fn a_job_is_judged_from_its_files() {
         let root = tempfile::tempdir().expect("a directory");

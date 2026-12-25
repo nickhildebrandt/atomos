@@ -31,6 +31,8 @@ fn golden(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// Verifies: REQ-CI-354, REQ-CI-351. Technique: partition (each tier on 8 cores with 16 GiB
+/// and on 64 cores with 128 GiB). Oracle: approved (the plans' golden files).
 #[test]
 fn each_tier_is_planned_to_the_machine_it_runs_on() {
     for tier in [Tier::Commit, Tier::Feature, Tier::Release] {

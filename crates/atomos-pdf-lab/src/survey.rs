@@ -286,6 +286,9 @@ fn each_fetched(
     std::thread::scope(|scope| {
         for _ in 0..ASKING {
             scope.spawn(|| {
+                // Ordering: Relaxed -- a counter that hands each thread the next file: the
+                // read-modify-write alone makes every file taken once, and what was done is under
+                // the mutex.
                 while let Some((name, origin)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let answer = fetcher.bytes(origin, MOST_FILE_BYTES);
                     let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);

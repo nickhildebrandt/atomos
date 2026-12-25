@@ -239,7 +239,12 @@ fn fetched_and_laid(
             .map(|_| {
                 scope.spawn(atomos_journal::event::inherited(|| {
                     let mut errors = Vec::new();
+                    // Ordering: Acquire -- pairs with the Release where a worker failed: a worker
+                    // that sees the flag stops taking downloads; the errors return through the
+                    // join.
                     while !failed.load(Ordering::Acquire) {
+                        // Ordering: Relaxed -- a counter that hands each worker the next
+                        // download: the read-modify-write alone takes every index once.
                         let index = next.fetch_add(1, Ordering::Relaxed);
                         let Some(pinned) = downloads.get(index) else {
                             break;
@@ -247,6 +252,8 @@ fn fetched_and_laid(
                         if let Err(error) = had_one(cache, download, pinned)
                             .and_then(|bytes| laid(laying, pinned, &bytes))
                         {
+                            // Ordering: Release -- pairs with the Acquire of the workers' loop;
+                            // the error itself goes back through this worker's join.
                             failed.store(true, Ordering::Release);
                             errors.push((index, error));
                         }

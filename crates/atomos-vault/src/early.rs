@@ -85,6 +85,8 @@ mod tests {
         assert!(hands_on_the_unlock_key("passphrase"));
     }
 
+    /// Verifies: REQ-VAULT-103, REQ-VAULT-104. Technique: partition.
+    /// Oracle: relation (a round trip).
     #[test]
     fn the_early_key_is_hkdf_sha256_of_the_unlock_key_under_its_label() {
         // Oracle: OpenSSL's own command line, independent of this code:
@@ -108,6 +110,9 @@ mod tests {
         /// key, the early key and the vault's wrapping key are two keys --
         /// and the early key is a function of the unlock key alone, the
         /// same at every start.
+        /// Verifies: REQ-VAULT-104, REQ-VAULT-108. Technique: property.
+        /// Oracle: relation (a round trip).
+        ///
         #[test]
         fn one_unlock_key_gives_one_early_key_never_its_wrapping_key(
             bytes in proptest::array::uniform32(proptest::num::u8::ANY),

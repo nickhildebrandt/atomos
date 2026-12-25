@@ -78,6 +78,8 @@ impl Record {
 mod tests {
     use super::Record;
 
+    /// Verifies: REQ-UPDATE-85. Technique: partition. Oracle: reference (the Names swtpm 0.7 gave
+    /// the record).
     #[test]
     fn a_record_of_nought_is_of_no_day_and_any_other_of_its_count_s_day() {
         assert_eq!(Record { count: 0 }.day(), None);

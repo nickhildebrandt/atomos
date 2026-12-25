@@ -397,6 +397,8 @@ struct Over<'a>(&'a AtomicBool);
 
 impl Drop for Over<'_> {
     fn drop(&mut self) {
+        // Ordering: Release -- pairs with the Acquire load in `is`; the flag publishes no data
+        // -- on seeing it the asking thread only stops, and its result returns through `join`.
         self.0.store(true, Ordering::Release);
     }
 }
@@ -412,6 +414,8 @@ fn pulled_meanwhile<T>(keeper: &mut Machine, meanwhile: impl FnOnce() -> T) -> (
     std::thread::scope(|scope| {
         let pulling = scope.spawn(|| {
             let mut refused = Vec::new();
+            // Ordering: Acquire -- pairs with the Release of `Over` as the work beside the pulls
+            // ends: the loop stops once that work is done.
             while !over.load(Ordering::Acquire) {
                 let answer = keeper.asked_once(&claim, Timeout::Scenario.duration());
                 if !answer.starts_with("TESTD ok ") {

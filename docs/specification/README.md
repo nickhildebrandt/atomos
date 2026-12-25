@@ -949,6 +949,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/obsolete/ | critical | CONTRIBUTING §9; REQ-CI-615; REQ-CI-616; REQ-CI-618 | the rule over `ci/obsolete.tsv`; a row it lets through leaves a test out of every gate |
 | crates/atomos-conformance/src/oracles/ | critical | CONTRIBUTING §7; [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); REQ-CI-6084; REQ-CI-787 | the rules of the oracles' pinned environment, the list held to its lock and the groups to the tests that ask it, and the one reader of the groups' rows, whose needs the CI driver traces; a false pass lets a tier fail its mechanism stage on a package not pinned or a test given no environment |
 | crates/atomos-conformance/src/order/ | minor | REQ-CI-544; REQ-CI-545 | derive and import order |
+| crates/atomos-conformance/src/orderings.rs | critical | CONTRIBUTING §7a; REQ-CI-772 | the rule that an atomic ordering weaker than `SeqCst` says why where it is written; a false pass lets an ordering nobody reasoned about through |
 | crates/atomos-conformance/src/origin/ | critical | CONTRIBUTING §5d; REQ-CI-635 | rule C-ORIGIN-1, every crate's origin held to its attribution and to the hashes kept of its upstreams; a false pass lets a crate say another origin than it has |
 | crates/atomos-conformance/src/outermost.rs | major | CONTRIBUTING §7; REQ-CI-6139 | the rule that every outermost reader of input from outside has a raw fuzz target that calls it, and every driver a row beside its reader; a false pass leaves a reader fuzzed only through what a structured target writes |
 | crates/atomos-conformance/src/owners/ | critical | CONTRIBUTING §7a; REQ-CI-57; REQ-CI-59 | the one owner table and the refusals it generates; a false pass lets a refused method or crate through |
@@ -2900,7 +2901,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/measured.rs | minor | M0.101 | a measured run of the acceptance tests |
 | crates/atomos-testkit/src/namespaces.rs | minor | CONTRIBUTING §7; CONTRIBUTING §10 | a test process's namespaces of its own, entered before its first thread, and the harness after them |
 | crates/atomos-testkit/src/network_namespace.rs | minor | CONTRIBUTING §7 | a network of a test process's own |
-| crates/atomos-testkit/src/oracle.rs | minor | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | Debian's programs an oracle test asks |
+| crates/atomos-testkit/src/oracle.rs | critical | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); REQ-CI-570; REQ-CI-771 | Debian's programs an oracle test asks, laid over the machine's; a layer laid in the wrong order lets an oracle read the machine's files for the image's and pass |
 | crates/atomos-testkit/src/own_time.rs | minor | CONTRIBUTING §5d | a test's own thread time |
 | crates/atomos-testkit/src/pairwise.rs | major | CONTRIBUTING §7a; REQ-TEST-623 | pairwise combinations, the rows every variant of the configuration is drawn from (REQ-TEST-236) |
 | crates/atomos-testkit/src/peers.rs | minor | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | the files a peer test stands the machine in by, and the control group namespace a test's process is told as the host in |

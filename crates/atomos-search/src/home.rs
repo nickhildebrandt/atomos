@@ -86,6 +86,7 @@ impl Home {
     /// own group: their changes are not told.
     #[must_use]
     pub fn unmarked(&self) -> usize {
+        // Ordering: Relaxed -- a count read for its own value alone; it publishes no other data.
         self.marks
             .as_ref()
             .map_or(0, |marks| marks.refused.load(Ordering::Relaxed))
@@ -95,6 +96,8 @@ impl Home {
     /// the whole home begins, which marks each again.
     pub fn unmarked_forgotten(&self) {
         if let Some(marks) = &self.marks {
+            // Ordering: Relaxed -- a count read for its own value alone; it publishes no other
+            // data.
             marks.refused.store(0, Ordering::Relaxed);
         }
     }
@@ -105,6 +108,8 @@ impl Home {
         if let Some(marks) = &self.marks
             && fanotify::mark(&*marks.group, MarkFlags::ADD, EVENTS, &directory).is_err()
         {
+            // Ordering: Relaxed -- a count read for its own value alone: the read-modify-write
+            // keeps every refusal, and it publishes no other data.
             marks.refused.fetch_add(1, Ordering::Relaxed);
         }
         directory

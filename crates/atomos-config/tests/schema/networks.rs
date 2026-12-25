@@ -635,6 +635,7 @@ fn a_renewal_that_is_none_or_the_standard_written_is_refused_at_its_line() {
     );
 }
 
+/// Verifies: REQ-VAULT-17. Technique: partition. Oracle: specification.
 #[test]
 fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
     let source = joins(

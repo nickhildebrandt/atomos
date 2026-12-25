@@ -128,6 +128,8 @@ pub(crate) struct Held {
 /// update's and its claims'.
 fn next_order() -> u64 {
     static ORDER: AtomicU64 = AtomicU64::new(0);
+    // Ordering: Relaxed -- a sequence that only orders commits: the read-modify-write gives each
+    // its own place, and no other data is published.
     ORDER.fetch_add(1, Ordering::Relaxed)
 }
 

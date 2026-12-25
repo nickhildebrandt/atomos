@@ -294,6 +294,8 @@ impl Accounting {
     /// at a time, as the run takes them.
     pub fn begin(&self) -> Begun<'_> {
         let group = self.memory.as_ref().ok().map(|above| {
+            // Ordering: Relaxed -- a sequence that only makes names unique: the read-modify-write
+            // gives each call its own value, and no other data is published.
             let name = format!(
                 "atomos-step-{}-{}",
                 std::process::id(),

@@ -233,18 +233,23 @@ impl Findings {
     /// One more of the machines it read judged -- built, every finding of
     /// it said.
     pub(crate) fn judged(&self) {
+        // Ordering: Relaxed -- a count whose own value is all that is read; it publishes no other
+        // data, and what was read is under its mutex.
         self.judged.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Every finding the command will say said: of its machines, and of
     /// its project.
     pub(crate) fn said_all(&self) {
+        // Ordering: Relaxed -- a flag that publishes no other data: only its own value is read.
         self.said_all.store(true, Ordering::Relaxed);
     }
 
     /// Whether what the command found is whole, whatever failed after:
     /// it said all, or judged every machine it read.
     fn whole(&self) -> bool {
+        // Ordering: Relaxed -- the flag's and the count's own values are all that is read; neither
+        // publishes other data.
         self.said_all.load(Ordering::Relaxed)
             || self
                 .read

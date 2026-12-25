@@ -79,6 +79,7 @@ fn every_image_is_hardened_without_being_asked() {
     }
 }
 
+/// Verifies: REQ-LOGIN-105. Technique: partition. Oracle: specification.
 #[test]
 fn no_generator_of_systemd_s_opens_a_way_in_by_ssh_the_ssh_block_did_not_declare() {
     // systemd-ssh-generator binds sshd to vsock and to local sockets of its
@@ -528,15 +529,15 @@ fn every_setting_the_module_writes_is_one_the_running_machine_is_asked_for() {
 
 #[test]
 fn the_program_every_setting_is_read_back_with_is_installed_with_the_settings() {
-    // Requirement: a claim's command is a program the machine has
-    // (atomos-config's tests/commands.rs names `sysctl`'s package, procps),
-    // and the hardening claims read every setting back with `sysctl -n` on
-    // every machine -- so the module that makes them true installs it, not
-    // a package that happens to depend on it (chrony did, through ucf, until
-    // the time service took its place, decision 0207, and 37 claims then
-    // found no `sysctl`). Technique: a machine of each role, built with a
-    // sandbox that records what dpkg is handed. Oracle: the claims derived
-    // for it, and the packages handed.
+    // A claim's command is a program the machine has (atomos-config's
+    // tests/commands.rs names `sysctl`'s package, procps), and the hardening
+    // claims read every setting back with `sysctl -n` on every machine -- so
+    // the module that makes them true installs it, not a package that
+    // happens to depend on it (chrony did, through ucf, until the time
+    // service took its place, decision 0207, and 37 claims then found no
+    // `sysctl`). The cases: a machine of each role, built with a sandbox
+    // that records what dpkg is handed; decided by the claims derived for
+    // it, and the packages handed.
     for config in [consumer(), provider()] {
         let reads_back = expectations::derive(&config).iter().any(|claim| {
             use expectations::Check;
@@ -1804,10 +1805,12 @@ fn a_measured_image_of_every_example_machine_keeps_each_unit_s_mount_namespace_a
     assert!(namespaced > 0 && opened > 0, "{namespaced} {opened}");
 }
 
-/// Verifies: STD-SEC-77. Requirement: no unit that loads a credential from
-/// a keyring starts before the keyring answers. Technique: every
-/// example's every machine, as above. Oracle: the image audit's twelfth
-/// rule, `audit::every_credential_after_its_giver`, which every build
+/// Verifies: STD-SEC-77. Technique: exhaustive. Oracle: reference (the image audit's
+/// twelfth rule, `audit::every_credential_after_its_giver`).
+///
+/// No unit that loads a credential from a keyring starts before the
+/// keyring answers. The cases: every example's every machine, as above;
+/// decided by the image audit's twelfth rule, which every build
 /// asks of the finished image -- asked here of what the modules wrote,
 /// so that a module that forgets the order is caught by its own tests.
 #[test]

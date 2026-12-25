@@ -506,16 +506,22 @@ fn another_thread_s_stop_leaves_a_decode_whole() {
     // other thread too rather than leaving it to run.
     let cut = std::thread::scope(|scope| {
         scope.spawn(|| {
+            // Ordering: Relaxed -- a stop flag that is only polled and publishes no data; the
+            // thread is joined as the scope ends.
             while !done.load(Ordering::Relaxed) {
                 if document
                     .cross_reference()
                     .get::<String<'_>>(identifier(5))
                     .is_none()
                 {
+                    // Ordering: Relaxed -- a count read for its own value alone: the
+                    // read-modify-write keeps every refusal, and it publishes no other data.
                     refusals.fetch_add(1, Ordering::Relaxed);
                 }
             }
         });
+        // Ordering: Relaxed -- only the count's own value is read, a wait until the other thread
+        // has begun; it publishes no other data.
         while refusals.load(Ordering::Relaxed) == 0 {
             std::thread::yield_now();
         }
@@ -528,10 +534,14 @@ fn another_thread_s_stop_leaves_a_decode_whole() {
                     .is_none_or(|decoded| decoded.bytes() != b"A" || !decoded.is_complete())
             })
             .count();
+        // Ordering: Relaxed -- the stop flag publishes no data; the scope's end joins the other
+        // thread.
         done.store(true, Ordering::Relaxed);
         cut
     });
     assert_eq!(cut, 0, "decodes cut by the other thread's stops");
+    // Ordering: Relaxed -- the other thread was joined as the scope ended, which orders its count
+    // before this read.
     assert!(refusals.load(std::sync::atomic::Ordering::Relaxed) > 1);
     drop(beside);
 }

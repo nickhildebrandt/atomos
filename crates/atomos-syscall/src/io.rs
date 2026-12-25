@@ -466,6 +466,8 @@ pub fn take_counted(kinds: &[Kind]) -> Result<Vec<OwnedFd>, Inheritance> {
 /// Whether the process may take what it was handed: not taken yet, and on
 /// its one thread.
 fn alone() -> Result<(), Inheritance> {
+    // Ordering: Acquire -- pairs with the Release where the inheritance was taken: a call that
+    // sees it taken sees what taking it did.
     if INHERITED_TAKEN.load(Ordering::Acquire) {
         return Err(Inheritance::Taken);
     }
@@ -502,6 +504,8 @@ fn counted(kinds: &[Kind]) -> Result<Vec<OwnedFd>, Inheritance> {
         drop(raw::io::inherited(number));
     }
     removed(&[COUNTED]);
+    // Ordering: Release -- pairs with the Acquire of `alone`: a later call that sees the
+    // inheritance taken sees what taking it did.
     INHERITED_TAKEN.store(true, Ordering::Release);
     Ok(copies)
 }
@@ -580,6 +584,8 @@ fn taken(variables: &[&'static str]) -> Result<Inherited, Inheritance> {
         drop(raw::io::inherited(number));
     }
     removed(variables);
+    // Ordering: Release -- pairs with the Acquire of `alone`: a later call that sees the
+    // inheritance taken sees what taking it did.
     INHERITED_TAKEN.store(true, Ordering::Release);
     Ok(Inherited { listening, named })
 }

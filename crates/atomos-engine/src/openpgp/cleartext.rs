@@ -266,6 +266,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-18. Technique: syntax. Oracle: specification.
     #[test]
     fn the_signed_text_is_unescaped_and_ends_where_the_signature_starts() {
         let message = "-----BEGIN PGP SIGNED MESSAGE-----\r\nHash: SHA256\n\nOrigin: Debian \n- -- dash\nlast\t\n-----BEGIN PGP SIGNATURE-----\n\nZm9v\n-----END PGP SIGNATURE-----\n\n";
@@ -274,6 +275,7 @@ mod tests {
         assert_eq!(read.block, b"foo");
     }
 
+    /// Verifies: REQ-SIGN-18. Technique: syntax. Oracle: specification.
     #[test]
     fn nothing_unsigned_may_come_before_or_after() {
         let signed = "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\ntext\n-----BEGIN PGP SIGNATURE-----\n\nZm9v\n-----END PGP SIGNATURE-----\n";

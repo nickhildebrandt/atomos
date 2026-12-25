@@ -252,6 +252,8 @@ impl HeldToOne {
                     let held = atomos_syscall::thread::gettid()
                         .and_then(|me| atomos_syscall::process::sched_setaffinity(me, &[one]));
                     assert_eq!(held, Ok(()), "a spinner held to processor {one}");
+                    // Ordering: Relaxed -- a stop flag that is only polled and publishes no data;
+                    // the spinners are joined after it is set.
                     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                         std::hint::spin_loop();
                     }
@@ -306,6 +308,8 @@ impl Drop for HeldToOne {
         reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
     )]
     fn drop(&mut self) {
+        // Ordering: Relaxed -- the stop flag publishes no data; the join below orders the
+        // spinners' end.
         self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
         for spinner in self.spinners.drain(..) {
             // A spinner only loads a flag: it ends once it reads it set.

@@ -52,8 +52,10 @@ fn every_form_of_a_secret_is_kept_in_secret_memory() {
     }
 }
 
-/// Decision 0074: a secret is never printed. The oracle is the secret
-/// itself, which no debugging form of its box may contain.
+/// Verifies: REQ-VAULT-42. Technique: partition. Oracle: specification.
+///
+/// Decision 0074: a secret is never printed. No debugging form of its
+/// box may contain the secret.
 #[test]
 fn a_secret_says_nothing_of_itself_when_it_is_printed() {
     let key: Key = SecretBox::new(Box::new([7; KEY]));
@@ -87,6 +89,7 @@ fn a_secret_is_made_and_changed_inside_its_memory() {
     assert_eq!(text.expose_secret(), "TYPED");
 }
 
+/// Verifies: REQ-VAULT-46, REQ-VAULT-42. Technique: partition. Oracle: specification.
 #[test]
 fn a_text_is_kept_whichever_way_it_comes_and_a_copy_is_its_own() {
     let owned = SecretString::from("typed".to_owned());
@@ -107,6 +110,7 @@ fn a_text_is_kept_whichever_way_it_comes_and_a_copy_is_its_own() {
     assert_eq!(SecretString::from("").expose_secret(), "");
 }
 
+/// Verifies: REQ-VAULT-46. Technique: partition. Oracle: specification.
 #[test]
 fn bytes_are_kept_whichever_way_they_come() {
     let owned = Bytes::from(b"typed".to_vec());
@@ -345,9 +349,11 @@ pub(crate) fn parts<'a>(parts: &[&'a [u8]], failure: Option<std::io::ErrorKind>)
     }
 }
 
-/// The bound's boundary values: as many bytes as the bound is read, one
+/// Verifies: REQ-VAULT-46. Technique: boundary, fault-injection. Oracle: specification.
+///
+/// The bound: as many bytes as the bound is read, one
 /// more is refused; an interrupted read is made again, any other
-/// failure is the reader's (the oracle is the bytes given).
+/// failure is the reader's.
 #[test]
 fn a_whole_is_read_to_its_bound_and_refused_past_it() {
     let read = super::whole(&mut parts(&[b"pass", b"word"], None), 8).expect("read");
@@ -370,6 +376,9 @@ fn a_whole_is_read_to_its_bound_and_refused_past_it() {
 /// given across several chunks is read whole, and the reader never sees
 /// more than a chunk (boundary values around `CHUNK`; the oracle is the
 /// bytes given and the largest slice seen).
+/// Verifies: REQ-VAULT-46. Technique: boundary. Oracle: specification.
+///
+/// reader never sees more than a chunk, its largest slice `CHUNK`.
 #[test]
 fn a_whole_is_handed_out_a_chunk_at_a_time() {
     /// A reader of `left` bytes of 7 that notes the largest slice it was
@@ -598,8 +607,9 @@ fn a_bounded_buffer_is_wiped_as_far_as_it_was_handed() {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// Any text, of any length and capacity, is kept as it was given
-    /// and printed as nothing of it (a property test; the oracle is the
-    /// text handed in).
+    /// and printed as nothing of it.
+    /// Verifies: REQ-VAULT-42, REQ-VAULT-46. Technique: property. Oracle: invariant.
+    ///
     #[test]
     fn any_text_is_kept_whole_and_printed_as_nothing_of_it(
         text in "\\PC{1,64}",

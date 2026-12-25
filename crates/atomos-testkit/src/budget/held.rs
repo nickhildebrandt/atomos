@@ -718,6 +718,8 @@ mod tests {
             scope.spawn(|| {
                 hold_to(processor);
                 started.wait();
+                // Ordering: Acquire -- pairs with the Release of `Stopping`'s drop: the neighbour
+                // stops once the work beside it is done.
                 while !stop.load(Ordering::Acquire) {
                     work();
                 }
@@ -735,6 +737,8 @@ mod tests {
 
     impl Drop for Stopping<'_> {
         fn drop(&mut self) {
+            // Ordering: Release -- pairs with the Acquire of the neighbour's loop, which then
+            // stops; the scope joins it.
             self.0.store(true, Ordering::Release);
         }
     }

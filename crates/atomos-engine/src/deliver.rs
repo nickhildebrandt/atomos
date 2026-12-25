@@ -1877,6 +1877,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-23. Technique: partition. Oracle: specification (the kernel's
+    /// resolution of a path through links, dots and a second name).
     #[test]
     fn the_version_and_the_declaration_are_stated_after_what_identity_wrote() {
         // Decision 0078, amended 2026-12-23: one line of each, after every
@@ -2056,6 +2058,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-BOOT-18. Technique: partition. Oracle: specification.
     #[test]
     fn setup_s_release_has_no_sort_key_and_adds_nothing_to_the_image_s() {
         // systemd-boot sorts an entry without a sort key -- IMAGE_ID=,

@@ -181,6 +181,7 @@ mod tests {
         Schemed::Ed25519(signature).to_string()
     }
 
+    /// Verifies: REQ-SIGN-103, REQ-SIGN-91. Technique: partition. Oracle: relation.
     #[test]
     fn signatures_read_back_as_they_were_written_each_by_its_scheme() {
         let text = format!("{}{}", signed("one"), signed("two"));
@@ -256,6 +257,7 @@ mod tests {
         assert!(Schemed::read("", 7).expect("it reads").is_empty());
     }
 
+    /// Verifies: REQ-SIGN-103. Technique: syntax. Oracle: specification.
     #[test]
     fn what_is_no_signature_is_refused_at_its_line() {
         let one = signed("one");
@@ -273,6 +275,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-91. Technique: partition. Oracle: specification.
     #[test]
     fn a_scheme_atomos_does_not_know_is_refused_at_its_line() {
         let text = signed("one").replace("signature ed25519", "signature rsa");
@@ -285,6 +288,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-103. Technique: syntax. Oracle: specification.
     #[test]
     fn an_armour_that_does_not_read_is_refused_with_why() {
         let text = "signature ed25519\n-----BEGIN SSH SIGNATURE-----\nnot base64\n\

@@ -640,9 +640,8 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         assert_eq!(read(&lock_of(&hostile, Some("1.100.1"))), hostile);
     }
 
-    /// Verifies: REQ-CI-2. Technique: boundary values over the first
-    /// line's form. Oracle: specification -- `# toolchain = "x.y.z"`, three
-    /// numbers, on the first line alone.
+    /// Verifies: REQ-CI-2. Technique: boundary, syntax. Oracle: specification
+    /// (`# toolchain = "x.y.z"`, three numbers, on the first line alone).
     #[test]
     fn the_release_is_the_recorded_lock_s_first_line() {
         let crates = packages(&lock("rug", "1.28.0")).expect("a lock");
@@ -961,9 +960,11 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         assert_eq!(link(), fourth);
     }
 
-    /// Verifies: REQ-CI-2, REQ-CI-3. Technique: equivalence partitioning
-    /// over the record -- no release, no TOML, unreadable -- and over the
-    /// lock given. Oracle: specification -- each refused, saying what.
+    /// Verifies: REQ-CI-2, REQ-CI-3. Technique: partition. Oracle: specification (each
+    /// refused, saying what).
+    ///
+    /// The partitions are over the record -- no release, no TOML, unreadable --
+    /// and over the lock given.
     #[test]
     fn a_record_without_a_release_or_out_of_form_is_refused() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1112,9 +1113,10 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         );
     }
 
-    /// Verifies: REQ-CI-5. Technique: state transition -- the lock free,
-    /// held by another, let go; held past the wait. Oracle: specification
-    /// -- one refresh at a time, the second waiting at most its bound.
+    /// Verifies: REQ-CI-5. Technique: state-transition. Oracle: specification (one refresh
+    /// at a time, the second waiting at most its bound).
+    ///
+    /// The lock free, held by another, let go; held past the wait.
     #[test]
     fn a_refresh_holds_the_lock_alone_and_waits_at_most_its_bound() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");

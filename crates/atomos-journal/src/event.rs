@@ -255,6 +255,9 @@ pub fn here() -> Option<Arc<dyn Listener>> {
 #[must_use]
 #[inline]
 pub fn heard(priority: Priority) -> bool {
+    // Ordering: Relaxed -- the word is a filter alone: the listener a line goes to is read through
+    // the process's cell or this thread's own list, which order themselves; a listener set
+    // elsewhere meanwhile hears the lines after it, as one set later does.
     let listening = LISTENING.load(Ordering::Relaxed);
     // Nobody listens at it: neither the process, nor any thread.
     if usize::from(priority.level()) >= listening {
@@ -347,6 +350,8 @@ pub fn listen(listener: Arc<dyn Listener>) -> bool {
     let hears = hearing(listener.as_ref());
     let set = PROCESS.set(listener).is_ok();
     if set {
+        // Ordering: Relaxed -- the word is a filter alone; the listener itself is published by the
+        // cell set above, which a thread reads before it tells it anything.
         LISTENING.fetch_or(usize::from(hears), Ordering::Relaxed);
     }
     set
@@ -362,6 +367,8 @@ pub fn listen_here(listener: Arc<dyn Listener>) -> Here {
         here.borrow_mut().0.push((Arc::clone(&listener), hears));
         HERE_HEARS.set(Some(hears));
     });
+    // Ordering: Relaxed -- the word only counts the threads that keep listeners of their own; each
+    // thread's listeners are its own, which no other thread reads.
     LISTENING.fetch_add(THREAD, Ordering::Relaxed);
     Here {
         listener,
@@ -396,6 +403,8 @@ impl Drop for Here {
             taken
         });
         drop(taken);
+        // Ordering: Relaxed -- the word only counts the threads that keep listeners of their own;
+        // each thread's listeners are its own, which no other thread reads.
         LISTENING.fetch_sub(THREAD, Ordering::Relaxed);
     }
 }
@@ -602,6 +611,8 @@ mod tests {
 
     impl std::fmt::Display for Counted<'_> {
         fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            // Ordering: Relaxed -- a count read on this same thread once the line is said; it
+            // publishes no other data.
             self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             formatter.write_str("counted")
         }
@@ -631,6 +642,8 @@ mod tests {
                 format!("said info {MODULE} \"the plan: 3 step(s)\""),
             ]
         );
+        // Ordering: Relaxed -- the count was raised on this same thread; only its own value is
+        // read.
         assert_eq!(
             written.load(std::sync::atomic::Ordering::Relaxed),
             1,

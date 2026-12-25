@@ -309,6 +309,7 @@ mod tests {
         format!("{name} {created} {expires} {}\n", KEYS[0])
     }
 
+    /// Verifies: REQ-UPDATE-185. Technique: partition. Oracle: specification.
     #[test]
     fn each_line_is_an_administrator_with_their_key_and_its_days() {
         // Partition: a list as the build writes it, header and blank line
@@ -658,6 +659,7 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-UPDATE-185. Technique: partition, syntax. Oracle: specification.
         #[test]
         fn any_list_written_reads_back_as_itself(list in lists()) {
             // Property, oracle the grammar: what the one writer writes,

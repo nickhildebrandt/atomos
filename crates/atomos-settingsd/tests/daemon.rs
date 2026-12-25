@@ -352,7 +352,7 @@ fn the_battery_warns_low_then_critical_and_the_mains_withdraws_it() {
     let mut machine = laptop_serving();
     let power = machine.power.take().expect("the power service");
     awaited("the subscription", || {
-        power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
+        power.subscribed.load(std::sync::atomic::Ordering::SeqCst) == 1
     });
     let call = power.calls.lock().expect("the calls")[0].clone();
     assert!(
@@ -883,6 +883,8 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
     let machine = laptop_serving();
     let power = machine.power.as_ref().expect("the power service");
     awaited("the subscription", || {
+        // Ordering: Relaxed -- a count whose own value is all that is read: nothing the
+        // service wrote is read on seeing it, the orders going to it by channel.
         power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
     });
     power.order(Power::Raw(
@@ -899,6 +901,8 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
         "the power service's subscription ended (the peer ended the connection in the middle of a message): subscribed again at once",
     );
     awaited("the second subscription", || {
+        // Ordering: Relaxed -- a count whose own value is all that is read; nothing the
+        // service wrote is read on seeing it.
         power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 2
     });
 }
@@ -1256,6 +1260,8 @@ fn a_daemon_started_again_after_its_end_locks_a_lid_closed_meanwhile() {
     // The lid closes while no daemon watches: nobody hears it announced.
     machine.logind.announce(|state| {
         state.lid_closed = true;
+        // Ordering: Relaxed -- only the flag's own value is read, by the played logind
+        // started again below, whose thread's start synchronises.
         vec![manager_changed("LidClosed", true.into())]
     });
     // systemd starts the daemon again, on the same logind's word.

@@ -249,6 +249,9 @@ impl Store {
         std::thread::scope(|scope| {
             for _ in 0..ASKING {
                 scope.spawn(|| {
+                    // Ordering: Relaxed -- a counter that hands each thread the next entry: the
+                    // read-modify-write alone makes every entry taken once, and what was had is
+                    // under the mutex.
                     while let Some(entry) = whole.get(next.fetch_add(1, Ordering::Relaxed)) {
                         let one = scheduler
                             .fetcher()

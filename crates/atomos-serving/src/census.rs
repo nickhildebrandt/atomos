@@ -213,9 +213,11 @@ impl<S: Source, H: BuildHasher> Census<S, H> {
     /// admit at once may each pass a cap by one (the module's doc).
     pub fn admit(&self, source: &S, reserved: impl FnOnce() -> bool) -> Result<Place, Full> {
         let counters = &self.counters;
-        // Every count is its own: each counter's additions are ordered
+        // Ordering: Relaxed -- every count is its own: each counter's additions are ordered
         // among themselves, and nothing else is read beside them.
         let total = self.caps.total.map(|cap| {
+            // Ordering: Relaxed -- every count is its own and publishes no other data; the
+            // read-modify-write orders each counter's changes among themselves.
             let held = counters.total.fetch_add(1, Ordering::Relaxed);
             (cap, held)
         });
@@ -232,6 +234,8 @@ impl<S: Source, H: BuildHasher> Census<S, H> {
             return Err(Full::Total(cap));
         }
         let at = self.counters_of(source);
+        // Ordering: Relaxed -- every count is its own and publishes no other data; the
+        // read-modify-write orders each counter's changes among themselves.
         let counted = [0, 1].map(|row| counters.rows[row][at[row]].fetch_add(1, Ordering::Relaxed));
         place.counters_held = Some(at);
         let cap = self.caps.source_cap();
@@ -260,10 +264,14 @@ pub struct Place {
 impl Drop for Place {
     fn drop(&mut self) {
         if self.total {
+            // Ordering: Relaxed -- every count is its own and publishes no other data; the
+            // read-modify-write gives the place back exactly once.
             self.counters.total.fetch_sub(1, Ordering::Relaxed);
         }
         if let Some(at) = self.counters_held {
             for (row, index) in at.into_iter().enumerate() {
+                // Ordering: Relaxed -- every count is its own and publishes no other data; the
+                // read-modify-write gives the place back exactly once.
                 self.counters.rows[row][index].fetch_sub(1, Ordering::Relaxed);
             }
         }
@@ -315,12 +323,16 @@ mod tests {
 
     /// The census's count of everything held.
     fn total<S: Source, H>(census: &Census<S, H>) -> u32 {
+        // Ordering: Relaxed -- the counts were changed on this same thread; only their own values
+        // are read.
         census.counters.total.load(Ordering::Relaxed)
     }
 
     /// The count of `source` in `census`: the lesser of its counters.
     fn count<S: Source, H: std::hash::BuildHasher>(census: &Census<S, H>, source: &S) -> u32 {
         let at = census.counters_of(source);
+        // Ordering: Relaxed -- the counts were changed on this same thread; only their own values
+        // are read.
         [0, 1]
             .map(|row| census.counters.rows[row][at[row]].load(Ordering::Relaxed))
             .into_iter()
