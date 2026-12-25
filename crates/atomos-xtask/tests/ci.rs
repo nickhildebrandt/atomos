@@ -20,7 +20,7 @@ mod judging;
 mod listing;
 
 use std::fmt::Write as _;
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -71,17 +71,10 @@ case " $FIXTURE_LEAK " in *" $stage "*)
     echo "$!" > "$FIXTURE_PIDS" ;;
 esac
 case " $FIXTURE_BUS " in *" $stage "*)
-    # Both buses asked as libdbus asks them: a connection to the socket
-    # each variable names.
-    python3 -c 'import os, socket
-for name, variable in (("system", "DBUS_SYSTEM_BUS_ADDRESS"), ("session", "DBUS_SESSION_BUS_ADDRESS")):
-    address = os.environ.get(variable, "")
-    bus = socket.socket(socket.AF_UNIX)
-    try:
-        bus.connect(address.removeprefix("unix:path="))
-        print(name + " bus: reached at " + address)
-    except OSError as error:
-        print(name + " bus: refused at " + address + ": " + error.strerror)'
+    # Both buses as the job is told them: the address each variable names,
+    # which libdbus would connect to.
+    echo "system bus: [${DBUS_SYSTEM_BUS_ADDRESS-unset}]"
+    echo "session bus: [${DBUS_SESSION_BUS_ADDRESS-unset}]"
     # And the journal's stream, which a program of atomos's under test would
     # upgrade to journald's socket.
     echo "journal stream: [${JOURNAL_STREAM-unset}]" ;;
@@ -552,15 +545,23 @@ fn a_job_reaches_no_bus_and_no_journal_of_the_machine_or_the_person() {
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     let all = said.all();
+    // Each bus the job is told is the one that is none: a socket's path
+    // beneath a file, which a connection is refused at as libdbus would be.
     for bus in ["system", "session"] {
         assert!(
-            all.contains(&format!(
-                "{bus} bus: refused at {}: Not a directory",
-                atomos_ci::task::NO_BUS
-            )),
+            all.contains(&format!("{bus} bus: [{}]", atomos_ci::task::NO_BUS)),
             "{all}"
         );
     }
+    let none = atomos_ci::task::NO_BUS
+        .strip_prefix("unix:path=")
+        .expect("a socket's path");
+    assert_eq!(
+        UnixStream::connect(none)
+            .map(|_| ())
+            .map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::NotADirectory)
+    );
     // Nothing came to either bus.
     for (bus, listening) in [("system", system), ("session", session)] {
         assert_eq!(
