@@ -23,13 +23,13 @@ use std::fmt::Write as _;
 use std::ops::Range;
 use std::path::{Path as FilePath, PathBuf};
 
-use atomos_config::edit::{
-    self, Document, Error, Kind, Operation, Path, Placement, Scalar, Segment, Splice, Substitution,
-    Value,
-};
 use atomos_json::Value as Json;
 use atomos_yaml::Resolution;
 use atomos_yaml::events::{self, Event, Notation, Style};
+use atomos_yaml_edit::{
+    self as edit, Document, Error, Kind, Operation, Path, Placement, Scalar, Segment, Splice,
+    Substitution, Value,
+};
 use proptest::prelude::*;
 
 /// The places the corpus is read from, each with its name from the
