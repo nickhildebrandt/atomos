@@ -12,16 +12,10 @@
 //! eight days ahead (decision 0138, "What it costs").
 
 use atomos_peer::UserUnit;
-
-/// The one unit the broker answers.
-pub const SERVICE: &str = "atomos-clocks-alarms.service";
-
-/// The slice of the person's service manager the unit runs in: the
-/// desktop's infrastructure (rulebook R22.46).
-pub const SLICE: &str = "session.slice";
+use atomos_wake_interface::{SERVICE, SLICE};
 
 /// The one unit of a person's own service manager the broker allows to ask:
-/// [`SERVICE`] in [`SLICE`].
+/// the alarm service, [`SERVICE`] in [`SLICE`], as the interface names it.
 pub const UNIT: UserUnit<'static> = UserUnit {
     slice: SLICE,
     name: SERVICE,

@@ -14,8 +14,8 @@ use jiff::tz::TimeZone;
 
 use crate::bell::Sink;
 use crate::clocks::{self, Clocks};
+use crate::journal;
 use crate::service::{Service, Setup};
-use crate::{journal, wake};
 
 /// The directory the Clocks' catalogues are under, as Clocks binds them.
 pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
@@ -86,7 +86,7 @@ pub fn served(clocks: Result<Clocks, clocks::Error>) -> glib::ExitCode {
     let setup = Setup {
         clocks,
         sink: Sink::Speakers,
-        wake: Some(wake::SOCKET.into()),
+        wake: Some(atomos_wake_interface::SOCKET.into()),
         file: Some(files::path(state, files::ALARMS)),
     };
     let service = Service::new(interface::NAME, setup);

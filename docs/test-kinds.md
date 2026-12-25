@@ -93,7 +93,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-matching | yes | yes | yes | yes |
 | atomos-metrics | yes | no -- its reader and its server meet over a socket in its unit tests, and atomos-node's `sampled.rs` holds a provider read and shipped end to end against the test receiver | yes | yes |
 | atomos-search | yes | yes | yes | yes |
-| atomos-search-feed | yes | yes | yes | yes |
+| atomos-search-feed | yes | yes | no -- what a peer sends it is a Varlink call without parameters, read by atomos-varlink, and a byte that asks; the refusals and frames it writes are atomos-search-feed-interface's, whose properties hold them | no -- the same: the call is atomos-varlink's to read, and what it answers is the interface's, fuzzed by read_feed_answers |
+| atomos-search-feed-interface | yes | yes | yes | yes |
 | atomos-secret | yes | no -- each reader is a function of a stream or of a file, held by its unit tests on files of a directory of the test's own; the services that read through it hold it in theirs | yes | yes |
 | atomos-desktop-entry | yes | yes | yes | yes |
 | atomos-desktop-kit | yes | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's |
@@ -194,6 +195,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-terminal-text | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
+| atomos-forecasts-interface | yes | yes | yes | yes |
 | atomos-forecasts | yes | yes | yes | yes |
 | atomos-exchange-rates | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
@@ -238,7 +240,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-monitor | yes | yes | yes | yes |
 | atomos-display-scale | yes | no -- one type and its arithmetic, pure functions held by its unit and property tests; `atomos-wayland`'s output and fractional-scale tests tell clients by it, and the compositor's window tests draw by it | yes | yes |
 | atomos-event-loop | yes | yes | yes | no -- it reads no format: a signalfd record is read into the C library's structure inside `atomos-syscall`'s `raw` module, and every other event is a token epoll hands back as the loop gave it |
-| atomos-wake | yes | yes | yes | yes |
+| atomos-wake | yes | yes | yes | no -- what a peer sends it is read by atomos-wake-interface's reader, and the files a peer is judged by by atomos-peer's, both fuzzed by read_wake_request |
+| atomos-wake-interface | yes | no -- eight bytes and one, held by its unit tests; the broker's tests and the alarm service's hold them as each writes and reads them over a socket | yes | yes |
 | atomos-mdns | yes | yes | yes | yes |
 | atomos-escl | yes | yes | yes | yes |
 | atomos-device-simulator | yes | no -- its integration is its callers': the eSCL scanner and the IPP printer are served by it, and the scan and print services, atomos-https's links and the eSCL and IPP clients speak HTTP to it over TCP, TLS and IPP over USB end to end in their tests | no -- test code that answers what a client under test sends; what is held to any input is the clients' reading of its answers, by atomos-https's, atomos-escl's and atomos-ipp's property tests | no -- test code: what it reads comes from the client under test, whose own readers are fuzzed |
@@ -259,6 +262,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-xtask | no -- its `main` hands its arguments to `atomos_ci::task`, held by `atomos-ci`'s tests | yes | no -- reads nothing itself; the driver's readers are held by `atomos-ci`'s property tests | no -- reads nothing itself; the driver's parsers have their targets |
 | atomos-yaml | yes | yes | yes | yes |
 | atomos-frametrace | yes | yes | yes | yes |
+| atomos-compositor-interface | yes | no -- one record, its reader and its writer, held by its unit tests; the harness's tests hold it as it reads the records a run kept | yes | yes |
 | atomos-hardware-harness | yes | yes | yes | yes |
 | atomos-shell-model | yes | yes | yes | yes |
 | atomos-shell-interface | yes | yes | yes | no -- the bytes of a call are GLib's to read into a value of its type, and the items it holds the model's, fuzzed in the model's target (`read_provided_items`); a desktop entry is GLib's key-file reader's, and the file action's keys the model's, fuzzed in `read_file_action` |

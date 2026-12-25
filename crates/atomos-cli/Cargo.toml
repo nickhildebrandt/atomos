@@ -356,6 +356,9 @@ atomos-testkit = { workspace = true }
 # reader of tab-separated values, each table's columns declared once
 # (roadmap M0.296).
 atomos-tsv = { workspace = true }
+# The alarm service's unit, which the alarms' acceptance stops and
+# starts by the name the broker answers (decision 0138).
+atomos-wake-interface = { workspace = true }
 # The compositor's bounds the desktop's acceptance holds hostile clients
 # to: the objects a client may hold, how often they are counted, and the
 # window a client's processor time is summed over (roadmap M22.8).

@@ -31,8 +31,8 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
 use atomos_matching::Pattern;
-use atomos_search_feed::BATCH;
-use atomos_search_feed::client::Feed;
+use atomos_search_feed_interface::BATCH;
+use atomos_search_feed_interface::client::Feed;
 use atomos_syscall::fs::fanotify;
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall_process::Errno;
@@ -62,12 +62,12 @@ pub trait Changes: AsFd {
     ///
     /// # Errors
     ///
-    /// [`atomos_search_feed::Error`] where the changes cannot be read.
-    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed::Error>;
+    /// [`atomos_search_feed_interface::Error`] where the changes cannot be read.
+    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed_interface::Error>;
 }
 
 impl Changes for Feed {
-    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed::Error> {
+    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed_interface::Error> {
         Self::waiting(self)
     }
 }
@@ -83,7 +83,7 @@ pub struct OwnGroup {
 
 impl OwnGroup {
     /// A new group, reporting as the feed's service's does
-    /// ([`atomos_search_feed::REPORTS`]), read without waiting.
+    /// ([`atomos_search_feed_interface::REPORTS`]), read without waiting.
     ///
     /// # Errors
     ///
@@ -92,7 +92,7 @@ impl OwnGroup {
         let group = fanotify::init(
             fanotify::InitFlags::CLOEXEC
                 | fanotify::InitFlags::NONBLOCK
-                | atomos_search_feed::REPORTS,
+                | atomos_search_feed_interface::REPORTS,
             atomos_syscall::fs::OFlags::RDONLY | atomos_syscall::fs::OFlags::CLOEXEC,
         )?;
         Ok(Self {
@@ -115,26 +115,26 @@ impl AsFd for OwnGroup {
 
 impl Changes for OwnGroup {
     /// Every read of the group until it has nothing more, each read a
-    /// batch -- [`atomos_search_feed::READS`] reads at most, as the feed's
+    /// batch -- [`atomos_search_feed_interface::READS`] reads at most, as the feed's
     /// service answers, so that the index's lock is let go however fast
     /// the home changes: what waits beyond is read the next time, the
     /// group still readable.
-    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed::Error> {
+    fn waiting(&mut self) -> Result<Vec<Vec<u8>>, atomos_search_feed_interface::Error> {
         batches(|buffer| retry_on_intr(|| atomos_syscall::io::read(&*self.group, buffer)))
     }
 }
 
 /// What `read` gives until it has nothing more (`EAGAIN` or nothing read),
-/// each read a batch, [`atomos_search_feed::READS`] reads at most.
+/// each read a batch, [`atomos_search_feed_interface::READS`] reads at most.
 fn batches(
     mut read: impl FnMut(&mut [u8]) -> Result<usize, Errno>,
-) -> Result<Vec<Vec<u8>>, atomos_search_feed::Error> {
+) -> Result<Vec<Vec<u8>>, atomos_search_feed_interface::Error> {
     let mut batches = Vec::new();
     let mut buffer = vec![0_u8; BATCH];
-    while batches.len() < atomos_search_feed::READS {
+    while batches.len() < atomos_search_feed_interface::READS {
         let length = match read(&mut buffer) {
             Err(Errno::AGAIN) => 0,
-            read => read.map_err(atomos_search_feed::Error::Exchange)?,
+            read => read.map_err(atomos_search_feed_interface::Error::Exchange)?,
         };
         if length == 0 {
             break;
@@ -149,7 +149,7 @@ fn batches(
 pub enum Error {
     /// The feed could not be read.
     #[error("the change feed could not be read")]
-    Feed(#[source] atomos_search_feed::Error),
+    Feed(#[source] atomos_search_feed_interface::Error),
     /// What was read is no events as the kernel writes them.
     #[error("the change feed passed on what is no events")]
     Malformed(#[source] fanotify::Malformed),
@@ -351,21 +351,24 @@ mod tests {
     /// (decision 0205 point 6). Technique: boundary values -- a group that
     /// never runs dry, one dry after one read fewer than the bound, and
     /// one whose read fails. Oracle: the feed's own bound,
-    /// `atomos_search_feed::READS`.
+    /// `atomos_search_feed_interface::READS`.
     #[test]
     fn a_reading_of_a_group_that_never_runs_dry_ends_at_the_feed_s_bound() {
         let mut reads = 0_usize;
         let read = batches(|buffer| {
             reads += 1;
-            assert!(reads <= atomos_search_feed::READS, "read past the bound");
+            assert!(
+                reads <= atomos_search_feed_interface::READS,
+                "read past the bound"
+            );
             buffer[0] = 7;
             Ok(1)
         })
         .expect("every read gave a byte");
-        assert_eq!(read.len(), atomos_search_feed::READS);
+        assert_eq!(read.len(), atomos_search_feed_interface::READS);
         assert!(read.iter().all(|batch| batch == &[7]));
 
-        let mut left = atomos_search_feed::READS - 1;
+        let mut left = atomos_search_feed_interface::READS - 1;
         let read = batches(|buffer| {
             if left == 0 {
                 return Err(Errno::AGAIN);
@@ -375,12 +378,12 @@ mod tests {
             Ok(2)
         })
         .expect("dry, then nothing more");
-        assert_eq!(read.len(), atomos_search_feed::READS - 1);
+        assert_eq!(read.len(), atomos_search_feed_interface::READS - 1);
 
         assert_eq!(batches(|_| Ok(0)).expect("nothing"), Vec::<Vec<u8>>::new());
         assert!(matches!(
             batches(|_| Err(Errno::IO)),
-            Err(atomos_search_feed::Error::Exchange(Errno::IO))
+            Err(atomos_search_feed_interface::Error::Exchange(Errno::IO))
         ));
     }
 }
