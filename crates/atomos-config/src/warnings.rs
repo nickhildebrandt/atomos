@@ -551,6 +551,11 @@ entries! {
     /// (M3.253).
     DIRECTORY_MADE_FOR_A_LINK = "directory-made-for-a-link", Build, Operational, Operation, None,
         "A directory was made where a package's link names nothing";
+    /// A program the build ran in its sandbox left a process running as
+    /// it ended -- an agent, a daemon its script started --, which ended
+    /// with it (roadmap M15.93, the study's D-17).
+    COMMAND_LEFT_A_PROCESS = "command-left-a-process", Build, Operational, Operation, None,
+        "A program the build ran left a process running, which ended with it";
     /// A write of several files -- a project's file and its vault -- that a
     /// crash cut short, finished by this command from its journal (decision
     /// 0101).

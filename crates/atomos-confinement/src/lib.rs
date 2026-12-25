@@ -32,10 +32,20 @@
 //! library an image runs. A call the helper starts to make that its list
 //! does not hold fails its tests until the list is made again
 //! (`ATOMOS_BLESS=1`) and the change is read.
+//!
+//! The same layers confine a **program action** of the build ([`program`],
+//! roadmap M15.93): a program whose code atomos did not write -- a
+//! package's maintainer scripts, a recipe's tools, a project's command --
+//! run in the build sandbox. Its domain grants reading the tree and writing
+//! where the action writes, and its filter is a deny filter: no list can be
+//! traced of programs that are not atomos's, so every call runs but the
+//! ones that reach past the sandbox, which are answered as calls the kernel
+//! does not have.
 
 #![forbid(unsafe_code)]
 
 pub mod launch;
 pub mod layers;
+pub mod program;
 pub mod system_calls;
 pub mod trace;

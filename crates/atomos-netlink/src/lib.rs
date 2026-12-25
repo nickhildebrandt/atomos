@@ -103,6 +103,11 @@ const MOST_ERRNO: i32 = 4095;
 /// again.
 pub const DUMPS: u32 = 8;
 
+/// The flag of a request whose sender waits for the kernel's
+/// acknowledgement (`NLM_F_ACK`, netlink(7)): what [`Requests::framed`] is
+/// handed for a change the caller reads the answer to.
+pub const ACKNOWLEDGED: u16 = netlink_packet_core::NLM_F_ACK;
+
 /// Why an answer is none.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

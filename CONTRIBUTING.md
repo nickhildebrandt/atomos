@@ -499,10 +499,11 @@ part of the grant and are checkable:
 | --- | --- |
 | **Where** | Inside the build sandbox (§14, "The build sandbox"), never in the builder's own process |
 | **Which binary** | The one in the image being built. Never the host's, and never from a `PATH` |
-| **Network** | None. The build fetches from the configured mirror for them — the indexes it verified, and each package held to the hash they name — before they run |
-| **Environment** | Fixed by the module: non-interactive, no recommends, no prompts |
+| **Network** | None but the sandbox's own loopback. The build fetches from the configured mirror for them — the indexes it verified, and each package held to the hash they name — before they run |
+| **Environment** | Fixed by the module: non-interactive, no recommends, no prompts; and by the sandbox for every program action: `TZ=UTC`, `LANG` and `LC_ALL` `C.UTF-8` |
+| **Confinement** | Every program action's (roadmap M15.93, `atomos_confinement::program`): `no_new_privs`, limits of data, a file's size and processes, a Landlock domain over the tree that makes no device, the seccomp deny filter; what a program leaves running ends with it |
 
-Those four are also the module's §5a standards, which is the point: the
+Those five are also the module's §5a standards, which is the point: the
 exception and the module's contract are the same sentence. The grant is
 [§15.5](#15-exceptions) and it does not widen — a second module that wanted to
 run something would be a second exception, argued on its own.
@@ -1604,7 +1605,7 @@ can test.
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240) |
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller and judges each connection by its unit before its `Hello` is answered; its work is `atomos-bus`'s `launcher` |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
-| `atomos-confinement` | The confinement of the atomos Desktop's helpers and of the Network Manager's engines: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from |
+| `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
@@ -2184,7 +2185,8 @@ inherited from the workspace, each by the crate it is:
   (decisions 0121, 0312). It frames requests and reads the kernel's answers
   and does nothing else -- no socket, no clock; the socket and its waiting
   are each caller's, over `atomos-syscall` (decision 0125) -- so that the
-  Network Manager, `atomos-dyndns`, `atomos-feeds`, the test harness and
+  Network Manager, `atomos-dyndns`, `atomos-feeds`, the build sandbox's
+  loopback, the test harness and
   every later reader of the kernel's network read netlink one way and
   inherit nothing through it.
 - `atomos-budget` depends on nothing of this project. It keeps a
@@ -2598,7 +2600,9 @@ inherited from the workspace, each by the crate it is:
   leaves, to say a layer it could not lay; it has no `unsafe` of its own.
   `atomos-testd` depends on it for the Landlock ABI a helper needs, which the
   claim that the kernel speaks it holds the kernel to, and starts no helper.
-  A program of the atomos Desktop that starts a helper
+  `atomos-engine` depends on it for the confinement of every program action
+  of the build sandbox, code atomos did not write, by the same layers
+  (roadmap M15.93). A program of the atomos Desktop that starts a helper
   depends on it, and so does the helper, which confines itself by it --
   the archive reader first (roadmap M12.26), every app's confinement after
   it (M22.3) --, and so does the Network Manager, whose link's engine
