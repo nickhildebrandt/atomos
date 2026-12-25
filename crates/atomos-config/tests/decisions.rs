@@ -879,8 +879,8 @@ fn a_desktop_says_the_applications_it_takes_what_came_with_them_and_what_nothing
     // opens because the one that would was left out (the owner, 2026-12-22:
     // never silently added or silently missing; rules.md "Derived, and
     // said"). Technique:
-    // equivalence classes of the choice. Oracle: the Clocks' and Files'
-    // manifests (their needs) and the Text Editor's and Files' desktop
+    // equivalence classes of the choice. Oracle: the Clocks', the
+    // Console's and Files' manifests (their needs) and the Text Editor's and Files' desktop
     // entries (their MimeType).
     let every = decided(&a_desktop_choosing(""));
     let taken = about(&every, "applications");
@@ -888,8 +888,8 @@ fn a_desktop_says_the_applications_it_takes_what_came_with_them_and_what_nothing
         taken.decided,
         "archive_manager, calculator, camera, clocks, console, files, sound_recorder, \
          system_monitor, text_editor, and with them what they need: archive_manager: \
-         atomos-archive-reader; clocks: atomos-clocks-alarms and atomos-wake; files: \
-         atomos-files-thumbnailer"
+         atomos-archive-reader; clocks: atomos-clocks-alarms and atomos-wake; console: \
+         atomos-console-host; files: atomos-files-thumbnailer"
     );
     assert_eq!(
         taken.because,
