@@ -87,6 +87,7 @@ crates/atomos-tpm/src/policy.rs	standard	TPM 2.0's policy digests of PolicyPCR a
 crates/atomos-tree-digest/src/lib.rs	content	a file's bytes, one value read whole, named by their SHA-256 as a download of them would be, which a tree's entry holds
 crates/atomos-update/src/esp.rs	content	a file on the ESP read back in pieces, and a written UKI, held to the manifest's digest
 crates/atomos-update/src/ledger.rs	content	a brake log's head as it lay, the name it is put aside under and the digest its epoch names
+crates/atomos-update/src/prefix.rs	content	a system's beginning read back from the disk, held to the digest its note names and fed on to the whole the manifest names
 crates/atomos-update/src/written.rs	content	a fetched manifest's bytes, the statement its publisher signs, and a file read as it is written
 crates/atomos-vault/src/administrator/key.rs	standard	OpenSSH's key fingerprint: the SHA-256 of the key's blob
 crates/atomos-vault/src/administrator/recovery.rs	content	the uses a recovery key's replacement covers, written out one after the other (decision 0060): one text, whose records each end in a line feed and whose signatures are armoured, so that no boundary moves; the reference project's rotation is signed over it, so another form is a new signature by its administrators

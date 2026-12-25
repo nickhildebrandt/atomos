@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the writer writes settled as it goes, and reads back forgotten as
-//! it goes (measurement 0240): a slot's partitions and the UKI it stages on
-//! the ESP alike, so that a push holds a few mebibytes of the kernel's
-//! cache rather than what it writes -- one way for every file it writes.
+//! What the writer writes into a file settled as it goes, and reads back
+//! forgotten as it goes (measurement 0240): the UKI it stages on the ESP,
+//! so that a push holds a few mebibytes of the kernel's cache beside the
+//! UKI in its own memory, rather than the UKI twice. A file on FAT is
+//! written through the cache, and this is how a file the writer writes
+//! leaves the cache; a slot's partitions are devices, which the writer
+//! writes and reads back past the cache altogether
+//! ([`crate::written::Partition`], measurement 0371).
 
-use std::io::Seek as _;
 use std::os::unix::fs::FileExt as _;
 
-/// A device the writer writes and reads back: a disk's or a partition's,
-/// a file it stages on the ESP, or what a test stands in for one.
+/// A file the writer writes and reads back: the UKI it stages on the ESP,
+/// or what a test stands in for one.
 pub trait Device {
     /// `bytes` written at byte `at`.
     ///
@@ -42,13 +45,6 @@ pub trait Device {
     ///
     /// What the device said.
     fn forgotten(&self, at: u64, length: u64) -> Result<(), std::io::Error>;
-
-    /// How many bytes it holds.
-    ///
-    /// # Errors
-    ///
-    /// What the device said.
-    fn length(&self) -> Result<u64, std::io::Error>;
 }
 
 impl Device for std::fs::File {
@@ -69,12 +65,6 @@ impl Device for std::fs::File {
     fn forgotten(&self, at: u64, length: u64) -> Result<(), std::io::Error> {
         atomos_syscall::fs::fadvise(self, at, Some(length), atomos_syscall::fs::Advice::DontNeed)
             .map_err(Into::into)
-    }
-
-    fn length(&self) -> Result<u64, std::io::Error> {
-        // A block device's metadata says no length; its end does.
-        let mut file = self;
-        file.seek(std::io::SeekFrom::End(0))
     }
 }
 
@@ -253,14 +243,10 @@ mod tests {
                 .set(self.unforgotten.get().saturating_sub(length));
             Ok(())
         }
-
-        fn length(&self) -> std::io::Result<u64> {
-            Ok(self.bytes.borrow().len() as u64)
-        }
     }
 
-    /// Requirement: measurement 0240 -- what the writer writes and reads
-    /// back, a slot's part or the UKI it stages, is never held whole in the
+    /// Requirement: measurement 0240 -- what the writer writes into a file
+    /// and reads back, the UKI it stages, is never held whole in the
     /// kernel's cache: a piece of [`SETTLED_EVERY`] at the most, and none
     /// once it is done. Technique: boundary values -- two and a half
     /// pieces, handed a mebibyte at a time. Oracle: what the device counts
@@ -287,7 +273,6 @@ mod tests {
         })
         .expect("read back");
         assert_eq!(back, written);
-        assert_eq!(device.length().expect("its length"), written.len() as u64);
         assert_eq!(device.most.get(), (SETTLED_EVERY, SETTLED_EVERY));
         assert_eq!((device.unsettled.get(), device.unforgotten.get()), (0, 0));
     }

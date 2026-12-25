@@ -12,8 +12,8 @@ use std::fs::File;
 use std::path::Path;
 
 use anyhow::Error;
+use atomos_init::direct::{self, Alignment};
 use atomos_installer::admission::{Disk, EspExclusive, Found};
-use atomos_installer::direct::{self, Alignment};
 use atomos_syscall::fs::OFlags;
 
 use super::Plan;
@@ -123,7 +123,7 @@ mod tests {
     use std::fs::File;
     use std::path::{Path, PathBuf};
 
-    use atomos_installer::direct::Alignment;
+    use atomos_init::direct::Alignment;
 
     use super::super::Plan;
     use super::super::tests::{
