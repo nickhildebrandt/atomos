@@ -109,7 +109,10 @@ impl<Data> EventLoop<Data> {
     /// `data`, in the order they came: the descriptors' first, then the
     /// timers due. A source's [`PostAction`] is carried out as its events
     /// are processed. A signal that interrupts the wait does not end it
-    /// early: it waits on for what is left of `timeout`.
+    /// early: it waits on for what is left of `timeout`. Where nothing is
+    /// left of it -- the process was stopped past it, say -- the dispatch
+    /// ends at once, with nothing dispatched: what came due meanwhile is
+    /// told at the next dispatch.
     ///
     /// # Errors
     ///

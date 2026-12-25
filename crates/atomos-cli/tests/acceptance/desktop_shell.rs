@@ -901,17 +901,28 @@ fn settings_not_hers_are_not_read(
     );
 }
 
-/// A microsecond time from the start of a line of `journalctl -o
-/// short-unix`, in seconds.
-fn journal_seconds(line: &str) -> Option<f64> {
-    line.split_whitespace().next()?.parse().ok()
+/// The time a line of `journalctl -o short-unix` starts with, in seconds,
+/// where it contains `words` and that time is at or after `since`.
+///
+/// `--since` alone does not hold the second condition: journalctl seeks by
+/// the time journald received an entry (its header's, in systemd 257's
+/// `sd_journal_seek_realtime_usec`), while `short-unix` prints the time its
+/// sender's datagram reached the socket (`_SOURCE_REALTIME_TIMESTAMP`,
+/// journald's `SCM_TIMESTAMP`, in `parse_display_realtime`). A busy
+/// journald receives a line sent just before `since` after it: systemd's
+/// `Started` of a start begun before a unit was mended, printed 0.00 s
+/// before the mend (a capture of 2026-12-25). A line counts from the time
+/// it was said, the time it shows.
+fn said_from(line: &str, since: f64, words: &str) -> Option<f64> {
+    let at: f64 = line.split_whitespace().next()?.parse().ok()?;
+    (at >= since && line.contains(words)).then_some(at)
 }
 
-/// The time of the first line of the journal from `since` (a `short-unix`
-/// stamp) that contains `words`, waited for until `within`: the journal
-/// followed over one login, each line read as journald writes it, and the
-/// follow ended by the machine's own `timeout` at `within` should the line
-/// not come.
+/// The time of the first line of the journal said at or after `since` (a
+/// `short-unix` stamp) that contains `words` ([`said_from`]), waited for
+/// until `within`: the journal followed over one login, each line read as
+/// journald writes it, and the follow ended by the machine's own `timeout`
+/// at `within` should the line not come.
 fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: Duration) -> f64 {
     let mut follow = super::login::ssh_as(
         "root",
@@ -934,10 +945,7 @@ fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: 
         .lines()
         .map_while(Result::ok)
         .find_map(|line| {
-            let at = line
-                .contains(words)
-                .then(|| journal_seconds(&line))
-                .flatten();
+            let at = said_from(&line, since, words);
             if last.len() == 40 {
                 last.pop_front();
             }
@@ -1506,7 +1514,7 @@ pub(crate) fn the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
 }
 
 /// The starts of `unit` that ended with status 1 from `since` on, by the
-/// times of its unit's word of each.
+/// times of its unit's word of each ([`said_from`]).
 fn failures(port: u16, root: &Path, unit: &str, since: f64) -> Vec<f64> {
     as_root(
         port,
@@ -1514,10 +1522,12 @@ fn failures(port: u16, root: &Path, unit: &str, since: f64) -> Vec<f64> {
         &format!("journalctl --no-pager --quiet -b -o short-unix --since=@{since:.6} -u {unit}"),
     )
     .lines()
-    .filter(|line| line.contains("Main process exited, code=exited, status=1/FAILURE"))
-    .filter_map(journal_seconds)
+    .filter_map(|line| said_from(line, since, FAILED_AT_ONCE))
     .collect()
 }
+
+/// systemd's word of a start of a part that exited with status 1.
+const FAILED_AT_ONCE: &str = "Main process exited, code=exited, status=1/FAILURE";
 
 /// A part that fails at once at every start, while the compositor serves:
 /// started again at a bounded pace -- the waits between its starts growing
@@ -1722,4 +1732,42 @@ fn the_journal_holds_a_day_of_it(port: u16, root: &Path, unit: &str, since: f64,
         "{unit} said {own} lines of its own in {failed} failures"
     );
     assert_eq!(kept.lines().nth(1), Some("|/bin/false"), "{kept}");
+}
+
+#[test]
+fn a_journal_line_counts_from_the_time_it_was_said_not_from_when_journald_received_it() {
+    // The switcher's lines as `journalctl -o short-unix
+    // --since=@1798204140.566000` prints them after its mend (the capture
+    // of 2026-12-25, its times set on that day): the `Started` of the start
+    // begun before the mend, said 3 ms before `since` and received after
+    // it, and the start after its longest wait.
+    let since = 1_798_204_140.566;
+    let started = "Started atomos-shell-switcher.service";
+    let said = [
+        format!("1798204140.563069 atomos systemd[1]: {started} - The atomos Desktop's shell."),
+        format!(
+            "1798204140.581815 atomos systemd[1]: atomos-shell-switcher.service: {FAILED_AT_ONCE}"
+        ),
+        "1798204145.690722 atomos systemd[1]: atomos-shell-switcher.service: Scheduled restart \
+         job, restart counter is at 11."
+            .to_owned(),
+        format!("1798204145.761088 atomos systemd[1]: {started} - The atomos Desktop's shell."),
+    ];
+    assert_eq!(
+        said.iter().find_map(|line| said_from(line, since, started)),
+        Some(1_798_204_145.761_088),
+        "the first start said after the mend"
+    );
+    // Said before `since`, at it and after it.
+    assert_eq!(said_from(&said[0], since, started), None);
+    let at =
+        format!("1798204140.566000 atomos systemd[1]: {started} - The atomos Desktop's shell.");
+    assert_eq!(said_from(&at, since, started), Some(since));
+    assert_eq!(
+        said_from(&said[1], since, FAILED_AT_ONCE),
+        Some(1_798_204_140.581_815)
+    );
+    // Other words, and a line of journalctl's own without a time.
+    assert_eq!(said_from(&said[2], since, started), None);
+    assert_eq!(said_from("-- No entries --", 0.0, "entries"), None);
 }

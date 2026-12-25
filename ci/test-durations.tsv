@@ -22,7 +22,7 @@ crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	until: 2027-0
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(4)	until: 2027-01-31	row: M0.162	a window: the screen is still once it stays the same for it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(200)	a pause between two pictures of a screen settling, shorter than the caret's shorter phase so that no state of a timer goes unseen
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	a window: the screen is watched for it after the compositor said it reveals the session, the reveal's half second and the pictures after it
-crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(600)	until: 2027-01-31	row: M0.162	the claim: the screen is black at the compositor's mode set on QEMU's standard VGA for less, from the first black picture to the next that is not
+crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(600)	until: 2027-01-31	row: M0.162	the claim: the screen is black at the compositor's mode set on QEMU's standard VGA for less, timed by QEMU's trace from its clear of the screen to the flip of the frame drawn again, the black the pictures prove within that
 crates/atomos-cli/tests/acceptance/desktop_shell.rs	Duration::from_secs(5)	the compositor's bound on a ping's answer (its ANSWER_BOUND_US, mutter's check-alive-timeout), the subject a frozen client's and a hung part's tests wait past
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	a window: the screen is never to show the colour within it
 crates/atomos-cli/tests/acceptance/shell_memory.rs	Duration::from_secs(10)	the measurement's interval: each process's memory is read once in it (measurement 0193)
@@ -428,7 +428,7 @@ crates/atomos-event-loop/src/timer.rs	Duration::from_secs(1)	a timer's deadline,
 crates/atomos-event-loop/src/timer.rs	Duration::from_secs(60)	the interval a timer asks to fire again after, which its next deadline is held to
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1500)	how far a timer's deadline lies, which the interrupted wait must go on to reach
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(200)	how long the process is held stopped while a timer is pending
-crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(2000)	how long the process is held stopped, past the wait's timeout, which the wait must last
+crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(2000)	how long the process is held stopped, past the wait's timeout, which the wait must last, and the deadline of the timer that tells it lasted, counted from before the wait
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1000)	a wait's timeout, which the stop must come within and last past
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_micros(300)	the timeout asked, which the wait must last
 crates/atomos-syscall/src/event/epoll.rs	Duration::from_millis(1)	the whole millisecond epoll_wait(2) would round the timeout to, which the shortest wait must stay below
@@ -520,6 +520,7 @@ crates/atomos-wayland/src/clients/spent.rs	Duration::from_millis(100)	the proces
 crates/atomos-wayland/tests/clients.rs	Duration::from_micros(100)	the processor time one request costs the test's compositor where a test makes it costly, far more than writing it costs the client; the tests' subject
 crates/atomos-wayland/tests/clients.rs	Duration::from_millis(1)	the processor time of the test's compositor after which a machine that stalls says its stall again, so that the stall goes with the clock; the test's subject
 crates/atomos-wayland/tests/clients.rs	Duration::from_micros(10)	the processor time making one region costs the test's compositor on a machine that takes all of it, so that a client making objects without a pause keeps it past the budget; the test's subject
+crates/atomos-wayland/tests/clients.rs	Duration::from_millis(250)	the time between two bursts on the clients' clock, the spacing the window is for; the tests' subject
 crates/atomos-picture-loader/tests/confined.rs	Duration::from_millis(200)	the deadline a silent decode helper is given, the test's subject: the loader gives the helper up at it and says it
 crates/atomos-picture/src/client.rs	Duration::from_millis(50)	the deadline a silent decode helper is given, the test's subject: the exchange gives the helper up at it and says it
 crates/atomos-camera/src/pipeline.rs	Duration::from_millis(33)	the frame budget asserted on the processor's measured conversion: a frame's period at 30 frames a second
