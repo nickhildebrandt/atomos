@@ -52,11 +52,17 @@ static PROGRAM: Program = Program {
 
 fn the_shell_s_departures() {
     let (state, _) = state();
-    let (panel, _, _) = panel(&state);
-    let found = conformance::violations(
+    // Each panel made keeps its clock and calendar until the check ends.
+    let kept = std::cell::RefCell::new(Vec::new());
+    let made = || {
+        let (panel, clock, calendar) = panel(&state);
+        kept.borrow_mut().push((clock, calendar));
+        panel
+    };
+    let (panel, found) = conformance::violations(
         &PROGRAM,
         &registered(),
-        &panel,
+        &made,
         Path::new(env!("CARGO_MANIFEST_DIR")),
     );
     panel.destroy();

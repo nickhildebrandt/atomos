@@ -46,12 +46,14 @@
 mod ellipsis;
 mod filling;
 mod message;
+mod pseudolocale;
 mod reading;
 mod writing;
 
 pub use ellipsis::without_ellipsis;
 pub use filling::filled;
 pub use message::Message;
+pub use pseudolocale::Pseudolocale;
 pub use reading::{Error, read};
 
 /// The separator GNU gettext puts between a message's context and its

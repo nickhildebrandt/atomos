@@ -1225,17 +1225,14 @@ fn preferences() {
 /// The rulebook's interaction patterns: the primary menu, the keys, the
 /// breakpoints and the manual.
 fn rulebook() {
-    let (window, _) = window();
     let application = APPLICATION.with(Clone::clone);
-    assert_eq!(
-        conformance::violations(
-            &PROGRAM,
-            &application,
-            &window,
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-        ),
-        Vec::<String>::new()
+    let (_window, found) = conformance::violations(
+        &PROGRAM,
+        &application,
+        &|| window().0,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
     );
+    assert_eq!(found, Vec::<String>::new());
     // Its file action, Files's "Open in Console", reads and names an
     // action of the app's that takes the folders' URIs (decision 0329).
     assert_eq!(

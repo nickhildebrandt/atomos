@@ -133,13 +133,13 @@ msgstr "3 秒"
 msgid "10s"
 msgstr "10 秒"
 
-#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
-msgid "Photo from {date}"
-msgstr "照片 {date}"
+#. TRANSLATORS Do NOT translate %s. This will appear as, e.g. "Photo from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Photo from %s"
+msgstr "照片 %s"
 
-#. TRANSLATORS Do NOT translate {date}. This will appear as, e.g. "Recording from 2023-05-21 11-05-59.12345" and it will be used as a file name.
-msgid "Recording from {date}"
-msgstr "影片 {date}"
+#. TRANSLATORS Do NOT translate %s. This will appear as, e.g. "Recording from 2023-05-21 11-05-59.12345" and it will be used as a file name.
+msgid "Recording from %s"
+msgstr "影片 %s"
 
 msgid "Keyboard Shortcuts"
 msgstr ""

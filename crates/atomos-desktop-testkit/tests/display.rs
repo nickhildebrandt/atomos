@@ -16,6 +16,9 @@ use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
 use atomos_desktop_testkit::{accessibility, display, picture, translations};
 use gtk::{gio, glib};
 
+#[path = "display/contrast.rs"]
+mod contrast;
+
 /// The variable that makes this target's blessing test write a reference
 /// picture where it names, in a process of its own started with
 /// `ATOMOS_BLESS=1`.
@@ -105,6 +108,10 @@ fn main() -> ExitCode {
         Test::new("a_dialog_is_open_once_it_holds_the_focus", dialog_open),
         Test::new("a_dialog_given_no_time_has_not_opened", dialog_unopened),
         Test::new("blessing_writes_the_reference", blessing),
+        Test::new(
+            "a_reference_picture_s_contrast_is_recorded_where_its_evidence_is_kept",
+            contrast::recorded,
+        ),
         Test::new("the_tree_names_each_accessible_and_what_it_shows", tree),
         Test::new("a_control_without_a_name_is_found", unnamed),
         Test::new(
@@ -716,6 +723,7 @@ fn blessing() {
             .args(["--exact", "blessing_writes_the_reference"])
             .env("ATOMOS_BLESS", "1")
             .env(REFERENCE, reference)
+            .env(picture::RUN, directory.path().join("run"))
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         (
@@ -728,6 +736,14 @@ fn blessing() {
     assert!(blessed_picture, "{said}");
     picture::compare(&label("atomos"), &picture)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // A picture blessed in a run is measured as the reference it becomes.
+    let measured = contrast::recorded_rows(&directory.path().join("run/atomos-pictures"));
+    assert!(
+        measured
+            .iter()
+            .any(|row| row[3] == "text" && row[5] == "atomos"),
+        "{measured:?}"
+    );
     let tree = directory.path().join("new/tree.txt");
     let (blessed_tree, said) = blessed(&tree);
     assert!(blessed_tree, "{said}");

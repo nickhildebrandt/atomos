@@ -70,14 +70,14 @@ pub(super) fn interaction_tests() -> Vec<Test> {
 /// M0.270's.
 fn conforms() {
     let application = registered();
-    let window = window();
+    let (window, found) = conformance::violations(
+        &PROGRAM,
+        &application,
+        &window,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+    );
     assert_eq!(
-        conformance::violations(
-            &PROGRAM,
-            &application,
-            &window,
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-        ),
+        found,
         [
             "the application runs apart: it registers no name on the bus, and no launcher \
              reaches it",

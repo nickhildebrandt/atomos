@@ -212,16 +212,13 @@ fn shortcuts() {
 fn conforms() {
     let application = registered();
     let root = scratch("conforms-");
-    let window = opened(places(root.path()), &[FRONT]);
-    assert_eq!(
-        conformance::violations(
-            &PROGRAM,
-            &application,
-            &window,
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-        ),
-        Vec::<String>::new()
+    let (window, found) = conformance::violations(
+        &PROGRAM,
+        &application,
+        &|| opened(places(root.path()), &[FRONT]),
+        Path::new(env!("CARGO_MANIFEST_DIR")),
     );
+    assert_eq!(found, Vec::<String>::new());
     closed(&window);
 }
 

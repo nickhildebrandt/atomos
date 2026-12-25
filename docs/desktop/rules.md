@@ -584,6 +584,40 @@ Model-View-ViewModel.)*
     catalogue with `atomos_desktop_testkit::translations::compiled` and
     binding the domain to it.
   - It binds the domain back afterwards.
+- **R9.7 Pseudo-locales** *(extends §7; decision 0259, roadmap M0.141)*.
+  Every app's main window is drawn in two pseudo-locales, whose catalogues
+  `atomos_gettext::Pseudolocale` makes from the app's template -- the
+  industry's practice, its tags Android's:
+  - `en-XA`: every letter accented, every message put between `U+27E6`
+    and `U+27E7` and padded to at least 1.4 times its length, so that a
+    window meets a language longer than English before a translator does;
+  - `ar-XB`: every word in a right-to-left override and every message
+    between right-to-left marks, the window laid out from right to left, as
+    GTK lays out one in Arabic or Hebrew.
+  - What a program reads in a message is kept as written: `printf`'s
+    placeholders (R9.2) and the time formats' conversions of the same
+    form with their modifiers (`%OB`, `%Ey`), Pango's markup and its
+    character references; an access key's underscore stays before its
+    letter.
+  - The test kit's `pseudolocale::violations` makes the window again in
+    each, through what the app's window tests make it with, and says, in
+    both: a label ellipsized, or drawn past a widget that clips it -- GTK
+    gives a label the room its text needs and clips what does not fit -- ;
+    a message of the template shown in
+    English -- looked up in another domain, by another identifier or
+    context, or not at all. In `ar-XB` it says every widget not mirrored
+    within its parent against the same window drawn from left to right; a
+    parent kept from left to right on purpose (`set_direction`) keeps its
+    children where they were.
+  - It is part of the one conformance call (§23); an app that is no
+    `Program` of the kit -- the greeter, the polkit agent -- calls it from
+    its window tests itself, with its domain. What an app draws itself
+    -- a drawing area, a snapshot of its own -- and what GTK and libadwaita
+    write in their own domains are not read; nor is a text in no template,
+    which a value (a name, a number, a person's file) and a literal never
+    marked for translation both are, and no check tells apart yet (roadmap
+    M0.427). Only the main window as it first opens is drawn; its other
+    views and its dialogs are roadmap M0.432.
 
 ## 10. Stylesheets and icons
 
@@ -661,6 +695,32 @@ reader integration.)*
   in the dark style (`ADW_DEBUG_COLOR_SCHEME=prefer-dark`), and a window
   test sets GTK's text scaling to 1.5 and asserts nothing is cut off or
   overlaps.
+- **R11.7 Contrast measured** *(extends R11.6; Q-644)*. The contrast of
+  every text and every control of every reference picture
+  `atomos_desktop_testkit::picture::rendered` draws is measured as WCAG
+  2.2's contrast ratio by `atomos_desktop_testkit::contrast` and written
+  down: a measurement, never a gate, so that a shortfall is seen and
+  decided while Adwaita's colours stay (R11.6). A picture drawn otherwise
+  -- the compositor's own capture -- and a region with no opaque pixel, a
+  picture on a transparent background, are not measured (measurement
+  0388 names them).
+  - In a run of the CI driver -- outside one nothing is noted -- each
+    region is a row, in the run's `atomos-pictures/`, of
+    `contrast/<process>.tsv`: its picture, test and style, its widget and
+    text, its bounds, its colours and ratio, and the ratio WCAG asks.
+  - The regions come from the accessibility tree: each label with a text,
+    held to 4.5:1 (1.4.3) or, 18 points or 14 points bold by its style's
+    font, 3:1 -- a label whose markup or attributes may size it otherwise
+    is held to 4.5:1; each
+    control (`accessibility::CONTROLS`), its content -- label or icon --
+    held to 3:1 against its own background (1.4.11), its boundary against
+    what surrounds it written beside it. A widget that is not sensitive
+    is left out: WCAG asks no contrast of an inactive control or its text.
+  - A region's background is the colour most of its opaque pixels have,
+    its text's or content's colour the one at least three pixels have that
+    contrasts most with it: a glyph's antialiased edge never counts, and a
+    stem narrower than a pixel measures lower than its colour, never
+    higher.
 
 ## 12. Async work and threads
 
@@ -807,7 +867,8 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   - it is constructed;
   - it keeps §23: the test kit's `conformance::violations` on the main
     window is empty -- its menu, keys, breakpoints, manual page, long
-    work's indicator, path bar, smallest size and sidebars there -- and
+    work's indicator, path bar, smallest size and sidebars there, and its
+    drawings in the pseudo-locales (R9.7) -- and
     every main view and mode fits and has a reference picture at 360×294;
   - its actions are activated and the model's state asserted;
   - its keys are pressed;
@@ -1649,11 +1710,15 @@ test can hold it, so that a template that breaks a rule fails a test:
 | `location::violations(&application, &window)` | R23.1, R23.4 | where the window has the kit's path bar: a path bar outside a header bar; a search bar, or a search entry outside the path bar, beside it; no action with `Ctrl+F` or with `Ctrl+L` |
 | `properties::violations(&window)` | R6.6 | a property an atomos type declares with `explicit_notify`, on the window's live objects (the widgets under it, its list models' items and the objects of atomos types they hold), that changes untold, or is told where it did not change |
 | `sidebar::violations(&window, narrow)` | R23.1, R23.7 | for each split view the window shows: a sidebar header bar without the primary menu; at the narrow width, a split view not collapsed; a kit sidebar in a collapsed split view not in its page mode |
+| `pseudolocale::violations(domain, crate_directory, made)` | R9.7 | the window made in `en-XA` and `ar-XB`: a label ellipsized, or drawn past a widget that clips it; a message of the template shown in English; in `ar-XB`, a widget not mirrored within its parent |
 
 An app makes them all in one call,
-`conformance::violations(&PROGRAM, &application, &window, crate_directory)`,
-which takes the common keys, the page and the table from the app's
-`Program`, and its templates, code and manual from its crate's directory;
+`conformance::violations(&PROGRAM, &application, made, crate_directory)`,
+`made` making the main window as it first opens: first in each
+pseudo-locale, each drawing closed before the next, then once for the other
+checks, the window it returns with what they found. It takes the common
+keys, the page and the table from the app's `Program`, and its templates,
+code, translations' template and manual from its crate's directory;
 it makes the sidebars' check with the window at 360×294, where every
 split view is collapsed by R23.7, and last the properties' check, which
 changes the window's state.
@@ -2085,9 +2150,9 @@ own test.
 | R6.1-R6.6 | §3, §6 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition; a property told by its own setter, held by the kit's `properties` check |
 | R7.1-R7.4 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog |
 | R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle |
-| R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
+| R9.1-R9.7 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale; every main window drawn in a lengthened and a mirrored pseudo-locale |
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
-| R11.1-R11.6 | §7 | every control named; roles and states; announcements; keyboard reach; the accessibility tree held to a golden; high contrast, dark style and large text |
+| R11.1-R11.7 | §7 | every control named; roles and states; announcements; keyboard reach; the accessibility tree held to a golden; high contrast, dark style and large text; every reference picture's contrast measured, not gated |
 | R12.1-R12.5 | §14 | async on GLib's main context in desktop crates; `spawn_blocking` matched three ways; tasks cancelled; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker` |
 | R13.1-R13.3 | §6, §6b, §5d rule 39 | errors said once at the window's boundary, through the kit's journal; the command line through GApplication |
 | R14.1 | decision 0041 | a desktop process speaks D-Bus through GDBus on its main loop |

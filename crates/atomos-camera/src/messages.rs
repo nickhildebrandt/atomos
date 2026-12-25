@@ -170,10 +170,10 @@ pub fn all() -> Vec<Message> {
 pub fn note(message: Message) -> Option<&'static str> {
     match message {
         text::PHOTO_FROM => Some(
-            "TRANSLATORS Do NOT translate {date}. This will appear as, e.g. \"Photo from 2023-05-21 11-05-59.12345\" and it will be used as a file name.",
+            "TRANSLATORS Do NOT translate %s. This will appear as, e.g. \"Photo from 2023-05-21 11-05-59.12345\" and it will be used as a file name.",
         ),
         text::RECORDING_FROM => Some(
-            "TRANSLATORS Do NOT translate {date}. This will appear as, e.g. \"Recording from 2023-05-21 11-05-59.12345\" and it will be used as a file name.",
+            "TRANSLATORS Do NOT translate %s. This will appear as, e.g. \"Recording from 2023-05-21 11-05-59.12345\" and it will be used as a file name.",
         ),
         FRAMES_PER_SECOND => Some("TRANSLATORS %s is a frame rate, such as 30 or 29.97"),
         MICROPHONE_MISSING | NOT_CONNECTED => {

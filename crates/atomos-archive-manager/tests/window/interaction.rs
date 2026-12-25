@@ -62,22 +62,25 @@ fn groups(model: &gio::MenuModel) -> Vec<Vec<String>> {
 /// where the sidebar collapses, and back.
 fn conforms() {
     let application = registered();
-    let checked = |window: &Window| {
+    let checked = |made: &dyn Fn() -> Window| {
         conformance::violations(
             &PROGRAM,
             &application,
-            window,
+            made,
             Path::new(env!("CARGO_MANIFEST_DIR")),
         )
     };
-    let window = super::window();
-    assert_eq!(checked(&window), Vec::<String>::new());
+    let (window, found) = checked(&super::window);
+    assert_eq!(found, Vec::<String>::new());
     window.destroy();
     let root = scratch("conforms-");
     let path = made(root.path(), "project.tar.gz");
-    let window = pictured();
-    opened(&window, &path);
-    assert_eq!(checked(&window), Vec::<String>::new());
+    let (window, found) = checked(&|| {
+        let window = pictured();
+        opened(&window, &path);
+        window
+    });
+    assert_eq!(found, Vec::<String>::new());
     window.destroy();
 }
 

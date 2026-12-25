@@ -37,16 +37,13 @@ pub(crate) fn interaction_tests() -> Vec<Test> {
 /// several rows, which the check allows.
 fn conforms() {
     let application = registered();
-    let window = window("world");
-    assert_eq!(
-        conformance::violations(
-            &PROGRAM,
-            &application,
-            &window,
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-        ),
-        Vec::<String>::new()
+    let (window, found) = conformance::violations(
+        &PROGRAM,
+        &application,
+        &|| window("world"),
+        Path::new(env!("CARGO_MANIFEST_DIR")),
     );
+    assert_eq!(found, Vec::<String>::new());
     window.destroy();
 }
 
