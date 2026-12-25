@@ -186,9 +186,23 @@ fn every_step_of_every_profile_reaches_its_encoder() {
                     for &(name, value) in expected.settings {
                         assert_eq!(setting(&encoder, name), value, "{encoding:?}: {name}");
                     }
-                    let caps = encoder
+                    // The caps reach the encoder on the thread of encodebin's
+                    // queue, the level on the source's, ahead of it: a level
+                    // heard says nothing of them. The pad's notification of
+                    // its caps, on the queue's thread, wakes the wait.
+                    let sink = encoder
                         .static_pad("sink")
-                        .and_then(|pad| pad.current_caps())
+                        .unwrap_or_else(|| panic!("{encoding:?}: the encoder has no sink"));
+                    let told = sink.connect_notify(Some("caps"), {
+                        let context = context.clone();
+                        move |_, _| context.wakeup()
+                    });
+                    until_undrained_on(context, "the encoder's caps", || {
+                        sink.current_caps().is_some()
+                    });
+                    sink.disconnect(told);
+                    let caps = sink
+                        .current_caps()
                         .unwrap_or_else(|| panic!("{encoding:?}: the encoder has no caps"));
                     assert_eq!(
                         caps.structure(0)
