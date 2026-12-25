@@ -928,6 +928,17 @@ impl Pppoe {
     }
 }
 
+/// One interface a network is on a machine ([`super::Config::interfaces`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Interface {
+    /// Its name, as the kernel has it.
+    pub name: String,
+    /// Whether what arrives on it carries a hardware address: the wire's
+    /// does, a tunnel's does not -- so what is counted by hardware is
+    /// counted on the wire alone.
+    pub wired: bool,
+}
+
 impl Described for Pppoe {
     const BLOCK: &'static Block = {
         let (username, password, authentication, renewal) = match None::<&Self> {
