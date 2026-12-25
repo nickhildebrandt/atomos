@@ -60,6 +60,7 @@ mod breaking;
 mod claim;
 mod confinement;
 mod coverage;
+mod denials;
 mod desktop;
 mod dhcp;
 mod disc;
