@@ -15,7 +15,7 @@ use atomos_qemu::machine::{self, Bus};
 use atomos_testkit::qemu::{Machine, beside, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::drivers::measured;
+use crate::drivers::measured_script;
 use crate::{
     BEFORE, LAPTOP, LOADER_VARIABLES, PROBE, PROJECT, Parts, STALE, THEIR_ESP, THEIRS, VERSION,
     WHOLE, add_with_its_libraries, add_with_their_libraries, another_system_s_disk, disk_guest,
@@ -107,7 +107,7 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
     );
     with_finished_builds(&mut fs, builds, &["laptop", "desk"]);
     // Measured in a measured run: the guest runs `atomos`.
-    let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
+    let line = measured_script(parts, &mut fs, "console=ttyS0 panic=1");
     uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes())
 }
 
@@ -493,7 +493,7 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
     fs.add("atomos-tail", 0o644, Entry::File(atomos_s_tail()))
         .unwrap();
     // Measured in a measured run: the guest runs `atomos`.
-    let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
+    let line = measured_script(parts, &mut fs, "console=ttyS0 panic=1");
     uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes())
 }
 

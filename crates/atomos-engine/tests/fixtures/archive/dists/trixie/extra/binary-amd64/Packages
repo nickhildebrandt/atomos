@@ -1,0 +1,11 @@
+Package: exits
+Version: 1.0-1
+Architecture: amd64
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: exits, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/extra/e/exits/exits_1.0-1_amd64.deb
+Size: 828
+SHA256: fe7d57d6553275e2e6e485f6f1eed17361fe0e100c87f846c25f85935c0f2731
+

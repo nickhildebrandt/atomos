@@ -202,8 +202,8 @@ impl Signer {
     /// run trusts (roadmap M0.47): RSA-2048, as every Secure Boot key here
     /// is (Q-202), its certificate self-signed, both held in memory alone
     /// and gone with the run. What a test makes of an image is signed with
-    /// it and never with the db key: a test image carries a rescue shell and
-    /// a daemon that runs what it is asked, and every machine that trusts
+    /// it and never with the db key: a test image carries a daemon that
+    /// runs what it is asked, and every machine that trusts
     /// the db key would start one signed with it.
     ///
     /// # Errors
