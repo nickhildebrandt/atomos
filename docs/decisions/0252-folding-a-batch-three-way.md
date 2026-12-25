@@ -372,3 +372,23 @@ Not taken:
   blind spot given above; the rows merge keeps both sides' lines inserted
   at one place, ours first, only where the base held nothing there, and
   `fold check` names a line both added that stands twice.
+
+## Amended 2026-12-28: atomos-epoch a build dependency alone again (M0.369, train P)
+
+The purpose of the first amendment of 2026-12-22 stands: the build
+scripts' shared code is never part of anything a release ships. Since a
+manifest and a lock are read by `atomos-cargo-workspace`
+([decision 0200](0200-the-ci-in-rust.md), amended 2026-12-28), nothing but
+a build script needs `atomos-epoch`, so it is again what CONTRIBUTING
+§5d rule 8 made it: a build dependency alone. The `deps` stage's rule of
+§5's direction (C-CRATES-2, `atomos-conformance`'s `direction`) holds
+`atomos-epoch` and `atomos-revision` to `[build-dependencies]` in every
+manifest of the workspace, and what a build script links is linked into
+the build script, never into the program it builds. Two rules hold the
+rest by construction: C-CRATES-4 (`shipped`) follows every program the
+release set ships through every crate between and refuses an edge onto
+`atomos-epoch` however far from the program it is, and C-CRATES-5
+(`closure`) holds the crates a build of `atomos-xtask` links equal to
+decision 0200's table, which has no row of `atomos-epoch`. The contract
+stage's check the first amendment named, over `cargo metadata` and a
+script of Python, is gone; none of the three runs a program.
