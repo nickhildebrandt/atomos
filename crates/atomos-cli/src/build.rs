@@ -121,6 +121,9 @@ struct Ready {
     /// cap had it collected then.
     cache: Caching,
     sandbox: atomos_engine::sandbox::Sandbox,
+    /// What measures each step's cost, which the sandbox moves each step's
+    /// programs into its group by ([`atomos_engine::accounting`]).
+    accounting: std::sync::Arc<atomos_engine::accounting::Accounting>,
     kept_in: PathBuf,
     /// What the build signs with.
     keys: Signing,
@@ -472,10 +475,11 @@ fn ready(
     // downloads from the cache, held to their signed checksums.
     let root = command.root();
     let opening = format!("Open build cache in {}", root.display());
-    let (cache, sandbox) = route.step_timed(opening, Timed::phase("cache"), || {
-        let cache = Caching::opened(command, fresh, &named.record())?;
-        Ok::<_, anyhow::Error>((cache, sandbox_for(root)?))
-    })?;
+    let (cache, (sandbox, accounting)) =
+        route.step_timed(opening, Timed::phase("cache"), || {
+            let cache = Caching::opened(command, fresh, &named.record())?;
+            Ok::<_, anyhow::Error>((cache, sandbox_for(root)?.measured()))
+        })?;
 
     let keys = signing(&kept_in, &display, asked.new_policy_key, route)?;
     let sources = crate::program::sources_beside(place.file());
@@ -498,6 +502,7 @@ fn ready(
         registry,
         cache,
         sandbox,
+        accounting,
         kept_in,
         keys,
         wants,
@@ -702,7 +707,11 @@ fn delivery<'a>(
         &'a atomos_engine::sbom::crates::Lists,
     ),
     (keys, version): (&'a Signing, Option<&'a str>),
-    (leg, ends): (&'a Leg<'_>, &'a atomos_engine::watchdog::Ends<'a>),
+    (leg, ends, accounting): (
+        &'a Leg<'_>,
+        &'a atomos_engine::watchdog::Ends<'a>,
+        &'a atomos_engine::accounting::Accounting,
+    ),
 ) -> atomos_engine::build::Delivery<'a> {
     atomos_engine::build::Delivery {
         init: &booted.init,
@@ -719,6 +728,7 @@ fn delivery<'a>(
         signer: &keys.db,
         policy: &keys.policy,
         ends: Some(ends),
+        accounting,
     }
 }
 
@@ -748,6 +758,7 @@ pub(crate) fn build(
         registry,
         cache,
         sandbox,
+        accounting,
         kept_in,
         keys,
         wants,
@@ -787,7 +798,7 @@ pub(crate) fn build(
             (&read, &display),
             (&booted, &programs, vaulted.as_ref(), &crates),
             (&keys, version.as_deref()),
-            (&leg, &ends),
+            (&leg, &ends, &accounting),
         ),
         &mut placing::Opening {
             named: &named,
@@ -1195,6 +1206,14 @@ fn summary(
             built.report.reused.len()
         ),
     ]);
+    let processors = std::thread::available_parallelism().unwrap_or(std::num::NonZeroUsize::MIN);
+    summary.row([
+        "Bound",
+        &bound_said(
+            &built.manifest.steps,
+            (built.report.unmeasured.as_ref(), processors),
+        ),
+    ]);
     summary.row(["Packages", &packages_said(built)]);
     summary.row(["Fetched", &crate::fetching::summary(built.fetched)]);
     summary.row([
@@ -1215,6 +1234,60 @@ fn summary(
         summary.row(row);
     }
     summary
+}
+
+/// The least time the steps could take, as the summary says it, with its
+/// basis ([`atomos_engine::accounting::Bound`]): the critical path, what
+/// the programs of the steps that ran spent of the processor spread over
+/// the machine's `processors`, and the most memory a step's programs held
+/// -- or why what was not measured was not.
+fn bound_said(
+    steps: &[atomos_engine::manifest::Step],
+    (unmeasured, processors): (
+        Option<&atomos_engine::accounting::Unmeasured>,
+        std::num::NonZeroUsize,
+    ),
+) -> String {
+    let costs: Vec<_> = steps
+        .iter()
+        .map(|step| (step.cost, !step.outcome.from_the_cache()))
+        .collect();
+    let bound = atomos_engine::accounting::Bound::of(&costs, processors);
+    let took = format!(
+        "at least {}: the steps one after another took {}",
+        atomos_output::duration(bound.least()),
+        atomos_output::duration(bound.critical_path)
+    );
+    if steps.iter().all(|step| step.outcome.from_the_cache()) {
+        return format!("{took}, every one from the cache");
+    }
+    let why = |which: Option<&String>| {
+        which
+            .map_or("a step that ran was not measured", String::as_str)
+            .to_owned()
+    };
+    let processor = match (bound.processor, bound.spread()) {
+        (Some(processor), Some(spread)) => format!(
+            ", their programs {} of the processor, {} on {processors} processors",
+            atomos_output::duration(processor),
+            atomos_output::duration(spread)
+        ),
+        _ => format!(
+            "; their programs' processor time is not known: {}",
+            why(unmeasured.and_then(|unmeasured| unmeasured.processor.as_ref()))
+        ),
+    };
+    let memory = match bound.memory_peak {
+        Some(peak) => format!(
+            "; a step's programs held {} at most",
+            atomos_output::size(peak)
+        ),
+        None => format!(
+            "; their memory is not known: {}",
+            why(unmeasured.and_then(|unmeasured| unmeasured.memory.as_ref()))
+        ),
+    };
+    format!("{took}{processor}{memory}")
 }
 
 /// The summary's rows of files: the UKI, by its size and its name; the
@@ -1901,6 +1974,7 @@ mod tests {
             summary: summary.to_owned(),
             key: key.to_owned(),
             outcome,
+            cost: atomos_engine::accounting::Cost::default(),
         };
         let outcomes = [Outcome::FromTheCache, Outcome::Ran(Miss::Absent)];
         Built {
@@ -1908,10 +1982,15 @@ mod tests {
                 ran: vec!["Write files".to_owned()],
                 reused: vec!["Add users".to_owned()],
                 outcomes: outcomes.to_vec(),
+                costs: vec![atomos_engine::accounting::Cost::default(); 2],
                 unstored: vec![Unstored {
                     summary: "Write files".to_owned(),
                     why: "the disk is full".to_owned(),
                 }],
+                unmeasured: Some(atomos_engine::accounting::Unmeasured {
+                    processor: Some("a test of the summary".to_owned()),
+                    memory: None,
+                }),
                 ..Report::default()
             },
             upstream: Asked::Nothing,
@@ -1962,6 +2041,7 @@ mod tests {
                         summary: summary.to_owned(),
                         key: key.to_owned(),
                         outcome: Outcome::Ran(Miss::Absent),
+                        cost: atomos_engine::accounting::Cost::default(),
                     })
                     .collect(),
                 ..crate::slot::tests::a_record_of("gw")
@@ -1972,6 +2052,84 @@ mod tests {
         let mut expected = Summary::new("Why steps ran");
         expected.row(["Write files", "the step changed"]);
         assert_eq!(ran_because(Some(&earlier), &built()), Some(expected));
+    }
+
+    /// Verifies: REQ-BUILD-19. Technique: partition. Oracle: specification
+    /// (the bound with its basis, and why what was not measured was not).
+    #[test]
+    fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
+        use atomos_engine::accounting::{Cost, Unmeasured};
+
+        use atomos_engine::miss::{Miss, Outcome};
+
+        let step = |from_cache: bool, cost: Cost| manifest::Step {
+            module: "files",
+            summary: "Write files".to_owned(),
+            key: "k".to_owned(),
+            outcome: if from_cache {
+                Outcome::FromTheCache
+            } else {
+                Outcome::Ran(Miss::Absent)
+            },
+            cost,
+        };
+        let measured = [
+            step(
+                true,
+                Cost {
+                    elapsed_microseconds: 500_000,
+                    ..Cost::default()
+                },
+            ),
+            step(
+                false,
+                Cost {
+                    elapsed_microseconds: 2_000_000,
+                    processor_microseconds: Some(12_000_000),
+                    memory_peak_bytes: Some(3 << 30),
+                },
+            ),
+        ];
+        let four = std::num::NonZeroUsize::new(4).expect("four");
+        let not_known = "the build's control group is not known".to_owned();
+        let unmeasured = Unmeasured {
+            processor: Some(not_known.clone()),
+            memory: Some(not_known),
+        };
+        assert_eq!(
+            super::bound_said(&measured[..1], (Some(&unmeasured), four)),
+            "at least 0.5 s: the steps one after another took 0.5 s, every one from the cache"
+        );
+        assert_eq!(
+            super::bound_said(&measured, (Some(&unmeasured), four)),
+            "at least 3.0 s: the steps one after another took 2.5 s, their programs 12.0 s of \
+             the processor, 3.0 s on 4 processors; a step's programs held 3.0 GiB at most"
+        );
+        let only_the_clock = [step(
+            false,
+            Cost {
+                elapsed_microseconds: 1_000_000,
+                ..Cost::default()
+            },
+        )];
+        assert_eq!(
+            super::bound_said(&only_the_clock, (Some(&unmeasured), four)),
+            "at least 1.0 s: the steps one after another took 1.0 s; their programs' processor \
+             time is not known: the build's control group is not known; their memory is not \
+             known: the build's control group is not known"
+        );
+        // A build that may measure, in a group not delegated to it: a step
+        // that ran unmeasured is said so, and the memory with its reason.
+        let memory_alone = Unmeasured {
+            processor: None,
+            memory: Some("the build's control group /own is not delegated to it".to_owned()),
+        };
+        assert_eq!(
+            super::bound_said(&only_the_clock, (Some(&memory_alone), four)),
+            "at least 1.0 s: the steps one after another took 1.0 s; their programs' processor \
+             time is not known: a step that ran was not measured; their memory is not known: \
+             the build's control group /own is not delegated to it"
+        );
     }
 
     #[test]
@@ -2004,6 +2162,8 @@ mod tests {
             "Build complete",
             "trixie, the one this atomos builds on",
             "1 run, 1 from the cache",
+            "at least 0.0 s: the steps one after another took 0.0 s; their programs' processor \
+             time is not known: a test of the summary",
             "signed with the db key in keys",
             "Files",
         ] {

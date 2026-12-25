@@ -165,7 +165,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | yes | yes | yes | yes |
 | atomos-syscall | yes | yes | yes | yes |
-| atomos-syscall-process | yes | yes | yes | no -- it reads nothing: what it hands the kernel are numbers, names and contents it is given, and the replacement writes what its caller hands it |
+| atomos-syscall-process | yes | yes | yes | yes |
 | atomos-template | yes | yes | yes | yes |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-image-names | yes | no -- four constants, held by its unit test and by the tests of each side that writes or reads them: the test fitting's, atomos-init's and the daemon's | no -- reads nothing | no -- reads nothing |
