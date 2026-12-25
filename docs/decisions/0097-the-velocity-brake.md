@@ -16,7 +16,9 @@ as a deletion);
 (the brake judged before an act is logged); the coordinator's rulings on
 the review of block brakeledger, 2026-12-26 (asides and unsettable clocks;
 the co-signer a fresh epoch excludes; the keeper's carry, withdrawn
-2026-12-27) · **Amends:**
+2026-12-27);
+[0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md),
+2026-12-25 (no ledger in a VM set's instance) · **Amends:**
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-25 (one partial
 form a tile, as the brake's log on the ESP measured)
 
@@ -230,6 +232,20 @@ form a tile, as the brake's log on the ESP measured)
 > administrator co-signs it. An act counts once, by its id; lock then
 > revoke of one subject counts once; the authority's consequences of an
 > act count not at all.
+
+> **Amended 2026-12-25** by [decision
+> 0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
+> (roadmap M5.121; the owner's F8, voice, 2026-12-20 about 02:50; research
+> `stateless-ha.md` §4.7): **an instance of a VM set in atomos's own
+> cluster keeps no ledger and no anchor.** It runs no updater -- it is
+> replaced, never updated in place -- and its vTPM is gone with it, so a
+> count there would be lost at its replacement. The rule that acts are
+> counted where they take effect stands, and for what touches an instance
+> they take effect elsewhere: in the orchestrator that deploys its image,
+> the CA that certifies it and the Management Server. The CA and the
+> Management Server are executors named below, each keeping its own
+> ledger as it is built; the orchestrator joins them as an executor of
+> its own, as it is built (`stateless-ha.md` §4.7).
 
 ## Context
 
