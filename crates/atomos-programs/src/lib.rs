@@ -9,8 +9,9 @@
 //! program is -- the [`Role`] that starts it, the [`Datum`] kinds of data it carries, the
 //! programs it [`needs`](Program::needs), the Debian packages of what it
 //! links ([`packages`](Program::packages)), the [`Set`] an app is one of, whether an image carries it
-//! yet -- is written once, in its crate's manifest, as `[package.metadata.atomos]`
-//! (Cargo's place for what a tool knows of a package). The table in this
+//! yet, whether it is the Management Plane's -- is written once, in its crate's
+//! manifest, as `[package.metadata.atomos]` (Cargo's place for what a tool
+//! knows of a package). The table in this
 //! crate is derived from those manifests, and the media types an app opens
 //! ([`opens`](Program::opens)) from its desktop entry: every binary target of the
 //! workspace's members, but the host's own programs, which declare
@@ -45,11 +46,13 @@
 //! built, not yet carried, its absence stated rather than implied; one of
 //! them a machine's test runs says that too ([`Reach::TestedOnMachines`]),
 //! and the effect stage builds it as it would ship
-//! ([`Program::built_for_machines`]). A tool of the build host's has no
-//! role and no image carries it; one a machine's test runs declares
-//! `tested_on_machines` beside `host = "tool"`, and the table holds it apart
-//! from the programs ([`Tool`], [`TESTED_TOOLS`]), built by the effect stage
-//! as they are.
+//! ([`Program::built_for_machines`]). A component of the atomos Management
+//! Plane says so too ([`Program::plane`]): the plane's machine carries it
+//! alone, and the build refuses to lay it anywhere else (Q-511, roadmap
+//! M9.61). A tool of the build host's has no role and no image carries it;
+//! one a machine's test runs declares `tested_on_machines` beside
+//! `host = "tool"`, and the table holds it apart from the programs
+//! ([`Tool`], [`TESTED_TOOLS`]), built by the effect stage as they are.
 //!
 //! **A unit's name is systemd's escape** ([`unit_name::escaped`]): a string
 //! or a path written into a part of a unit's name as `systemd-escape`
@@ -215,6 +218,10 @@ impl Datum {
 
 /// A program of atomos's own: one binary target of the workspace, as its
 /// crate's manifest declares it.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "a program's declared facts, each said in its manifest or not: the desktop's, the Management Plane's, undumpable, opening beneath its root"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Program {
     /// Its name, as it is installed: the binary target's.
@@ -267,6 +274,11 @@ pub struct Program {
     /// How far it reaches yet: whether an image carries it, and where none
     /// does, whether a machine's test runs it.
     pub reach: Reach,
+    /// Whether it is a component of the atomos Management Plane, which
+    /// the plane's machine carries alone (Q-511): never a consumer's, nor a
+    /// machine's of an image project, which has no plane -- the build lays
+    /// it nowhere else (roadmap M9.61, `plane:consumers-lean`).
+    pub plane: bool,
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
@@ -715,6 +727,7 @@ mod tests {
         packages: &[],
         opens: &[],
         reach: Reach::Carried,
+        plane: false,
         profile: "release",
         undumpable: false,
         opens_beneath: false,
