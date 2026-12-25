@@ -38,11 +38,13 @@
 //! - `cargo xtask control-groups lay|enter|end ...` -- the control groups
 //!   of a run of acceptance tests, its guests weighed above its builds
 //!   ([`crate::control_groups`]);
-//! - `cargo xtask adopted check|lock <root>`, `adopted unjudged <root>
+//! - `cargo xtask adopted register|lock <root>`, `adopted unjudged <root>
 //!   [<index>]` and `adopted advisories <root> <report.json>` -- adopted
-//!   code's record, what the advisory snapshot cannot judge and the
+//!   code's register and lock, what the advisory snapshot cannot judge and the
 //!   advisories against it, as the `deps` stage asks them ([`crate::adopted`]), with that module's
-//!   exit codes;
+//!   exit codes; `adopted compare <root> <upstream> <release.sha256>` -- the
+//!   files adopted code follows held to an upstream release's, as whoever
+//!   reads a release asks it;
 //! - `cargo xtask conservation <run> <lcov> <tools>` -- a coverage run's
 //!   processes that ended inside a call, set apart ([`crate::conservation`]),
 //!   which the coverage stage starts;
@@ -238,10 +240,13 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
     \x20                    the control groups of a run of acceptance tests: its guests\n\
     \x20                    weighed above its builds, each test's killed when it ends\n\
-    \x20 adopted check|lock <root>, adopted unjudged <root> [<index>],\n\
+    \x20 adopted register|lock <root>, adopted unjudged <root> [<index>],\n\
     \x20 adopted advisories <root> <report.json>\n\
-    \x20                    adopted code's record, what the advisory snapshot cannot judge,\n\
+    \x20                    adopted code's register, what the advisory snapshot cannot judge,\n\
     \x20                    and the advisories against it (the deps stage)\n\
+    \x20 adopted compare <root> <upstream> <release.sha256>\n\
+    \x20                    the files adopted code follows, held to an upstream release's\n\
+    \x20                    as sha256sum writes them\n\
     \x20 conservation <run> <lcov> <tools>\n\
     \x20                    a coverage run's processes that ended inside a call, each evaluated\n\
     \x20                    alone and set apart, their lines written to <lcov> (LLVM's tools in <tools>)\n\

@@ -8,6 +8,16 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "6a81ba8908c29692a04e0f40cc1b954b84915f56"
+licence = "GPL-3.0-or-later"
+name = "snapshot"
+source = "git+https://gitlab.gnome.org/GNOME/snapshot"
+version = "6a81ba8908c29692a04e0f40cc1b954b84915f56"
+
 [dependencies]
 # The desktop's one message type, which the program names and fills
 # translations with too: Apache-licensed and GTK-free, so the model stays

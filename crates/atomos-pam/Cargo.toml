@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Linux-PAM's binding, the login daemon's alone: a transaction started, authenticated and its account checked through a conversation, over declarations bindgen generated from Linux-PAM's headers -- the one crate that links libpam (decision 0039)"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A conversation's answers -- a password among them -- wiped when they go,
 # on this side of the library as on PAM's (DQ-12), and never printed

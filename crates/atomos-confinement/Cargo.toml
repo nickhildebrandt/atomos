@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from; and the one transport of a helper's frames, memory sealed against every change and checked for its seals and its length before a pixel is read"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 # The breakers, the trace and the start budget, on the test binary as the
 # helper it starts: its `main` confines itself before anything else when it
 # is started as the probe, which a libtest harness, starting its threads

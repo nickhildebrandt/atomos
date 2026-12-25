@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The PulseAudio native protocol, without a socket: a client's packets and tagstructs written and read, bounded, as PipeWire's PulseAudio server speaks them"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

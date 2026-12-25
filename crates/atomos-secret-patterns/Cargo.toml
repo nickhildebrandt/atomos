@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The scan's expressions, each written as Python's `re` matched it, the
 # look-arounds the crate lacks as tests of the character beside a match.

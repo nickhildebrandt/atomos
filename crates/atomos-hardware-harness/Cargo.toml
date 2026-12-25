@@ -15,6 +15,9 @@ description = "The hardware test harness: the program a machine under test runs 
 [package.metadata.atomos]
 host = "tool"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [[bin]]
 name = "atomos-hardware-harness"
 path = "src/main.rs"

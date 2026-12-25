@@ -14,6 +14,16 @@ description = "The helper that makes Files's thumbnails: an image it must not tr
 [package.metadata.atomos]
 role = "helper"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
+licence = "GPL-3.0-or-later"
+name = "nautilus"
+source = "git+https://gitlab.gnome.org/GNOME/nautilus"
+version = "a471b1be560d7c21fe981bc70e6ad9202ca073f0"
+
 # The trace, the breakers and their controls, on the test binary as the
 # probe it starts: its `main` lays the helper's layers before anything else
 # when it is started as the probe, which a libtest harness, starting its

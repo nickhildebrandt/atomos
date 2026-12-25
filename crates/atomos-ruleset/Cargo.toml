@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

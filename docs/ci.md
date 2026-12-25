@@ -39,7 +39,7 @@ cargo xtask suites list          # every test in its suite and the stages that r
 cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
 cargo xtask release build main <builds>       # a release built anew, listed and attested
 cargo xtask release compare <first> <second>  # two builders' releases compared byte for byte
-cargo xtask adopted check .      # adopted code's record, as the deps stage judges it
+cargo xtask adopted register .   # the releases adopted code follows, from the manifests
 cargo xtask conservation <run> <lcov> <tools> # a coverage run's profiles evaluated alone
 cargo xtask shares <shares> <run>             # the machines' records read off their shares
 cargo xtask bench --before <checkout> --candidate <checkout> --into <dir>
@@ -1340,12 +1340,21 @@ calendar, which is no change's fault and so no gate's verdict
 as it notes the lists' debts that end soon, and fails for none of them.
 
 Adopted code's releases are watched by `python3 -I ci/adopted.py watch
-<root> <items.tsv>` on `develop`'s record, on the router's VM daily at
+<root> <register.tsv> <items.tsv>` on `develop`'s record -- the register
+what `cargo xtask adopted register <root>` derives from the manifests, a
+line each crates.io release followed, whatever number of crates follow it -- on the router's VM daily at
 05:30 UTC (`OnCalendar=*-*-* 05:30:00 UTC`): each upstream release after
 the version followed becomes a dated work item, due in 14 days or 2 where
 it speaks of security ([decision 0125](decisions/0125-atomos-syscall.md)
 §6, roadmap M0.123). It is no job of the definition above: its units are
-the router's own.
+the router's own, and since the register is derived (2026-12-24) the unit
+runs `cargo xtask adopted register <root> > <register.tsv>` before the
+watch, which takes those three arguments; a unit that still passes the
+former two is refused with exit 3, so the unit is changed as the landing
+of block originmanifest is (roadmap M0.377). A release of an upstream
+followed in a Git repository is held to the kept files by `cargo xtask
+adopted compare <root> <upstream> <release.sha256>`, until 01-onewatch's
+watch reads such repositories (roadmap M24.9).
 
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.

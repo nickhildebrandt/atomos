@@ -12,6 +12,33 @@ repository.workspace = true
 rust-version.workspace = true
 description = "OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261)"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "5afbb421262f92493420c49d81f59a59357241666f42859ed77403785685df51"
+follows = "0.10.83"
+licence = "Apache-2.0"
+name = "openssl"
+source = "crates.io"
+version = "0.10.83"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "d737d9aa519fb7b749cbc3b962edcf310a8dd1f4b67c91c4f83975dbdd17d965"
+follows = "0.5.0"
+licence = "MIT OR Apache-2.0"
+name = "foreign-types"
+source = "crates.io"
+version = "0.3.2"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
+follows = "0.3.1"
+licence = "MIT OR Apache-2.0"
+name = "foreign-types-shared"
+source = "crates.io"
+version = "0.1.1"
+
 [dependencies]
 # The flag sets OpenSSL takes and answers -- a context's options and
 # modes, a verification's flags -- as rust-openssl declares them.

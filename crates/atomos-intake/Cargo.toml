@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The day a release came out and the day it is due, as civil dates: the
 # workspace's one library of time (decision 0200, Q3).

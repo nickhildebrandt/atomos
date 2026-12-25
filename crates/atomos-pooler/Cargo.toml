@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # Its error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }

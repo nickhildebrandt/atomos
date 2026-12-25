@@ -8,6 +8,17 @@ repository.workspace = true
 rust-version.workspace = true
 description = "A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200)"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
+follows = "1.1.7"
+licence = "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"
+name = "rustix"
+source = "crates.io"
+version = "1.1.6"
+
 [[test]]
 # A process of its own (§5d rule 36): its signals' handlers, its mask, the
 # orphans it takes in and its parent's end are the whole process's, which

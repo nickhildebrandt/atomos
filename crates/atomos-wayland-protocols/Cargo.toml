@@ -8,6 +8,27 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name"
 
+[package.metadata.atomos.origin]
+kind = "generated"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "MIT"
+name = "wayland"
+source = "git+https://gitlab.freedesktop.org/wayland/wayland"
+version = "1.26.0"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "MIT"
+name = "wayland-protocols"
+source = "git+https://gitlab.freedesktop.org/wayland/wayland-protocols"
+version = "1.50"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "MIT"
+name = "wlroots"
+source = "git+https://gitlab.freedesktop.org/wlroots/wlroots"
+version = "0.20.3"
+
 [dependencies]
 # The refusal of a string the wire cannot carry (the wire module).
 thiserror = { workspace = true }

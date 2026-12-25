@@ -8,6 +8,16 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Document Scanner's client of the scan service: de.ts13.atomos.Scanner's calls and replies on the wire, read into the model's records, each page read from the descriptor the service hands over"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
+licence = "GPL-3.0-or-later"
+name = "simple-scan"
+source = "git+https://gitlab.gnome.org/GNOME/simple-scan"
+version = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
+
 [dependencies]
 # The records the replies are read into, and the advice a failed call
 # says.

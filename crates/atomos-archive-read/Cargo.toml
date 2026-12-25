@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, and ZIP with ZIP64 read from its central directory, each under one set of bounds against hostile input"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A member's kind, an entry's method, encryption, system and time, the
 # record an entry is copied by and the formats' layouts: what a reader and

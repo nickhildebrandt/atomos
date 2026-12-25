@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 thiserror = { workspace = true }
 

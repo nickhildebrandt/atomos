@@ -22,6 +22,9 @@ carried = false
 role = "service"
 tested_on_machines = true
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The socket each read and write of which is bounded (§5d rule 38), and a
 # key's curve as the TPM's keys are on it.

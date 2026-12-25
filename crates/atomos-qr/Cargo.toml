@@ -8,6 +8,26 @@ repository.workspace = true
 rust-version.workspace = true
 description = "QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr)"
 
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "8d084c50c5cfa397a081850da329566c8667b0b6c4e81da16abff1fef27de93b"
+follows = "0.11.0"
+licence = "(MIT OR Apache-2.0) AND ISC"
+name = "rqrr"
+source = "crates.io"
+version = "0.11.0"
+
+# The algorithm's own upstream, which rqrr is made on the base of: quirc at
+# the release whose algorithm the code keeps (its adaptive threshold).
+[[package.metadata.atomos.origin.upstream]]
+follows = "v1.0"
+licence = "ISC"
+name = "quirc"
+source = "git+https://github.com/dlbeer/quirc"
+version = "v1.0"
+
 [dependencies]
 thiserror = { workspace = true }
 

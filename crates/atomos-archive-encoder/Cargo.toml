@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The compressions encoded, Debian's libraries each (decision 0039):
 # bzip2 by libbz2, gzip by zlib, xz and lzma by liblzma, Zstandard by

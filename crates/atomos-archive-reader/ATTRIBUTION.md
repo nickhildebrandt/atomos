@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| file-roller | git+https://gitlab.gnome.org/GNOME/file-roller | 44.8 | 44.8 | GPL-2.0-or-later |
+
 This crate, the archive reader of the Archive Manager of the atomos
 Desktop, carries the part of the port of **File Roller 44.8** (repository
 <https://gitlab.gnome.org/GNOME/file-roller>) that reads an archive: what

@@ -12,6 +12,9 @@ description = "The atomos print service (decision 0249): an IPP printer on one l
 carried = false
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A printer's key, as the device directory confirms it.
 atomos-cryptography = { workspace = true }

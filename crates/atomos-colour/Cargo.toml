@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The ICC engine, in pure Rust (decision 0247 §10): the one reader of ICC
 # profiles (ci/formats.tsv).

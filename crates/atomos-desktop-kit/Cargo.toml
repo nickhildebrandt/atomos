@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 # The kit on a headless display: GTK on one thread, the harness's.
 [[test]]
 harness = false

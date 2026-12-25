@@ -8,6 +8,23 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Weather's engine, without a screen: GNOME Weather 50.0's days, hours, conditions, units, kept places and search ported over MET Norway's forecasts as the forecast service answers them, with the current conditions and the forecast's trends"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "3562504700f35a5b6ca69c66061736c47eebe885"
+licence = "GPL-2.0-or-later"
+name = "gnome-weather"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-weather"
+version = "3562504700f35a5b6ca69c66061736c47eebe885"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "4.4.4"
+licence = "GPL-2.0-or-later"
+name = "libgweather"
+source = "git+https://gitlab.gnome.org/GNOME/libgweather"
+version = "4.4.4"
+
 [dependencies]
 # The desktop's one printf-style filler of a message's placeholders, which
 # the program fills translations with too: Apache-licensed and GTK-free, so

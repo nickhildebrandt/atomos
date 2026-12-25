@@ -8,6 +8,15 @@ repository.workspace = true
 rust-version.workspace = true
 description = "What the atomos Desktop's shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run"
 
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "GPL-2.0-or-later"
+name = "gnome-shell"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
+
 # A list served and asked over the harness's private bus, on the main
 # context's one thread (decision 0104).
 [[test]]

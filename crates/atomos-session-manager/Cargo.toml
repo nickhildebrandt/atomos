@@ -15,6 +15,9 @@ description = "The atomos Desktop's session manager (decision 0209): the subset 
 desktop = true
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # D-Bus without GLib: the person's session bus it serves on, logind on the
 # system bus (decision 0150).

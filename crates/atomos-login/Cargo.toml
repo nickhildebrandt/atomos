@@ -15,6 +15,9 @@ description = "The login daemon of the atomos Desktop: who may log in at the mac
 carried = false
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The persons' lines of passwd(5), read by the one reader of them
 # (decision 0290).

@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| snapshot | git+https://gitlab.gnome.org/GNOME/snapshot | 6a81ba8908c29692a04e0f40cc1b954b84915f56 | 6a81ba8908c29692a04e0f40cc1b954b84915f56 | GPL-3.0-or-later |
+
 This crate, the model of the Camera of the atomos Desktop, is a port of
 parts of **GNOME Camera** (Snapshot) and of **Aperture**, the camera
 library in its repository, as their `main` branch stands at commit

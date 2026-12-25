@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The archive formats atomos writes itself, tar as ustar with pax where it must and ZIP with ZIP64, byte for byte the same from the same entries; and what a reader and a writer of either share"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # Deflate, ZIP's method 8, encoded, and the CRC-32 every ZIP entry is
 # written with, through Debian's zlib (decision 0039).

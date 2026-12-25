@@ -171,7 +171,13 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    PEM (`decode_certificate`), PKCS #8, a traditional private key and SPKI
    in PEM (`decode_key`), and encrypted PKCS #8 in PEM, its PBES2
    parameters among them, under a fixed passphrase
-   (`decode_encrypted_key`).
+   (`decode_encrypted_key`). *Amended 2026-12-24* (block originmanifest,
+   roadmap M0.377; [decision 0125](0125-atomos-syscall.md)'s amendment of
+   that day): `ci/adopted.tsv` is deleted; the three upstreams are declared
+   in the crate's manifest, `[package.metadata.atomos.origin]`, stage 1's
+   rule C-ORIGIN-1 holds `ATTRIBUTION.md` to them and to the `.sha256`
+   files, and a newer release is a dated work item of the watch, no failure
+   of the `deps` stage.
 9. **Network Time Security (added 2026-12-23, the coordinator's ruling
    that day).** For the time service's key exchange and packets (RFC
    8915; the time service, roadmap M5.133), which `atomos-cryptography` alone speaks
@@ -273,7 +279,9 @@ headers), not a dependency on rust-openssl. Requirement by requirement:
    - **Adoption is watched by crate.** `ATTRIBUTION.md`, `ci/adopted.tsv`
      and the generator check belong to the crate that holds the adopted
      and the generated code; the policy above it is atomos's from the
-     start and is reviewed as such.
+     start and is reviewed as such. *Amended 2026-12-24* (decision 0125's
+     amendment of that day): for `ci/adopted.tsv` read the crate's
+     manifest, `[package.metadata.atomos.origin]`.
    - **Two layers, two reviews.** A change of the binding (a symbol, a
      `SAFETY:` comment) is reviewed for memory safety; a change of the
      policy (which algorithm a purpose gets) for cryptography. One crate

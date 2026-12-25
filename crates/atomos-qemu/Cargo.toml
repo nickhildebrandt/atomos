@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The test daemon's and the clock's ports and the firmware's files, named
 # from atomos's namespace (decision 0319).

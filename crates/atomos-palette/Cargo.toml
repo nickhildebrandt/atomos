@@ -8,5 +8,8 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop's colours drawn without a stylesheet: libadwaita's accent colours, the overview's backdrop and the background where no window is, as sRGB bytes -- a leaf on nothing, which the compositor draws by, the portal tells apps, and the tests look for"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [lints]
 workspace = true

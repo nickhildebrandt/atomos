@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Each compression a stream is read in, decoded by Debian's libraries -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2 -- within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short; and nothing that encodes one"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The compressions decoded, Debian's libraries each (decision 0039):
 # deflate's three framings by zlib, xz and lzma by liblzma, Zstandard by

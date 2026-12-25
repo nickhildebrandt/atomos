@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).

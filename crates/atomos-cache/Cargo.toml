@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The store a build keeps its results in, and what keeps it in bounds"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The SHA-256 a root knows the file it is anchored at by (decision 0091).
 atomos-cryptography = { workspace = true }

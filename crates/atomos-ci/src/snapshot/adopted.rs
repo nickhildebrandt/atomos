@@ -783,18 +783,23 @@ done
     }
 
     /// Verifies: REQ-CI-4. Technique: equivalence partitioning over a
-    /// checkout -- one that gives both, one whose adopted list is out of its
-    /// form, one that pins no release, one with no list. Oracle:
+    /// checkout -- one that gives both, one whose member declares no
+    /// origin, one that pins no release, one with no members. Oracle:
     /// specification -- both given, or why not, the recorded crates then
     /// refreshed.
     #[test]
     fn a_checkout_gives_its_adopted_crates_and_its_pinned_release() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let checkout = directory.path();
-        std::fs::create_dir_all(checkout.join("ci")).expect("made");
+        let checksum = "a".repeat(64);
+        std::fs::create_dir_all(checkout.join("crates/atomos-a")).expect("made");
         std::fs::write(
-            checkout.join("ci/adopted.tsv"),
-            "# the list\ncrates/atomos-a\tupstream\t1.0.0\t1.0.1\tabc\ta why\n",
+            checkout.join("crates/atomos-a/Cargo.toml"),
+            format!(
+                "[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n\
+                 [[package.metadata.atomos.origin.upstream]]\nchecksum = \"{checksum}\"\nfollows = \"1.0.1\"\n\
+                 licence = \"MIT\"\nname = \"upstream\"\nsource = \"crates.io\"\nversion = \"1.0.0\"\n"
+            ),
         )
         .expect("written");
         std::fs::write(
@@ -806,10 +811,11 @@ done
         assert_eq!(
             given(checkout),
             Ok((
-                "version = 4\n\n[[package]]\nname = \"upstream\"\nversion = \"1.0.1\"\n\
-                 source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
-                 checksum = \"abc\"\n"
-                    .to_owned(),
+                format!(
+                    "version = 4\n\n[[package]]\nname = \"upstream\"\nversion = \"1.0.1\"\n\
+                     source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
+                     checksum = \"{checksum}\"\n"
+                ),
                 "1.100.1".to_owned()
             ))
         );
@@ -836,20 +842,27 @@ done
             )),
             "a checkout without a pin names none"
         );
-        std::fs::write(checkout.join("ci/adopted.tsv"), "no list\n").expect("written");
-        assert_eq!(
-            given(checkout),
-            Err(
-                "the checkout's adopted code could not be read: ci/adopted.tsv: \"no list\" has 1 fields, not 5 and why"
-                    .to_owned()
-            )
+        std::fs::write(
+            checkout.join("crates/atomos-a/Cargo.toml"),
+            "[package]\nname = \"atomos-a\"\n",
+        )
+        .expect("written");
+        assert!(
+            given(checkout).is_err_and(|said| said.starts_with(
+                "the checkout's adopted code could not be read: the register of adopted code could \
+                 not be derived"
+            ) && said.contains(
+                "the origin crates/atomos-a/Cargo.toml declares could not be read: declares no \
+                 [package.metadata.atomos.origin]"
+            )),
+            "a member that declares no origin derives no register"
         );
         let nowhere = checkout.join("nowhere");
         assert_eq!(
             given(&nowhere),
             Err(format!(
                 "the checkout's adopted code could not be read: {} could not be read: No such file or directory (os error 2)",
-                nowhere.join("ci/adopted.tsv").display()
+                nowhere.join("crates").display()
             ))
         );
     }

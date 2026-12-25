@@ -474,7 +474,6 @@ BREAKERS=(
     "check_machine_tests|breaker_machine_tests_unshaped|-|names a/qemu::t, where it names <crate>/<qemu target>::<module>::<test>"
     "check_machine_tests|breaker_machine_tests_moved|-|ci/coverage-machines.tsv is not there"
     "check_manual|breaker_manual_moved|-|manual/book.toml is not there"
-    "check_adopted|breaker_adopted_unattributed|-|upstream's src/a.rs is kept and crates/atomos-a/ATTRIBUTION.md does not name it"
     "check_adopted_advisories|breaker_adopted_advisory|-|crates/atomos-a follows upstream 1.0.0, which RUSTSEC-2099-0001 names"
     "check_adopted_advisories|breaker_adopted_no_database|-|the driver's adopted advisories could not read what it judges"
     "check_adopted_advisories|breaker_adopted_row_unlanded|-|ci/adopted-advisories.tsv's row for RUSTSEC-2099-0001 and crates/atomos-a does not hold: 0123456789abcdef0123456789abcdef01234567 is no commit of this history"
@@ -804,19 +803,6 @@ commit_laid() {
 # ---------------------------------------------------------------------------
 # Stage: contract — the paragraphs that are pure static properties of the tree
 # ---------------------------------------------------------------------------
-
-
-# The crates of the atomos Desktop that port GNOME (§11, decision 0103):
-# licensed GPL-3.0-or-later from their first commit. Read from their
-# manifests, the one place a crate's licence is written, so that a crate
-# licensed so is held to the GPL header with no second list to keep; the
-# deps stage holds the licences to what links them (atomos_ci::deps).
-GPL_CRATES=()
-for manifest in "$REPO_ROOT"/crates/*/Cargo.toml; do
-    grep -qx 'license = "GPL-3.0-or-later"' "$manifest" || continue
-    GPL_CRATES+=("$(basename "$(dirname "$manifest")")")
-done
-unset manifest
 
 
 # §5, decision 0252: atomos-epoch is never linked into anything shipped --
@@ -2112,28 +2098,18 @@ stage_clippy() {
 # Stage: deps — the adopted code, until it is ported
 # ---------------------------------------------------------------------------
 
-# Adopted code (decision 0125, changed 2026-12-22): another project's code
-# taken into a crate of atomos's own, held to the whole standard and
-# compatible with nothing upstream -- but watched, so that a fix upstream
-# makes is never missed. The stage judges the tree as it records itself, and
-# offline, so that a tree read against the same advisory snapshot has the
-# same verdict on any day. The driver judges both, a job of its own
-# (crates/atomos-ci/src/adopted.rs, decision 0200: a new check is written in
-# Rust), which asks nothing of the network: the record held to itself (this
-# check), and the advisories against the versions followed
-# (check_adopted_advisories). A new upstream release is no failure of the
-# tree: ci/adopted.py watch, a scheduled job outside the stages, makes it a
-# dated work item.
-check_adopted() {
-    ask_breakers check_adopted || return
-    local said status=0
-    said="$("$ATOMOS_CI_DRIVER" adopted check "$REPO_ROOT")" || status=$?
-    adopted_findings check "$status" "$said" \
-        "make ci/adopted.tsv, ci/adopted/<upstream>.sha256 and the crate's ATTRIBUTION.md say the same version and files: python3 -I ci/adopted.py record . <crate>-<version>.crate"
-}
-
-# The advisories against the versions adopted code follows (decision 0125
-# §6, changed 2026-12-22), read from the run's advisory snapshot by cargo
+# Adopted code (decision 0125, changed 2026-12-22 and 2026-12-24): another
+# project's code taken into a crate of atomos's own, held to the whole
+# standard and compatible with nothing upstream -- but watched, so that a fix
+# upstream makes is never missed. What it follows is declared in the
+# adopting crate's manifest; that the declaration, its ATTRIBUTION.md and
+# the files ci/adopted/ keeps agree is stage 1's conformance rule C-ORIGIN-1
+# (atomos-conformance's origin), and a new upstream release no failure of
+# the tree: ci/adopted.py watch, a scheduled job outside the stages, makes it
+# a dated work item. The driver's own job (crates/atomos-ci/src/adopted.rs,
+# decision 0200) judges, offline, the advisories against the versions
+# followed (decision 0125 §6, changed 2026-12-22), read from the run's
+# advisory snapshot by cargo
 # audit, offline: --no-fetch reads the copy as it is, and a version followed
 # that upstream yanked is read from crates.io's index entries the snapshot's
 # refresh keeps (atomos_ci::snapshot::adopted) -- the same verdict for the
@@ -2188,7 +2164,7 @@ check_adopted_advisories() {
         rm -rf -- "$home"
         said="$("$ATOMOS_CI_DRIVER" adopted advisories "$REPO_ROOT" "$report")" || status=$?
         adopted_findings advisories "$status" "$said" \
-            "take the advisory's fix over into the adopting crate and follow a patched release (ci/adopted.tsv, python3 -I ci/adopted.py record . <crate>-<version>.crate), or record in ci/adopted-advisories.tsv the commit that took the fix over or the upstream file the crate does not follow"
+            "take the advisory's fix over into the adopting crate and follow a patched release (its manifest's [[package.metadata.atomos.origin.upstream]] and ci/adopted/<upstream>.sha256), or record in ci/adopted-advisories.tsv the commit that took the fix over or the upstream file the crate does not follow"
     else
         fail "the driver's adopted lock could not write the versions adopted code follows (decision 0125); its error is above"
     fi
@@ -2218,18 +2194,17 @@ adopted_findings() {
 }
 
 # The adopted-code breakers' tree: crates/atomos-a adopting src/a.rs of a
-# crate named upstream, at 1.0.0, recorded whole -- <attributed> what its
-# ATTRIBUTION.md names -- with <rows> as ci/adopted-advisories.tsv's lines,
-# and the run's advisory snapshot a directory of the tree's own, holding
-# <advisory>'s text as crates/upstream/RUSTSEC-2099-0001.md where one is
-# given. The toolchain's file, so that cargo is the pinned one.
+# crate named upstream, at 1.0.0, declared in its manifest, with <rows> as
+# ci/adopted-advisories.tsv's lines, and the run's advisory snapshot a
+# directory of the tree's own, holding <advisory>'s text as
+# crates/upstream/RUSTSEC-2099-0001.md where one is given. The toolchain's
+# file, so that cargo is the pinned one.
 adopted_breakers_tree() {
-    local root="$1" attributed="$2" advisory="${3:-}" rows="${4:-}"
+    local root="$1" advisory="${2:-}" rows="${3:-}"
     mkdir -p "$root/ci/adopted" "$root/crates/atomos-a" "$root/advisory-db/crates/upstream"
     cp "$PIPELINE_ROOT/rust-toolchain.toml" "$root/"
-    printf 'crates/atomos-a\tupstream\t1.0.0\t1.0.0\t%064d\ta planted row\n' 0 >"$root/ci/adopted.tsv"
+    printf '[package]\nname = "atomos-a"\n\n[package.metadata.atomos.origin]\nkind = "adopted"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = "%064d"\nfollows = "1.0.0"\nlicence = "MIT"\nname = "upstream"\nsource = "crates.io"\nversion = "1.0.0"\n' 0 >"$root/crates/atomos-a/Cargo.toml"
     printf '%064d  src/a.rs\n' 1 >"$root/ci/adopted/upstream.sha256"
-    printf '# Attribution\n\nFrom upstream 1.0.0: %s.\n' "$attributed" >"$root/crates/atomos-a/ATTRIBUTION.md"
     printf '%s' "$rows" >"$root/ci/adopted-advisories.tsv"
     [ -z "$advisory" ] || printf '%s\n' "$advisory" >"$root/advisory-db/crates/upstream/RUSTSEC-2099-0001.md"
     ADVISORY_DB="$root/advisory-db"
@@ -2247,36 +2222,30 @@ patched = [">= 1.0.1"]
 ```
 
 # A planted advisory'
-# A kept file the crate's ATTRIBUTION.md does not name: the record
-# disagrees with itself.
-breaker_adopted_unattributed() {
-    adopted_breakers_tree "$1" '`src/b.rs`'
-    check_adopted
-}
 # An advisory against the version followed, in the snapshot the stage read
 # -- offline, the record otherwise whole.
 breaker_adopted_advisory() {
-    adopted_breakers_tree "$1" '`src/a.rs`' "$ADOPTED_PLANTED_ADVISORY"
+    adopted_breakers_tree "$1" "$ADOPTED_PLANTED_ADVISORY"
     check_adopted_advisories
 }
 # No advisory database where the snapshot says: the advisories could not be
 # read, which is no pass.
 breaker_adopted_no_database() {
-    adopted_breakers_tree "$1" '`src/a.rs`'
+    adopted_breakers_tree "$1"
     rm -r -- "$1/advisory-db"
     check_adopted_advisories
 }
 # A row that says the fix was taken over in a commit this history does not
 # hold: no ignore by a row's word alone.
 breaker_adopted_row_unlanded() {
-    adopted_breakers_tree "$1" '`src/a.rs`' "$ADOPTED_PLANTED_ADVISORY" \
+    adopted_breakers_tree "$1" "$ADOPTED_PLANTED_ADVISORY" \
         $'RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\ttaken\t1.0.1\t0123456789abcdef0123456789abcdef01234567\tthe length checked as 1.0.1 does\n'
     check_adopted_advisories
 }
 # A row that says the advisory's file is not in the copy, naming a file the
 # crate follows.
 breaker_adopted_row_followed() {
-    adopted_breakers_tree "$1" '`src/a.rs`' "$ADOPTED_PLANTED_ADVISORY" \
+    adopted_breakers_tree "$1" "$ADOPTED_PLANTED_ADVISORY" \
         $'RUSTSEC-2099-0001\tcrates/atomos-a\t2026-12-22\tabsent\tsrc/a.rs\t-\tthe trim left the function out\n'
     check_adopted_advisories
 }
@@ -2289,10 +2258,9 @@ breaker_adopted_row_followed() {
 ADVISORY_DB="${ATOMOS_CI_ADVISORY_DB:-}"
 
 # The deps stage is the driver's (atomos_ci::deps, decision 0200's slice
-# CI-4); adopted code's record and its advisories, judged offline by the
-# driver's own `adopted` job (decision 0125 §6), are asked from here.
+# CI-4); the advisories against adopted code, judged offline by the driver's
+# own `adopted` job (decision 0125 §6), are asked from here.
 stage_deps() {
-    check_adopted
     check_adopted_advisories
 }
 

@@ -1,0 +1,17 @@
+src/bit_reader.rs
+src/byte_reader.rs
+src/content/
+src/crypto/
+src/data.rs
+src/filter/
+src/lib.rs
+src/metadata.rs
+src/object/
+src/page.rs
+src/pdf.rs
+src/reader.rs
+src/sync.rs
+src/transform.rs
+src/trivia.rs
+src/util.rs
+src/xref.rs

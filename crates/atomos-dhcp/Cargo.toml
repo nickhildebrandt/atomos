@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The workspace's one seeded stream, which link-local's candidates and a
 # foreign network's order of options are drawn from (CONTRIBUTING.md §5d

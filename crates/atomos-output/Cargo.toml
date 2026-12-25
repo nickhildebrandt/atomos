@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b)"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The catalogue's entries (decision 0154, roadmap M3.114): every finding is
 # said as an entry, its label from the entry's kind, so that no diagnostic

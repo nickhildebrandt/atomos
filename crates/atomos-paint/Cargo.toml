@@ -8,6 +8,15 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation"
 
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "Apache-2.0 OR MIT"
+name = "hayro"
+source = "git+https://github.com/LaurenzV/hayro"
+version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
+
 [dependencies]
 # The document's budget, its request's generation and the one store the
 # glyph coverage and the images' textures are entries of (decision 0254).

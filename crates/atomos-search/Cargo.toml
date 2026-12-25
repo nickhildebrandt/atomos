@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the shell's search provider"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 # A user and mount namespace of the test's own, where it mounts a home and
 # a dataset beneath it and is served the feed as the service serves it:
 # it unshares before any thread is made, so it runs as its own `main`.

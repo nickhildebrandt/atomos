@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line; the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # An error said whole (§5d rule 39), in a leaf of its own since decision
 # 0200 and re-exported here, where every program finds it.

@@ -14,6 +14,9 @@ description = "The members of a pool the machine creates at its first start (Q-3
 [package.metadata.atomos]
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A label's checksum is a SHA-256: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }

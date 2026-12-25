@@ -8,6 +8,16 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The greeter's model, without a screen: GNOME's login screen as one state machine, the login daemon's replies read and bounded for the call they answer, the people's order and the messages"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
+licence = "GPL-2.0-or-later"
+name = "gnome-shell"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+version = "48.7"
+
 [dependencies]
 # The desktop's one message type, which the greeter's messages are named by
 # (§5d rule 28): Apache-licensed and GTK-free, so the model stays free of

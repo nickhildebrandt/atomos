@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The names of the services browsed for, as DNS's one codec holds them
 # (decision 0271).

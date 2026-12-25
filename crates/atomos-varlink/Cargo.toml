@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # An interface a service serves is named within atomos's namespace or by a
 # standard's, by construction (decision 0319).

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "Secrets, keys and TPM sealing"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The seal, the passphrase's derivation and its cost, the derivation of the
 # runtime vault's and the pools' keys, randomness and base64; the

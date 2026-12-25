@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # usbfs's calls: a device's node opened, an interface claimed and set,
 # bulk and control transfers, the device reset (decision 0125).

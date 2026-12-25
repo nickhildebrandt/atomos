@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The workspace's manifests and lock, the features cargo resolves, and
 # FNV-1a: the readings an epoch stands on, in their leaf (R9-4).

@@ -1,0 +1,11 @@
+# Attribution
+
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| up | crates.io | 1.0.0 | 1.0.1 | MIT |
+
+## Files
+
+- `up:src/a.rs` -> `src/a.rs` -- a remark
+- own -> `src/lib.rs`
+- `up:src/b.rs` => `src/b.rs`

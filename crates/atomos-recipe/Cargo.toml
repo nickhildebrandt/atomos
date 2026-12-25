@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # What `cargo tree` prints of a cargo build, read by its one reader: the
 # effective features of a cargo recipe (brief recipeeffective, item 2).

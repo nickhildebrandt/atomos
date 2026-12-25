@@ -31,10 +31,11 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 const PASSING: &str =
     "#!/bin/bash\ncase \"$1\" in metadata|tree) exec @CARGO@ \"$@\" ;; esac\necho \"$1: ok\"\n";
 
-/// A member's manifest: `name`, described by `sentence`, with `more`.
+/// A member's manifest: `name`, described by `sentence`, atomos's own
+/// code (C-ORIGIN-1), with `more`.
 fn member(name: &str, sentence: &str, more: &str) -> String {
     format!(
-        "[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\ndescription = \"{sentence}\"\n{more}"
+        "[package]\nname = \"{name}\"\nversion.workspace = true\nedition.workspace = true\nlicense.workspace = true\npublish.workspace = true\ndescription = \"{sentence}\"\n\n[package.metadata.atomos.origin]\nkind = \"own\"\n{more}"
     )
 }
 

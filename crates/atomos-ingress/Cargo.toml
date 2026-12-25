@@ -14,6 +14,9 @@ description = "The XDP ingress program in front of the network stack (decision 0
 [package.metadata.atomos]
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }

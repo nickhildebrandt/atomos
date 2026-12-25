@@ -40,7 +40,11 @@ panics, beneath a parser of camera frames.
    in its `ATTRIBUTION.md`, `#![forbid(unsafe_code)]`, and depends on
    `thiserror` alone. `ci/adopted.tsv` names rqrr 0.11.0 and its
    checksum; `ci/adopted/rqrr.sha256` holds the nine upstream files the
-   crate follows.
+   crate follows. *Amended 2026-12-24* (block originmanifest, roadmap
+   M0.377; [decision 0125](0125-atomos-syscall.md)'s amendment of that
+   day): `ci/adopted.tsv` is deleted; the crate's manifest declares rqrr
+   0.11.0 with its checksum, and quirc v1.0 as a second upstream, whose
+   `lib/` files the code follows are kept in `ci/adopted/quirc.sha256`.
 2. **Its interface is small.** `Grey::new(width, height, stride, pixels)`
    takes an 8-bit luminance plane and refuses an empty one, a side beyond
    `LONGEST_SIDE` (32 768), a stride shorter than a row and a short
@@ -107,4 +111,7 @@ panics, beneath a parser of camera frames.
   to read them, and choosing a character set is the caller's.
 - rqrr's later releases are not followed; `ci/adopted.tsv` and the CI
   driver's `adopted check` hold the nine files to 0.11.0, and what changes
-  upstream is weighed and taken in by hand, if at all.
+  upstream is weighed and taken in by hand, if at all. *Amended
+  2026-12-24* (decision 0125's amendment of that day): the manifest's
+  declaration and stage 1's rule C-ORIGIN-1 hold them now; a newer release
+  of rqrr or a change of quirc is a dated work item of the watch.

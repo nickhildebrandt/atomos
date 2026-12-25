@@ -1,5 +1,9 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| gnome-shell | git+https://gitlab.gnome.org/GNOME/gnome-shell | 119761e55a61a56d1098ef1bb402cd7da60bf3cf | 119761e55a61a56d1098ef1bb402cd7da60bf3cf | GPL-2.0-or-later |
+
 This crate, the polkit agent of the atomos Desktop, is a port of **GNOME
 Shell**'s authentication agent (`js/ui/components/polkitAgent.js`) as its
 `main` branch stands at commit **119761e55a61** (2026-12-21) (repository

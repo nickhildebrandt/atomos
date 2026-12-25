@@ -15,6 +15,9 @@ description = "A person's own Secret Service (decision 0242): the freedesktop Se
 desktop = true
 role = "service"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The secrets sealed at rest, the encrypted transfer of the API, the keys
 # and IVs made: atomos's one cryptography (decision 0074).

@@ -8,6 +8,9 @@ repository.workspace = true
 rust-version.workspace = true
 description = "atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; over `atomos-cryptography`'s module `tpm`, the one binding"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The TPM, through its module `tpm`, the one place atomos's code talks to
 # one (decision 0074); a key's public half and its signature in DER, and

@@ -38,7 +38,7 @@ forks: `atomos-event-loop` is calloop adopted, trimmed to the `Generic`,
 timer, signal, ping and bounded channel sources the compositor and
 `atomos-wayland` use, on `atomos-syscall`'s epoll, timerfd, signalfd and
 eventfd, without tracing, and
-watched upstream through `ci/adopted.tsv`. A dispatch of a ready
+watched upstream through the origin its manifest declares. A dispatch of a ready
 descriptor makes two system calls where calloop's made five, and its
 timers fire as early as calloop's
 (measurement 0137).
@@ -83,7 +83,27 @@ Line counts are of the 51.2 trees, as the desktop research measured them
 **The commit.** Smithay `master` at
 `c132890145517efe8a114767357afa392b7862dc` of 2026-12-17: 112,543 lines,
 MIT, copyright 2017 Victor Berger and Victoria Brekenfeld and the
-contributors.
+contributors. Where each file of `atomos-wayland` comes from -- the Smithay
+file it follows, or atomos's own -- is the crate's `ATTRIBUTION.md` (its
+`## Files`), not this page; the crate's manifest declares the commit taken
+and followed, and `ci/adopted/smithay.sha256` keeps the followed files'
+digests at it (CONTRIBUTING §5d rule 47, C-ORIGIN-1).
+
+**Upstream's commits read since** (decision 0112 point 3; archreview-r29
+and r38, strand W2, recorded by block originmanifest on 2026-12-24): the
+eleven commits of Smithay's `master` after c1328901 up to
+`907cdaa774f9d7d62a2767a4de98bd4c6780df12` (2026-12-21) were read; none
+changes what atomos took, and the version followed stays c1328901 until the
+watch (01-onewatch) moves it.
+
+| Commit | Subject | A followed file | What it means here |
+| --- | --- | --- | --- |
+| 03168042 | Don't stop the event loop if accepting a client fails | `src/wayland/socket.rs` | Done differently already: the socket pauses and backs off (F-3). |
+| 652cc917 | Accept `AsRef<OsStr>` in `ListeningSocketSource::with_name()` | `src/wayland/socket.rs` | An interface's signature; atomos names its sockets itself. Nothing to take. |
+| ffdc3749 | Skip the popup pre-commit check once the `xdg_popup` is destroyed | `src/wayland/shell/xdg/mod.rs` | Not affected: a destroyed popup leaves the shell's list and unmaps its surface; GTK 4's hide sequence served (r29, r38). |
+| 74010009 | Add `SessionLockHandler::lock_destroyed()` | none (`session_lock` is atomos's own) | The behaviour is there (`lock_abandoned`). |
+| 08bb2aea | gles: validate cached shm texture format | none (the renderer is not adopted) | Done in atomos-compositor: a texture's size and format compared. |
+| ac5991ed, d46053bd, ec18b193, 614baab0, 5470feec, 907cdaa7 | drm-lease, X11, winit and drm-extras | none | Not adopted. |
 
 **How it was taken.** The adoption is a rewrite along Smithay's design, not a
 copy. Smithay's module boundaries, its delegation of `wayland-server`'s
@@ -105,8 +125,9 @@ dispatch to per-protocol state types, and its handler traits stay. Changed:
 
 The upstream modules adopted are 11,407 lines: ten of 10,176, and
 `selection/data_device` of 1,231. The adopted source is 5,725 lines with
-its unit tests, and its protocol tests another 4,730. Every source file
-names its origin in its header. These counts are of block DESK-2; block D-3 added the seat
+its unit tests, and its protocol tests another 4,730. Every file taken
+from Smithay names its origin in its header; atomos's own files carry the
+licence line alone. These counts are of block DESK-2; block D-3 added the seat
 (`wayland/seat/`, rewritten, the table's row).
 
 | Smithay | The adopted code | Why |

@@ -13,6 +13,9 @@ description = "The one entry to the workspace's own tasks, run as `cargo xtask`:
 [package.metadata.atomos]
 host = "tool"
 
+[package.metadata.atomos.origin]
+kind = "own"
+
 [[bin]]
 name = "atomos-xtask"
 path = "src/main.rs"

@@ -8,6 +8,16 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The polkit authentication agent's model, without a screen: polkit's agent helper protocol, a request judged and bounded, the identities named and GNOME Shell's authentication conversation"
 
+[package.metadata.atomos.origin]
+kind = "ported"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
+licence = "GPL-2.0-or-later"
+name = "gnome-shell"
+source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
+version = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
+
 [dependencies]
 # An account's line of passwd(5), read by the one reader of it (decision
 # 0290).
