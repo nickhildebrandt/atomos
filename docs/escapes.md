@@ -5,9 +5,12 @@ entry here ([CONTRIBUTING §7a](../CONTRIBUTING.md#7a-the-test-strategy),
 rule 14; [decision
 0259](decisions/0259-the-test-strategy-requirements-traced-designed-judged.md)):
 found on the test laptop, in stage 3 for a defect stage 2 should have
-found, by the owner, or in a released image. An entry is written in the
+found, by the owner, in a released image, or by the sanitizers on the
+router's VM -- a row of Rust's code in `ci/sanitizer-finds.tsv`, undefined
+behaviour stage 2's tests ran past. An entry is written in the
 block that mends the defect, and that block adds the gate that would have
-caught it. A defect a stage finds that it is meant to find is no escape.
+caught it -- for a sanitizer's find, the regression test it names in
+`ci/sanitizer-regressions.tsv`, without which the find's row stays. A defect a stage finds that it is meant to find is no escape.
 
 The ledger answers one question for the strategy itself: which kind of
 gap lets defects through, and is it closing. Its measure is the escapes
