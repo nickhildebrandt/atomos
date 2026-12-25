@@ -79,6 +79,7 @@ source that owes them named in the inventory.
 | TEST | The test tooling | `REQ-TEST-<n>` | -- | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace` |
 | SIMULATION | The deterministic simulation that tests atomos's own distributed protocol logic: schedules drawn from a seed, clocks, faults and partitions | `REQ-SIMULATION-<n>` | [simulation.md](simulation.md) | `crates/atomos-testkit/src/simulation.rs` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
+| DISPLAY | The displays: which set of monitors a machine has, the configuration each set is shown in and who decides which part of it, how a change of the set is settled, where the windows go, how a change by hand is confirmed, and the scale each monitor is drawn at | `REQ-DISPLAY-<n>` | [displays.md](displays.md) | `atomos-monitor`, `atomos-display-scale` |
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 
@@ -546,7 +547,6 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/login_daemon.rs | critical | M22.16; M22.17 | the login daemon's connection the greeter is handed, made by the compositor as its session's leader; a connection to another peer hands the person's password to it |
 | crates/atomos-compositor/src/logind.rs | critical | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md); REQ-PERM-100; REQ-PERM-101 | every input and display device taken from logind |
 | crates/atomos-compositor/src/main.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | the program's options and start |
-| crates/atomos-compositor/src/monitor/ | major | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | a monitor as configured, without a device; a fault is a wrong mode, visible |
 | crates/atomos-compositor/src/paint.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | draws one frame of what the desktop places; what is placed while locked is the desktop's |
 | crates/atomos-compositor/src/scene/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | what a frame shows and its damage; a fault is a stale region, visible |
 | crates/atomos-compositor/src/screen_lock.rs | critical | M22.5; M22.109; REQ-LOGIN-73; REQ-LOGIN-74 | when the screen locks, before sleep included, and what logind is told; a missed lock leaves the session open |
@@ -837,6 +837,7 @@ at the rates that measurement assumes.
 | crates/atomos-dhcp/src/option.rs | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | each option's reader and writer; a misread is refused |
 | crates/atomos-dhcp/src/privacy.rs | critical | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); Q-539 | what a machine tells each network about itself by whose network it is; a fault discloses the machine's identity to a foreign network |
 | crates/atomos-dhcp/src/search.rs | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); [0271](../decisions/0271-dns-s-wire-format-read-once.md) | option 119's compressed search domains; a misread is refused |
+| crates/atomos-display-scale/ | major | REQ-DISPLAY-12 | the one type of a monitor's scale and the arithmetic it is drawn by; a fault draws a monitor at a wrong size or a pixel off, visible |
 | crates/atomos-dns/ | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | DNS's wire format read once, from any bytes |
 | crates/atomos-dns/src/lib.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | the crate's surface |
 | crates/atomos-dns/src/message.rs | major | [0271](../decisions/0271-dns-s-wire-format-read-once.md) | a message read totally from outside bytes and written whole; a misread is refused |
@@ -1353,6 +1354,18 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/users.rs | critical | CONTRIBUTING §5b; [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md); REQ-PERM-6; REQ-PERM-11; REQ-PERM-12; REQ-PERM-14 | the people who may log in, their groups and keys; a fault grants a group or a key |
 | crates/atomos-modules/src/wireguard.rs | critical | Q-017; Q-132 | the devices that may join a network from anywhere; a fault admits a device |
 | crates/atomos-modules/src/zfs.rs | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); [0056](../decisions/0056-the-build-sandbox-a-central-facility.md); REQ-SIGN-33; REQ-SIGN-37; REQ-LOGIN-64 | OpenZFS's module built against the image's kernel and signed with the db key; a fault ships an unsigned module or a pool the kernel cannot read |
+| crates/atomos-monitor/ | major | [0341](../decisions/0341-every-set-of-monitors-remembered.md) | the monitors' decisions without a device, which the compositor applies; a fault is a wrong configuration, visible and recoverable |
+| crates/atomos-monitor/src/arrangement.rs | critical | REQ-DISPLAY-4; REQ-DISPLAY-10 | where the monitors stand beside one another, kept without a scale; a fault leaves a monitor apart or overlapping, a window out of reach |
+| crates/atomos-monitor/src/configuration.rs | major | REQ-DISPLAY-7 | the machine's layout and a person's preferences joined, and a configuration asked for checked whole; a fault is a wrong configuration, visible |
+| crates/atomos-monitor/src/edid.rs | major | REQ-DISPLAY-1; CONTRIBUTING §7 | a monitor's EDID read, input from outside the machine; a misread names a monitor wrongly, visibly |
+| crates/atomos-monitor/src/file.rs | major | REQ-DISPLAY-10 | the one form the monitors' files are written and read in; a fault refuses a file, said |
+| crates/atomos-monitor/src/layout.rs | major | REQ-DISPLAY-2; REQ-DISPLAY-9 | the machine's layout of each set, remembered, and the order of fallbacks; a fault shows a set in another layout, visibly |
+| crates/atomos-monitor/src/lib.rs | major | REQ-DISPLAY-1; REQ-DISPLAY-3; REQ-DISPLAY-11 | the crate's surface, a monitor's identity, the mode and scale chosen for it and the scales offered; a fault is a wrong mode or scale, visible |
+| crates/atomos-monitor/src/places.rs | critical | REQ-DISPLAY-6 | every window's place kept per set and returned; a fault leaves a window off every screen |
+| crates/atomos-monitor/src/preference.rs | major | REQ-DISPLAY-3 | each person's scales and primary per set; a fault is a wrong scale or primary, visible |
+| crates/atomos-monitor/src/set.rs | major | REQ-DISPLAY-1 | a set of monitors recognised by who they are; a fault takes one set for another, visibly |
+| crates/atomos-monitor/src/settling.rs | critical | REQ-DISPLAY-5 | arrivals and departures settled before anything moves; a fault moves every window for a link that bounced |
+| crates/atomos-monitor/src/trial.rs | major | REQ-DISPLAY-8 | a change by hand taken back unless confirmed; a fault keeps a change the person could not see to confirm, until changed again |
 | crates/atomos-motion/ | minor | [0257](../decisions/0257-the-desktop-s-one-motion.md) | the desktop's one duration, pulse and curves, cosmetic |
 | crates/atomos-mounts/ | major | CONTRIBUTING §5a | the kernel's mount table read by one pure parser; a misread lists a mount wrongly, visibly |
 | crates/atomos-multiprecision/ | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); [0106](../decisions/0106-the-calculator-counts-with-mpfr.md) | GMP, MPFR and MPC behind a safe interface for the Calculator; a fault is a wrong number or a crash, visible |

@@ -429,12 +429,18 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # feature).
 atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # The machine's keyboard layout, its input devices' keys, the theme's
-# pointer image, a monitor's EDID, udev's events and the firmware's logo,
-# as the compositor reads them (`read_keyboard_layout`,
-# `read_key_capabilities`, `read_cursor`, `read_edid`, `read_udev_event`,
-# `decode_firmware_logo`); and the compositor's desktop, driven by a
-# client's requests (`drive_compositor`).
+# pointer image, udev's events and the firmware's logo, as the compositor
+# reads them (`read_keyboard_layout`, `read_key_capabilities`,
+# `read_cursor`, `read_udev_event`, `decode_firmware_logo`); and the
+# compositor's desktop, driven by a client's requests (`drive_compositor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
+# A monitor's EDID, the machine's monitor layouts and a person's monitor
+# preferences, as the compositor reads them (`read_edid`,
+# `read_monitor_layouts`, `read_monitor_preferences`; decision 0341).
+atomos-monitor = { path = "../crates/atomos-monitor" }
+# A monitor's scale, as an output and the theme's pointer take it
+# (`read_cursor`, `drive_compositor`).
+atomos-display-scale = { path = "../crates/atomos-display-scale" }
 # A Wayland protocol's XML, read and generated as the protocols' checked-in
 # code is (`read_wayland_protocol`, roadmap M22.74).
 atomos-wayland-scanner = { path = "../crates/atomos-wayland-scanner" }
@@ -1331,6 +1337,14 @@ path = "targets/read_drm_events.rs"
 [[bin]]
 name = "read_edid"
 path = "targets/read_edid.rs"
+
+[[bin]]
+name = "read_monitor_layouts"
+path = "targets/read_monitor_layouts.rs"
+
+[[bin]]
+name = "read_monitor_preferences"
+path = "targets/read_monitor_preferences.rs"
 
 [[bin]]
 name = "read_udev_event"

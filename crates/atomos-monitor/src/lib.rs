@@ -1,10 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A monitor as the compositor configures it, without a device: who it is,
-//! which of its modes is shown, at which scale, and which monitor is the
-//! one the desktop is shown on -- the decisions of Mutter's `MetaMonitor`
-//! and `MetaMonitorConfigManager` that need no kernel, kept pure so that
-//! every one of them is tested here.
+//! The monitors of a machine as the compositor configures them, without a
+//! device: who each is, which of its modes is shown, at which scale, which
+//! monitor the desktop is shown on, and -- decision 0341 -- every set of
+//! monitors remembered with its arrangement and the places of its windows,
+//! so that a dock, a lid or a monitor waking restores everything. The
+//! decisions of Mutter's `MetaMonitor`, `MetaMonitorConfigManager` and
+//! `MetaMonitorConfigStore`, and of `KWin`'s `OutputConfigurationStore`,
+//! that need no kernel, kept pure so that every one of them is tested here;
+//! the compositor reads the device and applies what they answer, and the
+//! Settings' Displays page asks the compositor for the same values.
+//!
+//! - [`edid`]: a monitor's EDID read.
+//! - [`set`]: a set of monitors recognised by who they are, the connector
+//!   only between monitors alike in every other word.
+//! - [`arrangement`]: where the monitors stand beside one another, written
+//!   without a scale, and laid out in logical pixels for a person's scales.
+//! - [`layout`]: the machine's part of a set's configuration -- the monitors
+//!   shown, their modes, rotations and arrangement -- remembered per set
+//!   (decision 0294 point 5).
+//! - [`preference`]: each person's part -- each monitor's scale, and each
+//!   set's primary monitor.
+//! - [`configuration`]: the two joined into what is shown, and a
+//!   configuration asked for parted into them again.
+//! - [`settling`]: arrivals and departures settled before anything moves.
+//! - [`places`]: which window was on which monitor and workspace, kept per
+//!   set and returned when the set returns.
+//! - [`trial`]: a change made by hand, taken back unless it is confirmed.
+//!
+//! A scale is `atomos-display-scale`'s [`Scale`], the one type of it that
+//! the compositor draws at and tells its clients; which scales a monitor
+//! may have ([`offered_scales`]) and which it is given where no person set
+//! one ([`choose_scale`]) are decided here.
 //!
 //! **The mode** is the monitor's preferred one, as the kernel marks it from
 //! its EDID: a panel's native mode. Where the kernel marks none -- modes
@@ -33,16 +60,39 @@
 //! connected, the first connected monitor in the device's order otherwise
 //! ([`primary`]).
 
+#![forbid(unsafe_code)]
+
+use atomos_display_scale::Scale;
+
+pub mod arrangement;
+pub mod configuration;
 pub mod edid;
+mod file;
+pub mod layout;
+pub mod places;
+pub mod preference;
+pub mod set;
+pub mod settling;
+pub mod trial;
 
-use atomos_wayland::output::Scale;
+/// Moves the entry at `at` of `list` to its front, as the most recently
+/// used; nothing where there is none.
+fn to_front<T>(list: &mut Vec<T>, at: Option<usize>) {
+    if let Some(entry) = at.map(|at| list.remove(at)) {
+        list.insert(0, entry);
+    }
+}
 
-/// What identifies a monitor across plugging and replugging (R22.41): its
-/// connector, maker, product and serial number. Two monitors alike in all
-/// but the connector are two monitors.
+/// A monitor connected to a connector: its connector, maker, product and
+/// serial number. Two monitors alike in all but the connector are two
+/// monitors. Which set of monitors a machine has is recognised from these
+/// by [`set::recognise`], which leaves the connector out wherever the
+/// maker, product and serial already tell a monitor apart (R22.41 as
+/// decision 0341 amends it).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Identity {
-    /// The connector's name, `eDP-1`.
+    /// The connector's name, `eDP-1`: one place on the machine, a second
+    /// device's connectors named with their device.
     pub connector: String,
     /// The maker's PNP ID, where the EDID says it.
     pub manufacturer: Option<String>,
@@ -139,6 +189,24 @@ pub const MINIMUM_LOGICAL_AREA: u32 = 800 * 480;
 /// the upper a size that is no size.
 const PLAUSIBLE_DENSITY: std::ops::RangeInclusive<f64> = 50.0..=1000.0;
 
+/// The scales a monitor showing `size` pixels may be shown at: 1, and
+/// each exact scale up to 4 ([`Scale::logical`]) that leaves a whole
+/// logical size of at least [`MINIMUM_LOGICAL_AREA`], smallest first --
+/// what the Displays page offers, and every scale [`choose_scale`] can
+/// answer.
+#[must_use]
+pub fn offered_scales(size: (u32, u32)) -> Vec<Scale> {
+    (Scale::ONE.in_120ths()..=Scale::LARGEST.in_120ths())
+        .filter_map(Scale::from_120ths)
+        .filter(|scale| {
+            *scale == Scale::ONE
+                || scale.logical(size).is_some_and(|(width, height)| {
+                    u64::from(width) * u64::from(height) >= u64::from(MINIMUM_LOGICAL_AREA)
+                })
+        })
+        .collect()
+}
+
 /// The scale a monitor of `size` pixels and `size_millimetres` is shown
 /// at, `built_in` where it is the machine's own panel: of the exact scales
 /// from 1 to 4 -- whole 120ths that leave its logical size whole -- that
@@ -160,20 +228,12 @@ pub fn choose_scale(
     } else {
         DESK_DENSITY
     };
-    let (width, height) = (u32::from(size.0) * 120, u32::from(size.1) * 120);
     let mut best = (Scale::ONE, apart(density, target));
-    for scale in 121..=480_u32 {
-        // Whole logical pixels: width * 120 / scale.
-        if width % scale != 0 || height % scale != 0 {
-            continue;
-        }
-        if (width / scale) * (height / scale) < MINIMUM_LOGICAL_AREA {
-            continue;
-        }
-        let seen = density * 120.0 / f64::from(scale);
+    for scale in offered_scales((u32::from(size.0), u32::from(size.1))) {
+        let seen = density * 120.0 / f64::from(scale.in_120ths());
         let distance = apart(seen, target);
         if distance < best.1 {
-            best = (Scale::from_120ths(scale).unwrap_or(Scale::ONE), distance);
+            best = (scale, distance);
         }
     }
     best.0
@@ -224,7 +284,9 @@ mod tests {
     use proptest::prelude::{any, prop, proptest};
 
     use super::edid::{Edid, Timing};
-    use super::{Candidate, Identity, Scale, choose_mode, choose_scale, density, primary};
+    use super::{
+        Candidate, Identity, Scale, choose_mode, choose_scale, density, offered_scales, primary,
+    };
 
     fn in_120ths(value: u32) -> Scale {
         Scale::from_120ths(value).expect("a scale")
@@ -239,6 +301,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-DISPLAY-11. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_preferred_mode_is_shown_however_large_or_fast_the_others() {
         let modes = [
@@ -250,6 +313,7 @@ mod tests {
         assert_eq!(choose_mode(&modes, None), Some(1));
     }
 
+    /// Verifies: REQ-DISPLAY-11. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn without_a_preferred_mode_the_largest_then_the_fastest_is_shown() {
         let modes = [
@@ -262,6 +326,7 @@ mod tests {
         assert_eq!(choose_mode(&[], None), None);
     }
 
+    /// Verifies: REQ-DISPLAY-11. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn without_the_kernel_s_mark_the_edid_s_preferred_timing_is_shown() {
         // 1920x1200 at 59.95 Hz: 154 MHz over 2080 by 1235.
@@ -295,6 +360,7 @@ mod tests {
         assert_eq!(choose_mode(&modes, Some(&interlaced)), Some(0));
     }
 
+    /// Verifies: REQ-DISPLAY-11. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn an_interlaced_mode_is_shown_only_where_there_is_no_other() {
         let interlaced = Candidate {
@@ -308,6 +374,7 @@ mod tests {
         assert_eq!(choose_mode(&[interlaced], None), Some(0));
     }
 
+    /// Verifies: REQ-DISPLAY-11. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_laptop_panel_is_scaled_to_about_135_pixels_an_inch() {
         // 14 inches of 1920x1080 is 158 dpi, which asks for 1.169: 1.2
@@ -334,6 +401,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DISPLAY-11. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_desk_monitor_is_scaled_to_about_110_pixels_an_inch() {
         // 27 inches: 2560x1440 (109 dpi) stays at 1, 3840x2160 (163 dpi)
@@ -358,6 +426,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DISPLAY-11. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_scale_never_leaves_less_than_800_by_480_logical_pixels() {
         // A small, dense panel: 1280x800 on 100 by 62 millimetres is 326
@@ -369,6 +438,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DISPLAY-11. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_size_that_cannot_be_trusted_leaves_the_scale_at_one() {
         for size in [
@@ -392,6 +462,24 @@ mod tests {
         assert_eq!(density((1920, 1080), Some((16, 9))), None);
     }
 
+    /// Verifies: REQ-DISPLAY-11. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_scales_offered_are_1_and_each_exact_one_leaving_the_minimum() {
+        let offered = |size| -> Vec<u32> {
+            offered_scales(size)
+                .into_iter()
+                .map(Scale::in_120ths)
+                .collect()
+        };
+        // 1600x1000 at 2 is 800x500; at 2.083 (250 120ths) it is 768x480,
+        // whole but below the minimum, as is every larger exact scale; at
+        // 1.067 (128) it is not whole.
+        assert_eq!(offered((1600, 1000)), [120, 125, 150, 160, 192, 200, 240]);
+        // A size below the minimum keeps 1 alone.
+        assert_eq!(offered((640, 480)), [120]);
+    }
+
+    /// Verifies: REQ-DISPLAY-3. Technique: partition. Oracle: specification.
     #[test]
     fn the_built_in_panel_is_shown_first_and_the_first_monitor_otherwise() {
         assert_eq!(primary(&[false, true, true]), Some(1));
@@ -399,6 +487,7 @@ mod tests {
         assert_eq!(primary(&[]), None);
     }
 
+    /// Verifies: REQ-DISPLAY-1. Technique: partition. Oracle: specification.
     #[test]
     fn a_monitor_is_identified_by_its_connector_maker_product_and_serial() {
         let edid = Edid {
@@ -430,6 +519,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-DISPLAY-11. Technique: property. Oracle: invariant.
         #[test]
         fn every_scale_chosen_leaves_a_whole_logical_size_of_the_minimum_area(
             width in 640_u16..8000,

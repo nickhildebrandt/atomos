@@ -83,6 +83,7 @@ use std::os::fd::AsFd as _;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Texture};
 use atomos_journal::Priority;
 use atomos_wayland::access::{self, ClientAccess, Privilege};
@@ -97,7 +98,7 @@ use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
-use atomos_wayland::output::{Output, Scale};
+use atomos_wayland::output::Output;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
@@ -2544,7 +2545,7 @@ mod tests {
                     refresh: 60_000,
                 },
                 transform: Transform::Normal,
-                scale: atomos_wayland::output::Scale::ONE,
+                scale: atomos_display_scale::Scale::ONE,
                 location: Point::default(),
             },
         );

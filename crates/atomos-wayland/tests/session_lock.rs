@@ -8,9 +8,10 @@
 
 mod common;
 
+use atomos_display_scale::Scale;
 use atomos_wayland::access::Access;
 use atomos_wayland::geometry::Size;
-use atomos_wayland::output::{Scale, State};
+use atomos_wayland::output::State;
 use atomos_wayland::quota;
 use atomos_wayland::session_lock::SessionLockHandler;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1;

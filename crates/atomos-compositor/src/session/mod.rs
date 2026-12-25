@@ -2658,8 +2658,8 @@ pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_F
 
 #[cfg(test)]
 mod tests {
+    use atomos_display_scale::Scale;
     use atomos_journal::Priority;
-    use atomos_wayland::output::Scale;
 
     use super::{Head, Output, laid_out};
 
