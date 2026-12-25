@@ -143,7 +143,7 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
             "CVE-2026-2 openssl critical unfixed - urgent",
             "CVE-2024-6387 openssh high fixable 1:9.7p1-7 urgent",
             "CVE-2026-3 linux medium fixable 6.12.58-1",
-            "CVE-2026-4 busybox unknown fixable 1:1.37.0-7",
+            "CVE-2026-4 dbus unknown fixable 1.16.2-3",
             "CVE-2026-5 golang-1.24 medium fixable 1.24.6-1",
             "CVE-2026-6 zfs-linux medium fixable 2.4.6",
             "CVE-2008-3844 openssh negligible unfixed -",
@@ -189,7 +189,7 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
             "known-vulnerability CVE-2026-2 openssl 3.5.1-1",
             "known-vulnerability CVE-2024-6387 openssh 1:9.2p1-2",
             "vulnerable-package linux 6.12.57-1",
-            "vulnerable-package busybox 1:1.37.0-6",
+            "vulnerable-package dbus 1.16.2-2",
             "vulnerable-package golang-1.24 1.24.4-1",
             "vulnerable-package zfs-linux 2.4.5",
             "vulnerable-package cggmp21 0.3.0",
@@ -295,7 +295,7 @@ fn a_finding_carries_what_every_feed_says_of_it() {
     );
     assert_eq!(
         osv_alone.description,
-        "busybox's wget follows a redirect to a file."
+        "dbus-daemon lets one connection hold another's file descriptors."
     );
 
     // The report names its feeds by their digests: a scan pinned to them
