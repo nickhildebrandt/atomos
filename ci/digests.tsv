@@ -66,6 +66,7 @@ crates/atomos-password-policy/src/blocklist.rs	content	a password in its normal 
 crates/atomos-pdf-lab/src/manifest.rs	content	a corpus file's own bytes, the SHA-256 the corpus table pins it by and the store keeps it under
 crates/atomos-pools/src/labels.rs	standard	OpenZFS's label checksum: the block with its own place as the verifier
 crates/atomos-recipe/src/value.rs	content	a source's bytes, one value, held to the SHA-256 its recipe pins it by
+crates/atomos-rollout/src/plan.rs	content	a wave plan's text, its own bytes, which a signature and the version's manifest name the plan by
 crates/atomos-s3-generator/src/pins.rs	content	a model file's bytes, as its pin names them
 crates/atomos-s3/src/chunked/chain.rs	standard	AWS SigV4's aws-chunked signing: the digests of a chunk's data and of the trailer's lines, in the string to sign it fixes for each
 crates/atomos-s3/src/signature/canonical.rs	standard	AWS SigV4: the canonical request's digest, in the string to sign

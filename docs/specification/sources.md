@@ -268,6 +268,7 @@ source added after it is entered by the block that adds it.
 | [0330](../decisions/0330-the-camera-s-video-encoder-chosen-by-the-machine.md) | amended 2026-12-24 | in force | R6.1, R22.17, R22.18, R22.20, R22.22 |
 | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md) | - | in force | owed: FORMAT, DEP |
 | [0357](../decisions/0357-the-archive-mirror-is-the-build-machine-s.md) | - | in force | none: no page states the archive mirror's requirements yet; owed to the build's and the documentation's pages (mirrorrace, M15.58) |
+| [0359](../decisions/0359-the-wave-plan-as-data.md) | - | in force | REQ-UPDATE-215, REQ-UPDATE-216, REQ-UPDATE-217, REQ-UPDATE-224, REQ-UPDATE-225 |
 
 ## Settled questions
 
@@ -655,9 +656,9 @@ source added after it is entered by the block that adds it.
 | Q-380 | - | in force | REQ-CONFIG-368, REQ-FLEET-72 |
 | Q-381 | amended by Q-620 | in force | REQ-DEP-33, REQ-DEP-34, REQ-IDENTITY-18, REQ-SIGN-117 |
 | Q-382 | - | superseded by Q-491 | REQ-FLEET-285, REQ-FLEET-286, REQ-FLEET-311, REQ-IDENTITY-17 |
-| Q-383 | - | in force | REQ-SIGN-97, REQ-SIGN-98, REQ-UPDATE-22, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-56, REQ-UPDATE-74, REQ-UPDATE-78, REQ-UPDATE-153, REQ-VAULT-122 |
+| Q-383 | - | in force | REQ-SIGN-97, REQ-SIGN-98, REQ-UPDATE-22, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-56, REQ-UPDATE-74, REQ-UPDATE-78, REQ-UPDATE-153, REQ-UPDATE-216, REQ-VAULT-122 |
 | Q-384 | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-FLEET-22, REQ-IDENTITY-255, REQ-PERM-144, REQ-VAULT-178, REQ-VAULT-179, REQ-VAULT-180, REQ-VAULT-209, REQ-VAULT-210, REQ-VAULT-211, REQ-VAULT-213, REQ-VAULT-214, REQ-VAULT-216, REQ-VAULT-217 |
-| Q-385 | - | in force | REQ-DEP-34, REQ-FLEET-284, REQ-UPDATE-151 |
+| Q-385 | - | in force | REQ-DEP-34, REQ-FLEET-284, REQ-UPDATE-151, REQ-UPDATE-215 |
 | Q-386 | amended by Q-438 | in force | REQ-BACKUP-26, REQ-BACKUP-27, REQ-BACKUP-28, REQ-BACKUP-29, REQ-BACKUP-116, REQ-CLUSTER-16, REQ-FLEET-257, REQ-TEST-155, REQ-TEST-156, REQ-TEST-514, REQ-TEST-515 |
 | Q-387 | amended 2026-12-20 | in force | REQ-BACKUP-20, REQ-BACKUP-21, REQ-BACKUP-22, REQ-BACKUP-58, REQ-STORAGE-308 |
 | Q-388 | - | in force | REQ-OBSERVE-157, REQ-OBSERVE-158, REQ-OBSERVE-180, REQ-OBSERVE-182 |
@@ -1933,7 +1934,7 @@ source added after it is entered by the block that adds it.
 | M9.17 | amended 2026-12-16 | in force | REQ-FLEET-53, REQ-FLEET-61, REQ-FLEET-62, REQ-FLEET-64, REQ-FLEET-74, REQ-FLEET-282, REQ-FLEET-283 |
 | M9.18 | - | in force | REQ-BACKUP-140, REQ-FLEET-54 |
 | M9.19 | amended 2026-12-23 | in force | REQ-FLEET-113, REQ-UPDATE-22, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-56, REQ-UPDATE-57, REQ-UPDATE-67, REQ-UPDATE-68, REQ-UPDATE-78, REQ-UPDATE-83, REQ-UPDATE-209, REQ-VAULT-122 |
-| M9.20 | amended 2026-12-20 | in force | REQ-FLEET-284, REQ-UPDATE-151 |
+| M9.20 | amended 2026-12-25 | in force | REQ-FLEET-284, REQ-UPDATE-151, REQ-UPDATE-215, REQ-UPDATE-217, REQ-UPDATE-224 |
 | M9.21 | amended 2026-12-16 | superseded by Q-491 | REQ-FLEET-285, REQ-FLEET-286, REQ-FLEET-311 |
 | M9.22 | amended 2026-12-23 | in force | REQ-FIREWALL-192, REQ-UPDATE-145 |
 | M9.23 | amended 2026-12-20 | in force | REQ-BUILD-397, REQ-CLUSTER-69, REQ-CLUSTER-294, REQ-FLEET-45, REQ-FLEET-91, REQ-FLEET-108, REQ-FLEET-114, REQ-FLEET-287, REQ-FLEET-288 |
@@ -1976,8 +1977,8 @@ source added after it is entered by the block that adds it.
 | M9.60 | - | in force | REQ-FLEET-113, REQ-FLEET-247, REQ-FLEET-248, REQ-FLEET-284, REQ-UPDATE-155 |
 | M9.61 | amended 2026-12-23 | in force | REQ-FLEET-115, REQ-FLEET-249, REQ-IMAGE-278 |
 | M9.62 | - | in force | REQ-SIGN-151, REQ-UPDATE-156 |
-| M9.63 | - | in force | REQ-CONFIG-494, REQ-CONFIG-495, REQ-CONFIG-496, REQ-CONFIG-497, REQ-UPDATE-154 |
-| M9.64 | - | in force | REQ-FLEET-277, REQ-FLEET-284, REQ-UPDATE-152, REQ-UPDATE-153 |
+| M9.63 | - | in force | REQ-CONFIG-494, REQ-CONFIG-495, REQ-CONFIG-496, REQ-CONFIG-497, REQ-UPDATE-154, REQ-UPDATE-225 |
+| M9.64 | amended 2026-12-25 | in force | REQ-FLEET-277, REQ-FLEET-284, REQ-UPDATE-152, REQ-UPDATE-153, REQ-UPDATE-216, REQ-UPDATE-225 |
 | M9.65 | - | in force | REQ-UPDATE-50, REQ-UPDATE-51, REQ-UPDATE-52 |
 | M9.66 | - | in force | REQ-FLEET-250, REQ-UPDATE-157 |
 | M9.67 | - | in force | REQ-FLEET-251, REQ-FLEET-252, REQ-FLEET-253, REQ-FLEET-254, REQ-SIGN-76, REQ-VAULT-123 |
@@ -2353,7 +2354,7 @@ source added after it is entered by the block that adds it.
 | M16.4 | amended 2026-12-20 | in force | REQ-UPDATE-182 |
 | M16.5 | amended 2026-12-20 | in force in part; superseded in part by M19.38 | REQ-CLUSTER-210, REQ-CLUSTER-211, REQ-CLUSTER-212, REQ-CLUSTER-213 |
 | M16.6 | amended 2026-12-23 | in force | REQ-FLEET-151, REQ-FLEET-152 |
-| M16.7 | amended 2026-12-20 | in force | REQ-CLUSTER-214, REQ-CLUSTER-215, REQ-CLUSTER-216, REQ-CLUSTER-217, REQ-UPDATE-173, REQ-UPDATE-174, REQ-UPDATE-175 |
+| M16.7 | amended 2026-12-20 | in force | REQ-CLUSTER-214, REQ-CLUSTER-215, REQ-CLUSTER-216, REQ-CLUSTER-217, REQ-UPDATE-173, REQ-UPDATE-174, REQ-UPDATE-175, REQ-UPDATE-224 |
 | M16.8 | amended 2026-12-22 | in force | REQ-CLUSTER-218, REQ-CLUSTER-219, REQ-CLUSTER-220, REQ-CLUSTER-221, REQ-CLUSTER-222, REQ-CLUSTER-223, REQ-CLUSTER-224, REQ-FLEET-118, REQ-FLEET-119, REQ-FLEET-273 |
 | M16.9 | amended 2026-12-21 | in force | REQ-CLUSTER-225, REQ-CLUSTER-226, REQ-CLUSTER-227, REQ-CLUSTER-228, REQ-CLUSTER-229, REQ-CLUSTER-230, REQ-CLUSTER-231 |
 | M16.10 | amended 2026-12-20 | in force | REQ-CLUSTER-78, REQ-CLUSTER-79, REQ-CLUSTER-80, REQ-CLUSTER-81, REQ-CLUSTER-82, REQ-UPDATE-176 |
@@ -2985,6 +2986,7 @@ source added after it is entered by the block that adds it.
 | CONTRIBUTING §14a "Only a machine that needs configuration fails for the want of it" | - | in force | REQ-IMAGE-14, REQ-TEST-5 |
 | CONTRIBUTING §14b | - | in force | REQ-BUILD-83, REQ-BUILD-113, REQ-BUILD-334, REQ-CONFIG-20, REQ-CONFIG-21, REQ-CONFIG-27, REQ-CONFIG-28 |
 | CONTRIBUTING §15 | amended 2026-12-24 | in force | REQ-BOOT-29, REQ-BOOT-61, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-148, REQ-BOOT-208, REQ-BUILD-72, REQ-BUILD-83, REQ-BUILD-84, REQ-BUILD-85, REQ-BUILD-86, REQ-BUILD-87, REQ-BUILD-88, REQ-BUILD-89, REQ-BUILD-90, REQ-BUILD-91, REQ-BUILD-92, REQ-BUILD-93, REQ-BUILD-94, REQ-BUILD-95, REQ-BUILD-96, REQ-BUILD-97, REQ-BUILD-98, REQ-BUILD-99, REQ-BUILD-181, REQ-BUILD-459, REQ-BUILD-597, REQ-CI-349, REQ-CI-350, REQ-CI-482, REQ-CI-483, REQ-CI-525, REQ-CI-527, REQ-CONFIG-20, REQ-CONFIG-28, REQ-SEC-37, REQ-SEC-44, REQ-SEC-46, REQ-SEC-47, REQ-SEC-57, REQ-SIGN-33, REQ-SIGN-35, REQ-STORAGE-1, REQ-STORAGE-2, REQ-STORAGE-3, REQ-STORAGE-15, REQ-STORAGE-18, REQ-STORAGE-24, REQ-STORAGE-26, REQ-STORAGE-31, REQ-TEST-6, REQ-TEST-7, REQ-TEST-8, REQ-TEST-9, REQ-TEST-10, REQ-TEST-11, REQ-TEST-12, REQ-TEST-13, R6.3, R22.34 |
+| CONTRIBUTING §11e | - | in force | REQ-UPDATE-216 |
 | CONTRIBUTING §16 | - | in force | none: process alone, how a contributor changes a rule |
 | [CONTRIBUTING, When this document is silent ...](../../CONTRIBUTING.md) | - | in force | none: process alone, how an agent decides where the rules are silent |
 | [CONTRIBUTING, Asking instead of guessing ...](../../CONTRIBUTING.md) | - | in force | none: process alone, how a question is asked and recorded |
