@@ -193,9 +193,10 @@ pub enum Error {
         #[source]
         why: crate::resolve::Error,
     },
-    /// The root could not be laid.
+    /// The root could not be laid, or the store, its recipes served only,
+    /// holds none ([`crate::facility::recipe`]).
     #[error("laying the Debian environment")]
-    Unlaid(#[source] atomos_modulekit::module::Error),
+    Unlaid(#[from] atomos_modulekit::module::Error),
     /// The root holds a package its list does not name.
     #[error(
         "the environment holds {0}, which the list of its packages does not name: it would be \
@@ -401,7 +402,8 @@ pub(crate) struct Laid {
 ///
 /// # Errors
 ///
-/// [`Error::Unresolved`], [`Error::Unlaid`] (what `lay` said), and
+/// [`Error::Unresolved`], [`Error::Unlaid`] (what `lay` said, or the store's
+/// refusal where its recipes are served only), and
 /// [`Error::Database`], [`Error::Unlisted`] or [`Error::Missing`] for a root
 /// that is not its list.
 pub(crate) fn kept_or_laid(

@@ -9,6 +9,7 @@ mod common;
 
 use std::fmt::Write as _;
 
+use atomos_recipe::key::Environment;
 use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::{Plan, Step};
 use atomos_recipe::toolchain::{self, BUILD, TARGET, Toolchain};
@@ -188,14 +189,15 @@ fn every_pass_for_the_target_is_built_by_the_tools_for_the_target() {
             ("PATH".to_owned(), toolchain::PATH.to_owned()),
             "{title}"
         );
+        // The check runs apart from the build, after its install.
         let checked = planned
-            .steps
+            .check
             .iter()
             .any(|step| step.to_string().contains("make check run-built-tests=yes"));
         assert_eq!(checked, title.starts_with("glibc, destination"), "{title}");
         // Only the line's root declares what it holds.
         assert_eq!(
-            planned.outputs.is_empty(),
+            planned.outputs.lines().is_empty(),
             !title.contains(", destination"),
             "{title}"
         );
@@ -229,10 +231,20 @@ fn the_line_s_root_is_proven_by_a_program_of_each_language() {
     }
 }
 
-/// The toolchain's key with `environment` and `epoch`.
-fn key(toolchain: &Toolchain, recipes: &[Recipe], environment: [u8; 32], epoch: &[u8]) -> [u8; 32] {
+/// The toolchain's key with the environment's output digest `environment`,
+/// a fixed description's, and `protocol`.
+fn toolchain_key(
+    toolchain: &Toolchain,
+    recipes: &[Recipe],
+    environment: [u8; 32],
+    protocol: [u8; 32],
+) -> [u8; 32] {
+    let environment = Environment {
+        output: environment,
+        description: [2; 32],
+    };
     toolchain
-        .key(recipes, &BASE, (&environment, epoch))
+        .key(recipes, &BASE, (&environment, &protocol))
         .expect("keyed")
 }
 
@@ -242,44 +254,46 @@ proptest! {
     #![proptest_config(atomos_testkit::properties::with_cases(32))]
 
     /// Requirement: the toolchain's key is a function of what makes its
-    /// bytes -- the Debian environment's key and the engine's epoch among
+    /// bytes -- the Debian environment's key and the protocol, the epoch of
+    /// the code that carries a plan out, among
     /// them -- and changes with each (brief gnupart, tests: "the key
     /// changes with each input"). Technique: property over random
-    /// environments and epochs. Oracle: equality of inputs.
+    /// environments and protocols. Oracle: equality of inputs.
     #[test]
-    fn the_toolchain_s_key_follows_its_environment_and_epoch(
+    fn the_toolchain_s_key_follows_its_environment_and_protocol(
         one in any::<[u8; 32]>(),
         other in any::<[u8; 32]>(),
-        epoch in proptest::collection::vec(any::<u8>(), 0..8),
-        later in proptest::collection::vec(any::<u8>(), 0..8),
+        protocol in any::<[u8; 32]>(),
+        later in any::<[u8; 32]>(),
     ) {
         let recipes = recipes();
         let toolchain = line::toolchain().expect("the line's toolchain");
-        let first = key(&toolchain, &recipes, one, &epoch);
-        prop_assert_eq!(first, key(&toolchain, &recipes, one, &epoch));
-        prop_assert_eq!(first == key(&toolchain, &recipes, other, &epoch), one == other);
-        prop_assert_eq!(first == key(&toolchain, &recipes, one, &later), epoch == later);
+        let first = toolchain_key(&toolchain, &recipes, one, protocol);
+        prop_assert_eq!(first, toolchain_key(&toolchain, &recipes, one, protocol));
+        prop_assert_eq!(first == toolchain_key(&toolchain, &recipes, other, protocol), one == other);
+        prop_assert_eq!(first == toolchain_key(&toolchain, &recipes, one, later), protocol == later);
     }
 }
 
-/// Requirement: a changed pass, switch, recipe source or compiler
-/// rebuilds the whole line, and a changed reason or
-/// citation rebuilds nothing (brief gnupart; the recipes' rule that a
-/// reason is text for the review). Technique: one breaker per input.
+/// Requirement: a changed pass, switch, recipe source, compiler or
+/// environment's description rebuilds the whole line, and a changed
+/// reason, citation or output's licence rebuilds nothing (brief gnupart;
+/// the recipes' rule that a reason is text for the review; roadmap M24.81:
+/// no build reads an output's licence). Technique: one breaker per input.
 /// Oracle: the key's equality.
 #[test]
 fn the_toolchain_s_key_changes_with_each_input_and_no_reason() {
     let recipes = recipes();
     let line = line::toolchain().expect("the line's toolchain");
-    let base = key(&line, &recipes, [0; 32], b"epoch");
+    let base = toolchain_key(&line, &recipes, [0; 32], [1; 32]);
     let read = |text: &str| toolchain::read(text, &recipes).expect("a toolchain");
     let with = |old: &str, new: &str| {
         assert!(LINE.contains(old), "{old}");
-        key(
+        toolchain_key(
             &read(&LINE.replacen(old, new, 1)),
             &recipes,
             [0; 32],
-            b"epoch",
+            [1; 32],
         )
     };
     // What makes its bytes.
@@ -319,7 +333,32 @@ fn the_toolchain_s_key_changes_with_each_input_and_no_reason() {
     let text = include_str!("../data/recipes/linux-headers.yaml")
         .replace("size: 162733828", "size: 162733829");
     moved[3] = read_recipe("linux-headers", &text);
-    assert_ne!(key(&line, &moved, [0; 32], b"epoch"), base);
+    assert_ne!(toolchain_key(&line, &moved, [0; 32], [1; 32]), base);
+    // What the sandbox shows the build.
+    let described = Environment {
+        output: [0; 32],
+        description: [3; 32],
+    };
+    assert_ne!(
+        line.key(&recipes, &BASE, (&described, &[1; 32]))
+            .expect("keyed"),
+        base
+    );
+    // An output's own licence, which no build reads.
+    let gcc = include_str!("../data/recipes/gcc.yaml");
+    let relicensed = gcc.replacen(
+        "      licence: GPL-3.0-or-later WITH GCC-exception-3.1\n",
+        "      licence: GPL-3.0-or-later\n",
+        1,
+    );
+    assert_ne!(relicensed, gcc);
+    let mut licensed = recipes.clone();
+    let at = licensed
+        .iter()
+        .position(|recipe| recipe.name.as_str() == "gcc")
+        .expect("gcc");
+    licensed[at] = read_recipe("gcc", &relicensed);
+    assert_eq!(toolchain_key(&line, &licensed, [0; 32], [1; 32]), base);
 }
 
 /// A variable of a plan's environment.

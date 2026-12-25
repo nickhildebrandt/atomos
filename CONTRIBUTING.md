@@ -10592,6 +10592,20 @@ scan's reduced feeds are named so in `atomos-scan`, where a form number was
 raised by hand, and a kept test image in `atomos-test-image`, whose code
 fits it for a test (roadmap M3.259).
 
+**A recipe of the base line is keyed by what its build reads, never by an
+epoch of a module** (02-recipekeys; decision 0056 as amended by 0300, 0275
+point 7): the key is a list of named parts -- its release, its plan, the
+line, the epoch of the code that carries a plan out, the environment and
+its description, its compilers, and of each input it declares, `link` or
+`run`, its interface digest or all of it -- and the places its build is
+laid with are worked out from the same value by the one function that keys
+it (`atomos_recipe::key`), so that what is laid is what the key holds. An
+epoch keys only what a module's or the engine's code itself decides: a
+step, a block, an index, a test image. Until the facility runs a plan by
+that key (roadmap M24.4) the store still adds the engine's epoch to a kept
+recipe's result; a new recipe is keyed by `atomos_recipe::key` alone. [The
+recipes](docs/build/recipes.md#its-key) say why and how.
+
 **Every name a cache keeps something under is one framed digest**:
 `atomos_cryptography::digest::Framed`, SHA-256 over a domain saying what kind
 of name it is and each field after it, every one framed by its length, so
