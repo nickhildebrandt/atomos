@@ -787,7 +787,7 @@ pub const SHELL: Program = Program {
     role: Role::Service,
     path: "/usr/lib/atomos/atomos-shell",
     identifier: Some("de.ts13.atomos.Shell"),
-    data: &[Datum::Schema, Datum::Catalogue],
+    data: &[Datum::Catalogue],
     desktop: true,
     set: None,
     needs: &[],

@@ -27,6 +27,7 @@ use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak}
 
 use crate::WireString;
 use crate::atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE;
+use crate::wayland::server::wl_surface;
 
 /// The values of `error`.
 #[repr(u32)]
@@ -36,11 +37,13 @@ pub enum Error {
     InvalidValue = 0,
     /// a request another component's role makes
     Unpermitted = 1,
+    /// a surface given as a caption has another role
+    Role = 2,
 }
 
 impl Error {
     /// Every value, in the protocol's order.
-    pub const ALL: [Self; 2] = [Self::InvalidValue, Self::Unpermitted];
+    pub const ALL: [Self; 3] = [Self::InvalidValue, Self::Unpermitted, Self::Role];
 
     #[expect(
         clippy::match_same_arms,
@@ -52,6 +55,7 @@ impl Error {
         match self {
             Self::InvalidValue => 1,
             Self::Unpermitted => 1,
+            Self::Role => 1,
         }
     }
 
@@ -150,6 +154,12 @@ pub const REQUEST_FORCE_QUIT_WINDOW_SINCE: u32 = 1;
 /// This request's opcode on the wire.
 pub const REQUEST_FORCE_QUIT_WINDOW_OPCODE: u16 = 11;
 
+/// The first version of the interface with this request.
+pub const REQUEST_SET_CAPTION_SINCE: u32 = 1;
+
+/// This request's opcode on the wire.
+pub const REQUEST_SET_CAPTION_OPCODE: u16 = 12;
+
 /// The first version of the interface with this event.
 pub const EVENT_WINDOW_SINCE: u32 = 1;
 
@@ -181,22 +191,22 @@ pub const EVENT_WORKSPACES_SINCE: u32 = 1;
 pub const EVENT_WORKSPACES_OPCODE: u16 = 4;
 
 /// The first version of the interface with this event.
-pub const EVENT_SLOT_SINCE: u32 = 1;
-
-/// This event's opcode on the wire.
-pub const EVENT_SLOT_OPCODE: u16 = 5;
-
-/// The first version of the interface with this event.
 pub const EVENT_SWITCHER_SINCE: u32 = 1;
 
 /// This event's opcode on the wire.
-pub const EVENT_SWITCHER_OPCODE: u16 = 6;
+pub const EVENT_SWITCHER_OPCODE: u16 = 5;
 
 /// The first version of the interface with this event.
 pub const EVENT_CLOSE_DIALOG_SINCE: u32 = 1;
 
 /// This event's opcode on the wire.
-pub const EVENT_CLOSE_DIALOG_OPCODE: u16 = 7;
+pub const EVENT_CLOSE_DIALOG_OPCODE: u16 = 6;
+
+/// The first version of the interface with this event.
+pub const EVENT_CAPTIONS_SINCE: u32 = 1;
+
+/// This event's opcode on the wire.
+pub const EVENT_CAPTIONS_OPCODE: u16 = 7;
 
 /// The first version of the interface with this event.
 pub const EVENT_DONE_SINCE: u32 = 1;
@@ -370,6 +380,48 @@ pub enum Request {
         /// the window's number
         window: u32,
     },
+    /// what the overview shows with a window
+    ///
+    /// ```text
+    /// The surfaces that show, in the overview, what the window numbered
+    /// window is: icon, its application's icon, and title, its title, each
+    /// drawn by the component at the size it is to be seen in, in logical
+    /// pixels as the surface's buffer scale and viewport say. Each surface
+    /// is given the role of a caption; a surface that has another role, or
+    /// one surface given as both, is the error role. A caption set again
+    /// for the window replaces the one before, whose surfaces are no
+    /// caption from then on and may be destroyed; a surface destroyed is a
+    /// caption no longer. A window hidden keeps its number and its
+    /// caption, shown again. A number no window holds is ignored: the
+    /// window may have gone while the request travelled. The component
+    /// sets captions for the windows the captions event names, each
+    /// title at most as wide as it says, and destroys the others'.
+    ///
+    /// The compositor draws both with the window, wherever and however
+    /// large the window is drawn in that frame -- opening and leaving the
+    /// overview, closing a window from it and laying the others out anew
+    /// -- as windowPreview.js draws them: the icon centred under the
+    /// window, across its bottom edge, 0.7 of the icon's height above it,
+    /// grown from nothing to its size as the overview opens and shrunk
+    /// back as it is left, at the window's opacity; the title centred
+    /// under the icon, 6 pixels below it, while the window is highlighted
+    /// alone -- under the pointer or chosen by the keys -- fading in and
+    /// out with the highlight, above the overview's, the top bar's and the
+    /// dock's surfaces and beneath the banners and the switcher, and moved
+    /// where it would leave the output so that it is shown whole. Neither
+    /// surface takes input of its own: the pointer over the icon is over
+    /// the window, and over the title shown it is over the window too,
+    /// where nothing drawn above the title holds the point, so that a
+    /// press on it chooses the window.
+    /// ```
+    SetCaption {
+        /// the window's number
+        window: u32,
+        /// its application's icon
+        icon: wl_surface::WlSurface,
+        /// its title
+        title: wl_surface::WlSurface,
+    },
 }
 
 impl Request {
@@ -389,6 +441,7 @@ impl Request {
             Self::ClickSwitcherWindow { .. } => 9,
             Self::WaitForWindow { .. } => 10,
             Self::ForceQuitWindow { .. } => 11,
+            Self::SetCaption { .. } => 12,
         }
     }
 }
@@ -455,26 +508,6 @@ pub enum Event {
         /// the active one's index
         active: u32,
     },
-    /// where the overview shows a window
-    ///
-    /// ```text
-    /// Where the compositor draws the window numbered window while the
-    /// overview is shown, in the output's logical coordinates; sent when
-    /// the overview opens and whenever its layout changes. A slot of no
-    /// width or no height: the window has no slot.
-    /// ```
-    Slot {
-        /// the window's number
-        window: u32,
-        /// from the left
-        x: i32,
-        /// from the top
-        y: i32,
-        /// its width
-        width: i32,
-        /// its height
-        height: i32,
-    },
     /// the window switcher's entries and its choice
     ///
     /// ```text
@@ -503,11 +536,31 @@ pub enum Event {
         /// the window's number, or 0
         window: u32,
     },
+    /// the windows whose captions the overview shows
+    ///
+    /// ```text
+    /// The windows the overview shows, from its opening until its leaving
+    /// has ended -- those of the workspace shown, and one asked to close
+    /// from it while it fades out, with the width it had -- each as its
+    /// number and the full width of its slot in logical pixels, the width
+    /// it has with the overview wholly open: pairs of 32-bit unsigned
+    /// integers in the host's byte order. Their captions are wanted (set_caption),
+    /// each title no wider than its slot; no other window's is. Sent
+    /// again where the list or a width changed: as the overview opens,
+    /// as its layout changes, and as its leaving ends, with an empty
+    /// array -- the overview is closed, and no caption is wanted. At most
+    /// 510 windows are named, the most a message holds: the first in the
+    /// overview's order.
+    /// ```
+    Captions {
+        /// pairs of a window's number and its slot's width
+        windows: Vec<u8>,
+    },
     /// the end of a group of changes
     ///
     /// ```text
-    /// The events since the last done are applied together: each window,
-    /// slot and value that changed at most once, as it is when told; for a
+    /// The events since the last done are applied together: each window
+    /// and value that changed at most once, as it is when told; for a
     /// component just bound, the whole state.
     /// ```
     Done,
@@ -523,9 +576,9 @@ impl Event {
             Self::Focus { .. } => 2,
             Self::Overview { .. } => 3,
             Self::Workspaces { .. } => 4,
-            Self::Slot { .. } => 5,
-            Self::Switcher { .. } => 6,
-            Self::CloseDialog { .. } => 7,
+            Self::Switcher { .. } => 5,
+            Self::CloseDialog { .. } => 6,
+            Self::Captions { .. } => 7,
             Self::Done => 8,
         }
     }
@@ -656,6 +709,7 @@ impl Resource for AtomosShellV1 {
             9 => read_click_switcher_window(arguments),
             10 => read_wait_for_window(arguments),
             11 => read_force_quit_window(arguments),
+            12 => read_set_caption(display, arguments),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -695,30 +749,19 @@ impl Resource for AtomosShellV1 {
                     [Argument::Uint(count), Argument::Uint(active)].into_iter().collect(),
                 )
             }
-            Event::Slot { window, x, y, width, height } => {
-                (
-                    5,
-                    [
-                        Argument::Uint(window),
-                        Argument::Int(x),
-                        Argument::Int(y),
-                        Argument::Int(width),
-                        Argument::Int(height),
-                    ]
-                        .into_iter()
-                        .collect(),
-                )
-            }
             Event::Switcher { windows, chosen } => {
                 (
-                    6,
+                    5,
                     [Argument::Array(Box::new(windows)), Argument::Uint(chosen)]
                         .into_iter()
                         .collect(),
                 )
             }
             Event::CloseDialog { window } => {
-                (7, [Argument::Uint(window)].into_iter().collect())
+                (6, [Argument::Uint(window)].into_iter().collect())
+            }
+            Event::Captions { windows } => {
+                (7, [Argument::Array(Box::new(windows))].into_iter().collect())
             }
             Event::Done => (8, SmallVec::new()),
         };
@@ -887,6 +930,27 @@ fn read_force_quit_window(
     Some(Request::ForceQuitWindow { window })
 }
 
+/// `set_caption`, read from its arguments; none where they are not what its table says.
+fn read_set_caption(
+    display: &DisplayHandle,
+    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+) -> Option<Request> {
+    let (
+        Some(Argument::Uint(window)),
+        Some(Argument::Object(icon)),
+        Some(Argument::Object(title)),
+    ) = (arguments.next(), arguments.next(), arguments.next()) else {
+        return None;
+    };
+    let icon = wl_surface::WlSurface::from_id(display, icon).ok()?;
+    let title = wl_surface::WlSurface::from_id(display, title).ok()?;
+    Some(Request::SetCaption {
+        window,
+        icon,
+        title,
+    })
+}
+
 impl AtomosShellV1 {
     /// a window was mapped or changed
     ///
@@ -951,25 +1015,6 @@ impl AtomosShellV1 {
         let _ = self.send_event(Event::Workspaces { count, active });
     }
 
-    /// where the overview shows a window
-    ///
-    /// ```text
-    /// Where the compositor draws the window numbered window while the
-    /// overview is shown, in the output's logical coordinates; sent when
-    /// the overview opens and whenever its layout changes. A slot of no
-    /// width or no height: the window has no slot.
-    /// ```
-    pub fn slot(&self, window: u32, x: i32, y: i32, width: i32, height: i32) {
-        let _ = self
-            .send_event(Event::Slot {
-                window,
-                x,
-                y,
-                width,
-                height,
-            });
-    }
-
     /// the window switcher's entries and its choice
     ///
     /// ```text
@@ -996,11 +1041,31 @@ impl AtomosShellV1 {
         let _ = self.send_event(Event::CloseDialog { window });
     }
 
+    /// the windows whose captions the overview shows
+    ///
+    /// ```text
+    /// The windows the overview shows, from its opening until its leaving
+    /// has ended -- those of the workspace shown, and one asked to close
+    /// from it while it fades out, with the width it had -- each as its
+    /// number and the full width of its slot in logical pixels, the width
+    /// it has with the overview wholly open: pairs of 32-bit unsigned
+    /// integers in the host's byte order. Their captions are wanted (set_caption),
+    /// each title no wider than its slot; no other window's is. Sent
+    /// again where the list or a width changed: as the overview opens,
+    /// as its layout changes, and as its leaving ends, with an empty
+    /// array -- the overview is closed, and no caption is wanted. At most
+    /// 510 windows are named, the most a message holds: the first in the
+    /// overview's order.
+    /// ```
+    pub fn captions(&self, windows: Vec<u8>) {
+        let _ = self.send_event(Event::Captions { windows });
+    }
+
     /// the end of a group of changes
     ///
     /// ```text
-    /// The events since the last done are applied together: each window,
-    /// slot and value that changed at most once, as it is when told; for a
+    /// The events since the last done are applied together: each window
+    /// and value that changed at most once, as it is when told; for a
     /// component just bound, the whole state.
     /// ```
     pub fn done(&self) {
