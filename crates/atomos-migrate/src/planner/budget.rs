@@ -4,15 +4,16 @@
 //! the one structure function (decision 0159; dependency-model §3.2;
 //! atomos-migrations §2.6).
 //!
-//! A planner derives the budgets a plan carries (roadmap M16.2); the
-//! simulation derives them from the group as it is, by the same function,
-//! and judges every tick against that -- not against the plan's -- so that
-//! a planner's budgets are judged too. The reference planner takes its
-//! budgets from here.
+//! The planner derives the budgets a plan carries from here (roadmap
+//! M16.2); the simulation (`atomos-migrate-simulator`) derives them from
+//! the group as it is, by the same function, and judges every tick against
+//! that -- not against the plan's -- so that a planner's budgets are judged
+//! too. The second part of M16.2 widens it to §2.6's whole table.
 
 use atomos_graph::{Builder, Relation};
-use atomos_migrate::contract::FleetGroup;
 use atomos_modulekit::migration::declaration::GroupKind;
+
+use crate::contract::FleetGroup;
 
 /// The budget of `group`, as it is.
 #[must_use]
