@@ -3970,10 +3970,10 @@ publication past a limit --
 reading the ledger and never writing it, and `atomos-update brake metrics`
 answers the same by `io.systemd.Metrics` on the connection its socket hands
 it, for `atomos-node` to ship to the project's receiver
-([decision 0324](decisions/0324-io-systemd-metrics-the-one-way-metrics-are-read.md)).
-`atomos-update clock` says
-whether the kernel says the clock is set, as the updater's judgements read
-it: `set` (0), `not set` (3), or that the kernel would not say (1).
+([decision 0324](decisions/0324-io-systemd-metrics-the-one-way-metrics-are-read.md));
+each counts by the clocks as the updater's judgements read them, whether
+the clock is set the time service's word (`atomos-time status` says how it
+stands).
 
 ## `atomos restore [config]`
 
