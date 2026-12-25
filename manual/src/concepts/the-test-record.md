@@ -41,6 +41,7 @@ entry says:
 | `expected` and `found` | The value the claim expects and the one the machine had, where the kind has values and the claim did not hold; a latency always has both |
 | `asked_by` and `from` | Who answered it: `machine`, the machine's own test daemon; `prober`, the prober, from the network `from` names; or `run`, the run itself, for what crossed the wires and what the build wrote |
 | `duration_ms` | How long asking took, where it was measured |
+| `asked`, `raw` and `at_ms` | The answer's evidence, whether the claim held or not, as the daemon that answered said it: what was asked -- the claim's fields, a tab between two -- and the raw answer a claim that held was drawn from, each `{"text": ...}` whole or `{"length": <bytes>, "sha256": "<hexadecimal>"}` by its digest -- content, a file's or what a command printed, always by its digest, a value whole where it is at most 256 bytes -- and when its verdict was given, in milliseconds since the Unix epoch by the answerer's clock. A claim the run answers itself, the image or what crossed the wires, carries them from the run's own line. A breaking run's entry says what the first round asked, the breaking verdict as its raw answer (`failed while broken: <why>`, `held while broken: ...`, `did not hold again once mended: ...`, `did not hold before anything was broken: ...`, `nothing broke it: ...`) and when. A round after a disturbance carries only its own answer's, and none where the claim said nothing |
 | `evidence` | The files kept of a claim that failed or held while broken, by their absolute paths: the machine's serial console -- which holds what the machine's network held, its ruleset's counters and sets, its connection table and its neighbours, the moment the prober said a claim it asked across the machine failed, and the prober's own state beside it on the prober's console -- and for what the prober or the run answered, the frames of each card (`card<N>.pcap`) and the log of each provider the run stood in front of (`provider<N>.log`); for the breaking run, both machines' consoles |
 | `rerun` | The command that runs the machine's test again: `atomos test '<file>'` |
 | `verifies` | The requirements it verifies, by their ids, where it names any |
@@ -93,12 +94,15 @@ project's run writes one record of all its machines.
   `testsuite` for each machine, and a `testcase` for each entry. A case's
   `classname` is the machine and the claim's family, its `name` the claim's
   id with the phase after it for any phase but the first, and its `file`
-  and `line` the entry's place. The evidence is in the case's `system-out`,
-  as `[[ATTACHMENT|<path>]]`.
+  and `line` the entry's place. The case's `system-out` holds the
+  answer's evidence, a line each (`asked:` or `asked digest:`, `raw:` or
+  `raw digest:`, `at_ms:`), then the evidence kept, as
+  `[[ATTACHMENT|<path>]]`.
 - **`tap`** is the Test Anything Protocol, version 14: a test point for
   each entry, described by its test id with `#` and `\` escaped, and a YAML
-  block of its id, machine, phase, outcome, place, reason and values, each
-  text a double-quoted scalar.
+  block of its id, machine, phase, outcome, place, reason, values and
+  evidence (`asked` or `asked_digest`, `raw` or `raw_digest`, `at_ms`),
+  each text a double-quoted scalar.
 - **`events`** is CTRF Stream 0.4, one JSON object a line, each written as
   it happens: `stream.started` at the run's start; an `attempt.finished`
   for each claim as it is answered; once the record takes the claim in, an
