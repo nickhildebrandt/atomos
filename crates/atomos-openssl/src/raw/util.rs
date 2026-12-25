@@ -252,7 +252,7 @@ mod tests {
     };
     use crate::cipher::{Cipher, CipherRef};
     use crate::cipher_ctx::CipherCtx;
-    use crate::error::ErrorStack;
+    use crate::error::{ErrorStack, Refusal};
     use crate::raw::foreign::{ForeignType, ForeignTypeRef};
 
     /// A callback as a function pointer, a type a test can name for the
@@ -296,6 +296,11 @@ mod tests {
         assert_eq!(&buffer[..6], b"secret");
     }
 
+    /// A passphrase's length beyond the buffer OpenSSL handed over is no
+    /// passphrase: OpenSSL is never told it wrote more than the buffer
+    /// holds. Technique: boundary values (the buffer's length, one more).
+    ///
+    /// Verifies: OS-6
     #[test]
     fn a_length_beyond_the_buffer_is_refused() {
         let (answer, _) = answered(|_: &mut [u8]| Ok(17), 16);
@@ -307,7 +312,11 @@ mod tests {
     #[test]
     fn an_error_of_the_callback_is_refused() {
         let (answer, _) = answered(
-            |_: &mut [u8]| Err(ErrorStack::internal_error("no passphrase to hand")),
+            |_: &mut [u8]| {
+                Err(ErrorStack::refused(Refusal::Unsupported(
+                    "no passphrase to hand",
+                )))
+            },
             16,
         );
         assert_eq!(answer, -1);
@@ -360,6 +369,11 @@ mod tests {
         assert_eq!(answer, 0);
     }
 
+    /// A panic of the callback never unwinds into OpenSSL: it is caught,
+    /// kept in the callback's state, and resumed once the state goes, after
+    /// OpenSSL returned.
+    ///
+    /// Verifies: OS-8
     #[test]
     fn a_panic_of_the_callback_is_kept_and_resumed_when_its_state_goes() {
         let resumed = std::panic::catch_unwind(|| {

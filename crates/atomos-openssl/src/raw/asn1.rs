@@ -21,12 +21,9 @@ use libc::{c_int, c_long, time_t};
 
 use crate::bio::MemBio;
 use crate::bn::{BigNum, BigNumRef};
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::nid::Nid;
-use crate::raw::foreign::{
-    ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync,
-    foreign_type_ref_and_impl_send_sync,
-};
+use crate::raw::foreign::{ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
 use crate::stack::Stackable;
 use crate::{cvt, cvt_p, util};
@@ -163,9 +160,9 @@ impl Asn1Time {
     /// --, and OpenSSL's where it cannot allocate the time.
     pub fn from_unix(time: time_t) -> Result<Asn1Time, ErrorStack> {
         if !(EARLIEST..=LATEST).contains(&time) {
-            return Err(ErrorStack::internal_error(
+            return Err(ErrorStack::refused(Refusal::OutOfRange(
                 "a time outside the years 0 to 9999, which no certificate can hold",
-            ));
+            )));
         }
         ffi::init();
         // SAFETY: OS-2, OS-4: OpenSSL is initialised; a null time asks for a
@@ -176,13 +173,43 @@ impl Asn1Time {
     }
 }
 
-foreign_type_ref_and_impl_send_sync! {
+foreign_type_and_impl_send_sync! {
     type CType = ffi::ASN1_STRING;
+    fn drop = ffi::ASN1_STRING_free;
 
+    /// An ASN.1 string of one of its types, made to be handed to an object
+    /// that takes it over (an alternative name's).
+    pub(crate) struct Asn1String;
     /// A borrowed ASN.1 string of any of its types -- `UTF8String`,
     /// `PrintableString`, `IA5String`, `BMPString` and the rest -- as a
     /// certificate's name or alternative name holds it.
     pub struct Asn1StringRef;
+}
+
+impl Asn1String {
+    /// A string of the ASN.1 type `kind` (`V_ASN1_IA5STRING`, ...) holding a
+    /// copy of `value` (`ASN1_STRING_type_new`, `ASN1_STRING_set`).
+    ///
+    /// # Errors
+    ///
+    /// An error where `value` is longer than OpenSSL counts (an `int`), or
+    /// OpenSSL's where it cannot allocate the string.
+    pub(crate) fn new(kind: c_int, value: &[u8]) -> Result<Self, ErrorStack> {
+        let length = c_int::try_from(value.len()).map_err(|_| {
+            ErrorStack::refused(Refusal::TooLong("a string longer than OpenSSL counts"))
+        })?;
+        ffi::init();
+        // SAFETY: OS-2, OS-4: OpenSSL is initialised; the new string is
+        // checked for null before it is owned.
+        let string = cvt_p(unsafe { ffi::ASN1_STRING_type_new(kind) })?;
+        // SAFETY: OS-4, OS-5: its one reference is ours, freed on every path
+        // from here on.
+        let string = unsafe { Self::from_ptr(string) };
+        // SAFETY: OS-3, OS-6: the string is ours; `value` is `length` bytes,
+        // which OpenSSL copies.
+        cvt(unsafe { ffi::ASN1_STRING_set(string.as_ptr(), value.as_ptr().cast(), length) })?;
+        Ok(string)
+    }
 }
 
 impl Asn1StringRef {
@@ -212,7 +239,7 @@ impl Asn1StringRef {
 
     /// The string's bytes, in its type's own encoding.
     #[must_use]
-    pub fn as_slice(&self) -> &[u8] {
+    pub(crate) fn as_slice(&self) -> &[u8] {
         // SAFETY: OS-3: the string is live for the borrow, and with it its
         // data, which `ASN1_STRING_length` measures.
         let data = unsafe { ffi::ASN1_STRING_get0_data(self.as_ptr()) };
@@ -310,7 +337,9 @@ impl Asn1OctetString {
     /// OpenSSL's where it cannot allocate the string.
     pub fn new_from_bytes(value: &[u8]) -> Result<Self, ErrorStack> {
         let length = c_int::try_from(value.len()).map_err(|_| {
-            ErrorStack::internal_error("an octet string longer than OpenSSL counts")
+            ErrorStack::refused(Refusal::TooLong(
+                "an octet string longer than OpenSSL counts",
+            ))
         })?;
         ffi::init();
         // SAFETY: OS-2, OS-4: OpenSSL is initialised; the new string is
@@ -374,8 +403,9 @@ impl Asn1Object {
         reason = "rust-openssl's name, which atomos-cryptography calls without importing `FromStr`; the error is OpenSSL's stack, not a parse error of the text alone"
     )]
     pub fn from_str(text: &str) -> Result<Asn1Object, ErrorStack> {
-        let text = CString::new(text)
-            .map_err(|_| ErrorStack::internal_error("an object's name holds a NUL"))?;
+        let text = CString::new(text).map_err(|_| {
+            ErrorStack::refused(Refusal::InteriorNul("an object's name holds a NUL"))
+        })?;
         ffi::init();
         // SAFETY: OS-2, OS-4, OS-7: OpenSSL is initialised; `text` ends in
         // its only NUL; the object is checked for null before it is owned.
@@ -443,33 +473,30 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asn1Integer, Asn1IntegerRef, Asn1Object, Asn1OctetString, Asn1StringRef, Asn1Time,
-        EARLIEST, LATEST, TimeDiff,
+        Asn1Integer, Asn1IntegerRef, Asn1Object, Asn1OctetString, Asn1String, Asn1StringRef,
+        Asn1Time, EARLIEST, LATEST, TimeDiff,
     };
     use crate::bn::BigNum;
     use crate::nid::Nid;
     use crate::raw::foreign::ForeignTypeRef;
     use crate::raw::sys as ffi;
 
+    /// ASN.1's universal tag of a `UTF8String` (X.680, 8.6), the number
+    /// OpenSSL names its string type by.
+    const UTF8_STRING: c_int = 12;
+
+    /// ASN.1's universal tag of a `BMPString` (X.680, 8.6).
+    const BMP_STRING: c_int = 30;
+
     /// Hands `check` a string of OpenSSL's of the type `kind` holding
     /// `data`, freed after.
     fn with_string(kind: c_int, data: &[u8], check: impl FnOnce(&Asn1StringRef)) {
-        // SAFETY: OS-2, OS-4: a new string of the type, checked for null.
-        let string = unsafe { ffi::ASN1_STRING_type_new(kind) };
-        assert!(!string.is_null(), "a new string");
-        let length = c_int::try_from(data.len()).expect("a short string");
-        // SAFETY: OS-3, OS-6: the string is ours; `data` is `length` bytes.
-        let set = unsafe { ffi::ASN1_STRING_set(string, data.as_ptr().cast(), length) };
-        assert_eq!(set, 1, "the string's data");
-        // SAFETY: OS-3: the string lives until it is freed below.
-        check(unsafe { Asn1StringRef::from_ptr(string) });
-        // SAFETY: OS-5: ours, freed once.
-        unsafe { ffi::ASN1_STRING_free(string) };
+        check(&Asn1String::new(kind, data).expect("a string"));
     }
 
     #[test]
     fn a_string_is_read_whole_with_its_inner_nul_bytes() {
-        with_string(ffi::V_ASN1_UTF8STRING, b"foo\0bar.com", |string| {
+        with_string(UTF8_STRING, b"foo\0bar.com", |string| {
             assert_eq!(string.as_slice(), b"foo\0bar.com");
             assert_eq!(string.to_string().expect("UTF-8"), "foo\0bar.com");
             assert_eq!(format!("{string:?}"), "\"foo\\0bar.com\"");
@@ -477,10 +504,10 @@ mod tests {
         with_string(ffi::V_ASN1_IA5STRING, b"foo\0bar.com", |string| {
             assert_eq!(string.to_string().expect("IA5"), "foo\0bar.com");
         });
-        with_string(ffi::V_ASN1_BMPSTRING, b"\0f\0\0\0o", |string| {
+        with_string(BMP_STRING, b"\0f\0\0\0o", |string| {
             assert_eq!(string.to_string().expect("BMP"), "f\0o");
         });
-        with_string(ffi::V_ASN1_UTF8STRING, b"", |string| {
+        with_string(UTF8_STRING, b"", |string| {
             assert_eq!(string.as_slice(), b"");
             assert_eq!(string.to_string().expect("empty"), "");
         });
@@ -490,7 +517,7 @@ mod tests {
     /// error, never a length read from.
     #[test]
     fn a_string_that_is_no_text_of_its_type_is_refused() {
-        with_string(ffi::V_ASN1_BMPSTRING, b"\0f\0", |string| {
+        with_string(BMP_STRING, b"\0f\0", |string| {
             assert!(string.to_string().is_err());
             assert_eq!(
                 format!("{string:?}"),

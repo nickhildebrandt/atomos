@@ -32,9 +32,12 @@
 //! **The monitor shown** is the built-in panel where the machine has one
 //! connected, the first connected monitor in the device's order otherwise
 //! ([`primary`]).
+//!
+//! **Who it is** and what it prefers are its EDID's, read by the one reader
+//! of EDIDs ([`atomos_hardware::edid`], an Apache leaf the hardware test
+//! harness reads a captured panel with too).
 
-pub mod edid;
-
+use atomos_hardware::edid::{Edid, Timing};
 use atomos_wayland::output::Scale;
 
 /// What identifies a monitor across plugging and replugging (R22.41): its
@@ -57,15 +60,16 @@ impl Identity {
     /// The identity of a monitor on `connector` whose EDID is `edid`, where
     /// it could be read.
     #[must_use]
-    pub fn of(connector: &str, edid: Option<&edid::Edid>) -> Self {
+    pub fn of(connector: &str, edid: Option<&Edid>) -> Self {
         Self {
             connector: connector.to_owned(),
-            manufacturer: edid.map(|edid| edid.manufacturer.clone()),
-            product: edid.map(|edid| edid.product),
+            manufacturer: edid.map(Edid::manufacturer),
+            product: edid.map(Edid::product),
             serial: edid.and_then(|edid| {
-                edid.serial_text
-                    .clone()
-                    .or_else(|| edid.serial.map(|serial| serial.to_string()))
+                edid.serial_texts()
+                    .into_iter()
+                    .next()
+                    .or_else(|| edid.serial().map(|serial| serial.to_string()))
             }),
         }
     }
@@ -91,10 +95,10 @@ pub struct Candidate {
 /// that, the largest progressive mode, then the fastest; an interlaced one
 /// only where there is no other, by the same rule. None for no modes.
 #[must_use]
-pub fn choose_mode(modes: &[Candidate], edid: Option<&edid::Timing>) -> Option<usize> {
+pub fn choose_mode(modes: &[Candidate], edid: Option<&Timing>) -> Option<usize> {
     let timed = |candidate: &Candidate| {
         edid.is_some_and(|timing| {
-            candidate.size == (timing.width, timing.height)
+            candidate.size == (timing.horizontal_addressable, timing.frame_lines())
                 && candidate.interlaced == timing.interlaced
                 && candidate
                     .refresh_millihertz
@@ -219,15 +223,53 @@ pub fn primary(connected: &[bool]) -> Option<usize> {
         .or_else(|| (!connected.is_empty()).then_some(0))
 }
 
+/// The monitor's tests, and the EDID the plan's tests describe a monitor by
+/// (`tests::edid`).
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use atomos_hardware::edid::{Edid, HEADER, Timing, read};
     use proptest::prelude::{any, prop, proptest};
 
-    use super::edid::{Edid, Timing};
     use super::{Candidate, Identity, Scale, choose_mode, choose_scale, density, primary};
 
     fn in_120ths(value: u32) -> Scale {
         Scale::from_120ths(value).expect("a scale")
+    }
+
+    /// A monitor's EDID, read: made by `manufacturer` (three capitals), its
+    /// product `product` and serial number `serial`, its screen
+    /// `centimetres` across and down, and in its first descriptors a
+    /// display descriptor of each tag and text of `texts` -- `0xfc` its
+    /// name, `0xff` its serial number as text, twelve characters at most.
+    pub(crate) fn edid(
+        manufacturer: [u8; 3],
+        product: u16,
+        serial: u32,
+        centimetres: (u8, u8),
+        texts: &[(u8, &str)],
+    ) -> Edid {
+        let mut block = [0_u8; 128];
+        block[..8].copy_from_slice(&HEADER);
+        // The letters' five bits each: `A` is 1.
+        let [first, second, third] = manufacturer.map(|letter| u16::from(letter - b'A' + 1));
+        block[8..10].copy_from_slice(&((first << 10) | (second << 5) | third).to_be_bytes());
+        block[10..12].copy_from_slice(&product.to_le_bytes());
+        block[12..16].copy_from_slice(&serial.to_le_bytes());
+        // Structure 1.4.
+        block[18..20].copy_from_slice(&[1, 4]);
+        (block[21], block[22]) = centimetres;
+        for (at, &(tag, text)) in texts.iter().enumerate() {
+            let descriptor = &mut block[54 + 18 * at..72 + 18 * at];
+            descriptor[3] = tag;
+            descriptor[5..].fill(b' ');
+            descriptor[5..5 + text.len()].copy_from_slice(text.as_bytes());
+            descriptor[5 + text.len()] = b'\n';
+        }
+        let total = block[..127]
+            .iter()
+            .fold(0_u8, |total, &byte| total.wrapping_add(byte));
+        block[127] = 0_u8.wrapping_sub(total);
+        read(&block).expect("an EDID")
     }
 
     fn mode(width: u16, height: u16, hertz: u32, preferred: bool) -> Candidate {
@@ -266,11 +308,11 @@ mod tests {
     fn without_the_kernel_s_mark_the_edid_s_preferred_timing_is_shown() {
         // 1920x1200 at 59.95 Hz: 154 MHz over 2080 by 1235.
         let native = Timing {
-            width: 1920,
-            height: 1200,
-            clock_khz: 154_000,
-            htotal: 2080,
-            vtotal: 1235,
+            pixel_clock: 15_400,
+            horizontal_addressable: 1920,
+            horizontal_blanking: 160,
+            vertical_addressable: 1200,
+            vertical_blanking: 35,
             interlaced: false,
         };
         assert_eq!(native.refresh_millihertz(), 59_950);
@@ -284,7 +326,7 @@ mod tests {
         let marked = [mode(1920, 1200, 60, false), mode(1280, 1024, 60, true)];
         assert_eq!(choose_mode(&marked, Some(&native)), Some(1));
         let elsewhere = Timing {
-            width: 1024,
+            horizontal_addressable: 1024,
             ..native
         };
         assert_eq!(choose_mode(&modes, Some(&elsewhere)), Some(0));
@@ -306,6 +348,26 @@ mod tests {
             Some(1)
         );
         assert_eq!(choose_mode(&[interlaced], None), Some(0));
+    }
+
+    #[test]
+    fn an_interlaced_preferred_timing_is_the_mode_of_its_two_fields_lines() {
+        // 1080i at 60 fields a second: 540 lines a field, as the EDID
+        // writes them; 1080 a mode, as the kernel counts them.
+        let field = Timing {
+            pixel_clock: 7425,
+            horizontal_addressable: 1920,
+            horizontal_blanking: 280,
+            vertical_addressable: 540,
+            vertical_blanking: 22,
+            interlaced: true,
+        };
+        let interlaced = |width, height| Candidate {
+            interlaced: true,
+            ..mode(width, height, 60, false)
+        };
+        let modes = [interlaced(2560, 1440), interlaced(1920, 1080)];
+        assert_eq!(choose_mode(&modes, Some(&field)), Some(1));
     }
 
     #[test]
@@ -401,23 +463,16 @@ mod tests {
 
     #[test]
     fn a_monitor_is_identified_by_its_connector_maker_product_and_serial() {
-        let edid = Edid {
-            manufacturer: String::from("DEL"),
-            product: 0xa0b1,
-            serial: Some(808),
-            serial_text: None,
-            name: Some(String::from("DELL U2720Q")),
-            size_millimetres: None,
-            preferred: None,
-        };
-        let numbered = Identity::of("DP-1", Some(&edid));
+        let named = (0xfc, "DELL U2720Q");
+        let numbered = Identity::of(
+            "DP-1",
+            Some(&edid(*b"DEL", 0xa0b1, 808, (60, 34), &[named])),
+        );
         assert_eq!(numbered.serial.as_deref(), Some("808"));
         assert_eq!(numbered.manufacturer.as_deref(), Some("DEL"));
         assert_eq!(numbered.product, Some(0xa0b1));
-        let texted = Edid {
-            serial_text: Some(String::from("CN0X1")),
-            ..edid
-        };
+        // The serial as text, where a descriptor gives it, before the number.
+        let texted = edid(*b"DEL", 0xa0b1, 808, (60, 34), &[named, (0xff, "CN0X1")]);
         let other = Identity::of("DP-2", Some(&texted));
         assert_eq!(other.serial.as_deref(), Some("CN0X1"));
         assert_ne!(numbered, other);

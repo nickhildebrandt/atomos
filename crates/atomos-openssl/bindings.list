@@ -2,7 +2,8 @@
 #
 # The C symbols of OpenSSL 3.5 that src/raw/ffi.rs declares: the functions,
 # types and constants the safe layer calls, and the types their declarations
-# name -- one per line, sorted (C locale), nothing else. bindgen is given
+# name -- one per line, sorted (C locale), nothing else but a comment
+# giving the reason a symbol is held for a test alone. bindgen is given
 # exactly this list (the command is in src/raw/ffi.rs's header), and a test
 # of the crate holds the list and the file to each other both ways. A symbol
 # is added here, never written into ffi.rs by hand.
@@ -75,8 +76,6 @@ BN_CTX_free
 BN_CTX_new
 BN_CTX_secure_new
 BN_FLG_CONSTTIME
-BN_GENCB
-BN_add
 BN_add_word
 BN_bin2bn
 BN_bn2bin
@@ -86,17 +85,17 @@ BN_bn2hex
 BN_cmp
 BN_dec2bn
 BN_free
+# Only a test calls it: bn::BigNumRef::is_const_time, the one observer of
+# set_const_time's flag, which nothing OpenSSL returns shows (ATTRIBUTION.md).
 BN_get_flags
 BN_get_rfc2409_prime_1024
 BN_hex2bn
 BN_is_negative
-BN_is_prime_fasttest_ex
 BN_mod_add
 BN_mod_exp
 BN_mod_inverse
 BN_mod_mul
 BN_mod_sub
-BN_mul
 BN_new
 BN_nnmod
 BN_num_bits
@@ -108,7 +107,6 @@ BN_sub
 BN_to_ASN1_INTEGER
 BN_ucmp
 CONF
-CONF_METHOD
 CRYPTO_EX_DATA
 CRYPTO_EX_INDEX_SSL
 CRYPTO_EX_INDEX_SSL_CTX
@@ -123,15 +121,6 @@ EC_GROUP_free
 EC_GROUP_get_curve_name
 EC_GROUP_get_order
 EC_GROUP_new_by_curve_name
-EC_KEY
-EC_KEY_free
-EC_KEY_generate_key
-EC_KEY_get0_group
-EC_KEY_get0_public_key
-EC_KEY_new
-EC_KEY_set_group
-EC_KEY_set_private_key
-EC_KEY_set_public_key
 EC_POINT
 EC_POINT_free
 EC_POINT_mul
@@ -200,8 +189,10 @@ EVP_KDF_free
 EVP_MAX_MD_SIZE
 EVP_MD
 EVP_MD_CTX
+EVP_MD_CTX_copy_ex
 EVP_MD_CTX_free
 EVP_MD_CTX_new
+EVP_MD_fetch
 EVP_MD_get_size
 EVP_MD_get_type
 EVP_PBE_scrypt
@@ -211,7 +202,6 @@ EVP_PKEY_CTX_free
 EVP_PKEY_CTX_new
 EVP_PKEY_CTX_new_from_name
 EVP_PKEY_CTX_new_id
-EVP_PKEY_CTX_set_dh_pad
 EVP_PKEY_CTX_set_params
 EVP_PKEY_CTX_set_rsa_padding
 EVP_PKEY_EC
@@ -220,11 +210,9 @@ EVP_PKEY_ED448
 EVP_PKEY_HMAC
 EVP_PKEY_KEYPAIR
 EVP_PKEY_KEY_PARAMETERS
-EVP_PKEY_POLY1305
 EVP_PKEY_PUBLIC_KEY
 EVP_PKEY_RSA
 EVP_PKEY_X25519
-EVP_PKEY_cmp
 EVP_PKEY_decapsulate
 EVP_PKEY_decapsulate_init
 EVP_PKEY_derive
@@ -232,25 +220,22 @@ EVP_PKEY_derive_init
 EVP_PKEY_derive_set_peer
 EVP_PKEY_encapsulate
 EVP_PKEY_encapsulate_init
+EVP_PKEY_eq
 EVP_PKEY_free
 EVP_PKEY_fromdata
 EVP_PKEY_fromdata_init
-EVP_PKEY_get1_EC_KEY
-EVP_PKEY_get1_RSA
 EVP_PKEY_get_bits
 EVP_PKEY_get_bn_param
+EVP_PKEY_get_group_name
 EVP_PKEY_get_id
 EVP_PKEY_get_raw_private_key
 EVP_PKEY_get_raw_public_key
 EVP_PKEY_keygen
 EVP_PKEY_keygen_init
-EVP_PKEY_new
 EVP_PKEY_new_mac_key
 EVP_PKEY_new_raw_private_key
 EVP_PKEY_new_raw_public_key
 EVP_PKEY_new_raw_public_key_ex
-EVP_PKEY_set1_EC_KEY
-EVP_PKEY_set1_RSA
 EVP_PKEY_up_ref
 EVP_aes_128_cbc
 EVP_aes_256_cbc
@@ -273,12 +258,6 @@ GEN_IPADD
 GEN_URI
 MBSTRING_UTF8
 NID_X9_62_prime256v1
-NID_aes_128_ccm
-NID_aes_128_ocb
-NID_aes_192_ccm
-NID_aes_192_ocb
-NID_aes_256_ccm
-NID_aes_256_ocb
 NID_authority_key_identifier
 NID_basic_constraints
 NID_commonName
@@ -296,6 +275,7 @@ OBJ_nid2ln
 OBJ_nid2sn
 OBJ_obj2nid
 OBJ_obj2txt
+OBJ_sn2nid
 OBJ_txt2obj
 OPENSSL_INIT_LOAD_SSL_STRINGS
 OPENSSL_INIT_NO_ATEXIT
@@ -352,22 +332,10 @@ PEM_write_bio_PrivateKey_traditional
 PEM_write_bio_X509
 RAND_bytes
 RAND_priv_bytes
-RSA
-RSA_F4
 RSA_PKCS1_PADDING
-RSA_free
-RSA_generate_key_ex
-RSA_get0_key
-RSA_new
-RSA_set0_key
 SHA1
 SHA224
 SHA256
-SHA256_CTX
-SHA256_Final
-SHA256_Init
-SHA256_Update
-SHA256state_st
 SHA384
 SHA512
 SSL
@@ -465,7 +433,6 @@ SSL_set_verify
 SSL_shutdown
 SSL_state_string_long
 SSL_verify_cb
-SSL_version
 SSL_write_ex
 TLS1_1_VERSION
 TLS1_2_VERSION
@@ -474,10 +441,8 @@ TLS1_VERSION
 TLSEXT_NAMETYPE_host_name
 TLS_client_method
 TLS_server_method
-V_ASN1_BMPSTRING
 V_ASN1_IA5STRING
 V_ASN1_OCTET_STRING
-V_ASN1_UTF8STRING
 X509
 X509V3_CTX
 X509V3_EXT_i2d
@@ -579,15 +544,12 @@ bignum_ctx
 bignum_st
 bio_method_st
 bio_st
-bn_gencb_st
-conf_method_st
 conf_st
 crypto_ex_data_st
 d2i_PUBKEY
 d2i_X509
 d2i_X509_NAME
 ec_group_st
-ec_key_st
 ec_point_st
 engine_st
 evp_cipher_ctx_st
@@ -602,8 +564,6 @@ i2d_PKCS8PrivateKey_bio
 i2d_PUBKEY
 i2d_X509
 i2d_X509_NAME
-lhash_st_CONF_VALUE
-lhash_st_CONF_VALUE_lh_CONF_VALUE_dummy
 ossl_dispatch_st
 ossl_init_settings_st
 ossl_lib_ctx_st
@@ -615,7 +575,6 @@ point_conversion_form_t
 point_conversion_form_t_POINT_CONVERSION_COMPRESSED
 point_conversion_form_t_POINT_CONVERSION_HYBRID
 point_conversion_form_t_POINT_CONVERSION_UNCOMPRESSED
-rsa_st
 ssl_cipher_st
 ssl_ctx_st
 ssl_method_st
