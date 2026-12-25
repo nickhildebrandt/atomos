@@ -407,6 +407,12 @@ atomos-ingress = { path = "../crates/atomos-ingress" }
 # network's statement that the program protects it, which Kea's start reads
 # (`read_protection`): the program's definition.
 atomos-ingress-definition = { path = "../crates/atomos-ingress-definition" }
+# What the program told the resolver, read as `atomos-lease-names` reads
+# it back (`read_lease_names_told`; decision 0076).
+atomos-lease-names = { path = "../crates/atomos-lease-names" }
+# A network's file of lease names, read by its one reader
+# (`read_lease_names`; decision 0076).
+atomos-lease-names-definition = { path = "../crates/atomos-lease-names-definition" }
 # OpenTelemetry's logs and metrics as the agent writes them and a receiver's
 # answer as it reads it (`read_otlp_request`, `read_otlp_metrics`,
 # `read_otlp_answer`), a journal file's entries as it reads them
@@ -1816,6 +1822,14 @@ path = "targets/read_xdp_attachment.rs"
 [[bin]]
 name = "read_kea_leases"
 path = "targets/read_kea_leases.rs"
+
+[[bin]]
+name = "read_lease_names"
+path = "targets/read_lease_names.rs"
+
+[[bin]]
+name = "read_lease_names_told"
+path = "targets/read_lease_names_told.rs"
 
 [[bin]]
 name = "read_xdp_object"
