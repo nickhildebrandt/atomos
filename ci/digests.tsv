@@ -52,6 +52,7 @@ crates/atomos-manual-build/src/site/claims.rs	content	a decision's file, whose d
 crates/atomos-manual-build/src/site/mod.rs	content	an asset's bytes, whose digest's first digits are in its name
 crates/atomos-manual-build/src/site/pages.rs	standard	CSP Level 3's hash source of an inline script or style; and a Merkle tree's pairs of fixed-length digests, as the manual draws dm-verity's
 crates/atomos-manual-build/src/site/release.rs	content	a release's files and certificate, and the SHA256SUMS line coreutils' sha256sum checks
+crates/atomos-migrate/src/planner/plan.rs	content	a migration plan's canonical text, its own bytes whole: the digest an administrator's approval binds (M9.16) and every effect of its rollout is fenced by
 crates/atomos-modules/src/apt.rs	content	a local package's bytes, as the index line written for it names them
 crates/atomos-modules/src/ingress.rs	content	the compiled XDP object's bytes, held to the digest the recipe left
 crates/atomos-ntp/src/identifiers.rs	standard	an IPv6 address's sixteen bytes, whose digest's first four name it as a reference identifier (RFC 5905 section 7.3, which takes MD5's; the type's doc says why SHA-256)

@@ -11,14 +11,15 @@
 //! first version published of each generation is its *barrier*, kept for
 //! as long as the store is: a machine further behind is pushed each
 //! barrier in turn, each signed again as it is pushed, before the version
-//! asked for. Generations are ordered by when their barrier was built -- a
-//! later build never lays an older release -- so no list of releases is
-//! needed here.
+//! asked for.
 //!
-//! Today a version's release is read as the Debian release its root was
-//! laid from, as its build's record says. When atomos leaves Debian, the
-//! record names atomos's own release and only that reading changes; the
-//! rule and the chain stay as they are.
+//! A version's generation is atomos's release as the generation vector of
+//! its build holds it, read from its build's record by the one reader of
+//! that vector ([`atomos_engine::manifest::generations`], roadmap M16.2):
+//! today the Debian release its root was laid from, carried by
+//! `base-files` ([`atomos_modules::updates::RELEASE_CARRIER`]). When atomos
+//! leaves Debian, the record names atomos's own release and only that
+//! carrier changes; the rule and the chain stay as they are.
 //!
 //! Each version is kept in a directory of its name: its three files under
 //! the names a machine asks for, its build's record, and the manifest its
@@ -46,6 +47,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error};
 use atomos_config::warnings::{self, Warning};
 use atomos_hardware::requirements::Requirements;
+use atomos_modulekit::migration::names::Generation;
+use atomos_modulekit::module::Module as _;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
 use atomos_update::manifest::{Held, Manifest, Part};
 use atomos_vault::administrator::Day;
@@ -102,8 +105,8 @@ pub(crate) struct Store {
 pub(crate) struct Kept {
     /// The version, its build's moment (Q-325): versions sort as moments.
     pub(crate) version: String,
-    /// The Debian release its root was laid from, by its codename.
-    pub(crate) release: String,
+    /// atomos's release, as its build's generation vector holds it.
+    pub(crate) generation: Generation,
 }
 
 /// One push of a chain: a version, the version a machine is to run at
@@ -174,17 +177,20 @@ impl Store {
     }
 
     /// The version kept under `name`: a directory whose record names it,
-    /// and its release. A directory still being filled, or anything else,
-    /// is none.
+    /// and its generation. A directory still being filled, or anything
+    /// else, is none.
     fn recorded(&self, name: &str) -> Option<Kept> {
         let record = std::fs::read_to_string(self.at.join(name).join(RECORD)).ok()?;
         let version = atomos_engine::manifest::version(&record)?;
-        let release = atomos_engine::manifest::release(&record)?;
-        (version == name).then_some(Kept { version, release })
+        let generation = generation(&record).ok()?;
+        (version == name).then_some(Kept {
+            version,
+            generation,
+        })
     }
 
     /// Every version kept, oldest first: each directory whose record names
-    /// it and its release, in the order of their names, which versions
+    /// it and its generation, in the order of their names, which versions
     /// sort as. A directory still being filled or taken away, or anything
     /// else there, is passed over.
     ///
@@ -207,21 +213,20 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// The build's record names no version or no release, or a file cannot
-    /// be copied or put in place.
+    /// The build's record names no version or carries no release, or a file
+    /// cannot be copied or put in place.
     pub(crate) fn keep(&self, uki: &Path) -> Result<Kept, Error> {
         let record_at = uki.with_extension("manifest.json");
         let record = std::fs::read_to_string(&record_at)
             .with_context(|| format!("reading {}", record_at.display()))?;
         let version = atomos_engine::manifest::version(&record)
             .with_context(|| format!("{} names no version", record_at.display()))?;
-        let release = atomos_engine::manifest::release(&record).with_context(|| {
-            format!(
-                "{} names no Debian release, which a version's generation is",
-                record_at.display()
-            )
-        })?;
-        let kept = Kept { version, release };
+        let generation =
+            generation(&record).with_context(|| format!("reading {}", record_at.display()))?;
+        let kept = Kept {
+            version,
+            generation,
+        };
         let at = self.at.join(&kept.version);
         if at.join(RECORD).is_file() {
             return Ok(kept);
@@ -471,19 +476,38 @@ fn held(path: &Path) -> Result<Held, Error> {
     Ok(Held { bytes, sha256 })
 }
 
-/// The barrier of each generation of `kept`, oldest first: the oldest
-/// version kept of each release -- the same whatever order `kept` is in.
+/// atomos's release of the build whose record is `record`: the entry of
+/// its generation vector, read by the one reader of it.
+///
+/// # Errors
+///
+/// The text is no record, its release's carrier says no generation, or it
+/// carries none.
+fn generation(record: &str) -> Result<Generation, Error> {
+    let updates = atomos_modules::updates::Updates.migrations();
+    let vector = atomos_engine::manifest::generations(record, updates.components())
+        .context("the text is no build's record")??;
+    vector
+        .get(atomos_modules::updates::RELEASE)
+        .with_context(|| {
+            let atomos_modulekit::migration::vector::Carrier::Package { name, .. } =
+                atomos_modules::updates::RELEASE_CARRIER;
+            format!("the build carries no {name}, which atomos's release is read from")
+        })
+}
+
+/// The barrier of each generation of `kept`, oldest generation first: the
+/// oldest version kept of each -- the same whatever order `kept` is in.
 fn barriers(kept: &[Kept]) -> Vec<Kept> {
-    let mut oldest: std::collections::BTreeMap<&str, &Kept> = std::collections::BTreeMap::new();
+    let mut oldest: std::collections::BTreeMap<Generation, &Kept> =
+        std::collections::BTreeMap::new();
     for one in kept {
-        let barrier = oldest.entry(&one.release).or_insert(one);
+        let barrier = oldest.entry(one.generation).or_insert(one);
         if one.version < barrier.version {
             *barrier = one;
         }
     }
-    let mut barriers: Vec<Kept> = oldest.into_values().cloned().collect();
-    barriers.sort_unstable_by(|one, other| one.version.cmp(&other.version));
-    barriers
+    oldest.into_values().cloned().collect()
 }
 
 /// The versions of `kept` a prune takes away, oldest first: every one but
@@ -500,10 +524,10 @@ fn pruning(kept: &[Kept], newest: &str) -> Vec<String> {
     taken
 }
 
-/// The chain reads atomos's release's step rule by its skipping alone, since
-/// the store orders releases by their barriers and knows no release's
-/// number: a floor or a denied release on that row would go unread. So the
-/// row has neither, or atomos does not compile.
+/// The chain reads atomos's release's step rule by its skipping alone, over
+/// the generations it keeps a barrier of: a floor or a denied release on
+/// that row would go unread. So the row has neither, or atomos does not
+/// compile.
 const _: () = assert!(
     atomos_modules::generations::ATOMOS_RELEASE
         .floors
@@ -525,53 +549,78 @@ const _: () = assert!(
 ///
 /// # Errors
 ///
-/// `target` is not kept, or is not newer than what the machine runs.
+/// `target` is not kept, is not newer than what the machine runs, or
+/// carries an older release of atomos than a version kept before it.
 pub(crate) fn chain(kept: &[Kept], running: &str, target: &str) -> Result<Vec<Hop>, Error> {
     let barriers = barriers(kept);
-    anyhow::ensure!(
-        kept.iter().any(|one| one.version == target),
-        "{target} is no version kept"
-    );
+    let asked = kept
+        .iter()
+        .find(|one| one.version == target)
+        .with_context(|| format!("{target} is no version kept"))?;
     anyhow::ensure!(
         running < target,
         "the machine runs {running}, which is not older than {target}: nothing is pushed"
     );
-    // A version's generation is the last barrier not after it; it requires
-    // the barrier of the generation atomos's release's step rule names.
-    let skipping = atomos_modules::generations::ATOMOS_RELEASE.skipping;
-    let hop = |version: &str| Hop {
-        version: version.to_owned(),
-        target: target.to_owned(),
-        requires: barriers
-            .iter()
-            .rposition(|barrier| barrier.version.as_str() <= version)
-            .and_then(|of| skipping.requires(of))
-            .and_then(|before| barriers.get(before))
-            .map(|barrier| barrier.version.clone()),
-    };
-    let mut hops = vec![hop(target)];
-    while let Some(required) = hops
-        .first()
-        .and_then(|first| first.requires.clone())
-        .filter(|required| required.as_str() > running)
+    // A generation never goes back (Q-383): a version kept after one of a
+    // newer release of atomos is no version a machine of that release may
+    // take.
+    if let Some(newer) = kept
+        .iter()
+        .filter(|one| one.version < asked.version && one.generation > asked.generation)
+        .min_by_key(|one| &one.version)
     {
-        hops.insert(0, hop(&required));
+        anyhow::bail!(
+            "{target} carries atomos's release {}, older than the release {} of {}, kept before \
+             it: a release never goes back",
+            asked.generation,
+            newer.generation,
+            newer.version
+        );
+    }
+    // A version requires the barrier of the generation atomos's release's
+    // step rule names, among the generations kept.
+    let skipping = atomos_modules::generations::ATOMOS_RELEASE.skipping;
+    let required = |of: &Kept| {
+        barriers
+            .iter()
+            .position(|barrier| barrier.generation == of.generation)
+            .and_then(|place| skipping.requires(place))
+            .and_then(|before| barriers.get(before))
+    };
+    let hop = |of: &Kept| Hop {
+        version: of.version.clone(),
+        target: target.to_owned(),
+        requires: required(of).map(|barrier| barrier.version.clone()),
+    };
+    let mut hops = vec![hop(asked)];
+    let mut next = required(asked);
+    while let Some(barrier) = next.filter(|barrier| barrier.version.as_str() > running) {
+        hops.insert(0, hop(barrier));
+        next = required(barrier);
     }
     Ok(hops)
 }
 
 #[cfg(test)]
 mod tests {
-    /// A record of `version`, its root laid from `release` where it names
-    /// one: what a build writes beside its image
+    /// A record of `version`, its root carrying `base-files` at `release`
+    /// where it names one: what a build writes beside its image
     /// ([`crate::slot::tests::a_record`]).
     fn record(version: &str, release: Option<&str>) -> String {
         atomos_engine::manifest::Manifest {
             version: version.to_owned(),
-            release: release.unwrap_or_default().to_owned(),
+            packages: release
+                .into_iter()
+                .map(crate::slot::tests::base_files)
+                .collect(),
             ..crate::slot::tests::a_record_of("gw")
         }
         .json()
+    }
+
+    /// The generation of atomos's release `major`.
+    fn release(major: u32) -> atomos_modulekit::migration::names::Generation {
+        atomos_modulekit::migration::names::Generation::of(&[major])
     }
 
     /// The record of the version kept at `at`, of what it needs of a
@@ -829,11 +878,11 @@ mod tests {
             ("20240201T0000Z", Some(record("20240201T0000Z", None))),
             (
                 "20240301T0000Z",
-                Some(record("20240401T0000Z", Some("trixie"))),
+                Some(record("20240401T0000Z", Some("13.8"))),
             ),
             (
                 "20240501T0000Z",
-                Some(record("20240501T0000Z", Some("trixie"))),
+                Some(record("20240501T0000Z", Some("13.8"))),
             ),
         ] {
             let version = at.join("published").join(name);
@@ -846,10 +895,11 @@ mod tests {
             store.kept().expect("listed"),
             [super::Kept {
                 version: "20240501T0000Z".to_owned(),
-                release: "trixie".to_owned()
+                generation: release(13)
             }]
         );
-        // A build to keep: its record must name its version and its release.
+        // A build to keep: its record must name its version and carry its
+        // release.
         let build = at.join("build");
         std::fs::create_dir(&build).expect("made");
         let uki = build.join("gw.efi");
@@ -865,12 +915,12 @@ mod tests {
             record("20240601T0000Z", None),
         )
         .expect("written");
-        refused("names no Debian release");
+        refused("carries no base-files, which atomos's release is read from");
         // Its files: one not there is said, and what was staged of it is
         // taken away the next time.
         std::fs::write(
             uki.with_extension("manifest.json"),
-            record("20240601T0000Z", Some("trixie")),
+            record("20240601T0000Z", Some("13.8")),
         )
         .expect("written");
         refused("copying ");
@@ -949,7 +999,7 @@ mod tests {
             std::fs::create_dir(at.join(version)).expect("made");
             std::fs::write(
                 at.join(version).join(super::RECORD),
-                record(version, Some("bookworm")),
+                record(version, Some("12.12")),
             )
             .expect("written");
         };
@@ -973,7 +1023,7 @@ mod tests {
         );
         let both = [barrier, newest].map(|version| super::Kept {
             version: version.to_owned(),
-            release: "bookworm".to_owned(),
+            generation: release(12),
         });
         assert_eq!(
             (entries(&at), store.kept().expect("listed")),
@@ -1107,11 +1157,11 @@ mod tests {
 
     use super::{Hop, Kept, chain};
 
-    fn kept(list: &[(&str, &str)]) -> Vec<Kept> {
+    fn kept(list: &[(&str, u32)]) -> Vec<Kept> {
         list.iter()
-            .map(|(version, release)| Kept {
-                version: (*version).to_owned(),
-                release: (*release).to_owned(),
+            .map(|&(version, major)| Kept {
+                version: version.to_owned(),
+                generation: release(major),
             })
             .collect()
     }
@@ -1126,13 +1176,13 @@ mod tests {
 
     /// Three generations, each barrier the first of its release, and a
     /// version after each.
-    const STORE: &[(&str, &str)] = &[
-        ("20260101T0000Z", "trixie"),
-        ("20260201T0000Z", "trixie"),
-        ("20270101T0000Z", "forky"),
-        ("20270201T0000Z", "forky"),
-        ("20290101T0000Z", "duke"),
-        ("20290201T0000Z", "duke"),
+    const STORE: &[(&str, u32)] = &[
+        ("20260101T0000Z", 13),
+        ("20260201T0000Z", 13),
+        ("20270101T0000Z", 14),
+        ("20270201T0000Z", 14),
+        ("20290101T0000Z", 15),
+        ("20290201T0000Z", 15),
     ];
 
     #[test]
@@ -1198,7 +1248,7 @@ mod tests {
     }
 
     #[test]
-    fn a_version_not_kept_or_not_newer_is_no_chain() {
+    fn a_version_not_kept_not_newer_or_of_an_older_release_is_no_chain() {
         let kept = kept(STORE);
         let refused = chain(&kept, "20260115T0000Z", "20280101T0000Z").expect_err("not kept");
         let said = atomos_error::said(refused.as_ref());
@@ -1211,14 +1261,28 @@ mod tests {
                 "{said}"
             );
         }
+        let back = self::kept(&[
+            ("20260101T0000Z", 13),
+            ("20270101T0000Z", 14),
+            ("20270301T0000Z", 13),
+        ]);
+        let refused = chain(&back, "20270201T0000Z", "20270301T0000Z").expect_err("goes back");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.contains(
+                "20270301T0000Z carries atomos's release 13, older than the release 14 of \
+                 20270101T0000Z, kept before it: a release never goes back"
+            ),
+            "{said}"
+        );
     }
 
     #[test]
     fn barriers_are_the_oldest_of_each_release_and_kept_when_the_rest_goes() {
         let barriers = kept(&[
-            ("20260101T0000Z", "trixie"),
-            ("20270101T0000Z", "forky"),
-            ("20290101T0000Z", "duke"),
+            ("20260101T0000Z", 13),
+            ("20270101T0000Z", 14),
+            ("20290101T0000Z", 15),
         ]);
         assert_eq!(super::barriers(&kept(STORE)), barriers);
         // Newest first, as no listing gives them and as one may: the same.
@@ -1236,12 +1300,12 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_a_prune_takes_and_a_chain_pushes_is_the_same_in_every_order(
-            (kept, listed) in proptest::collection::btree_map(0_u16..64, 0_usize..3, 1..12)
+            (kept, listed) in proptest::collection::btree_map(0_u16..64, 0_u32..3, 1..12)
                 .prop_map(|kept| {
                     kept.into_iter()
-                        .map(|(at, release)| Kept {
+                        .map(|(at, step)| Kept {
                             version: format!("{at:04}"),
-                            release: ["trixie", "forky", "duke"][release].to_owned(),
+                            generation: release(13 + step),
                         })
                         .collect::<Vec<_>>()
                 })
@@ -1269,7 +1333,7 @@ mod tests {
                 prop_assert_eq!(
                     barrier,
                     kept.iter()
-                        .filter(|other| other.release == one.release)
+                        .filter(|other| other.generation == one.generation)
                         .all(|other| other.version >= one.version)
                 );
             }

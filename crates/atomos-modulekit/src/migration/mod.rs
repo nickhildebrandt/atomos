@@ -31,6 +31,8 @@
 //!   the registry is made.
 //! - [`canonical`]: the declarations in one text, the same bytes for the
 //!   same declarations, which the plan's digest takes in.
+//! - [`vector`]: where a build carries each component, and the one reader
+//!   of a build's generation vector from what it carries.
 //!
 //! [`Migrations`] is what one module declares: its components, each with
 //! its migrations ([`Component::migration`]), the applications it wraps,
@@ -47,6 +49,7 @@ pub mod declaration;
 pub mod isolation;
 pub mod names;
 pub mod rules;
+pub mod vector;
 
 use std::panic::Location;
 
@@ -55,6 +58,7 @@ use crate::migration::declaration::{Declaration, Migration, Refusal};
 use crate::migration::isolation::Isolation;
 use crate::migration::names::Name;
 use crate::migration::rules::Compatibility;
+use crate::migration::vector::Carrier;
 
 /// A component whose state a module keeps: its name, which is atomos's
 /// one name for it, how its generations may follow each other, and its
@@ -65,6 +69,9 @@ pub struct Component {
     name: Name,
     /// Its step rules and mixed-version window.
     compatibility: Compatibility,
+    /// Where a build carries it, which its generation is read from; none
+    /// for a component no image carries.
+    carrier: Option<Carrier>,
     /// Its migrations.
     migrations: Vec<Migration>,
     /// The declarations refused, each with the line that wrote it.
@@ -82,6 +89,7 @@ impl Component {
         Self {
             name,
             compatibility,
+            carrier: None,
             migrations: Vec::new(),
             refused: Vec::new(),
             at: Location::caller(),
@@ -101,10 +109,24 @@ impl Component {
         self
     }
 
+    /// The same, carried by `carrier` in every build that lays it: what
+    /// its generation is read from ([`vector::Vector::carried`]).
+    #[must_use]
+    pub fn carried_by(mut self, carrier: Carrier) -> Self {
+        self.carrier = Some(carrier);
+        self
+    }
+
     /// Its name.
     #[must_use]
     pub fn name(&self) -> Name {
         self.name
+    }
+
+    /// Where a build carries it, where one does.
+    #[must_use]
+    pub fn carrier(&self) -> Option<Carrier> {
+        self.carrier
     }
 
     /// Its step rules and mixed-version window.

@@ -79,6 +79,7 @@ use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
+use atomos_modulekit::migration::vector::{Carrier, Granularity};
 use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
@@ -289,12 +290,18 @@ impl Module for Zfs {
     }
 
     /// OpenZFS, whose pools outlive every image: skipped freely, its new
-    /// features raised only after finalisation ([`crate::generations`]).
+    /// features raised only after finalisation ([`crate::generations`]),
+    /// and carried by the package atomos builds of it, `atomos-openzfs`, its
+    /// generation the series a pool's `compatibility` names (`openzfs-2.4`).
     fn migrations(&self) -> Migrations {
-        Migrations::new().component(Component::new(
-            Name::new("openzfs"),
-            crate::generations::OPENZFS,
-        ))
+        Migrations::new().component(
+            Component::new(Name::new("openzfs"), crate::generations::OPENZFS).carried_by(
+                Carrier::Package {
+                    name: PACKAGE,
+                    granularity: Granularity::Minor,
+                },
+            ),
+        )
     }
 
     fn after(&self) -> &'static [ModuleId] {

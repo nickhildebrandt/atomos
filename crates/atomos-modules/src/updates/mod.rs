@@ -62,6 +62,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
+use atomos_modulekit::migration::vector::{Carrier, Granularity};
 use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
@@ -95,6 +96,15 @@ const DECIDED: &[&str] = &[CHECK, "systemd-boot-update.service"];
 /// of every version a machine takes.
 pub const RELEASE: Name = Name::new("atomos-release");
 
+/// Where a build carries [`RELEASE`] while images are laid from Debian: the
+/// major of `base-files`, Debian's release (decision 0044). It leaves with
+/// the images' exit from Debian (decision 0300, roadmap M24.29), when the
+/// record names atomos's own release.
+pub const RELEASE_CARRIER: Carrier = Carrier::Package {
+    name: "base-files",
+    granularity: Granularity::Major,
+};
+
 /// The module.
 #[derive(Debug)]
 pub struct Updates;
@@ -110,9 +120,16 @@ impl Module for Updates {
     }
 
     /// atomos's release, the generation of every version a machine takes,
-    /// moved one release at a time ([`crate::generations::ATOMOS_RELEASE`]).
+    /// moved one release at a time ([`crate::generations::ATOMOS_RELEASE`]),
+    /// and carried, while images are laid from Debian, by the release
+    /// `base-files` is of: the package that writes the release's number
+    /// into `/etc/debian_version`, its version that number and the point
+    /// release after it (`13.8`), so that the major is the release
+    /// ([`RELEASE_CARRIER`]).
     fn migrations(&self) -> Migrations {
-        Migrations::new().component(Component::new(RELEASE, crate::generations::ATOMOS_RELEASE))
+        Migrations::new().component(
+            Component::new(RELEASE, crate::generations::ATOMOS_RELEASE).carried_by(RELEASE_CARRIER),
+        )
     }
 
     fn package_units(&self) -> &'static [&'static str] {

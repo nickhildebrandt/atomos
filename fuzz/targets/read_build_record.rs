@@ -8,7 +8,10 @@
 //! build it is and the files it names. Whoever hands an image over hands
 //! its record with it. And what it says the image carries is read with the
 //! records of the project's other images, each thing held to one build
-//! (decision 0318).
+//! (decision 0318). The generation of each stateful component it carries
+//! is read from the versions of its packages (roadmap M16.2): the same
+//! whatever the order the components are named in, and only of the
+//! components named.
 //!
 //! Every reader answers or refuses, never panics, and the readers of one
 //! record agree: a record the strict reader takes, by an atomos of the
@@ -25,6 +28,10 @@
 use atomos_engine::carried::{Carried, Catalogue};
 use atomos_engine::manifest::Finished;
 use atomos_engine::recorded::Recorded;
+use atomos_modulekit::migration::Component;
+use atomos_modulekit::migration::names::Name;
+use atomos_modulekit::migration::rules::Compatibility;
+use atomos_modulekit::migration::vector::{Carrier, Granularity};
 
 /// The commit of the atomos the seeds' records were written by.
 const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -45,6 +52,30 @@ fn exercise(data: &[u8]) {
             );
             recorded = Some(read);
         }
+    }
+    let components = [
+        Component::new(Name::new("release"), Compatibility::OWN).carried_by(Carrier::Package {
+            name: "base-files",
+            granularity: Granularity::Major,
+        }),
+        Component::new(Name::new("pools"), Compatibility::OWN).carried_by(Carrier::Package {
+            name: "atomos-openzfs",
+            granularity: Granularity::Minor,
+        }),
+    ];
+    let generations = atomos_engine::manifest::generations(text, &components);
+    assert_eq!(
+        generations,
+        atomos_engine::manifest::generations(text, components.iter().rev()),
+        "a record's generations read otherwise for its components named in another order"
+    );
+    if let Some(Ok(vector)) = &generations {
+        assert!(
+            vector
+                .iter()
+                .all(|(name, _)| components.iter().any(|component| component.name() == name)),
+            "a generation read of a component not named"
+        );
     }
     let finished = Finished::read(text).ok();
     if let (Some(finished), Some(recorded)) = (&finished, recorded) {

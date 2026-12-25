@@ -20,6 +20,8 @@ use std::io::Write;
 use atomos_cryptography::digest::Sha256;
 use atomos_debian::relation::{Operator, Relation};
 use atomos_debian::status;
+use atomos_modulekit::migration::Component;
+use atomos_modulekit::migration::vector::{Unreadable, Vector};
 use atomos_modulekit::packages::Built;
 use atomos_modulekit::rootfs::Rootfs;
 use serde::{Deserialize, Serialize};
@@ -506,17 +508,30 @@ pub fn version(record: &str) -> Option<String> {
     atomos_image::disk::version_of(&atomos_image::disk::version_name(version)).map(str::to_owned)
 }
 
-/// The Debian release the record `record` names its root laid from, by its
-/// codename: what `atomos publish` tells a generation of a machine's
-/// versions by (decision 0098). Nothing where the text is no record, or
-/// names no release.
-#[must_use]
-pub fn release(record: &str) -> Option<String> {
+/// The generation vector of the build the record `record` is of: the
+/// generation of each of `components` that its packages carry, each read by
+/// the component's carrier ([`Vector::carried`], roadmap M16.2) -- what
+/// `atomos publish` chains a machine's versions by (decision 0098) and the
+/// migrations' planner plans from. Nothing where the text is no record, or
+/// names no packages.
+///
+/// # Errors
+///
+/// The inner [`Unreadable`], where a carrier is installed at a version no
+/// generation can be read from.
+pub fn generations<'a>(
+    record: &str,
+    components: impl IntoIterator<Item = &'a Component>,
+) -> Option<Result<Vector, Unreadable>> {
     let record: serde_json::Value = serde_json::from_str(record).ok()?;
-    record["release"]
-        .as_str()
-        .filter(|release| !release.is_empty())
-        .map(str::to_owned)
+    let packages: std::collections::BTreeMap<&str, &str> = record["packages"]
+        .as_array()?
+        .iter()
+        .filter_map(|package| Some((package["name"].as_str()?, package["version"].as_str()?)))
+        .collect();
+    Some(Vector::carried(components, |name| {
+        packages.get(name).copied()
+    }))
 }
 
 /// What the image of the record `record` needs of a machine's hardware.
@@ -828,7 +843,7 @@ impl Finished {
 pub(crate) mod tests {
     use std::io::Write as _;
 
-    use super::{Finished, Hashing, TOGETHER, digest, digest_of};
+    use super::{Finished, Hashing, TOGETHER, digest, digest_of, generations};
 
     /// The record of a build of `gw`, a machine alone in its project, begun
     /// as a build begins it ([`super::Manifest::of`]) from a UKI and a
@@ -932,15 +947,6 @@ pub(crate) mod tests {
             r#"{"version": 1}"#,
         ] {
             assert_eq!(super::version(unversioned), None, "{unversioned}");
-        }
-        // The Debian release, by which a machine's versions are of one
-        // generation or the next (decision 0098).
-        assert_eq!(
-            super::release(r#"{"release": "trixie"}"#).as_deref(),
-            Some("trixie")
-        );
-        for unreleased in ["{}", "not JSON", r#"{"release": ""}"#, r#"{"release": 13}"#] {
-            assert_eq!(super::release(unreleased), None, "{unreleased}");
         }
         // What the image needs, and how a machine below it is told so: read
         // back as written, nothing from a record without them.
@@ -1078,5 +1084,68 @@ pub(crate) mod tests {
             digest_of(&mut large.as_slice()).expect("read"),
             digest(&large)
         );
+    }
+
+    /// A package of `name` at `version`, as the record of a build names it.
+    fn installed(name: &str, version: &str) -> super::Package {
+        super::Package {
+            name: name.to_owned(),
+            version: version.to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: None,
+            url: None,
+            built_from: None,
+            source: None,
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
+        }
+    }
+
+    /// Verifies: REQ-MIGRATIONS-55. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_record_s_generations_are_its_carried_components_at_their_packages_versions() {
+        use atomos_modulekit::migration::Component;
+        use atomos_modulekit::migration::names::{Generation, Name};
+        use atomos_modulekit::migration::rules::Compatibility;
+        use atomos_modulekit::migration::vector::{Carrier, Granularity, Vector};
+        let release =
+            Component::new(Name::new("release"), Compatibility::OWN).carried_by(Carrier::Package {
+                name: "base-files",
+                granularity: Granularity::Major,
+            });
+        let pools =
+            Component::new(Name::new("pools"), Compatibility::OWN).carried_by(Carrier::Package {
+                name: "atomos-openzfs",
+                granularity: Granularity::Minor,
+            });
+        let components = [release, pools];
+        // Partition: a record carrying both, one carrying one, one
+        // carrying a carrier at a version that says no generation, and a
+        // text that is no record.
+        let mut record = a_record();
+        record.packages = vec![
+            installed("atomos-openzfs", "1:2.4.5-1"),
+            installed("base-files", "13.8"),
+            installed("bash", "5.2.37-2"),
+        ];
+        assert_eq!(
+            generations(&record.json(), &components),
+            Some(Ok(Vector::new()
+                .with(Name::new("pools"), Generation::of(&[2, 4]))
+                .with(Name::new("release"), Generation::of(&[13]))))
+        );
+        record.packages = vec![installed("base-files", "14.1")];
+        assert_eq!(
+            generations(&record.json(), &components),
+            Some(Ok(
+                Vector::new().with(Name::new("release"), Generation::of(&[14]))
+            ))
+        );
+        record.packages = vec![installed("base-files", "unstable")];
+        assert!(matches!(
+            generations(&record.json(), &components),
+            Some(Err(unreadable)) if unreadable.version == "unstable"
+        ));
+        assert_eq!(generations("not a record", &components), None);
     }
 }

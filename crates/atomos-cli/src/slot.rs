@@ -446,12 +446,13 @@ pub(crate) mod tests {
         );
     }
 
-    /// The version a test's finished build is of, and the Debian release
-    /// its root was laid from.
-    pub(crate) const RECORDED: (&str, &str) = ("20261209T0130Z", "trixie");
+    /// The version a test's finished build is of, and the version of
+    /// `base-files` its root carries, which atomos's release is read from.
+    pub(crate) const RECORDED: (&str, &str) = ("20261209T0130Z", "13.8");
 
     /// The record of a finished build of the machine `of` -- a machine
-    /// alone in its project -- of `version` and `release`, its UKI `uki`
+    /// alone in its project -- of `version`, its root carrying
+    /// `base-files` at `release` ([`base_files`]), its UKI `uki`
     /// holding its system to `verity`, naming `outputs`: begun as `atomos
     /// build` begins every record ([`atomos_engine::manifest::Manifest::of`]),
     /// so that a test's record says all a build's says of the image. Never
@@ -467,8 +468,26 @@ pub(crate) mod tests {
             .expect("a machine alone");
         let moment = atomos_engine::moment::of_version(version).expect("a version");
         atomos_engine::manifest::Manifest {
-            release: release.to_owned(),
+            release: atomos_config::debian::RELEASE.to_owned(),
+            packages: vec![base_files(release)],
             ..atomos_engine::manifest::Manifest::of(&config, (moment, version), uki, outputs)
+        }
+    }
+
+    /// `base-files` at `version`, as a build's record names it: the
+    /// package atomos's release is read from while images are laid from
+    /// Debian ([`atomos_modules::updates::RELEASE_CARRIER`]).
+    pub(crate) fn base_files(version: &str) -> atomos_engine::manifest::Package {
+        atomos_engine::manifest::Package {
+            name: "base-files".to_owned(),
+            version: version.to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: None,
+            url: None,
+            built_from: None,
+            source: None,
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
         }
     }
 
