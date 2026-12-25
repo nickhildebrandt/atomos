@@ -45,7 +45,7 @@ use std::collections::BTreeMap;
 
 use syn::visit::Visit;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, roadmap, syntax};
 
 /// One list of debts: the rule that holds it, the list, the mark, and the
 /// kind of code its marks belong in.
@@ -366,7 +366,7 @@ fn read_list(
             wrong("no last day");
             continue;
         }
-        if !row.strip_prefix("row: M").is_some_and(is_row) {
+        if !row.strip_prefix("row: ").is_some_and(roadmap::is_id) {
             wrong("no roadmap row");
             continue;
         }
@@ -408,15 +408,6 @@ fn is_day(text: &str) -> bool {
         _ => return false,
     };
     (1..=days).contains(&day)
-}
-
-/// Whether `text` is a roadmap row's number after its `M`: `<milestone>.<item>`.
-fn is_row(text: &str) -> bool {
-    text.split_once('.').is_some_and(|(milestone, item)| {
-        [milestone, item]
-            .iter()
-            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
-    })
 }
 
 /// The pauses of a file marked as a debt of one list, by the function each
@@ -992,7 +983,7 @@ pub(crate) const POLLS_RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_day, is_row, is_tests};
+    use super::{is_day, is_tests};
 
     /// Boundary values of the calendar: the last day of each kind of month
     /// and the day after it, and February in a leap year by each of the
@@ -1018,23 +1009,6 @@ mod tests {
             ("2027-0a-01", false),
         ] {
             assert_eq!(is_day(day), is, "{day}");
-        }
-    }
-
-    /// Equivalence partitioning of a row's number: milestone and item, each
-    /// digits (oracle: the roadmap's `M<milestone>.<item>`).
-    /// Verifies: C-TEST-44, C-CODE-44
-    #[test]
-    fn a_roadmap_row_is_a_milestone_and_an_item() {
-        for (row, is) in [
-            ("0.171", true),
-            ("22.40", true),
-            ("0.", false),
-            (".171", false),
-            ("0171", false),
-            ("0.17a", false),
-        ] {
-            assert_eq!(is_row(row), is, "{row}");
         }
     }
 

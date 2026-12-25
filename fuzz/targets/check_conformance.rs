@@ -9,21 +9,25 @@
 //! helpers, the ignore reasons, the oracle groups, the core paths, the
 //! macros, the exceptions and names of §5d rules 10 to 19 and §10, the
 //! digests a build computes itself, the crates' direction, the data's
-//! places and the text formats' readers), the configuration's rulebook as a book that numbers its rules
-//! (C-RULES-1), Cargo's configuration, `ci/pauses.tsv` (C-TEST-44) and
-//! `ci/polls.tsv` (C-CODE-44), read row by row, and the registry of
-//! generated files, held to the files it names (C-GENERATED-1), the owner
-//! table and the two files it generates (§7a rule 17), the test kinds'
-//! table, a module's page, read as CommonMark by the docs rules, and the
-//! bench's scenarios and its list of accepted slowdowns, as §10's rule
-//! reads them, and the documentation's two entries and a page, whose links
-//! are walked (C-DOCS-1), and the register of technology choices, read
-//! as its rule reads it (C-TECHNOLOGY-1) and as its scheduled job does,
-//! each look's day counted; and the same bytes stand as a member's manifest,
-//! its crate root and its `raw` module, so that the rules of decision 0286
-//! read them too: the manifests' keys, a root's attributes, a
-//! precondition's definition and its `SAFETY:` comments. Whoever changes
-//! the checkout writes them.
+//! places and the text formats' readers), the configuration's rulebook as
+//! a book that numbers its rules (C-RULES-1), Cargo's configuration,
+//! `ci/pauses.tsv` (C-TEST-44) and `ci/polls.tsv` (C-CODE-44), read row by
+//! row, and the registry of generated files, held to the files it names
+//! (C-GENERATED-1), the owner table and the two files it generates (§7a
+//! rule 17), the test kinds' table, a module's page, read as CommonMark by
+//! the docs rules, the bench's scenarios and its list of accepted
+//! slowdowns, as §10's rule reads them, the documentation's two entries and
+//! a page, whose links are walked (C-DOCS-1), the register of technology
+//! choices, read as its rule reads it (C-TECHNOLOGY-1) and as its scheduled
+//! job does, each look's day counted, and the roadmap, whose rows its one
+//! reader reads for the records' rule (C-RECORDS-1) and, where the input
+//! is Rust as well, for the bench's list (C-BENCH-1). The lists' rules
+//! (C-LISTS-1, C-LISTS-2), which read a debt's row the same way, are rules
+//! over a change, which `check_ci_lists` fuzzes. The same bytes stand as a
+//! member's manifest, its crate root and its `raw` module, so that the
+//! rules of decision 0286 read them too: the manifests' keys, a root's
+//! attributes, a precondition's definition and its `SAFETY:` comments.
+//! Whoever changes the checkout writes them.
 //! Whatever they are, the rules answer with findings, each in a file of the
 //! tree or the absence, at no line, of a path under the finding rule's own
 //! places that the tree does not hold (D8) -- a docs rule's page, a deps
@@ -42,7 +46,7 @@ use std::collections::BTreeSet;
 use atomos_conformance::{Day, RULES, Scope, Tree, check, documents};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 41] = [
+const PATHS: [&str; 42] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -84,6 +88,7 @@ const PATHS: [&str; 41] = [
     "manual/src/SUMMARY.md",
     "docs/schema/rules.md",
     "docs/planning/performance.md",
+    "docs/planning/roadmap.md",
 ];
 
 /// One run: the input as each file of a tree, and every rule asked.

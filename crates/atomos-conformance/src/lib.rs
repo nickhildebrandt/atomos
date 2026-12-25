@@ -95,6 +95,7 @@ mod properties;
 pub mod quarantine;
 mod records;
 mod registry;
+mod roadmap;
 mod rule_ids;
 mod rustdoc;
 mod search;

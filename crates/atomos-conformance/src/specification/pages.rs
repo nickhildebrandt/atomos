@@ -440,7 +440,8 @@ macro_rules! case {
                 ),
                 (
                     "docs/planning/roadmap.md",
-                    "| M4.12 | the vault | 1 | 0 | x |\n",
+                    "| M4.12 | the vault | 1 | 0 | x |\n## Dropped or changed\n\
+                     | M4.13 | merged into M4.12 | x |\n",
                 ),
                 ("docs/desktop/rules.md", "# Rules\n"),
                 ("crates/atomos-vault/src/lib.rs", "//! The vault.\n"),
@@ -551,6 +552,12 @@ pub(crate) const RULE: Rule = Rule {
             "a requirement not met until what is no row of the roadmap",
             page!(
                 "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force; not met until M9.99 | security | critical | test: partition |"
+            )
+        ),
+        case!(
+            "a requirement not met until a row only the table of what was dropped or changed names",
+            page!(
+                "| REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115 | in force; not met until M4.13 | security | critical | test: partition |"
             )
         ),
         case!(

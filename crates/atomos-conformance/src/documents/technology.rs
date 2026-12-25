@@ -42,9 +42,9 @@ use pulldown_cmark::HeadingLevel;
 use super::{missing, read, standards::cells};
 use crate::change::{Change, ChangeRule, Compared, Pair};
 use crate::day::Day;
-use crate::lists::records::{is_question, questions};
-use crate::records::ids::{ROADMAP, roadmap_rows};
+use crate::lists::questions::{is_question, questions};
 use crate::records::out_of_force;
+use crate::roadmap::{self, PATH as ROADMAP};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The id of the rule over the register in one tree.
@@ -538,9 +538,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
         message,
     };
     let mut findings = Vec::new();
-    let roadmap = tree
-        .file(ROADMAP)
-        .map(|bytes| roadmap_rows(&String::from_utf8_lossy(bytes)));
+    let roadmap = tree.file(ROADMAP).map(|bytes| {
+        roadmap::done(&String::from_utf8_lossy(bytes))
+            .into_keys()
+            .collect::<BTreeSet<String>>()
+    });
     if roadmap.is_none() {
         findings.push(missing(ROADMAP, READER, ID));
     }
