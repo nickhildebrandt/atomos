@@ -690,10 +690,11 @@ impl Tab {
     /// The pointer at `x`, `y`: over a link, its tooltip says how to open
     /// it (upstream's, for the pointer only).
     pub fn hovered(&self, x: f64, y: f64) {
-        let text = match self.link_at(x, y) {
-            Some(Ok(link)) => Some(translated(messages::CTRL_CLICK, &[link.address()])),
-            _ => None,
-        };
+        let address = self
+            .link_at(x, y)
+            .and_then(Result::ok)
+            .and_then(|link| link.address().ok());
+        let text = address.map(|address| translated(messages::CTRL_CLICK, &[address]));
         self.imp().terminal.set_tooltip_text(text.as_deref());
     }
 
@@ -701,12 +702,14 @@ impl Tab {
     /// held where `control`: the context menu's link actions are readied
     /// for the link under it, and Ctrl with a single press of the primary
     /// or middle button opens the link. Whether the press was the tab's.
+    #[must_use]
     pub fn clicked(&self, button: u32, control: bool, presses: i32, x: f64, y: f64) -> bool {
-        let found = self.link_at(x, y);
-        let address = found
-            .as_ref()
-            .and_then(|link| link.as_ref().ok())
-            .map(Link::address);
+        // A link under the press, and its address: none where it is
+        // refused, or is a file no URI names.
+        let found = self
+            .link_at(x, y)
+            .map(|link| link.ok().and_then(|link| link.address().ok()));
+        let address = found.clone().flatten();
         self.action_set_enabled("term.open-link", address.is_some());
         self.action_set_enabled("term.copy-link", address.is_some());
         self.imp().link.replace(address.unwrap_or_default());
@@ -714,8 +717,8 @@ impl Tab {
             return false;
         }
         match found {
-            Some(Ok(link)) => self.open(&link.address()),
-            Some(Err(_)) => self.toast(&translated(messages::LINK_FAILED, &[] as &[&str])),
+            Some(Some(address)) => self.open(&address),
+            Some(None) => self.toast(&translated(messages::LINK_FAILED, &[] as &[&str])),
             None => return false,
         }
         true

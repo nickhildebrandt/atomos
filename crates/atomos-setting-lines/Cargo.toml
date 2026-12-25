@@ -1,0 +1,23 @@
+[package]
+name = "atomos-setting-lines"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367)"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Every list of settings written reads back as itself, and any bytes are
+# refused or read back as written (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

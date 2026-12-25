@@ -34,6 +34,8 @@
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 
+use atomos_uri::{file, percent};
+
 use crate::location::Location;
 
 /// The longest link read, in bytes: twice the 2083 bytes VTE keeps of an
@@ -194,31 +196,20 @@ impl Link {
         Ok(Self::Address(format!("{scheme_lower}{rest}")))
     }
 
-    /// The link as an address: a file's as a `file://` URI, its bytes
-    /// escaped where RFC 3986 section 3.3 does not allow them in a path.
-    #[must_use]
-    pub fn address(&self) -> String {
+    /// The link as an address: a file's as its `file` URI, escaped as GLib's
+    /// `g_filename_to_uri` escapes one, by atomos's one writer of it
+    /// (decision 0366).
+    ///
+    /// # Errors
+    ///
+    /// [`file::NotAbsolute`] for a file whose path is relative, which no
+    /// URI names and [`Link::read`] never reads.
+    pub fn address(&self) -> Result<String, file::NotAbsolute> {
         match self {
-            Self::File(path) => format!("file://{}", escaped(path.as_os_str().as_bytes())),
-            Self::Address(address) => address.clone(),
+            Self::File(path) => file::write(path),
+            Self::Address(address) => Ok(address.clone()),
         }
     }
-}
-
-/// `bytes` as a URI's path: every byte RFC 3986 section 3.3 does not allow
-/// in one escaped as `%XX`.
-fn escaped(bytes: &[u8]) -> String {
-    let mut path = String::with_capacity(bytes.len());
-    for byte in bytes {
-        if byte.is_ascii_alphanumeric() || b"/-._~!$&'()*+,;=:@".contains(byte) {
-            path.push(char::from(*byte));
-        } else {
-            // In the upper case RFC 3986 section 2.1 asks.
-            path.push('%');
-            path.push_str(&hex::encode_upper([*byte]));
-        }
-    }
-    path
 }
 
 /// The scheme `text` starts with, with its colon: RFC 3986 section 3.1's
@@ -256,7 +247,7 @@ fn relative(reference: &str, directory: &Location, hostname: &str) -> Result<Lin
     } else {
         format!(
             "{}/{reference}",
-            escaped(directory.path().as_os_str().as_bytes())
+            percent::write(directory.path().as_os_str().as_bytes(), file::PATH)
         )
     };
     let mut segments: Vec<&str> = Vec::new();

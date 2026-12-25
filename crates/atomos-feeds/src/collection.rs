@@ -111,14 +111,11 @@ impl Collection {
             Some(Continued::Next(next)) => ("next", next),
             Some(Continued::AddedAfter(moment)) => ("added_after", moment),
         };
-        let _ = write!(url, "&{parameter}=");
-        for byte in value.bytes() {
-            if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-                url.push(char::from(byte));
-            } else {
-                let _ = write!(url, "%{byte:02X}");
-            }
-        }
+        let _ = write!(
+            url,
+            "&{parameter}={}",
+            atomos_uri::percent::write(value.as_bytes(), atomos_uri::percent::UNRESERVED)
+        );
         url
     }
 }
@@ -191,30 +188,14 @@ pub fn read(text: &str) -> Result<Collection, Error> {
     if host.parse::<Ipv4Addr>().is_err() && !named(&host) {
         return Err(Error::Host);
     }
-    if !path.bytes().all(|byte| {
-        byte.is_ascii_alphanumeric()
-            || matches!(
-                byte,
-                b'-' | b'.'
-                    | b'_'
-                    | b'~'
-                    | b'/'
-                    | b'%'
-                    | b'!'
-                    | b'$'
-                    | b'&'
-                    | b'\''
-                    | b'('
-                    | b')'
-                    | b'*'
-                    | b'+'
-                    | b','
-                    | b';'
-                    | b'='
-                    | b':'
-                    | b'@'
-            )
-    }) || path.contains("//")
+    // A path's characters (RFC 3986 section 3.3): its segments' and `/`,
+    // each `%` an escape of two hexadecimal digits, as the one decoder
+    // holds it (decision 0366).
+    if !path
+        .bytes()
+        .all(|byte| atomos_uri::percent::SEGMENT.contains(byte) || matches!(byte, b'/' | b'%'))
+        || atomos_uri::percent::read(path.as_bytes()).is_err()
+        || path.contains("//")
     {
         return Err(Error::Path);
     }
@@ -343,6 +324,14 @@ mod tests {
                     "/objects/?match%5Btype%5D=indicator&added_after=2026-12-23T00%3A00%3A01.000Z"
                 )
         );
+        // An escape, in either case, and every character a segment holds
+        // bare (RFC 3986 section 3.3).
+        let escaped =
+            format!("https://cti.example/api%201;v=2:@!$&'()*+,~%c3%a9/collections/{ID}/");
+        assert_eq!(
+            read(&escaped).map(|collection| collection.url().to_owned()),
+            Ok(escaped.clone())
+        );
         let addressed =
             read(&format!("https://192.0.2.7/collections/{ID}/")).expect("a collection");
         assert_eq!(addressed.address(), Some([192, 0, 2, 7].into()));
@@ -401,6 +390,20 @@ mod tests {
             ),
             (
                 format!("https://cti.example//collections/{ID}/"),
+                Error::Path,
+            ),
+            // A `%` is an escape of two hexadecimal digits (RFC 3986
+            // section 2.1), never a character of its own.
+            (
+                format!("https://cti.example/a%/collections/{ID}/"),
+                Error::Path,
+            ),
+            (
+                format!("https://cti.example/a%zz/collections/{ID}/"),
+                Error::Path,
+            ),
+            (
+                format!("https://cti.example/a%4/collections/{ID}/"),
                 Error::Path,
             ),
             (

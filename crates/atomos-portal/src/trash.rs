@@ -51,6 +51,7 @@ use atomos_syscall::fs::{
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{self, Existing, Name};
+use atomos_uri::percent;
 
 use crate::caller::App;
 
@@ -279,18 +280,10 @@ fn trash_name(name: &OsStr, attempt: u32) -> String {
 
 /// `path` escaped as the Trash specification asks, as GLib escapes it
 /// (`g_uri_escape_string` with `/` allowed): every byte but the unreserved
-/// characters of RFC 3986 and `/` as `%XX`.
+/// characters of RFC 3986 and `/` as `%XX`, by the one encoder (decision
+/// 0366).
 fn escaped(path: &OsStr) -> String {
-    let mut text = String::new();
-    for &byte in path.as_bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
-            text.push(char::from(byte));
-        } else {
-            text.push('%');
-            text.push_str(&hex::encode_upper([byte]));
-        }
-    }
-    text
+    percent::write(path.as_bytes(), percent::TRASH_PATH)
 }
 
 #[cfg(test)]
@@ -333,25 +326,27 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Technique: property, any path. Oracle: specification -- the
+        /// Trash specification's escaping as GLib's `g_uri_escape_string`
+        /// with `/` allowed does it, written out here byte by byte: RFC
+        /// 3986's unreserved characters and `/` bare, every other byte
+        /// `%` and two upper-case digits.
         #[test]
-        fn an_escaped_path_holds_only_what_a_uri_allows_and_unescapes_whole(
+        fn an_escaped_path_is_each_byte_as_glib_escapes_it(
             bytes in proptest::collection::vec(1_u8.., 0..64)
         ) {
             use std::os::unix::ffi::OsStrExt as _;
-            let text = escaped(OsStr::from_bytes(&bytes));
-            prop_assert!(text.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-._~/%".contains(&byte)));
-            let mut unescaped = Vec::new();
-            let mut rest = text.as_bytes();
-            while let Some((&byte, after)) = rest.split_first() {
-                if byte == b'%' {
-                    unescaped.extend(hex::decode(&after[..2]).expect("two digits"));
-                    rest = &after[2..];
-                } else {
-                    unescaped.push(byte);
-                    rest = after;
-                }
-            }
-            prop_assert_eq!(unescaped, bytes);
+            let expected: String = bytes
+                .iter()
+                .map(|byte| {
+                    if byte.is_ascii_alphanumeric() || b"-._~/".contains(byte) {
+                        char::from(*byte).to_string()
+                    } else {
+                        format!("%{byte:02X}")
+                    }
+                })
+                .collect();
+            prop_assert_eq!(escaped(OsStr::from_bytes(&bytes)), expected);
         }
 
         #[test]

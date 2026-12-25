@@ -117,6 +117,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-textdomain | yes | yes | yes | no -- it reads nothing a person or a file hands it: it hands two strings to the C library, and what it reads back of a locale is the C library's own compiled data, each convention a character or a day held against the locale's source by its oracle |
 | atomos-crc | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
+| atomos-uri | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |
 | atomos-graph | yes | yes | yes | yes |
 | atomos-grafana | yes | yes | yes | yes |
@@ -169,8 +170,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | yes | yes | yes | yes |
+| atomos-setting-lines | yes | no -- one reader and one writer over a text, held by its unit tests and its documentation's example, and read through by the integration tests of the services that read their settings by it and of the build's modules that write them | yes | yes |
 | atomos-syscall | yes | yes | yes | yes |
-| atomos-syscall-process | yes | yes | yes | no -- it reads nothing: what it hands the kernel are numbers, names and contents it is given, and the replacement writes what its caller hands it |
+| atomos-syscall-process | yes | yes | yes | yes |
 | atomos-template | yes | yes | yes | yes |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-image-names | yes | no -- four constants, held by its unit test and by the tests of each side that writes or reads them: the test fitting's, atomos-init's and the daemon's | no -- reads nothing | no -- reads nothing |

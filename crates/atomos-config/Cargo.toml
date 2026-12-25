@@ -49,6 +49,10 @@ atomos-dns = { workspace = true }
 # is held to so that what validate takes the document holds (Q-504,
 # Q-461). A pure leaf.
 atomos-doc-model = { workspace = true }
+# Where `atomos-dyndns` reads its settings and the credential its unit is
+# given, which the dyndns block's claims name: the program's own names, one
+# each (decision 0367).
+atomos-dyndns = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The DNS threat feeds' catalogue -- each feed's terms, its host, its zone --
@@ -111,7 +115,9 @@ atomos-mdns = { workspace = true }
 atomos-namespace = { workspace = true }
 # The methods a PPPoE session admits and the acknowledgement that admits
 # PAP (A-7, Q-547's answer): one definition the configuration reads, the
-# profile writer writes and atomos's own client keeps -- a leaf.
+# profile writer writes and atomos's own client keeps -- a leaf; and the one
+# form of a socket's name, a hardware address or a PCI slot, which the
+# settings are held to as well (§5d rule 28).
 atomos-network-plan = { workspace = true }
 # An image's reference read by its one reader, which a workload's `image` is
 # held to (roadmap M5.87): pinned by its digest, for every workload whoever
@@ -141,6 +147,13 @@ atomos-syscall-process = { workspace = true }
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).
 atomos-test-world = { workspace = true }
+# Where the time service reads its file, which the time block's claims and
+# the project's coherence name: the program's own place, one name (decision
+# 0367).
+atomos-time = { workspace = true }
+# An observation plan's query written by the one percent coder (decision
+# 0366), its unreserved characters bare.
+atomos-uri = { workspace = true }
 # The administrators' keys, signatures and days (decision 0057): the list in
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.

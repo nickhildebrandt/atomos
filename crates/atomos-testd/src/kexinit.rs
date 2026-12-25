@@ -266,14 +266,14 @@ fn offered(identification: String, payload: &[u8]) -> Result<Offer, Unheard> {
     let mut reader = Reader::new(payload);
     reader
         .bytes(COOKIE)
-        .ok_or(Unheard::Kexinit("its cookie is cut short"))?;
+        .map_err(|_| Unheard::Kexinit("its cookie is cut short"))?;
     let mut list = || {
         reader
             .name_list()
             .map(|names| names.into_iter().map(str::to_owned).collect::<Vec<_>>())
-            .ok_or(Unheard::Kexinit(
-                "a name-list is cut short or holds a name RFC 4251 does not allow",
-            ))
+            .map_err(|_| {
+                Unheard::Kexinit("a name-list is cut short or holds a name RFC 4251 does not allow")
+            })
     };
     let key_exchange = list()?;
     let host_keys = list()?;
@@ -285,10 +285,10 @@ fn offered(identification: String, payload: &[u8]) -> Result<Offer, Unheard> {
     list()?;
     reader
         .boolean()
-        .ok_or(Unheard::Kexinit("it ends before first_kex_packet_follows"))?;
+        .map_err(|_| Unheard::Kexinit("it ends before first_kex_packet_follows"))?;
     reader
-        .number()
-        .ok_or(Unheard::Kexinit("it ends before its reserved field"))?;
+        .uint32()
+        .map_err(|_| Unheard::Kexinit("it ends before its reserved field"))?;
     if !reader.is_done() {
         return Err(Unheard::Kexinit("bytes follow its reserved field"));
     }
@@ -306,7 +306,7 @@ fn offered(identification: String, payload: &[u8]) -> Result<Offer, Unheard> {
 mod tests {
     use std::io::BufReader;
 
-    use atomos_cryptography::ssh::wire::{put_string, put_u32};
+    use atomos_cryptography::ssh::wire::{Bounded, Writer};
     use proptest::prelude::*;
 
     use super::{LINES_BEFORE, LONGEST_LINE, LONGEST_PACKET, Offer, Unheard, asked, read};
@@ -331,11 +331,11 @@ mod tests {
     fn kexinit(lists: &[&str; 10]) -> Vec<u8> {
         let mut payload = vec![super::SSH_MSG_KEXINIT];
         payload.extend_from_slice(&[7; 16]);
+        let mut writer = Writer::new(&mut payload);
         for list in lists {
-            put_string(&mut payload, list.as_bytes());
+            writer.string(Bounded::new("name-list", list.as_bytes()).expect("a short list"));
         }
-        payload.push(0);
-        put_u32(&mut payload, 0);
+        writer.byte(0).uint32(0);
         payload
     }
 
@@ -348,8 +348,9 @@ mod tests {
         }
         let mut packet = Vec::new();
         let length = u32::try_from(payload.len() + padding + 1).expect("a short packet");
-        put_u32(&mut packet, length);
-        packet.push(u8::try_from(padding).expect("a byte"));
+        Writer::new(&mut packet)
+            .uint32(length)
+            .byte(u8::try_from(padding).expect("a byte"));
         packet.extend_from_slice(payload);
         packet.extend(std::iter::repeat_n(0, padding));
         packet

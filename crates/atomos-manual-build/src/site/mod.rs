@@ -122,6 +122,14 @@ pub(crate) enum Error {
         /// What is wrong with it.
         why: String,
     },
+    /// A picture `png` would not write (M14.51): pixels fewer or more
+    /// than its size says, or a size of no pixel.
+    #[error("a picture of the site not written as a PNG file")]
+    Picture(#[from] png::EncodingError),
+    /// A picture `image-webp` would not write as lossless WebP: a side of
+    /// no pixel or of more than 16,384, which WebP's 14 bits cannot say.
+    #[error("a picture of the site not written as a WebP file")]
+    Webp(#[from] image_webp::EncodingError),
     /// A template that does not compile or render.
     #[error("rendering the template {template}")]
     Template {
@@ -324,7 +332,7 @@ fn inputs(workspace: &Path, release: Option<&Path>) -> Result<Inputs, Error> {
             path: path.clone(),
             why,
         })?;
-        let files = pictures::made(&pixels, &picture.widths);
+        let files = pictures::made(&pixels, &picture.widths)?;
         made.insert(picture.id.clone(), files);
     }
     Ok(Inputs {
@@ -734,10 +742,10 @@ fn written(
     let mut sources = inputs.assets.clone();
     for (name, bytes) in [
         ("mark.svg", drawn.as_bytes().to_vec()),
-        ("card.png", mark::card(CARD.0, CARD.1)),
-        ("touch-icon.png", mark::icon(ICON)),
-        ("icon-192.png", mark::icon(192)),
-        ("icon-512.png", mark::icon(512)),
+        ("card.png", mark::card(CARD.0, CARD.1)?),
+        ("touch-icon.png", mark::icon(ICON)?),
+        ("icon-192.png", mark::icon(192)?),
+        ("icon-512.png", mark::icon(512)?),
     ] {
         sources.insert(name.to_owned(), bytes);
     }
@@ -1225,7 +1233,7 @@ fn written(
         ],
     )?;
     write(&public.join("manifest.webmanifest"), manifest.as_bytes())?;
-    write(&public.join("favicon.ico"), &mark::favicon(32))?;
+    write(&public.join("favicon.ico"), &mark::favicon(32)?)?;
 
     // What the server is told, in each common server's form.
     let manual_policy = pages::manual_policy(&inline);
@@ -1473,7 +1481,8 @@ pub(crate) mod tests {
                 width: 4,
                 height: 2,
                 rgba: [20, 40, 80, 255].repeat(8),
-            }),
+            })
+            .expect("encoded"),
         )
         .expect("written");
     }
@@ -2415,12 +2424,10 @@ pub(crate) mod tests {
         let Err(Error::Malformed { path, why }) = inputs(root, None) else {
             panic!("refused");
         };
-        assert_eq!(
-            (path, why.as_str()),
-            (
-                root.join("docs/window.png"),
-                "it does not start as a PNG file does"
-            )
+        assert_eq!(path, root.join("docs/window.png"));
+        assert!(
+            why.starts_with("it is no PNG file this build reads: "),
+            "{why}"
         );
     }
 
@@ -2443,7 +2450,8 @@ pub(crate) mod tests {
                 width: 500,
                 height: 500,
                 rgba: noise,
-            }),
+            })
+            .expect("encoded"),
         )
         .expect("written");
         put(

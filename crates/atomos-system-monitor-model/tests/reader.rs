@@ -334,11 +334,10 @@ fn a_root_that_is_no_machine_s_is_refused_with_the_file() {
 
 #[test]
 fn a_file_that_is_not_the_kernel_s_is_refused_with_its_path() {
-    let cases: [(&str, &[u8], &str); 4] = [
+    let cases: [(&str, &[u8], &str); 3] = [
         ("proc/uptime", b"soon", "proc/uptime"),
         ("proc/4242/stat", b"4242 bash", "proc/4242/stat"),
         ("proc/4242/statm", b"1 2", "proc/4242/statm"),
-        ("proc/4242/status", b"Name:\tbash\n", "proc/4242/status"),
     ];
     for (file, bytes, shown) in cases {
         let root = machine();
@@ -353,6 +352,18 @@ fn a_file_that_is_not_the_kernel_s_is_refused_with_its_path() {
             said(&refused)
         );
     }
+    // A status without its users, refused by their one reader.
+    let root = machine();
+    lay(root.path(), "proc/4242/status", b"Name:\tbash\n");
+    let refused = Reader::open(root.path())
+        .expect("a reader")
+        .sample(&listed())
+        .expect_err("malformed");
+    assert!(
+        matches!(&refused, Error::Malformed { path, source: proc::Error::Status(atomos_peer::status::Error::Missing) } if *path == root.path().join("proc/4242/status")),
+        "{}",
+        said(&refused)
+    );
     let root = machine();
     lay(root.path(), "proc/4242/io", b"read_bytes: x\n");
     let refused = Reader::open(root.path())

@@ -510,19 +510,11 @@ fn identifier(name: &str) -> String {
         .collect()
 }
 
-/// A component of a package URL: what purl leaves as it is, and every other
-/// byte as `%XX` -- an epoch's `:` and a version's `+` included.
+/// A component of a package URL: RFC 3986's unreserved characters as they
+/// are, and every other byte as `%XX` by the one encoder (decision 0366)
+/// -- an epoch's `:` and a version's `+` included.
 fn encoded(text: &str) -> String {
-    use std::fmt::Write as _;
-    text.bytes()
-        .fold(String::with_capacity(text.len()), |mut out, byte| {
-            if byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b'~') {
-                out.push(char::from(byte));
-            } else {
-                let _ = write!(out, "%{byte:02X}");
-            }
-            out
-        })
+    atomos_uri::percent::write(text.as_bytes(), atomos_uri::percent::UNRESERVED)
 }
 
 #[cfg(test)]

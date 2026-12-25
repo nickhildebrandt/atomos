@@ -460,7 +460,7 @@ impl Network {
         self.socket
             .as_ref()
             .map(|socket| socket.value.as_str())
-            .filter(|socket| super::bonds::is_hardware_address(socket))
+            .filter(|socket| atomos_network_plan::is_hardware_address(socket))
     }
 
     /// Whether its address is written here, rather than handed to it by DHCP
@@ -829,20 +829,15 @@ fn validate_socket(
             ));
         }
         return match &network.socket {
-            Some(socket)
-                if !super::bonds::is_hardware_address(&socket.value)
-                    && !super::bonds::is_pci_path(&socket.value) =>
-            {
-                Err(refused(
-                    at(socket),
-                    "networks.socket",
-                    "a WLAN on what is not a radio's socket",
-                    super::bonds::A_SOCKET,
-                    format!("{:?}", socket.value),
-                    "a WLAN's socket is its radio: the card's hardware address, or its slot as \
-                     ID_PATH -- a bond carries wires, not radios",
-                ))
-            }
+            Some(socket) if !atomos_network_plan::is_socket(&socket.value) => Err(refused(
+                at(socket),
+                "networks.socket",
+                "a WLAN on what is not a radio's socket",
+                atomos_network_plan::A_SOCKET,
+                format!("{:?}", socket.value),
+                "a WLAN's socket is its radio: the card's hardware address, or its slot as \
+                 ID_PATH -- a bond carries wires, not radios",
+            )),
             _ => Ok(()),
         };
     }
@@ -877,8 +872,7 @@ fn validate_socket(
         )),
         (Some(socket), Some(_)) => {
             let value = &socket.value;
-            if super::bonds::is_hardware_address(value)
-                || super::bonds::is_pci_path(value)
+            if atomos_network_plan::is_socket(value)
                 || bonds.iter().any(|bond| &bond.name.value == value)
             {
                 return Ok(());
@@ -889,7 +883,7 @@ fn validate_socket(
                 "not a socket, and no bond of that name",
                 &format!(
                     "{}, or the name of a bond under `bonds`",
-                    super::bonds::A_SOCKET
+                    atomos_network_plan::A_SOCKET
                 ),
                 format!("{value:?}"),
                 "name the socket by what does not change with the order the kernel found it in \

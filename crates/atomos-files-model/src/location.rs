@@ -4,7 +4,8 @@
 //! line names (`text_to_location` of `src/nautilus-location-entry.c` in
 //! GNOME Files 52, with GIO's `g_file_parse_name`,
 //! `g_file_resolve_relative_path` and `g_filename_from_uri` under it), and
-//! the URI a location is written as (`g_filename_to_uri`).
+//! the URI a location is written as (`g_filename_to_uri`, which
+//! `atomos_uri::file::write` writes as GLib does).
 //!
 //! [`read`] takes the text without its leading and trailing ASCII white
 //! space (`g_strstrip`), and then:
@@ -15,7 +16,8 @@
 //!   after them, name the three views upstream has those URIs for;
 //! - a `file:` URI names its path, percent-decoded, on this machine
 //!   (`localhost` or no host), its query and fragment dropped, as GLib
-//!   drops them;
+//!   drops them -- read by atomos's one reader of a `file:` URI
+//!   (`atomos_uri::file`, decision 0366);
 //! - another scheme names nothing Files opens;
 //! - an absolute path names itself, and any other text a path below the
 //!   current folder.
@@ -36,9 +38,10 @@
 //!   root, and two spellings of one folder would be two locations.
 
 use std::ffi::OsString;
-use std::fmt::Write as _;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Path, PathBuf};
+
+use atomos_uri::file::{self, Host};
 
 use crate::messages::{self, Text};
 
@@ -94,6 +97,9 @@ pub enum Error {
         /// What is wrong with it.
         why: &'static str,
     },
+    /// A `file:` URI that the one reader of one refuses.
+    #[error("the file URI is malformed")]
+    File(#[source] file::Error),
 }
 
 impl Error {
@@ -104,9 +110,11 @@ impl Error {
         match self {
             Self::Empty => None,
             Self::Scheme { scheme } => Some(Text::with(messages::UNSUPPORTED_SCHEME, &[scheme])),
-            Self::Zero | Self::TooLong | Self::Host { .. } | Self::Malformed { .. } => {
-                Some(Text::of(messages::UNHANDLED_LOCATION))
-            }
+            Self::Zero
+            | Self::TooLong
+            | Self::Host { .. }
+            | Self::Malformed { .. }
+            | Self::File(_) => Some(Text::of(messages::UNHANDLED_LOCATION)),
         }
     }
 }
@@ -186,79 +194,67 @@ fn scheme(text: &str) -> Option<String> {
     .then(|| scheme.to_ascii_lowercase())
 }
 
-/// The URI of a location: a folder's `file:` URI, a view's own.
-#[must_use]
-pub fn uri(location: &Location) -> String {
+/// The URI of a location: a folder's `file:` URI, escaped as
+/// `g_filename_to_uri` escapes one ([`file::write`]), a view's own.
+///
+/// # Errors
+///
+/// [`file::NotAbsolute`] for a folder whose path is relative, which no
+/// URI names, as `g_filename_to_uri` refuses it.
+pub fn uri(location: &Location) -> Result<String, file::NotAbsolute> {
     match location {
-        Location::Folder(path) => file_uri(path),
-        Location::Recent => "recent:///".to_owned(),
-        Location::Starred => "starred:///".to_owned(),
-        Location::Trash => "trash:///".to_owned(),
+        Location::Folder(path) => file::write(path),
+        Location::Recent => Ok(RECENT.to_owned()),
+        Location::Starred => Ok(STARRED.to_owned()),
+        Location::Trash => Ok(TRASH.to_owned()),
     }
 }
 
-/// The `file:` URI of an absolute `path`, escaped as `g_filename_to_uri`
-/// escapes one: every byte but ASCII letters and digits and
-/// `!$&'()*+,-./:=@_~` as `%` and two upper-case hexadecimal digits. A
-/// relative path is written as one below the root.
+/// What the path bar shows typed for a location: a folder's path as a
+/// person writes it, a view's own URI. It names every location, a folder
+/// whose path is relative too, so it never fails.
 #[must_use]
-pub fn file_uri(path: &Path) -> String {
-    let mut uri = String::from("file://");
-    let bytes = path.as_os_str().as_bytes();
-    if bytes.first() != Some(&b'/') {
-        uri.push('/');
+pub fn typed(location: &Location) -> String {
+    match location {
+        Location::Folder(path) => path.to_string_lossy().into_owned(),
+        Location::Recent => RECENT.to_owned(),
+        Location::Starred => STARRED.to_owned(),
+        Location::Trash => TRASH.to_owned(),
     }
-    for &byte in bytes {
-        if byte.is_ascii_alphanumeric() || b"!$&'()*+,-./:=@_~".contains(&byte) {
-            uri.push(char::from(byte));
-        } else {
-            let _ = write!(uri, "%{byte:02X}");
-        }
-    }
-    uri
 }
 
-/// The absolute, lexical path a `file:` URI names, as `g_filename_from_uri`
-/// reads it and GIO then takes the path: the scheme in any case; `//` and
-/// a host of `localhost`, or none; a query and a fragment dropped; every
-/// `%` with two hexadecimal digits decoded, but none to a slash or a zero.
-/// A zero byte, which no C string -- GLib's URI -- holds, is refused
+/// The URI of the view of recent files.
+const RECENT: &str = "recent:///";
+
+/// The URI of the view of starred files.
+const STARRED: &str = "starred:///";
+
+/// The URI of the Trash's view.
+const TRASH: &str = "trash:///";
+
+/// The absolute, lexical path a `file:` URI names, as GIO takes the path
+/// (`g_local_vfs_get_file_for_uri`): a query and a fragment dropped first,
+/// then the URI read by the one reader ([`file::read`]) -- the scheme in
+/// any case, every escape decoded but none to a slash or a zero, every
+/// other byte itself -- on this machine alone, a host of `localhost` or
+/// none. A zero byte, which no C string -- GLib's URI -- holds, is refused
 /// whether escaped or not: no path holds one.
 ///
 /// # Errors
 ///
-/// [`Error::Zero`] for a URI holding a zero byte, [`Error::Malformed`] for
-/// a text that is no such URI, [`Error::Host`] for one of another machine,
+/// [`Error::Zero`] for a URI holding a zero byte, [`Error::File`] for a
+/// text that is no such URI, [`Error::Host`] for one of another machine,
 /// and [`Error::TooLong`] for a path longer than a path may be.
 pub fn path_of_uri(uri: &str) -> Result<PathBuf, Error> {
-    let malformed = |why| Error::Malformed { why };
     if uri.contains('\0') {
         return Err(Error::Zero);
     }
-    let rest = uri
-        .get(..5)
-        .filter(|scheme| scheme.eq_ignore_ascii_case("file:"))
-        .map(|_| &uri[5..])
-        .ok_or(malformed("a file URI starts with \"file:\""))?;
-    let rest = rest.split(['?', '#']).next().unwrap_or_default();
-    let path = match rest.strip_prefix("//") {
-        Some(authority) => {
-            let slash = authority
-                .find('/')
-                .ok_or(malformed("a file URI with a host has a path after it"))?;
-            let host = &authority[..slash];
-            if !host.is_empty() && !host.eq_ignore_ascii_case("localhost") {
-                return Err(Error::Host {
-                    host: host.to_owned(),
-                });
-            }
-            &authority[slash..]
-        }
-        None if rest.starts_with('/') => rest,
-        None => return Err(malformed("a file URI's path is absolute")),
-    };
-    let decoded = decoded(path)?;
-    let path = lexical(Path::new(&OsString::from_vec(decoded)));
+    let uri = uri.split(['?', '#']).next().unwrap_or_default();
+    let read = file::read(uri).map_err(Error::File)?;
+    if let Host::Named(host) = read.host {
+        return Err(Error::Host { host });
+    }
+    let path = lexical(&read.path);
     if path.as_os_str().len() >= PATH_MAX {
         return Err(Error::TooLong);
     }
@@ -272,43 +268,6 @@ pub fn path_of_uri(uri: &str) -> Result<PathBuf, Error> {
 pub fn nameable(path: &Path) -> bool {
     let bytes = path.as_os_str().as_bytes();
     path.is_absolute() && !bytes.contains(&0) && bytes.len() < PATH_MAX
-}
-
-/// `text` with every `%` and two hexadecimal digits decoded.
-fn decoded(text: &str) -> Result<Vec<u8>, Error> {
-    let mut bytes = Vec::with_capacity(text.len());
-    let mut rest = text.as_bytes();
-    while let Some((&byte, after)) = rest.split_first() {
-        if byte != b'%' {
-            bytes.push(byte);
-            rest = after;
-            continue;
-        }
-        let (Some(high), Some(low)) = (
-            after.first().copied().and_then(hexadecimal),
-            after.get(1).copied().and_then(hexadecimal),
-        ) else {
-            return Err(Error::Malformed {
-                why: "a \"%\" is followed by two hexadecimal digits",
-            });
-        };
-        let value = high << 4 | low;
-        if value == b'/' || value == 0 {
-            return Err(Error::Malformed {
-                why: "an escape stands for a slash or a zero byte",
-            });
-        }
-        bytes.push(value);
-        rest = &after[2..];
-    }
-    Ok(bytes)
-}
-
-/// The value of a hexadecimal digit, in either case.
-fn hexadecimal(digit: u8) -> Option<u8> {
-    char::from(digit)
-        .to_digit(16)
-        .and_then(|value| u8::try_from(value).ok())
 }
 
 /// `path` made lexical, as an absolute path: `.` and empty components

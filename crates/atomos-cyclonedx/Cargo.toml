@@ -17,6 +17,9 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+# A reference's fragment percent-decoded by the one decoder (decision
+# 0366).
+atomos-uri = { workspace = true }
 # The one calendar (decision 0107): a `date` or `date-time` is a day it
 # has, with no month table here.
 jiff = { workspace = true }

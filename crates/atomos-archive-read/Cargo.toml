@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input"
+description = "The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input; and the common `ar` format a Debian package is, read alone"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -38,8 +38,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# GNU tar, bsdtar and Info-ZIP's zip, pinned and laid over the machine's
-# in a namespace of the oracle test's own (decision 0077).
+# GNU tar, bsdtar, Info-ZIP's zip, 7-Zip and dpkg-deb, pinned and laid
+# over the machine's in a namespace of the oracle test's own (decision
+# 0077).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

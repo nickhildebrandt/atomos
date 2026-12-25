@@ -1325,13 +1325,16 @@ fn links() {
     });
     let (x, y) = cell(&tab, 1, 0);
     let link = tab.link_at(x, y).expect("a link").expect("read");
-    assert_eq!(link.address(), "https://example.org/x");
+    assert_eq!(link.address().as_deref(), Ok("https://example.org/x"));
     let (found_x, found_y) = cell(&tab, 8, 0);
     let found = tab
         .link_at(found_x, found_y)
         .expect("a link")
         .expect("read");
-    assert_eq!(found.address(), "http://www.example.com/path");
+    assert_eq!(
+        found.address().as_deref(),
+        Ok("http://www.example.com/path")
+    );
     let (far_x, far_y) = cell(&tab, 27, 0);
     assert!(
         matches!(tab.link_at(far_x, far_y), Some(Err(_))),

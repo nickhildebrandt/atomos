@@ -376,6 +376,13 @@ impl Machine {
         })
     }
 
+    /// The bytes of the file at `place`, a path of the machine's, under the
+    /// root.
+    fn bytes(&self, place: &str) -> Result<Vec<u8>, Error> {
+        let path = self.path(place.trim_start_matches('/'));
+        std::fs::read(&path).map_err(|source| Error::Read { path, source })
+    }
+
     /// The hardware the machine has, as `atomos-update hardware` recorded it
     /// last ([`atomos_hardware::inventory::RECORDED`]): a directory of its
     /// unit's, which the writer -- confined from the processor's flags and
@@ -448,7 +455,7 @@ impl Machine {
     ///
     /// [`Error::Read`] or [`Error::Settings`].
     pub fn settings(&self) -> Result<Settings, Error> {
-        Ok(crate::settings::read(&self.text(crate::settings::FILE)?)?)
+        Ok(crate::settings::read(&self.bytes(crate::settings::FILE)?)?)
     }
 
     /// The administrators the image carries.
@@ -490,7 +497,7 @@ impl Machine {
     /// [`Error::Read`], [`Error::Administrators`], [`Error::Limits`] or
     /// [`Error::Entries`].
     pub fn declared(&self) -> Result<crate::manifest::Declared, Error> {
-        let limits = self.text(atomos_brake::limits::IN_IMAGE.trim_start_matches('/'))?;
+        let limits = self.bytes(atomos_brake::limits::IN_IMAGE)?;
         let entries = self.text(atomos_brake::kept::IN_IMAGE.trim_start_matches('/'))?;
         Ok(crate::manifest::Declared {
             administrators: self.administrators()?,

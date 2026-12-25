@@ -211,7 +211,7 @@ pub fn run(
         );
         return 1;
     };
-    let settings = match std::fs::read_to_string(&places.settings)
+    let settings = match std::fs::read(&places.settings)
         .map_err(|error| said(&error))
         .and_then(|text| crate::settings::Settings::read(&text).map_err(|error| said(&error)))
     {

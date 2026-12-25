@@ -51,6 +51,7 @@ use atomos_gettext::Message;
 use atomos_syscall::fs::{AtFlags, Mode, OFlags};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_uri::percent;
 use jiff::civil::DateTime;
 
 use crate::conflict::{NAME_MAX, TRIES};
@@ -188,18 +189,15 @@ impl Info {
     }
 
     /// The information file of this information, as the specification
-    /// writes it: the path percent-encoded but for the letters, digits,
-    /// `-._~` and `/`, the date to the second.
+    /// writes it: the path percent-encoded by the one encoder (decision
+    /// 0366) but for the letters, digits, `-._~` and `/`, as GLib's
+    /// `g_uri_escape_string` with `/` allowed, the date to the second.
     #[must_use]
     pub fn text(&self) -> String {
-        let mut text = format!("[{GROUP}]\nPath=");
-        for byte in self.path.as_os_str().as_bytes() {
-            if byte.is_ascii_alphanumeric() || b"-._~/".contains(byte) {
-                text.push(char::from(*byte));
-            } else {
-                let _ = write!(text, "%{byte:02X}");
-            }
-        }
+        let mut text = format!(
+            "[{GROUP}]\nPath={}",
+            percent::write(self.path.as_os_str().as_bytes(), percent::TRASH_PATH)
+        );
         let deleted = self.deleted;
         let _ = writeln!(
             text,
@@ -227,25 +225,10 @@ fn once<'a>(
     Ok(())
 }
 
-/// The path `value` percent-decodes to.
+/// The path `value` percent-decodes to, by the one decoder (decision
+/// 0366): not empty, and with no nought, which no path holds.
 fn decoded(value: &str) -> Result<PathBuf, Malformed> {
-    let bytes = value.as_bytes();
-    let mut path = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte == b'%' {
-            let digits = bytes
-                .get(at + 1..at + 3)
-                .filter(|digits| digits.iter().all(u8::is_ascii_hexdigit))
-                .ok_or(Malformed::Path)?;
-            let text = std::str::from_utf8(digits).map_err(|_| Malformed::Path)?;
-            path.push(u8::from_str_radix(text, 16).map_err(|_| Malformed::Path)?);
-            at += 3;
-        } else {
-            path.push(byte);
-            at += 1;
-        }
-    }
+    let path = percent::read(value.as_bytes()).map_err(|_| Malformed::Path)?;
     if path.is_empty() || path.contains(&0) {
         return Err(Malformed::Path);
     }

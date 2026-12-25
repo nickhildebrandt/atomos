@@ -56,8 +56,7 @@
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMINISTRATORS, BRAKE, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVER, RECEIVER_KEY,
-    RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_RULES, TRIAL_GENERATOR,
-    TRIAL_WINDOW,
+    RECOVERY, RESCUED_ON_TRIAL, SLOT_RULES, TRIAL_GENERATOR, TRIAL_WINDOW, receiver_table,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_hardware::requirements::FLOOR_IN_IMAGE;
@@ -69,6 +68,7 @@ use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::facts::SLOT_LINKS;
+use atomos_update::settings::{FILE as SETTINGS, Settings};
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
@@ -177,11 +177,19 @@ impl Legacy for Updates {
             systemd::BOOT_CHECK
         )));
         if let Some(published) = published {
+            // What the build tells `atomos-update` of the machine: its
+            // project and its name as the project names it.
+            let settings = Settings {
+                project: published.project.clone(),
+                machine: config.name.value.to_string(),
+            };
+            let settings = settings.written().map_err(systemfile::unwritable(ID))?;
+            let brake = published.brake.text().map_err(systemfile::unwritable(ID))?;
             step = step
                 .declared("administrators", published.at)
-                .with("settings", settings(config, published))
+                .with("settings", settings)
                 .with("administrators", administrators(published))
-                .with("brake", published.brake.text())
+                .with("brake", brake)
                 .with("floor", hardware_floor(config))
                 .with("entries", published.entries.text())
                 .writes(Place::path(SETTINGS))
@@ -200,7 +208,7 @@ impl Legacy for Updates {
         if config.receives_pushes() {
             step = step
                 .with("receiver", receiver_entry(&config.name.value))
-                .writes(Place::path(RECEIVER_TABLE));
+                .writes(Place::path(receiver_table()));
         }
         let mut steps = vec![Failed::carried(step, config)];
         if let Some(published) = published {
@@ -413,15 +421,6 @@ fn slot_rules() -> String {
     )
 }
 
-/// What the build tells `atomos-update` of the machine: its project and its
-/// name as the project names it.
-fn settings(config: &Config, published: &Published) -> String {
-    format!(
-        "project {}\nmachine {}\n",
-        published.project, config.name.value
-    )
-}
-
 /// The floor the machine `config` describes is held to -- its
 /// configuration's alone, none of what depends on the UKI's size (decision
 /// 0099, amended 2026-12-26) -- in the two lines a manifest writes, the
@@ -442,7 +441,7 @@ fn give_the_key(image: &mut atomos_modulekit::rootfs::Rootfs, entry: &str) -> Re
          give\t{RECEIVER}\t{RECEIVER_KEY}\t{entry}\n"
     );
     image
-        .write(RECEIVER_TABLE, table.as_bytes(), 0o600)
+        .write(&receiver_table(), table.as_bytes(), 0o600)
         .map_err(|error| Error::tree(ID, "the table of the receiver's key", error))
 }
 

@@ -194,9 +194,14 @@ fn placed(sector: sector::Size) -> [(u64, u64); 5] {
 }
 
 /// A minimal PE image of `sections`, each its name and its bytes, in
-/// their order: what the writer reads a UKI's signed sections from.
+/// their order: what the writer reads a UKI's signed sections from. Its
+/// optional header is PE32+'s fields and no data directory, the least an
+/// image file has (Microsoft's PE format, "Optional Header (Image Only)":
+/// every image file has one).
 pub(crate) fn uki_of(sections: &[(&str, &[u8])]) -> Vec<u8> {
-    const TABLE: usize = 0x58;
+    // The optional header's PE32+ fields: 112 bytes, its magic first.
+    const OPTIONAL: usize = 112;
+    const TABLE: usize = 0x58 + OPTIONAL;
     const ENTRY: usize = 40;
     let mut image = vec![0u8; TABLE + ENTRY * sections.len()];
     image[..2].copy_from_slice(b"MZ");
@@ -204,6 +209,9 @@ pub(crate) fn uki_of(sections: &[(&str, &[u8])]) -> Vec<u8> {
     image[0x40..0x44].copy_from_slice(b"PE\0\0");
     let count = u16::try_from(sections.len()).expect("few");
     image[0x46..0x48].copy_from_slice(&count.to_le_bytes());
+    let optional = u16::try_from(OPTIONAL).expect("small");
+    image[0x54..0x56].copy_from_slice(&optional.to_le_bytes());
+    image[0x58..0x5A].copy_from_slice(&0x20Bu16.to_le_bytes());
     for (index, (name, bytes)) in sections.iter().enumerate() {
         let entry = TABLE + ENTRY * index;
         image[entry..entry + name.len()].copy_from_slice(name.as_bytes());
@@ -562,7 +570,7 @@ impl Machine {
 
     /// `relative` under its root.
     pub(crate) fn path(&self, relative: &str) -> PathBuf {
-        self.root().join(relative)
+        self.root().join(relative.trim_start_matches('/'))
     }
 
     /// `contents` written at `relative`, its directories made.
@@ -836,7 +844,9 @@ impl Machine {
         // defaults.
         self.write(
             atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
-            atomos_brake::limits::Limits::default().text(),
+            atomos_brake::limits::Limits::default()
+                .text()
+                .expect("the defaults are written"),
         );
         // The entries that keep its workloads' data, as the build wrote
         // them: none.
@@ -923,7 +933,7 @@ impl Machine {
         }
         self.write(
             atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
-            declared.limits.text(),
+            declared.limits.text().expect("written"),
         );
         self.write(
             atomos_brake::kept::IN_IMAGE.trim_start_matches('/'),
