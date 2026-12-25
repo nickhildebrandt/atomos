@@ -508,7 +508,11 @@ exit($? >> 8);
 /// it -- which closes logind's descriptor of the console --, closes its own
 /// standard input and has logind take control again. A client of the
 /// system bus of its own, by D-Bus's wire format, as the image has no
-/// binding for Perl.
+/// binding for Perl. It says `READY=1` to systemd as it stands, either way,
+/// as the compositor it stands for says it once it serves: the session's
+/// unit is of `Type=notify` (`NotifyAccess=main`, the stand-in its main
+/// process), and a start that never hears it never ends -- the restart that
+/// put the stand-in in place waited until its timeout, and then again.
 const STAND_IN: &str = r#"
 use strict; use warnings; use Socket;
 $| = 1;
@@ -546,6 +550,11 @@ sub call {
     }
 }
 say_('runs in the compositor\'s place, pid ' . $$);
+my $notify = $ENV{NOTIFY_SOCKET} // die "no NOTIFY_SOCKET: the session's unit is of Type=notify\n";
+$notify =~ s/^@/\0/;
+socket(my $ready, AF_UNIX, SOCK_DGRAM, 0) or die "socket: $!";
+send($ready, "READY=1", 0, pack_sockaddr_un($notify)) or die "READY=1: $!";
+say_('said READY=1');
 call('/org/freedesktop/DBus', 'org.freedesktop.DBus', 'Hello', 'org.freedesktop.DBus', '', '');
 my $path = '/org/freedesktop/login1/session/auto';
 my $iface = 'org.freedesktop.login1.Session';
@@ -726,6 +735,7 @@ fn a_compositor_taken_over(
         "the stand-in ({way}) never ended its steps:\n{}",
         tail(&console)
     );
+    stood_at(&stood, "said READY=1");
     never_took(racer, &format!("as a compositor taken over ({way})"));
     // The compositor in its place again.
     let serving = times_said(machine, SERVING);
