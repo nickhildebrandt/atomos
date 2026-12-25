@@ -31,6 +31,7 @@ fn listening_alone() -> (tempfile::TempDir, std::fs::File, OwnedFd, PathBuf) {
     (directory, opened, listener, path)
 }
 
+/// Verifies: REQ-TIME-44. Technique: partition. Oracle: specification.
 #[test]
 fn the_controller_s_decisions_are_the_steerer_s_requests() {
     assert_eq!(
@@ -76,6 +77,7 @@ fn the_controller_s_decisions_are_the_steerer_s_requests() {
     }
 }
 
+/// Verifies: REQ-TIME-27, REQ-TIME-31. Technique: scenario. Oracle: specification.
 #[test]
 fn a_request_is_answered_with_the_moment_after_it_or_its_refusal() {
     let (directory, opened, listener, path) = listening_alone();
@@ -130,6 +132,7 @@ fn a_request_is_answered_with_the_moment_after_it_or_its_refusal() {
     drop(opened);
 }
 
+/// Verifies: REQ-TIME-72. Technique: scenario. Oracle: specification.
 #[test]
 fn a_raise_to_the_time_saved_is_answered_once_and_leaves_the_boot_s_step() {
     let (directory, opened, listener, path) = listening_alone();
@@ -197,6 +200,7 @@ fn a_raise_to_the_time_saved_is_answered_once_and_leaves_the_boot_s_step() {
     );
 }
 
+/// Verifies: REQ-TIME-31, REQ-TIME-192. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_steerer_that_is_not_there_or_silent_or_gone_is_said_so() {
     let error = Steered::connect(std::path::Path::new("/nonexistent/steer")).expect_err("absent");
@@ -270,6 +274,7 @@ const MOMENT: Moment = Moment {
     nanoseconds: 0,
 };
 
+/// Verifies: REQ-TIME-192. Technique: boundary. Oracle: specification.
 #[test]
 fn a_connection_s_first_request_waits_for_the_steerer_s_start_too() {
     // systemd starts the steerer on the connection, so its first answer
@@ -298,6 +303,7 @@ fn a_connection_s_first_request_waits_for_the_steerer_s_start_too() {
     });
 }
 
+/// Verifies: REQ-TIME-31. Technique: fault-injection. Oracle: specification.
 #[test]
 fn an_answer_that_is_no_reply_is_refused_as_such() {
     let (_directory, _opened, listener, path) = listening_alone();
