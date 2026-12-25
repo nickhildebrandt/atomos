@@ -14,7 +14,7 @@ use std::ffi::{c_int, c_uchar, c_ulong};
 use std::{fmt, ptr};
 
 use crate::cipher::CipherRef;
-use crate::error::ErrorStack;
+use crate::error::{ErrorStack, Refusal};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
 use crate::{cvt, cvt_p};
@@ -54,10 +54,18 @@ type Initialise = unsafe extern "C" fn(
     *const c_uchar,
 ) -> c_int;
 
+/// The refusal of a key of another length than the cipher's.
+pub(crate) const OTHER_KEY: Refusal =
+    Refusal::WrongLength("a key of another length than the cipher's");
+
+/// The refusal of an IV of another length than the cipher's.
+pub(crate) const OTHER_IV: Refusal =
+    Refusal::WrongLength("an IV of another length than the cipher's");
+
 /// A length handed to OpenSSL as a C `int`; refused where it does not fit
 /// (OS-6).
 fn c_length(length: usize, what: &'static str) -> Result<c_int, ErrorStack> {
-    c_int::try_from(length).map_err(|_| ErrorStack::internal_error(what))
+    c_int::try_from(length).map_err(|_| ErrorStack::refused(Refusal::TooLong(what)))
 }
 
 /// A length OpenSSL answered as a C `int`, never negative; were it, none.
@@ -130,20 +138,16 @@ impl CipherCtxRef {
                 Some(cipher) => (cipher.key_length(), cipher.iv_length()),
                 None => (self.key_length()?, self.iv_length()?),
             };
-            if key.is_some_and(|key| key.len() < key_length) {
-                return Err(ErrorStack::internal_error(
-                    "a key shorter than the cipher's",
-                ));
+            if key.is_some_and(|key| key.len() != key_length) {
+                return Err(ErrorStack::refused(OTHER_KEY));
             }
-            if iv.is_some_and(|iv| iv.len() < iv_length) {
-                return Err(ErrorStack::internal_error(
-                    "an IV shorter than the cipher's",
-                ));
+            if iv.is_some_and(|iv| iv.len() != iv_length) {
+                return Err(ErrorStack::refused(OTHER_IV));
             }
         }
         // SAFETY: OS-3: the context is borrowed mutably, and the cipher,
         // where given, is live, for the call. OS-6: OpenSSL reads the key
-        // and the IV, where given, as the cipher's lengths, which they hold
+        // and the IV, where given, as the cipher's lengths, which they are
         // (checked above); null leaves each as it is. No engine (null).
         unsafe {
             cvt(initialise(
@@ -163,9 +167,7 @@ impl CipherCtxRef {
         // its cipher, borrowed, or null where it has none.
         let cipher = unsafe { ffi::EVP_CIPHER_CTX_get0_cipher(self.as_ptr()) };
         if cipher.is_null() {
-            return Err(ErrorStack::internal_error(
-                "a cipher context of no cipher yet: give it one first",
-            ));
+            return Err(ErrorStack::refused(Refusal::NoCipher));
         }
         Ok(cipher)
     }
@@ -210,7 +212,7 @@ impl CipherCtxRef {
     /// # Errors
     ///
     /// Where the context has no cipher yet.
-    pub fn block_size(&self) -> Result<usize, ErrorStack> {
+    pub(crate) fn block_size(&self) -> Result<usize, ErrorStack> {
         self.cipher()?;
         // SAFETY: OS-3: the context is live for the call.
         Ok(answered(unsafe {
@@ -224,7 +226,7 @@ impl CipherCtxRef {
     /// # Errors
     ///
     /// Where the context has no cipher yet.
-    pub fn key_length(&self) -> Result<usize, ErrorStack> {
+    pub(crate) fn key_length(&self) -> Result<usize, ErrorStack> {
         self.cipher()?;
         // SAFETY: OS-3: the context is live for the call.
         Ok(answered(unsafe {
@@ -238,7 +240,7 @@ impl CipherCtxRef {
     /// # Errors
     ///
     /// Where the context has no cipher yet.
-    pub fn iv_length(&self) -> Result<usize, ErrorStack> {
+    pub(crate) fn iv_length(&self) -> Result<usize, ErrorStack> {
         self.cipher()?;
         // SAFETY: OS-3: the context is live for the call.
         Ok(answered(unsafe {
@@ -312,16 +314,16 @@ impl CipherCtxRef {
         match &output {
             Some(output) => {
                 if output.len() < self.output_size(input, input_length)? {
-                    return Err(ErrorStack::internal_error(
+                    return Err(ErrorStack::refused(Refusal::ShortBuffer(
                         "an output shorter than the cipher may write",
-                    ));
+                    )));
                 }
             }
             None => {
                 if self.flags()? & ffi::EVP_CIPH_FLAG_AEAD_CIPHER as c_ulong == 0 {
-                    return Err(ErrorStack::internal_error(
+                    return Err(ErrorStack::refused(Refusal::Unsupported(
                         "no output for a cipher that takes no authenticated data",
-                    ));
+                    )));
                 }
             }
         }
@@ -405,8 +407,9 @@ impl CipherCtxRef {
 mod tests {
     use std::ffi::c_int;
 
-    use super::{CipherCtx, c_length};
+    use super::{CipherCtx, OTHER_IV, OTHER_KEY, c_length};
     use crate::cipher::Cipher;
+    use crate::error::Refusal;
 
     /// SP 800-38A's F.2.1, CBC-AES128.Encrypt: its key, IV, two blocks of
     /// plaintext and their ciphertext, in hexadecimal.
@@ -483,7 +486,7 @@ mod tests {
             .cipher_update(&[0; 17], Some(&mut output))
             .expect_err("refused: 17 bytes and a block need 33");
         assert!(
-            refused.to_string().contains("an output shorter"),
+            matches!(refused.refusal(), Some(Refusal::ShortBuffer(_))),
             "{}",
             atomos_error::said(&refused)
         );
@@ -503,7 +506,7 @@ mod tests {
             .expect("ready to encrypt");
         let refused = context.cipher_update(&[0; 32], None).expect_err("refused");
         assert!(
-            refused.to_string().contains("no output for a cipher"),
+            matches!(refused.refusal(), Some(Refusal::Unsupported(_))),
             "{}",
             atomos_error::said(&refused)
         );
@@ -546,31 +549,44 @@ mod tests {
         assert!(context.tag(&mut [0; 17]).is_err(), "no tag of 17 bytes");
     }
 
+    /// A key or an IV of another length than the cipher's -- shorter,
+    /// which OpenSSL would read past, or longer, whose rest it would leave
+    /// unread -- is refused before OpenSSL reads either; the cipher's own
+    /// lengths are taken. Technique: boundary values (length - 1, length,
+    /// length + 1).
     #[test]
-    fn a_key_or_iv_shorter_than_the_cipher_s_is_refused() {
+    fn a_key_or_iv_of_another_length_than_the_cipher_s_is_refused() {
         let cipher = Cipher::fetch(c"AES-256-GCM").expect("AES-256-GCM");
         let mut context = CipherCtx::new().expect("a context");
-        let refused = context
-            .encrypt_init(Some(&cipher), Some(&[1; 31]), None)
-            .expect_err("a short key refused");
-        assert!(
-            refused.to_string().contains("a key shorter"),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        let refused = context
-            .encrypt_init(Some(&cipher), None, Some(&[1; 11]))
-            .expect_err("a short IV refused");
-        assert!(
-            refused.to_string().contains("an IV shorter"),
-            "{}",
-            atomos_error::said(&refused)
-        );
+        for key in [&[1_u8; 31][..], &[1; 33]] {
+            let refused = context
+                .encrypt_init(Some(&cipher), Some(key), None)
+                .expect_err("a key of another length refused");
+            assert!(
+                refused.refusal() == Some(OTHER_KEY),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+        for iv in [&[1_u8; 11][..], &[1; 13]] {
+            let refused = context
+                .encrypt_init(Some(&cipher), None, Some(iv))
+                .expect_err("an IV of another length refused");
+            assert!(
+                refused.refusal() == Some(OTHER_IV),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
         context
-            .encrypt_init(Some(&cipher), None, None)
-            .expect("a cipher");
+            .encrypt_init(Some(&cipher), Some(&[1; 32]), Some(&[1; 12]))
+            .expect("the cipher's own lengths");
         assert!(
             context.encrypt_init(None, Some(&[1; 31]), None).is_err(),
+            "its own length"
+        );
+        assert!(
+            context.encrypt_init(None, None, Some(&[1; 13])).is_err(),
             "its own length"
         );
     }
@@ -603,7 +619,7 @@ mod tests {
         ] {
             let refused = refused.expect("refused");
             assert!(
-                refused.to_string().contains("of no cipher yet"),
+                refused.refusal() == Some(Refusal::NoCipher),
                 "{}",
                 atomos_error::said(&refused)
             );
