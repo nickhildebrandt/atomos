@@ -72,6 +72,7 @@ mod markers;
 mod module_contract;
 mod motion;
 mod names;
+pub mod oracles;
 pub mod order;
 pub mod owners;
 mod pages;

@@ -6,21 +6,52 @@
 //! it; and a program that must be linked statically, read for its ELF
 //! headers; and what the bench reads beside each run (roadmap M15.49): a
 //! run's `/proc/<pid>/stat`, its own and its children's processor time,
-//! `/proc/stat`'s busy time and `/proc/loadavg`'s one-minute average. The
+//! `/proc/stat`'s busy time and `/proc/loadavg`'s one-minute average; and
+//! what the preflight traces the oracle groups' programs through (roadmap
+//! M0.250): dpkg's status with each package's relationships, its file
+//! lists and the alternatives' records, read with the groups of
+//! `ci/oracles.tsv` and the pinned packages' list from the same bytes,
+//! every link pointing where the input's first line says. The
 //! kernel and dpkg write them, and a broken package's status -- or a
 //! program put in another's place -- can be anything. Whatever the bytes, a
 //! package is named installed only where a paragraph of it says so -- its
 //! `Package` field, the name in any case Debian Policy 5.1 allows --, the
 //! memory is whole kibibytes, a group's limit is read under the root alone
 //! -- one that does not exist here, so that none is found --, a program is
-//! linked dynamically only where its header is an ELF header, and a time or
-//! a load is a finite number not below nought.
+//! linked dynamically only where its header is an ELF header, a time or a
+//! load is a finite number not below nought, and every need the tracing
+//! names is named with why and the groups that need it, however its links
+//! loop.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_ci::bench::host::{busy_of, load_of, own_of};
 use atomos_ci::machine::{group_limit, total_memory};
+use atomos_ci::model::Stage;
+use atomos_ci::oracle_tools::{Look, undeclared};
 use atomos_ci::tools::{Linked, installed, linking};
+
+/// A machine each of whose files is the input, where everything is, and
+/// each link points to the input's first line.
+struct Everywhere<'a>(&'a str);
+
+impl Look for Everywhere<'_> {
+    fn text(&self, _: &Path) -> Option<String> {
+        Some(self.0.to_owned())
+    }
+
+    fn exists(&self, _: &Path) -> bool {
+        true
+    }
+
+    fn link(&self, _: &Path) -> Option<PathBuf> {
+        self.0
+            .lines()
+            .next()
+            .filter(|first| !first.is_empty())
+            .map(PathBuf::from)
+    }
+}
 
 /// A root of control groups no machine has: every limit under it unread.
 const NO_ROOT: &str = "/nonexistent/atomos-fuzz/cgroup";
@@ -53,6 +84,21 @@ fn exercise(data: &[u8]) {
     }
     if let Some(load) = load_of(&text) {
         assert!(!load.is_nan(), "a load average is a number");
+    }
+    let path = [PathBuf::from("/usr/bin")];
+    let traced = undeclared(
+        &text,
+        &text,
+        &[],
+        &[Stage::Mechanism],
+        &path,
+        &Everywhere(&text),
+    );
+    for one in traced.unwrap_or_default() {
+        assert!(
+            !one.why.is_empty() && !one.groups.is_empty(),
+            "{one:?} is named with why and its groups"
+        );
     }
 }
 

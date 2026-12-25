@@ -7023,8 +7023,9 @@ each feature that gates a test (decision 0279's class T).
 The `effect` stage runs every acceptance test as a process of its own, in
 control groups of its own whose processes are killed when it ends, as many
 at a time as the machine has room for when the tests start — three threads
-each, at least one, and of the memory free then, four gigabytes kept for the rest of the
-machine, each the most it held at once in its last five runs, ten
+each, at least one, and of the memory free then -- the machine's, and no
+more than the run's own slice's bound leaves (vmtools, 2026-12-25) -- four
+gigabytes kept for the rest of the machine, each the most it held at once in its last five runs, ten
 gigabytes where it was never measured (round 15's 3.3, Q-288,
 [measurement 0075](docs/measurements/0075-what-each-acceptance-test-holds.md));
 the next

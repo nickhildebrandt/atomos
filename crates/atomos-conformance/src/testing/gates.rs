@@ -64,7 +64,7 @@ const FORM: &str = "<path>, a tab, the test, a tab, why it is ignored as neither
                     a measurement";
 
 /// The oracle groups of the mechanism stage, from the root.
-const ORACLES: &str = "ci/oracles.tsv";
+const ORACLES: &str = crate::oracles::LIST;
 
 /// The oracle's reason, before its programs and after them.
 const ORACLE: (&str, &str) = ("an oracle: needs ", ", and the mechanism stage runs it");
@@ -368,25 +368,10 @@ fn groups(tree: &Tree) -> (Vec<Group>, Vec<Finding>) {
         if row.is_empty() || row.starts_with('#') {
             continue;
         }
-        let columns: Vec<&str> = row.split('\t').collect();
-        // The filter is the keyed column `filter: <filter>`, which a group
-        // of every oracle test of its crate leaves out.
-        let read = match columns.as_slice() {
-            [crate_name, programs, why] => Some((*crate_name, *programs, "", *why)),
-            [crate_name, programs, filter, why] => filter
-                .strip_prefix("filter: ")
-                .filter(|filter| !filter.is_empty())
-                .map(|filter| (*crate_name, *programs, filter, *why)),
-            _ => None,
-        };
-        if let Some((crate_name, programs, filter, why)) = read
-            && !crate_name.is_empty()
-            && !programs.is_empty()
-            && !why.is_empty()
-        {
+        if let Some(read) = crate::oracles::group(row) {
             groups.push(Group {
-                crate_name: crate_name.to_owned(),
-                filter: filter.to_owned(),
+                crate_name: read.crate_name.to_owned(),
+                filter: read.filter.to_owned(),
             });
             let said = |message: String| Finding {
                 path: ORACLES.to_owned(),
@@ -395,7 +380,7 @@ fn groups(tree: &Tree) -> (Vec<Group>, Vec<Finding>) {
                 rule: ID,
                 message,
             };
-            let why = why.trim();
+            let why = read.why.trim();
             if why == "-" {
                 findings.push(said(
                     "gives its group no reason: say what its programs hold the tests to".to_owned(),
