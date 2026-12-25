@@ -68,6 +68,9 @@ atomos-gettext = { workspace = true }
 # The journal's one say and the program's messages of its catalogue (§5d rule 27,
 # decision 0256).
 atomos-journal = { workspace = true }
+# The overview's providers in the desktop's one order of names (decision
+# 0205).
+atomos-matching = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
 # The app a launcher entry's sender runs as, read from the unit its process
