@@ -287,6 +287,9 @@ msgstr "同期済み"
 msgid "Not synchronised"
 msgstr "未同期"
 
+msgid "Nothing this machine reaches can set the clock"
+msgstr ""
+
 msgid "Unknown"
 msgstr "不明"
 
