@@ -524,6 +524,14 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "कमांड खोजें"
+
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
+msgid "No Results Found"
+msgstr "कोई परिणाम नहीं मिला"
+
 msgid "View current processes and monitor system state"
 msgstr "वर्तमान प्रक्रिया दिखाता है और सिस्टम अवस्था मॉनीटर करता है"
 

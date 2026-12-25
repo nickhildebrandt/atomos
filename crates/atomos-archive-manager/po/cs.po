@@ -393,6 +393,10 @@ msgstr "Hledat"
 msgid "View Options"
 msgstr "Volby zobrazení"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Hledat příkazy"
+
 msgid "Archive Manager"
 msgstr "Správa archivů"
 

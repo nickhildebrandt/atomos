@@ -314,6 +314,13 @@ msgstr "Nadi"
 msgid "View Options"
 msgstr "Wali tixtiṛiyin"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Anadi n tiludna"
+
+msgid "No Results Found"
+msgstr "Ulac igmad i yettwafen"
+
 msgid "Access and organize files"
 msgstr "Kcem udiɣ suddes ifuyla"
 
@@ -370,9 +377,6 @@ msgstr "Beddel isem (_R)"
 
 msgid "Folder is Empty"
 msgstr "Akaram d ilem"
-
-msgid "No Results Found"
-msgstr "Ulac igmad i yettwafen"
 
 msgid "Trash is Empty"
 msgstr "Taqecwalt d tilemt"

@@ -529,6 +529,14 @@ msgstr ""
 msgid "View Options"
 msgstr ""
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Caută comenzi"
+
+# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
+msgid "No Results Found"
+msgstr "Niciun rezultat"
+
 msgid "Show weather conditions and forecast"
 msgstr "Arată prognoza și condițiile meteorologice"
 

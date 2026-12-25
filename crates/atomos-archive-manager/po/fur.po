@@ -195,8 +195,9 @@ msgctxt "File"
 msgid "Location"
 msgstr "Posizion"
 
+# Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "No Results Found"
-msgstr ""
+msgstr "Nissun risultât cjatât"
 
 msgid "Try a different search."
 msgstr ""
@@ -343,6 +344,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Cîr comants"
 
 msgid "Archive Manager"
 msgstr "Gjestôr di archivis"

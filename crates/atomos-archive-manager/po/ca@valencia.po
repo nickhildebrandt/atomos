@@ -195,8 +195,9 @@ msgctxt "File"
 msgid "Location"
 msgstr "Ubicació"
 
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
 msgid "No Results Found"
-msgstr ""
+msgstr "No s'ha trobat cap resultat"
 
 msgid "Try a different search."
 msgstr ""
@@ -346,6 +347,10 @@ msgstr ""
 
 msgid "View Options"
 msgstr ""
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Cerca ordres"
 
 msgid "Archive Manager"
 msgstr "Gestor d'arxius"

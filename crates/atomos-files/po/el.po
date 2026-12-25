@@ -361,6 +361,13 @@ msgstr "Αναζήτηση"
 msgid "View Options"
 msgstr "Εμφάνιση επιλογών"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Αναζήτηση εντολών"
+
+msgid "No Results Found"
+msgstr "Δε βρέθηκαν αποτελέσματα"
+
 msgid "Access and organize files"
 msgstr "Προσπελάστε και οργανώστε αρχεία"
 
@@ -417,9 +424,6 @@ msgstr "Με_τονομασία"
 
 msgid "Folder is Empty"
 msgstr "Ο φάκελος είναι κενός"
-
-msgid "No Results Found"
-msgstr "Δε βρέθηκαν αποτελέσματα"
 
 msgid "Trash is Empty"
 msgstr "Τα απορρίμματα είναι άδεια"

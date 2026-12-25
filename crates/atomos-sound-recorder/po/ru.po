@@ -391,6 +391,10 @@ msgstr "_Назад"
 msgid "View Options"
 msgstr "Параметры отображения"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Search Commands"
+msgstr "Поиск команд"
+
 msgid "Record sound via the microphone and play it back"
 msgstr "Запись звука с помощью микрофона и последующее его воспроизведение"
 

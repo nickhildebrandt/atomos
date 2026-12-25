@@ -609,6 +609,13 @@ msgstr "Ionad"
 msgid "View Options"
 msgstr ""
 
+msgid "Search Commands"
+msgstr ""
+
+# Taken from GNOME's nautilus catalogue (main, 46ddf262b21c).
+msgid "No Results Found"
+msgstr "Cha deach toradh a lorg"
+
 msgid "Configure your system"
 msgstr ""
 
