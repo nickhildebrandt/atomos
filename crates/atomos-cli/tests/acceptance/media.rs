@@ -11,10 +11,12 @@
 //! monitor, the tone at its frequency; what the kernel holds each sound
 //! service to, its score as systemd measures the running unit, and the
 //! services' journal. That a stream ran is counted across each time
-//! PipeWire set it up again, and its interruptions -- xruns, and re-setups
-//! -- are held to none unless the
-//! guest's memory stalled for a quantum of PipeWire's or the kernel killed
-//! for memory, read beside them with the host's pressure.
+//! PipeWire set it up again; where it was interrupted -- an xrun, after
+//! which PipeWire sets it up again -- it came back and went on. Each
+//! interruption is said with the pointers before it and the host's steal
+//! around it, and the window with the guest's pressure and PipeWire's own
+//! count; that the stream plays without a gap is the test laptop's claim
+//! under load, a speed bound no QEMU guest can hold.
 //! Every measurement is printed on a line of its own that starts with
 //! [`MEASURED`].
 //!
@@ -90,25 +92,28 @@ const SAMPLED_EVERY: &str = "0.05";
 const RAN_FOR: u64 = 2;
 
 /// The shell functions the windows' scripts read with: `sample`, one line
-/// -- `sample`, the guest's boot clock as `uptime=`, and the kernel's status
-/// of the stream at `$1` as `key=value` words; and `reading`, under
-/// `== $1`, the guest's pressure stall
-/// information of memory and of its processors, its processors' times --
-/// steal among them -- and the count of processes killed for memory.
-const READERS: &str = "sample() { read -r up _ < /proc/uptime; printf 'sample uptime=%s' \"$up\"; \
+/// -- `sample`, the guest's boot clock as `uptime=`, the steal time of all
+/// its processors as `steal=` (hundredths of a second, the eighth time of
+/// the first line of `/proc/stat`), and the kernel's status of the stream at
+/// `$1` as `key=value` words; and `reading`, under `== $1`, the guest's
+/// pressure stall information of memory and of its processors, its
+/// processors' times -- steal among them -- and the count of processes
+/// killed for memory. The shell's `read` takes the first line of a file of
+/// `/proc` alone, from one writing of it.
+const READERS: &str = "sample() { read -r up _ < /proc/uptime; read -r _ _ _ _ _ _ _ _ st _ < /proc/stat; \
+                       printf 'sample uptime=%s steal=%s' \"$up\" \"$st\"; \
                        sed -e 's/ *: */=/' -e 'H;$!d;x;s/\\n/ /g' \"$1\"; }\n\
                        reading() { echo \"== $1\"; sed 's/^/memory /' /proc/pressure/memory; \
                        sed 's/^/cpu /' /proc/pressure/cpu; sed -n 's/^cpu  */stat /p' /proc/stat; \
                        grep '^oom_kill ' /proc/vmstat; }\n";
 
-/// The guest's memory stall over a window, in microseconds, that excuses
-/// an interruption of a stream in it: one quantum of PipeWire's, [`QUANTUM`] frames at [`RATE`]
-/// (21,333 us), the shortest period either stream ran at (`pw-top` read
-/// 1024 for the capture stream and 2048 for the playback stream). A stall
-/// shorter than one period cannot by itself have cost the card a period;
-/// so below it an interruption is held to none, and a kill for memory excuses it
-/// whatever the stall.
-const STALL_EXCUSES: u64 = QUANTUM as u64 * 1_000_000 / RATE as u64;
+/// How long one quantum of PipeWire's lasts, in microseconds: [`QUANTUM`]
+/// frames at [`RATE`] (21,333 us), the shortest period either stream ran at
+/// (`pw-top` read 1024 for the capture stream and 2048 for the playback
+/// stream). A stall of the host's shorter than one period cannot by itself
+/// have cost the card a period; so an interruption whose interval the host
+/// took less of is said unexplained ([`Interruption`]).
+const QUANTUM_LASTS: u64 = QUANTUM as u64 * 1_000_000 / RATE as u64;
 
 /// What `pw-record` is told to write: one channel of 16-bit samples.
 const RECORDED: &str = "--format s16 --rate 48000 --channels 1";
@@ -202,26 +207,7 @@ pub(crate) fn a_tone_plays_through_the_card(desktop: &Desktop) {
     desktop.write_as_ada(TONE_FILE, &tone());
     the_idle_graph_suspends(desktop);
     let tenths = Timeout::Answer.duration().as_millis() / 100;
-    let bound = bounded();
-    let said = desktop.as_ada(&format!(
-        "{READERS}\
-         wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0\n\
-         sink=$(wpctl inspect @DEFAULT_AUDIO_SINK@ | sed -n 's/.*node.name = \"\\(.*\\)\"/\\1/p')\n\
-         reading before\n\
-         timeout {bound} pw-play {TONE_FILE} & playing=$!\n\
-         {}\n\
-         {}\n\
-         timeout {bound} pw-top -b -n {SECONDS} > playback.top 2>&1 & counting=$!\n\
-         pw-record -v --target \"$sink\" -P '{{ stream.capture.sink = true }}' {RECORDED} \
-         monitor.wav > monitor.log 2>&1 & recording=$!\n\
-         wait $playing; wait $sampling\n\
-         reading after\n\
-         sleep 0.3; kill -INT $recording; wait $recording || true\n\
-         wait $counting || true\n\
-         cat playback.samples; echo '== PipeWire'; cat playback.top",
-        sampled(PLAYBACK, "playing", "playback.samples"),
-        until_running(PLAYBACK, tenths)
-    ));
+    let said = desktop.as_ada(&playback_window(tenths));
     println!("{MEASURED} played\n{said}");
     a_stream_ran("the card's playback stream", "alsa_output.", &said, || {
         the_sound_stack_s_account(desktop, "monitor.log")
@@ -233,6 +219,61 @@ pub(crate) fn a_tone_plays_through_the_card(desktop: &Desktop) {
         "the monitor did not carry the tone: {frequency} Hz at {level}\n{}",
         the_sound_stack_s_account(desktop, "monitor.log")
     );
+}
+
+/// The script of the playback window [`a_tone_plays_through_the_card`]
+/// runs, waiting up to `tenths` tenths of a second for the stream to run:
+/// the pressure read and `pw-top` started before the player opens the
+/// stream, the stream sampled while the tone plays, the sink's monitor
+/// recorded once it runs, and `pw-top` ended one of its intervals after the
+/// last reading.
+fn playback_window(tenths: u128) -> String {
+    format!(
+        "{READERS}\
+         wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0\n\
+         sink=$(wpctl inspect @DEFAULT_AUDIO_SINK@ | sed -n 's/.*node.name = \"\\(.*\\)\"/\\1/p')\n\
+         reading before\n\
+         {}\n\
+         timeout {} pw-play {TONE_FILE} & playing=$!\n\
+         {}\n\
+         {}\n\
+         pw-record -v --target \"$sink\" -P '{{ stream.capture.sink = true }}' {RECORDED} \
+         monitor.wav > monitor.log 2>&1 & recording=$!\n\
+         wait $playing; wait $sampling\n\
+         reading after\n\
+         sleep 0.3; kill -INT $recording; wait $recording || true\n\
+         {}\n\
+         cat playback.samples; echo '== PipeWire'; cat playback.top",
+        pw_top_reading("playback.top"),
+        bounded(),
+        sampled(PLAYBACK, "playing", "playback.samples"),
+        until_running(PLAYBACK, tenths),
+        pw_top_ended(),
+    )
+}
+
+/// The script of the capture window [`the_card_records`] runs, waiting up
+/// to `tenths` tenths of a second for the stream to run: the pressure read
+/// and `pw-top` started before the recorder opens the stream, the stream
+/// sampled for the [`SECONDS`] recorded, and `pw-top` ended one of its
+/// intervals after the last reading.
+fn capture_window(tenths: u128) -> String {
+    format!(
+        "{READERS}\
+         reading before\n\
+         {}\n\
+         pw-record -v {RECORDED} heard.wav > recorder.log 2>&1 & recording=$!\n\
+         {}\n\
+         {}\n\
+         sleep {SECONDS}; kill -INT $recording; wait $recording || true; wait $sampling\n\
+         reading after\n\
+         {}\n\
+         cat capture.samples; echo '== PipeWire'; cat capture.top",
+        pw_top_reading("capture.top"),
+        sampled(CAPTURE, "recording", "capture.samples"),
+        until_running(CAPTURE, tenths),
+        pw_top_ended(),
+    )
 }
 
 /// The idle graph suspended: some seconds after the last stream ended,
@@ -276,23 +317,8 @@ pub(crate) fn the_card_records(desktop: &Desktop) {
         source.contains("device.api = \"alsa\""),
         "the default source is not the card's:\n{source}"
     );
-    let within = Timeout::Answer.duration();
-    let tenths = within.as_millis() / 100;
-    let bound = bounded();
-    let said = desktop.as_ada(&format!(
-        "{READERS}\
-         reading before\n\
-         pw-record -v {RECORDED} heard.wav > recorder.log 2>&1 & recording=$!\n\
-         {}\n\
-         {}\n\
-         timeout {bound} pw-top -b -n {SECONDS} > capture.top 2>&1 & counting=$!\n\
-         sleep {SECONDS}; kill -INT $recording; wait $recording || true; wait $sampling\n\
-         reading after\n\
-         wait $counting || true\n\
-         cat capture.samples; echo '== PipeWire'; cat capture.top",
-        sampled(CAPTURE, "recording", "capture.samples"),
-        until_running(CAPTURE, tenths)
-    ));
+    let tenths = Timeout::Answer.duration().as_millis() / 100;
+    let said = desktop.as_ada(&capture_window(tenths));
     println!("{MEASURED} recorded\n{said}");
     a_stream_ran("the card's capture stream", "alsa_input.", &said, || {
         the_sound_stack_s_account(desktop, "recorder.log")
@@ -315,17 +341,17 @@ pub(crate) fn the_card_records(desktop: &Desktop) {
 /// lines [`sampled`] wrote), as its account says ([`Account`]): across every
 /// run of it -- a stream PipeWire set up again starts its hardware pointer
 /// anew, so each run is counted by itself -- it advanced by at least
-/// [`RAN_FOR`] seconds of frames at [`RATE`], and it was not interrupted --
-/// by an xrun, or set up again ([`Account::interruptions`]) -- unless the
-/// guest's memory stalled for [`STALL_EXCUSES`] over the window or the
-/// kernel killed for memory in it ([`Pressure`], read before and after it by
-/// [`READERS`]). Its account, the pressure and PipeWire's own count of the
-/// xruns of the card's node -- the one whose name starts with `node`, as
-/// `pw-top` last read it ([`counted_by_pipewire`]) -- are said on a line of
-/// their own; where the stream did not run, was interrupted where it is held
-/// not to be, or
-/// its readings cannot be read, the failure names the stream, the reason,
-/// the readings and `account_of` -- the sound stack's own.
+/// [`RAN_FOR`] seconds of frames at [`RATE`], and where it was interrupted
+/// -- by an xrun, or set up again ([`Account::interruptions`]) -- it came
+/// back and went on ([`judged`]). Its account, the pressure the machine was
+/// under ([`Pressure`], read before and after it by [`READERS`]) and
+/// PipeWire's own count of the xruns of the card's node over the window --
+/// the node whose name starts with `node`, as `pw-top` read it
+/// ([`counted_by_pipewire`]) -- are said on a line of their own; where the
+/// stream did not run, did not come back, or its readings cannot be read,
+/// the failure names
+/// the stream, the reason, the readings and `account_of` -- the sound
+/// stack's own.
 fn a_stream_ran(stream: &str, node: &str, said: &str, account_of: impl FnOnce() -> String) {
     let (account, pressure) = match Account::of(said)
         .and_then(|account| Pressure::over(said).map(|pressure| (account, pressure)))
@@ -333,11 +359,13 @@ fn a_stream_ran(stream: &str, node: &str, said: &str, account_of: impl FnOnce() 
         Ok(read) => read,
         Err(why) => panic!("{stream}: {why}\n{said}\n{}", account_of()),
     };
-    let counted = counted_by_pipewire(said, node)
-        .map_or_else(|| "not read".to_owned(), |count| count.to_string());
+    let counted = counted_by_pipewire(said, node).map_or_else(
+        || "not read".to_owned(),
+        |(first, last)| format!("{} ({first} to {last})", last.saturating_sub(first)),
+    );
     println!(
-        "{MEASURED} {stream}: {account}; {pressure}; PipeWire's count of its node's xruns: \
-         {counted}"
+        "{MEASURED} {stream}: {account}; {pressure}; PipeWire's count of its node's xruns over \
+         the window: {counted}"
     );
     if let Err(why) = judged(&account, &pressure) {
         panic!("{stream} {why}\n{said}\n{}", account_of());
@@ -345,48 +373,59 @@ fn a_stream_ran(stream: &str, node: &str, said: &str, account_of: impl FnOnce() 
 }
 
 /// PipeWire's own count of the xruns of the node whose name starts with
-/// `node`, as the last of `pw-top`'s readings in `said` that found it
-/// running says it (its `ERR`): every xrun of the node's since PipeWire made
-/// it -- the kernel's, which PipeWire recovers from, and its graph's cycles
-/// that did not finish in time -- so it is said beside the window's account,
-/// not held to it. None where no reading found the node running.
-fn counted_by_pipewire(said: &str, node: &str) -> Option<u64> {
-    said.lines()
+/// `node` over a window, as the first and the last of `pw-top`'s readings
+/// in `said` that found the node's driver -- running, or idle once the
+/// stream ended, its count kept -- say it (its `ERR`, a count since
+/// PipeWire made the node). `pw-top` reads from before the stream opens to
+/// one of its intervals past the window's end ([`pw_top_reading`],
+/// [`pw_top_ended`]), so their difference is every xrun of the window: the
+/// kernel's, which PipeWire
+/// recovers from (`alsa_recover`), and its graph's cycles that did not finish
+/// in time. Said beside the window's account, not held to it. None where no
+/// reading found the node running or idle.
+fn counted_by_pipewire(said: &str, node: &str) -> Option<(u64, u64)> {
+    let mut counts = said
+        .lines()
         .skip_while(|line| *line != "== PipeWire")
         .filter_map(|line| {
             let columns: Vec<&str> = line.split_whitespace().collect();
             match columns.as_slice() {
-                ["R", _, _, _, _, _, _, _, errors, .., name] if name.starts_with(node) => {
+                ["R" | "I", _, _, _, _, _, _, _, errors, .., name] if name.starts_with(node) => {
                     errors.parse().ok()
                 }
                 _ => None,
             }
-        })
-        .last()
+        });
+    let first = counts.next()?;
+    Some((first, counts.last().unwrap_or(first)))
 }
 
-/// How [`a_stream_ran`] judges a stream's account over its window, under
-/// the pressure the machine was under: the reason it did not run, where it
-/// did not. It ran where it advanced by [`RAN_FOR`] seconds of frames; and
-/// it was not interrupted unless the guest's memory stalled for at least
-/// [`STALL_EXCUSES`] over the window or the kernel killed for memory in it.
-/// An interruption -- an xrun, a period the card played or captured without
-/// PipeWire, or the stream set up again -- is a gap in what the person
-/// hears or records. PipeWire's data loops have their quantum -- 1024 to
-/// 2048 frames as `pw-top` read it, 21 to 43 ms -- to deliver each period.
-/// Ten runs on 2026-12-23 beside a QEMU tier of twenty tests at once, at an
-/// ordinary priority, met none in thirty windows; ten more with the grant's
-/// realtime priority (decision 0253) met two in one window -- the stream
-/// set up again twice, with no stop read and no xrun of PipeWire's count,
-/// where the host took 4.6 s of the window's 6 s of processor time -- and
-/// none in the other twenty-nine (measurement 0157). None of them had a
-/// memory stall. One is a defect of the sound stack to be found, never a
-/// tolerance to widen. Where the memory stalled the sound stack for a
-/// period or more -- the kernel reclaiming, refaulting, swapping in -- or
-/// something was killed for memory, as in QA's qa-5 run of 2026-12-22 (four
-/// kills in `user.slice`), the interruptions are said with it and not held:
-/// keeping that pressure away is the memory rule's, held by its own tests
-/// (measurement 0193).
+/// How [`a_stream_ran`] judges a stream's account over its window: the
+/// reason it did not run, where it did not. It ran where it advanced by
+/// [`RAN_FOR`] seconds of frames, and where it was interrupted, it came back
+/// and went on ([`Account::came_back`]). An interruption -- an xrun, a
+/// period the card played or captured without PipeWire, at which the kernel
+/// stops the stream and PipeWire sets it up again -- is a gap in what the
+/// person hears or records, and is said, each with the host's steal over
+/// its interval ([`Interruption`]), not held: whether a stream plays without
+/// a gap is a speed bound, which a QEMU guest cannot hold, as it cannot know
+/// whether its processors were run. That bound is the test laptop's claim
+/// under load (the coordinator, 2026-12-25, revising its ruling of
+/// 2026-12-23). PipeWire's data loops have their quantum -- 1024 to 2048
+/// frames as `pw-top` read it, 21 to 43 ms -- to deliver each period, and
+/// keep some two quanta queued before the card. Beside a QEMU tier of twenty
+/// tests at once, one window in thirty to one in five met interruptions,
+/// eight windows in all (measurement 0157, 2026-12-23 and 2026-12-25). The
+/// seven read on 2026-12-25 were xruns of the card, by PipeWire's own log.
+/// In four the host took the guest's processors for 1 to 3.9 s of the
+/// window (its steal), and 4.6 s in the eighth. Three are unexplained: the
+/// host counted no steal; in the one of them traced, a processor on which
+/// the trace had recorded some hundred events in the 100 ms before took
+/// neither its tick nor the wakeup of PipeWire's realtime data loop for
+/// 89 ms, and the trace did not record what held it. None had a memory
+/// stall of the guest's. No setting of the guest's sound stack delivers
+/// frames while its processors are not run; a larger headroom would only
+/// bridge a longer stall, a wider bound in latency.
 fn judged(account: &Account, pressure: &Pressure) -> Result<(), String> {
     let frames = account.frames();
     if frames < RAN_FOR * u64::from(RATE) {
@@ -394,21 +433,18 @@ fn judged(account: &Account, pressure: &Pressure) -> Result<(), String> {
             "did not run: {account}, not {RAN_FOR} s of frames at {RATE} Hz; {pressure}"
         ));
     }
-    if account.interruptions > 0 && pressure.memory < STALL_EXCUSES && pressure.killed == 0 {
+    if !account.came_back() {
         return Err(format!(
-            "was interrupted {} time(s) -- by an xrun, or set up again by PipeWire -- on a \
-             guest whose memory stalled less than one quantum \
-             ({STALL_EXCUSES} us) and killed nothing, a defect of the sound stack: {account}; \
-             {pressure}",
-            account.interruptions
+            "was interrupted and did not come back and go on: {account}; {pressure}"
         ));
     }
     Ok(())
 }
 
 /// One reading of the kernel's status of a stream, a line [`READERS`]'
-/// `sample` wrote: when it was read, its state and, while it runs, when the
-/// kernel last started it and its hardware pointer.
+/// `sample` wrote: when it was read, the host's steal of the guest's
+/// processors until then, its state and, while it runs, when the kernel
+/// last started it and its two pointers, the card's and PipeWire's.
 #[derive(Debug, PartialEq)]
 struct Reading<'a> {
     /// The kernel's state of the stream as it says it (`RUNNING`, `XRUN`,
@@ -419,12 +455,19 @@ struct Reading<'a> {
     /// says it: what tells one run of the stream from the next.
     trigger: Option<&'a str>,
     /// Frames the card has played or captured since the stream was
-    /// prepared.
+    /// prepared: its hardware pointer.
     pointer: Option<u64>,
+    /// Frames PipeWire has written or read since the stream was prepared:
+    /// its application pointer.
+    application: Option<u64>,
     /// The guest's boot clock when the status was read, in seconds: the
     /// kernel's own time stamp of the pointer is not kept for every stream
     /// (the capture stream's read 0 throughout, 2026-12-23).
     stamp: Option<f64>,
+    /// The steal time of all the guest's processors when the status was
+    /// read, in hundredths of a second: how long the host had not run them
+    /// while they had work.
+    stolen: Option<u64>,
 }
 
 impl<'a> Reading<'a> {
@@ -435,19 +478,34 @@ impl<'a> Reading<'a> {
             state: "unread",
             trigger: None,
             pointer: None,
+            application: None,
             stamp: None,
+            stolen: None,
         };
         for word in rest.split_whitespace() {
             match word.split_once('=') {
                 Some(("state", state)) => reading.state = state,
                 Some(("trigger_time", trigger)) => reading.trigger = Some(trigger),
                 Some(("hw_ptr", pointer)) => reading.pointer = pointer.parse().ok(),
+                Some(("appl_ptr", application)) => {
+                    reading.application = application.parse().ok();
+                }
                 Some(("uptime", stamp)) => reading.stamp = stamp.parse().ok(),
+                Some(("steal", stolen)) => reading.stolen = stolen.parse().ok(),
                 None if word == "closed" => reading.state = word,
                 _ => {}
             }
         }
         Some(reading)
+    }
+
+    /// How far PipeWire's pointer was ahead of the card's, in frames: for
+    /// playback, what the card held to play -- below nought where the card
+    /// had played past it and the kernel had not yet stopped the stream
+    /// (its own delay reads 0 there); for capture, below nought, what the
+    /// card had captured that PipeWire had not read.
+    fn ahead(&self) -> Option<i128> {
+        Some(i128::from(self.application?) - i128::from(self.pointer?))
     }
 }
 
@@ -462,6 +520,74 @@ struct Run {
     last: (u64, f64),
 }
 
+/// An interruption of a stream, as the readings found it: between the last
+/// reading that found it running and the one that found it stopped (`XRUN`)
+/// or running anew. Either is a gap in what the person hears or records:
+/// the frames the card still held are dropped and silence is laid before
+/// the stream starts anew. Said unexplained where the host took less than
+/// one quantum ([`QUANTUM_LASTS`]) of the guest's processors over its
+/// interval: no stall the guest can see accounts for it.
+#[derive(Debug, PartialEq)]
+struct Interruption {
+    /// Whether the reading that found it found the stream stopped by the
+    /// kernel at an xrun (`XRUN`), rather than running anew.
+    read_as_xrun: bool,
+    /// When the last reading that found the stream running before it was
+    /// taken, on the guest's boot clock; none where no reading had.
+    after: Option<f64>,
+    /// When the reading that found it was taken.
+    at: Option<f64>,
+    /// How far PipeWire's pointer was ahead of the card's at that last
+    /// running reading, in frames ([`Reading::ahead`]).
+    ahead: Option<i128>,
+    /// The steal time of the guest's processors between that reading and
+    /// the one that found it, in hundredths of a second.
+    stolen: Option<u64>,
+    /// Which of the stream's runs, counted from nought, is the one after
+    /// it, whether or not the readings found one.
+    run_after: usize,
+}
+
+impl std::fmt::Display for Interruption {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let seconds =
+            |stamp: Option<f64>| stamp.map_or_else(|| "?".to_owned(), |s| format!("{s:.2}"));
+        write!(
+            out,
+            "{} between {} s and {} s",
+            if self.read_as_xrun {
+                "read in XRUN"
+            } else {
+                "running anew"
+            },
+            seconds(self.after),
+            seconds(self.at)
+        )?;
+        match self.ahead {
+            Some(ahead) => write!(
+                out,
+                ", PipeWire {ahead} frames ({} ms) ahead of the card before",
+                ahead * 1000 / i128::from(RATE)
+            )?,
+            None => write!(out, ", no pointers read before")?,
+        }
+        match self.stolen {
+            Some(stolen) if stolen * 10_000 < QUANTUM_LASTS => write!(
+                out,
+                ", the host took {} ms of its processors between, less than a quantum: \
+                 unexplained",
+                stolen * 10
+            ),
+            Some(stolen) => write!(
+                out,
+                ", the host took {} ms of its processors between",
+                stolen * 10
+            ),
+            None => write!(out, ", no steal read between"),
+        }
+    }
+}
+
 /// What the readings of a stream over a window say of it.
 #[derive(Debug, PartialEq, Default)]
 struct Account {
@@ -472,27 +598,21 @@ struct Account {
     /// Its runs, in their order: more than one where PipeWire set it up
     /// again within the window.
     runs: Vec<Run>,
-    /// The stops of the kernel's a reading found it in (`XRUN`, told apart
-    /// by when it stopped): the xruns the readings saw themselves.
-    stops: usize,
-    /// The interruptions it met: each stop of [`Self::stops`], and each time
-    /// it ran again, started anew, with no reading between that found it
-    /// stopped. PipeWire recovers from an xrun by setting the stream up and
-    /// starting it again (`alsa_recover`), often before any reading finds it
-    /// in `XRUN`; and it set a playing stream up again with no stop read,
-    /// no xrun of its own count and nothing in its journal, where the host
-    /// took 4.6 s of a window's 6 s of processor time (measurement 0157).
-    /// Either is a gap in what the person hears: the frames the card still
-    /// held are dropped and silence is laid before the stream starts anew.
-    /// Two within one reading's interval count as one: the count is the
-    /// least the readings prove, and it is nought only where no run of the
-    /// stream ended within the window. The readings start before the stream
-    /// opens and end with one after the player or recorder ended
+    /// The interruptions it met, in their order: each stop of the kernel's
+    /// a reading found it in (`XRUN`, told apart by when it stopped), and
+    /// each time it ran again, started anew, with no reading between that
+    /// found it stopped. PipeWire recovers from an xrun by setting the stream
+    /// up and starting it again (`alsa_recover`), most often before any
+    /// reading finds it in `XRUN`: it looks every quantum, the readings every
+    /// 50 to 100 ms. Two within one reading's interval count as one: the
+    /// count is the least the readings prove, and it is nought only where no
+    /// run of the stream ended within the window. The readings start before
+    /// the stream opens and end with one after the player or recorder ended
     /// ([`sampled`]), so only an interruption whose stream started again
     /// within the interval of its first start, or after that last reading,
-    /// would pass unseen; PipeWire's own count of xruns, said beside it
-    /// ([`counted_by_pipewire`]), sees such an xrun.
-    interruptions: usize,
+    /// would pass unseen; PipeWire's own count of xruns over the window, said
+    /// beside it ([`counted_by_pipewire`]), sees such an xrun.
+    interruptions: Vec<Interruption>,
 }
 
 impl Account {
@@ -501,14 +621,32 @@ impl Account {
     fn of(said: &str) -> Result<Self, String> {
         let mut account = Self::default();
         // When the run read last was started, and when the stop read last
-        // happened, as the kernel says them.
+        // happened, as the kernel says them; and the last reading that found
+        // the stream running, from which an interruption is said.
         let mut started = None;
         let mut stopped = None;
+        let mut before: Option<Reading<'_>> = None;
         for line in said.lines() {
             let Some(reading) = Reading::of(line) else {
                 continue;
             };
             account.readings += 1;
+            // An interruption found by this reading, between it and the last
+            // that found the stream running; the run after it is the next one
+            // read.
+            let run_after = account.runs.len();
+            let interrupted = |read_as_xrun| Interruption {
+                read_as_xrun,
+                after: before.as_ref().and_then(|before| before.stamp),
+                at: reading.stamp,
+                ahead: before.as_ref().and_then(Reading::ahead),
+                stolen: before
+                    .as_ref()
+                    .and_then(|before| before.stolen)
+                    .zip(reading.stolen)
+                    .map(|(then, now)| now.saturating_sub(then)),
+                run_after,
+            };
             match reading.state {
                 "XRUN" => {
                     let Some(trigger) = reading.trigger else {
@@ -516,9 +654,9 @@ impl Account {
                             "a stopped stream read without when it stopped: {line}"
                         ));
                     };
-                    let stop = usize::from(stopped != Some(trigger));
-                    account.stops += stop;
-                    account.interruptions += stop;
+                    if stopped != Some(trigger) {
+                        account.interruptions.push(interrupted(true));
+                    }
                     stopped = Some(trigger);
                 }
                 "RUNNING" => {
@@ -531,8 +669,9 @@ impl Account {
                     match account.runs.last_mut() {
                         Some(run) if started == Some(trigger) => run.last = (pointer, stamp),
                         _ => {
-                            account.interruptions +=
-                                usize::from(started.is_some() && stopped.is_none());
+                            if started.is_some() && stopped.is_none() {
+                                account.interruptions.push(interrupted(false));
+                            }
                             account.runs.push(Run {
                                 first: (pointer, stamp),
                                 last: (pointer, stamp),
@@ -543,6 +682,9 @@ impl Account {
                     stopped = None;
                 }
                 _ => {}
+            }
+            if reading.state == "RUNNING" {
+                before = Some(reading);
             }
         }
         Ok(account)
@@ -561,6 +703,25 @@ impl Account {
     fn seconds(&self) -> f64 {
         self.runs.iter().map(|run| run.last.1 - run.first.1).sum()
     }
+
+    /// How many of its interruptions a reading found in `XRUN`: the xruns
+    /// the readings saw themselves.
+    fn stops(&self) -> usize {
+        self.interruptions
+            .iter()
+            .filter(|interruption| interruption.read_as_xrun)
+            .count()
+    }
+
+    /// Whether the stream came back from its last interruption and went
+    /// on: the run after it was read and advanced. So where it met none.
+    fn came_back(&self) -> bool {
+        self.interruptions.last().is_none_or(|interruption| {
+            self.runs
+                .get(interruption.run_after)
+                .is_some_and(|run| run.last.0 > run.first.0)
+        })
+    }
 }
 
 impl std::fmt::Display for Account {
@@ -578,13 +739,17 @@ impl std::fmt::Display for Account {
         write!(
             out,
             "read {} times, running at {}, in {} run(s): {frames} frames over {seconds:.3} s \
-             of readings ({rate:.0} Hz), {} interruption(s), {} of them read as an xrun",
+             of readings ({rate:.0} Hz), {} interruption(s) ({} read as an xrun)",
             self.readings,
             self.running,
             self.runs.len(),
-            self.interruptions,
-            self.stops
-        )
+            self.interruptions.len(),
+            self.stops()
+        )?;
+        for (index, interruption) in self.interruptions.iter().enumerate() {
+            write!(out, "{} {interruption}", if index == 0 { ":" } else { ";" })?;
+        }
+        Ok(())
     }
 }
 
@@ -934,6 +1099,33 @@ fn sampled(status: &str, process: &str, file: &str) -> String {
     )
 }
 
+/// How often `pw-top` reads PipeWire's graph in its batch mode, in seconds:
+/// its own interval, which it takes no option to change (PipeWire 1.4.2's
+/// `pw-top.c`). It reads at once besides when a node joins a driver.
+const COUNTED_EVERY: u64 = 1;
+
+/// A script's line that starts `pw-top` reading PipeWire's graph into
+/// `file`, before the stream opens, in the background, its own ID in
+/// `$counting`; bounded by the window's liveness bound and the second it
+/// is let run past it ([`pw_top_ended`]).
+fn pw_top_reading(file: &str) -> String {
+    format!(
+        "timeout {} pw-top -b > {file} 2>&1 & counting=$!",
+        bounded() + COUNTED_EVERY + 1
+    )
+}
+
+/// A script's line that ends `pw-top` one of its intervals after the
+/// window's last reading, so that its last reading of PipeWire's graph
+/// follows the window: its count then holds every xrun of the window. A
+/// count read only at the window's start says nothing of the window: `pw-top
+/// -b -n 3` read its three times within the first tenth of a second, as
+/// nodes joined the driver, and ended before the window's interruptions
+/// (measurement 0157, amendment of 2026-12-25).
+fn pw_top_ended() -> String {
+    format!("sleep {COUNTED_EVERY}; kill -INT $counting; wait $counting || true")
+}
+
 /// A script's lines that wait, up to `tenths` tenths of a second, for the
 /// kernel's stream whose status is at `status` to run, and say how long it
 /// took.
@@ -1085,8 +1277,8 @@ fn heard(samples: &[f64]) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::{
-        Account, Pressure, RATE, Reading, Run, TONE, counted_by_pipewire, heard, judged, samples,
-        tone,
+        Account, Interruption, Pressure, RATE, Reading, Run, TONE, counted_by_pipewire, heard,
+        judged, samples, tone,
     };
 
     /// The account of the readings in `said`, each of which can be counted.
@@ -1169,16 +1361,39 @@ mod tests {
                 state: "XRUN",
                 trigger: Some("40.987878778"),
                 pointer: Some(6537),
+                application: Some(6144),
                 stamp: Some(41.0),
+                stolen: None,
+            })
+        );
+        // As `sample` writes it since 2026-12-25: the steal of the guest's
+        // processors beside the boot clock (a run of measurement 0157's
+        // amendment of that day, the playback stream a reading before it
+        // ran dry).
+        assert_eq!(
+            Reading::of(
+                "sample uptime=109.80 steal=288 state=RUNNING owner_pid=3247 \
+                 trigger_time=109.633214251 tstamp=109.809279016 delay=0 avail=33858 \
+                 avail_max=33858 ----- hw_ptr=9282 appl_ptr=8192"
+            ),
+            Some(Reading {
+                state: "RUNNING",
+                trigger: Some("109.633214251"),
+                pointer: Some(9282),
+                application: Some(8192),
+                stamp: Some(109.8),
+                stolen: Some(288),
             })
         );
         assert_eq!(
-            Reading::of("sample uptime=12.5 closed"),
+            Reading::of("sample uptime=12.5 steal=7 closed"),
             Some(Reading {
                 state: "closed",
                 trigger: None,
                 pointer: None,
+                application: None,
                 stamp: Some(12.5),
+                stolen: Some(7),
             })
         );
         assert_eq!(Reading::of("running after 115 ms"), None);
@@ -1197,7 +1412,7 @@ mod tests {
                 account.readings,
                 account.running,
                 account.runs.len(),
-                account.interruptions
+                account.interruptions.len()
             ),
             (64, 60, 1, 0)
         );
@@ -1211,7 +1426,7 @@ mod tests {
         assert_eq!(
             account.to_string(),
             "read 64 times, running at 60, in 1 run(s): 141600 frames over 2.950 s of \
-             readings (48000 Hz), 0 interruption(s), 0 of them read as an xrun"
+             readings (48000 Hz), 0 interruption(s) (0 read as an xrun)"
         );
         assert_eq!(judged(&account, &Pressure::default()), Ok(()));
     }
@@ -1228,7 +1443,11 @@ mod tests {
         );
         let account = counted(&said);
         assert_eq!(
-            (account.runs.len(), account.interruptions, account.stops),
+            (
+                account.runs.len(),
+                account.interruptions.len(),
+                account.stops()
+            ),
             (2, 1, 0)
         );
         assert_eq!(account.frames(), 19 * 2400 + 39 * 2400);
@@ -1249,7 +1468,11 @@ mod tests {
         );
         let account = counted(&said);
         assert_eq!(
-            (account.runs.len(), account.interruptions, account.stops),
+            (
+                account.runs.len(),
+                account.interruptions.len(),
+                account.stops()
+            ),
             (2, 1, 1)
         );
         // Two stops, told apart by when each happened, with no run read
@@ -1261,16 +1484,21 @@ mod tests {
             ran("41.348295142", 41.5, 2)
         );
         let account = counted(&said);
-        assert_eq!((account.interruptions, account.stops), (2, 2));
+        assert_eq!((account.interruptions.len(), account.stops()), (2, 2));
         // Set up again while a reading looked: stopped, prepared, running
-        // anew -- one.
+        // anew -- one, said from the last reading that found it running.
         let said = format!(
             "{}sample uptime=41.0 state=SETUP\nsample uptime=41.1 state=PREPARED\n{}",
             ran("40.0", 39.9, 1),
             ran("41.2", 41.2, 2)
         );
         let account = counted(&said);
-        assert_eq!((account.interruptions, account.stops), (1, 0));
+        assert_eq!((account.interruptions.len(), account.stops()), (1, 0));
+        assert_eq!(
+            account.interruptions[0].to_string(),
+            "running anew between 40.85 s and 41.20 s, PipeWire 2048 frames (42 ms) ahead of \
+             the card before, no steal read between"
+        );
         // The first reading already in XRUN: one, before its one run.
         let said = format!(
             "sample uptime=39.0 closed\nsample uptime=39.1 state=XRUN trigger_time=39.08 \
@@ -1279,7 +1507,11 @@ mod tests {
         );
         let account = counted(&said);
         assert_eq!(
-            (account.runs.len(), account.interruptions, account.stops),
+            (
+                account.runs.len(),
+                account.interruptions.len(),
+                account.stops()
+            ),
             (1, 1, 1)
         );
         // An xrun the window ended in is one, with no run after it.
@@ -1288,7 +1520,7 @@ mod tests {
             ran("40.0", 39.9, 1)
         );
         let account = counted(&said);
-        assert_eq!((account.interruptions, account.stops), (1, 1));
+        assert_eq!((account.interruptions.len(), account.stops()), (1, 1));
     }
 
     #[test]
@@ -1355,11 +1587,11 @@ mod tests {
             "{}sample uptime=4.0 state=RUNNING trigger_time=3.97 hw_ptr=1100\n",
             ran("1.0", 1.0, 3)
         );
-        assert_eq!(counted(&said).interruptions, 1);
+        assert_eq!(counted(&said).interruptions.len(), 1);
     }
 
     #[test]
-    fn a_stream_ran_where_it_advanced_two_seconds_and_met_no_unexcused_interruption() {
+    fn a_stream_ran_where_it_advanced_two_seconds_and_came_back_from_each_interruption() {
         let window = |memory_after, killed_after| {
             format!(
                 "{}running after 115 ms\n{}",
@@ -1384,66 +1616,227 @@ mod tests {
              them 0.000 ms, 0 killed for memory; some of its tasks waited 350.000 ms for a \
              processor; the host took 120 ms of its processors"
         );
-        // One quantum: 1024 frames at 48 kHz.
-        assert_eq!(super::STALL_EXCUSES, 21_333);
-        let short_stall = pressed(&window(1_000 + 21_332, 0));
-        assert_eq!(
-            (short_stall.memory, short_stall.memory_full),
-            (21_332, 10_666)
-        );
-        let quantum_stall = pressed(&window(1_000 + 21_333, 0));
         let killed = pressed(&window(1_000, 1));
 
-        // Set up again once, the interruption between: a defect on a guest whose
-        // memory stalled less than a quantum and killed nothing, whatever
-        // the host's load; said, and no failure, where it stalled a quantum
-        // or killed.
+        // Set up again once and run on after it: an interruption said, not
+        // held, on a guest that stalled on nothing as on one that killed.
         let account = counted(&format!("{}{}", ran("1.0", 1.0, 1), ran("2.0", 2.0, 2)));
-        assert_eq!(account.interruptions, 1);
-        for held in [&unpressured, &short_stall] {
-            let why = judged(&account, held).expect_err("a defect");
-            assert!(
-                why.starts_with(
-                    "was interrupted 1 time(s) -- by an xrun, or set up again by PipeWire -- on \
-                     a guest whose memory stalled less than one quantum (21333 us) and killed \
-                     nothing"
-                ) && why.contains("the host took 120 ms"),
-                "{why}"
-            );
-        }
-        assert_eq!(judged(&account, &quantum_stall), Ok(()));
+        assert_eq!(account.interruptions.len(), 1);
+        assert!(account.came_back());
+        assert_eq!(judged(&account, &unpressured), Ok(()));
         assert_eq!(judged(&account, &killed), Ok(()));
 
+        // Stopped by an xrun the window ended in: it did not come back.
+        let stuck = counted(&format!(
+            "{}sample uptime=4.0 state=XRUN trigger_time=3.98 hw_ptr=144700\n",
+            ran("1.0", 1.0, 3)
+        ));
+        assert!(!stuck.came_back());
+        let why = judged(&stuck, &unpressured).expect_err("did not come back");
+        assert!(
+            why.starts_with("was interrupted and did not come back and go on: read 61 times")
+                && why.contains("read in XRUN between 3.95 s and 4.00 s")
+                && why.contains("the host took 120 ms"),
+            "{why}"
+        );
+        // Started anew and read once: it came back, but did not go on.
+        let once = counted(&format!(
+            "{}sample uptime=4.0 state=RUNNING trigger_time=3.98 hw_ptr=700\n",
+            ran("1.0", 1.0, 3)
+        ));
+        assert_eq!(once.interruptions.len(), 1);
+        assert!(!once.came_back());
+        assert!(judged(&once, &unpressured).is_err());
+        // Stopped, then running anew and advancing: it came back and went on.
+        let resumed = counted(&format!(
+            "{}sample uptime=4.0 state=XRUN trigger_time=3.98 hw_ptr=144700\n{}",
+            ran("1.0", 1.0, 3),
+            ran("4.1", 4.1, 1)
+        ));
+        assert_eq!((resumed.interruptions.len(), resumed.stops()), (1, 1));
+        assert!(resumed.came_back());
+        assert_eq!(judged(&resumed, &unpressured), Ok(()));
+
         // Less than two seconds of frames is a stream that did not run, its
-        // pressure said, under pressure or not.
+        // pressure said.
         let short = counted(&ran("1.0", 1.0, 2));
         assert_eq!(short.frames(), 39 * 2400);
-        let why = judged(&short, &quantum_stall).expect_err("too short");
+        let why = judged(&short, &killed).expect_err("too short");
         assert!(
             why.starts_with("did not run: read 40 times")
                 && why.contains("not 2 s of frames at 48000 Hz")
-                && why.contains("stalled some of its tasks 21.333 ms"),
+                && why.contains("1 killed for memory"),
             "{why}"
         );
         assert!(judged(&Account::default(), &unpressured).is_err());
     }
 
     #[test]
-    fn pipewire_s_count_is_the_last_pw_top_reading_of_the_running_node() {
-        // As pw-top printed it in the first run of this test, 2026-12-23;
-        // the line before PipeWire's heading is another program's.
+    fn pipewire_s_count_over_the_window_is_its_first_and_last_reading_of_the_node_running_or_idle()
+    {
+        // As pw-top printed it over a window, 2026-12-25: suspended before
+        // the stream opened, running, and idle once the player ended; the
+        // line before PipeWire's heading is another program's.
         let said = "R   53   1024  48000   7.0us   1.6us  0.00  0.00    7    S16LE 2 48000 alsa_input.pci-0000_00_1d.0.analog-stereo\n\
                     == PipeWire\n\
                     S   ID  QUANT   RATE    WAIT    BUSY   W/Q   B/Q  ERR FORMAT           NAME \n\
                     S   30      0      0    ---     ---   ---   ---     0                  Dummy-Driver\n\
-                    R   52   2048  48000  30.4us 133.6us  0.00  0.00    0    S16LE 2 48000 alsa_output.pci-0000_00_1d.0.analog-stereo\n\
-                    R   60   4800  48000   0.0us   0.0us  0.00  0.00    0    S16LE 1 48000  + pw-play\n\
-                    S   53      0      0    ---     ---   ---   ---     0                  alsa_input.pci-0000_00_1d.0.analog-stereo\n\
-                    R   52   2048  48000  58.8us  16.6us  0.00  0.00    3    S16LE 2 48000 alsa_output.pci-0000_00_1d.0.analog-stereo\n";
-        // The last reading that found the node running.
-        assert_eq!(counted_by_pipewire(said, "alsa_output."), Some(3));
+                    S   46      0      0    ---     ---   ---   ---     0                  alsa_output.pci-0000_00_1d.0.analog-stereo\n\
+                    R   46   2048  48000  30.4us 133.6us  0.00  0.00    2    S16LE 2 48000 alsa_output.pci-0000_00_1d.0.analog-stereo\n\
+                    R   56   4800  48000   0.0us   0.0us  0.00  0.00    0    S16LE 1 48000  + pw-play\n\
+                    S   47      0      0    ---     ---   ---   ---     0                  alsa_input.pci-0000_00_1d.0.analog-stereo\n\
+                    R   46   2048  48000  58.8us  16.6us  0.00  0.00    3    S16LE 2 48000 alsa_output.pci-0000_00_1d.0.analog-stereo\n\
+                    I   46   1024  48000   4.6us  26.7us  0.00  0.00    5    S16LE 2 48000 alsa_output.pci-0000_00_1d.0.analog-stereo\n";
+        // Its first and its last reading that found the node's driver
+        // running or idle: three xruns over the window.
+        assert_eq!(counted_by_pipewire(said, "alsa_output."), Some((2, 5)));
         // Suspended throughout PipeWire's readings: never read running.
         assert_eq!(counted_by_pipewire(said, "alsa_input."), None);
+        // Read running once: its count over nothing.
+        assert_eq!(
+            counted_by_pipewire(
+                "== PipeWire\nR   46   2048  48000  30.4us 133.6us  0.00  0.00    4    S16LE 2 48000 alsa_output.x\n",
+                "alsa_output."
+            ),
+            Some((4, 4))
+        );
+    }
+
+    #[test]
+    fn pw_top_reads_from_before_the_stream_to_one_of_its_intervals_past_the_window() {
+        // Started before the player or recorder, under the window's
+        // liveness bound and the second it is let run past it.
+        assert_eq!(
+            super::pw_top_reading("playback.top"),
+            format!(
+                "timeout {} pw-top -b > playback.top 2>&1 & counting=$!",
+                super::bounded() + 2
+            )
+        );
+        // Ended one of its intervals after the window's last reading, so
+        // that its last reading follows the window.
+        assert_eq!(
+            super::pw_top_ended(),
+            "sleep 1; kill -INT $counting; wait $counting || true"
+        );
+        // In each window's script, `pw-top` starts after the pressure's first
+        // reading and before the program that opens the stream, and ends
+        // after the pressure's last reading, past the stream's sampling.
+        let in_order = |script: &str, lines: &[&str]| {
+            let at: Vec<usize> = lines
+                .iter()
+                .map(|line| {
+                    script
+                        .find(line)
+                        .unwrap_or_else(|| panic!("{line} is not in\n{script}"))
+                })
+                .collect();
+            assert!(at.is_sorted(), "{lines:?} out of order in\n{script}");
+        };
+        in_order(
+            &super::playback_window(30),
+            &[
+                "reading before",
+                &super::pw_top_reading("playback.top"),
+                "pw-play",
+                "sample /proc/asound/card0/pcm0p/sub0/status",
+                "wait $playing; wait $sampling",
+                "reading after",
+                &super::pw_top_ended(),
+                "cat playback.samples; echo '== PipeWire'; cat playback.top",
+            ],
+        );
+        in_order(
+            &super::capture_window(30),
+            &[
+                "reading before",
+                &super::pw_top_reading("capture.top"),
+                "pw-record -v --format",
+                "sample /proc/asound/card0/pcm0c/sub0/status",
+                "wait $sampling",
+                "reading after",
+                &super::pw_top_ended(),
+                "cat capture.samples; echo '== PipeWire'; cat capture.top",
+            ],
+        );
+        // Every reading takes the steal of the guest's processors with it.
+        assert!(
+            super::READERS.contains(
+                "read -r _ _ _ _ _ _ _ _ st _ < /proc/stat; \
+                 printf 'sample uptime=%s steal=%s' \"$up\" \"$st\""
+            ),
+            "{}",
+            super::READERS
+        );
+    }
+
+    #[test]
+    fn an_interruption_is_said_with_its_steal_and_unexplained_below_a_quantum() {
+        // As a run of measurement 0157's amendment of 2026-12-25 read the
+        // playback stream: the card 1090 frames past PipeWire's pointer, the
+        // host taking none of the guest's processors, then the stream
+        // started anew -- unexplained, the host having taken less than a
+        // quantum; and two xruns after it, each said from the last reading
+        // that found the stream running: the host took 30 ms and 70 ms
+        // since.
+        let said = "sample uptime=109.69 steal=288 state=RUNNING trigger_time=109.633214251 hw_ptr=3897 appl_ptr=8192\n\
+                    sample uptime=109.75 steal=288 state=RUNNING trigger_time=109.633214251 hw_ptr=6733 appl_ptr=8192\n\
+                    sample uptime=109.80 steal=288 state=RUNNING trigger_time=109.633214251 hw_ptr=9282 appl_ptr=8192\n\
+                    sample uptime=109.86 steal=288 state=RUNNING trigger_time=109.882194382 hw_ptr=2572 appl_ptr=10240\n\
+                    sample uptime=109.97 steal=291 state=XRUN trigger_time=109.96 hw_ptr=8033\n\
+                    sample uptime=110.01 steal=295 state=XRUN trigger_time=109.99 hw_ptr=8033\n\
+                    sample uptime=110.03 steal=295 state=RUNNING trigger_time=110.0 hw_ptr=700 appl_ptr=4796\n";
+        let account = counted(said);
+        assert_eq!(
+            account.interruptions,
+            vec![
+                Interruption {
+                    read_as_xrun: false,
+                    after: Some(109.8),
+                    at: Some(109.86),
+                    ahead: Some(-1090),
+                    stolen: Some(0),
+                    run_after: 1,
+                },
+                Interruption {
+                    read_as_xrun: true,
+                    after: Some(109.86),
+                    at: Some(109.97),
+                    ahead: Some(7668),
+                    stolen: Some(3),
+                    run_after: 2,
+                },
+                Interruption {
+                    read_as_xrun: true,
+                    after: Some(109.86),
+                    at: Some(110.01),
+                    ahead: Some(7668),
+                    stolen: Some(7),
+                    run_after: 2,
+                },
+            ]
+        );
+        assert_eq!(account.stops(), 2);
+        // One quantum: 1024 frames at 48 kHz.
+        assert_eq!(super::QUANTUM_LASTS, 21_333);
+        assert_eq!(
+            account.to_string(),
+            "read 7 times, running at 5, in 3 run(s): 5385 frames over 0.110 s of readings \
+             (48955 Hz), 3 interruption(s) (2 read as an xrun): running anew between 109.80 s \
+             and 109.86 s, PipeWire -1090 frames (-22 ms) ahead of the card before, the host \
+             took 0 ms of its processors between, less than a quantum: unexplained; read in \
+             XRUN between 109.86 s and 109.97 s, \
+             PipeWire 7668 frames (159 ms) ahead of the card before, the host took 30 ms of its \
+             processors between; read in XRUN between 109.86 s and 110.01 s, PipeWire 7668 \
+             frames (159 ms) ahead of the card before, the host took 70 ms of its processors \
+             between"
+        );
+        // The first reading already in XRUN, with no steal read: said so.
+        let account = counted("sample uptime=39.1 state=XRUN trigger_time=39.08 hw_ptr=700\n");
+        assert_eq!(
+            account.interruptions[0].to_string(),
+            "read in XRUN between ? s and 39.10 s, no pointers read before, no steal read between"
+        );
     }
 
     #[test]
