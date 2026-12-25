@@ -2574,9 +2574,11 @@ inherited from the workspace, each by the crate it is:
   `ureq-proto`, `ureq`'s own reader of a response's head, by which its
   transport over a link that never closes -- IPP over USB's interface --
   knows where each response ends (decision 0305), on `thiserror`
-  for a proxy's address that does not read, on `atomos-syscall`, whose
-  socket options watch a device's connection for its network gone
-  (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on `jiff`, the one calendar
+  for a proxy's address that does not read, on `atomos-syscall` and
+  `atomos-syscall-process`, whose socket options watch a device's
+  connection for its network gone (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`) and
+  whose sockets that do not wait, `poll(2)` and `SO_ERROR` race a name's
+  addresses by Happy Eyeballs (RFC 8305), and on `jiff`, the one calendar
   (decision 0107), whose days an HTTP date is counted in, and on nothing
   else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns`,

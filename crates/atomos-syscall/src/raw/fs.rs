@@ -243,6 +243,103 @@ pub(crate) fn ioctl_ficlone(to: BorrowedFd<'_>, from: BorrowedFd<'_>) -> Result<
     checked(unsafe { libc::ioctl(to.as_raw_fd(), libc::FICLONE, from.as_raw_fd()) }).map(drop)
 }
 
+/// `ioctl(FICLONERANGE)`: `length` bytes of `to` at `to_offset` made to
+/// share `from`'s blocks at `from_offset`.
+pub(crate) fn ioctl_ficlonerange(
+    to: BorrowedFd<'_>,
+    to_offset: u64,
+    from: BorrowedFd<'_>,
+    from_offset: u64,
+    length: u64,
+) -> Result<(), Errno> {
+    let range = libc::file_clone_range {
+        src_fd: i64::from(from.as_raw_fd()),
+        src_offset: from_offset,
+        src_length: length,
+        dest_offset: to_offset,
+    };
+    // SAFETY: SC-2 for both; SC-4 and SC-7 -- `FICLONERANGE` is defined
+    // with a `struct file_clone_range` the kernel only reads, libc's,
+    // borrowed for the call.
+    checked(unsafe { libc::ioctl(to.as_raw_fd(), libc::FICLONERANGE, &raw const range) }).map(drop)
+}
+
+/// The kernel's `struct fiemap_extent` (`include/uapi/linux/fiemap.h`),
+/// which `libc` does not declare: one extent of a file as `FS_IOC_FIEMAP`
+/// writes it (SC-4).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct FileExtent {
+    /// Where in the file it begins, in bytes.
+    pub(crate) logical: u64,
+    /// Where on its disk.
+    pub(crate) physical: u64,
+    /// How long it is, in bytes.
+    pub(crate) length: u64,
+    reserved64: [u64; 2],
+    /// `FIEMAP_EXTENT_*`.
+    pub(crate) flags: u32,
+    reserved: [u32; 3],
+}
+
+/// How many extents one `FS_IOC_FIEMAP` asks for.
+pub(crate) const EXTENTS_AT_ONCE: u32 = 32;
+
+/// The kernel's `struct fiemap` (`include/uapi/linux/fiemap.h`), which
+/// `libc` does not declare, with room for [`EXTENTS_AT_ONCE`] extents after
+/// it (SC-4).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct ExtentMap {
+    /// Where in the file the extents asked for begin, in bytes.
+    pub(crate) start: u64,
+    /// How far they reach.
+    pub(crate) length: u64,
+    /// `FIEMAP_FLAG_*`.
+    pub(crate) flags: u32,
+    /// How many extents the kernel wrote.
+    pub(crate) mapped: u32,
+    /// How many there is room for: [`EXTENTS_AT_ONCE`].
+    pub(crate) count: u32,
+    reserved: u32,
+    /// The extents written.
+    pub(crate) extents: [FileExtent; EXTENTS_AT_ONCE as usize],
+}
+
+/// `FS_IOC_FIEMAP`, `include/uapi/linux/fs.h`: `_IOWR('f', 11, struct
+/// fiemap)`, the header's 32 bytes.
+const FS_IOC_FIEMAP: libc::Ioctl = 0xC020_660B;
+
+/// `ioctl(FS_IOC_FIEMAP)`: the extents of `file` among the `length` bytes
+/// from `start`, as many as [`EXTENTS_AT_ONCE`], asked with `flags`.
+pub(crate) fn ioctl_fiemap(
+    file: BorrowedFd<'_>,
+    start: u64,
+    length: u64,
+    flags: u32,
+) -> Result<ExtentMap, Errno> {
+    let mut map = ExtentMap {
+        start,
+        length,
+        flags,
+        count: EXTENTS_AT_ONCE,
+        ..ExtentMap::default()
+    };
+    // SAFETY: SC-2; SC-4 -- the kernel's structures, declared above and
+    // held to their sizes by `fs`'s tests, borrowed for the call; SC-7 --
+    // `FS_IOC_FIEMAP` is defined with a pointer to `struct fiemap`, which
+    // it is handed, and writes at most `fm_extent_count` extents after it,
+    // the room `map` has.
+    checked(unsafe {
+        libc::ioctl(
+            file.as_raw_fd(),
+            FS_IOC_FIEMAP,
+            std::ptr::from_mut(&mut map),
+        )
+    })?;
+    Ok(map)
+}
+
 /// The kernel's `struct fb_con2fbmap` (`include/uapi/linux/fb.h`), which
 /// `libc` does not declare: a virtual console, numbered from 1, and the
 /// framebuffer it is to be drawn on (SC-4).
