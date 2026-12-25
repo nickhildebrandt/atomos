@@ -58,10 +58,9 @@ mod user_daemon;
 
 use std::fmt::Write as _;
 
-use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, MANAGER_BY_BUS, STOP_ANSWERED};
+use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
 use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
-use atomos_config::schema::vault::{GIVE, KEEP, OPENED_UNIT, PROGRAM};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
@@ -69,40 +68,35 @@ use atomos_modulekit::rootfs::Rootfs;
 // its walls: one manifest per program's (decision 0323). Callers name
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
-    AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits,
-    NOTIFY_SOCKET, Output, Patience, Pids, Preserved, ProgramManifest, Restart, Root,
-    SESSION_UNSET, Screen, Session, Shown, Slice, Stopped, Succeeding, User, facts,
+    AddressFamily, Command, DevSeen, Entered, Exception, Failing, GroupAccess, Kind, Limits,
+    Output, Patience, Pids, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice,
+    Stopped, Succeeding, User, facts,
 };
-use atomos_secret::credential::NOT_GIVEN;
 
 use crate::systemfile::{self, SystemFile};
 use drop_ins::unloadable;
 use escaping::{command_line, listed, quoted};
 use sayable::{left_behind, unsayable};
-use sockets::SocketUnit;
 
-pub(crate) use accepting::interface_name;
-pub use accepting::{Accepting, Address, Answers, Together};
+pub use accepting::{Accepting, Address, Answers};
 pub use activation::{Activation, AtBoot, STARTED_BECAUSE, Stage, With, is_reason};
 pub use drop_ins::{
-    Amount, BOOT_CHECK, BootCheck, Bounded, Carried, Changed, Conditions, Daemon, Failed, PLACED,
-    Prerequisite, Protection, UPHOLDS, boot_check, bound, carried, change, condition, for_root,
-    for_root_at, harden, import_none, importing_none, keeping, kept_on, made_a_boot_check, mask,
-    masking, place, upheld, upholding,
+    Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
+    PLACED, Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change, condition,
+    for_root, for_root_at, harden, import_none, importing_none, made_a_boot_check, mask, masking,
+    place, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, laid_place, mount};
 pub use record::placed_by_the_builder;
 pub use sealing::{
-    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, tpm_stack, unconfigured,
-    using_the_tpm,
+    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
 };
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
 pub use timers::{
-    Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, timer, watch, watched_by,
-    written_by_deadline,
+    Deadline, First, Reached, Timer, Watch, deadline, reached, timer, watch, written_by_deadline,
 };
 pub use user::run_as;
 pub use user_daemon::{UserDaemon, harden_user};
@@ -204,10 +198,11 @@ pub struct Service {
     pub serving: Option<Serving>,
     /// How often it may be started ([`Starts`]).
     pub starts: Starts,
-    /// The service, by its name without `.service`, systemd starts once
-    /// this one succeeded (`OnSuccess=`): a step that has to run where this
-    /// one cannot reach -- the machine started again, on a reason this one
-    /// left ([`Succeeding::Restarts`]).
+    /// The unit, by its whole name, systemd starts once this one succeeded
+    /// (`OnSuccess=`): a service, a step that has to run where this one
+    /// cannot reach -- the machine started again, on a reason this one left
+    /// ([`Succeeding::Restarts`]) -- or a target this one is the way to,
+    /// reached once it ended well ([`reached`]).
     pub then_starts: Option<String>,
     /// How it comes to run: when asked, with other units of atomos's own,
     /// at every boot for its reason, or both ([`Activation`], STD-PERF-13).
@@ -391,7 +386,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         );
     }
     if let Some(then) = &service.then_starts {
-        let _ = writeln!(out, "OnSuccess={then}.service");
+        let _ = writeln!(out, "OnSuccess={then}");
     }
     let shutdown: Vec<String> = if service.early {
         vec![SHUTDOWN.to_owned()]
@@ -425,22 +420,6 @@ fn what_it_is(out: &mut String, service: &Service) {
         let _ = writeln!(out, "Requires={}.socket", service.program.name);
         let _ = writeln!(out, "After={}.socket", service.program.name);
     }
-    let credentials = || {
-        service
-            .program
-            .credentials
-            .iter()
-            .map(|(name, source)| (name.as_str(), source.as_str()))
-    };
-    if needs_the_vault(
-        credentials(),
-        &service.program.optional_credentials,
-        every_command(service).any(hands_over),
-    ) {
-        vault_opened(out);
-    } else if waits_for_the_vault(credentials(), &service.program.optional_credentials) {
-        vault_looked_at(out);
-    }
     if let Some(session) = &service.program.session {
         // The session starts once logins are allowed at all.
         let _ = writeln!(out, "After=systemd-user-sessions.service");
@@ -452,91 +431,6 @@ fn what_it_is(out: &mut String, service: &Service) {
             let _ = writeln!(out, "After={holder}");
         }
     }
-}
-
-/// Whether a unit given `credentials` -- each its name and where it is read
-/// from -- cannot start without the vault (Q-499, roadmap M7.34): one of
-/// them is read from the keyring ([`GIVE`]) and is not among the `optional`
-/// ones it is given [`NOT_GIVEN`] for where the keyring gives nothing
-/// ([`waits_for_the_vault`]); or it
-/// `hands_over` to the keyring something to keep ([`hands_over`]), which a
-/// vault that did not open refuses -- what it made would be made again at
-/// every start, and never kept. The one rule, for every unit written here
-/// and every drop-in over a package's: a unit that declares a secret does
-/// not start without it, and everything else runs.
-pub(crate) fn needs_the_vault<'a>(
-    mut credentials: impl Iterator<Item = (&'a str, &'a str)>,
-    optional: &[impl AsRef<str>],
-    hands_over: bool,
-) -> bool {
-    hands_over
-        || credentials.any(|(name, source)| {
-            source == GIVE && !optional.iter().any(|one| one.as_ref() == name)
-        })
-}
-
-/// Whether a unit given `credentials` that does not [`needs_the_vault`]
-/// starts without one the keyring gives that it is given where the vault
-/// opened: one among the `optional` ones read from the keyring ([`GIVE`]).
-/// It starts once the vault's gate looked, which is once the keyring opened
-/// the vault or knows it did not -- so that where the vault opened it is
-/// given what the keyring gives, and where it did not it starts all the
-/// same.
-pub(crate) fn waits_for_the_vault<'a>(
-    mut credentials: impl Iterator<Item = (&'a str, &'a str)>,
-    optional: &[impl AsRef<str>],
-) -> bool {
-    credentials
-        .any(|(name, source)| source == GIVE && optional.iter().any(|one| one.as_ref() == name))
-}
-
-/// The lines of a unit that [`waits_for_the_vault`]: it wants the vault's
-/// gate ([`OPENED_UNIT`]) and starts after it, whether it ended well or
-/// not.
-pub(crate) fn vault_looked_at(out: &mut String) {
-    let _ = writeln!(out, "Wants={OPENED_UNIT}");
-    let _ = writeln!(out, "After={OPENED_UNIT}");
-}
-
-/// Every command `service` runs, each its program and its arguments: its
-/// start, each step before, after and of a start of several steps, each
-/// check that decides whether it runs, its reload and what runs as it stops.
-fn every_command(service: &Service) -> impl Iterator<Item = &[String]> {
-    let program = &service.program;
-    std::iter::once(program.start.as_slice())
-        .chain(program.start_before.iter().map(Vec::as_slice))
-        .chain(program.start_after.iter().map(Vec::as_slice))
-        .chain(program.stop_after.iter().map(Vec::as_slice))
-        .chain(std::iter::once(program.reload.as_slice()))
-        .chain(
-            program
-                .commands
-                .iter()
-                .chain(&service.run_if)
-                .map(|command| command.argv.as_slice()),
-        )
-}
-
-/// Whether `command` hands the keyring something to keep: `atomos-keyring
-/// keep <entry> <file>` (decision 0033).
-pub(crate) fn hands_over(command: &[impl AsRef<str>]) -> bool {
-    matches!(
-        command,
-        [program, verb, ..] if program.as_ref() == PROGRAM && verb.as_ref() == KEEP
-    )
-}
-
-/// The lines of a unit that [`needs_the_vault`]: it requires the vault's
-/// gate ([`OPENED_UNIT`]), starts after it, and only where the keyring's
-/// socket that gives secrets ([`GIVE`]) is there -- so that where the vault
-/// did not open at this start, it does not start: a dependency failed where
-/// the gate failed, and a condition unmet where the gate ended with the
-/// status declared its success, the machine's measured state keeping the
-/// vault shut (Q-499).
-pub(crate) fn vault_opened(out: &mut String) {
-    let _ = writeln!(out, "Requires={OPENED_UNIT}");
-    let _ = writeln!(out, "After={OPENED_UNIT}");
-    let _ = writeln!(out, "ConditionPathExists={GIVE}");
 }
 
 /// The directories `service` is given, each by its directive, and the mark
@@ -554,19 +448,13 @@ fn directories(out: &mut String, service: &Service) {
             let _ = writeln!(out, "{directive}={}", listed(paths));
         }
     }
-    match service.program.directories.runtime_preserved {
-        Preserved::No => {}
-        Preserved::Restart => {
-            let _ = writeln!(out, "RuntimeDirectoryPreserve=restart");
-        }
-        Preserved::Yes => {
-            let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
-        }
+    if service.program.directories.runtime_preserved {
+        let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
     }
-    if service.program.directories.alone.runtime {
+    if service.program.directories.private_runtime {
         let _ = writeln!(out, "RuntimeDirectoryMode=0700");
     }
-    if service.program.directories.alone.state {
+    if service.program.directories.state_entered == Entered::OwnAlone {
         let _ = writeln!(out, "StateDirectoryMode=0700");
     }
     match service.program.directories.group_access {
@@ -614,8 +502,8 @@ fn streams(out: &mut String, service: &Service) {
     let to_console = service.program.failing == Failing::Halts
         || service.program.standard_error == Output::JournalAndConsole;
     if to_console {
-        // A word that has to leave the machine, where somebody at it reads
-        // it.
+        // The reason the machine stops, or a word that has to leave it,
+        // where somebody at it reads it.
         let _ = writeln!(out, "StandardError=journal+console");
     }
     if service.program.standard_output == Output::JournalAndConsole {
@@ -664,31 +552,19 @@ fn commands(out: &mut String, service: &Service) {
     }
 }
 
-/// The slice `service` runs in (`Slice=`): its layer's, which protects
-/// the base or bounds it (decision 0152), an account's or a session's --
-/// and for a template whose instances are held together ([`Together`]), a
-/// slice of their own below that one, which the bound is written on.
-fn slice_of(service: &Service) -> String {
-    let within = match service.program.slice {
-        Slice::Layer => service.layer.slice().to_owned(),
-        Slice::Account(uid) => format!("user-{uid}.slice"),
-        Slice::Session(uid) => atomos_peer::unit::session_slice(uid),
-    };
-    match &service.accepting {
-        Some(accepting) if accepting.together.is_some() => {
-            accepting::instances_slice(&within, &service.program.name)
-        }
-        _ => within,
-    }
-}
-
-/// The slice `service` runs in, said ([`slice_of`]); in its layer's, with
-/// the weight the kernel kills its layer's processes by where its program
-/// says none of its own ([`Layer::oom_score_adjust`]).
+/// The slice `service` runs in ([`Slice`]): its layer's, the account's
+/// own beside the person's session, or the account's session slice.
 fn its_slice(out: &mut String, service: &Service) {
-    let _ = writeln!(out, "Slice={}", slice_of(service));
-    if matches!(service.program.slice, Slice::Layer) && service.program.oom_score_adjust.is_none() {
-        let _ = writeln!(out, "OOMScoreAdjust={}", service.layer.oom_score_adjust());
+    match service.program.slice {
+        Slice::Layer => {
+            let _ = writeln!(out, "Slice={}", service.layer.slice());
+        }
+        Slice::Account(uid) => {
+            let _ = writeln!(out, "Slice=user-{uid}.slice");
+        }
+        Slice::Session(uid) => {
+            let _ = writeln!(out, "Slice={}", atomos_peer::unit::session_slice(uid));
+        }
     }
 }
 
@@ -729,8 +605,8 @@ fn restarting(out: &mut String, service: &Service) {
     }
 }
 
-/// The part of `[Service]` the caller described, and the slice it runs in
-/// ([`slice_of`]).
+/// The part of `[Service]` the caller described, and its layer's slice,
+/// which protects the base or bounds it (decision 0152).
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.program.kind.directive());
@@ -757,8 +633,16 @@ fn what_it_does(out: &mut String, service: &Service) {
         // alone, said where it is kept, not left to a kind's default.
         let _ = writeln!(out, "NotifyAccess=main");
     }
-    stopping(out, service);
-    if let Some(status) = service.program.declared_status {
+    let stopping: &[&str] = match service.program.stopped {
+        Stopped::AsAnything => &[],
+        Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
+        Stopped::AtOnce => &["KillSignal=SIGKILL"],
+        Stopped::WithinSeconds => &["TimeoutStopSec=5s"],
+    };
+    for line in stopping {
+        let _ = writeln!(out, "{line}");
+    }
+    if let Some(status) = service.program.refused_status {
         let _ = writeln!(out, "SuccessExitStatus={status}");
     }
     if let Some(patience) = service.program.start_patience {
@@ -844,7 +728,7 @@ fn environment(out: &mut String, service: &Service) {
         let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
     }
     for name in &service.program.optional_credentials {
-        let _ = writeln!(out, "SetCredential={name}:{NOT_GIVEN}");
+        let _ = writeln!(out, "SetCredential={name}:");
     }
     for name in &service.program.imported_credentials {
         let _ = writeln!(out, "ImportCredential={name}");
@@ -864,67 +748,6 @@ fn environment(out: &mut String, service: &Service) {
     }
 }
 
-/// How `service` is stopped, as its unit says it: what its way of
-/// stopping needs ([`Stopped`]), and where `SIGTERM` reaches the first
-/// process of a PID namespace of its own, why, where the build's audit
-/// reads it ([`STOP_ANSWERED`]). Judged by what its program does, not by
-/// the namespace alone: one that handles `SIGTERM` -- its way of
-/// stopping says so, or its case of root's
-/// ([`atomos_program_manifest::Root::answers_its_stop`]) -- is stopped by
-/// it there too, and only one that does not by `SIGKILL`.
-///
-/// **A stop by `SIGKILL` stands as a failure, and is never made a
-/// success** (no `SuccessExitStatus=SIGKILL`): a oneshot without a handler
-/// that a halt or a shutdown cuts short is failed in that boot's journal,
-/// which is true -- it did not do its work. Counted a success, it would
-/// hold the halt again: systemd 257 starts a oneshot's next `ExecStart=`
-/// when a step ends as a success during a stop, and signals that step
-/// not at all, so it runs under the stop bounded by the start limit alone
-/// -- measurement 0358's debug run read it in systemd's own lines,
-/// `Main process exited, code=killed, status=9/KILL (success)` and then
-/// `Running next main command for state stop-sigkill`, for a step whose
-/// failure was ignored (`ExecStart=-`). A step that fails by its
-/// `SIGKILL` ends the unit there, which is what keeps the halt at 1.58 s
-/// (measurement 0358).
-fn stopping(out: &mut String, service: &Service) {
-    let first = first_of_its_own(service);
-    let answered = service
-        .program
-        .stopped
-        .answered()
-        .or_else(|| match &service.program.user {
-            User::Root(case) => case.answers_its_stop(),
-            User::Dynamic | User::Fixed(_) => None,
-        });
-    let lines: &[&str] = match service.program.stopped {
-        Stopped::AsAnything if first && answered.is_none() => &["KillSignal=SIGKILL"],
-        Stopped::AsAnything => &[],
-        Stopped::AsAnSshAgent => &["SuccessExitStatus=2"],
-        Stopped::WithinSeconds => &["TimeoutStopSec=5s"],
-    };
-    for line in lines {
-        let _ = writeln!(out, "{line}");
-    }
-    if let Some(why) = answered
-        && first
-    {
-        let _ = writeln!(out, "{STOP_ANSWERED}={why}");
-    }
-}
-
-/// Whether each command `service` runs is the first process of a PID
-/// namespace of its own (`PrivatePIDs=yes`, which [`who`] writes): a
-/// service account's that asks for one ([`Pids::Own`]), and root's, but for
-/// a case that runs among the machine's processes
-/// ([`atomos_program_manifest::Root::shares_processes`]).
-fn first_of_its_own(service: &Service) -> bool {
-    match &service.program.user {
-        User::Dynamic => false,
-        User::Fixed(_) => service.program.pids == Pids::Own,
-        User::Root(case) => case.shares_processes().is_none(),
-    }
-}
-
 /// Who `service` runs as, as its unit says it.
 fn who(out: &mut String, service: &Service) {
     match &service.program.user {
@@ -937,52 +760,56 @@ fn who(out: &mut String, service: &Service) {
         User::Fixed(name) => {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
-            if let Pids::Callers(why) = service.program.pids {
-                let _ = writeln!(out, "{MACHINE_PIDS}={why}");
+            match service.program.pids {
+                Pids::Machine => {}
+                Pids::Own => {
+                    let _ = writeln!(out, "PrivatePIDs=yes");
+                }
+                Pids::Callers(why) => {
+                    let _ = writeln!(out, "{MACHINE_PIDS}={why}");
+                }
             }
         }
         User::Root(case) => {
             let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
             let _ = writeln!(out, "User=root");
             let _ = writeln!(out, "Group=root");
-            // Why it reaches the manager over the bus, where the claim
-            // `hardening:manager_out_of_reach` reads it.
-            if let Some(why) = case.acts_on_the_manager() {
-                let _ = writeln!(out, "{MANAGER_BY_BUS}={why}");
-            }
-            // A user namespace of its own for a case that may open a local
-            // socket: no other process's root opens to it (decision 0327).
-            if case.local_sockets() {
-                let _ = writeln!(out, "PrivateUsers=yes");
-            }
-            // Among the machine's processes, and why, where the build's
-            // audit reads it; else each command it runs the first process
-            // of a PID namespace of its own (§12b): `kill(-1)` from root reaches
-            // every process of root's, the keyring and PID 1 among them.
-            if let Some(why) = case.shares_processes() {
-                let _ = writeln!(out, "{MACHINE_PIDS}={why}");
+            match case.shares_processes() {
+                // Among the machine's processes, and why, where the build's
+                // audit reads it.
+                Some(why) => {
+                    let _ = writeln!(out, "{MACHINE_PIDS}={why}");
+                }
+                // Each process it runs the first of a PID namespace of its
+                // own (§12b): `kill(-1)` from root reaches every process of
+                // root's, the keyring and PID 1 among them.
+                None => {
+                    let _ = writeln!(out, "PrivatePIDs=yes");
+                }
             }
         }
     }
-    if first_of_its_own(service) {
-        let _ = writeln!(out, "PrivatePIDs=yes");
+}
+
+/// Whether each process `service` runs is the first of a PID namespace of
+/// its own (`PrivatePIDs=yes`), as [`who`] writes it.
+fn first_of_its_own(service: &Service) -> bool {
+    match &service.program.user {
+        User::Dynamic => false,
+        User::Fixed(_) => service.program.pids == Pids::Own,
+        User::Root(case) => case.shares_processes().is_none(),
     }
 }
 
 /// What of the machine's `/run` and `/dev` `service` sees, where it sees
 /// less than the baseline leaves it.
 fn what_it_sees(out: &mut String, service: &Service) {
-    if let Some(shown) = run_shown(service) {
+    if let Some(shown) = &service.program.own_run {
         let _ = writeln!(out, "TemporaryFileSystem=/run");
         for path in shown {
             let _ = writeln!(
                 out,
-                "{}={}{}",
-                if path.writable {
-                    "BindPaths"
-                } else {
-                    "BindReadOnlyPaths"
-                },
+                "BindReadOnlyPaths={}{}",
                 if path.needed { "" } else { "-" },
                 path.path
             );
@@ -1011,12 +838,6 @@ fn own_runtime(service: &Service) -> Option<String> {
         .map(|name| format!("/run/{name}"))
 }
 
-/// What a unit whose memory holds a secret says, of the system's manager
-/// and of a person's alike ([`atomos_program_manifest::Limits::unswapped`]):
-/// none of its memory to a swap device or the kernel's compressed cache of
-/// one, and no core dump.
-pub(crate) const UNSWAPPED: &str = "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0";
-
 /// How much of the machine a service of `kind` may use, as its unit says it.
 fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     for (directive, value) in [
@@ -1036,9 +857,7 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
         // long as the other's need, and only its start is bounded.
         let directive = match kind {
             Kind::Oneshot | Kind::Standing | Kind::Held | Kind::Holding => "TimeoutStartSec",
-            Kind::Simple | Kind::Exec | Kind::Notify | Kind::NotifyReload | Kind::Forking => {
-                "RuntimeMaxSec"
-            }
+            Kind::Simple | Kind::Exec | Kind::Notify | Kind::Forking => "RuntimeMaxSec",
         };
         let _ = writeln!(out, "{directive}={time}");
     }
@@ -1046,7 +865,7 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
         let _ = writeln!(out, "LimitNOFILE={files}");
     }
     if limits.unswapped {
-        let _ = writeln!(out, "{UNSWAPPED}");
+        let _ = writeln!(out, "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0");
     }
     if limits.io_counted {
         let _ = writeln!(out, "IOAccounting=yes");
@@ -1154,14 +973,8 @@ fn excepted(out: &mut String, exception: Exception) {
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
     let file = file_of(service);
     let holder = console::console_holder(service);
-    // Enabled where it starts at boot or one of its sockets does: a
-    // socket a device upholds is started by its interface, never by
-    // the preset.
-    let enabled = !service.activation.is_on_demand()
-        || service
-            .socket_units()
-            .iter()
-            .any(|socket| socket.upheld_by.is_none());
+    let socket = service.socket_unit();
+    let enabled = !service.activation.is_on_demand() || socket.is_some();
     std::iter::once(Place::path(format!("{DIRECTORY}/{file}")))
         .chain(
             service
@@ -1171,34 +984,21 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .map(|target| Place::path(format!("{DIRECTORY}/{target}.wants/{file}"))),
         )
         .chain(
-            service
-                .accepting
-                .as_ref()
-                .and_then(|accepting| accepting.together(&slice_of(service)))
-                .map(|(drop_in, _)| Place::path(format!("{DIRECTORY}/{drop_in}"))),
+            socket
+                .map(|_| {
+                    let socket = format!("{}.socket", service.program.name);
+                    [
+                        Place::path(format!("{DIRECTORY}/{socket}")),
+                        Place::path(format!(
+                            "{DIRECTORY}/{}.wants/{socket}",
+                            socket_target(service)
+                        )),
+                    ]
+                })
+                .into_iter()
+                .flatten(),
         )
         .chain(holder.iter().flat_map(written_by))
-        .chain(service.socket_units().into_iter().flat_map(|socket| {
-            let started = socket.upheld_by.map_or_else(
-                || {
-                    format!(
-                        "{DIRECTORY}/{}.wants/{}",
-                        socket_target(service),
-                        socket.name
-                    )
-                },
-                |device| {
-                    format!(
-                        "{DIRECTORY}/{device}.d/{}",
-                        drop_ins::upholds_sockets_of(&service.program.name)
-                    )
-                },
-            );
-            [
-                Place::path(format!("{DIRECTORY}/{}", socket.name)),
-                Place::path(started),
-            ]
-        }))
         .chain(enabled.then(|| Place::path(presets::PRESET)))
         .collect()
 }
@@ -1362,6 +1162,7 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
     }
     let file = file_of(service);
     let unit = render(service);
+    let socket_unit = service.socket_unit();
 
     write_unit(
         rootfs,
@@ -1386,96 +1187,28 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
     if let Some(holder) = console::console_holder(service) {
         install(rootfs, module, &holder)?;
     }
-    // All the instances at once, whichever socket accepted them.
-    if let Some((drop_in, contents)) = service
-        .accepting
-        .as_ref()
-        .and_then(|accepting| accepting.together(&slice_of(service)))
-    {
+    if let Some(contents) = socket_unit {
+        let socket = format!("{}.socket", service.program.name);
         write_unit(
             rootfs,
             &SystemFile {
-                path: format!("{DIRECTORY}/{drop_in}"),
+                path: format!("{DIRECTORY}/{socket}"),
                 contents,
-                because: format!(
-                    "all the {} service's instances at once, whichever socket accepted them",
-                    service.program.name
-                ),
-            },
-        )?;
-    }
-    for socket in service.socket_units() {
-        let name = &socket.name;
-        write_unit(
-            rootfs,
-            &SystemFile {
-                path: format!("{DIRECTORY}/{name}"),
-                contents: socket.contents,
                 because: format!("the socket of the {} service", service.program.name),
             },
         )?;
-        if let Some(device) = &socket.upheld_by {
-            // Listening whenever its interface is there: bound to it, a
-            // socket cannot be before it is.
-            drop_ins::upheld_in(
-                rootfs,
-                (device, &drop_ins::upholds_sockets_of(&service.program.name)),
-                name,
-                &format!(
-                    "the {} service listens on this interface whenever it is there",
-                    service.program.name
-                ),
-            )?;
-        } else {
-            let target = socket_target(service);
-            enable_own(
-                rootfs,
-                module,
-                (
-                    &format!("{DIRECTORY}/{target}.wants/{name}"),
-                    &format!("../{name}"),
-                ),
-                format!("enabling {name} for {target}"),
-            )?;
-        }
+        let target = socket_target(service);
+        enable_own(
+            rootfs,
+            module,
+            (
+                &format!("{DIRECTORY}/{target}.wants/{socket}"),
+                &format!("../{socket}"),
+            ),
+            format!("enabling {socket} for {target}"),
+        )?;
     }
     Ok(())
-}
-
-/// What of the machine's `/run` `service` is shown where it sees one of its
-/// own ([`atomos_program_manifest::ProgramManifest::own_run`]), in the order
-/// its unit binds it; `None` where it sees the machine's.
-///
-/// A case of root's that may open a local socket sees one of its own
-/// whatever its caller says: the one way it cannot reach the manager's
-/// private socket and its Varlink services, and none a later systemd adds
-/// (`Root::local_sockets`). The manager's notify socket where systemd
-/// waits for the service to say it is ready ([`Kind::Notify`]); the bus's
-/// directory where its case acts on the manager over the bus
-/// (`Root::acts_on_the_manager`); and what its caller shows.
-pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
-    let program = &service.program;
-    let case = match program.user {
-        User::Root(case) if case.local_sockets() => Some(case),
-        User::Root(_) | User::Dynamic | User::Fixed(_) => None,
-    };
-    if program.own_run.is_none() && case.is_none() {
-        return None;
-    }
-    let notify = (program.kind == Kind::Notify).then(|| Shown {
-        needed: true,
-        ..Shown::read(NOTIFY_SOCKET)
-    });
-    let bus = case
-        .and_then(Root::acts_on_the_manager)
-        .map(|_| Shown::read(BUS_DIRECTORY));
-    Some(
-        notify
-            .into_iter()
-            .chain(bus)
-            .chain(program.own_run.iter().flatten().cloned())
-            .collect(),
-    )
 }
 
 /// The target a service's socket is enabled for: `sockets.target`, or
@@ -1591,7 +1324,7 @@ pub(crate) mod tests {
         whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
     }
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:
@@ -1638,6 +1371,8 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: specification
+    /// (systemd.service(5): the last `Restart=` wins, an empty one resets it to `no`).
     #[test]
     fn the_container_host_lifts_every_directive_of_the_baseline() {
         // `NoNewPrivileges` among them, which every container would
@@ -1648,6 +1383,94 @@ pub(crate) mod tests {
                 "{directive}"
             );
         }
+    }
+
+    #[test]
+    fn a_check_that_does_not_restart_by_itself_is_given_restarts_and_one_that_does_keeps_its_own() {
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        for (unit, text) in [
+            ("nftables.service", "[Service]\nType=oneshot\n"),
+            (
+                "ssh.service",
+                "[Service]\nRestart=no\nRestart=on-failure\nType=notify\n",
+            ),
+            (
+                "unbound.service",
+                "[Service]\nRestart=on-failure\nRestart=\n",
+            ),
+        ] {
+            rootfs
+                .write(
+                    &format!("{}/{unit}", super::PACKAGED),
+                    text.as_bytes(),
+                    0o644,
+                )
+                .expect("written");
+        }
+        let given = |rootfs: &mut atomos_modulekit::rootfs::Rootfs, unit: &str| {
+            super::boot_critical(rootfs, super::ID, unit, super::Failed::Said)
+                .expect("made a check");
+            let path = format!("{}/{unit}.d/{}", super::DIRECTORY, super::BOOT_CHECK);
+            let text = String::from_utf8(rootfs.read(&path).expect("the drop-in").to_vec());
+            let text = text.expect("text");
+            // Past the two lines that say who wrote it.
+            text.splitn(3, '\n').nth(2).expect("a body").to_owned()
+        };
+        let restarted = format!(
+            "[Unit]\nBefore=boot-complete.target\n{}\n[Service]\n{}RestartMode=direct\n",
+            super::CHECK_RESTARTS[0],
+            super::CHECK_RESTARTS[1]
+        );
+        assert_eq!(given(&mut rootfs, "nftables.service"), restarted);
+        // A `Restart=` reset to none is none; one the package's unit is not
+        // there to say, none either.
+        assert_eq!(given(&mut rootfs, "unbound.service"), restarted);
+        assert_eq!(given(&mut rootfs, "kea-dhcp4-server.service"), restarted);
+        assert_eq!(
+            given(&mut rootfs, "ssh.service"),
+            "[Unit]\nBefore=boot-complete.target\n\n[Service]\nRestartMode=direct\n"
+        );
+        // A unit of this project's own, where it was installed: the target
+        // requires it there, and its own `Restart=` is read.
+        rootfs
+            .write(
+                &format!("{}/atomos-own.service", super::DIRECTORY),
+                b"[Service]\nRestart=on-failure\n",
+                0o644,
+            )
+            .expect("written");
+        assert_eq!(
+            given(&mut rootfs, "atomos-own.service"),
+            "[Unit]\nBefore=boot-complete.target\n\n[Service]\nRestartMode=direct\n"
+        );
+        let required = rootfs
+            .entry(&format!(
+                "{}/boot-complete.target.requires/atomos-own.service",
+                super::DIRECTORY
+            ))
+            .map(|entry| entry.content.clone());
+        // Linked relatively, as `install` links what it enables.
+        assert_eq!(
+            required,
+            Some(atomos_modulekit::rootfs::Content::Symlink(
+                "../atomos-own.service".to_owned()
+            ))
+        );
+        assert_eq!(
+            super::made_a_boot_check("atomos-own.service"),
+            [
+                super::Place::path(format!(
+                    "{}/boot-complete.target.requires/atomos-own.service",
+                    super::DIRECTORY
+                )),
+                super::Place::path(format!(
+                    "{}/atomos-own.service.d/{}",
+                    super::DIRECTORY,
+                    super::BOOT_CHECK
+                )),
+                super::Place::path(super::presets::PRESET),
+            ]
+        );
     }
 
     #[test]
@@ -1674,49 +1497,5 @@ pub(crate) mod tests {
         claimed.sort_unstable();
         written_sorted.sort_unstable();
         assert_eq!(claimed, written_sorted);
-    }
-
-    /// Verifies: REQ-FIREWALL-196, REQ-FIREWALL-197. Technique: partition,
-    /// a package's unit, a mount's escaped name and no unit's name. Oracle:
-    /// specification.
-    #[test]
-    fn a_unit_kept_on_is_given_its_own_drop_in_and_a_name_that_is_none_is_refused() {
-        // The drop-in that keeps a unit on is its own, beside the unit and
-        // any other drop-in of it, where the step says it writes.
-        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
-        for unit in ["nftables.service", "run-atomos\\x2dingress-bpf.mount"] {
-            super::kept_on(&mut rootfs, unit).expect("kept on");
-            let place = super::keeping(unit);
-            assert_eq!(
-                place,
-                super::Place::path(format!(
-                    "{}/{unit}.d/10-atomos-kept-on.conf",
-                    super::DIRECTORY
-                ))
-            );
-            let text = rootfs
-                .read(&format!(
-                    "{}/{unit}.d/10-atomos-kept-on.conf",
-                    super::DIRECTORY
-                ))
-                .expect("the drop-in");
-            let text = String::from_utf8_lossy(text);
-            assert!(text.ends_with(super::drop_ins::KEPT_ON_LINES), "{unit}");
-            // Its documentation the drop-in itself, wherever the unit's own
-            // directory is, by the name systemd gives the unit.
-            assert!(
-                text.contains(&format!(
-                    "\nDocumentation=file://{}/%n.d/10-atomos-kept-on.conf\n",
-                    super::DIRECTORY
-                )),
-                "{text}"
-            );
-        }
-        let refused = super::kept_on(&mut rootfs, "nftables service").expect_err("refused");
-        assert!(
-            atomos_error::said(&refused).contains("\"nftables service\""),
-            "{}",
-            atomos_error::said(&refused)
-        );
     }
 }
