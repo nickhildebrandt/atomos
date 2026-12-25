@@ -124,6 +124,7 @@ fn a_network_we_run_is_served_on_that_network_and_no_other() {
     assert!(!kea.contains("external"), "{kea}");
 }
 
+/// Verifies: REQ-FIREWALL-142. Technique: partition. Oracle: specification.
 #[test]
 fn each_network_s_kea_is_bound_to_the_network_s_unit_and_no_other() {
     // Decision 0086 and the resilience research's G2: one Kea for each
@@ -1508,6 +1509,7 @@ fn a_neighbour_that_leases_on_two_served_networks_has_its_whole_name_aliased_onc
     }
 }
 
+/// Verifies: REQ-FIREWALL-145. Technique: partition. Oracle: specification.
 #[test]
 fn a_network_s_unit_and_kea_after_it_start_again_when_its_interface_appears_anew() {
     // Measured (kea.md): a socket bound to an interface made again answers
@@ -1536,6 +1538,7 @@ fn a_network_s_unit_and_kea_after_it_start_again_when_its_interface_appears_anew
     );
 }
 
+/// Verifies: REQ-FIREWALL-142. Technique: partition. Oracle: specification.
 #[test]
 fn kea_answers_only_where_the_ingress_program_protects() {
     // Decision 0086: each served network's Kea bound to the network's unit

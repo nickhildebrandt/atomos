@@ -19,6 +19,8 @@ fn said(changed: impl Fn(&Machine)) -> String {
     atomos_error::said(&error)
 }
 
+/// Verifies: REQ-UPDATE-16, REQ-UPDATE-14, REQ-UPDATE-11. Technique: exhaustive.
+/// Oracle: specification.
 #[test]
 fn a_disk_of_either_sector_size_is_read_in_its_own_and_its_slots_found() {
     // The installer lays a disk out in the sectors the kernel says of it
@@ -43,6 +45,8 @@ fn a_disk_of_either_sector_size_is_read_in_its_own_and_its_slots_found() {
     }
 }
 
+/// Verifies: REQ-UPDATE-14, REQ-UPDATE-11. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they_lie() {
     let machine = Machine::new(None);
@@ -140,6 +144,8 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
     assert!(matches!(updater.root_hash(), Err(Error::Read { .. })));
 }
 
+/// Verifies: REQ-UPDATE-186, REQ-UPDATE-142. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_machine_that_says_no_version_or_carries_no_settings_is_said() {
     let machine = Machine::new(None);
@@ -155,6 +161,8 @@ fn a_machine_that_says_no_version_or_carries_no_settings_is_said() {
     assert!(atomos_error::said(&nobody).contains("carries no administrator"));
 }
 
+/// Verifies: REQ-UPDATE-14, REQ-UPDATE-16. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_root_read_from_no_slot_of_a_disk_is_said_by_what_was_found() {
     let over =
@@ -248,6 +256,7 @@ fn a_disk_whose_table_atomos_does_not_read_is_said() {
     );
 }
 
+/// Verifies: REQ-UPDATE-14. Technique: partition. Oracle: specification.
 #[test]
 fn a_table_with_one_slot_is_no_disk_to_update() {
     use std::os::unix::fs::FileExt as _;

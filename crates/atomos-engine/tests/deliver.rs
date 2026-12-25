@@ -25,6 +25,7 @@ use common::bootable::{
     uki_of, with_modules,
 };
 
+/// Verifies: REQ-SIGN-55, REQ-BOOT-70. Technique: partition. Oracle: specification.
 #[test]
 fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
     // Decision 0061: the signed command line names the system by the root
@@ -99,6 +100,7 @@ fn an_image_with_everything_in_it_becomes_one_file() {
     }
 }
 
+/// Verifies: REQ-SIGN-38. Technique: partition. Oracle: specification.
 #[test]
 fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let image = bootable(CAPABLE);
@@ -167,6 +169,7 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     );
 }
 
+/// Verifies: REQ-SIGN-85. Technique: partition. Oracle: specification.
 #[test]
 fn a_test_image_is_given_a_policy_of_a_key_of_the_run_s_own() {
     // Decision 0065: a test image carries no policy of the machine's key, and
@@ -238,6 +241,7 @@ fn a_test_image_is_given_a_policy_of_a_key_of_the_run_s_own() {
     ));
 }
 
+/// Verifies: REQ-BOOT-125, REQ-SIGN-85. Technique: partition. Oracle: relation.
 #[test]
 fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
     // What is tested is what ships (Q-184): every section of the image a test
@@ -1134,7 +1138,7 @@ fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
 
 #[test]
 fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() {
-    // Decision 0258 beside roadmap M3.151's security fix -- requirement: a
+    // Decision 0258 beside roadmap M3.151's security fix -- a
     // test image that stands in for atomos Setup still lays the files its
     // tests place below the daemon's directory, root's alone (0700), each
     // with the mode it declares, and lays nothing of its own there.
@@ -1366,6 +1370,7 @@ fn an_image_without_its_breakers_is_made_no_test_image() {
     );
 }
 
+/// Verifies: REQ-BOOT-15. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_whose_sections_do_not_read_is_made_no_test_image_and_said_so() {
     // Neither is an image of another form: a section that is not text, and
@@ -1389,6 +1394,7 @@ fn an_image_whose_sections_do_not_read_is_made_no_test_image_and_said_so() {
     );
 }
 
+/// Verifies: REQ-BOOT-26. Technique: partition. Oracle: specification.
 #[test]
 fn the_initrd_carries_the_command_line_where_no_boot_entry_replaces_it() {
     // Decision 0102: the line again, inside the initrd, where atomos-init
@@ -1431,6 +1437,7 @@ fn the_initrd_carries_the_command_line_where_no_boot_entry_replaces_it() {
     }
 }
 
+/// Verifies: REQ-BOOT-29. Technique: partition. Oracle: specification.
 #[test]
 fn the_rescue_shell_is_where_the_init_looks_for_one() {
     let image = uki(&bootable(CAPABLE), b"x", false).expect("an image");
@@ -1447,6 +1454,7 @@ fn the_rescue_shell_is_where_the_init_looks_for_one() {
     assert_eq!(shell.1, b"a rescue shell");
 }
 
+/// Verifies: REQ-BOOT-6. Technique: partition. Oracle: specification.
 #[test]
 fn the_kernel_is_taken_out_rather_than_copied() {
     // On a machine that boots a UKI the kernel is in its own section, and the
@@ -1467,6 +1475,7 @@ fn the_kernel_is_taken_out_rather_than_copied() {
     );
 }
 
+/// Verifies: REQ-BOOT-8. Technique: partition. Oracle: specification.
 #[test]
 fn the_links_the_kernel_package_left_at_the_top_go_with_the_kernel() {
     // Partition: an image whose kernel package left its four links at the
@@ -1515,6 +1524,7 @@ fn an_image_with_no_kernel_says_so_rather_than_producing_something_unbootable() 
     );
 }
 
+/// Verifies: REQ-BOOT-8, REQ-BOOT-7. Technique: partition. Oracle: specification.
 #[test]
 fn a_kernel_or_a_driver_that_is_not_a_file_of_its_own_is_named_rather_than_left_empty() {
     // A link where the kernel is, or a module that is another name for a
@@ -1547,6 +1557,7 @@ fn a_kernel_or_a_driver_that_is_not_a_file_of_its_own_is_named_rather_than_left_
     );
 }
 
+/// Verifies: REQ-BOOT-8. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_with_two_kernels_says_so_rather_than_picking_one() {
     let mut image = bootable(CAPABLE);
@@ -1566,6 +1577,7 @@ fn an_image_with_two_kernels_says_so_rather_than_picking_one() {
     assert!(said.contains("take out"), "and says what to do: {said}");
 }
 
+/// Verifies: REQ-BOOT-7. Technique: partition. Oracle: specification.
 #[test]
 fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
     // The image is zstd-compressed. A squashfs driver that cannot read zstd
@@ -1580,6 +1592,7 @@ fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
     assert!(said.contains(VERSION), "and which kernel it is: {said}");
 }
 
+/// Verifies: REQ-BOOT-8. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_missing_the_stub_says_which_file_and_what_installs_it() {
     let mut image = bootable(CAPABLE);
@@ -1595,6 +1608,7 @@ fn an_image_missing_the_stub_says_which_file_and_what_installs_it() {
     assert!(said.contains("systemd-boot-efi"), "{said}");
 }
 
+/// Verifies: REQ-BOOT-8. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_missing_the_boot_loader_says_which_file_and_what_installs_it() {
     let mut image = bootable(CAPABLE);
@@ -1764,6 +1778,7 @@ proptest::proptest! {
     }
 }
 
+/// Verifies: REQ-BOOT-20. Technique: partition. Oracle: specification.
 #[test]
 fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wants() {
     // The early loader reads the start of the initrd, from an uncompressed
@@ -1784,6 +1799,7 @@ fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wan
     assert_eq!(files[1].1, b"amd-17|amd-19|");
 }
 
+/// Verifies: REQ-BOOT-22. Technique: partition. Oracle: specification.
 #[test]
 fn a_link_among_the_microcode_updates_adds_no_second_copy_of_the_one_it_names() {
     // Q-521 -- requirement: each update once, in name order. Technique:
@@ -1847,6 +1863,7 @@ fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
     );
 }
 
+/// Verifies: REQ-BOOT-21. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_without_microcode_is_refused_rather_than_shipped() {
     // The kernel module installs it on a real machine of a project that
@@ -1879,6 +1896,7 @@ fn a_virtual_machine_keeps_its_console_on_the_serial_line() {
     assert!(!real.contains("console=ttyS0"));
 }
 
+/// Verifies: REQ-BOOT-23. Technique: partition. Oracle: specification.
 #[test]
 fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     // Decision 0039: the init is linked against the base's C library, so
@@ -1989,6 +2007,7 @@ fn the_long_run_s_short_periods_are_the_keyring_s_word() {
     );
 }
 
+/// Verifies: REQ-SIGN-77. Technique: partition. Oracle: specification.
 #[test]
 fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it() {
     // Decision 0065: `.pcrpkey` is the machine's key's public half, and
@@ -2031,6 +2050,8 @@ fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it()
     );
 }
 
+/// Verifies: REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signature() {
     // Roadmap M8.24: the UKI's first profile the system's, holding the
@@ -2174,6 +2195,7 @@ fn unprofiled(image: &[u8]) -> Vec<u8> {
     open.close(laid).expect("closed")
 }
 
+/// Verifies: REQ-SIGN-86. Technique: partition. Oracle: specification.
 #[test]
 fn a_policy_is_signed_only_over_an_image_that_names_the_key() {
     // An image whose `.pcrpkey` is another key's, or that carries none --
@@ -2319,6 +2341,7 @@ fn systemd_measure(
         .to_owned()
 }
 
+/// Verifies: REQ-BOOT-117. Technique: differential. Oracle: reference (systemd-measure 257).
 #[test]
 #[ignore = "an oracle: needs systemd-measure and systemd-boot-efi, and the mechanism stage runs it"]
 fn systemd_measure_signs_an_image_s_policy_into_the_bytes_the_build_does() {
@@ -2515,6 +2538,8 @@ impl Drop for SoftwareTpm {
     }
 }
 
+/// Verifies: REQ-SIGN-77, REQ-BOOT-100. Technique: partition, scenario. Oracle: reference
+/// (a software TPM and systemd-creds).
 #[test]
 #[ignore = "an oracle: needs swtpm, systemd-creds, systemd-measure, tpm2_pcrextend, tpm2_pcrread, unshare and systemd-boot-efi, and the mechanism stage runs it"]
 fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_after() {
@@ -2613,6 +2638,7 @@ fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_
     );
 }
 
+/// Verifies: REQ-BOOT-117. Technique: differential. Oracle: reference (systemd-measure 257).
 #[test]
 #[ignore = "an oracle: needs systemd-measure and systemd-boot-efi, and the mechanism stage runs it"]
 fn systemd_measure_works_out_each_profile_s_pcr_11_as_the_build_does() {

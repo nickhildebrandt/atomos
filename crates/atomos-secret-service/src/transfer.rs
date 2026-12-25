@@ -288,6 +288,8 @@ mod tests {
         assert!(matches!(refused, Refusal::InvalidArgs(_)));
     }
 
+    /// Verifies: REQ-SECRETS-1. Technique: partition. Oracle: specification (an IV of 8 bytes
+    /// refused as `InvalidArgs`).
     #[test]
     fn the_encrypted_transfer_is_spoken_everywhere_and_carries_only_ciphertext() {
         let client = Exchange::new().expect("a pair");

@@ -63,6 +63,8 @@ fn said(output: &Output) -> String {
     )
 }
 
+/// Verifies: REQ-VAULT-220, REQ-VAULT-224, REQ-VAULT-229. Technique: differential.
+/// Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
 fn openssh_reads_the_certificate_and_the_revocation_list_atomos_writes() {
@@ -241,6 +243,8 @@ fn connected(
     said(&output)
 }
 
+/// Verifies: REQ-LOGIN-106, REQ-LOGIN-110, REQ-VAULT-224. Technique: scenario.
+/// Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs /usr/sbin/sshd, ssh and ssh-keygen, and the mechanism stage runs it"]
 fn openssh_takes_a_host_by_its_certificate_and_refuses_a_foreign_or_revoked_key() {

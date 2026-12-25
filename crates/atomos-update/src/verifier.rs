@@ -133,6 +133,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-91, REQ-SIGN-90. Technique: partition. Oracle: specification.
     #[test]
     fn ed25519_requires_its_one_signature_and_no_other() {
         let key = PrivateKey::generate().expect("a key");
@@ -173,6 +174,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-90. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_signature_holds_after_its_key_s_days_and_signs_for_an_update_within_them() {
         let key = PrivateKey::generate().expect("a key");

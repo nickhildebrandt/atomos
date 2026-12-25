@@ -899,9 +899,11 @@ mod tests {
         assert!(lines[0].contains("line 1"), "{lines:?}");
     }
 
-    /// Error guessing: what Git cannot give -- no repository, an index
-    /// garbled, a base whose tree is gone -- each said, never a pass.
-    /// Verifies: C-LISTS-2
+    /// Verifies: REQ-CI-24. Technique: fault-injection. Oracle: specification.
+    ///
+    /// What Git cannot give -- no repository, an index garbled, a base
+    /// whose tree is gone -- is each said, never a pass. The
+    /// change read is the one C-LISTS-2 judges.
     #[test]
     fn a_change_that_cannot_be_read_says_why() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -960,8 +962,8 @@ mod tests {
     /// and after its first, and fails in a shallow clone, whose HEAD records
     /// a parent it does not hold; a replacement grafting HEAD onto nothing
     /// does not make it the first. The oracle is the base's rule of
-    /// CONTRIBUTING §10 and gap 8 of the noshellrule review.
-    /// Verifies: C-LISTS-2, §3 makeshifts
+    /// CONTRIBUTING §10 and gap 8 of the noshellrule review. The base is the
+    /// one C-LISTS-2 and section 3's makeshifts are judged against.
     #[test]
     fn a_base_that_is_no_commit_is_nothing_before_only_at_the_history_s_start() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1122,12 +1124,12 @@ mod tests {
         );
     }
 
-    // Requirement: stage 1's bound only ever lowers against the change's
-    // base (the coordinator's ruling of 2026-12-23 on review finding 1;
-    // decision 0279 sections 4 and 5). Technique: state transition of a
-    // branch off develop -- the bound new, held, lowered, raised, written
-    // out of its form, the base's out of its form -- and boundary values
-    // (one second either side). Oracle: the ruling's "only ever lowers".
+    // Stage 1's bound only ever lowers against the change's base (the
+    // coordinator's ruling of 2026-12-23 on review finding 1; decision 0279
+    // sections 4 and 5). Technique: state-transition (a branch off develop
+    // -- the bound new, held, lowered, raised, written out of its form, the
+    // base's out of its form), boundary (one second either side). Oracle:
+    // specification (the ruling's "only ever lowers").
     #[test]
     fn stage_one_s_bound_only_ever_lowers_against_the_change_s_base() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");

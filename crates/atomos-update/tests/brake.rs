@@ -229,6 +229,7 @@ fn one_an_hour(machine: &Machine, version: &str, running: &Declared) -> Update {
     })
 }
 
+/// Verifies: REQ-UPDATE-93. Technique: scenario. Oracle: specification.
 #[test]
 fn a_publish_is_one_publication_counted_once_and_decided_once() {
     let machine = Machine::new(None);
@@ -251,6 +252,9 @@ fn a_publish_is_one_publication_counted_once_and_decided_once() {
     );
 }
 
+/// Verifies: REQ-UPDATE-95, REQ-UPDATE-98. Technique: boundary, state-transition.
+/// Oracle: specification (the default limit of five publications an hour).
+///
 /// Requirement: the owner, 2026-12-24 14:52 -- no count ever blocks an
 /// administrator of full rights; past a limit the act passes, is recorded
 /// as exceeded, and is counted as every act done. Technique: boundary
@@ -595,6 +599,7 @@ fn a_plan_a_second_person_signed_handed_with_a_publish_past_a_limit_leaves_no_al
     assert_eq!(unacknowledged(&machine), [statement, own]);
 }
 
+/// Verifies: REQ-UPDATE-96, REQ-UPDATE-98. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_lone_administrator_adds_a_second_only_with_the_recovery_key() {
     let machine = Machine::new(None);
@@ -639,6 +644,7 @@ fn a_lone_administrator_adds_a_second_only_with_the_recovery_key() {
     )));
 }
 
+/// Verifies: REQ-UPDATE-96, REQ-UPDATE-97. Technique: decision-table. Oracle: specification.
 #[test]
 fn every_publication_wants_four_eyes_where_several_administrators_are_trusted() {
     let machine = Machine::new(None);
@@ -682,6 +688,7 @@ fn every_publication_wants_four_eyes_where_several_administrators_are_trusted() 
     );
 }
 
+/// Verifies: REQ-UPDATE-97. Technique: decision-table. Oracle: specification.
 #[test]
 fn several_administrators_add_one_by_four_eyes_and_no_puppet_co_signs() {
     let machine = Machine::new(None);
@@ -734,6 +741,7 @@ fn several_administrators_add_one_by_four_eyes_and_no_puppet_co_signs() {
     passed(newest(&machine, &files, later(2 * MINUTE)));
 }
 
+/// Verifies: REQ-UPDATE-96. Technique: decision-table. Oracle: specification.
 #[test]
 fn removing_another_wants_four_eyes_and_one_s_own_key_goes_at_once() {
     let machine = Machine::new(None);
@@ -783,6 +791,9 @@ fn removing_another_wants_four_eyes_and_one_s_own_key_goes_at_once() {
     assert!(outcomes(&machine).contains(&(Class::AdministratorRemovals, 1, Outcome::Responded)));
 }
 
+/// Verifies: REQ-UPDATE-96, REQ-UPDATE-95. Technique: decision-table, state-transition.
+/// Oracle: specification.
+///
 /// Requirement: the owner, 2026-12-24 14:52, and Q-480 -- removing another
 /// administrator wants four eyes where several are trusted, even right
 /// after their acts went past a limit: no count is a ground to remove an
@@ -855,6 +866,7 @@ fn removing_another_wants_four_eyes_even_after_their_acts_passed_a_limit() {
     assert_ne!(removal.stage, Stage::Blocked);
 }
 
+/// Verifies: REQ-UPDATE-93, REQ-UPDATE-96. Technique: decision-table. Oracle: specification.
 #[test]
 fn extending_another_s_days_is_a_grant_wanting_four_eyes_and_one_s_own_is_counted() {
     let machine = Machine::new(None);
@@ -893,6 +905,8 @@ fn extending_another_s_days_is_a_grant_wanting_four_eyes_and_one_s_own_is_counte
     assert_eq!(held.judgements[0].act.consent, Consent::FourEyes);
 }
 
+/// Verifies: REQ-UPDATE-105, REQ-UPDATE-96. Technique: partition. Oracle: specification.
+///
 /// Requirement: Q-480 and decision 0097 -- a limit raised is a weakening:
 /// four eyes where several administrators are trusted, the one alone where
 /// one is; a limit lowered holds at once, the publish that lowers held to
@@ -960,6 +974,8 @@ fn a_limit_raised_wants_four_eyes_where_several_are_trusted_and_one_lowered_hold
     assert_eq!(next.judgements[0].stage, Stage::Exceeded);
 }
 
+/// Verifies: REQ-UPDATE-94. Technique: boundary. Oracle: specification.
+///
 /// Requirement: decision 0097 -- every actor's acts are counted together
 /// against the project's limit; where several are trusted a publication
 /// wants four eyes, and past the project's count it wants no more.
@@ -1006,6 +1022,7 @@ fn many_actors_are_held_to_the_project_s_limit_together() {
     passed(newest(&machine, &files, later(5 * MINUTE)));
 }
 
+/// Verifies: REQ-UPDATE-99. Technique: partition. Oracle: specification.
 #[test]
 fn an_approval_that_names_fewer_acts_than_the_machine_finds_releases_nothing() {
     let machine = Machine::new(None);
@@ -1090,6 +1107,7 @@ fn an_approval_that_names_fewer_acts_than_the_machine_finds_releases_nothing() {
     }
 }
 
+/// Verifies: REQ-UPDATE-93, REQ-UPDATE-96. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_key_replaced_by_another_is_a_grant_and_a_removal_and_the_recovery_key_is_counted_too() {
     let machine = Machine::new(None);
@@ -1162,6 +1180,8 @@ fn a_key_replaced_by_another_is_a_grant_and_a_removal_and_the_recovery_key_is_co
     );
 }
 
+/// Verifies: REQ-UPDATE-104. Technique: partition. Oracle: specification.
+///
 /// Requirement: decision 0097 -- elapsed time is the least of three
 /// clocks: a wall clock set forward ends no window early. Technique: the
 /// wall clock a day ahead, the boot's and the TPM's a minute. Oracle: the
@@ -1186,6 +1206,8 @@ fn a_wall_clock_set_forward_does_not_shorten_a_window() {
     assert_eq!(braked.judgements[0].stage, Stage::Exceeded);
 }
 
+/// Verifies: REQ-UPDATE-104. Technique: partition. Oracle: specification.
+///
 /// Requirement: decision 0097 -- a restart resets nothing: the TPM's clock
 /// carries over and the ledger is on disk. Technique: another boot a minute
 /// later. Oracle: the sixth in the hour is past the limit.
@@ -1209,6 +1231,7 @@ fn a_restart_does_not_reset_the_count() {
     assert_eq!(braked.judgements[0].stage, Stage::Exceeded);
 }
 
+/// Verifies: REQ-UPDATE-104. Technique: partition. Oracle: specification.
 #[test]
 fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
     for synchronised in [false, true] {
@@ -1267,6 +1290,8 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
     );
 }
 
+/// Verifies: REQ-UPDATE-102, REQ-UPDATE-98. Technique: partition. Oracle: specification.
+///
 /// Requirement: decision 0097 -- a ledger taken away or emptied begins an
 /// epoch: for a day no count is known, and every act counted is taken as
 /// past its limit -- exceeded for an owner, whom no count blocks (the
@@ -1314,6 +1339,8 @@ fn a_ledger_taken_away_or_emptied_begins_an_epoch_and_is_never_taken_for_none() 
     );
 }
 
+/// Verifies: REQ-UPDATE-107, REQ-UPDATE-109, REQ-UPDATE-102. Technique: state-transition.
+/// Oracle: specification.
 #[test]
 fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_epoch() {
     let machine = Machine::new(None);
@@ -1375,6 +1402,8 @@ fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_ep
     );
 }
 
+/// Verifies: REQ-UPDATE-107, REQ-UPDATE-109. Technique: state-transition.
+/// Oracle: specification.
 #[test]
 fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_is_behind_it() {
     // An installed machine -- no update in its history to miss -- whose
@@ -1423,6 +1452,7 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
 }
 
+/// Verifies: REQ-UPDATE-109. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() {
     // The security review, finding 3: a ledger anchored at the begin was
@@ -1468,6 +1498,8 @@ fn a_ledger_put_back_to_a_copy_from_before_its_counter_was_begun_is_behind_it() 
     assert_eq!(behind.judgements[0].stage, Stage::Exceeded);
 }
 
+/// Verifies: REQ-UPDATE-108, REQ-UPDATE-109. Technique: state-transition.
+/// Oracle: specification.
 #[test]
 fn a_begin_outlives_a_restart_before_any_pass_and_the_pass_after_it_anchors_it() {
     // QA, 2026-12-22: a claim's start of the writer ran the unit, which
@@ -1501,6 +1533,8 @@ fn a_begin_outlives_a_restart_before_any_pass_and_the_pass_after_it_anchors_it()
     assert_eq!(ledger(&machine).anchor(), Some(733));
 }
 
+/// Verifies: REQ-UPDATE-108, REQ-UPDATE-109. Technique: state-transition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_begin_stopped_before_its_record_was_written_is_begun_at_the_count_it_holds() {
     // Cut off between the first count and the record's write: the record
@@ -1588,6 +1622,7 @@ fn a_record_that_is_not_atomos_s_or_was_refused_leaves_the_anchor_unknown_and_sa
     );
 }
 
+/// Verifies: REQ-UPDATE-102, REQ-UPDATE-104. Technique: partition. Oracle: specification.
 #[test]
 fn the_tpm_s_clock_gone_back_begins_an_epoch_and_a_shutdown_s_loss_does_not() {
     let machine = Machine::new(None);
@@ -1608,6 +1643,8 @@ fn the_tpm_s_clock_gone_back_begins_an_epoch_and_a_shutdown_s_loss_does_not() {
     assert_eq!(reset.judgements[0].stage, Stage::Exceeded);
 }
 
+/// Verifies: REQ-UPDATE-102. Technique: partition. Oracle: specification.
+///
 /// Requirement: decision 0097 -- a ledger that does not read is put aside
 /// and begun anew with an epoch: for a day no count is known, and an
 /// owner's act counted is exceeded, never blocked (the owner, 2026-12-24
@@ -1635,6 +1672,7 @@ fn a_ledger_that_does_not_read_is_put_aside_and_leaves_every_count_unknown_a_day
     assert_eq!(braked.kept.unread, None);
 }
 
+/// Verifies: REQ-UPDATE-93. Technique: fault-injection. Oracle: specification.
 #[test]
 fn what_the_image_carries_that_does_not_read_judges_nothing() {
     let machine = Machine::new(None);
@@ -1666,6 +1704,7 @@ fn what_the_image_carries_that_does_not_read_judges_nothing() {
     );
 }
 
+/// Verifies: REQ-UPDATE-112. Technique: scenario. Oracle: specification.
 #[test]
 fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
     let machine = Machine::new(None);

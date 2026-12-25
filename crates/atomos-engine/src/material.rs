@@ -773,6 +773,7 @@ mod tests {
         assert_eq!(private, again);
     }
 
+    /// Verifies: REQ-VAULT-250. Technique: partition. Oracle: specification.
     #[test]
     fn a_pair_shown_for_debugging_shows_its_public_half_and_never_its_private_one() {
         let pair = super::made("nick@gw01").expect("a pair");

@@ -146,6 +146,9 @@ fn taken(
     count: usize,
     mark: impl Fn(i32, FdFlags) -> Result<(), Errno>,
 ) -> Result<Vec<OwnedFd>, Errno> {
+    // Ordering: AcqRel, Acquire -- the exchange is atomic, so one call at a time passes;
+    // it pairs with the Release store below that gives the guard back, so a failed
+    // call's work happens before the next call's. The flags are marked under `MARKING`.
     if INHERITED_TAKEN
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
@@ -185,6 +188,8 @@ fn taken(
     match marked {
         Ok(numbers) => Ok(numbers.map(raw::io::inherited).collect()),
         Err(error) => {
+            // Ordering: Release -- pairs with the Acquire of the exchange above in the
+            // next call, which then follows all this call did.
             INHERITED_TAKEN.store(false, Ordering::Release);
             Err(error)
         }

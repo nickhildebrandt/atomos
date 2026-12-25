@@ -971,6 +971,7 @@ mod tests {
     use crate::plan::Work;
     use crate::process::{Exit, Program};
 
+    /// Verifies: REQ-CI-371. Technique: partition. Oracle: specification.
     #[test]
     fn a_stage_s_status_is_its_outcome() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1008,6 +1009,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-368. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_job_is_cancelled_only_where_the_driver_ended_it() {
         let skips = Some(Path::new("/none"));
@@ -1065,11 +1067,11 @@ mod tests {
         }
     }
 
-    // Requirement: a failed job of the driver's own is named in the summary
+    // A failed job of the driver's own is named in the summary
     // by what it said of why, as a thread of the driver's was (decision
-    // 0154; review finding 8 of 2026-12-23). Technique: partitions by the
-    // job's work (the driver's own, the shell script's), by its outcome,
-    // and by its log (a reason last, nothing). Oracle: the log's last line.
+    // 0154; review finding 8 of 2026-12-23). The classes: the job's work
+    // (the driver's own, the shell script's), its outcome, and its log (a
+    // reason last, nothing). Decided by the log's last line.
     #[test]
     fn a_failed_job_of_the_driver_s_own_is_said_with_its_own_reason() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1106,10 +1108,10 @@ mod tests {
         );
     }
 
-    // Requirement: each job's processor time is kept beside its wall time
+    // Each job's processor time is kept beside its wall time
     // (CONTRIBUTING §5d rule 45, decision 0279 section 4): what its
-    // program spent, read as the job is reaped. Technique: state transition
-    // (running, ended and accounted). Oracle: getrusage(2)'s definition --
+    // program spent, read as the job is reaped. The states: running, ended
+    // and accounted. Decided by getrusage(2)'s definition --
     // the work of a loop is processor time, and no more than its processes
     // could spend in the time it ran on the processors it had.
     #[test]
@@ -1169,9 +1171,10 @@ mod tests {
         );
     }
 
-    // Requirement: decision 0154, a finding names what failed and how;
-    // the CI's, the job, its deadline, how long it ran and its log.
-    // Technique: partition over the outcomes. Oracle: the outcome's words.
+    /// Verifies: REQ-CI-397. Technique: partition. Oracle: specification (the outcome's words).
+    ///
+    /// Decision 0154, a finding names what failed and how; the CI's, the job,
+    /// its deadline, how long it ran and its log. The partition: the outcomes.
     #[test]
     fn an_overrun_is_a_failure_said_with_its_deadline_its_time_and_its_log() {
         let overrun = Overrun {
@@ -1208,9 +1211,9 @@ mod tests {
         }
     }
 
-    // Requirement: every public type says itself for a debugger
+    // Every public type says itself for a debugger
     // (`missing_debug_implementations`); a rule of deadlines, a closure,
-    // has nothing to say. Technique: partition. Oracle: the fields shown.
+    // has nothing to say. Decided by the fields shown.
     #[test]
     fn a_setting_is_said_without_its_rule_of_deadlines() {
         let jobserver = jobserver::Client::new(1).expect("a jobserver");
@@ -1257,6 +1260,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-376, REQ-CI-377. Technique: state-transition. Oracle: specification.
     #[test]
     fn every_job_that_ran_is_relayed_whole_past_one_that_never_started() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1282,6 +1286,7 @@ mod tests {
         assert_eq!(slots[2].relayed, 18);
     }
 
+    /// Verifies: REQ-CI-377. Technique: partition. Oracle: specification.
     #[test]
     fn the_newest_runs_are_kept_and_nothing_else_is_touched() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1400,6 +1405,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-377. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_run_that_cannot_be_taken_away_is_said() {
         use std::os::unix::fs::PermissionsExt as _;

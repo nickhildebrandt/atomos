@@ -386,6 +386,7 @@ mod tests {
         assert!(why.contains("update"), "{why}");
     }
 
+    /// Verifies: REQ-UPDATE-142. Technique: partition. Oracle: specification.
     #[test]
     fn a_machine_of_a_project_with_an_administrator_is_told_its_project_and_who_signs() {
         let assembled = |admitted: bool| {

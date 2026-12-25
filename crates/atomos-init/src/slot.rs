@@ -309,6 +309,7 @@ pub fn volatile_root(numbers: &str) -> Option<String> {
 mod tests {
     use super::{Entry, counted_file, os_release, stops_the_machine, version, volatile_root};
 
+    /// Verifies: REQ-BOOT-66. Technique: partition. Oracle: specification.
     #[test]
     fn a_unit_that_halts_or_powers_off_when_it_fails_stops_the_machine_and_no_other() {
         for action in [
@@ -346,6 +347,7 @@ mod tests {
         out
     }
 
+    /// Verifies: REQ-BOOT-67. Technique: syntax, partition. Oracle: specification.
     #[test]
     fn the_version_is_read_from_the_entry_systemd_boot_started() {
         for entry in [
@@ -380,6 +382,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-67. Technique: syntax. Oracle: specification.
     #[test]
     fn an_entry_named_as_a_version_s_uki_and_not_exactly_one_s_names_no_version() {
         // Each refusal: what systemd-boot does not strip as counted boots, a
@@ -441,6 +444,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-104. Technique: partition, syntax. Oracle: specification.
     #[test]
     fn the_counted_file_is_the_last_name_of_the_path_systemd_boot_gives() {
         let counted = |path: &str| {
@@ -498,10 +502,12 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0061 and Q-325 (the version the slot's name),
-    /// M24.56 (the system's statement the image's). Technique: example of
-    /// the identity module's file with a stale version. Oracle:
-    /// os-release(5), one `IMAGE_VERSION`.
+    /// Verifies: REQ-BOOT-67. Technique: partition. Oracle: specification (os-release(5),
+    /// one `IMAGE_VERSION`).
+    ///
+    /// Decision 0061 and Q-325 (the version the slot's name), M24.56 (the
+    /// system's statement the image's); the identity module's file with a
+    /// stale version as the example.
     #[test]
     fn the_running_os_release_says_the_image_and_its_version_once() {
         let image = "NAME=\"atomos\"\nID=atomos\nVERSION_ID=0.1.0\n\
@@ -513,6 +519,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-69. Technique: partition. Oracle: specification.
     #[test]
     fn the_volatile_root_names_the_partition_by_its_numbers() {
         assert_eq!(volatile_root("8:3\n").as_deref(), Some("/dev/block/8:3"));

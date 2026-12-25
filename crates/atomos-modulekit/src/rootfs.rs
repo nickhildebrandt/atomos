@@ -210,6 +210,8 @@ impl Default for Tree {
 /// A number no other tree, and no other record, of this process has.
 fn identity() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    // Ordering: Relaxed -- a sequence that only makes the numbers unique; nothing
+    // else is published through it.
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 

@@ -2706,6 +2706,8 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: REQ-BOOT-23. Technique: partition. Oracle: specification (the kernel's
+    /// resolution of a path through links, dots and a second name).
     #[test]
     fn a_file_is_followed_through_links_dots_and_a_second_name_and_no_further() {
         let image = entries(&[
@@ -2819,6 +2821,7 @@ mod tests {
         assert!(!user.contains("ReadWritePaths"), "{user}");
     }
 
+    /// Verifies: REQ-BOOT-18. Technique: partition. Oracle: specification.
     #[test]
     fn setup_s_release_has_no_sort_key_and_adds_nothing_to_the_image_s() {
         // systemd-boot sorts an entry without a sort key -- IMAGE_ID=,
@@ -2880,11 +2883,14 @@ mod tests {
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: Q-325 and decision 0067 -- the newest UKI's name is
+        /// Verifies: REQ-BOOT-45. Technique: property. Oracle: specification (systemd 257's
+        /// four ranked fields).
+        ///
+        /// Q-325 and decision 0067 -- the newest UKI's name is
         /// started first, as no UKI says a version systemd-boot ranks by --
-        /// with M24.56's `VERSION_ID` in the image's own file. Technique:
-        /// property over every arrangement of the four ranked fields among
-        /// others. Oracle: systemd 257's `bootspec_pick_name_version_sort_key`,
+        /// with M24.56's `VERSION_ID` in the image's own file. Its inputs: every
+        /// arrangement of the four ranked fields among others. What decides:
+        /// systemd 257's `bootspec_pick_name_version_sort_key`,
         /// which takes the version from `IMAGE_VERSION`, `VERSION`, `VERSION_ID`
         /// or `BUILD_ID` alone.
         #[test]

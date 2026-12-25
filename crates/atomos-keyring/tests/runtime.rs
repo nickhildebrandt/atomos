@@ -112,6 +112,8 @@ fn processes(at: &Path, unit: Option<&str>) -> PathBuf {
 /// run of it share an abstract name, which is the network namespace's.
 fn random_part() -> String {
     static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    // Ordering: Relaxed -- a sequence that makes names unique, whose
+    // own value is all that is read; no other data is published through it.
     let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     format!("{:08x}{count:08x}", std::process::id())
 }
@@ -150,6 +152,8 @@ fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStre
     UnixStream::from(end)
 }
 
+/// Verifies: REQ-VAULT-55, REQ-VAULT-62, REQ-VAULT-53. Technique: scenario, partition.
+/// Oracle: specification.
 #[test]
 fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     let temporary = directory("first-boot");
@@ -207,6 +211,8 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     );
 }
 
+/// Verifies: REQ-VAULT-56, REQ-VAULT-249. Technique: fault-injection, partition.
+/// Oracle: specification.
 #[test]
 fn what_is_not_kept_is_not_held_and_says_where() {
     let temporary = directory("not-kept");
@@ -273,6 +279,8 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     );
 }
 
+/// Verifies: REQ-VAULT-70, REQ-PERM-83, REQ-VAULT-249. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn what_cannot_be_kept_is_refused_and_says_why() {
     use std::io::{Read as _, Write as _};
@@ -361,6 +369,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     );
 }
 
+/// Verifies: REQ-VAULT-59. Technique: partition. Oracle: specification.
 #[test]
 fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     let temporary = directory("both-halves");
@@ -386,6 +395,8 @@ fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     );
 }
 
+/// Verifies: REQ-VAULT-68, REQ-VAULT-69, REQ-PERM-83. Technique: decision-table, partition,
+/// fault-injection. Oracle: specification.
 #[test]
 fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     let temporary = directory("give");
@@ -582,14 +593,17 @@ fn short() -> tempfile::TempDir {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-// Requirement: a unit's credential goes to that unit's process alone,
-// named by the kernel, never by a number another process may hold by then
-// (Q-128, rulebook R22.35, decision 0216 amended 2026-12-22). Technique:
-// breaker -- the process that asked as systemd for ssh.service hands its
-// connection over and ends, and the files place its number in
-// ssh.service, as a process that took the number would be; oracle: the
-// connection is given nothing, and the control -- a process of ssh.service
-// asking itself, after it -- is given the credential.
+/// Verifies: REQ-VAULT-68, REQ-VAULT-69, REQ-PERM-83. Technique: partition.
+/// Oracle: specification.
+///
+/// A unit's credential goes to that unit's process alone, named by the
+/// kernel, never by a number another process may hold by then (Q-128,
+/// rulebook R22.35, decision 0216 amended 2026-12-22). A breaker: the
+/// process that asked as systemd for ssh.service hands its connection over
+/// and ends, and the files place its number in ssh.service, as a process
+/// that took the number would be; decided by the connection given nothing,
+/// and the control -- a process of ssh.service asking itself, after it --
+/// given the credential.
 #[test]
 fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_the_unit_s() {
     let at = short();
@@ -634,12 +648,15 @@ fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_t
     );
 }
 
-// Requirement: what a unit hands over is kept for that unit alone, named
-// by the kernel (Q-016, Q-128, R22.35). Technique: breaker -- the process
-// that connected hands its connection over and ends, its number placed in
-// the unit the table lets keep; oracle: the keyring refuses and says the
-// process ended, nothing is kept, and the control -- this process of that
-// unit handing the same over -- is kept.
+/// Verifies: REQ-VAULT-70, REQ-VAULT-61, REQ-PERM-83. Technique: partition.
+/// Oracle: specification.
+///
+/// What a unit hands over is kept for that unit alone, named by the kernel
+/// (Q-016, Q-128, R22.35). A breaker: the process that connected hands its
+/// connection over and ends, its number placed in the unit the table lets
+/// keep; decided by the keyring refusing and saying the process ended,
+/// nothing kept, and the control -- this process of that unit handing the
+/// same over -- kept.
 #[test]
 fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_the_keeper_s() {
     use std::io::Read as _;
@@ -696,6 +713,7 @@ fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_th
     );
 }
 
+/// Verifies: REQ-VAULT-75, REQ-VAULT-69. Technique: partition. Oracle: specification.
 #[test]
 fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
     // Q-131, Q-369: the key of the pool the table names, derived from the
@@ -747,6 +765,8 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
     );
 }
 
+/// Verifies: REQ-VAULT-60, REQ-VAULT-61, REQ-VAULT-55. Technique: partition, boundary.
+/// Oracle: specification.
 #[test]
 fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     let temporary = directory("keep");
@@ -831,6 +851,7 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     );
 }
 
+/// Verifies: REQ-VAULT-139. Technique: partition. Oracle: specification.
 #[test]
 fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
     // Q-201: from the root in the vault, at every start, and to the unit the
@@ -901,6 +922,7 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
     assert!(servers.certifies(&key));
 }
 
+/// Verifies: REQ-VAULT-149. Technique: partition. Oracle: specification.
 #[test]
 fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     // Q-263: the time service's server's, to serve NTS with -- issued at
@@ -981,6 +1003,7 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     assert!(server.certifies(&key));
 }
 
+/// Verifies: REQ-VAULT-150. Technique: partition. Oracle: specification.
 #[test]
 fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
     // Decision 0128: Kea's failover between a router pair's members --
@@ -1074,6 +1097,7 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
     assert!(member.certifies(&key));
 }
 
+/// Verifies: REQ-VAULT-143. Technique: partition, metamorphic. Oracle: specification.
 #[test]
 fn what_is_issued_from_two_authorities_is_valid_within_both() {
     // A member that serves NTS from the project's CA and fails over from
@@ -1125,6 +1149,8 @@ fn what_is_issued_from_two_authorities_is_valid_within_both() {
     assert!(validity.ends < longer.ends);
 }
 
+/// Verifies: REQ-VAULT-150, REQ-VAULT-249. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not() {
     // A vault without the pair's authority -- a vault the build of the
@@ -1160,6 +1186,8 @@ fn a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not
     assert!(why.contains("reading the root from the vault"), "{why}");
 }
 
+/// Verifies: REQ-VAULT-148, REQ-VAULT-249. Technique: partition, fault-injection.
+/// Oracle: specification.
 #[test]
 fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     use atomos_vault::authority::SERVERS_KEY;
@@ -1240,6 +1268,8 @@ fn asking_as(processes: &Path, unit: Option<&str>) {
     atomos_testkit::peers::placed(processes, std::process::id(), &group);
 }
 
+/// Verifies: REQ-VAULT-109, REQ-VAULT-117, REQ-PERM-83. Technique: decision-table, partition,
+/// fault-injection. Oracle: specification.
 #[test]
 fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     let temporary = directory("early");
@@ -1341,12 +1371,14 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     answered.join().expect("answered");
 }
 
-// Requirement: the early key goes to the unit that loads it alone, named by
-// the kernel (Q-399, R22.35). Technique: breaker -- the process that asked
-// as systemd for that unit hands its connection over and ends, its number
-// placed in the unit; oracle: the connection is given nothing, and the key
-// is given once all the same to the unit's process asking after it (the
-// control), which a share given away could not be.
+/// Verifies: REQ-VAULT-109, REQ-PERM-83. Technique: partition. Oracle: specification.
+///
+/// The early key goes to the unit that loads it alone, named by the kernel
+/// (Q-399, R22.35). A breaker: the process that asked as systemd for that
+/// unit hands its connection over and ends, its number placed in the unit;
+/// decided by the connection given nothing, and the key given once all the
+/// same to the unit's process asking after it (the control), which a share
+/// given away could not be.
 #[test]
 fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_the_unit_s() {
     let at = short();
@@ -1388,6 +1420,7 @@ fn the_early_key_goes_to_no_connection_whose_process_ended_though_its_number_is_
     served.join().expect("served").expect("all given");
 }
 
+/// Verifies: REQ-VAULT-109, REQ-VAULT-249. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     // Bound and never listening: accept(2) refuses at once, and the early
@@ -1432,6 +1465,7 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     assert!(early::serve(&listener, giving, std::time::Instant::now()).is_ok());
 }
 
+/// Verifies: REQ-VAULT-151. Technique: scenario. Oracle: specification.
 #[test]
 fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another_cannot_be() {
     // F11: a vault that no longer holds the pair's authority -- or one that
@@ -1537,6 +1571,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     assert!(bytes(&second, &nts).is_some_and(|issued| Some(issued) != bytes(&first, &nts)));
 }
 
+/// Verifies: REQ-VAULT-144. Technique: decision-table. Oracle: specification.
 #[test]
 fn what_is_issued_names_the_root_that_ends_first() {
     // The watch says the root that ends first by its own entry: the
@@ -1591,6 +1626,8 @@ fn what_is_issued_names_the_root_that_ends_first() {
     assert!(issue::Issued::default().ending_root().is_none());
 }
 
+/// Verifies: REQ-VAULT-148, REQ-VAULT-150, REQ-VAULT-151. Technique: partition.
+/// Oracle: specification.
 #[test]
 fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_not() {
     // Each part on its own: the project's root gone and the pair's there,
@@ -1638,6 +1675,7 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
     assert!(fresh.holds(&issue::kept_as(&certificate)));
 }
 
+/// Verifies: REQ-VAULT-151, REQ-VAULT-249. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_said() {
     // The runtime vault's file cannot be written -- its directory gone --
@@ -1689,6 +1727,7 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     assert!(!kept.holds(&issue::kept_as(&certificate)));
 }
 
+/// Verifies: REQ-VAULT-151. Technique: partition. Oracle: specification.
 #[test]
 fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
     // Nothing kept -- a runtime vault in memory, this boot's alone -- and

@@ -509,6 +509,7 @@ pools:
         }
     }
 
+    /// Verifies: REQ-SIGN-107. Technique: partition. Oracle: specification.
     #[test]
     fn a_virtual_machine_s_disk_carries_its_members_list_and_the_manifest_that_proves_its_version()
     {

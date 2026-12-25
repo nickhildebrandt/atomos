@@ -334,7 +334,7 @@ fn the_battery_warns_low_then_critical_and_the_mains_withdraws_it() {
     let mut machine = laptop_serving();
     let power = machine.power.take().expect("the power service");
     awaited("the subscription", || {
-        power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
+        power.subscribed.load(std::sync::atomic::Ordering::SeqCst) == 1
     });
     let call = power.calls.lock().expect("the calls")[0].clone();
     assert!(
@@ -432,6 +432,8 @@ fn the_power_service_absent_gone_or_garbled_is_asked_again() {
     let place = machine.directory.path().join("power");
     machine.power = Some(common::power::Power::start(&place));
     let subscribed = |machine: &Machine| {
+        // Ordering: Relaxed -- a count whose own value is all that is read: nothing the
+        // service wrote is read on seeing it, the orders going to it by channel.
         machine
             .power
             .as_ref()
@@ -666,6 +668,8 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
     let machine = laptop_serving();
     let power = machine.power.as_ref().expect("the power service");
     awaited("the subscription", || {
+        // Ordering: Relaxed -- a count whose own value is all that is read: nothing the
+        // service wrote is read on seeing it, the orders going to it by channel.
         power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
     });
     power.order(Power::Raw(
@@ -677,6 +681,8 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
     power.order(Power::End);
     machine.journal.awaited("the power service is gone (");
     awaited("the second subscription", || {
+        // Ordering: Relaxed -- a count whose own value is all that is read; nothing the
+        // service wrote is read on seeing it.
         power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 2
     });
     assert!(
@@ -776,6 +782,8 @@ fn a_compositor_s_socket_named_but_not_handed_ends_the_start() {
 fn an_error_or_a_last_reply_of_the_power_service_ends_it_and_the_battery_is_forgotten() {
     let machine = laptop_serving();
     let power = machine.power.as_ref().expect("the power service");
+    // Ordering: Relaxed -- a count whose own value is all that is read: nothing the
+    // service wrote is read on seeing it, the orders going to it by channel.
     let subscribed = || power.subscribed.load(std::sync::atomic::Ordering::Relaxed);
     awaited("the subscription", || subscribed() == 1);
     power.order(Power::State(laptop(false, 15, false)));
@@ -949,6 +957,8 @@ fn a_daemon_started_again_after_its_end_locks_a_lid_closed_meanwhile() {
     machine.compositor.order(Compositor::End);
     assert!(matches!(machine.ended(), Error::Compositor(_)));
     // The lid closes while no daemon watches: nobody hears it announced.
+    // Ordering: Relaxed -- only the flag's own value is read, by the played logind
+    // started again below, whose thread's start synchronises.
     machine.logind.change(|state| state.lid_closed = true);
     machine
         .logind

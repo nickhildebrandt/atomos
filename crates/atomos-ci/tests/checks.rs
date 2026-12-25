@@ -630,6 +630,9 @@ fn lists_a_test_program(line: &str) -> bool {
     })
 }
 
+/// Verifies: REQ-CI-498. Technique: exhaustive (every function of `ci/legacy.sh`). Oracle:
+/// specification.
+///
 /// §5d rule 33: an ignored test run by its name without `--ignored` is not
 /// run, and its program exits 0. A stage that lists a test program's tests
 /// and runs each by its name took an ignored one for passed, as the effect

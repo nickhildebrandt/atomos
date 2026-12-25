@@ -45,6 +45,7 @@ fn what_folds_to_a_letter_counts_as_one_and_what_does_not_is_left_out() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-LOGIN-2. Technique: property. Oracle: relation (idempotence).
     #[test]
     fn the_normal_form_is_its_own_normal_form(password in any::<String>()) {
         let once = normalised(&password);
@@ -52,6 +53,7 @@ proptest! {
         prop_assert_eq!(twice.expose_secret(), once.expose_secret());
     }
 
+    /// Verifies: REQ-LOGIN-3, REQ-LOGIN-4, REQ-LOGIN-2. Technique: property. Oracle: invariant.
     #[test]
     fn a_password_taken_keeps_every_rule(
         typed in any::<String>(),
@@ -110,6 +112,7 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-LOGIN-11. Technique: property. Oracle: relation (built, then read back).
     #[test]
     fn the_list_holds_every_password_it_was_built_from(
         passwords in proptest::collection::vec(any::<String>(), 0..40),
@@ -130,6 +133,7 @@ proptest! {
         prop_assert!(list.len() <= passwords.len());
     }
 
+    /// Verifies: REQ-LOGIN-10. Technique: property. Oracle: invariant (no panic, a bound).
     #[test]
     fn any_file_is_read_as_a_list_or_refused(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
         // The header alone with any count and any tail: never a panic.
@@ -145,6 +149,8 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-LOGIN-10. Technique: property, fault-injection.
+    /// Oracle: invariant (no panic, a bound).
     #[test]
     fn a_list_changed_anywhere_is_read_or_refused(
         passwords in proptest::collection::vec("[a-z]{8,12}", 0..16),
@@ -165,6 +171,7 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-LOGIN-15. Technique: property. Oracle: relation (a round trip).
     #[test]
     fn the_attempts_read_back_what_is_written(
         runs in proptest::collection::btree_map("[a-z][a-z0-9_-]{0,31}", (any::<u32>(), any::<u64>()), 0..8),
@@ -176,6 +183,7 @@ proptest! {
         prop_assert_eq!(throttle::read(&throttle::written(&runs)), Some(runs));
     }
 
+    /// Verifies: REQ-LOGIN-12, REQ-LOGIN-13. Technique: property. Oracle: invariant.
     #[test]
     fn the_wait_never_shrinks_as_failures_grow(failures in any::<u32>()) {
         prop_assert!(throttle::wait(failures.saturating_add(1)) >= throttle::wait(failures));

@@ -305,6 +305,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-31. Technique: decision-table. Oracle: specification.
     #[test]
     fn indexes_not_read_end_a_build_that_installs_and_are_said_of_one_that_does_not() {
         let Err(error) = unread("the mirror timed out".to_owned(), &plan(&["dash"])) else {
@@ -331,6 +332,7 @@ mod tests {
         assert!(nothing_named(true, None).starts_with("no module names an archive"));
     }
 
+    /// Verifies: REQ-SIGN-31. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn indexes_that_cannot_be_had_and_an_archive_that_named_none_end_a_build_that_installs() {
         let installs = plan(&["dash"]);

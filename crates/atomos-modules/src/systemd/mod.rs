@@ -2779,7 +2779,7 @@ impl Module for SystemdUnit {
 mod tests {
     use super::BASELINE;
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:
@@ -2826,6 +2826,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-58, REQ-UPDATE-59. Technique: partition. Oracle: specification
+    /// (systemd.service(5): the last `Restart=` wins, an empty one resets it to `no`).
     #[test]
     fn the_container_host_lifts_every_directive_of_the_baseline() {
         // `NoNewPrivileges` among them, which every container would

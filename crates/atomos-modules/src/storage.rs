@@ -1914,6 +1914,8 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
         (output, std::fs::read_to_string(&calls).unwrap_or_default())
     }
 
+    /// Verifies: REQ-VAULT-274. Technique: partition, fault-injection.
+    /// Oracle: specification (the runtime vault's 64 MiB).
     #[test]
     fn the_unit_keeps_the_journal_s_room_as_the_configuration_works_it_out_at_its_bounds() {
         // The one rule stands twice until the pools' units leave the shell
@@ -2082,6 +2084,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
         assert!(!called, "imported again");
     }
 
+    /// Verifies: REQ-BOOT-154. Technique: fault-injection. Oracle: specification.
     #[test]
     fn where_atomos_pools_names_no_member_zfs_is_never_asked_to_look_anywhere() {
         // Q-370: no member there yet, no device to look at -- waited for,
@@ -2129,6 +2132,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
         );
     }
 
+    /// Verifies: REQ-BOOT-154. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_pool_not_seen_or_not_imported_fails_the_unit_and_says_so() {
         // Only other pools there -- OpenZFS's own listing, of none of the
@@ -2434,6 +2438,9 @@ esac
         }
     }
 
+    /// Verifies: REQ-VAULT-110. Technique: fault-injection, exhaustive.
+    /// Oracle: invariant (the next start keeps the pool whole, each early dataset under the
+    /// sealed key).
     #[test]
     fn a_first_start_cut_short_at_any_change_is_finished_by_the_next() {
         // Q-370: a crash anywhere leaves nothing, or what the next start
@@ -2461,6 +2468,7 @@ esac
         }
     }
 
+    /// Verifies: REQ-BOOT-154. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn a_pool_whose_guid_is_kept_is_imported_by_it_alone_and_never_created_again() {
         let create = super::create(&super::Declared {
@@ -2667,12 +2675,14 @@ esac
         (image, mount)
     }
 
+    /// Verifies: REQ-VAULT-63. Technique: partition. Oracle: specification (systemd.mount(5)
+    /// and systemd.unit(5)).
+    ///
     /// Q-128 -- the runtime vault is the dataset
     /// `<pool>/atomos-keyring`, mounted once its pool is imported, with the
     /// local filesystems, executing nothing, and never waiting for a key the
-    /// vault itself derives: the keyring it is for gives those. Technique:
-    /// equivalence partitioning -- a plain pool. Oracle: systemd.mount(5) and
-    /// systemd.unit(5): `What=`, `Where=`, `Type=`, `Options=`, the
+    /// vault itself derives: the keyring it is for gives those. The class is
+    /// a plain pool; its `What=`, `Where=`, `Type=`, `Options=`, the
     /// dependencies, and the `local-fs.target.wants/` link `[Install]` makes.
     #[test]
     fn the_runtime_vault_is_mounted_from_its_dataset_once_the_pool_is_imported() {
@@ -2718,13 +2728,14 @@ esac
         }
     }
 
+    /// Verifies: REQ-VAULT-64. Technique: partition. Oracle: specification (systemd.unit(5)
+    /// and Q-399 as decided).
+    ///
     /// Q-399 -- on an encrypted pool the runtime vault's dataset
     /// is opened with the early key, so its mount waits for the unit that
-    /// loads it as well as the import. Technique: equivalence partitioning --
-    /// an encrypted pool -- and error guessing: a runtime vault said without
-    /// its pool, and a file where its directory belongs. Oracle:
-    /// systemd.unit(5) -- `Requires=` and `After=` list every unit,
-    /// space-separated -- and Q-399 as decided.
+    /// loads it as well as the import. The cases: an encrypted pool, a
+    /// runtime vault said without its pool, and a file where its directory
+    /// belongs. `Requires=` and `After=` list every unit, space-separated.
     #[test]
     fn on_an_encrypted_pool_the_runtime_vault_waits_for_the_early_key_too() {
         let (_, mount) = runtime_vault(super::EARLY_KEYED);

@@ -504,6 +504,7 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
     assert_eq!(disk::slots(&one), None);
 }
 
+/// Verifies: REQ-BOOT-44, REQ-SIGN-107. Technique: partition. Oracle: specification.
 #[test]
 fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
     // Q-325: the build's moment, in the names alone.
@@ -535,6 +536,8 @@ fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
     }
 }
 
+/// Verifies: REQ-SIGN-107, REQ-BOOT-44. Technique: partition. Oracle: specification (the
+/// paths REQ-BOOT-44 names, the manifest's bytes as given).
 #[test]
 fn a_disk_of_a_machine_that_takes_updates_carries_the_manifest_beside_its_uki() {
     // Decision 0078: no UKI a build lays is without the manifest that
@@ -645,6 +648,7 @@ fn a_system_larger_than_its_slot_is_refused_naming_both_sizes() {
     assert!(said.contains("verity partition"), "{said}");
 }
 
+/// Verifies: REQ-BOOT-44. Technique: scenario. Oracle: reference (qemu-img, partx and mtools).
 #[test]
 #[ignore = "an oracle: needs qemu-img, partx and mtools, and the mechanism stage runs it"]
 fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
@@ -909,6 +913,7 @@ fn what_an_installed_disk_carries_beside_its_uki_is_on_its_esp() {
     }
 }
 
+/// Verifies: REQ-BOOT-88. Technique: scenario. Oracle: reference (mtools).
 #[test]
 #[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
 fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
@@ -1434,6 +1439,7 @@ fn a_member_disk_and_room_beside_another_system_count_in_4096_byte_sectors() {
     );
 }
 
+/// Verifies: REQ-BOOT-44. Technique: scenario. Oracle: reference (sfdisk and mtools).
 #[test]
 #[ignore = "an oracle: needs sfdisk and mtools, and the mechanism stage runs it"]
 fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {

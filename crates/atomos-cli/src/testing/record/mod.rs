@@ -749,6 +749,8 @@ static BEGUN: AtomicU64 = AtomicU64::new(0);
 /// process's recordings it is -- its own, as CTRF's `runId` and every event
 /// of its stream name it.
 fn run_id(started: u64, process: u32) -> String {
+    // Ordering: Relaxed -- a sequence that makes ids unique; the read-modify-write alone
+    // yields distinct values, and no other data is published through it.
     let which = BEGUN.fetch_add(1, Ordering::Relaxed);
     format!("atomos-test-{started}-{process}-{which}")
 }

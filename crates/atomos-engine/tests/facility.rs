@@ -213,6 +213,7 @@ fn an_environment_is_debian_s_root_and_what_its_packages_need_from_the_lock_list
     assert!(refused.0.contains("has no Status"), "{}", refused.0);
 }
 
+/// Verifies: REQ-SIGN-33. Technique: decision-table. Oracle: specification.
 #[test]
 fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else() {
     let name = "zfs-2.4.5.tar.gz";
@@ -286,6 +287,8 @@ fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else(
     );
 }
 
+/// Verifies: REQ-SIGN-33, REQ-SIGN-29. Technique: state-transition, fault-injection, partition.
+/// Oracle: specification (the pin).
 #[test]
 fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_hash() {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
@@ -313,10 +316,9 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
         facility::source(&cache, (&unasked, &unasked), &small_release(), now).expect("kept"),
         b"release"
     );
-    // Requirement: Q-307, every download -- a recipe's source the first
+    // Q-307: every download -- a recipe's source the first
     // that is not Debian's -- from the one cache, `--fresh` included,
-    // checked on every read. Technique: state transition (kept, fresh,
-    // damaged) and fault injection. Oracle: the pin.
+    // checked on every read: kept, fresh, damaged.
     let fresh = cache.clone().fresh();
     assert_eq!(
         facility::source(&fresh, (&unasked, &unasked), &small_release(), now)
@@ -441,7 +443,7 @@ fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
     std::fs::write(directory.join(format!("made-{name}")), format!("{made:?}")).expect("said");
 }
 
-/// Requirement: two builds that ask for one recipe at once build it once --
+/// Two builds that ask for one recipe at once build it once --
 /// the second waits for the key and finds the result kept -- and a builder
 /// killed while it holds the key holds nobody up: the one that waited
 /// builds it. Technique: state transitions across processes of this test
@@ -682,7 +684,7 @@ impl tracing::Subscriber for Listening {
     }
 }
 
-/// Requirement: every recipe is timed whole, whatever module asks -- the
+/// Every recipe is timed whole, whatever module asks -- the
 /// look, the build and the keeping inside the `recipe` span of a command's
 /// timeline -- and a wait for another build's key is no part of it, so a
 /// wait is never counted as building (roadmap M15.49). Technique: state
@@ -802,6 +804,7 @@ fn builds_that_keep_one_key_at_once_leave_one_whole_result_and_nothing_aside() {
     assert_eq!(aside, 0, "nothing left half-written");
 }
 
+/// Verifies: REQ-SIGN-35. Technique: partition. Oracle: specification.
 #[test]
 fn a_build_signs_its_modules_with_its_db_key() {
     let cache = Cache::none();

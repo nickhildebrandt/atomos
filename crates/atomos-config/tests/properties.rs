@@ -28,12 +28,17 @@ use common::projects::{alone, machine, on};
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-PERM-36. Technique: property. Oracle: relation (written octally and read
+    /// back).
+    ///
     /// Every set of bits a file can carry survives being written octally.
     #[test]
     fn octal_notation_round_trips(bits in 0u32..=0o7777) {
         prop_assert_eq!(parse_mode(&format!("{bits:04o}")), Some(bits));
     }
 
+    /// Verifies: REQ-PERM-36. Technique: property. Oracle: specification (octal text alone).
+    ///
     /// The way `ls` prints a mode is not read: one spelling, octal.
     #[test]
     fn symbolic_notation_is_never_read(text in "[-rwxsStT]{9}") {

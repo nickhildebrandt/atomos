@@ -54,6 +54,8 @@ fn limit(to: u64, maximum: Option<u64>) {
     .expect("limited");
 }
 
+/// Verifies: REQ-PERM-114. Technique: fault-injection. Oracle: observation (the client's
+/// socket closed by the bus, read at the client's end).
 #[test]
 fn the_bus_out_of_descriptors_refuses_one_connection_and_goes_on() {
     let before = getrlimit(Resource::Nofile).expect("the limit");

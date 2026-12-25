@@ -174,6 +174,10 @@ impl Ports {
     /// and taken off its line only once it is sent.
     fn line_out(&self, stop: &AtomicBool) {
         let mut held = self.held();
+        // Ordering: Relaxed -- a stop flag that is only polled and publishes no data: on
+        // seeing it the line out only ends, reading nothing the stopper wrote before it.
+        // Ordering: Relaxed -- a stop flag looked for between frames; it publishes no data,
+        // and on seeing it the thread only ends.
         while !stop.load(Ordering::Relaxed) {
             let now = Instant::now();
             let due: Vec<(usize, Vec<u8>)> = held
@@ -218,6 +222,8 @@ fn sending_out(shared: &Ports, port: usize, outgoing: &Receiver<Vec<u8>>, stop: 
     // A card that takes nothing for LOOKING loses the frame; the stop is
     // looked for between frames.
     let mut socket = Uninterrupted::new(&shared.sockets[port], LOOKING);
+    // Ordering: Relaxed -- a stop flag looked for between frames; it publishes no data, and
+    // on seeing it the thread only ends.
     while !stop.load(Ordering::Relaxed) {
         let Ok(frame) = outgoing.recv_timeout(LOOKING) else {
             continue;
@@ -326,6 +332,8 @@ impl Switch {
                     // Looked for at least every LOOKING, for the stop; a
                     // signal never ends a wait sooner.
                     let mut socket = Uninterrupted::new(&shared.sockets[port], LOOKING);
+                    // Ordering: Relaxed -- a stop flag that is only polled and publishes no
+                    // data: on seeing it the port only ends, reading nothing written before it.
                     while !stop.load(Ordering::Relaxed) {
                         let Ok(length) = socket.received(|socket| socket.recv(&mut frame)) else {
                             continue;
@@ -368,6 +376,8 @@ impl Switch {
 
 impl Drop for Switch {
     fn drop(&mut self) {
+        // Ordering: Relaxed -- a stop flag that publishes no data: the workers that poll it
+        // only end, reading nothing written here before it; `join` below synchronises.
         self.stop.store(true, Ordering::Relaxed);
         {
             // Under the line's lock, so that the line out is either before

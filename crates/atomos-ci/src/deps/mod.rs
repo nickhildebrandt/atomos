@@ -904,6 +904,7 @@ mod tests {
     use super::{Said, debian, last_error, metadata};
     use crate::run::Outcome;
 
+    /// Verifies: REQ-DEP-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_c_library_compiled_of_its_own_is_found() {
         // Partition: a -sys crate vendored; zstd-sys with and without
@@ -979,6 +980,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DEP-7. Technique: partition. Oracle: specification.
     #[test]
     fn a_tool_that_stopped_is_quoted_by_its_last_error() {
         // Partition: an error line before a help line; no error line; nothing.

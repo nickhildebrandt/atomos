@@ -271,6 +271,8 @@ pub fn written(fingerprint: &[u8; 32], signed: &Signed) -> Vec<u8> {
 mod tests {
     use super::{Signed, extend, of_the_release, policy, stub_version, written};
 
+    /// Verifies: REQ-BOOT-117. Technique: partition. Oracle: reference (the value
+    /// `systemd-measure` gave).
     #[test]
     fn the_stub_s_measurements_give_systemd_measure_s_value() {
         // What systemd-measure gave for PCR 11 of a kernel `kernel`, an
@@ -293,6 +295,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-87. Technique: partition. Oracle: reference (`systemd-measure`'s `pol`
+    /// and a software TPM's value).
     #[test]
     fn the_policy_of_a_pcr_is_tpm2_s_policy_pcr_digest_of_it() {
         // systemd-measure's `pol` for PCR 11 holding this value -- the same
@@ -319,6 +323,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-78, REQ-BOOT-118. Technique: partition, syntax. Oracle: specification
+    /// (systemd 257's `.sdmagic`).
     #[test]
     fn a_stub_is_known_by_the_release_its_magic_names() {
         // Debian's, as `strings` reads it off systemd-boot-efi 257.13.
@@ -345,6 +351,8 @@ mod tests {
         assert_eq!(stub_version(&[0xff, 0xfe]), None);
     }
 
+    /// Verifies: REQ-BOOT-117, REQ-SIGN-87. Technique: partition. Oracle: specification
+    /// (`systemd-measure`'s short JSON).
     #[test]
     fn what_pcrsig_carries_is_systemd_measure_s_short_json() {
         let written = written(

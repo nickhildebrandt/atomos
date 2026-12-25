@@ -1603,6 +1603,7 @@ mod tests {
         assert!(said[0].1.contains("approved by nick and anna:"), "{said:?}");
     }
 
+    /// Verifies: REQ-UPDATE-95. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_pass_below_half_a_limit_says_nothing_and_one_at_half_says_so() {
         let quiet = Passed {
@@ -1661,6 +1662,8 @@ mod tests {
         assert!(said[0].1.contains("approved by nick and anna:"), "{said:?}");
     }
 
+    /// Verifies: REQ-UPDATE-95, REQ-UPDATE-98, REQ-UPDATE-102. Technique: partition.
+    /// Oracle: specification.
     #[test]
     fn a_block_says_how_it_is_released_and_only_what_else_there_is() {
         let blocked = Blocked {
@@ -1738,10 +1741,10 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0067 -- the program is started in a mode by
+    /// Decision 0067 -- the program is started in a mode by
     /// its words alone, each mode by words no other takes, each word its
-    /// starter gives handed to it. Technique: each mode's words, those it
-    /// names given as a starter gives them, and each one short. Oracle: the
+    /// starter gives handed to it. The cases: each mode's words, those it
+    /// names given as a starter gives them, and each one short; decided by the
     /// list itself, which no two modes may share an argument list of.
     #[test]
     fn each_mode_is_started_by_its_own_words_and_hands_on_what_is_given() {
@@ -1782,14 +1785,15 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0078 -- where whether the version that runs
+    /// Verifies: REQ-UPDATE-78. Technique: partition, fault-injection.
+    /// Oracle: specification (systemd.service(5) `ExecCondition=`: 1 to 254 skip, 255 fails;
+    /// sd-daemon(3) `<1>`, `SD_ALERT`).
+    ///
+    /// Decision 0078 -- where whether the version that runs
     /// is marked good cannot be said, the raise's unit fails, said at an
     /// alert's priority, and the minimum is not raised; marked good or not
     /// counted, it is; on trial -- a try left or none -- or marked bad, it
-    /// skips, unsaid. Technique: equivalence partitioning over every state
-    /// of the boot on trial and its two faults. Oracle: systemd.service(5)
-    /// (`ExecCondition=`: 1 to 254 skip, 255 fails) and sd-daemon(3)
-    /// (`<1>`, `SD_ALERT`).
+    /// skips, unsaid. Every state of the boot on trial and its two faults.
     #[test]
     fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
         use atomos_init::esp::trial::Trial;
@@ -1835,6 +1839,7 @@ mod tests {
         assert_eq!(Priority::Alert.to_string(), "<1>");
     }
 
+    /// Verifies: REQ-UPDATE-130. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_push_whose_stream_cannot_be_held_ends_one() {
         // A process with too many files open: what dup(2) says of the

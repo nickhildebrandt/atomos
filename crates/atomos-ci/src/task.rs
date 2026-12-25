@@ -2146,6 +2146,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-369, REQ-CI-370, REQ-CI-371. Technique: decision-table. Oracle:
+    /// specification.
     #[test]
     fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
         let output = Output::new(false);
@@ -2197,11 +2199,12 @@ mod tests {
         assert_eq!(status(&strict, &ended, &quiet, 0), code(1));
     }
 
-    /// Verifies: REQ-CI-603, REQ-CI-604. Technique: decision table over a
-    /// run's outcomes -- a quarantined job beside a skip, alone, in a
-    /// strict run, and two failures at once. Oracle: 0259 §9 (a
-    /// quarantined failure exits 2, never 0, counted apart from a skip)
-    /// and CONTRIBUTING §10's exit codes.
+    /// Verifies: REQ-CI-603, REQ-CI-604, REQ-CI-370. Technique: decision-table. Oracle:
+    /// specification (decision 0259 section 9: a quarantined failure exits 2, never 0, counted
+    /// apart from a skip; CONTRIBUTING section 10's exit codes).
+    ///
+    /// The table, over a run's outcomes: a quarantined job beside a skip,
+    /// alone, in a strict run, and two failures at once.
     #[test]
     fn a_quarantined_job_exits_2_counted_apart_and_every_failure_is_said() {
         let output = Output::new(false);
@@ -2234,11 +2237,12 @@ mod tests {
         assert_eq!(Outcome::Quarantined(Vec::new()).failure(), None);
     }
 
-    /// Verifies: REQ-CI-604, REQ-CI-603. Technique: decision table of a
-    /// run's summary -- two jobs failed in a run that kept going, then a
-    /// skip beside a job in quarantine. Oracle: archreview-r27 point 5
-    /// (with `--keep-going` every failure is said) and 0259 §9 (a
-    /// quarantined failure counted apart from a skip).
+    /// Verifies: REQ-CI-604, REQ-CI-603, REQ-CI-371, REQ-CI-376. Technique: decision-table.
+    /// Oracle: specification (archreview-r27 point 5: with `--keep-going` every failure is
+    /// said; decision 0259 section 9: a quarantined failure counted apart from a skip).
+    ///
+    /// The table, of a run's summary: two jobs failed in a run that kept
+    /// going, then a skip beside a job in quarantine.
     #[test]
     fn every_failure_is_said_and_a_skip_and_a_quarantine_each_have_their_section() {
         let whole = planned(&Asked::default());
@@ -2325,10 +2329,10 @@ mod tests {
         assert_eq!(status(&unread, 15), code(143));
     }
 
-    // Requirement: a run whose driver cannot find its own program, which
+    // A run whose driver cannot find its own program, which
     // its jobs of its own run as, fails before any job, naming it (review
-    // finding 7 of 2026-12-23), as the reaper does. Technique: error
-    // guessing (no /proc in a sandbox). Oracle: the error's words.
+    // finding 7 of 2026-12-23), as the reaper does. The fault: no /proc in
+    // a sandbox. Decided by the error's words.
     #[test]
     fn a_driver_that_cannot_find_its_own_program_fails_naming_it() {
         let lost = super::found(Err(std::io::Error::from(std::io::ErrorKind::NotFound)));
@@ -2340,11 +2344,11 @@ mod tests {
         assert_eq!(super::found(Ok(here.clone())).ok(), Some(here));
     }
 
-    // Requirement: the driver's own jobs are programs whose status says
+    // The driver's own jobs are programs whose status says
     // how they came out (crate::run): a pass 0, a failure 1 with its reason
-    // said, an end the run asked for 128 and its signal. Technique:
-    // partition over the outcomes. Oracle: the status every job of the run
-    // is read by (crate::run's outcome of a program).
+    // said, an end the run asked for 128 and its signal. The classes: the
+    // outcomes. Decided by the status every job of the run is read by
+    // (crate::run's outcome of a program).
     #[test]
     fn a_job_of_the_driver_s_own_ends_with_the_status_of_its_outcome() {
         let output = Output::new(false);
@@ -2387,11 +2391,11 @@ mod tests {
         );
     }
 
-    // Requirement: a job of the driver's own is told the run it is a job
+    // A job of the driver's own is told the run it is a job
     // of by the run's environment, and runs only within one (decision
-    // 0200; every job a program). Technique: equivalence partitions (a
-    // run's variables, one missing, a tier that is none). Oracle: the
-    // variables the run sets (crate::task's pipeline).
+    // 0200; every job a program). The classes: a run's variables, one
+    // missing, a tier that is none. Decided by the variables the run sets
+    // (crate::task's pipeline).
     #[test]
     fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
         let run = |tier: &str, strict: Option<&str>| {
@@ -2479,6 +2483,7 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-CI-352, REQ-CI-604. Technique: syntax. Oracle: specification.
     #[test]
     fn the_command_line_reads_as_the_script_read_it() {
         assert_eq!(read(&[]), Ok(Command::Run(Asked::default())));
@@ -2614,6 +2619,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-352. Technique: syntax. Oracle: specification.
     #[test]
     fn a_misused_command_line_is_named() {
         let said = |words: &[&str]| read(words).map_err(|error| atomos_error::said(&error));
@@ -2853,15 +2859,15 @@ mod tests {
     /// Out of rustfmt's form, and of rule 24's order.
     const UNFORMED: &str = "#[derive(Clone, Debug)]\nstruct   S ;\n";
 
-    /// Verifies: REQ-CI-28. Technique: breakers, each a symbolic link the
-    /// working tree holds among a crate's sources whatever its name, red
-    /// without the fix -- a directory of modules linked out of the
-    /// repository (`mod part;`), and a file no `.rs` names that a `#[path]`
-    /// module is, both not yet tracked; one that Git ignores; the tracked
-    /// link to a Rust file.
-    /// Oracle: specification -- the fix ends in 1 naming the link, and
-    /// neither it nor rustfmt, which is not started, writes what the link
-    /// points at.
+    /// Verifies: REQ-CI-28. Technique: partition. Oracle: specification (the fix ends in 1
+    /// naming the link, and neither it nor rustfmt, which is not started, writes what the
+    /// link points at).
+    ///
+    /// The partition: each a symbolic link the working tree holds among a
+    /// crate's sources whatever its name, red without the fix -- a directory
+    /// of modules linked out of the repository (`mod part;`), and a file no
+    /// `.rs` names that a `#[path]` module is, both not yet tracked; one that
+    /// Git ignores; the tracked link to a Rust file.
     #[test]
     fn the_fix_writes_through_no_linked_module_and_starts_no_rustfmt() {
         for (lib, link, target) in [
@@ -2914,13 +2920,14 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-28. Technique: equivalence partitioning over where
-    /// the link stands, a fault each -- a tracked crate's source directory
-    /// (beneath the crates' place), the crates' place itself, and the
-    /// directory above the fuzz targets' place -- replaced in the working
-    /// tree by a link to a directory outside the repository that holds a
-    /// file out of order. Oracle: specification -- the fix fails naming the
-    /// link, and writes nothing beneath it.
+    /// Verifies: REQ-CI-28. Technique: partition. Oracle: specification (the fix fails
+    /// naming the link, and writes nothing beneath it).
+    ///
+    /// The partition, over where the link stands, a fault each -- a tracked
+    /// crate's source directory (beneath the crates' place), the crates' place
+    /// itself, and the directory above the fuzz targets' place -- replaced in
+    /// the working tree by a link to a directory outside the repository that
+    /// holds a file out of order.
     #[test]
     fn the_fix_writes_beneath_no_linked_parent_of_a_tracked_file() {
         for (link, inside) in [

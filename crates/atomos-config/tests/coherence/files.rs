@@ -142,6 +142,7 @@ fn a_file_outside_every_mount_point_is_accepted() {
     "});
 }
 
+/// Verifies: REQ-PERM-36. Technique: partition. Oracle: specification.
 #[test]
 fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
     for mode in ["0644", "0755", "0600", "1777"] {
@@ -151,6 +152,7 @@ fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
     }
 }
 
+/// Verifies: REQ-PERM-36. Technique: partition. Oracle: specification.
 #[test]
 fn an_explicit_setuid_mode_is_permitted() {
     // Reversed deliberately. The danger is the *inherited* bit, which reaches

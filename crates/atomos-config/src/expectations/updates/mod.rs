@@ -1332,6 +1332,9 @@ mod tests {
             .unwrap_or_else(|| panic!("no claim {id}"))
     }
 
+    /// Verifies: REQ-UPDATE-68, REQ-UPDATE-78, REQ-UPDATE-85. Technique: partition.
+    /// Oracle: specification (the counter at `0x01A70001`, the record at `0x01A70002`, each
+    /// held to the count of the version's day).
     #[test]
     fn the_floor_claims_read_the_tpm_until_the_raise_ended_under_its_timeout() {
         // The review of 2026-12-16 (finding 12): no wait of the claim's
@@ -1370,6 +1373,9 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-78, REQ-UPDATE-85. Technique: boundary, partition. Oracle:
+    /// specification (the count 347 of 2026-12-13; a day short, a day ahead and none read
+    /// refused).
     #[test]
     #[ignore = "an oracle: needs timeout, bash, sh, date, od, tr, cat, grep and tail, and the mechanism stage runs it"]
     fn the_floor_claim_holds_where_the_counter_is_the_day_of_the_version_that_runs() {
@@ -1462,6 +1468,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-78. Technique: state-transition, boundary. Oracle: specification
+    /// (judged once the raise ended, or once its wait passed on the boot clock).
     #[test]
     #[ignore = "an oracle: needs timeout, bash, sh, date, od, tr, cat, grep, tail and sleep, and the mechanism stage runs it"]
     fn the_floor_claim_asks_until_the_raise_ended_or_its_wait_passed_and_judges_once_more() {
@@ -1558,6 +1566,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-78, REQ-UPDATE-85. Technique: decision-table. Oracle:
+    /// specification (no clock set, nothing raised: each half as read at boot).
     #[test]
     #[ignore = "an oracle: needs timeout, bash, sh, date, od, tr, cat, grep and tail, and the mechanism stage runs it"]
     fn a_minimum_nothing_could_raise_holds_where_it_is_still_as_read_at_boot() {
@@ -1665,6 +1675,9 @@ mod tests {
         assert!(!held, "{told}");
     }
 
+    /// Verifies: REQ-UPDATE-78, REQ-UPDATE-85. Technique: partition. Oracle: specification
+    /// (each half held to what was read at boot where nothing can set the clock, and not
+    /// where something can).
     #[test]
     fn a_machine_whose_clock_nothing_can_set_is_claimed_as_it_is() {
         // An installation on a network the internet is not on, with no time
@@ -1833,6 +1846,8 @@ mod tests {
         assert!(!renamed.exists() && !instead.exists() && !index.exists());
     }
 
+    /// Verifies: REQ-UPDATE-58. Technique: partition. Oracle: specification (the target
+    /// after every check it requires).
     #[test]
     #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
     fn the_ordering_claim_holds_where_the_target_is_after_every_check() {
@@ -1891,6 +1906,9 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-UPDATE-59, REQ-UPDATE-60. Technique: decision-table. Oracle:
+    /// specification (`OnFailure=` names the fallback, and no restart through the failed
+    /// state).
     #[test]
     #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
     fn the_fall_back_claim_holds_where_every_check_starts_the_fallback_for_good() {
@@ -1936,6 +1954,8 @@ mod tests {
         assert!(!held && said.contains("requires nothing"), "{said}");
     }
 
+    /// Verifies: REQ-UPDATE-55. Technique: partition. Oracle: specification
+    /// (`systemd-bless-boot status`, asked under a timeout).
     #[test]
     fn the_blessed_claim_waits_under_a_timeout_the_daemon_waits_out() {
         let argv = blessed(&ON_THE_MACHINE);
@@ -2030,6 +2050,8 @@ mod tests {
         (out.status.success(), said, questions_at(&at.join("asked")))
     }
 
+    /// Verifies: REQ-UPDATE-55. Technique: state-transition, boundary. Oracle: specification
+    /// (still counted when the wait passed on the boot clock, asked once more after it).
     #[test]
     #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
     fn the_blessed_claim_asks_until_its_wait_passed_on_the_boot_clock_and_once_more_after() {
@@ -2058,6 +2080,8 @@ mod tests {
         assert_eq!((questions.len(), said.as_str()), (2, ""));
     }
 
+    /// Verifies: REQ-UPDATE-55. Technique: partition. Oracle: specification (`clean`, or
+    /// `good` once marked, its UKI under its own name).
     #[test]
     #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
     fn the_blessed_claim_holds_where_the_boot_is_good_or_clean_and_its_uki_is_named_for_it() {
@@ -2071,6 +2095,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-55. Technique: partition, fault-injection. Oracle: specification
+    /// (still counted with what failed, `bad`, no UKI of its name, no version).
     #[test]
     #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
     fn the_blessed_claim_says_which_state_or_file_it_found_where_it_does_not_hold() {
@@ -2355,6 +2381,9 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-6, REQ-UPDATE-141. Technique: partition. Oracle: specification
+    /// (nothing of a push's where no network is named; the writer in a network namespace of
+    /// its own, reaching its slot's two partitions alone).
     #[test]
     fn a_machine_that_takes_updates_claims_its_writer_confined() {
         let mut config = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
@@ -2443,6 +2472,8 @@ mod tests {
         assert_eq!(claims.len(), 25 + Class::ALL.len());
     }
 
+    /// Verifies: REQ-UPDATE-60. Technique: partition. Oracle: specification (every check's
+    /// `OnFailure=` names the fallback unit).
     #[test]
     fn every_check_is_claimed_to_start_the_fallback_where_it_fails_for_good() {
         let config = receiving();
@@ -2472,6 +2503,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-85. Technique: partition. Oracle: specification (the record at
+    /// `0x01A70002`, written under PCR 7's policy, held to the version's day).
     #[test]
     fn the_record_is_claimed_and_broken_whichever_way_it_holds() {
         let claims = super::derive(&receiving());
@@ -2523,6 +2556,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-149. Technique: partition. Oracle: specification (the hardware
+    /// unit's record at `/run/atomos-update-hardware/inventory`, a breaker for each reader).
     #[test]
     fn the_hardware_is_claimed_held_to_what_runs_with_a_breaker_for_each_reader() {
         let claims = super::derive(&receiving());

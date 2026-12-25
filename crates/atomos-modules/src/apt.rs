@@ -1740,6 +1740,7 @@ mod tests {
         assert!(image.exists("/etc/stray"));
     }
 
+    /// Verifies: REQ-LOGIN-141. Technique: partition. Oracle: specification.
     #[test]
     fn a_log_file_no_package_ships_is_taken_out_and_the_rest_stays() {
         let mut image = Rootfs::new();

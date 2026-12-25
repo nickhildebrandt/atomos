@@ -250,6 +250,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-357. Technique: state-transition. Oracle: specification.
     #[test]
     fn two_jobs_never_build_into_one_directory_at_once() {
         let mut allotment = Allotment::new(64, 128 * GIB);
@@ -281,6 +282,7 @@ mod tests {
         assert_eq!(allotment, Allotment::new(64, 128 * GIB));
     }
 
+    /// Verifies: REQ-CI-356. Technique: decision-table, boundary. Oracle: specification.
     #[test]
     fn a_job_fits_by_its_cores_its_memory_and_the_tests_turn() {
         let mut allotment = Allotment::new(8, 16 * GIB);
@@ -307,6 +309,7 @@ mod tests {
         assert!(allotment.fits(&need(1, 1, true)));
     }
 
+    /// Verifies: REQ-CI-356. Technique: partition. Oracle: specification.
     #[test]
     fn a_job_larger_than_the_machine_runs_alone() {
         let mut allotment = Allotment::new(4, 2 * GIB);
@@ -329,6 +332,8 @@ mod tests {
             .expect("asked")
     }
 
+    /// Verifies: REQ-CI-355. Technique: state-transition. Oracle: observation (the jobserver's
+    /// count, three tokens in all).
     #[test]
     fn tokens_are_handed_out_whole_once_they_arrived() {
         let jobserver = jobserver::Client::new(3).expect("a jobserver");
@@ -342,10 +347,11 @@ mod tests {
         assert_eq!((again.held(), one.held()), (2, 1));
     }
 
-    /// Boundary value of the wait: a token that does not arrive within the
-    /// bound is none, and the request made for it is answered once the
-    /// token is given back (oracle: the jobserver's count, one token in
-    /// all).
+    /// Verifies: REQ-CI-355. Technique: boundary. Oracle: observation (the jobserver's count,
+    /// one token in all).
+    ///
+    /// A token that does not arrive within the bound is none, and the
+    /// request made for it is answered once the token is given back.
     #[test]
     fn tokens_that_do_not_arrive_within_the_bound_are_none() {
         let jobserver = jobserver::Client::new(1).expect("a jobserver");
@@ -363,6 +369,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-356, REQ-CI-357. Technique: property. Oracle: invariant.
         #[test]
         fn the_allotment_never_holds_more_than_the_machine_beside_a_running_job(
             jobs in proptest::collection::vec(

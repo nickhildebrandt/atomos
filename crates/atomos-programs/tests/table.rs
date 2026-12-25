@@ -925,6 +925,8 @@ struct Scratch(PathBuf);
 impl Scratch {
     fn new() -> Self {
         static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        // Ordering: Relaxed -- a sequence that only makes the directories' names unique;
+        // nothing else is published through it.
         let at = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
             "programs-{}-{}",
             std::process::id(),

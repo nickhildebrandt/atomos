@@ -254,11 +254,12 @@ fn verifies(signed: &Path, signature: &Path, pem: &Path) -> bool {
         .success()
 }
 
+/// Verifies: REQ-SIGN-128, REQ-SIGN-130. Technique: scenario. Oracle: reference (openssl
+/// pkeyutl and sha256sum, apart from the signer's own check).
 #[test]
 fn a_release_both_builders_agree_on_is_signed_by_both_halves_over_the_bytes_compared() {
-    // Specification, decision 0115 §2: compared, attested, signed on
-    // equality alone; each signature verified by its public half (an
-    // oracle: openssl, apart from the signer's own check).
+    // Decision 0115 §2: compared, attested, signed on equality alone;
+    // each signature verified by its public half.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (root, commit) = repository(directory.path(), Some(ROOTED));
     let listed = entries(&[(PACKAGE, A), (BILL, B)]);
@@ -284,7 +285,7 @@ fn a_release_both_builders_agree_on_is_signed_by_both_halves_over_the_bytes_comp
     );
     // CHECKS.txt (the coordinator's ruling (c)): the commit, both builders,
     // the stage-3 run, and each statement, published beside it, by the
-    // SHA-256 sha256sum gives of the file published -- an oracle of its own.
+    // SHA-256 sha256sum gives of the file published.
     let checks = fs::read_to_string(answer.join(CHECKS)).expect("CHECKS.txt");
     for (host, said) in [("atomos-build4", &first), ("router", &second)] {
         let published = answer.join(format!("provenance.{host}.json"));
@@ -434,9 +435,10 @@ fn a_commit_that_still_ships_a_makeshift_is_held_though_both_agree() {
     }
 }
 
+/// Verifies: REQ-SIGN-129. Technique: metamorphic. Oracle: relation.
 #[test]
 fn a_single_changed_byte_in_any_artefact_s_sum_is_refused_naming_that_artefact_with_its_evidence() {
-    // Metamorphic, each artefact in turn; the refusal and diffoscope's
+    // Each artefact in turn; the refusal and diffoscope's
     // fate kept beside the exchange (decision 0115 §3).
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (root, commit) = repository(directory.path(), Some(ROOTED));
@@ -472,6 +474,7 @@ fn a_single_changed_byte_in_any_artefact_s_sum_is_refused_naming_that_artefact_w
     }
 }
 
+/// Verifies: REQ-SIGN-129. Technique: partition. Oracle: specification.
 #[test]
 fn an_artefact_missing_or_extra_on_one_side_is_refused_naming_it_and_its_builder() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -504,6 +507,7 @@ fn an_artefact_missing_or_extra_on_one_side_is_refused_naming_it_and_its_builder
     }
 }
 
+/// Verifies: REQ-SIGN-128. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn statements_that_do_not_attest_the_commit_or_name_one_builder_twice_are_refused() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -622,6 +626,7 @@ fn a_builder_s_file_beyond_the_longest_is_refused_unread() {
     }
 }
 
+/// Verifies: REQ-SIGN-126. Technique: partition. Oracle: specification.
 #[test]
 fn a_signature_by_a_key_that_is_not_the_project_s_is_refused_by_the_lane() {
     // The TPM holds another key than the public halves the repository
@@ -718,9 +723,10 @@ fn handed(exchange: &Path, commit: &str, first: &[Entry], second: &[Entry]) {
     }
 }
 
+/// Verifies: REQ-SIGN-128. Technique: state-transition. Oracle: specification.
 #[test]
 fn the_signer_compares_for_itself_and_signs_nothing_it_was_not_given_to_compare() {
-    // State transitions of the seam: no request, a request refused for a
+    // The seam's states: no request, a request refused for a
     // difference, for a commit that is none, for a half not opened.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (credentials, _) = key(directory.path(), "release");
@@ -824,11 +830,12 @@ fn one_exchange_signs_twice_in_a_row_with_a_refusal_between() {
     }
 }
 
+/// Verifies: REQ-SIGN-128. Technique: metamorphic. Oracle: relation.
 #[test]
 fn checks_txt_is_the_same_bytes_for_the_same_request_and_nothing_where_one_thing_differs() {
-    // Invariant (the coordinator's ruling (c)): the same inputs give the
-    // same CHECKS.txt; metamorphic: one changed digest, commit or builder
-    // writes nothing and signs nothing.
+    // The coordinator's ruling (c): the same inputs give the same
+    // CHECKS.txt; one changed digest, commit or builder writes nothing and
+    // signs nothing.
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let (credentials, _) = key(directory.path(), "release");
     let commit = "0123456789abcdef0123456789abcdef01234567";
@@ -907,14 +914,14 @@ proptest! {
     // among them: sixteen cases keep the property within seconds.
     #![proptest_config(atomos_testkit::properties::with_cases(16))]
 
+    /// Verifies: REQ-SIGN-128. Technique: property. Oracle: invariant (signed exactly where
+    /// the two lists are the same bytes, and then those bytes).
     #[test]
     fn what_the_signer_signs_is_exactly_the_list_both_builders_wrote(
         first in lists(),
         second in lists(),
         same in proptest::bool::ANY,
     ) {
-        // Invariant: signed exactly where the two lists are the same
-        // bytes, and then the signed bytes are those bytes.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let (credentials, keys) = key(directory.path(), "release");
         let second = if same { first.clone() } else { second };
@@ -941,6 +948,8 @@ proptest! {
     }
 }
 
+/// Verifies: REQ-SIGN-127. Technique: scenario. Oracle: observation (swtpm through
+/// systemd-creds).
 #[test]
 fn a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_nothing() {
     // The seam as the laptop holds it: each private half sealed to a TPM
@@ -1037,9 +1046,10 @@ fn a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_n
     ));
 }
 
+/// Verifies: REQ-SIGN-127. Technique: exhaustive. Oracle: specification.
 #[test]
 fn the_signer_s_unit_opens_each_half_the_signer_reads_and_starts_it_on_the_lane_s_request() {
-    // Specification: the unit and the program name the same credentials,
+    // The unit and the program name the same credentials,
     // the same exchange directory and the request the lane moves into it.
     let jobs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/jobs");
     let read = |name: &str| fs::read_to_string(jobs.join(name)).expect("the unit");
@@ -1105,6 +1115,7 @@ fn the_signer_s_unit_opens_each_half_the_signer_reads_and_starts_it_on_the_lane_
     assert_eq!(values(&kept, "MemoryMax="), ["8G"]);
 }
 
+/// Verifies: REQ-SIGN-128. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_signer_that_refuses_is_said_by_the_lane_and_an_answer_of_another_list_is_refused() {
     // The lane trusts no answer: the signer's refusal is said as its own,

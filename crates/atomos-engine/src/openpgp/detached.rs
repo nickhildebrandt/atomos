@@ -108,6 +108,7 @@ fn armoured(signature: &[u8]) -> Result<Vec<u8>, Error> {
 mod tests {
     use super::{armoured, binary};
 
+    /// Verifies: REQ-SIGN-21. Technique: syntax. Oracle: specification.
     #[test]
     fn a_signature_is_its_armour_alone() {
         let armour = "-----BEGIN PGP SIGNATURE-----\n\nZm9v\n-----END PGP SIGNATURE-----\n";
@@ -127,6 +128,8 @@ mod tests {
         assert!(armoured(&[0xff, 0xfe]).is_err(), "not text");
     }
 
+    /// Verifies: REQ-SIGN-21. Technique: partition.
+    /// Oracle: specification (RFC 9580, 4.2: a packet's first bit is set).
     #[test]
     fn a_signature_is_binary_by_its_first_byte_alone() {
         assert!(binary(&[0xc2, 0x00]), "a packet in the current framing");

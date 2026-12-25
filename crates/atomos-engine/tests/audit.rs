@@ -222,6 +222,7 @@ fn a_link_carries_no_identity() {
 
 // --- what anybody may write to -----------------------------------------
 
+/// Verifies: REQ-PERM-39. Technique: partition. Oracle: specification.
 #[test]
 fn a_file_anybody_may_write_to_is_refused() {
     let mut entries = std::collections::BTreeMap::new();
@@ -238,6 +239,7 @@ fn a_file_anybody_may_write_to_is_refused() {
     assert_eq!(mode, 0o666);
 }
 
+/// Verifies: REQ-PERM-39. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
     // 1777 is the one case where world-write is right: anybody may create and
@@ -266,6 +268,7 @@ fn a_shared_temporary_directory_says_so_with_the_sticky_bit() {
     );
 }
 
+/// Verifies: REQ-PERM-39. Technique: partition. Oracle: specification.
 #[test]
 fn a_symbolic_link_is_not_a_thing_with_a_mode() {
     // Every symbolic link is 0777 on Linux and the kernel reads the permissions
@@ -1039,6 +1042,7 @@ fn accounted(path: &str, entry: Entry) -> Rootfs {
     Rootfs::seeded(entries).expect("a tree the image can hold")
 }
 
+/// Verifies: REQ-PERM-40. Technique: partition. Oracle: specification.
 #[test]
 fn every_owner_is_root_or_an_account_and_a_group_the_image_defines() {
     // M15.6: an owner the image does not define is given to whichever
@@ -1097,6 +1101,7 @@ fn what_is_left_behind(files: &[(&str, &str)]) -> Option<(String, String)> {
 const WRITTEN: &str = "/etc/systemd/system";
 const SHIPPED: &str = "/usr/lib/systemd/system";
 
+/// Verifies: REQ-PERM-24. Technique: decision-table, syntax. Oracle: specification.
 #[test]
 fn a_user_of_the_moment_that_may_leave_something_behind_is_refused() {
     let site = format!("{WRITTEN}/site.service");
@@ -1172,6 +1177,7 @@ fn a_user_of_the_moment_that_may_leave_something_behind_is_refused() {
     assert!(said.contains("the next such service it starts"), "{said}");
 }
 
+/// Verifies: REQ-PERM-24. Technique: decision-table, syntax. Oracle: specification.
 #[test]
 fn a_user_of_the_moment_that_leaves_nothing_behind_is_let_through() {
     let site = format!("{WRITTEN}/site.service");
@@ -1233,6 +1239,7 @@ fn a_user_of_the_moment_that_leaves_nothing_behind_is_let_through() {
     );
 }
 
+/// Verifies: REQ-PERM-25. Technique: decision-table, syntax. Oracle: specification.
 #[test]
 fn a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused() {
     // The keyring takes a process of root's in the unit for systemd setting
@@ -1308,15 +1315,18 @@ fn a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused() {
     assert!(audit::who_the_services_run_as(&elsewhere).is_ok());
 }
 
-/// Verifies: STD-SEC-77. Requirement: a unit that loads a credential from
+/// Verifies: STD-SEC-77. Technique: partition. Oracle: specification (systemd's own
+/// reading of a unit).
+///
+/// A unit that loads a credential from
 /// a keyring starts after the keyring's unit, so the credential is
-/// there when it is asked for (decision 0033). Technique: partition --
+/// there when it is asked for (decision 0033). The cases go
 /// by the giver (the keyring, the early unlock, a file), by the setting
 /// (`LoadCredential=`, `LoadCredentialEncrypted=`), by where `After=` is
 /// said (the unit, a drop-in, nowhere, the wrong giver) and by the unit
-/// (a machine's, a template, a package's). Oracle: systemd's own reading
-/// -- `After=` is a list every section of the unit and its drop-ins add
-/// to, and a template is read as each of its instances will be.
+/// (a machine's, a template, a package's). `After=` is a list every
+/// section of the unit and its drop-ins add to, and a template is read
+/// as each of its instances will be.
 #[test]
 fn a_unit_given_a_credential_by_a_keyring_is_ordered_after_it() {
     let keyring = "/run/atomos-keyring/give";
@@ -1412,8 +1422,9 @@ fn a_unit_given_a_credential_by_a_keyring_is_ordered_after_it() {
     }
 }
 
-/// Verifies: STD-SEC-77. Technique: one case through the whole audit.
-/// Oracle: the refusal's own sentence names the line that ends it, and
+/// Verifies: STD-SEC-77. Technique: scenario. Oracle: specification.
+///
+/// One case through the whole audit: the refusal's own sentence names the line that ends it, and
 /// the finished image is asked the rule as a module's test asks it.
 #[test]
 fn a_build_refuses_a_unit_given_a_credential_before_its_keyring_and_says_what_orders_it() {
@@ -1571,6 +1582,7 @@ fn a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own() 
     ));
 }
 
+/// Verifies: REQ-PERM-24. Technique: partition. Oracle: specification.
 #[test]
 fn the_finished_image_is_asked_who_its_services_run_as() {
     // The rules run as part of the audit of the whole tree.
@@ -1586,6 +1598,8 @@ fn the_finished_image_is_asked_who_its_services_run_as() {
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-PERM-24. Technique: property. Oracle: invariant.
+    ///
     /// Whatever a unit file and a drop-in over it say -- a package's are
     /// read as they come -- the rules of who a service runs as answer, and
     /// never panic; and a unit that says why it leaves nothing behind is
@@ -1685,6 +1699,7 @@ fn a_state_directory_the_state_model_does_not_know_is_refused() {
     );
 }
 
+/// Verifies: REQ-PERM-154. Technique: decision-table. Oracle: specification.
 #[test]
 fn the_unit_of_a_kept_place_keeps_it_as_the_state_model_writes_it() {
     // Decision 0094, and the review of 2026-12-16, finding 9: the place's
@@ -1833,6 +1848,7 @@ fn the_kiosk_s_login_is_refused_beside_any_other_session_on_a_console() {
     );
 }
 
+/// Verifies: REQ-PERM-154. Technique: decision-table. Oracle: specification.
 #[test]
 fn the_unit_of_a_place_it_never_waits_for_reaches_it_by_a_path_it_may_write() {
     // Decision 0094, amended for the clock's saved time (decision 0207):

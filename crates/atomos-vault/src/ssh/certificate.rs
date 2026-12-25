@@ -395,6 +395,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-220, REQ-VAULT-229. Technique: partition. Oracle: relation.
     #[test]
     fn an_issued_certificate_reads_back_as_issued_and_names_its_authority() {
         let authority = HostAuthority::made().expect("an authority");
@@ -473,6 +474,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-229. Technique: syntax. Oracle: specification.
     #[test]
     fn a_certificate_cut_short_at_any_field_is_refused_saying_so() {
         let authority = HostAuthority::made().expect("an authority");
@@ -490,6 +492,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-249. Technique: partition. Oracle: specification.
     #[test]
     fn a_machine_without_randomness_issues_nothing_and_says_why() {
         // What OpenSSL says, as the cryptography passes it on.
@@ -515,6 +518,7 @@ mod tests {
         assert_ne!(first.to_string(), second.to_string());
     }
 
+    /// Verifies: REQ-VAULT-220. Technique: partition. Oracle: specification.
     #[test]
     fn a_certificate_for_no_name_or_a_name_that_is_no_principal_is_not_issued() {
         let authority = HostAuthority::made().expect("an authority");
@@ -532,6 +536,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-229, REQ-VAULT-14. Technique: syntax. Oracle: specification.
     #[test]
     fn a_line_that_is_no_certificate_is_refused_saying_why() {
         assert!(refused("ssh-ed25519-cert-v01@openssh.com").contains("not two words"));
@@ -602,6 +607,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-229. Technique: syntax. Oracle: specification.
     #[test]
     fn each_field_that_is_not_a_host_certificate_s_is_refused_by_its_name() {
         let authority = HostAuthority::made().expect("an authority");
@@ -635,6 +641,7 @@ mod tests {
         assert!(why(&|f| f.trailing = vec![0]).contains("bytes follow"));
     }
 
+    /// Verifies: REQ-VAULT-229. Technique: partition. Oracle: specification.
     #[test]
     fn a_signature_made_by_another_key_than_the_one_named_is_refused() {
         let authority = HostAuthority::made().expect("an authority");
@@ -648,6 +655,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-229. Technique: syntax. Oracle: specification.
     #[test]
     fn a_signature_that_is_not_ed25519_s_two_strings_is_refused() {
         let authority = HostAuthority::made().expect("an authority");
@@ -666,6 +674,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-VAULT-229. Technique: property. Oracle: invariant.
+        ///
         /// A byte changed anywhere in an issued certificate is refused:
         /// every byte before the signature is signed, and the signature's
         /// own are Ed25519's, which no changed byte keeps valid.
@@ -684,6 +694,8 @@ mod tests {
             prop_assert!(HostCertificate::read(&line).is_err(), "byte {} changed", at);
         }
 
+        /// Verifies: REQ-VAULT-229. Technique: property. Oracle: invariant (no panic).
+        ///
         /// Any line at all is answered, never a panic.
         #[test]
         fn any_line_is_answered(line in ".{0,300}") {

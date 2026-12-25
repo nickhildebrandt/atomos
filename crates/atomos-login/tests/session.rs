@@ -57,6 +57,8 @@ fn systemd(address: &str, started: mpsc::Sender<(String, String)>) {
     });
 }
 
+/// Verifies: REQ-LOGIN-40. Technique: scenario.
+/// Oracle: observation (the `StartUnit` call a systemd on the test's bus receives).
 #[test]
 fn the_session_unit_of_the_person_is_started() {
     let bus = Bus::configured(

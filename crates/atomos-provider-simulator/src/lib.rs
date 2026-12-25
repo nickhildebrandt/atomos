@@ -281,6 +281,8 @@ impl Concentrator {
             workers.push(std::thread::spawn(move || {
                 listen(&machine_side, &stop, |frame| {
                     let mut state = shared.locked();
+                    // Ordering: Relaxed -- only the flag's own value is read; what is done
+                    // on it reads the state behind its mutex, not data the flag publishes.
                     if silent.load(Ordering::Relaxed) {
                         state.provider.unheard(frame);
                         return;
@@ -322,6 +324,9 @@ impl Concentrator {
                             let _ = world_side.send_to(&reply, &world_card);
                         }
                         // Not down a dead line.
+                        // Ordering: Relaxed -- only the flag's own value is read; what is
+                        // done on it reads the state behind its mutex, not data the flag
+                        // publishes.
                         if silent.load(Ordering::Relaxed) {
                             return;
                         }
@@ -377,11 +382,15 @@ impl Concentrator {
     /// reaches it. What reaches the provider is seen all the same.
     pub fn go_silent(&self) {
         self.said("the line went dead");
+        // Ordering: Relaxed -- the flag publishes no data: what is seen is behind its own
+        // mutex, and the workers read only the flag's value.
         self.silent.store(true, Ordering::Relaxed);
     }
 
     /// The line is back: what the machine sends from now on is answered.
     pub fn speak_again(&self) {
+        // Ordering: Relaxed -- the flag publishes no data: the workers read only its
+        // value, and the state they answer from is behind its mutex.
         self.silent.store(false, Ordering::Relaxed);
         self.said("the line is back");
     }
@@ -451,6 +460,8 @@ impl Concentrator {
 
 impl Drop for Concentrator {
     fn drop(&mut self) {
+        // Ordering: Relaxed -- the stop flag publishes no data; the joins below
+        // synchronise with the workers.
         self.stop.store(true, Ordering::Relaxed);
         for worker in self.workers.drain(..) {
             let _ = worker.join();
@@ -512,6 +523,8 @@ impl Pair {
 fn listen(socket: &UnixDatagram, stop: &AtomicBool, mut answer: impl FnMut(&[u8])) {
     let mut frame = [0_u8; 2048];
     let mut socket = Uninterrupted::new(socket, LOOKING);
+    // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the worker ends
+    // and reads nothing the stopper wrote before setting it.
     while !stop.load(Ordering::Relaxed) {
         if let Ok(length) = socket.received(|socket| socket.recv(&mut frame)) {
             answer(&frame[..length]);

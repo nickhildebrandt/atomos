@@ -116,6 +116,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-41. Technique: partition. Oracle: specification.
     #[test]
     fn persons_are_listed_by_their_names_and_services_are_not() {
         let bash = Some("/bin/bash");
@@ -174,6 +175,9 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-LOGIN-41. Technique: property. Oracle: invariant.
+        ///
         /// Whatever a record holds, a person read from it has an account's
         /// name, an id in the persons' range and a name to show that is
         /// more than white space -- Unicode's, which a full name may hold

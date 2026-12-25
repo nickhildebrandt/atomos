@@ -332,12 +332,12 @@ fn toolchain_cargo() -> std::ffi::OsString {
     std::env::var_os("CARGO").unwrap_or_else(|| CARGO.into())
 }
 
-/// Verifies: REQ-DEP-4. Technique: equivalence partitioning over how a
-/// shipped program comes by clap's colour -- by default, renamed, through
-/// a member it links -- against the ways it does not: a member it does not
-/// link, its tests; and a workspace never locked. Oracle: specification,
-/// judged by the pinned cargo-deny itself over the repository's own
-/// ci/deny-shipped.toml.
+/// Verifies: REQ-DEP-4. Technique: partition. Oracle: specification (judged by the pinned
+/// cargo-deny itself over the repository's own ci/deny-shipped.toml).
+///
+/// The partitions: how a shipped program comes by clap's colour -- by
+/// default, renamed, through a member it links -- against the ways it does
+/// not: a member it does not link, its tests; and a workspace never locked.
 #[test]
 fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
     let cargo = Program::new(toolchain_cargo());
@@ -396,10 +396,11 @@ fn the_real_cargo_deny_refuses_clap_s_colour_in_what_ships_and_nothing_else() {
     );
 }
 
-/// Verifies: REQ-DEP-5. Technique: equivalence partitioning -- tracing
-/// with `log` through a member, without it -- and a workspace never
-/// locked. Oracle: specification, judged by the pinned cargo-deny over the
-/// repository's own deny.toml.
+/// Verifies: REQ-DEP-5. Technique: partition. Oracle: specification (judged by the pinned
+/// cargo-deny over the repository's own deny.toml).
+///
+/// The partitions: tracing with `log` through a member, without it; and a
+/// workspace never locked.
 #[test]
 fn the_real_cargo_deny_refuses_tracing_s_log_feature() {
     let cargo = Program::new(toolchain_cargo());
@@ -477,10 +478,11 @@ fn current(copy: &str) -> Current {
     }
 }
 
-/// Verifies: REQ-DEP-1, REQ-DEP-2, REQ-DEP-3, REQ-DEP-4, REQ-DEP-6.
-/// Technique: scenarios, a workspace that keeps every rule. Oracle:
-/// specification -- each job's outcome and notes, the arguments each tool
-/// got, both locks' bytes unchanged.
+/// Verifies: REQ-CI-531, REQ-CI-540, REQ-DEP-1, REQ-DEP-2, REQ-DEP-3, REQ-DEP-4, REQ-DEP-6.
+/// Technique: scenario. Oracle: specification (each job's outcome and notes, the arguments
+/// each tool got, both locks' bytes unchanged).
+///
+/// The scenario: a workspace that keeps every rule.
 #[test]
 fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
     let repository = Repository::new();
@@ -564,10 +566,11 @@ fn a_clean_graph_passes_every_job_and_every_tool_is_asked_locked() {
     assert_eq!(repository.locks(), locks, "a job changes no lock");
 }
 
-/// Verifies: REQ-DEP-1, REQ-DEP-7. Technique: fault injection, a member
-/// added and the lock not written again. Oracle: specification -- the
-/// graph's one finding, the shipped job stopping at its first program with
-/// what cargo-deny said, both locks' bytes.
+/// Verifies: REQ-DEP-1, REQ-DEP-7. Technique: fault-injection. Oracle: specification (the
+/// graph's one finding, the shipped job stopping at its first program with what cargo-deny
+/// said, both locks' bytes).
+///
+/// The fault: a member added and the lock not written again.
 #[test]
 fn a_lock_that_no_longer_fits_is_one_finding_and_never_rewritten() {
     let repository = Repository::new();
@@ -611,11 +614,12 @@ fn a_lock_that_no_longer_fits_is_one_finding_and_never_rewritten() {
     );
 }
 
-/// Verifies: REQ-DEP-4, REQ-DEP-5, REQ-DEP-7. Technique: equivalence
-/// partitions over what a tool says as it fails -- coded diagnostics, an
-/// error without a code, nothing. Oracle: specification -- the shipped job
-/// names the program; the deny job each diagnostic once; a tool without a
-/// code its last error; one that says none points to its output.
+/// Verifies: REQ-DEP-4, REQ-DEP-7. Technique: partition. Oracle: specification (the shipped
+/// job names the program; the deny job each diagnostic once; a tool without a code its last
+/// error; one that says none points to its output).
+///
+/// The partitions: what a tool says as it fails -- coded diagnostics, an
+/// error without a code, nothing.
 #[test]
 fn a_banned_feature_and_each_coded_diagnostic_are_named_once() {
     let repository = Repository::new();
@@ -679,10 +683,11 @@ fn a_banned_feature_and_each_coded_diagnostic_are_named_once() {
     );
 }
 
-/// Verifies: REQ-CI-15. Technique: equivalence partitions, no current
-/// snapshot. Oracle: specification -- the audit's finding with the command
-/// that refreshes it, no audit started, cargo-deny asked without
-/// advisories.
+/// Verifies: REQ-CI-15. Technique: partition. Oracle: specification (the audit's finding
+/// with the command that refreshes it, no audit started, cargo-deny asked without
+/// advisories).
+///
+/// The partition: no current snapshot.
 #[test]
 fn without_a_current_snapshot_the_advisories_are_not_judged_and_the_rest_is() {
     let repository = Repository::new();
@@ -713,11 +718,12 @@ fn without_a_current_snapshot_the_advisories_are_not_judged_and_the_rest_is() {
     );
 }
 
-/// Verifies: REQ-DEP-2, REQ-DEP-3. Technique: equivalence partitions, a
-/// class per cause -- a [patch] table in a manifest (Cargo's configuration
+/// Verifies: REQ-CI-531, REQ-CI-540, REQ-DEP-2, REQ-DEP-3. Technique: partition.
+/// Oracle: specification (the graph's findings, one per cause).
+///
+/// A class per cause: a [patch] table in a manifest (Cargo's configuration
 /// is its own test's), a path outside crates/, a licence none of atomos's, a GPL
-/// member unattributed and ungranted, its text missing. Oracle:
-/// specification -- the graph's findings, one per cause.
+/// member unattributed and ungranted, its text missing.
 #[test]
 fn a_source_no_rule_allows_and_a_licence_outside_the_boundary_are_each_found() {
     let repository = Repository::new();
@@ -770,10 +776,11 @@ fn a_source_no_rule_allows_and_a_licence_outside_the_boundary_are_each_found() {
     assert_eq!(graph.failed.len(), wanted.len(), "{:#?}", graph.failed);
 }
 
-/// Verifies: REQ-DEP-1, REQ-DEP-2. Technique: equivalence partitioning
-/// over where a change stands -- staged and taken back in the working
-/// tree, or written and never staged. Oracle: specification -- the index
-/// is judged, and what Cargo and the tools were handed is the index's.
+/// Verifies: REQ-CI-540, REQ-DEP-1, REQ-DEP-2. Technique: partition. Oracle: specification
+/// (the index is judged, and what Cargo and the tools were handed is the index's).
+///
+/// The partitions: where a change stands -- staged and taken back in the
+/// working tree, or written and never staged.
 #[test]
 fn the_jobs_judge_what_the_index_holds_and_never_the_working_tree() {
     // A member built from a path outside crates/, staged, then taken back
@@ -853,11 +860,12 @@ fn the_jobs_judge_what_the_index_holds_and_never_the_working_tree() {
     }
 }
 
-/// Verifies: REQ-DEP-7, REQ-DEP-8. Technique: syntax -- a policy that is no
-/// TOML, the fuzz targets' manifest not in
+/// Verifies: REQ-DEP-7, REQ-DEP-8. Technique: syntax, fault-injection. Oracle: specification
+/// (the graph's and the shipped job's findings, one per cause).
+///
+/// The inputs: a policy that is no TOML, the fuzz targets' manifest not in
 /// the index, Cargo's answers out of their form or unsaid, assets that name
-/// no program, a root manifest that is no TOML. Oracle: specification --
-/// the graph's and the shipped job's findings, one per cause.
+/// no program, a root manifest that is no TOML.
 #[test]
 fn files_the_jobs_cannot_read_are_each_one_finding() {
     let repository = Repository::new();
@@ -922,11 +930,11 @@ fn files_the_jobs_cannot_read_are_each_one_finding() {
     );
 }
 
-/// Verifies: REQ-DEP-7. Technique: equivalence partitions of the file the
-/// cache epochs read, in a workspace that builds them -- not there, then
-/// other than cargo resolves. Oracle: specification -- the resolved
-/// features' job fails with one finding, its cause (decision 0159's
-/// amendment of 2026-12-22).
+/// Verifies: REQ-DEP-7. Technique: partition. Oracle: specification (the resolved features'
+/// job fails with one finding, its cause; decision 0159's amendment of 2026-12-22).
+///
+/// The partitions of the file the cache epochs read, in a workspace that
+/// builds them: not there, then other than cargo resolves.
 #[test]
 fn a_resolution_the_file_does_not_hold_is_one_finding_of_the_features_job() {
     const FILE: &str = "crates/atomos-epoch/data/resolved-features.tsv";
@@ -975,9 +983,10 @@ fn a_resolution_the_file_does_not_hold_is_one_finding_of_the_features_job() {
     );
 }
 
-/// Verifies: REQ-DEP-8. Technique: fault injection -- a cargo that cannot
-/// be started, no repository. Oracle: specification -- each job's one
-/// finding, never a pass of a check that did not run (§10).
+/// Verifies: REQ-CI-24, REQ-DEP-8. Technique: fault-injection. Oracle: specification (each
+/// job's one finding, never a pass of a check that did not run: CONTRIBUTING section 10).
+///
+/// The faults: a cargo that cannot be started, no repository.
 #[test]
 fn a_cargo_that_cannot_be_started_or_no_repository_fails_each_job_named() {
     let repository = Repository::new();
@@ -1057,9 +1066,10 @@ fn a_cargo_that_cannot_be_started_or_no_repository_fails_each_job_named() {
     }
 }
 
-/// Verifies: REQ-DEP-3. Technique: equivalence partitions, a GPL member
-/// that keeps every condition. Oracle: specification -- the graph passes
-/// and names the desktop's member.
+/// Verifies: REQ-CI-531, REQ-DEP-3. Technique: partition. Oracle: specification (the graph
+/// passes and names the desktop's member).
+///
+/// The partition: a GPL member that keeps every condition.
 #[test]
 fn a_ported_crate_attributed_granted_and_licensed_passes_the_boundary() {
     let repository = Repository::new();
@@ -1165,9 +1175,10 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
     );
 }
 
-/// Verifies: REQ-DEP-2. Technique: equivalence partitions, a path package
-/// whose manifest no file system holds. Oracle: specification -- the
-/// graph's finding, the path as Cargo said it.
+/// Verifies: REQ-CI-540, REQ-DEP-2. Technique: partition. Oracle: specification (the
+/// graph's finding, the path as Cargo said it).
+///
+/// The partition: a path package whose manifest no file system holds.
 #[test]
 fn a_package_built_from_a_path_no_file_system_holds_is_an_outsider() {
     let repository = Repository::new();
@@ -1185,13 +1196,14 @@ fn a_package_built_from_a_path_no_file_system_holds_is_an_outsider() {
     );
 }
 
-/// Verifies: REQ-DEP-2. Technique: equivalence partitioning over what a
-/// configuration of Cargo's holds -- the repository's own, every key it
-/// uses; a file it includes, which Cargo 1.100.1 reads, a `[patch]` in it
-/// reaching the resolver, at the root and below it; a file that is no
-/// UTF-8. Oracle: specification -- the repository's own passes; a key no
-/// rule allows is one finding naming the file and its line, Cargo is not
-/// asked what it resolves under it, and no tool is started under it.
+/// Verifies: REQ-CI-540, REQ-DEP-2. Technique: partition. Oracle: specification (the
+/// repository's own passes; a key no rule allows is one finding naming the file and its line,
+/// Cargo is not asked what it resolves under it, and no tool is started under it).
+///
+/// The partitions of what a configuration of Cargo's holds: the
+/// repository's own, every key it uses; a file it includes, which Cargo
+/// 1.100.1 reads, a `[patch]` in it reaching the resolver, at the root and
+/// below it; a file that is no UTF-8.
 #[test]
 fn a_configuration_of_cargo_s_holds_the_keys_the_repository_uses_alone() {
     let repository = Repository::new();
@@ -1256,14 +1268,15 @@ fn a_configuration_of_cargo_s_holds_the_keys_the_repository_uses_alone() {
     );
 }
 
-/// Verifies: REQ-DEP-1, REQ-DEP-2. Technique: equivalence partitioning over
-/// where a symbolic link stands -- `.cargo` itself, linked to a directory
-/// out of the repository whose configuration holds a `[patch]`; a member's
-/// directory, an ancestor of its manifest and its sources. Git's pathspecs
-/// name neither: a link is no directory to it, and nothing beneath it is
-/// listed. Oracle: specification -- every job refuses the index, naming
-/// each link above what it reads -- the shipped programs' job, which reads
-/// under crates/ first, the member's alone -- and no tool is started.
+/// Verifies: REQ-DEP-1, REQ-DEP-2. Technique: partition. Oracle: specification (every job
+/// refuses the index, naming each link above what it reads -- the shipped programs' job,
+/// which reads under crates/ first, the member's alone -- and no tool is started).
+///
+/// The partitions of where a symbolic link stands: `.cargo` itself, linked
+/// to a directory out of the repository whose configuration holds a
+/// `[patch]`; a member's directory, an ancestor of its manifest and its
+/// sources. Git's pathspecs name neither: a link is no directory to it, and
+/// nothing beneath it is listed.
 #[test]
 fn a_symbolic_link_above_what_cargo_reads_is_refused_by_every_job() {
     let repository = Repository::new();
@@ -1330,16 +1343,16 @@ fn a_symbolic_link_above_what_cargo_reads_is_refused_by_every_job() {
     );
 }
 
-/// Verifies: REQ-DEP-10. Technique: equivalence partitioning over the pin
-/// the index holds -- one that names a toolchain by its path, under which
-/// rustup 1.29.3 runs that directory's `bin/cargo` for `cargo deny` and
-/// `cargo metadata` (tried, 2026-12-23); one that names a custom
-/// toolchain; one with a key rustup may learn later; one that is no
-/// UTF-8; none; one that is a symbolic link -- each in place of the
-/// workspace's own, under which every job of the clean graph passes. Oracle:
-/// specification -- every job refuses before it starts a program, naming
-/// the pin and why; the graph's job names it once as its finding; no tool
-/// is started.
+/// Verifies: REQ-DEP-10. Technique: partition. Oracle: specification (every job refuses
+/// before it starts a program, naming the pin and why; the graph's job names it once as its
+/// finding; no tool is started).
+///
+/// The partitions of the pin the index holds: one that names a toolchain
+/// by its path, under which rustup 1.29.3 runs that directory's `bin/cargo`
+/// for `cargo deny` and `cargo metadata` (tried, 2026-12-23); one that
+/// names a custom toolchain; one with a key rustup may learn later; one
+/// that is no UTF-8; none; one that is a symbolic link -- each in place of
+/// the workspace's own, under which every job of the clean graph passes.
 #[test]
 fn a_pin_of_the_toolchain_no_rule_allows_is_refused_before_any_job_starts_a_program() {
     let refused = "is no setting of a toolchain file atomos reads: only [toolchain] and its channel, components, targets and profile, each once and as the repository writes it; anything else -- a path to a toolchain, a setting rustup learns later -- could run programs nobody read";
@@ -1396,14 +1409,15 @@ fn a_pin_of_the_toolchain_no_rule_allows_is_refused_before_any_job_starts_a_prog
     );
 }
 
-/// Verifies: REQ-DEP-10. Technique: error guessing over the toolchain
-/// files rustup obeys beside the pin -- one without an extension at the
-/// root, which rustup takes before `rust-toolchain.toml`; a copy of the
-/// workspace's own pin in a member's directory, the nearest to whatever
-/// starts there; one without an extension in the fuzz targets' directory
-/// that is a symbolic link -- each beside the workspace's own pin. Oracle:
-/// specification -- every job refuses before it starts a program, naming
-/// the file; no tool is started.
+/// Verifies: REQ-DEP-10. Technique: partition. Oracle: specification (every job refuses
+/// before it starts a program, naming the file; no tool is started).
+///
+/// The partitions of the toolchain files rustup obeys beside the pin: one
+/// without an extension at the root, which rustup takes before
+/// `rust-toolchain.toml`; a copy of the workspace's own pin in a member's
+/// directory, the nearest to whatever starts there; one without an
+/// extension in the fuzz targets' directory that is a symbolic link -- each
+/// beside the workspace's own pin.
 #[test]
 fn a_toolchain_file_beside_the_pin_is_refused_before_any_job_starts_a_program() {
     let beside = "a toolchain file beside rust-toolchain.toml, the one pin: rustup runs the toolchain it names for every program started at or below its directory, before the pin, and no rule reads it (§2)";
@@ -1431,13 +1445,14 @@ fn a_toolchain_file_beside_the_pin_is_refused_before_any_job_starts_a_program() 
     refused_by_every_job(&repository, &format!("fuzz/rust-toolchain, {beside}"));
 }
 
-/// Verifies: REQ-DEP-10. Technique: scenario, the driver handed a
-/// toolchain of rustup's other than the pin's release and rustup let
-/// install one, as rustup hands the driver the toolchain it started it
-/// under -- the environment every job's cargo is started in. Oracle:
-/// specification -- every tool of every job, and Cargo asked for the
-/// graph, is started under the release the pin names, with installing
-/// refused.
+/// Verifies: REQ-DEP-10. Technique: scenario. Oracle: specification (every tool of every job,
+/// and Cargo asked for the graph, is started under the release the pin names, with installing
+/// refused).
+///
+/// The scenario: the driver handed a toolchain of rustup's other than the
+/// pin's release and rustup let install one, as rustup hands the driver the
+/// toolchain it started it under -- the environment every job's cargo is
+/// started in.
 #[test]
 fn every_job_runs_cargo_under_the_pinned_release_over_a_toolchain_handed_to_the_driver() {
     let repository = Repository::new();

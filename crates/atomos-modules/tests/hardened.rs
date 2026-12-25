@@ -12,7 +12,7 @@ use atomos_config::layers::Layer;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{Capability, Daemon, harden, run_as};
 
@@ -105,15 +105,229 @@ fn the_resolver_runs_as_its_own_account_and_keeps_only_what_answering_needs() {
     );
 }
 
+/// The programs that read the resolver's files under `/etc/unbound`, and
+/// with them the sockets those files name.
+const RESOLVER_READERS: [&str; 4] = [
+    "/usr/sbin/unbound",
+    "/usr/sbin/unbound-control",
+    "/usr/sbin/unbound-checkconf",
+    "/usr/sbin/unbound-anchor",
+];
+
+/// The places of the image's units, the package's first: a unit or drop-in
+/// of `/etc` takes the place of one of the same name there.
+const UNIT_PLACES: [&str; 2] = ["usr/lib/systemd/system/", "etc/systemd/system/"];
+
+/// The regular file at `path` of `image`, its symbolic links followed --
+/// eight at most, as a path the kernel resolves would not go on for ever --
+/// or none: nothing there, a directory, or a link to `/dev/null`, which is
+/// how a unit is masked.
+fn followed<'i>(image: &'i Rootfs, path: &str) -> Option<&'i [u8]> {
+    let mut path = path.trim_start_matches('/').to_owned();
+    for _ in 0..8 {
+        match &image.entry(&format!("/{path}"))?.content {
+            Content::File(bytes) => return Some(bytes),
+            Content::Symlink(target) => {
+                let parent = path.rsplit_once('/').map_or("", |(parent, _)| parent);
+                let joined = target
+                    .strip_prefix('/')
+                    .map_or_else(|| format!("{parent}/{target}"), str::to_owned);
+                let mut parts: Vec<&str> = Vec::new();
+                for part in joined.split('/') {
+                    match part {
+                        "" | "." => {}
+                        ".." => {
+                            parts.pop();
+                        }
+                        part => parts.push(part),
+                    }
+                }
+                path = parts.join("/");
+            }
+            Content::Directory | Content::HardLink(_) => return None,
+        }
+    }
+    None
+}
+
+/// The units of `image` that run a reader of the resolver's files, each by
+/// its name with its text as systemd reads it (systemd.unit(5)): its file,
+/// one of `/etc` in place of the package's of the same name, then its
+/// drop-ins -- its own `<name>.d/` and every service's `service.d/` -- in
+/// the order of their file names, whichever directory holds them, one of
+/// `/etc` in place of the package's of the same file name. A unit reads
+/// the files where a word of an `Exec*=` command is one of
+/// [`RESOLVER_READERS`] by its name, or a program of the image whose text
+/// names one by its path -- through a shell's `-c`, `env` or a script of
+/// atomos's. A masked unit runs nothing.
+fn units_reading_the_resolver_s_files(
+    image: &Rootfs,
+) -> std::collections::BTreeMap<String, String> {
+    let mut units = std::collections::BTreeMap::new();
+    for place in UNIT_PLACES {
+        for path in image.entries().keys() {
+            if let Some(name) = path.strip_prefix(place)
+                && name.ends_with(".service")
+                && !name.contains('/')
+            {
+                units.insert(name.to_owned(), path.clone());
+            }
+        }
+    }
+    let readers: Vec<&str> = RESOLVER_READERS
+        .iter()
+        .filter_map(|reader| reader.rsplit('/').next())
+        .collect();
+    units
+        .into_iter()
+        .filter_map(|(name, path)| {
+            let mut read = String::from_utf8_lossy(followed(image, &path)?).into_owned();
+            let mut drop_ins = std::collections::BTreeMap::new();
+            for place in UNIT_PLACES {
+                for directory in [format!("{name}.d/"), "service.d/".to_owned()] {
+                    for path in image.entries().keys() {
+                        if let Some(file) = path
+                            .strip_prefix(place)
+                            .and_then(|rest| rest.strip_prefix(directory.as_str()))
+                            && std::path::Path::new(file)
+                                .extension()
+                                .is_some_and(|extension| extension == "conf")
+                            && !file.contains('/')
+                        {
+                            drop_ins.insert(file.to_owned(), path.clone());
+                        }
+                    }
+                }
+            }
+            for path in drop_ins.values() {
+                if let Some(drop_in) = followed(image, path) {
+                    read.push('\n');
+                    read.push_str(&String::from_utf8_lossy(drop_in));
+                }
+            }
+            let reads = read
+                .lines()
+                .filter(|line| line.trim_start().starts_with("Exec"))
+                .filter_map(|line| line.split_once('='))
+                .flat_map(|(_, command)| command.split_whitespace())
+                .map(|word| {
+                    word.trim_start_matches(['-', '@', ':', '+', '!'])
+                        .trim_matches(['"', '\'', ';'])
+                })
+                .any(|word| {
+                    word.rsplit('/')
+                        .next()
+                        .is_some_and(|program| readers.contains(&program))
+                        || (word.starts_with('/')
+                            && followed(image, word).is_some_and(|text| {
+                                let text = String::from_utf8_lossy(text);
+                                RESOLVER_READERS.iter().any(|reader| text.contains(reader))
+                            }))
+                });
+            reads.then_some((name, read))
+        })
+        .collect()
+}
+
+/// Whether a unit whose text is `unit` -- its file, then its drop-ins --
+/// may open a socket of `family`, as systemd.exec(5) reads
+/// `RestrictAddressFamilies=`: no assignment restricts nothing; the first
+/// is a list of the families allowed, or with `~` of those denied, `none`
+/// allowing none; a later list of the same kind adds to it and one of the
+/// other kind takes its families away; an empty assignment undoes all
+/// before it.
+fn permits(unit: &str, family: &str) -> bool {
+    // The list, where one is: whether it allows, and its families.
+    let mut restricted: Option<(bool, std::collections::BTreeSet<&str>)> = None;
+    for value in unit
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("RestrictAddressFamilies="))
+        .map(str::trim)
+    {
+        if value.is_empty() {
+            restricted = None;
+            continue;
+        }
+        if value == "none" {
+            restricted = Some((true, std::collections::BTreeSet::new()));
+            continue;
+        }
+        let (denies, listed) = value
+            .strip_prefix('~')
+            .map_or((false, value), |listed| (true, listed));
+        if let Some((allows, families)) = &mut restricted {
+            if *allows == denies {
+                for listed in listed.split_whitespace() {
+                    families.remove(listed);
+                }
+            } else {
+                families.extend(listed.split_whitespace());
+            }
+        } else {
+            restricted = Some((!denies, listed.split_whitespace().collect()));
+        }
+    }
+    restricted.is_none_or(|(allows, families)| families.contains(family) == allows)
+}
+
+/// Verifies: REQ-SEC-225. Technique: decision-table. Oracle: specification
+/// (systemd.exec(5) on `RestrictAddressFamilies=`).
+///
+/// The table: no assignment; an allow list with the family and without; a
+/// deny list with it and without; `none`; an allow list a later one adds
+/// the family to, and one a later deny list takes it from; a deny list a
+/// later one adds it to, and one a later allow list takes it from; an
+/// empty assignment undoing a list.
 #[test]
-fn the_resolver_and_its_control_program_list_the_machine_s_addresses_where_their_sockets_are_named()
-{
-    // Unbound resolves the `interface:` lines of its configuration, and
-    // `unbound-control` its `control-interface:`, through getifaddrs(3) --
-    // netlink -- and refuses to start where it cannot (stage 3 at 0637d332:
-    // "getifaddrs: Address family not supported by protocol"). Wherever a
-    // file of the resolver's names one, the units that read it may open
-    // netlink.
+fn restricted_families_are_read_as_systemd_reads_them() {
+    for (unit, permitted) in [
+        ("[Service]\n", true),
+        ("RestrictAddressFamilies=AF_UNIX AF_NETLINK\n", true),
+        ("RestrictAddressFamilies=AF_UNIX AF_INET\n", false),
+        ("RestrictAddressFamilies=~AF_PACKET AF_NETLINK\n", false),
+        ("RestrictAddressFamilies=~AF_PACKET\n", true),
+        ("RestrictAddressFamilies=none\n", false),
+        (
+            "RestrictAddressFamilies=AF_UNIX\nRestrictAddressFamilies=AF_NETLINK\n",
+            true,
+        ),
+        (
+            "RestrictAddressFamilies=AF_UNIX AF_NETLINK\nRestrictAddressFamilies=~AF_NETLINK\n",
+            false,
+        ),
+        (
+            "RestrictAddressFamilies=~AF_PACKET\nRestrictAddressFamilies=~AF_NETLINK\n",
+            false,
+        ),
+        (
+            "RestrictAddressFamilies=~AF_NETLINK\nRestrictAddressFamilies=AF_NETLINK\n",
+            true,
+        ),
+        (
+            "RestrictAddressFamilies=AF_UNIX\nRestrictAddressFamilies=\n",
+            true,
+        ),
+        (
+            "RestrictAddressFamilies=none\nRestrictAddressFamilies=AF_NETLINK\n",
+            true,
+        ),
+    ] {
+        assert_eq!(permits(unit, "AF_NETLINK"), permitted, "{unit:?}");
+    }
+}
+
+/// Verifies: REQ-SEC-225. Technique: partition. Oracle: specification (the
+/// families each unit may open, its drop-ins read after it, as systemd
+/// reads them). Escape: ESC-6.
+///
+/// Unbound resolves the `interface:` lines of its configuration, and
+/// `unbound-control` its `control-interface:`, through getifaddrs(3) --
+/// netlink -- and refuses to start where it cannot. Wherever a file of the
+/// resolver's names a socket so, every unit that runs a reader of those
+/// files -- the resolver, its control program, its checker, its anchor's
+/// keeper, directly or from a program of the image -- may open netlink.
+#[test]
+fn every_unit_that_reads_the_resolver_s_files_may_list_the_machine_s_addresses() {
     let image = common::build_on(PROJECT, GATEWAY, &Nothing);
     let said: Vec<String> = image
         .entries()
@@ -127,31 +341,26 @@ fn the_resolver_and_its_control_program_list_the_machine_s_addresses_where_their
                 .collect::<Vec<_>>()
         })
         .collect();
-    let families = |path: &str| {
-        text(&image, path)
-            .lines()
-            .filter_map(|line| line.strip_prefix("RestrictAddressFamilies="))
-            .next_back()
-            .expect("a list of families")
-            .split(' ')
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    };
-    for (directive, unit) in [
-        ("interface:", RESOLVER_UNIT),
-        (
-            "control-interface:",
-            "/etc/systemd/system/atomos-lease-names.service",
-        ),
-    ] {
+    for directive in ["interface:", "control-interface:"] {
         assert!(
             said.iter().any(|line| line.starts_with(directive)),
             "a served network's resolver names its sockets by {directive}"
         );
-        let families = families(unit);
+    }
+    let units = units_reading_the_resolver_s_files(&image);
+    // The resolver and the lease-names reader, which tells it through its
+    // control program, are among them: the search finds what it is for.
+    for unit in [
+        RESOLVER_UNIT,
+        "/etc/systemd/system/atomos-lease-names.service",
+    ] {
+        let name = unit.rsplit('/').next().unwrap_or(unit);
+        assert!(units.contains_key(name), "{name} among {:?}", units.keys());
+    }
+    for (name, unit) in &units {
         assert!(
-            families.iter().any(|family| family == "AF_NETLINK"),
-            "{unit} reads {directive} but may not open netlink: {families:?}"
+            permits(unit, "AF_NETLINK"),
+            "{name} reads the resolver's files but may not open netlink:\n{unit}"
         );
     }
 }

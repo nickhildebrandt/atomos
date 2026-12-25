@@ -368,6 +368,8 @@ fn small_files_rewritten_at_once_in_an_encrypted_dataset_are_written_without_an_
                         .and_then(|open| open.write_all_at(&content, place));
                     match written {
                         Ok(()) => {
+                            // Ordering: Relaxed -- a count read once the threads are joined,
+                            // which synchronises; it publishes no other data.
                             writes.fetch_add(1, Ordering::Relaxed);
                         }
                         Err(error) => failures.failed(format!(
@@ -388,6 +390,8 @@ fn small_files_rewritten_at_once_in_an_encrypted_dataset_are_written_without_an_
             .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
     }
     let scrubbed = place.scrubbed();
+    // Ordering: Relaxed -- a count read once the threads are joined, which synchronises; it
+    // publishes no other data.
     println!(
         "LOAD 19235 writes {} seconds {:.0}{}",
         writes.load(Ordering::Relaxed),
@@ -630,12 +634,16 @@ fn blocks_read_at_once_from_an_encrypted_dataset_are_what_was_written() {
                             return;
                         }
                     }
+                    // Ordering: Relaxed -- a count read once the threads are joined, which
+                    // synchronises; it publishes no other data.
                     bytes.fetch_add(buffer.len() as u64, Ordering::Relaxed);
                 }
             });
         }
     });
     failures.none("a read");
+    // Ordering: Relaxed -- a count read once the threads are joined, which synchronises; it
+    // publishes no other data.
     println!(
         "LOAD 19643 readers {readers} bytes {} seconds {:.0} gcm {}",
         bytes.load(Ordering::Relaxed),
@@ -778,6 +786,8 @@ fn encrypted_blocks_are_written_and_read_back_at_a_measured_cost() {
             }
             for round in 1..=5 {
                 let [(write, write_ticks), (read, read_ticks)] = written_and_read_back(place);
+                // Ordering: Relaxed -- a count read once the threads are joined, which
+                // synchronises; it publishes no other data.
                 println!(
                     "COST {size} {kind} {implementation} round {round} MiB {length} \
                      write_s {write:.3} write_ticks {write_ticks} read_s {read:.3} \

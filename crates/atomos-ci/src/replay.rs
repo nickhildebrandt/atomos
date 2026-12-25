@@ -545,8 +545,10 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-9, REQ-CI-10. Technique: equivalence partitioning of
-    /// how a run ends. Oracle: the stage's categories -- an input passes only
+    /// Verifies: REQ-CI-9, REQ-CI-10. Technique: partition (how a run ends).
+    /// Oracle: specification (the stage's categories).
+    ///
+    /// An input passes only
     /// by ending with status 0; any other end is a crash, the kernel's end at
     /// the processor's bound and the clock's end a timeout, each its own.
     #[test]
@@ -594,10 +596,13 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-9. Technique: equivalence partitioning of what a
+    /// Verifies: REQ-CI-9. Technique: partition, boundary. Oracle: specification
+    /// (Rust's panic message format).
+    ///
+    /// The partitions are what a
     /// program says (a panic with its message, one without, a last line,
-    /// nothing) and a boundary (200 characters). Oracle: Rust's panic message
-    /// format -- a finding names why a target failed in its own words.
+    /// nothing), the boundary 200 characters: a finding names why a target
+    /// failed in its own words.
     #[test]
     fn the_last_words_are_the_panic_or_the_last_line() {
         assert_eq!(
@@ -621,10 +626,12 @@ mod tests {
         tree
     }
 
-    /// Verifies: REQ-CI-11. Technique: equivalence partitioning of how targets
-    /// and corpora pair (paired, a target alone, a corpus alone, a file beside
-    /// the corpora, a file that is no target's source). Oracle: the pairing by
-    /// name of `fuzz/targets/<name>.rs` and `fuzz/corpus/<name>/`.
+    /// Verifies: REQ-CI-11. Technique: partition. Oracle: specification (the
+    /// pairing by name of `fuzz/targets/<name>.rs` and `fuzz/corpus/<name>/`).
+    ///
+    /// The partitions are how targets
+    /// and corpora pair: paired, a target alone, a corpus alone, a file beside
+    /// the corpora, a file that is no target's source.
     #[test]
     fn targets_and_corpora_pair_by_name() {
         let tree = tree(&[
@@ -682,9 +689,12 @@ mod tests {
         assert_eq!(targets(&Tree::new()), (Vec::new(), Vec::new()));
     }
 
-    /// Verifies: REQ-CI-9, REQ-CI-10, REQ-CI-11. Technique: one case of each
-    /// finding and bound, and the boundary of none left unrun. Oracle: the
-    /// stage's sentences -- a finding says what failed, how, and how to run it
+    /// Verifies: REQ-CI-9, REQ-CI-10, REQ-CI-11. Technique: partition, boundary.
+    /// Oracle: specification (the stage's sentences).
+    ///
+    /// One case of each
+    /// finding and bound, and the boundary of none left unrun: a finding says
+    /// what failed, how, and how to run it
     /// again (§10), and a timeout how many later inputs of its target were not
     /// run.
     #[test]

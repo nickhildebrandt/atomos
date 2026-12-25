@@ -7,7 +7,7 @@
 //! rests on.
 //!
 //! The planted program has the shape of atomos-dbus's `Wire::answer`, where
-//! the cancellation was found (2026-12-22). One process runs every line of
+//! the cancellation was found (measurement 0180). One process runs every line of
 //! the call; one ends inside it, by `exit` in a callee the call does not
 //! know diverges, as a helper killed mid-call ends; its counters put the
 //! line that passes over a stranger's answer below zero -- a planted fall in

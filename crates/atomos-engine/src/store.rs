@@ -836,6 +836,8 @@ impl Compressor for Remembering<'_> {
         let compressed = self.inner.compress(data)?;
         // Not synced: every block is checked against its hash when it is read.
         if store.put(&name, &sealed(&name, &compressed)).is_err() {
+            // Ordering: Relaxed -- a count whose own value is all that is read, by `finish`,
+            // which owns it; no other data is published through it.
             self.unkept
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }

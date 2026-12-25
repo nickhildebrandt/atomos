@@ -246,6 +246,8 @@ fn a_forgery_is_refused_only_where_it_reached_the_resolver_and_its_signature_alo
     }
 }
 
+/// Verifies: REQ-FIREWALL-43. Technique: partition.
+/// Oracle: specification (the resolver's reachability from the roles and the matrix, both ways).
 #[test]
 fn the_resolver_follows_the_matrix_in_both_directions() {
     // Unbound is one process on several addresses, and Linux answers for all

@@ -1002,6 +1002,8 @@ impl Inner {
             }
             // Removed only under the lock this transfer held: no other
             // build writes the name meanwhile.
+            // Ordering: Relaxed -- read with the state mutex held, under which every
+            // store to the flag is made; the flag publishes no data of its own.
             if lock.is_some()
                 && task.superseded.load(Ordering::Relaxed)
                 && Self::outgrown(state.files.get(&job.sha256), task.span.start)
@@ -1125,6 +1127,8 @@ impl Inner {
             Outcome::Present => {
                 // Another build put it in its place: no file of this one's
                 // until it is had, and held to its hash then.
+                // Ordering: Relaxed -- a stop flag the transfer only polls; what it does
+                // on seeing it reads nothing written here before the state mutex is taken.
                 entry.superseded.store(true, Ordering::Relaxed);
                 files.remove(&job.sha256);
                 self.changed.notify_all();
@@ -1312,6 +1316,8 @@ impl Inner {
         };
         let host = host_of(&entry.wanted.sources[entry.source]);
         let ranges = self.lane(lanes, &host).ranges;
+        // Ordering: Relaxed -- a stop flag the transfer only polls; what it does on
+        // seeing it reads nothing written here before the state mutex is taken.
         entry.superseded.store(true, Ordering::Relaxed);
         entry.superseded = Arc::default();
         entry.cut = cut;
@@ -1330,6 +1336,8 @@ impl Inner {
             Hashed::Kept(identity) => {
                 entry.status = Status::Kept(identity);
                 entry.lock = None;
+                // Ordering: Relaxed -- a stop flag the transfer only polls; what it does
+                // on seeing it reads nothing written here before the state mutex is taken.
                 entry.superseded.store(true, Ordering::Relaxed);
                 state.totals.files += 1;
                 if entry.resumed {
@@ -1378,6 +1386,8 @@ impl Inner {
         // The ranges kept are another place's bytes: a file that comes out
         // wrong is fetched once more from its first byte.
         entry.resumed |= entry.parts.iter().any(|part| part.state == PartState::Done);
+        // Ordering: Relaxed -- a stop flag the transfer only polls; what it does on
+        // seeing it reads nothing written here before the state mutex is taken.
         entry.superseded.store(true, Ordering::Relaxed);
         entry.superseded = Arc::default();
         entry.cut = cut;
@@ -1409,6 +1419,8 @@ impl Inner {
             .collect();
         entry.status = Status::Failed(error);
         entry.lock = None;
+        // Ordering: Relaxed -- a stop flag the transfer only polls; what it does on
+        // seeing it reads nothing written here before the state mutex is taken.
         entry.superseded.store(true, Ordering::Relaxed);
         // Each is withdrawn from every file as it is stopped: none that
         // asked for this one is stopped already.
@@ -1433,6 +1445,8 @@ impl Inner {
                 && entry.askers.is_empty()
                 && matches!(entry.status, Status::Pending)
             {
+                // Ordering: Relaxed -- a stop flag the transfer only polls; what it does
+                // on seeing it reads nothing written here before the state mutex is taken.
                 entry.superseded.store(true, Ordering::Relaxed);
                 abandoned.push((sha256.clone(), host_of(&entry.wanted.sources[entry.source])));
             }
@@ -1888,6 +1902,8 @@ mod tests {
         drop(state);
         drop(leaving);
         let state = inner.lock();
+        // Ordering: Relaxed -- the store was made on this thread, under the state mutex
+        // taken again here; only the flag's own value is read.
         assert!(
             superseded.load(Ordering::Relaxed),
             "stopped at its next read"
@@ -2015,6 +2031,8 @@ mod tests {
                 .is_none()
         );
         assert!(!state.files.contains_key(&wanted.sha256));
+        // Ordering: Relaxed -- the store was made on this thread, so program order
+        // suffices; only the flag's own value is read.
         assert!(superseded.load(Ordering::Relaxed));
     }
 
@@ -2537,6 +2555,8 @@ mod tests {
             let identity = kept(directory.path(), &wanted, &content);
             let mut state = inner.lock();
             let entry = state.files.get_mut(&wanted.sha256).expect("asked");
+            // Ordering: Relaxed -- a stop flag the transfer only polls; the worker reads
+            // the status written next only under the state mutex, held here.
             entry.superseded.store(true, Ordering::Relaxed);
             entry.status = Status::Kept(identity);
             drop(state);

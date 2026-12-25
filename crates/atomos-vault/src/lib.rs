@@ -620,6 +620,7 @@ mod tests {
         format::with_seal(lines, &over)
     }
 
+    /// Verifies: REQ-VAULT-36. Technique: partition. Oracle: specification.
     #[test]
     fn a_master_key_of_another_size_is_damage() {
         let another = SecretBox::new(Box::new([7; KEY]));
@@ -632,6 +633,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-36. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_wrapped_as_an_atomos_before_wrapped_one_is_refused_before_the_passphrase() {
         // XChaCha20-Poly1305's 24-byte nonce, the key and the tag: 72 bytes,
@@ -695,6 +697,7 @@ mod tests {
         assert_eq!(moved.identity().expect("an identity"), identity);
     }
 
+    /// Verifies: REQ-VAULT-18. Technique: partition. Oracle: specification.
     #[test]
     fn an_entry_sealed_with_another_key_is_damage_where_it_is_opened() {
         // The vault opens, and the entry is said damaged when asked.

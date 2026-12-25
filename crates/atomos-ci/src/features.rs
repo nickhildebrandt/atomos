@@ -380,7 +380,7 @@ mod tests {
 
     #[test]
     fn a_tree_is_read_as_each_crate_and_its_features_once() {
-        // Technique: example-based; oracle: cargo tree's `{p}` -- name,
+        // Technique: syntax; oracle: cargo tree's `{p}` -- name,
         // `v` and version, then a path or `(proc-macro)` -- and `{f}`,
         // features comma-separated, ` (*)` after a crate said again.
         let read = rows(
@@ -406,7 +406,7 @@ mod tests {
 
     #[test]
     fn a_line_that_is_no_crate_and_its_features_is_refused_by_its_place() {
-        // Technique: error guessing, one form a case; oracle: the line said.
+        // Technique: syntax, one mutated form a case; oracle: the line said.
         for (answer, line) in [
             ("a v1.0.0\t\nno tab here\n", 2),
             ("\tstd\n", 1),
@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn the_lines_one_text_holds_and_the_other_does_not_are_said_first_few() {
-        // Technique: example-based; oracle: set difference by lines, in the
+        // Technique: partition; oracle: set difference by lines, in the
         // first text's order, cut at the count asked.
         assert_eq!(apart("a\nb\nc\n", "b\n", 1), ["a"]);
         assert_eq!(apart("a\nb\nc\n", "b\n", 5), ["a", "c"]);

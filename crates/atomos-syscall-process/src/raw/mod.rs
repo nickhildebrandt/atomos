@@ -166,8 +166,8 @@ mod tests {
         // library's call, after which nothing runs: the signal 0 asked of a
         // process ID beyond the kernel's largest. Not the standard library's
         // `metadata`, which after its first failure in a process asks the
-        // kernel whether `statx` is there and leaves EFAULT behind (the
-        // flake hunt, 2026-12-21).
+        // kernel whether `statx` is there and leaves EFAULT behind
+        // (measurement 0154, the flake hunt).
         let _ = super::process::kill(i32::MAX, 0);
         assert_eq!(checked(-1), Err(Errno::SRCH));
         assert_eq!(checked(3), Ok(3));

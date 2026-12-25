@@ -317,6 +317,8 @@ impl Printer {
         job: Vec<Attribute>,
         document: Option<&mut dyn Read>,
     ) -> Result<Message, Error> {
+        // Ordering: Relaxed -- a sequence that makes request ids unique; the read-modify-write
+        // alone yields distinct values, and no other data is published through it.
         let request = numbered(self.request.fetch_add(1, Ordering::Relaxed));
         let mut message = Message::new(code.code(), request);
         message.groups.push(Group {

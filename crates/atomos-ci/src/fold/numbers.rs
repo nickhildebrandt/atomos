@@ -175,6 +175,7 @@ mod tests {
         (merge::written(&pieces, true), why)
     }
 
+    /// Verifies: REQ-CI-510. Technique: partition. Oracle: specification.
     #[test]
     fn a_count_both_sides_raised_is_raised_by_both() {
         let (got, why) = merged(
@@ -186,6 +187,7 @@ mod tests {
         assert_eq!(why, Vec::<String>::new());
     }
 
+    /// Verifies: REQ-CI-510. Technique: partition. Oracle: specification.
     #[test]
     fn a_count_both_sides_raised_alike_is_raised_twice() {
         let (got, why) = merged(
@@ -197,6 +199,7 @@ mod tests {
         assert_eq!(why, Vec::<String>::new());
     }
 
+    /// Verifies: REQ-CI-510. Technique: partition. Oracle: specification.
     #[test]
     fn lines_alike_but_for_their_numbers_are_never_taken_for_each_other() {
         // Ours deleted "a 1", theirs made it "a 3": a conflict, and "a 2"
@@ -225,6 +228,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-510. Technique: partition. Oracle: specification.
     #[test]
     fn a_line_both_changed_in_its_words_is_a_conflict() {
         let (got, why) = merged("a 1\nb\n", "a 2\nb ours\n", "a 3\nb theirs\n");
@@ -262,6 +266,7 @@ mod tests {
         assert_eq!(Numbers.element("7", "8", "9"), Ok("10".to_owned()));
     }
 
+    /// Verifies: REQ-CI-510. Technique: partition. Oracle: specification.
     #[test]
     fn a_line_s_skeleton_and_numbers_are_read() {
         assert_eq!(skeleton("M0.117 has 12 rows"), "M#.# has # rows");
@@ -272,6 +277,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-510. Technique: property. Oracle: specification.
         #[test]
         fn every_count_is_ours_and_what_theirs_added(
             base in proptest::collection::vec(0_u64..1_000, 1..6),

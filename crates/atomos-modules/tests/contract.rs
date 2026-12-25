@@ -779,6 +779,8 @@ fn only_the_backup_s_endpoint_logs_in_to_a_program_of_its_own() {
     );
 }
 
+/// Verifies: REQ-PERM-26. Technique: exhaustive. Oracle: specification (one writer of a
+/// `tmpfiles.d` rule, the storage module's `OWNERS`).
 #[test]
 fn only_the_storage_module_writes_a_tmpfiles_rule() {
     // CONTRIBUTING §12b: a directory a service keeps is systemd's to make;

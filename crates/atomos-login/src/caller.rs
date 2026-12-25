@@ -193,6 +193,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-36. Technique: partition. Oracle: specification (the classes and
+    /// PAM services the requirement names).
     #[test]
     fn each_caller_has_a_word_of_its_own_for_the_journal() {
         let words = [
@@ -220,6 +222,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-LOGIN-36. Technique: decision-table. Oracle: specification.
     #[test]
     fn the_greeter_is_its_account_leading_a_greeter_s_session() {
         assert_eq!(
@@ -240,6 +243,7 @@ mod tests {
         assert_eq!(of(&found(0, true), 990, &kept), Caller::Greeter);
     }
 
+    /// Verifies: REQ-LOGIN-36. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_lock_screen_is_a_person_leading_a_desktop_session() {
         assert_eq!(
@@ -264,6 +268,8 @@ mod tests {
         assert_eq!(of(&found(1, true), 1000, &unlisted), Caller::Other);
     }
 
+    /// Verifies: REQ-LOGIN-53. Technique: partition. Oracle: specification (the account
+    /// PAM is told asks: root, the greeter's account or the person's).
     #[test]
     fn each_caller_is_said_as_what_it_is() {
         assert_eq!(Caller::Greeter.who(), "the greeter");
@@ -282,6 +288,7 @@ mod tests {
         assert_eq!(Caller::Other.account(), "");
     }
 
+    /// Verifies: REQ-LOGIN-40. Technique: partition. Oracle: specification.
     #[test]
     fn a_person_s_session_unit_is_the_template_s_instance() {
         assert_eq!(session_unit("alice"), "atomos-desktop@alice.service");

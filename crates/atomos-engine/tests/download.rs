@@ -208,6 +208,7 @@ fn locking(lock: Lock, mode: Mode) -> Locking {
     }
 }
 
+/// Verifies: REQ-SIGN-30. Technique: partition. Oracle: specification.
 #[test]
 fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
     // The line a pin taken says is formatted only where something listens.
@@ -260,6 +261,7 @@ fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
     );
 }
 
+/// Verifies: REQ-SIGN-30. Technique: scenario. Oracle: specification.
 #[test]
 fn a_build_that_keeps_the_lock_list_fetches_this_month_s_file_and_pins_and_keeps_it() {
     let published = Published::start();
@@ -439,6 +441,7 @@ fn a_download_larger_than_its_module_takes_is_refused_and_not_kept() {
     );
 }
 
+/// Verifies: REQ-SIGN-30. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin() {
     let published = Published::start();
@@ -520,6 +523,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
     );
 }
 
+/// Verifies: REQ-SIGN-30. Technique: partition. Oracle: specification.
 #[test]
 fn a_pin_at_an_address_the_module_no_longer_wants_is_fetched_again_by_a_build_that_keeps_it() {
     let published = Published::start();
@@ -876,6 +880,7 @@ fn ran(
     Ok(image.read(PLACED).map_or_else(Vec::new, <[u8]>::to_vec))
 }
 
+/// Verifies: REQ-SIGN-30. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_pin() {
     let published = Published::start();
@@ -968,12 +973,13 @@ fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_
     );
 }
 
+/// Verifies: REQ-SIGN-29, REQ-SIGN-30. Technique: state-transition, fault-injection.
+/// Oracle: specification (the pin).
 #[test]
 fn a_pinned_download_kept_is_given_to_a_fresh_build_and_one_damaged_is_fetched_again() {
-    // Requirement: Q-307 -- every download from the one cache, `--fresh`
-    // included, checked on every read and fetched again if broken.
-    // Technique: state transition (kept, fresh, damaged) and fault
-    // injection. Oracle: the pin.
+    // Q-307 -- every download from the one cache, `--fresh`
+    // included, checked on every read and fetched again if broken: kept,
+    // fresh, damaged.
     let published = Published::start();
     posted(&published, "2026-10", b"DE,1.0.0.0\n");
     let wanted = countries(&published, 1 << 20);

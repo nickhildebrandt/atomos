@@ -895,6 +895,8 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-UPDATE-69, REQ-UPDATE-68. Technique: partition. Oracle: reference (the Name
+    /// swtpm 0.7 gave a counter of the same attributes).
     #[test]
     fn the_name_is_the_tpm_s_for_a_counter_of_these_attributes() {
         // swtpm named a counter of the same attributes at 0x01800101
@@ -919,6 +921,8 @@ mod tests {
         assert_eq!(ours[2..], atomos_cryptography::digest::sha256(&at_ours));
     }
 
+    /// Verifies: REQ-UPDATE-70. Technique: boundary, metamorphic. Oracle: specification (the count
+    /// of a day `d` is `d - 2026-01-01 + 1`).
     #[test]
     fn a_count_is_a_day_from_the_first_of_2026() {
         assert_eq!(day(1), EPOCH_DAY);
@@ -950,6 +954,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-69, REQ-UPDATE-70. Technique: partition. Oracle: specification.
     #[test]
     fn the_counter_is_read_where_its_name_is_the_counter_s() {
         let floor = read(&said(), &348u64.to_be_bytes()).expect("read");
@@ -960,6 +965,7 @@ mod tests {
         assert!(read(&shouted, &[0; 8]).is_ok());
     }
 
+    /// Verifies: REQ-UPDATE-69, REQ-UPDATE-68. Technique: partition. Oracle: specification.
     #[test]
     fn an_index_of_another_kind_or_none_is_refused() {
         // An ordinary index at the handle: its Name another.
@@ -992,6 +998,8 @@ mod tests {
         assert_eq!(read(&said(), &[0; 4]), Err(Error::Count { bytes: 4 }));
     }
 
+    /// Verifies: REQ-UPDATE-71, REQ-UPDATE-68, REQ-UPDATE-82, REQ-UPDATE-87. Technique: partition.
+    /// Oracle: specification (the `tpm2-tools` commands and their order).
     #[test]
     fn the_commands_define_read_and_raise_the_counter_by_its_handle() {
         let read = super::read_commands("/run/x", 60);
@@ -1054,6 +1062,8 @@ mod tests {
         assert!(!raise.contains('\''), "{raise}");
     }
 
+    /// Verifies: REQ-UPDATE-73. Technique: partition, boundary. Oracle: reference (what
+    /// `tpm2_nvdefine` 5.7 said to swtpm 0.7).
     #[test]
     fn a_refusal_is_named_by_its_step_and_the_tpm_s_response_code() {
         use super::{Step, refused};
@@ -1141,6 +1151,8 @@ mod tests {
         assert!(Error::Unrecorded.to_string().contains("names no step"));
     }
 
+    /// Verifies: REQ-UPDATE-73. Technique: decision-table. Oracle: specification (TPM 2.0 part 2's
+    /// response codes).
     #[test]
     fn the_cause_is_the_tpm_s_response_code_s_and_the_step_s() {
         use super::{Cause, refused};
@@ -1185,6 +1197,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-73. Technique: syntax, boundary. Oracle: specification.
     #[test]
     fn a_response_code_is_the_last_one_said_in_hexadecimal() {
         use super::code;
@@ -1206,12 +1219,15 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-UPDATE-69. Technique: partition. Oracle: specification.
     #[test]
     fn only_the_counter_s_name_is_named() {
         assert_eq!(super::named(&said()), Ok(()));
         assert_eq!(super::named(""), Err(Error::Unnamed));
     }
 
+    /// Verifies: REQ-UPDATE-69. Technique: syntax. Oracle: specification (the mapping
+    /// `tpm2_nvreadpublic` writes for a handle).
     #[test]
     fn a_field_of_a_handle_s_mapping_is_read_by_its_key_and_the_key_it_is_inside() {
         use super::field_of;

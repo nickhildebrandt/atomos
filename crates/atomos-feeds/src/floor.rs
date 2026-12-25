@@ -268,6 +268,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-116. Technique: partition. Oracle: specification.
     #[test]
     fn a_month_that_cannot_be_a_floor_is_refused_with_its_reason() {
         for url in [
@@ -300,6 +301,7 @@ mod tests {
         assert_eq!(Unusable::Empty.to_string(), "it locates no range of IPv4");
     }
 
+    /// Verifies: REQ-FIREWALL-115. Technique: partition. Oracle: specification.
     #[test]
     fn the_floor_fills_each_set_of_countries_as_the_loader_would() {
         let table = read("https://x/dbip-country-lite-2026-12.csv.gz", &packed(TABLE))
@@ -346,6 +348,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-116. Technique: partition, boundary.
+    /// Oracle: specification (a set of at most 2^18 prefixes).
     #[test]
     fn a_floor_that_loses_a_country_or_floods_a_set_is_no_floor() {
         let table = read("https://x/dbip-country-lite-2026-12.csv.gz", &packed(TABLE))

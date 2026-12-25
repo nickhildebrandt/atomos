@@ -85,22 +85,33 @@ fn inside() {
         .map(|_| {
             let (stop, started) = (Arc::clone(&stop), Arc::clone(&started));
             std::thread::spawn(move || {
+                // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the
+                // thread ends and reads nothing the test wrote before setting it.
                 while !stop.load(Ordering::Relaxed) {
                     let _ = atomos_testkit::run::command("true").status();
+                    // Ordering: Relaxed -- a statistic whose own value is all that is
+                    // read; no other data is published through it.
                     started.fetch_add(1, Ordering::Relaxed);
                 }
             })
         })
         .collect();
     let until = std::time::Instant::now() + Timeout::Answer.duration();
+    // Ordering: Relaxed -- a statistic whose own value is all that is read; no other
+    // data is published through it.
     while started.load(Ordering::Relaxed) == 0 {
         assert!(std::time::Instant::now() < until, "no program started");
         std::thread::yield_now();
     }
+    // Ordering: Relaxed -- a statistic whose own value is all that is read; no other
+    // data is published through it.
     let before = started.load(Ordering::Relaxed);
     let mut failed = Vec::new();
     let mut rounds = 0;
+    // Ordering: Relaxed -- a statistic whose own value is all that is read; no other
+    // data is published through it.
     while rounds < ROUNDS || started.load(Ordering::Relaxed) < before + 16 {
+        // Ordering: Relaxed -- the statistic's own value, said; nothing else is read.
         assert!(
             std::time::Instant::now() < until,
             "{rounds} rounds, {} programs started",
@@ -117,6 +128,7 @@ fn inside() {
         }
         rounds += 1;
     }
+    // Ordering: Relaxed -- the stop flag publishes no data; the joins below synchronise.
     stop.store(true, Ordering::Relaxed);
     for starter in starters {
         starter.join().expect("a starting thread");

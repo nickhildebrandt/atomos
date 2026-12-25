@@ -214,6 +214,9 @@ impl Directory {
 
     /// `bytes` in a staging file of its own, synced.
     fn staged(&self, bytes: &[u8]) -> Result<PathBuf, io::Error> {
+        // Ordering: Relaxed -- the counter only makes each staging file's name unique,
+        // which the atomic read-modify-write gives in any ordering; no other data is published
+        // through it, and the file's bytes reach a reader through the file system alone.
         let number = self.staged.fetch_add(1, Ordering::Relaxed);
         let path = self.root.join(STAGING).join(number.to_string());
         let mut file = OpenOptions::new()

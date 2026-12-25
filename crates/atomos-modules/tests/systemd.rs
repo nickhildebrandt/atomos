@@ -189,6 +189,8 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
     }
 }
 
+/// Verifies: REQ-PERM-52. Technique: partition. Oracle: specification (an empty bounding set
+/// and no ambient set where nothing was granted; the one granted capability in both otherwise).
 #[test]
 fn a_capability_is_granted_positively_and_never_by_default() {
     let none = directives(&unit_of(&plain()));
@@ -214,6 +216,8 @@ fn a_capability_is_granted_positively_and_never_by_default() {
     );
 }
 
+/// Verifies: REQ-PERM-52. Technique: metamorphic. Oracle: relation (a grant reordered or
+/// repeated renders the same unit).
 #[test]
 fn the_same_capabilities_written_two_ways_are_one_grant() {
     let one = unit_of(&Service {
@@ -511,6 +515,8 @@ fn installing_twice_ends_in_the_same_state() {
     ));
 }
 
+/// Verifies: REQ-PERM-52. Technique: partition. Oracle: specification (capabilities(7)'s
+/// names, each alone in `CapabilityBoundingSet=`).
 #[test]
 fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
     // A closed list is only worth having if every entry in it is right; a
@@ -697,6 +703,8 @@ fn nothing_may_make_a_page_writable_and_then_executable() {
     assert_eq!(rendered["MemoryDenyWriteExecute"], "yes");
 }
 
+/// Verifies: REQ-PERM-53. Technique: partition. Oracle: specification (`DevicePolicy=closed`
+/// always, `DeviceAllow=` only for the device granted).
 #[test]
 fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     // The other half of Q-030's answer: not a blanket the caller fights, but a
@@ -722,6 +730,8 @@ fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     );
 }
 
+/// Verifies: REQ-PERM-53. Technique: partition. Oracle: specification (the kernel's device
+/// paths and systemd.resource-control(5)'s `block-`/`char-` classes).
 #[test]
 fn every_device_in_the_list_names_a_path_the_kernel_has() {
     // A closed list is only worth having if every entry in it is right; a typo
@@ -781,6 +791,8 @@ fn a_service_held_for_another_is_stopped_once_nothing_needs_it_and_never_by_defa
     assert!(unit_section.contains("\nStopWhenUnneeded=yes\n"), "{held}");
 }
 
+/// Verifies: REQ-PERM-53. Technique: metamorphic. Oracle: relation (a grant reordered or
+/// repeated renders the same unit).
 #[test]
 fn the_same_devices_asked_for_twice_are_one_grant() {
     // A granted device is reviewed, and one set written two ways would read as
@@ -2708,6 +2720,8 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
     assert!(!unit.contains("journal+console"), "{unit}");
 }
 
+/// Verifies: REQ-BOOT-121. Technique: partition. Oracle: specification (`FailureAction=halt`
+/// and `Before=network-pre.target` on `systemd-pcrphase-sysinit.service`).
 #[test]
 fn the_pcr_barrier_is_laid_only_for_a_step_that_installs_the_tpm_stack() {
     // Decision 0065's barrier measures only where systemd reaches the TPM:

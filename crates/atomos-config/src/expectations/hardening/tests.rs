@@ -45,10 +45,12 @@ fn a_day_is_counted_as_the_calendar_counts_it() {
     assert_eq!(day("soon"), None);
 }
 
-/// Verifies: REQ-SEC-1 (decision 0279 §5, proposed; CONTRIBUTING §7's
-/// temporary exceptions). A debt row says why, what settles it, the row whose
-/// work ends it, and its last day -- no more than 92 days ahead, and
-/// not passed. Oracle: the roadmap itself, and the calendar.
+/// Verifies: REQ-SEC-1. Technique: exhaustive. Oracle: specification (the roadmap
+/// itself, and the calendar).
+///
+/// Decision 0279 section 5, proposed; CONTRIBUTING section 7's temporary exceptions. A
+/// debt row says why, what settles it, the row whose work ends it, and its
+/// last day -- no more than 92 days ahead, and not passed.
 #[test]
 fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
     let today = i64::try_from(
@@ -100,11 +102,13 @@ fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
     }
 }
 
-/// Verifies: STD-SEC-34. Requirement: every packaged daemon's row cites
-/// its research by the page's own **Checked:** date -- or, a unit read on
-/// a day of its own, by its own **Checked for `<unit>`:** line -- and is
-/// due again half a year on, a day that has not passed. Technique: every row. Oracle: the
-/// module pages themselves (CONTRIBUTING §12e) and the calendar.
+/// Verifies: STD-SEC-34. Technique: exhaustive. Oracle: specification (the module
+/// pages themselves, CONTRIBUTING section 12e, and the calendar).
+///
+/// Every packaged daemon's row cites its research by the page's own
+/// **Checked:** date -- or, a unit read on a day of its own, by its own
+/// **Checked for `<unit>`:** line -- and is due again half a year on, a day
+/// that has not passed.
 #[test]
 fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
     let today = i64::try_from(
@@ -164,11 +168,12 @@ fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
     }
 }
 
-/// Verifies: STD-SEC-77 (the confinement half, roadmap M4.9). Requirement:
-/// every unit that runs unconfined is one debt of the same reason, ended
-/// by the same row on the same day -- no row of its own extended alone.
-/// Technique: every row. Oracle: the roadmap's row M4.9, which builds the
-/// profiles.
+/// Verifies: STD-SEC-77. Technique: exhaustive. Oracle: invariant (every debt row the
+/// one `unprofiled` makes, and the roadmap's row M4.9, which builds the profiles).
+///
+/// The confinement half, roadmap M4.9: every unit that runs unconfined is
+/// one debt of the same reason, ended by the same row on the same day -- no
+/// row of its own extended alone.
 #[test]
 fn every_unprofiled_unit_is_ended_by_the_profiles_of_one_row_on_one_day() {
     let roadmap = std::fs::read_to_string(concat!(
@@ -189,9 +194,11 @@ fn every_unprofiled_unit_is_ended_by_the_profiles_of_one_row_on_one_day() {
     }
 }
 
-/// Verifies: REQ-SEC-2: the claims' patterns read as `sh` reads them. Technique:
-/// partition of the patterns -- none, one and two `*`, matched and
-/// not at each piece. Oracle: POSIX's pattern matching notation.
+/// Verifies: REQ-SEC-2. Technique: partition. Oracle: specification (POSIX's pattern
+/// matching notation).
+///
+/// The claims' patterns read as `sh` reads them: patterns of none, one and
+/// two `*`, matched and not at each piece.
 #[test]
 fn a_pattern_matches_a_unit_by_each_of_its_pieces_in_order() {
     for (pattern, unit, expected) in [
@@ -219,13 +226,15 @@ fn a_pattern_matches_a_unit_by_each_of_its_pieces_in_order() {
 }
 
 proptest! {
-    // Each case starts `sh`, the oracle: sixty-four cover the patterns'
+    // Each case starts `sh`: sixty-four cover the patterns'
     // shapes as the tier's count would, at a fraction of its processes.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// Verifies: REQ-SEC-2: the claims' patterns read as the running machine reads
-    /// them. Technique: a property over generated patterns and names;
-    /// oracle: `sh`'s own `case`, which the machine's script uses.
+    /// Verifies: REQ-SEC-2. Technique: property, differential. Oracle: reference
+    /// (`sh`'s own `case`, which the machine's script uses).
+    ///
+    /// The claims' patterns read as the running machine reads them, over
+    /// generated patterns and names.
     #[test]
     fn a_pattern_matches_a_unit_as_sh_s_case_does(
         pattern in "[ab@*]{0,6}",

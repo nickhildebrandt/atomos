@@ -58,6 +58,8 @@ fn kept(machine: &Machine, changed: impl FnOnce(&mut atomos_update::manifest::Ma
     );
 }
 
+/// Verifies: REQ-SIGN-111, REQ-UPDATE-89. Technique: decision-table, boundary.
+/// Oracle: specification.
 #[test]
 fn the_version_that_runs_is_proven_by_its_manifest_naming_the_system_that_booted() {
     let machine = Machine::new(None);
@@ -115,13 +117,15 @@ fn the_version_that_runs_is_proven_by_its_manifest_naming_the_system_that_booted
     }
 }
 
-/// Requirement: decision 0078 (check 5, amended 2026-12-23) -- the root
+/// Verifies: REQ-SIGN-111. Technique: partition. Oracle: specification.
+///
+/// Decision 0078 (check 5, amended 2026-12-23) -- the root
 /// hash the running system was verified against is the one the identifier
 /// of the verified root's device names, as the kernel shows it; one that
 /// names none proves no version, said with where it was read and why.
-/// Technique: partitions of what the kernel may show -- none, another
-/// subsystem's, atomos's with no digest, in capitals, cut, lengthened, not
-/// one line -- and the device not there. Oracle: decision 0078 and
+/// The cases: what the kernel may show -- none, another subsystem's,
+/// atomos's with no digest, in capitals, cut, lengthened, not one line --
+/// and the device not there; decided by decision 0078 and
 /// `atomos_init::verity::identifier`.
 #[test]
 fn an_identifier_of_the_system_that_booted_that_names_no_root_hash_is_said_and_proves_nothing() {
@@ -178,6 +182,7 @@ fn an_identifier_of_the_system_that_booted_that_names_no_root_hash_is_said_and_p
     );
 }
 
+/// Verifies: REQ-SIGN-113. Technique: partition. Oracle: specification.
 #[test]
 fn a_version_with_no_manifest_beside_it_is_refused_once_the_minimum_is_anchored() {
     // The minimum raised by a proven version, as every machine's is once
@@ -207,6 +212,7 @@ fn a_version_with_no_manifest_beside_it_is_refused_once_the_minimum_is_anchored(
     );
 }
 
+/// Verifies: REQ-SIGN-114. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_version_with_no_manifest_beside_it_is_held_by_its_name_before_the_minimum_is_anchored() {
     // The minimum at the first count a TPM gives, which no proven version
@@ -233,6 +239,8 @@ fn a_version_with_no_manifest_beside_it_is_held_by_its_name_before_the_minimum_i
     ));
 }
 
+/// Verifies: REQ-SIGN-111. Technique: partition, boundary, fault-injection.
+/// Oracle: specification.
 #[test]
 fn a_manifest_that_does_not_read_proves_nothing() {
     let machine = Machine::new(None);
@@ -282,6 +290,7 @@ fn a_manifest_that_does_not_read_proves_nothing() {
     );
 }
 
+/// Verifies: REQ-SIGN-111. Technique: partition. Oracle: specification.
 #[test]
 fn a_manifest_signed_by_nobody_the_image_lists_proves_nothing() {
     let machine = Machine::new(None);
@@ -325,6 +334,7 @@ fn a_manifest_signed_by_nobody_the_image_lists_proves_nothing() {
     ));
 }
 
+/// Verifies: REQ-SIGN-112. Technique: boundary, partition. Oracle: specification.
 #[test]
 fn a_key_whose_days_do_not_meet_the_manifest_s_own_proves_nothing_and_one_past_them_does() {
     // The administrator's key signs from 2026-12-01 to before 2027-12-01.
@@ -373,6 +383,7 @@ fn a_key_whose_days_do_not_meet_the_manifest_s_own_proves_nothing_and_one_past_t
     assert_eq!(proof(&machine), "nick");
 }
 
+/// Verifies: REQ-SIGN-111. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_manifest_for_another_project_or_machine_proves_nothing() {
     let machine = Machine::new(None);
@@ -396,6 +407,7 @@ fn a_manifest_for_another_project_or_machine_proves_nothing() {
     }
 }
 
+/// Verifies: REQ-SIGN-111. Technique: partition. Oracle: specification.
 #[test]
 fn an_older_uki_renamed_newer_with_its_own_manifest_is_the_version_its_manifest_names() {
     // The breaker (decision 0078): the UKI that runs, and the manifest
@@ -432,6 +444,7 @@ fn an_older_uki_renamed_newer_with_its_own_manifest_is_the_version_its_manifest_
     );
 }
 
+/// Verifies: REQ-SIGN-111. Technique: partition. Oracle: specification.
 #[test]
 fn an_older_uki_started_under_a_version_s_name_beside_its_manifest_starts_another_system() {
     // Review 3's breaker: the version's own UKI and manifest left as they
@@ -474,6 +487,7 @@ fn an_older_uki_started_under_a_version_s_name_beside_its_manifest_starts_anothe
     assert_eq!(proof(&machine), "nick");
 }
 
+/// Verifies: REQ-SIGN-106, REQ-SIGN-107. Technique: partition. Oracle: specification.
 #[test]
 fn a_build_s_manifest_proves_its_version_for_good_and_is_no_update() {
     // What a build signs for the version it built (decision 0078): a
@@ -537,6 +551,7 @@ fn a_build_s_manifest_proves_its_version_for_good_and_is_no_update() {
     }
 }
 
+/// Verifies: REQ-SIGN-109, REQ-SIGN-108. Technique: partition. Oracle: specification.
 #[test]
 fn an_installation_holds_a_build_s_manifest_to_the_uki_it_copies_it_beside() {
     // What `atomos install` asks before it writes a byte: the build's
@@ -630,6 +645,7 @@ fn an_installation_holds_a_build_s_manifest_to_the_uki_it_copies_it_beside() {
     );
 }
 
+/// Verifies: REQ-SIGN-111. Technique: partition. Oracle: specification.
 #[test]
 fn a_manifest_declaring_other_than_its_image_carries_proves_nothing() {
     let machine = Machine::new(None);

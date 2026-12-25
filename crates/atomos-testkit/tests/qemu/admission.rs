@@ -85,6 +85,9 @@ echo "PROBE installed $?"
 $B cat /installed.txt
 $B sync
 echo PROBE done
+# Stopped on the host's word, once it has read every line said before
+# (`Machine::finished_after`).
+read -r _ < /dev/console
 $B poweroff -f
 "#
     .to_owned()
@@ -237,7 +240,7 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Scenario.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Scenario.duration()));
     // Stopped before the disks are read: the bytes are the ones a machine
     // that is no longer there left.
     drop(machine);

@@ -902,6 +902,7 @@ mod tests {
 
     use super::{Error, Exit, GRACE, Program, Started, Waited, fixed_mask, grown};
 
+    /// Verifies: REQ-CI-359. Technique: partition. Oracle: specification.
     #[test]
     fn a_program_runs_in_the_fixed_environment_and_says_what_it_says() {
         let said = Program::new("/bin/sh")
@@ -930,9 +931,10 @@ mod tests {
         assert!(!said.exit.success());
     }
 
-    /// Verifies: REQ-DEP-10. Technique: equivalence partitioning over what
-    /// the caller handed the program. Oracle: specification -- the
-    /// variables rustup reads, as the program sees them.
+    /// Verifies: REQ-DEP-10. Technique: partition. Oracle: specification (the
+    /// variables rustup reads, as the program sees them).
+    ///
+    /// The partition: what the caller handed the program.
     #[test]
     fn a_program_under_a_release_runs_under_it_alone_whatever_it_was_handed() {
         // Partition: a foreign toolchain and auto-install handed before,
@@ -957,8 +959,8 @@ mod tests {
 
     #[test]
     fn a_started_program_s_account_is_its_own_as_it_ended() {
-        // Technique: example, a program that keeps the processor busy and
-        // waits for a child that does too. Oracle: proc(5) -- the account
+        // The case: a program that keeps the processor busy and waits for
+        // a child that does too; decided by proc(5) -- the account
         // read before the reaping is the program's own stat line, and its
         // waited-for child's time is counted in it, not in any other
         // program this one waits for.
@@ -1009,8 +1011,8 @@ mod tests {
 
     #[test]
     fn a_program_started_into_a_log_is_handed_its_input_and_one_that_reads_none_ends() {
-        // Technique: example, a program that reads its input and one that
-        // reads nothing of a larger input than a pipe holds. Oracle:
+        // The cases: a program that reads its input and one that reads
+        // nothing of a larger input than a pipe holds; decided by
         // `Program::start`'s contract -- standard input closed after what
         // `input` gave -- and the wait's: a program that does not read is
         // not held by its writer.
@@ -1043,6 +1045,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-13. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_program_past_its_deadline_is_ended_with_its_group() {
         // It sleeps as long as a test waits for an answer at the most: a
@@ -1090,6 +1093,8 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-CI-12. Technique: state-transition. Oracle: specification (its end by
+    /// SIGKILL, no sooner than the grace).
     #[test]
     fn a_program_deaf_to_the_end_is_ended_after_the_grace() {
         use std::io::BufRead as _;
@@ -1180,10 +1185,11 @@ mod tests {
         kill_process_group(group, Signal::from_raw(0)) != Err(Errno::SRCH)
     }
 
-    // Requirement: decision 0200, "a deadline after which the group is
-    // sent TERM". Technique: state transition (before its deadline, left
-    // alone; past it, asked to end, once). Oracle: the decision's text,
-    // and its end by SIGTERM rather than SIGKILL.
+    /// Verifies: REQ-CI-13, REQ-CI-397. Technique: state-transition. Oracle: specification (its
+    /// end by SIGTERM rather than SIGKILL).
+    ///
+    /// Decision 0200, "a deadline after which the group is sent TERM": before
+    /// its deadline, left alone; past it, asked to end, once.
     #[test]
     fn a_program_is_left_alone_before_its_deadline_and_asked_to_end_past_it() {
         let (mut started, _directory) = ready("echo ready; exec sleep 600");
@@ -1198,11 +1204,11 @@ mod tests {
         assert_eq!(started.waited().expect("reaped"), Exit::Signal(15));
     }
 
-    // Requirement: a job's processor time is what it and what it waited for
+    // A job's processor time is what it and what it waited for
     // spent of the processor, kept once it is reaped (CONTRIBUTING §5d rule
-    // 45, decision 0279 section 4). Technique: state transition (running,
-    // reaped) and partition (work, a wait). Oracle: getrusage(2)'s
-    // definition -- a wait spends nothing of the processor.
+    // 45, decision 0279 section 4). The cases: running and reaped; work and
+    // a wait. Decided by getrusage(2)'s definition -- a wait spends nothing
+    // of the processor.
     #[test]
     fn a_program_s_processor_time_is_known_once_it_is_reaped() {
         let (mut working, _directory) =
@@ -1227,10 +1233,11 @@ mod tests {
         assert!(spent < Duration::from_millis(100), "{spent:?}");
     }
 
-    // Requirement: a program that ended before its deadline is not
-    // signalled, nor said to have overrun. Technique: state transition
-    // (ended and unreaped, then reaped, as the deadline goes by). Oracle:
-    // its own status.
+    /// Verifies: REQ-CI-13. Technique: state-transition. Oracle: specification (its own
+    /// status).
+    ///
+    /// A program that ended before its deadline is not signalled, nor said to
+    /// have overrun: ended and unreaped, then reaped, as the deadline goes by.
     #[test]
     fn a_program_that_ended_in_time_is_not_held_past_its_deadline() {
         let (mut started, _directory) = ready("echo ready; exit 5");
@@ -1247,10 +1254,11 @@ mod tests {
         assert!(!started.overran());
     }
 
-    // Requirement: decision 0200, "who ended a job decides its outcome":
-    // one the driver asked to end before its deadline -- on a signal, on
-    // another job's failure -- is the driver's, not an overrun. Technique:
-    // state transition. Oracle: the decision's text.
+    /// Verifies: REQ-CI-12, REQ-CI-368. Technique: state-transition. Oracle: specification.
+    ///
+    /// Decision 0200, "who ended a job decides its outcome": one the driver
+    /// asked to end before its deadline -- on a signal, on another job's
+    /// failure -- is the driver's, not an overrun.
     #[test]
     fn a_program_asked_to_end_before_its_deadline_is_left_to_that() {
         let (mut started, _directory) = ready("echo ready; exec sleep 600");
@@ -1260,10 +1268,11 @@ mod tests {
         assert_eq!(started.stop().expect("stopped"), Exit::Signal(15));
     }
 
-    // Requirement: decision 0200, "and, ten seconds later, KILL".
-    // Technique: state transition (deaf to SIGTERM: held through the grace,
-    // then killed). Oracle: its end by SIGKILL, no sooner than the grace
-    // after the SIGTERM.
+    /// Verifies: REQ-CI-397. Technique: state-transition. Oracle: specification (its end by
+    /// SIGKILL, no sooner than the grace after the SIGTERM).
+    ///
+    /// Decision 0200, "and, ten seconds later, KILL": deaf to SIGTERM, held
+    /// through the grace, then killed.
     #[test]
     fn a_program_deaf_to_its_deadline_is_killed_a_grace_later() {
         let (mut started, _directory) =
@@ -1277,12 +1286,13 @@ mod tests {
         assert!(started.overran());
     }
 
-    // Requirement: decision 0200, a job "and everything it starts is ended
-    // as one". Technique: state transition (the leader ends at SIGTERM, a
-    // child deaf to it is left in its group). Oracle: the job's group,
-    // which only its own processes answer, holds the child once the leader
-    // ended; once the wait for it ended, each member's pidfd, opened while
-    // the group was held, says it ended.
+    /// Verifies: REQ-CI-363, REQ-CI-397. Technique: state-transition. Oracle: observation (the
+    /// job's group, which only its own processes answer, holds the child once the leader
+    /// ended; once the wait for it ended, each member's pidfd, opened while the group was
+    /// held, says it ended).
+    ///
+    /// Decision 0200, a job "and everything it starts is ended as one": the
+    /// leader ends at SIGTERM, a child deaf to it is left in its group.
     #[test]
     fn a_child_that_outlives_its_leader_past_its_deadline_is_ended_with_its_group() {
         let (mut started, _directory) = ready("(trap '' TERM; echo ready; exec sleep 600) & wait");
@@ -1422,6 +1432,7 @@ mod tests {
         assert!(status.success(), "{status:?}");
     }
 
+    /// Verifies: REQ-CI-363. Technique: state-transition, partition. Oracle: specification.
     #[test]
     fn a_started_program_is_waited_for_and_one_without_a_group_is_signalled_nothing() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1467,6 +1478,8 @@ mod tests {
         })
     }
 
+    /// Verifies: REQ-CI-363. Technique: state-transition. Oracle: observation (the leader's
+    /// state in /proc, and the end of the pipe its group's sleep held).
     #[test]
     fn an_ended_leader_is_left_unreaped_until_its_group_is_signalled() {
         use std::io::{BufRead as _, Read as _};
@@ -1517,6 +1530,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-359. Technique: partition. Oracle: observation (the mode the kernel
+    /// gives a file made under the mask).
     #[test]
     fn the_run_s_mask_is_022() {
         fixed_mask();
@@ -1554,6 +1569,7 @@ mod tests {
         assert_eq!(grown(&path, 4).expect("read"), (b"tokens\n".to_vec(), end));
     }
 
+    /// Verifies: REQ-CI-13. Technique: fault-injection, partition. Oracle: specification.
     #[test]
     fn a_program_that_is_not_there_is_said_with_why() {
         let error = Program::new("/nonexistent/program")
@@ -1583,10 +1599,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-12. Technique: state transition, the flag set before
-    /// and while the program runs. Oracle: specification (decision 0200, no job
-    /// outlives the run) -- the program's group is ended within the grace, and
-    /// said so.
+    /// Verifies: REQ-CI-12. Technique: state-transition. Oracle: specification (decision 0200,
+    /// no job outlives the run: the program's group is ended within the grace, and said so).
+    ///
+    /// The flag set before and while the program runs.
     #[test]
     fn a_program_of_a_job_asked_to_end_is_ended_with_its_group() {
         use std::sync::Arc;

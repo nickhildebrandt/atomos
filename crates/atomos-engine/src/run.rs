@@ -574,6 +574,8 @@ impl Downloads for Watched<'_> {
 
 impl Sandbox for Watched<'_> {
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+        // Ordering: Relaxed -- a mark that publishes no data; it is read once the step's
+        // `run`, which borrows this sandbox, has returned (`ran`).
         self.used.store(true, Ordering::Relaxed);
         self.supplied.run(image, grant)
     }
@@ -954,6 +956,8 @@ fn ran(
             declared: step.declared.clone().map(Box::new),
             source,
         })?;
+    // Ordering: Relaxed -- a mark that publishes no data; every store happened on this
+    // thread, or on one that borrowed `watched` and so ended, joined, before `run` returned.
     held_to_the_rules(
         step,
         module,
@@ -1509,6 +1513,7 @@ mod tests {
         sandbox
             .dpkg(&mut image, &[Dpkg::Audit], &BTreeMap::new())
             .expect("ran");
+        // Ordering: Relaxed -- the mark is set and read on this same thread.
         assert!(running.used.load(Ordering::Relaxed));
         assert_eq!(
             answering.ran.lock().expect("held by nobody").as_slice(),
@@ -1529,6 +1534,7 @@ mod tests {
                 .expect("answered"),
             b"asked dpkg --print-architecture"
         );
+        // Ordering: Relaxed -- the mark would be set and is read on this same thread.
         assert!(!asking.used.load(Ordering::Relaxed));
         // What the programs want fetched is the build's to fetch, and this
         // one read no index: refused, and nothing ran for it.
@@ -1540,6 +1546,7 @@ mod tests {
                 .to_string()
                 .contains("reach no network themselves")
         );
+        // Ordering: Relaxed -- the mark would be set and is read on this same thread.
         assert!(!fetching.used.load(Ordering::Relaxed));
         // What the watchdog ends at a step's limit is the sandbox's own runs,
         // through every wrapper (decision 0051): not the default of none,

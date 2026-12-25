@@ -39,6 +39,7 @@ mod tests {
 
     const ID: &str = "4f1c2a9be07d4c56a1b2c3d4e5f60718";
 
+    /// Verifies: REQ-BOOT-78. Technique: partition. Oracle: specification.
     #[test]
     fn a_class_s_name_is_filled_with_the_first_digits_of_the_machine_s_id() {
         assert_eq!(
@@ -49,6 +50,7 @@ mod tests {
         assert_eq!(filled("?-hall-??", ID).as_deref(), Some("4-hall-f1"));
     }
 
+    /// Verifies: REQ-BOOT-78. Technique: partition. Oracle: specification.
     #[test]
     fn a_single_machine_s_name_is_its_own() {
         assert!(!super::to_fill("gw01"));

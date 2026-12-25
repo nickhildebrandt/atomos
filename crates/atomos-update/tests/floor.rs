@@ -126,6 +126,9 @@ fn raised_to(tpm: &SoftwareTpm, left: &Path, target: &str) -> Output {
     ))
 }
 
+/// Verifies: REQ-UPDATE-71, REQ-UPDATE-78, REQ-UPDATE-70, REQ-UPDATE-69.
+/// Technique: state-transition, scenario. Oracle: reference (swtpm, a TPM 2.0 the commands
+/// run against; the counts by REQ-UPDATE-70's days).
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_clear, sh, grep, od and tr, and the mechanism stage runs it"]
 fn the_tpm_s_counter_is_defined_raised_and_never_lowered() {
@@ -211,6 +214,8 @@ fn the_tpm_s_counter_is_defined_raised_and_never_lowered() {
     );
 }
 
+/// Verifies: REQ-UPDATE-73, REQ-UPDATE-87. Technique: fault-injection.
+/// Oracle: reference (swtpm's response codes).
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_changeauth, sh and grep, and the mechanism stage runs it"]
 fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
@@ -276,6 +281,8 @@ fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
     assert_eq!(read_by(&fresh, &left, 0), Ok(floor::Floor { count: 1 }));
 }
 
+/// Verifies: REQ-UPDATE-74, REQ-UPDATE-75, REQ-UPDATE-83. Technique: scenario.
+/// Oracle: specification.
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, sh and grep, and the mechanism stage runs it"]
 fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
@@ -376,6 +383,8 @@ fn recorded_as(tpm: &SoftwareTpm, left: &Path, count: u64, replaced: bool) -> Ou
     ))
 }
 
+/// Verifies: REQ-UPDATE-85, REQ-UPDATE-86, REQ-UPDATE-87, REQ-UPDATE-90.
+/// Technique: state-transition, fault-injection. Oracle: reference (swtpm's policy checks).
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_createpolicy, tpm2_flushcontext, tpm2_pcrextend, sh and grep, and the mechanism stage runs it"]
 fn the_record_of_the_last_version_proven_is_written_under_its_secure_boot_state_alone() {
@@ -574,6 +583,8 @@ fn gone_unwritten_foreign_and_unread(
     assert_eq!(recorded(left), Ok(Some(holding(day + 1))));
 }
 
+/// Verifies: REQ-UPDATE-106. Technique: scenario, fault-injection.
+/// Oracle: reference (swtpm's clock).
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2_readclock, tpm2_setclock, sh and mv, and the mechanism stage runs it"]
 fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them() {
@@ -627,6 +638,8 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
     assert_eq!((alone.boot, alone.tpm), (first.boot, None));
 }
 
+/// Verifies: REQ-UPDATE-107, REQ-UPDATE-108. Technique: state-transition, fault-injection.
+/// Oracle: reference (swtpm).
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, sh, grep, od and tr, and the mechanism stage runs it"]
 fn the_ledger_s_anchor_is_read_where_begun_begun_when_asked_and_raised_one_count_a_pass() {
@@ -776,6 +789,8 @@ fn record_left(left: &Path) -> Option<First> {
     )
 }
 
+/// Verifies: REQ-UPDATE-107, REQ-UPDATE-104. Technique: fault-injection.
+/// Oracle: reference (swtpm killed and started again on its state).
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, tpm2_readclock, sh, grep, od and tr, and the mechanism stage runs it"]
 fn the_anchor_s_count_outlives_a_tpm_stopped_without_a_shutdown_and_its_clock_no_reset() {

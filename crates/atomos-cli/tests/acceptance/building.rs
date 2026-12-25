@@ -115,9 +115,8 @@ const FILES_BY_STICK: &[crate::common::administrator::Acknowledged] =
 /// image's own vault from the project's, and asks the project's passphrase
 /// for it. Answers its machine's file, which a build is given. A build
 /// writes beside the project it reads -- its lock list, its keys, its
-/// machine's vault -- and a test never writes into the source tree (stage 3
-/// at 28ae9d3e found `examples/office/atomos.project.lock` left behind by a
-/// test that built the example where it is).
+/// machine's vault -- and a test writes nothing into the checkout
+/// (CONTRIBUTING §7, "A test writes nothing into the checkout").
 pub(crate) fn flagship_in(at: &Path) -> PathBuf {
     the_flagship_is_as_checked_out();
     let project = Path::new(env!("CARGO_MANIFEST_DIR")).join(FLAGSHIP);

@@ -270,6 +270,7 @@ mod tests {
         program
     }
 
+    /// Verifies: REQ-BOOT-29. Technique: partition. Oracle: specification.
     #[test]
     fn only_a_static_x86_64_program_is_one() {
         assert!(
@@ -297,6 +298,7 @@ mod tests {
         crate::deb::tests::package(&written)
     }
 
+    /// Verifies: REQ-BOOT-29. Technique: partition. Oracle: specification.
     #[test]
     fn the_program_is_the_static_busybox_the_package_holds() {
         let shell = elf(1, 62);
@@ -388,6 +390,7 @@ mod tests {
         (temporary, cache)
     }
 
+    /// Verifies: REQ-BOOT-29. Technique: state-transition. Oracle: specification.
     #[test]
     fn the_shell_is_fetched_once_held_to_its_checksum_and_then_taken_from_the_store() {
         let busybox = elf(1, 62);
@@ -451,16 +454,16 @@ mod tests {
             "{:?}",
             warm.used()
         );
-        // Requirement: Q-307, a fresh build runs every step again and
-        // nothing more. Technique: state transition, warm to fresh. Oracle:
-        // the shell taken out again of the package the cache keeps, and
-        // nothing fetched.
+        // Q-307: a fresh build runs every step again and
+        // nothing more: from warm to fresh, the shell is taken out again of
+        // the package the cache keeps, and nothing is fetched.
         let fresh = cache.clone().fresh();
         let (taken_again, _) =
             shell(&catalogue(&deb), &fresh, &nothing).expect("out of the kept package");
         assert_eq!(taken_again, first);
     }
 
+    /// Verifies: REQ-BOOT-29. Technique: partition, fault-injection. Oracle: specification.
     #[test]
     fn no_shell_is_taken_that_the_index_does_not_name_as_it_is() {
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &elf(1, 62))]);

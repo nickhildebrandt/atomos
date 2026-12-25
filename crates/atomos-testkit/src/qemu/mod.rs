@@ -751,6 +751,50 @@ impl Machine {
         self.said()
     }
 
+    /// Wait until the machine has said `marker` on a line of its own -- and
+    /// with it every line before -- then type the line it waits for before
+    /// it powers off, wait until it has stopped, and return what it said.
+    ///
+    /// For a guest whose script ends by saying `marker`, reading a line from
+    /// its console (`read -r _ < /dev/console`) and powering off: the kernel
+    /// writes its own last words straight to the port as it stops, past what
+    /// the console still holds to send, so a guest that powered off as soon
+    /// as it had said its last line could lose that line or cut it in two.
+    /// The machine stops on the host's word, which comes only once the host
+    /// has read everything up to the marker. A machine that never says it is
+    /// not waited for again: what it said is returned at once. The patience
+    /// is spent once, over both waits.
+    #[must_use]
+    pub fn finished_after(&mut self, marker: &str, patience: Duration) -> String {
+        let begun = Instant::now();
+        if let Err(unheard) = self.try_waiting_for(patience, |whole| whole.contains(marker)) {
+            return unheard.said;
+        }
+        // A guest that powered off by itself as it said the marker hears
+        // nothing: its QEMU is gone, and with it the line's other end.
+        self.typed_unless_ended("");
+        self.finished(patience.saturating_sub(begun.elapsed()))
+    }
+
+    /// `line` typed where QEMU still listens: a line QEMU closed as it ended
+    /// -- the guest powered off by itself -- takes nothing, and that is no
+    /// failure, as a machine that stopped needs no word.
+    fn typed_unless_ended(&self, line: &str) {
+        use std::io::{ErrorKind, Write as _};
+        let closed = |error: &std::io::Error| {
+            matches!(
+                error.kind(),
+                ErrorKind::BrokenPipe | ErrorKind::ConnectionReset
+            )
+        };
+        self.line
+            .as_ref()
+            .expect("QEMU opened the serial line before it ended")
+            .write_all(format!("{line}\r").as_bytes())
+            .or_else(|error| if closed(&error) { Ok(()) } else { Err(error) })
+            .expect("the line is typed, or closed as QEMU ended");
+    }
+
     /// Wait until the machine has said any one of these, and return what it
     /// said. A marker is looked for in its words, escape sequences gone
     /// ([`plain`]); what is returned is as it was said.

@@ -512,13 +512,14 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     }));
 }
 
+/// Verifies: STD-SEC-59. Technique: partition. Oracle: specification (decision 0284: a
+/// tunnel's peers are reached over the network the internet reaches into).
 #[test]
 fn a_tunnel_the_machine_provides_is_no_link_its_discovery_reaches() {
-    // Verifies: STD-SEC-59
     // Class: P.
-    // Technique: equivalence partitioning of a provided network: a
-    // tunnel's, no wire carrying it. Oracle: the networks file an image
-    // carries leaves a tunnel out ([`atomos_config::expectations::wire::networks`]),
+    // A provided network that is a tunnel's, no wire carrying it: the
+    // networks file an image carries leaves a tunnel out
+    // ([`atomos_config::expectations::wire::networks`]),
     // its peers reached over the network the internet reaches into -- so the
     // reflector's discovery toward one is judged (decision 0284).
     let claims = claims_on(

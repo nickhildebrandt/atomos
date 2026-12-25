@@ -30,6 +30,9 @@ enum Failures {
     Directory,
 }
 
+/// Verifies: REQ-LOGIN-57, REQ-LOGIN-16, REQ-LOGIN-36, REQ-LOGIN-54. Technique: partition.
+/// Oracle: observation (systemd's notify socket, the socket's mode and the program's journal
+/// lines).
 #[test]
 fn it_serves_closes_on_anybody_else_and_ends_on_sigterm() {
     for failures in [Failures::Missing, Failures::Broken, Failures::Directory] {

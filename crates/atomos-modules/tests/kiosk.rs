@@ -121,6 +121,7 @@ fn the_compositor_is_the_desktop_s_alone_with_nothing_of_the_desktop_beside_it()
     }
 }
 
+/// Verifies: REQ-LOGIN-133. Technique: partition. Oracle: specification.
 #[test]
 fn the_session_is_opened_without_a_password_and_registered_with_logind() {
     let pam = text(&build(&kiosk(""), &Recording::default()), PAM);
@@ -491,6 +492,7 @@ fn an_application_runs_in_the_compositor_as_the_account_with_no_browser_anywhere
     assert!(!asked.iter().any(|word| word == "chromium"), "{asked:?}");
 }
 
+/// Verifies: REQ-LOGIN-133. Technique: partition. Oracle: specification.
 #[test]
 fn an_application_on_the_console_draws_in_text_with_no_compositor() {
     let sandbox = Recording::default();

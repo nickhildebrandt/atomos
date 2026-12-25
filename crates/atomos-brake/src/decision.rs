@@ -699,6 +699,7 @@ mod tests {
             )
     }
 
+    /// Verifies: REQ-UPDATE-94, REQ-UPDATE-95. Technique: boundary. Oracle: specification.
     #[test]
     fn a_single_act_never_brakes_and_many_alert_then_block() {
         let ledger = Ledger::default();
@@ -731,6 +732,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-94. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_counts_are_the_actor_s_acts_done_and_every_actor_s_together() {
         let mut ledger = Ledger::default();
@@ -802,6 +804,7 @@ mod tests {
         assert_eq!(slow.counts[1].with, 7);
     }
 
+    /// Verifies: REQ-UPDATE-95. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_consent_blocks_whatever_the_count_and_a_response_never_is() {
         let ledger = Ledger::default();
@@ -915,6 +918,8 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-UPDATE-94. Technique: property, metamorphic. Oracle: relation (more acts
+        /// counted never judge an act more leniently).
         #[test]
         fn more_acts_counted_never_judge_an_act_more_leniently(
             weights in proptest::collection::vec(1u64..20, 0..12),
@@ -1213,6 +1218,7 @@ mod tests {
         assert_eq!(released.unacknowledged(), Vec::<&Acted>::new());
     }
 
+    /// Verifies: REQ-UPDATE-95. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_block_released_since_is_no_longer_said() {
         let mut ledger = Ledger::default();
@@ -1250,6 +1256,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-95. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn what_alerts_is_every_count_at_half_its_limit_every_block_and_a_fresh_epoch() {
         let mut ledger = Ledger::default();
@@ -1304,6 +1311,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-95. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_block_is_by_the_actor_s_own_count_or_for_a_consent() {
         let mut ledger = Ledger::default();
@@ -1347,6 +1355,7 @@ mod tests {
         assert_eq!(owner.block(), Block::Consent);
     }
 
+    /// Verifies: REQ-UPDATE-98. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_blocked_statement_wants_four_eyes_at_least_whatever_its_counts_now() {
         // The security review, finding 2: a statement blocked before whose
@@ -1374,6 +1383,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-UPDATE-95, REQ-UPDATE-98. Technique: decision-table. Oracle: specification.
     #[test]
     fn a_decision_is_recorded_act_by_act_a_response_as_responded() {
         let now = at(0);

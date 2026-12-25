@@ -939,6 +939,7 @@ mod tests {
         assert_eq!(catalogue.newest("busybox", "amd64"), None);
     }
 
+    /// Verifies: REQ-SIGN-28. Technique: partition. Oracle: specification.
     #[test]
     fn what_is_kept_of_a_package_is_its_five_facts() {
         let index = b"Package: busybox\nVersion: 1:1.37.0-6+b9\nArchitecture: amd64\n\
@@ -1261,6 +1262,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SIGN-27. Technique: fault-injection, boundary. Oracle: specification.
     #[test]
     fn an_index_too_large_or_not_xz_is_refused_and_a_kept_one_not_fetched() {
         // The bytes the release file names, which are not xz: refused for

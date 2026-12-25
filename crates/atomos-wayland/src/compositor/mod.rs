@@ -163,6 +163,8 @@ impl Held {
     #[must_use]
     pub(crate) fn new(buffer: WlBuffer) -> Self {
         if let Some(holds) = holds_of(&buffer) {
+            // Ordering: AcqRel -- a reference count, as `Arc`'s: a new hold is made from
+            // one that lives, so the increment needs no more; AcqRel orders it all the same.
             holds.fetch_add(1, Ordering::AcqRel);
         }
         Self {
@@ -207,6 +209,8 @@ fn holds_of(buffer: &WlBuffer) -> Option<&AtomicUsize> {
 
 /// One hold on `buffer` let go: whether it was the last.
 fn let_go(buffer: &WlBuffer) -> bool {
+    // Ordering: AcqRel -- as `Arc`'s drop: Release makes every holder's use of the buffer
+    // happen before the last decrement, whose Acquire sees them before the release.
     holds_of(buffer).is_none_or(|holds| holds.fetch_sub(1, Ordering::AcqRel) == 1)
 }
 

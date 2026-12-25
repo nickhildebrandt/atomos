@@ -413,6 +413,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-LOGIN-44. Technique: partition.
+    /// Oracle: specification (Linux-PAM's styles 1 to 4, any other none of them).
     #[test]
     fn a_style_is_read_from_pam_s_number() {
         assert_eq!(super::Style::of(1), Style::Secret);

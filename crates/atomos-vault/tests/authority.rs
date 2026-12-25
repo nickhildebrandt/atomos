@@ -29,6 +29,7 @@ fn made() -> Root {
     Root::made("gateway", DOMAIN, SystemTime::now()).expect("a root")
 }
 
+/// Verifies: REQ-VAULT-139. Technique: partition. Oracle: relation.
 #[test]
 fn the_root_is_kept_whole_and_read_back_as_it_was() {
     let root = made();
@@ -51,6 +52,7 @@ fn the_root_is_kept_whole_and_read_back_as_it_was() {
     }
 }
 
+/// Verifies: REQ-VAULT-139. Technique: partition. Oracle: specification.
 #[test]
 fn what_is_not_a_root_is_refused_with_what_is_wrong() {
     let (one, other) = (made(), made());
@@ -110,6 +112,7 @@ fn what_is_not_a_root_is_refused_with_what_is_wrong() {
     }
 }
 
+/// Verifies: REQ-VAULT-139. Technique: partition. Oracle: specification.
 #[test]
 fn two_roots_share_nothing_and_each_boot_issues_another_intermediate() {
     let (one, other) = (made(), made());
@@ -125,6 +128,7 @@ fn two_roots_share_nothing_and_each_boot_issues_another_intermediate() {
     assert_ne!(first.key().expose_secret(), second.key().expose_secret());
 }
 
+/// Verifies: REQ-VAULT-143, REQ-VAULT-146. Technique: partition. Oracle: specification.
 #[test]
 fn the_root_and_its_intermediate_say_when_they_begin_and_end_as_their_certificates_do() {
     // What the keyring's watch counts down to is what a client reads.
@@ -262,6 +266,7 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
     .expect("issued")
 }
 
+/// Verifies: REQ-VAULT-139, REQ-VAULT-140. Technique: partition. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
@@ -304,6 +309,7 @@ fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
     assert!(text.contains("atomos gateway servers"), "{text}");
 }
 
+/// Verifies: REQ-VAULT-141. Technique: partition. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_holds_the_servers_to_the_domain() {
@@ -346,6 +352,8 @@ fn openssl_holds_the_servers_to_the_domain() {
     }
 }
 
+/// Verifies: REQ-VAULT-141. Technique: partition. Oracle: specification (Q-365 as the
+/// coordinator ruled it, 2026-12-23).
 #[test]
 fn an_intermediate_issues_for_its_own_usage_alone_and_a_root_for_a_domain_alone() {
     // Requirement: decision 0346 -- a leaf is signed by its usage's
@@ -373,8 +381,7 @@ fn an_intermediate_issues_for_its_own_usage_alone_and_a_root_for_a_domain_alone(
 
 #[test]
 fn a_leaf_asked_for_an_address_is_refused_wherever_it_names_it() {
-    // Equivalence partitioning of a leaf's names, the oracle Q-365 as the
-    // coordinator ruled it (2026-12-23): names under the domain alone, so
+    // A leaf's names: names under the domain alone, so
     // an address of either family, first or after a name, of a server, a
     // pair's member or a client -- refused, naming the address.
     let root = made();
@@ -485,15 +492,16 @@ fn moment(seconds: i64) -> SystemTime {
         .expect("a moment")
 }
 
+/// Verifies: REQ-VAULT-141. Technique: partition. Oracle: reference (OpenSSL's own verifier).
 #[test]
 fn an_address_an_intermediate_s_key_signs_verifies_nowhere() {
-    // Breaker of the constraint (RFC 5280, 4.2.1.10), the oracle OpenSSL's
-    // own verifier: whoever takes an intermediate's key from a machine
-    // signs a leaf for a name under the domain and an address beside it --
-    // refused against the root as an excluded subtree, of either family,
-    // where the same leaf without the address verifies -- at the second
-    // it was issued from, which the test names; a second before it, where
-    // `time(2)` can still be (`leaf`), it has not yet begun.
+    // Breaker of the constraint (RFC 5280, 4.2.1.10): whoever takes an
+    // intermediate's key from a machine signs a leaf for a name under the
+    // domain and an address beside it -- refused against the root as an
+    // excluded subtree, of either family, where the same leaf without the
+    // address verifies -- at the second it was issued from, which the test
+    // names; a second before it, where `time(2)` can still be (`leaf`), it
+    // has not yet begun.
     let root = made();
     let now = SystemTime::now();
     let at = seconds(now);
@@ -535,6 +543,7 @@ fn an_address_an_intermediate_s_key_signs_verifies_nowhere() {
     }
 }
 
+/// Verifies: REQ-VAULT-149. Technique: partition. Oracle: specification.
 #[test]
 fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
     // Q-263: what the keyring gives the time server to serve NTS with -- the
@@ -558,6 +567,7 @@ fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
     );
 }
 
+/// Verifies: REQ-VAULT-149, REQ-VAULT-141. Technique: partition. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain() {
@@ -644,6 +654,7 @@ fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain()
     );
 }
 
+/// Verifies: REQ-VAULT-143. Technique: boundary. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_reads_the_lifetimes_q_162_and_q_201_give() {
@@ -704,6 +715,7 @@ fn pair_authority() -> Root {
     Root::made("gateway pair gw", DOMAIN, SystemTime::now()).expect("a root")
 }
 
+/// Verifies: REQ-VAULT-150. Technique: partition. Oracle: specification.
 #[test]
 fn a_pair_member_s_certificate_is_its_chain_from_the_peers_intermediate() {
     let peers = pair_authority()
@@ -742,6 +754,7 @@ fn a_client_s_certificate_is_its_chain_and_ends_with_the_clients_intermediate() 
     assert!(client.key().expose_secret().contains("BEGIN PRIVATE KEY"));
 }
 
+/// Verifies: REQ-VAULT-150. Technique: partition. Oracle: reference.
 #[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() {

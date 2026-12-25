@@ -69,6 +69,7 @@ fn every_image_is_hardened_without_being_asked() {
     }
 }
 
+/// Verifies: REQ-LOGIN-105. Technique: partition. Oracle: specification.
 #[test]
 fn ipv6_is_off_rather_than_partially_supported() {
     let settings = text(&build("", &Nothing), "/etc/sysctl.d/90-atomos.conf");
@@ -905,12 +906,15 @@ fn every_example_machine() -> Vec<String> {
     machines
 }
 
-/// Verifies: STD-SEC-32, STD-SEC-34 (CONTRIBUTING §12b, §12e). Requirement:
-/// no unit atomos writes is left without an exposure ceiling unnoticed --
-/// the half of `hardening:exposure/every_unit_held` the build already
-/// knows, before any machine runs. Technique: every example's every
-/// machine (the whole population the project ships as a reference).
-/// Oracle: `expectations::holding`, the classification the running
+/// Verifies: STD-SEC-32, STD-SEC-34. Technique: exhaustive. Oracle: reference
+/// (`expectations::holding`, the classification the running machine's claim embeds).
+///
+/// CONTRIBUTING sections 12b and 12e: no unit atomos writes is left without an
+/// exposure ceiling unnoticed -- the half of
+/// `hardening:exposure/every_unit_held` the build already knows, before
+/// any machine runs. The cases: every example's every machine (the whole
+/// population the project ships as a reference); decided by
+/// `expectations::holding`, the classification the running
 /// machine's claim embeds -- a unit atomos's modules write under
 /// `/etc/systemd/system`, a file and no template, is under a ceiling,
 /// run as shipped for its reason, or a debt row of `UNHELD`.
@@ -948,10 +952,12 @@ fn every_unit_an_example_s_modules_write_is_held_by_its_ceiling_or_a_debt_row() 
     );
 }
 
-/// Verifies: STD-SEC-77. Requirement: no unit that loads a credential from
-/// a keyring starts before the keyring answers. Technique: every
-/// example's every machine, as above. Oracle: the image audit's twelfth
-/// rule, `audit::every_credential_after_its_giver`, which every build
+/// Verifies: STD-SEC-77. Technique: exhaustive. Oracle: reference (the image audit's
+/// twelfth rule, `audit::every_credential_after_its_giver`).
+///
+/// No unit that loads a credential from a keyring starts before the
+/// keyring answers. The cases: every example's every machine, as above;
+/// decided by the image audit's twelfth rule, which every build
 /// asks of the finished image -- asked here of what the modules wrote,
 /// so that a module that forgets the order is caught by its own tests.
 #[test]

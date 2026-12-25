@@ -246,7 +246,7 @@ mod tests {
         Hashed::read(&given[&target]).expect("a root")
     }
 
-    /// Verifies: the hashed-directory rule. Technique: specification-based.
+    /// The hashed-directory rule. Technique: specification-based.
     /// Oracle: OpenSSL's rule -- a link's name is the hash of its target's
     /// subject and the count among those that share it; its target holds
     /// that certificate.
@@ -321,7 +321,7 @@ mod tests {
         );
     }
 
-    /// Verifies: the bundle's order and line breaks. Technique:
+    /// The bundle's order and line breaks. Technique:
     /// specification-based. Oracle: the program's `add`, which appends
     /// each file -- the distribution's, then the machine's own -- with
     /// `sed '$a\'`.
@@ -351,7 +351,7 @@ mod tests {
         );
     }
 
-    /// Verifies: one certificate linked once, one name linked once.
+    /// One certificate linked once, one name linked once.
     /// Technique: specification-based. Oracle: `openssl rehash`, which
     /// skips a duplicate certificate, and `ln -sf`, which the later root of
     /// one name replaces the earlier's link with.
@@ -391,7 +391,7 @@ mod tests {
         );
     }
 
-    /// Verifies: what the program would not read, or not link, is refused,
+    /// What the program would not read, or not link, is refused,
     /// by its path. Technique: boundary values. Oracle: the program's two
     /// directories and its `*.crt`, and `openssl rehash`'s one
     /// certificate.
@@ -437,7 +437,7 @@ mod tests {
         );
     }
 
-    /// Verifies: no root, no link and an empty bundle. Technique: boundary
+    /// No root, no link and an empty bundle. Technique: boundary
     /// value.
     #[test]
     fn no_root_is_an_empty_bundle() {
@@ -450,7 +450,7 @@ mod tests {
         );
     }
 
-    /// Verifies: the link's name of each character the program changes,
+    /// The link's name of each character the program changes,
     /// and of one it keeps. Technique: equivalence classes. Oracle: the
     /// program's `sed -e 's/ /_/g' -e 's/[()]/=/g' -e 's/,/_/g'`.
     #[test]
@@ -492,7 +492,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: the bundle holds exactly the roots given, and every
+        /// The bundle holds exactly the roots given, and every
         /// certificate among them is found by its hash. Technique:
         /// property (round trip). Oracle: reading the bundle back.
         #[test]
@@ -538,7 +538,7 @@ mod tests {
             }
         }
 
-        /// Verifies: the bundle is the distribution's roots, then the
+        /// The bundle is the distribution's roots, then the
         /// machine's own, each in the order of its path, whatever the names
         /// -- a machine's root whose name sorts before every distributed
         /// one's still after them. Technique: property. Oracle: the

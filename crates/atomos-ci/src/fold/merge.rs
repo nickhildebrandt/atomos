@@ -386,6 +386,7 @@ mod tests {
         )]
     }
 
+    /// Verifies: REQ-CI-509. Technique: decision-table. Oracle: specification.
     #[test]
     fn what_one_side_changed_is_taken_and_what_both_changed_alike_once() {
         assert_eq!(settled("a", "a", "b"), Some("b"));
@@ -407,6 +408,7 @@ mod tests {
         assert_eq!(merged(&[], &[], &[], &Refusing), []);
     }
 
+    /// Verifies: REQ-CI-508. Technique: partition. Oracle: specification.
     #[test]
     fn a_chunk_both_changed_apart_goes_to_the_resolver() {
         let base = plain(&["1", "2", "3"]);
@@ -432,6 +434,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-509. Technique: partition. Oracle: specification.
     #[test]
     fn an_element_keyed_alike_in_all_three_is_merged_in_its_place() {
         let base = keyed(&["a=1", "b=1", "c=1"]);
@@ -488,6 +491,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-509. Technique: property. Oracle: specification.
         #[test]
         fn a_side_left_as_the_base_takes_the_other_whole(
             base in proptest::collection::vec("[a-d]", 0..30),

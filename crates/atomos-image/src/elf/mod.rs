@@ -635,6 +635,8 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: REQ-BOOT-23. Technique: partition. Oracle: specification (the System V gABI's
+    /// `PT_INTERP` and `DT_NEEDED`).
     #[test]
     fn a_dynamic_program_says_its_loader_and_its_libraries() {
         // At 0x200: the interpreter's name; at 0x240 the names; at 0x280 the
@@ -672,6 +674,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-23. Technique: partition. Oracle: specification.
     #[test]
     fn a_static_program_needs_nothing() {
         assert_eq!(
@@ -857,7 +860,7 @@ mod tests {
     const ALL: [u32; 4] = [2, RELRO, STACK, PROPERTY];
     const BOTH: &[u8] = &3u32.to_le_bytes();
 
-    /// Requirement: what the build profile asks of the linker -- RELRO,
+    /// What the build profile asks of the linker -- RELRO,
     /// `BIND_NOW`, position independence, a stack that is not executable, and
     /// CET's two features -- is read back from what it made (decision 0300,
     /// M24.2). Technique: equivalence partitioning, one protection taken
@@ -929,7 +932,7 @@ mod tests {
         assert!(!unnoted.indirect_branch_tracking && !unnoted.shadow_stack);
     }
 
-    /// Requirement: a note of another owner or type says nothing of x86's
+    /// A note of another owner or type says nothing of x86's
     /// features (the gABI: a note is its owner's and its type's). Technique:
     /// equivalence partitioning. Oracle: the gABI's note format.
     #[test]
@@ -947,7 +950,7 @@ mod tests {
         assert!(!read.indirect_branch_tracking && !read.shadow_stack);
     }
 
-    /// Requirement: a note that points or says a length past its end is
+    /// A note that points or says a length past its end is
     /// refused, and no input ends in a panic (CONTRIBUTING section 7: every
     /// parser boundary). Technique: boundary values and every truncation.
     /// Oracle: the error each names.

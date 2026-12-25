@@ -5,7 +5,7 @@
 //! udev do not read as written is what the audit cannot read, and the
 //! program systemd starts is the one the audit follows.
 //!
-//! Verifies: the owner's hard rule of 2026-12-23 (CONTRIBUTING §3), "what
+//! The rule held: CONTRIBUTING §3, "Nothing makeshift ships", "what
 //! the audit cannot read is a finding, never skipped". Technique:
 //! equivalence partitioning over systemd.syntax(7)'s escapes and quoting,
 //! systemd.service(5)'s continued lines, prefixes and separators,

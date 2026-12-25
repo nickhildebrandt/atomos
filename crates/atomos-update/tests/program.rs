@@ -82,6 +82,7 @@ fn kernel_of(machine: &Machine, blocks: u32, secure_boot: u8) {
     machine.write("sys/class/net/enp0s2/type", "1\n");
 }
 
+/// Verifies: REQ-UPDATE-148. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
     let machine = Machine::new(None);
@@ -195,6 +196,7 @@ fn the_clock_mode_says_the_kernel_s_answer_and_fails_where_it_cannot_say_it() {
     assert_eq!(run_with(arguments, &context, &mut Closed), 1);
 }
 
+/// Verifies: REQ-UPDATE-11. Technique: partition. Oracle: specification.
 #[test]
 fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     let machine = Machine::new(None);
@@ -231,6 +233,8 @@ fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     assert_eq!(answered(&context, &["slot-of", "vda2"]), (0, String::new()));
 }
 
+/// Verifies: REQ-UPDATE-74, REQ-UPDATE-78, REQ-UPDATE-79, REQ-UPDATE-83, REQ-UPDATE-66.
+/// Technique: partition, boundary, fault-injection. Oracle: specification.
 #[test]
 fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     // Decision 0078: the units read the TPM's counter with tpm2-tools; the
@@ -364,6 +368,8 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     assert_eq!(run_with(arguments, &context, &mut Closed), 1);
 }
 
+/// Verifies: REQ-UPDATE-88, REQ-UPDATE-85, REQ-UPDATE-87, REQ-UPDATE-79.
+/// Technique: state-transition, fault-injection. Oracle: specification.
 #[test]
 fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_place() {
     // Review 3, minor 6, and decision 0094: the version marked good is
@@ -489,6 +495,8 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     assert!(!next.exists(), "recorded unread");
 }
 
+/// Verifies: REQ-UPDATE-89, REQ-UPDATE-188, REQ-UPDATE-87. Technique: partition, boundary.
+/// Oracle: specification.
 #[test]
 fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_records_itself() {
     // Decision 0094, the review of 2026-12-16 (finding 2): a record taken
@@ -662,13 +670,16 @@ fn reason(machine: &Machine, reason: atomos_update::machine::Restart) -> Option<
     .ok()
 }
 
-/// Requirement: decision 0067 -- a version on trial whose boot did not
+/// Verifies: REQ-UPDATE-61, REQ-UPDATE-60. Technique: state-transition, fault-injection.
+/// Oracle: specification.
+///
+/// Decision 0067 -- a version on trial whose boot did not
 /// complete starts the machine again where a version keeps a try, and
 /// nothing else does; the decision is the program's, run confined, and
 /// reaches systemd as a reason left where the unit that starts the machine
-/// again is conditioned on it. Technique: state transition over the trial's
-/// states, and the faults of each read and of the reason's write. Oracle:
-/// decision 0067 and the Boot Loader Specification's boot counting.
+/// again is conditioned on it. The cases: the trial's states, and the faults
+/// of each read and of the reason's write; decided by decision 0067 and the
+/// Boot Loader Specification's boot counting.
 #[test]
 fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     use atomos_update::machine::{RESTART, Restart};
@@ -766,12 +777,15 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     assert_eq!(ran(&context, &["trial"]), 1, "no variables");
 }
 
-/// Requirement: decision 0078 -- the minimum is raised for a version marked
+/// Verifies: REQ-UPDATE-78, REQ-UPDATE-81. Technique: state-transition, fault-injection.
+/// Oracle: specification.
+///
+/// Decision 0078 -- the minimum is raised for a version marked
 /// good on this boot or never on trial, skipped on trial or marked bad, and
 /// where it cannot be said, the raise's unit fails rather than skip: a
-/// minimum never raised and nobody told would be no minimum. Technique:
-/// state transition over the boot's assessment, and each read's fault.
-/// Oracle: systemd-bless-boot.service(8) (`good`, `clean`,
+/// minimum never raised and nobody told would be no minimum. The cases: the
+/// boot's assessment, and each read's fault; decided by
+/// systemd-bless-boot.service(8) (`good`, `clean`,
 /// `indeterminate`, `bad`) and systemd.service(5) (`ExecCondition=`: 1 to
 /// 254 skip, 255 fails).
 #[test]
@@ -835,6 +849,7 @@ fn started(name: &std::path::Path, arguments: &[&str]) -> (Option<i32>, String) 
     )
 }
 
+/// Verifies: REQ-UPDATE-11. Technique: partition. Oracle: specification.
 #[test]
 fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_expect() {
     let program = std::path::Path::new(env!("CARGO_BIN_EXE_atomos-update"));

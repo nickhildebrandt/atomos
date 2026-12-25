@@ -879,19 +879,21 @@ mod tests {
         Encrypted,
     }
 
-    /// Requirement: Q-115 and decision 0031 -- the keyring opens the vault
+    /// Verifies: REQ-VAULT-81, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-258. Technique: partition.
+    /// Oracle: specification (systemd.service(5), systemd.exec(5), systemd.unit(5) and decisions
+    /// 0031 and 0152).
+    ///
+    /// Q-115 and decision 0031 -- the keyring opens the vault
     /// the one way the configuration names, ready once it is open, and a
     /// vault that does not open is never retried; decision 0152 §7 -- it
     /// stands in the trust layer, nothing the network is up by waits for it,
     /// and its failure stops nothing but what needs a secret; Q-120 -- a
     /// hypervisor's passphrase is imported as a credential; and it stops
     /// before the system bus its secret agent talks over (the owner,
-    /// 2026-12-23 07:20: no retry loop on the bus). Technique: equivalence
-    /// partitioning over the ways a vault opens at boot, each unit rendered
-    /// through the unit module and read line by line. Oracle:
-    /// systemd.service(5), systemd.exec(5) and systemd.unit(5) -- the
-    /// directives that say each requirement, and stopping ordered in reverse
-    /// of starting -- and decisions 0031 and 0152.
+    /// 2026-12-23 07:20: no retry loop on the bus). For each way a vault
+    /// opens at boot, each unit is rendered through the unit module and read
+    /// line by line for the directives that say each requirement, and
+    /// stopping ordered in reverse of starting.
     #[test]
     fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
         for way in AT_BOOT {
@@ -1026,14 +1028,16 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-128 -- where the machine keeps a runtime vault the
+    /// Verifies: REQ-VAULT-258. Technique: partition. Oracle: specification (systemd.unit(5)
+    /// and systemd.exec(5)).
+    ///
+    /// Q-128 -- where the machine keeps a runtime vault the
     /// keyring is told where it is and waits for its mount, which it wants
     /// and never requires: a pool that is not there is said by the keyring,
-    /// not a machine that stops. Technique: equivalence partitioning over
-    /// the ways a vault opens, with the runtime vault kept. Oracle:
-    /// systemd.unit(5) -- `Wants=` and `After=` start and order without
-    /// failing with the unit, `Requires=` would -- and systemd.exec(5),
-    /// whose `-` prefix makes a path that is not there no failure.
+    /// not a machine that stops. Each way a vault opens, with the runtime
+    /// vault kept: `Wants=` and `After=` start and order without failing
+    /// with the unit, `Requires=` would, and the `-` prefix makes a path
+    /// that is not there no failure.
     #[test]
     fn where_the_machine_keeps_a_runtime_vault_the_keyring_is_told_where_and_waits_for_it() {
         for way in AT_BOOT {
@@ -1084,14 +1088,16 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-399 -- the early key opens the way the vault does,
+    /// Verifies: REQ-VAULT-104, REQ-VAULT-254, REQ-VAULT-255. Technique: partition.
+    /// Oracle: specification (systemd.unit(5) for `DefaultDependencies=no` and ordering,
+    /// systemd.service(5) for `ExecStartPre=` word quoting and `TimeoutStartSec=`, and
+    /// systemd.exec(5) for `DeviceAllow=` and `RuntimeDirectoryMode=`).
+    ///
+    /// Q-399 -- the early key opens the way the vault does,
     /// once its pool is imported, before the local filesystems and before
     /// the unit that loads the key it gives, confined as the keyring is with
-    /// the one device the sealed key is read through. Technique: equivalence
-    /// partitioning over the ways a vault opens at boot. Oracle:
-    /// systemd.unit(5) (`DefaultDependencies=no`, ordering),
-    /// systemd.service(5) (`ExecStartPre=` word quoting, `TimeoutStartSec=`)
-    /// and systemd.exec(5) (`DeviceAllow=`, `RuntimeDirectoryMode=`).
+    /// the one device the sealed key is read through, for each way a vault
+    /// opens at boot.
     #[test]
     fn the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems() {
         for way in AT_BOOT {
@@ -1185,7 +1191,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-115 -- where the vault opens with a passphrase, the
+    /// Q-115 -- where the vault opens with a passphrase, the
     /// serial line asks for it as the console does, where there is a serial
     /// line and it is not the kernel's console already. Technique:
     /// equivalence partitioning over the ways a vault opens at boot -- the
@@ -1243,7 +1249,7 @@ mod tests {
             .find(|step| step.inputs.contains_key(UNLOCK))
     }
 
-    /// Requirement: Q-399 and Q-128 -- the early unit is written only where
+    /// Q-399 and Q-128 -- the early unit is written only where
     /// the first pool is encrypted, and the runtime vault is kept wherever
     /// there is a pool, for every way the vault opens (decision 0258).
     /// Technique: equivalence partitioning over the way the vault opens and
@@ -1297,7 +1303,7 @@ mod tests {
         image
     }
 
-    /// Requirement: Q-399 and decision 0258 -- the keyring's units are
+    /// Q-399 and decision 0258 -- the keyring's units are
     /// written for the three ways a vault opens alone. Technique: error
     /// guessing -- a step carrying a word no way is, or none, which the
     /// planner never gives it. Oracle: the three ways as decided -- such a
@@ -1324,7 +1330,7 @@ mod tests {
         }
     }
 
-    /// Requirement: section 11c -- one file has one writer, which the engine
+    /// Section 11c -- one file has one writer, which the engine
     /// holds a step to by the places it declares. Technique: equivalence
     /// partitioning over the way the vault opens and the pool, the declared
     /// places compared with what running the step wrote. Oracle: the image
@@ -1400,15 +1406,17 @@ mod tests {
         whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
     }
 
-    /// Requirement: decision 0031 and section 12 -- the keyring and the
+    /// Verifies: REQ-VAULT-257. Technique: partition.
+    /// Oracle: reference (`systemd-analyze security`, systemd's own exposure score).
+    ///
+    /// Decision 0031 and section 12 -- the keyring and the
     /// early key are confined under the same ceiling the booted machine is
-    /// held to (`hardening:confined/atomos-keyring.service`). Technique:
-    /// equivalence partitioning over every way the units are written -- the
+    /// held to (`hardening:confined/atomos-keyring.service`). Every way the
+    /// units are written -- the
     /// keyring for each way with and without the runtime vault, the early
     /// unit for each way -- and the serial line's agent under a ceiling of
-    /// its own. Oracle: `systemd-analyze security`, systemd's own exposure
-    /// score, against [`atomos_config::expectations::KEYRING_EXPOSURE`] and
-    /// `PASSWORD_AGENT_EXPOSURE`.
+    /// its own, scored against [`atomos_config::expectations::KEYRING_EXPOSURE`]
+    /// and `PASSWORD_AGENT_EXPOSURE`.
     #[test]
     #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
     fn systemd_analyze_scores_the_keyring_under_its_ceiling() {

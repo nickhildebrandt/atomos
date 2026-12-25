@@ -463,11 +463,13 @@ done
         names
     }
 
-    /// Verifies: REQ-CI-1. Technique: equivalence partitioning -- a lock
+    /// Verifies: REQ-CI-1. Technique: partition, decision-table. Oracle: specification (a
+    /// union by name, the given version winning, written in the order of the names).
+    ///
+    /// The partitions are a lock
     /// merged into none, a crate added beside one recorded, a version given
-    /// over one recorded (the script's MERGES); and decision table over a
-    /// package's fields. Oracle: specification -- a union by name, the
-    /// given version winning, written in the order of the names.
+    /// over one recorded (the script's MERGES), and then a package's
+    /// fields, each there or not.
     #[test]
     fn the_crates_kept_are_a_union_by_name_the_given_version_winning() {
         let read = |text: &str| packages(text).expect("a lock");
@@ -518,9 +520,8 @@ done
         assert_eq!(read("version = 4\n"), Crates::new());
     }
 
-    /// Verifies: REQ-CI-2. Technique: boundary values over the first
-    /// line's form. Oracle: specification -- `# toolchain = "x.y.z"`, three
-    /// numbers, on the first line alone.
+    /// Verifies: REQ-CI-2. Technique: boundary, syntax. Oracle: specification
+    /// (`# toolchain = "x.y.z"`, three numbers, on the first line alone).
     #[test]
     fn the_release_is_the_recorded_lock_s_first_line() {
         let crates = packages(&lock("rug", "1.28.0")).expect("a lock");
@@ -542,11 +543,13 @@ done
         }
     }
 
-    /// Verifies: REQ-CI-3. Technique: scenario -- a checkout's crates
+    /// Verifies: REQ-CI-3. Technique: scenario. Oracle: specification (the link replaced
+    /// whole, the entries before it kept and older ones removed, a failed fetch naming
+    /// each crate and leaving the link).
+    ///
+    /// The steps: a checkout's crates
     /// fetched and recorded, the recorded ones again, a lock handed over,
-    /// a fetch that brings no entry. Oracle: specification -- the link
-    /// replaced whole, the entries before it kept and older ones removed,
-    /// a failed fetch naming each crate and leaving the link.
+    /// a fetch that brings no entry.
     #[test]
     fn the_entries_are_fetched_with_the_release_and_replaced_whole() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -653,10 +656,11 @@ done
         );
     }
 
-    /// Verifies: REQ-CI-3. Technique: fault injection -- a fetch that
-    /// brings no entry, a cargo audit that cannot be started. Oracle:
-    /// specification -- each crate whose entry is missing named, the link
-    /// and the entries left as they were.
+    /// Verifies: REQ-CI-3. Technique: fault-injection. Oracle: specification (each crate
+    /// whose entry is missing named, the link and the entries left as they were).
+    ///
+    /// The faults: a fetch that
+    /// brings no entry, a cargo audit that cannot be started.
     #[test]
     fn a_fetch_that_brings_no_entry_fails_naming_each_crate_and_leaves_the_link() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -716,9 +720,11 @@ done
         assert_eq!(link(), third);
     }
 
-    /// Verifies: REQ-CI-2, REQ-CI-3. Technique: equivalence partitioning
-    /// over the record -- no release, no TOML, unreadable -- and over the
-    /// lock given. Oracle: specification -- each refused, saying what.
+    /// Verifies: REQ-CI-2, REQ-CI-3. Technique: partition. Oracle: specification (each
+    /// refused, saying what).
+    ///
+    /// The partitions are over the record -- no release, no TOML, unreadable --
+    /// and over the lock given.
     #[test]
     fn a_record_without_a_release_or_out_of_form_is_refused() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -782,11 +788,12 @@ done
         );
     }
 
-    /// Verifies: REQ-CI-4. Technique: equivalence partitioning over a
+    /// Verifies: REQ-CI-4. Technique: partition. Oracle: specification (both given, or why
+    /// not, the recorded crates then refreshed).
+    ///
+    /// The partitions are over a
     /// checkout -- one that gives both, one whose adopted list is out of its
-    /// form, one that pins no release, one with no list. Oracle:
-    /// specification -- both given, or why not, the recorded crates then
-    /// refreshed.
+    /// form, one that pins no release, one with no list.
     #[test]
     fn a_checkout_gives_its_adopted_crates_and_its_pinned_release() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -854,9 +861,10 @@ done
         );
     }
 
-    /// Verifies: REQ-CI-5. Technique: state transition -- the lock free,
-    /// held by another, let go; held past the wait. Oracle: specification
-    /// -- one refresh at a time, the second waiting at most its bound.
+    /// Verifies: REQ-CI-5. Technique: state-transition. Oracle: specification (one refresh
+    /// at a time, the second waiting at most its bound).
+    ///
+    /// The lock free, held by another, let go; held past the wait.
     #[test]
     fn a_refresh_holds_the_lock_alone_and_waits_at_most_its_bound() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -883,9 +891,10 @@ done
         );
     }
 
-    /// Verifies: REQ-CI-3. Technique: equivalence partitioning over a home
-    /// -- entries at two depths, none, no index. Oracle: specification --
-    /// every file under `registry/index/*/.cache`, by its name.
+    /// Verifies: REQ-CI-3. Technique: partition. Oracle: specification (every file under
+    /// `registry/index/*/.cache`, by its name).
+    ///
+    /// The partitions are over a home: entries at two depths, none, no index.
     #[test]
     fn the_entries_fetched_are_every_file_under_the_index_caches() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");

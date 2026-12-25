@@ -681,6 +681,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-VAULT-210. Technique: partition. Oracle: relation.
     #[test]
     fn the_printed_key_reads_back_as_the_same_key() {
         let key = RecoveryKey::generate().expect("a key");
@@ -713,6 +714,7 @@ mod tests {
         assert!(!format!("{read:?}").contains(&lines[1][..4]));
     }
 
+    /// Verifies: REQ-VAULT-210. Technique: exhaustive, partition. Oracle: specification.
     #[test]
     fn a_printed_key_mistyped_anywhere_is_refused_by_its_checksum() {
         let key = RecoveryKey::generate().expect("a key");
@@ -762,6 +764,7 @@ mod tests {
         assert!(said.contains("'o', the 4th after its last `1`"), "{said}");
     }
 
+    /// Verifies: REQ-VAULT-210. Technique: partition. Oracle: specification.
     #[test]
     fn a_string_of_another_kind_is_no_recovery_key() {
         let other = super::bech32m::encoded("age", &[7; 32]);
@@ -774,6 +777,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-212. Technique: partition. Oracle: specification.
     #[test]
     fn the_recovery_key_is_vouched_for_by_an_administrator_and_no_one_else() {
         let ada = PrivateKey::generate().expect("a key");
@@ -822,6 +826,7 @@ mod tests {
         assert_ne!(super::RECOVERY_KEY, super::RECOVERY_USE);
     }
 
+    /// Verifies: REQ-VAULT-197, REQ-PERM-131. Technique: partition. Oracle: specification.
     #[test]
     fn an_administrator_admitted_by_the_recovery_key_is_said_to_be_and_a_forgery_is_not() {
         let key = RecoveryKey::generate().expect("a key");
@@ -877,6 +882,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-213. Technique: partition. Oracle: specification.
     #[test]
     fn a_use_is_recorded_by_the_key_that_was_used_and_on_a_day_it_was_there() {
         let key = RecoveryKey::generate().expect("a key");
@@ -931,6 +937,7 @@ mod tests {
         (used, signature)
     }
 
+    /// Verifies: REQ-VAULT-213. Technique: partition. Oracle: relation.
     #[test]
     fn a_signature_s_digest_names_it_and_no_other() {
         let key = RecoveryKey::generate().expect("a key");
@@ -944,6 +951,7 @@ mod tests {
         assert_ne!(one.digest(), two.digest());
     }
 
+    /// Verifies: REQ-VAULT-216. Technique: partition. Oracle: specification.
     #[test]
     fn a_replacement_covers_the_uses_it_names_and_is_its_administrator_s() {
         let (old, new) = (
@@ -1003,6 +1011,7 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-214. Technique: partition. Oracle: specification.
     #[test]
     fn an_acknowledgement_is_an_administrator_s_over_the_use_and_its_reason() {
         let key = RecoveryKey::generate().expect("a key");
@@ -1040,6 +1049,8 @@ mod tests {
 
         use super::super::bech32m::{bytes, decoded, encoded, ordinal, regrouped};
 
+        /// Verifies: REQ-VAULT-210. Technique: partition. Oracle: reference (BIP-350's valid
+        /// vectors).
         #[test]
         fn every_valid_vector_of_bip_350_decodes_and_encodes_back() {
             for vector in [
@@ -1077,6 +1088,8 @@ mod tests {
             out
         }
 
+        /// Verifies: REQ-VAULT-210. Technique: syntax. Oracle: reference (BIP-350's invalid
+        /// vectors).
         #[test]
         fn what_bip_350_holds_invalid_is_refused_saying_why() {
             for (vector, said) in [
@@ -1098,6 +1111,7 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-VAULT-210. Technique: partition, boundary. Oracle: relation.
         #[test]
         fn bytes_regrouped_and_back_are_the_same_bytes() {
             let seed: Vec<u8> = (0..32).map(|byte| byte * 7 + 3).collect();
@@ -1152,6 +1166,7 @@ mod tests {
 
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
+            /// Verifies: REQ-VAULT-210. Technique: property. Oracle: relation.
             #[test]
             fn every_seed_printed_reads_back_as_its_own_key(seed in any::<[u8; 32]>()) {
                 let key = RecoveryKey { key: PrivateKey::from_seed(&seed).expect("a key") };
@@ -1161,6 +1176,8 @@ mod tests {
                 prop_assert_eq!(again.expose_secret(), &seed);
             }
 
+            /// Verifies: REQ-VAULT-210. Technique: property. Oracle: invariant (every change
+            /// refused).
             #[test]
             fn up_to_four_characters_changed_are_always_found(
                 seed in any::<[u8; 32]>(),
@@ -1180,6 +1197,7 @@ mod tests {
                 prop_assert!(RecoveryKey::read(&typed).is_err(), "{typed}");
             }
 
+            /// Verifies: REQ-VAULT-210. Technique: property. Oracle: invariant (no panic).
             #[test]
             fn any_text_is_a_recovery_key_or_refused(text in ".{0,100}") {
                 let _ = RecoveryKey::read(&text);

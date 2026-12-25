@@ -56,6 +56,7 @@ vault:
   unlock: tpm
 ";
 
+/// Verifies: REQ-PERM-6. Technique: partition. Oracle: specification.
 #[test]
 fn the_marker_decides_six_things_and_the_account_shows_all_of_them() {
     let image = common::build_on(PROJECT, A_SERVICE_AND_ITS_USER, &Nothing);
@@ -114,6 +115,8 @@ fn the_step_says_which_kind_it_is_making() {
     assert_ne!(person_key, service_key);
 }
 
+/// Verifies: REQ-PERM-9. Technique: metamorphic. Oracle: relation (grace's id the same
+/// with ada declared and without).
 #[test]
 fn an_account_keeps_its_id_when_another_goes() {
     // Q-125: the id is in the step, and removing one account does not change
@@ -238,6 +241,9 @@ fn an_account_joins_the_group_of_one_declared_after_it() {
     assert_eq!(group[3], "ada", "{group:?}");
 }
 
+/// Verifies: REQ-PERM-6. Technique: partition. Oracle: reference (shadow's `pwck` and
+/// `grpck`).
+///
 /// The account files as shadow's own checkers read them (§7): `pwck` and
 /// `grpck`, read-only, in a copy of the image's `/etc` -- inside it, `-R`,
 /// which a namespace of their own allows, so that a group's members are

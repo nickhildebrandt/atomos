@@ -736,6 +736,8 @@ mod tests {
         one.bytes().expose_secret() == other.bytes().expose_secret()
     }
 
+    /// Verifies: REQ-VAULT-46. Technique: partition. Oracle: relation (the length said is the
+    /// length written, and a store read back writes the same bytes).
     #[test]
     fn a_store_reads_back_as_it_was_written_and_says_its_length() {
         for store in [Store::default(), Store::first(5), full()] {

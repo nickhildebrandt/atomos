@@ -210,6 +210,7 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-SIGN-128. Technique: partition. Oracle: specification (the bytes compared).
     #[test]
     fn two_lists_of_the_same_bytes_agree_and_the_agreement_is_those_bytes() {
         let both = list(&[("atomos.deb", A), ("atomos.cdx.json", B)]);
@@ -218,6 +219,7 @@ mod tests {
         assert_eq!(agreed.entries().len(), 2);
     }
 
+    /// Verifies: REQ-SIGN-128, REQ-SIGN-129. Technique: partition. Oracle: specification.
     #[test]
     fn a_refusal_names_the_first_artefact_that_is_not_reproduced() {
         // Partition of the disagreements, each alone, and the first of two.
@@ -274,6 +276,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-128. Technique: partition. Oracle: specification.
     #[test]
     fn a_list_that_is_not_one_is_refused_naming_its_builder() {
         let good = list(&[("a", A)]);
@@ -295,6 +298,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-SIGN-128. Technique: property. Oracle: invariant (agreement is byte
+        /// equality).
         #[test]
         fn two_lists_agree_exactly_where_they_are_the_same_bytes(
             first in lists(),
@@ -315,13 +320,15 @@ mod tests {
             }
         }
 
+        /// Verifies: REQ-SIGN-128, REQ-SIGN-129. Technique: property, metamorphic.
+        /// Oracle: relation.
         #[test]
         fn one_byte_changed_in_any_artefact_s_sum_is_refused_naming_that_artefact(
             entries in prop::collection::btree_map(names(), digests(), 1..6),
             pick in 0usize..6,
             position in 0usize..64,
         ) {
-            // Metamorphic: the same list with one digit of one sum changed
+            // The same list with one digit of one sum changed
             // is refused, and the refusal names that artefact.
             let entries: Vec<Entry> = entries
                 .into_iter()
@@ -342,6 +349,8 @@ mod tests {
             prop_assert_eq!(refused.artefact(), Some(name.as_str()));
         }
 
+        /// Verifies: REQ-SIGN-128, REQ-SIGN-129. Technique: property, metamorphic.
+        /// Oracle: relation.
         #[test]
         fn an_artefact_missing_on_one_side_is_refused_naming_it_and_the_side_that_made_it(
             list in lists().prop_filter("two artefacts at least", |list| list.entries().len() > 1),

@@ -9,6 +9,8 @@ use indoc::indoc;
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME, argv, check_of, decides};
 
+/// Verifies: REQ-FIREWALL-15. Technique: partition.
+/// Oracle: specification (each network's openings, and nothing else, answer a scan).
 #[test]
 fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_and_no_more() {
     // Round 14's security scan by default: every TCP port asked on each of
@@ -58,6 +60,8 @@ fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_an
     );
 }
 
+/// Verifies: REQ-FIREWALL-17. Technique: decision-table.
+/// Oracle: specification (NetworkManager requires `nftables.service` and starts after it).
 #[test]
 fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
     // A machine with no network has no NetworkManager to wait.
@@ -841,6 +845,8 @@ fn a_session_s_claims_hold_the_methods_its_set_admits_and_their_breakers_flip_pa
     }
 }
 
+/// Verifies: REQ-FIREWALL-68. Technique: partition.
+/// Oracle: specification (no `isolation` written keeps the clients apart; `none` does not).
 #[test]
 fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() {
     // Q-492, both partitions of `isolation` on a provided network: kept
@@ -970,6 +976,9 @@ fn a_network_s_address_is_broken_by_another_one_whatever_it_is() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-32. Technique: boundary, partition.
+/// Oracle: specification (`udp/67` closed without a pool; the breaker's offer the address after
+/// the machine's, the network's first past the broadcast).
 #[test]
 fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
     // The claim that nothing answers DHCP on a network without a pool is

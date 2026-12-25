@@ -667,6 +667,9 @@ mod tests {
         "2026-12-21T12:00:00Z".parse().expect("a moment")
     }
 
+    /// Verifies: REQ-CI-15. Technique: boundary, partition. Oracle: specification (24 hours
+    /// from the refresh, one copy).
+    ///
     /// The fixed cases of the shell's job (`ci/advisory-snapshot.py`, gone
     /// since), answered as the script answered them: the edges of the 24
     /// hours, a stamp ahead of the clock and one an hour ahead, a stamp of
@@ -767,6 +770,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-15. Technique: property, boundary. Oracle: specification (24 hours
+        /// from the refresh, and the hour of skew the code allows ahead of the clock).
         #[test]
         fn a_snapshot_is_current_exactly_within_its_day(seconds in -7_200i64..200_000) {
             // Boundary and partition over the age: ahead of the clock by
@@ -777,9 +782,8 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-20. Technique: equivalence partitioning over the
-    /// variables set. Oracle: specification -- each place as the
-    /// environment names it.
+    /// Verifies: REQ-CI-20. Technique: partition (the variables set). Oracle: specification
+    /// (each place as the environment names it).
     #[test]
     fn a_place_is_found_from_the_environment() {
         let places = Places {
@@ -831,9 +835,10 @@ mod tests {
         std::fs::write(path, text).expect("written");
     }
 
+    /// Verifies: REQ-CI-15. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_place_s_copies_and_stamp_are_read() {
-        // State transitions of a place: empty, a copy without a stamp, a
+        // A place's states: empty, a copy without a stamp, a
         // copy stamped, a second copy.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let place = directory.path();
@@ -884,6 +889,7 @@ mod tests {
         assert_eq!(current.held, "1.99.0");
     }
 
+    /// Verifies: REQ-CI-15. Technique: partition. Oracle: specification.
     #[test]
     fn a_run_is_told_what_is_current_and_why_not() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");

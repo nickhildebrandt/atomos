@@ -972,6 +972,9 @@ impl Sandbox {
         let (entered, read) = std::thread::scope(|scope| {
             let reading = scope.spawn(crate::threads::inherited(|| read_back(&pipe, &ended)));
             let entered = self.enter(commands, environment);
+            // Ordering: Release -- pairs with the Acquire load in `Waiting::read`; the flag
+            // carries no data of its own -- seeing it, the reader only stops polling for the
+            // pipe's first writer, and what was read returns through `join`.
             drop(inside);
             (
                 entered,

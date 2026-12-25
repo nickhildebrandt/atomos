@@ -243,6 +243,7 @@ mod tests {
         Err(Error::Malformed(why.to_owned()))
     }
 
+    /// Verifies: REQ-SIGN-11, REQ-SIGN-8. Technique: boundary, partition. Oracle: specification.
     #[test]
     fn a_signature_block_holds_one_to_sixteen_signatures_and_nothing_else() {
         let one = packet(2, &signature(0x01, &MADE));
@@ -287,6 +288,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-16. Technique: partition. Oracle: specification.
     #[test]
     fn a_signature_is_said_by_whom_it_says_made_it_or_as_saying_nothing() {
         let said = |hashed: &[u8]| {

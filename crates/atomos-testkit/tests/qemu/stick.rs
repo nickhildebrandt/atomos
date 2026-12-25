@@ -93,7 +93,7 @@ fn atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished_after("PROBE done", Timeout::Boot.duration()));
     assert!(
         reported(&said).get("handover").copied() == Some("1"),
         "the system on the stick was not started:\n{said}"

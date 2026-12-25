@@ -113,6 +113,7 @@ fn a_made_pair_is_an_ed25519_key_in_the_format_openssh_reads() {
     );
 }
 
+/// Verifies: REQ-VAULT-251. Technique: partition. Oracle: relation (a round trip).
 #[test]
 fn the_two_halves_belong_to_each_other() {
     // Proven rather than asserted: the public half is read back out of the
@@ -150,6 +151,7 @@ fn two_builds_of_one_configuration_make_two_different_keys() {
     assert_ne!(public(&one), public(&other));
 }
 
+/// Verifies: REQ-VAULT-251. Technique: partition. Oracle: specification.
 #[test]
 fn a_key_that_was_handed_in_comes_back_exactly_as_it_was() {
     // An update is a second image of the same machine. A build that made a new
@@ -177,6 +179,7 @@ fn a_key_that_was_handed_in_comes_back_exactly_as_it_was() {
     );
 }
 
+/// Verifies: REQ-VAULT-251. Technique: partition. Oracle: specification.
 #[test]
 fn a_second_account_gets_a_key_without_the_first_one_losing_its() {
     // The case that decides whether "reuse" is a property of the directory or
@@ -209,6 +212,7 @@ fn a_second_account_gets_a_key_without_the_first_one_losing_its() {
 
 // --- what is refused ---------------------------------------------------
 
+/// Verifies: REQ-VAULT-251. Technique: partition. Oracle: specification.
 #[test]
 fn something_in_the_directory_that_is_not_a_key_stops_the_build() {
     // Never replaced: it is the operator's file, it is exactly where their key
@@ -236,6 +240,7 @@ fn something_in_the_directory_that_is_not_a_key_stops_the_build() {
     );
 }
 
+/// Verifies: REQ-VAULT-251. Technique: partition. Oracle: specification.
 #[test]
 fn a_key_that_was_truncated_is_not_taken_for_a_key() {
     // How a half-written file presents itself, which is what a build
@@ -258,6 +263,7 @@ fn a_key_that_was_truncated_is_not_taken_for_a_key() {
 
 // --- what a module is allowed to see ----------------------------------
 
+/// Verifies: REQ-VAULT-250. Technique: partition. Oracle: specification.
 #[test]
 fn a_module_sees_the_public_half_and_there_is_nowhere_for_the_other_one() {
     let material = produced(GENERATED);
@@ -362,6 +368,7 @@ fn a_device_whose_key_is_generate_gets_a_wireguard_pair_and_one_written_none() {
     assert_eq!(material.fresh(), ["wireguard-vpn-sensor-hall"]);
 }
 
+/// Verifies: REQ-VAULT-251. Technique: partition. Oracle: specification.
 #[test]
 fn a_device_s_key_handed_in_comes_back_and_its_public_half_is_derived_again() {
     let first = produced(PEERED);

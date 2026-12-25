@@ -330,6 +330,8 @@ fn taken_away(path: &Path, lock: std::fs::File, under: &Path) {
     if let Ok(lock) = Locked::try_exclusive(lock)
         && is_at(lock.file(), &path.join(USING))
     {
+        // Ordering: Relaxed -- a sequence that only makes the removed names unique;
+        // nothing else is published through it.
         let removed = under.join(format!(
             ".{}.{}.removed",
             std::process::id(),
@@ -390,6 +392,8 @@ mod tests {
 
     impl Drop for Raised<'_> {
         fn drop(&mut self) {
+            // Ordering: Relaxed -- the stop flag publishes no data; the scope's join
+            // synchronises with the threads.
             self.0.store(true, Ordering::Relaxed);
         }
     }
@@ -403,6 +407,8 @@ mod tests {
         std::thread::scope(|scope| {
             for _ in 0..4 {
                 scope.spawn(|| {
+                    // Ordering: Relaxed -- a stop flag that is only polled; on seeing it
+                    // the thread ends and reads nothing the test wrote before setting it.
                     while !stop.load(Ordering::Relaxed) {
                         crate::run::command("/bin/true")
                             .status()

@@ -22,6 +22,8 @@ const PRIVATE: &str = indoc! {"
         internet: exposed
 "};
 
+/// Verifies: REQ-FIREWALL-34. Technique: partition. Oracle: specification (`tcp/22`
+/// reached from the network `ssh.reachable_from` names, and not from another).
 #[test]
 fn reachability_is_claimed_from_both_sides() {
     // The canonical case: naming one network says something about all of them.
@@ -83,6 +85,8 @@ fn reachability_is_claimed_from_both_sides() {
     );
 }
 
+/// Verifies: REQ-LOGIN-89. Technique: partition. Oracle: specification (an account no
+/// block serves is denied).
 #[test]
 fn an_account_not_granted_access_is_claimed_to_be_denied() {
     let expectations = claims_on(HOME, COHERENT);
@@ -94,6 +98,8 @@ fn an_account_not_granted_access_is_claimed_to_be_denied() {
     );
 }
 
+/// Verifies: REQ-LOGIN-99. Technique: partition. Oracle: specification (`touch-required`
+/// for an account with a security key, no such claim for one without).
 #[test]
 fn a_security_key_is_claimed_accepted_and_only_when_touched() {
     let source = indoc! {"
@@ -142,6 +148,8 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
     );
 }
 
+/// Verifies: REQ-LOGIN-88. Technique: partition. Oracle: specification (port 22 closed
+/// on every network).
 #[test]
 fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
     let expectations = claims_on(
@@ -177,6 +185,8 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
     }
 }
 
+/// Verifies: REQ-LOGIN-100. Technique: partition. Oracle: specification (no private key
+/// material in the image).
 #[test]
 fn generating_a_key_claims_none_of_it_reached_the_image() {
     let source = indoc! {"
@@ -338,6 +348,8 @@ fn where_said(claim: &atomos_config::expectations::Expectation) -> (String, &str
     )
 }
 
+/// Verifies: REQ-FIREWALL-39. Technique: decision-table, partition. Oracle: specification
+/// (the network's own IPv4 subnet and its link's IPv6 neighbours, no source beyond).
 #[test]
 fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
     // Q-330: on a network the internet is behind and does not reach into,
@@ -478,6 +490,8 @@ fn a_machine_with_ssh_and_a_pool_needs_a_vault_for_its_host_key_and_one_without_
     assert!(!letting_ada_in("").needs_a_vault_for_its_host_key());
 }
 
+/// Verifies: REQ-LOGIN-101, REQ-LOGIN-103. Technique: partition. Oracle: specification
+/// (one Ed25519 `hostkey` and its `hostkeyagent`, as `sshd -T` prints them).
 #[test]
 fn sshd_answers_with_one_ed25519_host_key_held_by_its_agent() {
     // Q-128: Ed25519 alone, named to sshd with the agent that holds it, on
@@ -505,6 +519,8 @@ fn sshd_answers_with_one_ed25519_host_key_held_by_its_agent() {
     }
 }
 
+/// Verifies: REQ-LOGIN-102. Technique: partition. Oracle: specification (a key the vault
+/// keeps is the agent's credential; none claimed where the TPM keeps it).
 #[test]
 fn a_kept_key_is_the_agent_s_credential_and_nothing_is_left_in_etc_ssh() {
     // Where the machine keeps its key the keyring gives it to the agent, and
@@ -526,6 +542,9 @@ fn a_kept_key_is_the_agent_s_credential_and_nothing_is_left_in_etc_ssh() {
     );
 }
 
+/// Verifies: REQ-LOGIN-102. Technique: decision-table. Oracle: specification (the key
+/// sealed to the TPM kept for the machine's life: opened, or made and sealed at a first
+/// boot).
 #[test]
 fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
     // Where no vault keeps the key it is sealed to the TPM and kept on the
@@ -633,6 +652,8 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
     );
 }
 
+/// Verifies: REQ-LOGIN-102. Technique: decision-table. Oracle: specification (a key not
+/// opened is another key, unless PID 1 found none).
 #[test]
 fn a_sealed_key_pid_1_refused_is_said_as_another_key_with_why() {
     // PID 1 hands the sealed key on only where it is sealed as atomos seals
@@ -707,6 +728,9 @@ fn a_sealed_key_pid_1_refused_is_said_as_another_key_with_why() {
     );
 }
 
+/// Verifies: REQ-BOOT-122, REQ-BOOT-121. Technique: decision-table. Oracle: specification
+/// (`sysinit` measured into PCR 11, PCR 12 noughts, the barrier halting before the
+/// network).
 #[test]
 fn the_moment_that_opens_a_sealed_key_is_over_by_the_time_the_claims_are_asked() {
     // Decision 0065's barrier, with the first unit that opens a sealed
@@ -791,6 +815,8 @@ fn the_moment_that_opens_a_sealed_key_is_over_by_the_time_the_claims_are_asked()
     );
 }
 
+/// Verifies: REQ-BOOT-121, REQ-BOOT-122. Technique: decision-table. Oracle: specification
+/// (`FailureAction=halt`, ordered before `network-pre.target`).
 #[test]
 fn a_barrier_systemd_did_not_take_as_written_fails_the_claim_and_says_each_reason() {
     // What the image wrote, as systemd's manager says it took it: a later
@@ -850,13 +876,14 @@ fn a_barrier_systemd_did_not_take_as_written_fails_the_claim_and_says_each_reaso
     }
 }
 
+/// Verifies: REQ-BOOT-121, REQ-BOOT-66. Technique: state-transition. Oracle: specification
+/// (`FailureAction=reboot` on a counted boot, by the trial's drop-in).
 #[test]
 fn on_trial_the_barrier_that_starts_the_machine_again_holds_the_claim() {
-    // Requirement: decision 0067 -- on a counted boot the barrier starts
-    // the machine again rather than stop it, by the drop-in the trial's
-    // generator laid; elsewhere a restart is a barrier not taken. Technique:
-    // state transition, the drop-in laid and not. Oracle: the claim's
-    // answer with systemd's word stood in for.
+    // Decision 0067: on a counted boot the barrier starts the machine again
+    // rather than stop it, by the drop-in the trial's generator laid;
+    // elsewhere a restart is a barrier not taken. The drop-in laid and not,
+    // the claim's answer with systemd's word stood in for.
     let claims = derive(&letting_ada_in(""));
     let check = check_of(&claims, "ssh:sealed_moment_closed");
     let temporary = tempfile::Builder::new()
@@ -1055,6 +1082,8 @@ fn case(
 /// A layout left as [`case`] makes it.
 fn nothing(_: &std::path::Path) {}
 
+/// Verifies: REQ-LOGIN-103. Technique: partition, fault-injection. Oracle: specification
+/// (the key the agent holds is the one a client is shown).
 #[test]
 fn sshd_signs_with_the_key_its_agent_holds_and_says_why_where_it_does_not() {
     // The agent holds the key sshd names, and a client is shown it -- which
@@ -1131,6 +1160,8 @@ fn bus_saying(given: &str) -> String {
     )
 }
 
+/// Verifies: REQ-LOGIN-103. Technique: partition, fault-injection. Oracle: specification
+/// (no credential directive, an empty credential directory, no private half).
 #[test]
 fn sshd_is_withheld_every_credential_and_says_which_it_was_given() {
     // No directive systemd took in gives ssh.service a credential, its
@@ -1276,6 +1307,9 @@ fn decided_with(
     case(machine, claim, &nothing, tools)
 }
 
+/// Verifies: REQ-LOGIN-106, REQ-LOGIN-111. Technique: decision-table. Oracle:
+/// specification (taken by its certificate, refused uncertified without asking, neither
+/// claimed without an authority or names).
 #[test]
 fn a_certified_machine_is_claimed_taken_by_its_certificate_and_an_uncertified_one_refused() {
     let taken = "echo \"debug1: Host 'gw.home.arpa' is known and matches the ED25519-CERT host \
@@ -1367,6 +1401,8 @@ fn a_certified_machine_is_claimed_taken_by_its_certificate_and_an_uncertified_on
     }
 }
 
+/// Verifies: REQ-LOGIN-110. Technique: partition, fault-injection. Oracle: specification
+/// (every revoked key refused by the list, a list that cannot be read failing).
 #[test]
 fn every_key_revoked_is_claimed_refused_by_the_list_the_client_reads() {
     let machine = bound(true, true, &[REVOKED, AUTHORITY]);

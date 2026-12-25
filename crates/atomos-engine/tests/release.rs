@@ -112,11 +112,11 @@ fn the_four_kinds() -> Vec<(&'static str, String, Vec<u8>)> {
     ]
 }
 
-/// Requirement: a release is taken only when it is the one pinned and its
+/// A release is taken only when it is the one pinned and its
 /// project's signature over it holds, by the pinned key, in each of the
 /// four ways a project authenticates one; the wrong key, the wrong hash and
 /// a missing signature are each refused (brief: "a breaker per signature
-/// kind"). Technique: one positive and three breakers per kind. Oracle:
+/// kind"). The cases: one positive and three breakers per kind; decided by
 /// OpenPGP signatures made by gpg (`make-fixtures.sh`), RFC 9580.
 #[test]
 fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
@@ -197,13 +197,13 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
     ));
 }
 
-/// Requirement: a key file atomos carries holds the pinned certificate
+/// A key file atomos carries holds the pinned certificate
 /// alone; one that holds a second beside it is refused, naming the pins it
 /// holds, so that the second never signs a release the recipe pins to the
 /// first -- and the pinned one alone is taken, its primary the signer.
-/// Technique: breaker -- the two certificates concatenated, a release
-/// signed by the second. Oracle: OpenPGP signatures made by gpg
-/// (`make-fixtures.sh`), the fixture keys' pins.
+/// The case: the two certificates concatenated, a release signed by the
+/// second; decided by OpenPGP signatures made by gpg (`make-fixtures.sh`)
+/// and the fixture keys' pins.
 #[test]
 fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
     let now = SystemTime::now();
@@ -247,12 +247,12 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
     assert_eq!(verified.signers, keyring.fingerprints());
 }
 
-/// Requirement: every key the line carries is its recipe's pinned
+/// Every key the line carries is its recipe's pinned
 /// certificate alone, so that a recipe added with a key file that holds
 /// another is refused here, before any release is verified against it.
-/// Technique: exhaustive over the line, each recipe judged by its kind of
+/// The cases: every recipe of the line, each judged by its kind of
 /// authentication with no arm left to a wildcard, so that a new kind must
-/// be judged here before it compiles. Oracle: each recipe's own pin.
+/// be judged here before it compiles; decided by each recipe's own pin.
 #[test]
 fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
     for recipe in atomos_recipe::line::recipes().expect("the line's recipes") {
@@ -274,10 +274,10 @@ fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
     }
 }
 
-/// Requirement: the evidence must say what the recipe says -- a list that
+/// The evidence must say what the recipe says -- a list that
 /// names the file, within the bound of evidence -- and an unsigned source
-/// is taken on atomos's own pin alone, said so. Technique: breakers per
-/// field. Oracle: the recipe's pins.
+/// is taken on atomos's own pin alone, said so. The cases: a breaker per
+/// field; decided by the recipe's pins.
 #[test]
 fn the_evidence_says_what_the_recipe_pins_or_is_refused() {
     let now = SystemTime::now();
@@ -361,10 +361,10 @@ fn tag_source(object: &[u8], commit: &str) -> Source {
     )
 }
 
-/// Requirement: a tag object is taken only as signed: one whose payload
+/// A tag object is taken only as signed: one whose payload
 /// changed after its signature is refused by the signature, one that is no
-/// text before it is read (debianexit's addendum, item 4). Technique: a
-/// breaker of each. Oracle: the signer's own signature over the payload.
+/// text before it is read (debianexit's addendum, item 4). The cases: a
+/// breaker of each; decided by the signer's own signature over the payload.
 #[test]
 fn a_tag_object_changed_after_its_signature_or_no_text_is_refused() {
     let now = SystemTime::now();
@@ -411,10 +411,10 @@ fn a_tag_object_changed_after_its_signature_or_no_text_is_refused() {
     );
 }
 
-/// Requirement: a tag object must name the recipe's tag and commit and
+/// A tag object must name the recipe's tag and commit and
 /// carry a signature, and be the one pinned; a release signed decompressed
-/// must decompress (debianexit's addendum, item 4). Technique: breakers per
-/// field. Oracle: the recipe's pins.
+/// must decompress (debianexit's addendum, item 4). The cases: a breaker
+/// per field; decided by the recipe's pins.
 #[test]
 fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     let now = SystemTime::now();
@@ -488,11 +488,11 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     );
 }
 
-/// Requirement: a release signed decompressed is read whole, every stream
+/// A release signed decompressed is read whole, every stream
 /// of it, as tar's own decompression reads it: a stream appended after the
 /// signed one is refused, never built unsigned (the review of M24.2).
-/// Technique: breaker per format, xz and gzip. Oracle: the xz and gzip
-/// formats' concatenated streams (members), RFC 1952 section 2.2.
+/// The cases: a breaker per format, xz and gzip; decided by the xz and
+/// gzip formats' concatenated streams (members), RFC 1952 section 2.2.
 #[test]
 fn a_stream_appended_to_a_release_signed_decompressed_is_refused() {
     let now = SystemTime::now();

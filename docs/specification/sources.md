@@ -1294,7 +1294,7 @@ entered by the block that adds it.
 | M4.74 | 2026-12-20 | in force | owed: SCAN |
 | M4.75 | 2026-12-22 | in force | owed: DEP, IMAGE |
 | M4.76 | - | in force | owed: SEC |
-| M4.77 | 2026-12-20 | in force | owed: SYSCALL |
+| M4.77 | 2026-12-20 | in force | REQ-SYSCALL-86, REQ-SYSCALL-87; owed: SYSCALL |
 | M4.78 | - | in force | REQ-UPDATE-111; owed: FLEET |
 | M4.79 | - | in force | owed: SEC, DESKTOP |
 | M4.80 | - | in force | owed: FORMAT, BUILD, CONTAINER |
@@ -2346,7 +2346,7 @@ entered by the block that adds it.
 | CONTRIBUTING §7 "Generated configuration is validated by the tool that reads it" | - | in force | REQ-CI-371, REQ-CI-555; owed: TEST |
 | CONTRIBUTING §7 "What the installer binds, it proves" | - | in force | owed: INSTALL |
 | CONTRIBUTING §7 "Further obligations" | - | in force | REQ-UPDATE-44, REQ-UPDATE-54, REQ-UPDATE-60, REQ-UPDATE-61, REQ-UPDATE-62; owed: TEST |
-| CONTRIBUTING §7 "A fully testable build, and the simulators that make it one" | amended 2026-12-22 | in force | REQ-CI-415, REQ-CI-416, REQ-CI-417, REQ-CI-418, REQ-CI-419, REQ-CI-420, REQ-CI-421, REQ-CI-422, REQ-CI-423, REQ-CI-424, REQ-CI-428, REQ-CI-429, REQ-CI-430, REQ-CI-432, REQ-CI-433, REQ-CI-434, REQ-CI-439, REQ-CI-440, REQ-CI-496; owed: TEST |
+| CONTRIBUTING §7 "A fully testable build, and the simulators that make it one" | amended 2026-12-22 | in force | REQ-CI-415, REQ-CI-416, REQ-CI-417, REQ-CI-418, REQ-CI-419, REQ-CI-420, REQ-CI-421, REQ-CI-422, REQ-CI-423, REQ-CI-424, REQ-CI-428, REQ-CI-429, REQ-CI-430, REQ-CI-432, REQ-CI-433, REQ-CI-434, REQ-CI-439, REQ-CI-440, REQ-CI-496, REQ-TEST-652; owed: TEST |
 | CONTRIBUTING §7 "A test never reaches the services of the machine it runs on" | - | in force | REQ-CI-345, REQ-CI-362; owed: TEST |
 | CONTRIBUTING §7 "Unit test your operating system" | - | in force | owed: TEST, CONFIG |
 | CONTRIBUTING §7 "The module contract" | - | in force | REQ-CI-556, REQ-CI-557; owed: MODULE |
@@ -2355,7 +2355,7 @@ entered by the block that adds it.
 | CONTRIBUTING §7a "The specification" | - | in force | REQ-CI-69, REQ-CI-70, REQ-CI-459, REQ-CI-460 |
 | CONTRIBUTING §7a "The trace" | - | in force | REQ-CI-428, REQ-CI-461, REQ-CI-473, REQ-CI-477, REQ-CI-478 |
 | CONTRIBUTING §7a "Depth by integrity level" | - | in force | REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-441, REQ-CI-475 |
-| CONTRIBUTING §7a "Every quality characteristic" | - | in force | REQ-CI-69, REQ-CI-392, REQ-CI-446 |
+| CONTRIBUTING §7a "Every quality characteristic" | amended 2026-12-25 | in force | REQ-CI-69, REQ-CI-392, REQ-CI-446, REQ-CI-772 |
 | CONTRIBUTING §7a "Escapes, flaky tests and reviews" | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458 |
 | CONTRIBUTING §7a "Construction before absence checks" | - | in force | REQ-CI-468 |
 | CONTRIBUTING §8 | amended 2026-12-17 | in force | REQ-CI-506; owed: DOCS |
@@ -2386,7 +2386,7 @@ entered by the block that adds it.
 | CONTRIBUTING §12 "The build notices when foreign software takes one of our files" | - | in force | owed: BUILD, MODULE |
 | CONTRIBUTING §12 "A file atomos manages is touched only where the configuration says so" | - | in force | owed: BUILD, CONFIG |
 | CONTRIBUTING §12 "Everything has a rate limit, and nobody has to switch it on" | - | in force | REQ-FIREWALL-26, REQ-FIREWALL-27, REQ-FIREWALL-124; owed: MODULE |
-| CONTRIBUTING §12 "Not every service needs the same hardening" | - | in force | REQ-PERM-52, REQ-PERM-53; owed: SEC |
+| CONTRIBUTING §12 "Not every service needs the same hardening" | - | in force | REQ-PERM-52, REQ-PERM-53, REQ-SEC-225; owed: SEC |
 | CONTRIBUTING §12 "Every daemon atomos enables is hardened, by a drop-in" | - | in force | owed: SEC |
 | CONTRIBUTING §12 "Two directives, decided" | - | in force | REQ-PERM-53; owed: SEC |
 | CONTRIBUTING §12 "Module loading stays open — a guarantee given up, on purpose" | amended 2026-12-20 | in force | owed: SEC, PERIPHERAL |

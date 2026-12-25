@@ -218,6 +218,7 @@ fn failing(directory: &Path, linger: bool) -> Vec<(String, String)> {
     told
 }
 
+/// Verifies: REQ-CI-368, REQ-CI-376, REQ-CI-604. Technique: decision-table. Oracle: specification.
 #[test]
 fn a_failure_ends_the_others_unless_the_run_keeps_going() {
     let (directory, root, run) = fixture();
@@ -562,6 +563,7 @@ fn a_log_that_cannot_be_read_ends_the_run_with_why() {
     );
 }
 
+/// Verifies: REQ-CI-378. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_run_whose_directory_cannot_be_made_starts_nothing() {
     let (directory, root, _) = fixture();
@@ -570,14 +572,16 @@ fn a_run_whose_directory_cannot_be_made_starts_nothing() {
     assert!(ran(&root, &file.join("run"), &[Stage::Contract], &[], false).is_err());
 }
 
-// Requirement: decisions 0051 and 0200 -- every job has a deadline, past
-// which its group is sent SIGTERM and, ten seconds later, SIGKILL -- and
-// the audit's finding that a hung stage was ended only by vm-gate's outer
-// timeout, unnamed. The breaker: a job that sleeps past its deadline, with
-// a child deaf to SIGTERM in its group. Technique: state transition through
-// the run, the deadline drawn by the CI's one rule from a history of the
-// test's own. Oracle: the decision's text -- the stage failed, named with
-// its deadline, how long it ran and its log; nothing of its group is left.
+/// Verifies: REQ-CI-397, REQ-CI-368, REQ-CI-377. Technique: state-transition, fault-injection.
+/// Oracle: specification (the stage failed, named with its deadline, how long it ran and its
+/// log; nothing of its group is left).
+///
+/// Decisions 0051 and 0200 -- every job has a deadline, past which its group
+/// is sent SIGTERM and, ten seconds later, SIGKILL -- and the audit's finding
+/// that a hung stage was ended only by vm-gate's outer timeout, unnamed. The
+/// fault: a job that sleeps past its deadline, with a child deaf to SIGTERM in
+/// its group, through the run, the deadline drawn by the CI's one rule from a
+/// history of the test's own.
 #[test]
 fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
     let (directory, root, run) = fixture();
@@ -749,12 +753,14 @@ fn affected_judged(
     (directory, run, done)
 }
 
-/// Verifies: REQ-CI-603, REQ-CI-622. Technique: scenario -- a test job
-/// whose judging writes a judgement of a test in quarantine. Oracle: 0259 §9
-/// and archreview-r48 R48-6 -- the job comes out as its judgement makes
-/// it, the run's events hold no record of a test (02-testrecord's), and
-/// what the judging said follows the stage's own lines in the job's log,
-/// given the run's directory and a quarter of the job's deadline.
+/// Verifies: REQ-CI-603, REQ-CI-622. Technique: scenario. Oracle: specification (decision 0259
+/// section 9 and archreview-r48 R48-6).
+///
+/// A test job whose judging writes a judgement of a test in quarantine: the
+/// job comes out as its judgement makes it, the run's events hold no record
+/// of a test (02-testrecord's), and what the judging said follows the
+/// stage's own lines in the job's log, given the run's directory and a
+/// quarter of the job's deadline.
 #[test]
 fn a_test_job_comes_out_as_its_judging_says() {
     use atomos_ci::verdict::program::Judgement;
@@ -796,14 +802,16 @@ fn a_test_job_comes_out_as_its_judging_says() {
     );
 }
 
-/// Verifies: REQ-CI-622. Technique: decision table of the judging's end
-/// -- a verdict that does not read, a judging that fails after a job that
-/// failed and after one that passed, one a signal the driver did not send
-/// ends, one that hangs past the job's deadline, one the run asks to end.
-/// Oracle: decision 0200 and 0259 §9 -- a judging that fails or wrote
-/// nothing fails its job, saying why beside the job's own failure; the
-/// judging is held to the job's deadline, as every program of a job is; a
-/// judging the driver ended leaves the job as its program came out.
+/// Verifies: REQ-CI-622. Technique: decision-table. Oracle: specification (decisions 0200 and
+/// 0259 section 9).
+///
+/// The table, of the judging's end: a verdict that does not read, a judging
+/// that fails after a job that failed and after one that passed, one a
+/// signal the driver did not send ends, one that hangs past the job's
+/// deadline, one the run asks to end. A judging that fails or wrote nothing
+/// fails its job, saying why beside the job's own failure; the judging is
+/// held to the job's deadline, as every program of a job is; a judging the
+/// driver ended leaves the job as its program came out.
 #[test]
 fn a_judging_that_fails_fails_its_job_held_to_its_deadline() {
     let within = Timeout::Start.duration();
@@ -850,10 +858,10 @@ fn a_judging_that_fails_fails_its_job_held_to_its_deadline() {
     assert!(run.join("judging").exists());
 }
 
-/// Verifies: REQ-CI-604. Technique: scenario -- two jobs that fail, a
-/// third that passes, in a run asked to keep going. Oracle:
-/// archreview-r27 point 5 -- no failure ends another job, and each is its
-/// own failure.
+/// Verifies: REQ-CI-604. Technique: scenario. Oracle: specification (archreview-r27 point 5).
+///
+/// Two jobs that fail, a third that passes, in a run asked to keep going:
+/// no failure ends another job, and each is its own failure.
 #[test]
 fn a_run_that_keeps_going_ends_with_every_failure_it_met() {
     let (directory, root, run) = fixture();

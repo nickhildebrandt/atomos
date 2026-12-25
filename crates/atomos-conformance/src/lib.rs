@@ -72,6 +72,7 @@ mod module_contract;
 mod motion;
 mod names;
 pub mod order;
+mod orderings;
 pub mod owners;
 mod pages;
 mod panics;
@@ -373,6 +374,7 @@ pub const RULES: &[Rule] = &[
     specification::levels::RULE,
     float_ranges::RULE,
     window_waits::RULE,
+    orderings::RULE,
     markers::RULE,
     records::RULE,
     places::RULE,
@@ -598,6 +600,7 @@ mod tests {
         "C-SPEC-3",
         "C-TESTCODE-6",
         "C-WAITS-1",
+        "C-ORDERING-1",
         "C-COMMIT-1",
         "C-RECORDS-1",
         "C-REFUSALS-1",

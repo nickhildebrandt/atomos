@@ -124,7 +124,7 @@ fn laid_beside(local: &Path) -> Vec<(String, Vec<u8>)> {
         .collect()
 }
 
-/// Verifies: a file among the roots that holds no certificate stops the
+/// A file among the roots that holds no certificate stops the
 /// build, which names it, rather than leaving a bundle without it.
 /// Technique: error guessing -- what may lie among the machine's own roots
 /// in a root's place. Oracle: the program, which says it cannot read the
@@ -154,7 +154,7 @@ fn a_root_s_file_that_holds_no_certificate_stops_the_build_and_is_named() {
     );
 }
 
-/// Verifies: the trust module's bundle and links are Debian's, byte for
+/// The trust module's bundle and links are Debian's, byte for
 /// byte, and its claim holds of them, fails broken and holds mended.
 /// Technique: differential. Oracle: Debian's `update-ca-certificates`, a
 /// fresh run over the package this machine has installed and the root the

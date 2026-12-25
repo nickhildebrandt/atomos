@@ -1102,12 +1102,16 @@ fn beside_a_neighbour<T>(processor: usize, measured: impl FnOnce() -> T) -> T {
         scope.spawn(|| {
             hold_to(processor);
             started.wait();
+            // Ordering: Acquire -- pairs with the Release store below; the flag publishes no
+            // data, and on seeing it the thread only ends.
             while !stop.load(Ordering::Acquire) {
                 decode::decode(Format::Jpeg, photo(), Some(SCREEN)).expect("decoded");
             }
         });
         started.wait();
         let value = measured();
+        // Ordering: Release -- pairs with the Acquire load of the decoding thread; the flag
+        // publishes no data.
         stop.store(true, Ordering::Release);
         value
     })

@@ -691,6 +691,8 @@ mod tests {
         text.bytes().chain([0]).flat_map(|byte| [byte, 0]).collect()
     }
 
+    /// Verifies: REQ-BOOT-41. Technique: partition. Oracle: reference (an entry `efibootmgr`
+    /// wrote on Debian 13).
     #[test]
     fn an_entry_efibootmgr_wrote_reads_and_writes_back_byte_for_byte() {
         let bytes = debian_s();
@@ -720,6 +722,8 @@ mod tests {
         assert!(!option.on(Guid::stored([0; 16])));
     }
 
+    /// Verifies: REQ-BOOT-157, REQ-BOOT-39. Technique: partition. Oracle: specification (UEFI
+    /// 2.10's `EFI_LOAD_OPTION`, laid out as `efibootmgr` lays out its own).
     #[test]
     fn atomos_s_entry_is_laid_out_as_efibootmgr_lays_out_its_own() {
         // The same layout as the entry above, field for field: attributes
@@ -745,6 +749,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-41. Technique: partition. Oracle: relation (a round trip).
     #[test]
     fn a_firmware_s_own_entry_with_nodes_of_every_kind_reads_back_whole() {
         // OVMF's: the disk's path before the partition, an MBR's partition,
@@ -777,6 +782,8 @@ mod tests {
         assert!(!option.on(Guid::stored([7; 16])));
     }
 
+    /// Verifies: REQ-BOOT-39. Technique: partition. Oracle: specification (UEFI 2.10, section
+    /// 10.3).
     #[test]
     fn the_nodes_that_name_a_disk_are_laid_out_and_said_as_uefi_gives_them() {
         // UEFI 2.10, section 10.3: each node's type, sub-type, length and
@@ -974,6 +981,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-157, REQ-BOOT-39. Technique: partition. Oracle: reference
+    /// (`efibootdump`).
     #[test]
     #[ignore = "an oracle: needs efibootdump, and the mechanism stage runs it"]
     fn efibootdump_reads_atomos_s_entry_as_it_was_meant() {
@@ -1099,6 +1108,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-BOOT-41. Technique: property. Oracle: relation (a round trip).
+        ///
         /// Any entry written reads back as it was.
         #[test]
         fn any_entry_written_reads_back_as_it_was(
@@ -1113,6 +1124,8 @@ mod tests {
             prop_assert_eq!(read(&bytes).expect("read"), option);
         }
 
+        /// Verifies: REQ-BOOT-41. Technique: property. Oracle: relation (a round trip).
+        ///
         /// Whatever is changed in an entry, it is refused or written back
         /// as the very bytes it was read from.
         #[test]

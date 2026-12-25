@@ -536,6 +536,8 @@ mod tests {
     use super::super::signature::tests::{MADE, signature};
     use super::{ED25519, Error, Key, Keyring, PublicKey, Signature, certificates, expired};
 
+    /// Verifies: REQ-SIGN-12, REQ-SIGN-16. Technique: boundary.
+    /// Oracle: specification (RFC 9580: a key expiration time of zero never ends).
     #[test]
     fn a_key_ends_when_its_signature_says_and_zero_is_never() {
         assert!(!expired(100, None, u32::MAX));
@@ -593,6 +595,7 @@ mod tests {
         Error::Malformed(why.to_owned())
     }
 
+    /// Verifies: REQ-SIGN-8. Technique: partition. Oracle: specification.
     #[test]
     fn what_a_key_file_holds_that_this_does_not_read_is_left_out_with_what_hangs_off_it() {
         let certification = || packet(2, &signature(0x13, &MADE));
@@ -637,13 +640,15 @@ mod tests {
         assert_eq!(only.subkeys, []);
     }
 
-    /// Requirement: a key file atomos carries and pins is taken as the
+    /// Verifies: REQ-SIGN-22. Technique: partition.
+    /// Oracle: specification (the pins of the crafted certificates).
+    ///
+    /// A key file atomos carries and pins is taken as the
     /// pinned certificates alone -- one for each pin, in either case and
     /// any order -- and refused, naming what it holds, for another beside
     /// them, of a kind this reads or not, for one missing, and for none --
-    /// else the other could sign by its own self-signatures. Technique:
-    /// equivalence classes of what a file holds against what is pinned.
-    /// Oracle: the pins of the crafted certificates.
+    /// else the other could sign by its own self-signatures. The cases:
+    /// what a file holds against what is pinned.
     #[test]
     fn a_pinned_key_file_holds_the_pinned_certificates_alone_or_is_refused() {
         let one = packet(6, &ed25519_key([2; 32]));
@@ -768,6 +773,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SIGN-9, REQ-SIGN-8. Technique: partition. Oracle: specification.
     #[test]
     fn a_key_of_a_curve_or_an_algorithm_this_does_not_check_is_read_as_one_it_does_not() {
         let unchecked = |body: &[u8]| Key::read(body).expect("read").public;
@@ -805,6 +811,7 @@ mod tests {
         assert!(!by(&[]), "a signature that names no key names none");
     }
 
+    /// Verifies: REQ-SIGN-12. Technique: partition. Oracle: specification.
     #[test]
     fn a_subkey_without_its_binding_signs_nothing() {
         let signer = include_bytes!("../../tests/fixtures/openpgp/test-signer.pgp");
@@ -832,11 +839,14 @@ mod tests {
         assert_eq!(signers(&unbound), bound[..1], "the primary alone");
     }
 
-    /// Requirement: a pinned primary signs, and with it the subkeys it bound
+    /// Verifies: REQ-SIGN-22. Technique: partition.
+    /// Oracle: specification (the order `GnuPG` made the subkeys in).
+    ///
+    /// A pinned primary signs, and with it the subkeys it bound
     /// validly to sign -- not one that encrypts, not one bound over SHA-1,
     /// and not a subkey of another primary set beneath it in its file.
-    /// Technique: equivalence classes of a subkey, in a key file made by
-    /// `GnuPG` and one changed after. Oracle: the order `GnuPG` made them in.
+    /// The cases: a subkey's classes, in a key file made by `GnuPG` and one
+    /// changed after.
     #[test]
     fn a_pinned_primary_signs_with_the_subkeys_it_bound_to_sign_alone() {
         let certifier = include_bytes!("../../tests/fixtures/openpgp/test-certifier.pgp");
