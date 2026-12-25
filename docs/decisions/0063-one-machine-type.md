@@ -16,7 +16,10 @@ plain OVMF) · **Amended by:**
 needs the project's half) and [0080](0080-physical-access-and-the-pin.md)
 (TPM and PIN an unlock option, never the default), and
 [0102](0102-the-image-s-own-command-line.md) (the tests of a boot entry's
-load options start their firmware with Secure Boot switched off) ·
+load options start their firmware with Secure Boot switched off), and
+[0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
+(2026-12-25: a VM set's instance is the `vm` target's image delivered as a
+containerDisk, with no vault and an ephemeral vTPM) ·
 **Paragraphs:** §14a · **Supersedes in part:**
 [0031](0031-the-vault-opened-at-boot.md) (its `passphrase` and `hypervisor`
 ways)
@@ -41,6 +44,21 @@ ways)
 >   confirmed by voice 2026-12-20; roadmap M5.10).
 > - The amendment by 0079 (the project's half of a guest's vault key) is
 >   void: 0079 is superseded (2026-12-20, F8).
+
+> **Amended 2026-12-25** by [decision
+> 0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
+> (roadmap M5.121; the owner's F8, voice, 2026-12-20 about 02:50;
+> research `stateless-ha.md` §4, §4.3, §8.3). **"The `vm` target stays"
+> holds as written for a virtual machine with a disk -- one on a foreign
+> hypervisor (F9) -- and not for an instance of a VM set in atomos's own
+> cluster**: the same image, verified as every image is, but delivered as
+> a containerDisk pinned by its digest, its writable overlay gone with the
+> instance and its second slot unused; **no vault**, so nothing for a TPM
+> to open; a vTPM made with the instance and gone with it, in which its
+> identity is born at start. Secure Boot with the project's keys holds for
+> it too, and which firmware the instances boot -- the one this record
+> pins, or KubeVirt's launcher's -- is settled by roadmap M11.6's spike,
+> since M11.10 predicts PCR 7 from it.
 
 ## Context
 

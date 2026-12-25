@@ -12,7 +12,9 @@ written where it applies, and the derivation below its recommendation ·
 amended 2026-12-23 (roadmap M4.145, below) ·
 **Paragraphs:** §3, §12b, §12f · **Supersedes in part:**
 [0067](0067-atomos-writes-its-own-updates.md) (`update.from` and `atomos
-release`) · **Amended by:** [0100](0100-no-implicit-choices.md)
+release`) · **Amended by:** [0100](0100-no-implicit-choices.md);
+[0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
+(2026-12-25: a VM set's instance is replaced, never pushed to)
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. `atomos-update-clock.service` asks the kernel whether the clock is set (`atomos-time wait`), which the time service's steerer marks only from sources that met the quorum, in place of asking chrony; the rule -- no judgement without a clock set by a source that proved who it is -- stands as written.
 
@@ -30,6 +32,18 @@ release`) · **Amended by:** [0100](0100-no-implicit-choices.md)
 > template told how the writer ended: the writer leaves a reason where it
 > wrote, and `atomos-update-reboot.service` starts the machine again on it
 > alone (0067's amendment).
+
+> **Amended 2026-12-25** by [decision
+> 0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
+> (roadmap M5.121; the owner's F8, voice, 2026-12-20 about 02:50: instances
+> "are replaced, not updated in place"; research `stateless-ha.md` §4.5):
+> **nothing is pushed to an instance of a VM set in atomos's own
+> cluster.** Its image is the set's, generalized per workload and pinned
+> by its digest; a new version is a new digest, and the set's instances
+> are replaced under its disruption budget (roadmap M11.4), so an instance
+> runs no receiver and no writer. The push stays the way of every machine
+> -- a virtual machine on a foreign hypervisor among them (F9) -- as
+> written below.
 
 ## Context
 

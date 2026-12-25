@@ -6,7 +6,10 @@ built, stage 3 (the QEMU tests on the laptop) open · **Paragraphs:** §3, §7,
 §12 · **Amended by:** [0094](0094-one-state-model.md) (corrected: "In its
 place, the last version proven and marked good");
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
-(a removed administrator reaches older images through the register)
+(a removed administrator reaches older images through the register);
+[0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
+(2026-12-25: a VM set's instance carries no minimum; the orchestrator and
+the issuer hold it)
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. Where this record says the clock "chrony set", read the clock the time service set: the kernel marks it synchronised only through the time service's steerer, from sources that met the quorum (or the hypervisor's clock), and the units that judge by the clock ask the kernel (`atomos-time wait`, `atomos_config::schema::time::waited`) where they asked `chronyc waitsync`. The judgements themselves stand as written.
 
@@ -42,6 +45,20 @@ place, the last version proven and marked good");
 > list brings no removed key back. The epoch of the administrators' list
 > (roadmap M9.69) stays for projects without a plane, whose machines read
 > the image's list.
+
+> **Amended 2026-12-25** by [decision
+> 0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
+> (roadmap M5.121; the owner's F8, voice, 2026-12-20 about 02:50; research
+> `stateless-ha.md` §4.7): **an instance of a VM set in atomos's own
+> cluster carries no minimum version.** Its vTPM is made with it and gone
+> with it, so an NV counter there would count nothing across instances,
+> and it runs no updater to raise one. The minimum moves out of the
+> instance: the orchestrator deploys only image digests at or above the
+> workload's minimum, which the cluster's signed configuration holds, and
+> the node's issuer refuses an identity to an instance whose image is
+> below it (roadmap M11.18). Every machine with a disk -- an atomos image
+> on a foreign hypervisor among them (F9) -- keeps its minimum in its TPM
+> as written below.
 
 ## Context
 

@@ -15,7 +15,10 @@ always a machine of its own and never a KubeVirt guest of the project's
 cluster, which depends on k3s by definition, so nothing here applies to a
 router · **Superseded by:** reconciliation R-44 (2026-12-20, the owner's F8:
 a guest of atomos's cluster is stateless; Ceph dropped; classical fencing
-removed)
+removed), recorded in
+[0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md)
+(2026-12-25: the VM sets; this record's PIN and confidential-VM
+paragraphs restated there)
 
 > **Superseded 2026-12-20** (reconciliation R-44; the owner's voice
 > decisions of 2026-12-18 and 2026-12-20, the high-availability research
