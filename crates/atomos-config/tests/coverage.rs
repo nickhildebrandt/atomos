@@ -1030,7 +1030,7 @@ fn sensor_with(services: &str, rest: &str) -> Config {
         "sensor",
         &format!(
             "networks:\n  - network: plant\n{services}pools:\n  - name: tank\n    disks: 2\n    \
-             datasets:\n      - name: readings\n        path: /srv/readings\n{rest}"
+             datasets:\n      - name: measurements\n        path: /srv/readings\n{rest}"
         ),
     )
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
@@ -1105,7 +1105,7 @@ fn the_finding_says_the_surface_the_machine_s_risk_and_the_tests_to_copy_as_its_
         raised[0].facts.as_deref(),
         Some(
             "services.readings: port tcp/8080 plant; unit readings.service; path \
-             /srv/readings; dataset tank/readings /srv/readings"
+             /srv/readings; dataset tank/measurements /srv/readings"
         )
     );
 }

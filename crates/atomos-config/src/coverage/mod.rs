@@ -108,7 +108,7 @@ impl Item {
     /// ([`crate::warnings::Warning::held`]): its kind and its values alone,
     /// apart from how a person reads it, so that a rewording lapses no
     /// acknowledgement -- `port tcp/8080 plant`, `unit readings.service`,
-    /// `path /srv/readings`, `dataset tank/readings /srv/readings`.
+    /// `path /srv/readings`, `dataset tank/measurements /srv/readings`.
     #[must_use]
     fn fact(&self) -> String {
         match self {
@@ -126,7 +126,7 @@ impl Item {
 }
 
 /// An item, as a person reads it: `tcp/8080 from plant`, `the unit
-/// readings.service`, `the path /srv/readings`, `the dataset tank/readings
+/// readings.service`, `the path /srv/readings`, `the dataset tank/measurements
 /// at /srv/readings`.
 impl std::fmt::Display for Item {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
