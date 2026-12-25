@@ -66,6 +66,9 @@ impl Signal {
     pub const XFSZ: Self = Self(libc::SIGXFSZ);
     /// `SIGUSR1`: the first signal left to the program to give a meaning.
     pub const USR1: Self = Self(libc::SIGUSR1);
+    /// `SIGIO`: a file set `O_ASYNC` is ready, sent to its owner; it ends
+    /// a process that neither blocks nor handles it.
+    pub const IO: Self = Self(libc::SIGIO);
 
     /// The signal of a number the kernel said.
     #[must_use]
@@ -94,6 +97,7 @@ impl std::fmt::Display for Signal {
             Self::SYS => "SIGSYS",
             Self::XFSZ => "SIGXFSZ",
             Self::USR1 => "SIGUSR1",
+            Self::IO => "SIGIO",
             Self(number) => return write!(formatter, "signal {number}"),
         };
         formatter.write_str(name)
@@ -360,6 +364,7 @@ mod tests {
             Signal::SYS,
             Signal::XFSZ,
             Signal::USR1,
+            Signal::IO,
             Signal::from_raw(libc::SIGUSR2),
         ]
         .map(|signal| signal.to_string());
@@ -375,6 +380,7 @@ mod tests {
                 "SIGSYS",
                 "SIGXFSZ",
                 "SIGUSR1",
+                "SIGIO",
                 "signal 12"
             ]
         );
@@ -391,6 +397,7 @@ mod tests {
             (Signal::INT, kernel::SIGINT),
             (Signal::HUP, kernel::SIGHUP),
             (Signal::USR1, kernel::SIGUSR1),
+            (Signal::IO, kernel::SIGIO),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }

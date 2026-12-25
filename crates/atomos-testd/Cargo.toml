@@ -31,6 +31,10 @@ atomos-confinement = { workspace = true }
 # program alone enables it, which the `deps` stage's rule C-CRYPTO-2
 # holds (decision 0074).
 atomos-cryptography = { features = ["audit"], workspace = true }
+# systemd's manager asked on the system bus, by the one D-Bus client of
+# atomos's: a unit's state, and its changes told by `PropertiesChanged`
+# once subscribed -- what a wait for a unit wakes on (src/manager.rs).
+atomos-dbus = { workspace = true }
 # DHCP's messages, read and written by the one codec the machine's client
 # speaks (decision 0137): the server a breaker and the prober run, and the
 # flood's discoveries and the offers they are answered with.

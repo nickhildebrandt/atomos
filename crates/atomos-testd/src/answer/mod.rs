@@ -20,7 +20,8 @@ use crate::claim::Claim;
 use running::{dated, output_of};
 
 pub(crate) use running::{
-    PATIENCE, Ran, Running, output_within, patience_of, ran_once, start, talk_to,
+    Heard, PATIENCE, Ran, Running, output_within, patience_of, ran_once, start, start_saying,
+    talk_to,
 };
 
 mod running;
@@ -1396,8 +1397,35 @@ fn cut(value: &str, limit: usize) -> String {
     format!("{kept}…")
 }
 
+/// What a call that failed says, given to `map_err`: `what` was not done,
+/// then why, as [`atomos_error::said`] says it -- `its pidfd was not opened:
+/// No such process (os error 3)`. The one place a call's error is put into
+/// words, so that a call no test can make fail says it as one that can.
+pub(crate) fn failed<E: std::error::Error>(
+    what: impl std::fmt::Display,
+) -> impl FnOnce(E) -> String {
+    move |error| format!("{what}: {}", said(&error))
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_failed_call_says_what_was_not_done_and_why() {
+        // Equivalence partitions of the error: the kernel's number, and the
+        // standard library's.
+        assert_eq!(
+            super::failed("its pidfd was not opened")(atomos_syscall_process::Errno::SRCH),
+            format!(
+                "its pidfd was not opened: {}",
+                atomos_error::said(&atomos_syscall_process::Errno::SRCH)
+            )
+        );
+        let why = super::failed(format_args!("{} was not read", "the record"))(
+            std::io::Error::from(std::io::ErrorKind::BrokenPipe),
+        );
+        assert!(why.starts_with("the record was not read: "), "{why}");
+    }
 
     #[test]
     fn a_program_talked_to_hears_and_answers_a_line_at_a_time_and_says_how_it_ended() {
@@ -2410,7 +2438,7 @@ mod tests {
         let why = super::output_within(&["sleep", "30"], std::time::Duration::from_secs(1))
             .expect_err("it does not finish in time");
         assert!(
-            why.contains("sleep 30 did not answer within 1 seconds"),
+            why.contains("sleep 30: did not answer within 1 seconds"),
             "{why}"
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(10));

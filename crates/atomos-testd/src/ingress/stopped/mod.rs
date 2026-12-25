@@ -13,7 +13,8 @@
 //! process of their own -- this daemon again, as [`COMMAND`], on an
 //! instance of the image's program loaded there afresh ([`serving`]) --
 //! and the daemon stops and continues it ([`asking`]). A stop is continued
-//! only once the process is stopped (`T` in `/proc/<pid>/stat`): its one
+//! only once the process is stopped -- its parent, the daemon, told so by
+//! the kernel (`waitid(2)` with `WSTOPPED`, [`asking::Stops`]): its one
 //! thread has then left the code that runs the program, so the stop never
 //! lingers into the next run. And while it is stopped, the daemon reads
 //! where it stopped (`/proc/<pid>/syscall`): in the `bpf` call that runs

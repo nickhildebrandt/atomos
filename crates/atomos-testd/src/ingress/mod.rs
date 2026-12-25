@@ -183,13 +183,23 @@ pub(crate) const STOPPED_RUNS: &str = stopped::COMMAND;
 /// none of them.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
     match kind {
-        held::KIND => held::about(fields, &mut kernel::Machine),
-        served::KIND => served::about(fields, &mut kernel::Machine),
-        late::KIND => late::about(fields, &mut kernel::Machine, &mut kernel::Machine),
-        remade::KIND => remade::about(fields, &mut kernel::Machine, &mut kernel::Machine),
-        judged::KIND => judged::about(fields, &mut kernel::Machine),
-        unheld::KIND => unheld::about(fields, &mut kernel::Machine),
-        "xdp-verdicts" | "xdp-attached" => about_with(kind, fields, &mut kernel::Machine),
+        held::KIND => held::about(fields, &mut kernel::Machine::default()),
+        served::KIND => served::about(fields, &mut kernel::Machine::default()),
+        late::KIND => late::about(
+            fields,
+            &mut kernel::Machine::default(),
+            &mut kernel::Machine::default(),
+        ),
+        remade::KIND => remade::about(
+            fields,
+            &mut kernel::Machine::default(),
+            &mut kernel::Machine::default(),
+        ),
+        judged::KIND => judged::about(fields, &mut kernel::Machine::default()),
+        unheld::KIND => unheld::about(fields, &mut kernel::Machine::default()),
+        "xdp-verdicts" | "xdp-attached" => {
+            about_with(kind, fields, &mut kernel::Machine::default())
+        }
         _ => None,
     }
 }

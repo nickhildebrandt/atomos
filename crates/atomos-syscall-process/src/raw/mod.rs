@@ -386,6 +386,11 @@ mod tests {
             // machine's directory with exactly the descriptors it is handed
             // (roadmap M0.186).
             "posix_spawn_file_actions_addchdir_np",
+            // a file's readiness signalled to one thread (`F_SETOWN_EX` with
+            // `F_OWNER_TID`, fcntl(2)): testd's serving thread told by
+            // `SIGIO` of the host's return to its virtio console
+            // (CONTRIBUTING §5d rule 44, roadmap M0.185).
+            "fcntl_setown_ex",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

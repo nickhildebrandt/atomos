@@ -5,10 +5,12 @@
 //! of a claim's run, what each network's Kea runs and holds, a network's
 //! statement, what the boot's assessment said, when a unit became active, a
 //! card taken off its bus and found again, and the processes of atomos's
-//! units -- and how the checks that wait pace themselves.
+//! units -- and how the checks that wait are woken: by the change they wait
+//! for, told by the kernel or the service manager, or where nobody tells it,
+//! at their pace.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_peer::unit::Placement;
 
@@ -106,6 +108,42 @@ pub(crate) trait Units {
     ///
     /// Why they were not seen.
     fn processes(&mut self) -> Result<Vec<Process>, String>;
+
+    /// Told from now on of the changes `told` names: asked before the look
+    /// whose change is waited for, so that a change between the look and
+    /// the wait is told to the wait.
+    ///
+    /// # Errors
+    ///
+    /// Why the kernel or the service manager could not be heard.
+    fn watch(&mut self, told: Told) -> Result<(), String>;
+
+    /// Waited for, by `deadline`, until a change `told` names is told:
+    /// whether one was -- every change told before it read away, so that
+    /// the next wait waits for the next.
+    ///
+    /// # Errors
+    ///
+    /// Why the kernel or the service manager could not be heard.
+    fn changed(&mut self, told: Told, deadline: Instant) -> Result<bool, String>;
+}
+
+/// Who tells the change a check's look waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Told {
+    /// The kernel, of an interface come, gone or made again -- its index
+    /// -- in rtnetlink's announcements of links (`RTMGRP_LINK`,
+    /// rtnetlink(7)).
+    Links,
+    /// The service manager, of a unit started, stopped or active -- a
+    /// network's Kea, the program's unit -- in its `PropertiesChanged` on
+    /// the system bus ([`crate::manager`]).
+    Units,
+    /// Nobody: a look that waits for a Kea's packet socket on an interface,
+    /// whose opening the kernel announces nowhere (`sock_diag(7)`
+    /// broadcasts the ends of TCP's and UDP's sockets alone) and Kea tells
+    /// its manager nothing of, is made again every [`Pace::look`].
+    Nobody,
 }
 
 /// The unit of the machine's own a process runs in, as the one reader of
@@ -149,34 +187,46 @@ pub(crate) const PACE: Pace = Pace {
     patience: Duration::from_mins(1),
 };
 
-/// What `look` comes to within `pace.patience`, looked at every
-/// `pace.look`: the first answer `look` gives, or why the last look gave
-/// none.
+/// What `look` comes to within `pace.patience`: looked at once, and again
+/// each time the change it waits for is told -- by whom `told` says, asked
+/// to tell before the first look --, or every `pace.look` where nobody
+/// tells it ([`Told::Nobody`]). The first answer `look` gives, or why none
+/// came.
 ///
 /// # Errors
 ///
-/// What the last look said, where none answered in time.
+/// What a look said, or that none answered in time; why the change could
+/// not be heard.
 pub(crate) fn within<T>(
     pace: &Pace,
-    mut look: impl FnMut() -> Result<Option<T>, String>,
+    told: Told,
+    units: &mut dyn Units,
+    mut look: impl FnMut(&mut dyn Units) -> Result<Option<T>, String>,
 ) -> Result<T, String> {
-    let started = std::time::Instant::now();
+    let deadline = Instant::now() + pace.patience;
+    if told != Told::Nobody {
+        units.watch(told)?;
+    }
     loop {
-        match look() {
-            Ok(Some(answer)) => return Ok(answer),
-            Err(why) => return Err(why),
-            Ok(None) if started.elapsed() >= pace.patience => {
-                return Err(format!("not within {} s", pace.patience.as_secs()));
-            }
-            Ok(None) => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of the units' state `look` reads; the event would be \
-                              systemd's PropertiesChanged signal of the unit on the system bus, \
-                              where `look` reads a unit's start (a socket a Kea opens has none)"
-                )]
-                std::thread::sleep(pace.look);
-            }
+        if let Some(answer) = look(units)? {
+            return Ok(answer);
+        }
+        if Instant::now() >= deadline {
+            return Err(format!("not within {} s", pace.patience.as_secs()));
+        }
+        if told == Told::Nobody {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a Kea's packet socket looked for again every pace.look: the kernel \
+                          announces no socket's opening (sock_diag(7) broadcasts the ends of TCP's \
+                          and UDP's alone), and Kea tells its manager nothing of it"
+            )]
+            std::thread::sleep(
+                pace.look
+                    .min(deadline.saturating_duration_since(Instant::now())),
+            );
+        } else {
+            units.changed(told, deadline)?;
         }
     }
 }
@@ -236,7 +286,7 @@ pub(crate) fn answered(checked: Result<(), String>) -> crate::answer::Answer {
 pub(crate) mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Units, answered, kea_of, machine_s_unit, undisturbed, within};
+    use super::{Told, Units, answered, kea_of, machine_s_unit, undisturbed, within};
     use crate::answer::Answer;
     use stand::{AT_ONCE, Looks, Machine, PATIENT};
 
@@ -246,9 +296,9 @@ pub(crate) mod tests {
         //! good.
 
         use std::collections::{BTreeMap, VecDeque};
-        use std::time::Duration;
+        use std::time::{Duration, Instant};
 
-        use crate::ingress::units::{Kea, Pace, Process, Units};
+        use crate::ingress::units::{Kea, Pace, Process, Told, Units};
 
         /// Looks that end at once: what is not so at the first look fails.
         pub(crate) const AT_ONCE: Pace = Pace {
@@ -318,6 +368,9 @@ pub(crate) mod tests {
             pub(crate) active: BTreeMap<String, Result<Option<u64>, String>>,
             /// The processes of the machine's own units of atomos's.
             pub(crate) processes: Option<Result<Vec<Process>, String>>,
+            /// Whose changes it was asked to tell, and each wait for one, in
+            /// order: `watch Links`, `changed Units`.
+            pub(crate) told: Vec<String>,
         }
 
         impl Units for Machine {
@@ -368,6 +421,17 @@ pub(crate) mod tests {
 
             fn processes(&mut self) -> Result<Vec<Process>, String> {
                 self.processes.clone().unwrap_or_else(|| Ok(Vec::new()))
+            }
+
+            fn watch(&mut self, told: Told) -> Result<(), String> {
+                self.told.push(format!("watch {told:?}"));
+                Ok(())
+            }
+
+            /// A change told at once: each look is the next.
+            fn changed(&mut self, told: Told, _deadline: Instant) -> Result<bool, String> {
+                self.told.push(format!("changed {told:?}"));
+                Ok(true)
             }
         }
 
@@ -423,16 +487,47 @@ pub(crate) mod tests {
         );
     }
 
+    /// State transition: a look that waits for a told change is asked to
+    /// be told before the first look, and looked at again after each change
+    /// told; one nobody tells is looked at again at its pace, never asked
+    /// to be told. What does not come in time, and a look that fails, are
+    /// said.
     #[test]
     fn what_comes_within_its_time_is_taken_and_what_does_not_is_said() {
-        let mut looks = vec![Ok(None), Ok(Some(3))].into_iter();
-        assert_eq!(within(&PATIENT, || looks.next().unwrap_or(Ok(None))), Ok(3));
+        let mut machine = Machine::default();
+        let mut looks = vec![Ok(None), Ok(None), Ok(Some(3))].into_iter();
         assert_eq!(
-            within::<u8>(&AT_ONCE, || Ok(None)),
+            within(&PATIENT, Told::Links, &mut machine, |_| looks
+                .next()
+                .unwrap_or(Ok(None))),
+            Ok(3)
+        );
+        assert_eq!(
+            machine.told,
+            ["watch Links", "changed Links", "changed Links"]
+        );
+        let mut machine = Machine::default();
+        let mut looks = vec![Ok(None), Ok(Some(4))].into_iter();
+        assert_eq!(
+            within(&PATIENT, Told::Nobody, &mut machine, |_| looks
+                .next()
+                .unwrap_or(Ok(None))),
+            Ok(4)
+        );
+        assert!(machine.told.is_empty(), "{:?}", machine.told);
+        assert_eq!(
+            within::<u8>(&AT_ONCE, Told::Units, &mut machine, |_| Ok(None)),
             Err("not within 0 s".to_owned())
         );
         assert_eq!(
-            within::<u8>(&PATIENT, || Err("unseen".to_owned())),
+            machine.told,
+            ["watch Units"],
+            "looked at once, at its deadline"
+        );
+        assert_eq!(
+            within::<u8>(&PATIENT, Told::Units, &mut machine, |_| Err(
+                "unseen".to_owned()
+            )),
             Err("unseen".to_owned())
         );
     }

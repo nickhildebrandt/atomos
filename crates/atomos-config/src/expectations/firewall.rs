@@ -1138,8 +1138,7 @@ fn pooled(target: &str, (octets, prefix): ([u8; 4], u8), kea: &[String]) -> Brea
         breaks: format!(
             "nft list ruleset > {SAVED} && nft insert rule inet atomos input iifname '\"{target}\"' \
              udp dport {DHCP} accept{stopped} && systemd-run --quiet --unit={BROKEN_DHCP} \
-             {testd} serve-dhcp {target} {own} {offered} {prefix} \
-             /run/atomos-broken-dhcp.lease",
+             {testd} serve-dhcp {target} {own} {offered} {prefix}",
             testd = super::reading::TESTD,
         ),
         mends: format!(

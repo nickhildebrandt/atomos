@@ -58,6 +58,7 @@ mod hardware;
 mod horizon;
 mod ingress;
 mod journal;
+mod manager;
 mod nts;
 mod page;
 mod probe;
@@ -167,7 +168,7 @@ fn main() -> ExitCode {
     // prober asks it.
     let mut rounds = 1;
     let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::MACHINE);
-    asked::serve(|command| match command {
+    let served = asked::serve(|command| match command {
         asked::Command::Round => {
             rounds += 1;
             println!("TESTD round {rounds}");
@@ -215,7 +216,7 @@ fn main() -> ExitCode {
         | asked::Command::Gone(_)
         | asked::Command::Back(_) => {}
     });
-    if failed == 0 && probed && broke {
+    if failed == 0 && probed && broke && served.is_ok() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -233,6 +234,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
     Some(match arguments.get(1).map(String::as_str) {
         Some("serve-dhcp") => serving(rest),
+        // Whether a frame came by a wire, as a machine's arrival beyond a
+        // provider is waited for (`probe::arrival`).
+        Some("await-frame") => probe::arrival::awaiting(rest),
         Some("listen") => listening(rest),
         Some("serve-dns") => answering(rest),
         Some("serve-update") => updating(rest),
@@ -532,14 +536,32 @@ fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration
     );
 }
 
-/// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
+/// `serve-dhcp <device> <own> <address> <prefix>`: each lease reported on
+/// its standard output as the client takes it ([`dhcp::serve`]).
 #[expect(
     clippy::print_stderr,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+    clippy::disallowed_methods,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b): its leases to the prober's pipe, or a breaker's unit's journal"
 )]
 fn serving(arguments: &[String]) -> ExitCode {
-    let parsed = match arguments {
-        [device, own, address, prefix, taken] => own
+    let Some((device, offer)) = offered(arguments) else {
+        eprintln!("serve-dhcp <device> <own address> <address handed out> <prefix>");
+        return ExitCode::FAILURE;
+    };
+    match dhcp::serve(device, offer, std::io::stdout()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("serve-dhcp: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `serve-dhcp`'s arguments read: the device it serves on and what it
+/// hands out -- none where they are not the four it takes.
+fn offered(arguments: &[String]) -> Option<(&str, dhcp::Offer)> {
+    match arguments {
+        [device, own, address, prefix] => own
             .parse()
             .ok()
             .zip(address.parse().ok())
@@ -552,30 +574,18 @@ fn serving(arguments: &[String]) -> ExitCode {
                         address,
                         prefix,
                     },
-                    taken,
                 )
             }),
         _ => None,
-    };
-    let Some((device, offer, taken)) = parsed else {
-        eprintln!(
-            "serve-dhcp <device> <own address> <address handed out> <prefix> <file it is written \
-             to>"
-        );
-        return ExitCode::FAILURE;
-    };
-    match dhcp::serve(device, offer, std::path::Path::new(taken)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("serve-dhcp: {why}");
-            ExitCode::FAILURE
-        }
     }
 }
 
-/// `listen <address> <tcp/port or udp/port>...`.
+/// `listen <address> <tcp/port or udp/port>...`: and, once it listens on
+/// every port, [`probe::crossing::LISTENING`] said on its standard output,
+/// which the prober waits for.
 #[expect(
     clippy::print_stderr,
+    clippy::disallowed_methods,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn listening(arguments: &[String]) -> ExitCode {
@@ -586,7 +596,7 @@ fn listening(arguments: &[String]) -> ExitCode {
         eprintln!("listen <address> <tcp/port or udp/port>...");
         return ExitCode::FAILURE;
     };
-    match probe::crossing::listen(address, ports) {
+    match probe::crossing::listen(address, ports, std::io::stdout().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("listen: {why}");
@@ -835,6 +845,7 @@ mod tests {
         // it from their standard input.
         for command in [
             "serve-dhcp",
+            "await-frame",
             "listen",
             "serve-dns",
             "serve-update",
@@ -866,7 +877,6 @@ mod tests {
                 "10.0.0.1",
                 "10.0.0.2",
                 "24",
-                "/nonexistent/taken",
             ]))
             .map(exit),
             Some(exit(std::process::ExitCode::FAILURE))

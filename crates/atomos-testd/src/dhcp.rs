@@ -97,8 +97,10 @@ pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Message> {
 
 /// Serve DHCP until stopped on the network of the device `device`, on which
 /// `offer.own` is the server's own address, handing `offer.address` out and
-/// writing it to `taken` once a client has it -- in a namespace of one wire,
-/// as the prober does, or on a machine of several, as a breaker does.
+/// reporting it on `told`, a line each time a client takes it ([`reported`])
+/// -- in a namespace of one wire, as the prober does, which waits for the
+/// line on the server's standard output, or on a machine of several, as a
+/// breaker does.
 ///
 /// One socket, on every address and bound to the device
 /// (`SO_BINDTODEVICE`): it hears what arrives by that device alone -- a
@@ -112,12 +114,12 @@ pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Message> {
 ///
 /// # Errors
 ///
-/// The port or the device could not be had, or the wire could not be read
-/// or written.
-pub(crate) fn serve(device: &str, offer: Offer, taken: &std::path::Path) -> Result<(), String> {
+/// The port or the device could not be had, the wire could not be read or
+/// written, or a lease could not be reported.
+pub(crate) fn serve(device: &str, offer: Offer, told: impl std::io::Write) -> Result<(), String> {
     let socket = bound(device, SERVER_PORT)?;
     let to = SocketAddrV4::new(Ipv4Addr::BROADCAST, CLIENT_PORT);
-    served(&socket, to, (offer, taken))
+    served(&socket, to, (offer, told))
 }
 
 /// [`serve`]'s loop: what arrives at `socket` answered, at `to`, until the
@@ -125,7 +127,7 @@ pub(crate) fn serve(device: &str, offer: Offer, taken: &std::path::Path) -> Resu
 fn served(
     socket: &UdpSocket,
     to: SocketAddrV4,
-    (offer, taken): (Offer, &std::path::Path),
+    (offer, mut told): (Offer, impl std::io::Write),
 ) -> Result<(), String> {
     let failed = |what: &str, error: std::io::Error| format!("{what}: {}", said(&error));
     let mut message = [0u8; 1500];
@@ -140,9 +142,29 @@ fn served(
             .send_to(&reply.bytes(), to)
             .map_err(|error| failed("answering", error))?;
         if reply.kind == Kind::Ack {
-            std::fs::write(taken, format!("{}\n", offer.address))
-                .map_err(|error| failed(&taken.display().to_string(), error))?;
+            reported(&mut told, offer.address)?;
         }
+    }
+}
+
+/// `address` reported taken on `told`, a line of its own, flushed as it is
+/// written. Where nobody reads it any more (`EPIPE`) -- the prober closes
+/// its end once the machine arrived ([`crate::answer::Running::deafened`])
+/// -- the server serves on: the report was for a listener, and serving is
+/// for the machine.
+///
+/// # Errors
+///
+/// Any other failure to write it, said.
+fn reported(told: &mut impl std::io::Write, address: Ipv4Addr) -> Result<(), String> {
+    match told
+        .write_all(format!("{address}\n").as_bytes())
+        .and_then(|()| told.flush())
+    {
+        Err(error) if error.kind() != std::io::ErrorKind::BrokenPipe => {
+            Err(crate::answer::failed("reporting the lease")(error))
+        }
+        _ => Ok(()),
     }
 }
 
@@ -268,25 +290,20 @@ mod tests {
         // The loop on its one socket, bound to the loopback device at a port
         // of the test's own, answering at a client's socket rather than the
         // broadcast address: a discover offered, a request acknowledged, and
-        // the address written down.
-        let scratch = tempfile::Builder::new()
-            .prefix("atomos-served-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let taken = scratch.path().join("taken");
+        // the address reported on the pipe the server is handed.
+        let (reported, told) = std::io::pipe().expect("a pipe");
         let socket = super::bound("lo", 0).expect("bound");
         let port = socket.local_addr().expect("a port").port();
         let asking = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a client");
         let std::net::SocketAddr::V4(at) = asking.local_addr().expect("its address") else {
             panic!("an IPv4 address");
         };
-        let path = taken.clone();
-        std::thread::spawn(move || super::served(&socket, at, (OFFERED, &path)));
+        std::thread::spawn(move || super::served(&socket, at, (OFFERED, told)));
         let mut reply = [0u8; 1500];
-        // The address is written as the acknowledgement left, which the
+        // The address is reported as the acknowledgement left, which the
         // client may hear first; the server reads its next message only
-        // once it is written, so the answer to a discover after the request
-        // is the event that it was.
+        // once it is reported, so the answer to a discover after the
+        // request is the event that it was.
         for (kind, with, then) in [
             (Kind::Discover, &[][..], Kind::Offer),
             (
@@ -305,8 +322,38 @@ mod tests {
             let answer = message::read(&reply[..length]).expect("a DHCP message");
             assert_eq!(answer.kind, then, "{kind}");
         }
-        let written = std::fs::read_to_string(&taken).expect("the address written");
-        assert_eq!(written, "10.100.0.10\n");
+        let mut line = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(reported), &mut line)
+            .expect("the address reported");
+        assert_eq!(line, "10.100.0.10\n");
+    }
+
+    /// A writer that refuses every write as `kind`.
+    struct Refusing(std::io::ErrorKind);
+
+    impl std::io::Write for Refusing {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(self.0))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Boundaries of the report, oracle pipe(7): a lease is a line of its
+    /// own; where nobody reads any more (`EPIPE`) the server serves on, and
+    /// any other failure to report ends it, said.
+    #[test]
+    fn a_lease_is_reported_a_line_each_and_a_gone_listener_is_no_failure() {
+        let mut told = Vec::new();
+        assert_eq!(super::reported(&mut told, OFFERED.address), Ok(()));
+        assert_eq!(told, b"10.100.0.10\n");
+        let mut gone = Refusing(std::io::ErrorKind::BrokenPipe);
+        assert_eq!(super::reported(&mut gone, OFFERED.address), Ok(()));
+        let mut full = Refusing(std::io::ErrorKind::StorageFull);
+        let why = super::reported(&mut full, OFFERED.address).expect_err("refused");
+        assert!(why.starts_with("reporting the lease: "), "{why}");
     }
 
     #[test]

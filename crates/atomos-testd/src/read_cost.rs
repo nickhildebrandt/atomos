@@ -151,8 +151,8 @@ impl Asked {
 }
 
 /// Where the machine is read: the roots of `/proc`, `/run` and `/sys`, the file
-/// that drops the page cache, and the manager's client. A test's own
-/// tree stands for them.
+/// that drops the page cache, the manager's client and the system bus the
+/// manager is on. A test's own tree, client and bus stand for them.
 #[derive(Debug)]
 struct Machine {
     proc: PathBuf,
@@ -160,6 +160,7 @@ struct Machine {
     sys: PathBuf,
     drop_caches: PathBuf,
     systemctl: String,
+    bus: String,
     settling: Duration,
     starting: Duration,
 }
@@ -173,6 +174,7 @@ impl Machine {
             sys: PathBuf::from("/sys"),
             drop_caches: PathBuf::from("/proc/sys/vm/drop_caches"),
             systemctl: "systemctl".to_owned(),
+            bus: atomos_dbus::address::SYSTEM_BUS.to_owned(),
             settling: SETTLING,
             starting: STARTING,
         }
@@ -186,10 +188,12 @@ impl Machine {
     }
 
     /// The target the machine starts into, once it is active, waited for
-    /// as long as [`Machine::settling`] allows: what is measured after it is
-    /// the machine as it came up, its session among it, and not one still
-    /// starting. Not `systemctl is-system-running --wait`, whose start-up
-    /// holds this daemon's own unit, which waits for it in turn.
+    /// as long as [`Machine::settling`] allows -- woken by the manager's
+    /// word of its change on the system bus ([`crate::manager::active_by`]):
+    /// what is measured after it is the machine as it came up, its session
+    /// among it, and not one still starting. Not `systemctl
+    /// is-system-running --wait`, whose start-up holds this daemon's own
+    /// unit, which waits for it in turn.
     fn settled(&self) -> Result<String, String> {
         let default = crate::answer::ran_once(&[&self.systemctl, "get-default"], PATIENCE)?;
         if !default.worked {
@@ -199,28 +203,9 @@ impl Machine {
             ));
         }
         let target = default.printed.trim().to_owned();
-        let deadline = Instant::now() + self.settling;
-        loop {
-            let state = crate::answer::ran_once(
-                &[&self.systemctl, "show", "--property=ActiveState", &target],
-                PATIENCE,
-            )?;
-            if state.printed.trim() == "ActiveState=active" {
-                return Ok(target);
-            }
-            if Instant::now() >= deadline {
-                return Err(format!(
-                    "{target} is not active after {:?}: {}",
-                    self.settling,
-                    state.printed.trim()
-                ));
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the target's ActiveState every second until it is active; the event would be the unit's PropertiesChanged on the system bus"
-            )]
-            std::thread::sleep(Duration::from_secs(1));
-        }
+        crate::manager::active_by(&self.bus, &target, Instant::now() + self.settling)
+            .map_err(|why| format!("{target} is not active after {:?}: {why}", self.settling))?;
+        Ok(target)
     }
 
     /// The lines `systemctl show` says of the boot and of [`TARGETS`].
@@ -465,7 +450,7 @@ fn started(program: &[String], round: u32, machine: &Machine) -> Result<String, 
     let before = machine.devices()?;
     let began = Instant::now();
     let argv: Vec<&str> = program.iter().map(String::as_str).collect();
-    let ended = crate::answer::start(&argv).map(|running| running.waited(machine.starting));
+    let ended = crate::answer::start(&argv).and_then(|running| running.waited(machine.starting));
     let took = nanoseconds(began.elapsed());
     let read = difference(&before, &machine.devices()?);
     // A program the image does not have is said so, and the rest is
@@ -787,12 +772,13 @@ mod tests {
         Asked, MARK, Machine, PAGE, SPAN, difference, drawn, maps_paths, meminfo, of_the_system,
         pages, reached, regular_files, reported, splitmix64, stat, summary, written,
     };
+    use crate::manager::tests::Standing;
 
     /// A test's machine: `/proc` and `/sys` as a tree of the test's own,
     /// with the slot `8:2` held by the dm-verity device `253:0` over `vda2`
     /// and `vda3`, and a manager that says `manager_says` -- a shell
     /// script, as `systemctl show` prints.
-    fn machine(at: &Path, manager_says: &str) -> Machine {
+    fn machine(at: &Path, manager_says: &str) -> (Machine, Standing) {
         machine_as(at, (manager_says, 0), "active")
     }
 
@@ -801,8 +787,9 @@ mod tests {
                                Id=graphical.target\\nActiveEnterTimestampMonotonic=9500\\n";
 
     /// [`machine`], its manager ending its answer about the boot with
-    /// `ends` and its default target in `state`.
-    fn machine_as(at: &Path, (manager_says, ends): (&str, u8), state: &str) -> Machine {
+    /// `ends` and its default target in `state` -- the manager on its bus,
+    /// which answers until it is dropped.
+    fn machine_as(at: &Path, (manager_says, ends): (&str, u8), state: &str) -> (Machine, Standing) {
         let proc = at.join("proc");
         std::fs::create_dir_all(proc.join("self")).expect("proc");
         std::fs::create_dir_all(proc.join("thread-self")).expect("thread-self");
@@ -837,21 +824,23 @@ mod tests {
             format!(
                 "#!/bin/sh\ncase \"$*\" in\n\
                  get-default) echo graphical.target;;\n\
-                 *ActiveState*) echo ActiveState={state};;\n\
                  *--property=Id*) printf '{TARGETS_SAY}';;\n\
                  *) printf '{manager_says}'; exit {ends};;\nesac\n"
             ),
             0o755,
         );
-        Machine {
+        let manager = Standing::start(&[state]);
+        let machine = Machine {
             proc,
             run,
             sys,
             drop_caches: at.join("drop_caches"),
             systemctl: systemctl.display().to_string(),
+            bus: manager.address().to_owned(),
             settling: std::time::Duration::from_millis(1500),
             starting: std::time::Duration::from_secs(2),
-        }
+        };
+        (machine, manager)
     }
 
     /// A tree of `n` files of `size` bytes each, under `at/tree`.
@@ -1121,7 +1110,7 @@ mod tests {
     #[test]
     fn the_report_says_the_boot_the_starts_and_the_reads_and_ends() {
         let at = tempfile::TempDir::new().expect("a directory");
-        let machine = machine(
+        let (machine, _manager) = machine(
             at.path(),
             "FirmwareTimestampMonotonic=0\\nUserspaceTimestampMonotonic=4000\\n",
         );
@@ -1226,7 +1215,7 @@ mod tests {
     #[test]
     fn a_program_that_does_not_end_is_said_timed_out() {
         let at = tempfile::TempDir::new().expect("a directory");
-        let machine = self::machine(at.path(), "x=1\\n");
+        let (machine, _manager) = self::machine(at.path(), "x=1\\n");
         let began = std::time::Instant::now();
         let line = super::started(&["/bin/sleep".to_owned(), "600".to_owned()], 1, &machine)
             .expect("the start measured");
@@ -1261,7 +1250,7 @@ mod tests {
             reported(&arguments(&words), machine)
         };
 
-        let machine = machine(&at.path().join("first"), "x=1\\n");
+        let (machine, _manager) = machine(&at.path().join("first"), "x=1\\n");
         assert!(run(&machine, &[], "3").is_err_and(|why| why.contains("not the 3 reads asked")));
         let unwritable = at.path().join("no/report").display().to_string();
         assert!(
@@ -1282,10 +1271,10 @@ mod tests {
         assert!(run(&absent, &[], "1").is_err_and(|why| why.contains("/no/systemctl")));
         // A manager that cannot say the boot's times, and a target never
         // reached within the time it is given.
-        let failing = machine_as(&at.path().join("failing"), ("x=1\\n", 1), "active");
+        let (failing, _failing) = machine_as(&at.path().join("failing"), ("x=1\\n", 1), "active");
         assert!(run(&failing, &[], "1").is_err_and(|why| why.contains("systemctl show failed")));
         // A manager that cannot say the target it starts into.
-        let silent = machine_as(&at.path().join("silent"), ("x=1\\n", 0), "active");
+        let (silent, _silent) = machine_as(&at.path().join("silent"), ("x=1\\n", 0), "active");
         atomos_testkit::executable::write(
             &silent.systemctl,
             "#!/bin/sh\necho no manager >&2\nexit 1\n",
@@ -1295,12 +1284,13 @@ mod tests {
             run(&silent, &[], "1")
                 .is_err_and(|why| { why == "systemctl get-default failed: no manager" })
         );
-        let starting = machine_as(&at.path().join("starting"), ("x=1\\n", 0), "activating");
+        let (starting, _starting) =
+            machine_as(&at.path().join("starting"), ("x=1\\n", 0), "activating");
         assert!(run(&starting, &[], "1").is_err_and(|why| {
             why == "graphical.target is not active after 1.5s: ActiveState=activating"
         }));
 
-        let machine = self::machine(&at.path().join("second"), "x=1\\n");
+        let (machine, _manager) = self::machine(&at.path().join("second"), "x=1\\n");
         std::fs::write(machine.proc.join("uptime"), "").expect("emptied");
         assert!(run(&machine, &[], "1").is_err_and(|why| why.contains("says no uptime")));
         std::fs::remove_file(machine.proc.join("thread-self/schedstat")).expect("removed");
