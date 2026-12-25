@@ -498,6 +498,10 @@ mod tests {
 
         /// The recipe's root handed back as its output, so that the test
         /// sees the recipe it was given reach it.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn build(&self, recipe: &Recipe<'_>, grant: &Grant) -> Result<Rootfs, Refusal> {
             let mut ran = self.ran.lock().expect("nothing else holds it");
             ran.extend(

@@ -583,8 +583,12 @@ fn unpacked() -> String {
 /// under [`MODULES`], and the rest at its place in the image, but what
 /// [`LEFT_OUT`] names, each said with its reason in the build's log. A hard
 /// link becomes the file it names.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "OpenZFS's built package is a package's own tree, holding its units as a package does, installed by the package manager alone (ci/owners.tsv)"
+)]
 fn results(output: &Rootfs) -> Result<Rootfs, Error> {
-    let mut results = Rootfs::new();
+    let mut results = Rootfs::payload();
     for (rest, entry) in output.entries() {
         // The recipe's own place for the two modules, beside what `make
         // install` wrote: the modules, and nothing else there.
@@ -625,8 +629,12 @@ fn results(output: &Rootfs) -> Result<Rootfs, Error> {
 /// and compressed, at its place in the kernel's tree, and the rest as it is.
 /// Every build has the key (Q-405): under `module.sig_enforce=1` the kernel
 /// loads no module it does not sign.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "OpenZFS's built package is a package's own tree, holding its units as a package does, installed by the package manager alone (ci/owners.tsv)"
+)]
 fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<Local, Error> {
-    let mut tree = Rootfs::new();
+    let mut tree = Rootfs::payload();
     let mut conffiles = Vec::new();
     for (path, entry) in results.entries() {
         let module = path
@@ -883,6 +891,10 @@ mod tests {
         /// release its one source and the headers in its root, and what
         /// `make install` leaves in the output directory answered -- or the
         /// compiler's refusal, or nothing, where the case says.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a recipe's output is a package's own tree, holding its units as a package does (ci/owners.tsv)"
+        )]
         fn build(&self, recipe: &Recipe<'_>, grant: &Grant) -> Result<Rootfs, Refusal> {
             assert_eq!(
                 grant.holder(),
@@ -912,7 +924,7 @@ mod tests {
             if self.refuses {
                 return Err(Refusal("make: *** [Makefile:1] Error 2".to_owned()));
             }
-            let mut output = Rootfs::new();
+            let mut output = Rootfs::payload();
             if !self.leaves_nothing {
                 laid(&mut output);
             }
@@ -1050,6 +1062,10 @@ mod tests {
             Ok(b"the release".to_vec())
         }
 
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn recipe(
             &self,
             (_, key): (&str, &[u8; 32]),
@@ -1725,8 +1741,12 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a recipe's output is a package's own tree, holding its units as a package does (ci/owners.tsv)"
+    )]
     fn the_package_ships_the_signed_modules_the_programs_and_nothing_left_out() {
-        let mut environment = Rootfs::new();
+        let mut environment = Rootfs::payload();
         laid(&mut environment);
         let results = results(&environment).expect("the results");
         let taken: Vec<&str> = results.entries().keys().map(String::as_str).collect();
@@ -1808,6 +1828,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a recipe's output is a package's own tree, holding its units as a package does (ci/owners.tsv)"
+    )]
     fn what_openzfs_installs_is_shipped_but_what_a_reason_leaves_out() {
         // The paths OpenZFS 2.4.5's `make install-strip` writes: its
         // userland half as made with `--with-config=user`, and the kernel
@@ -1817,7 +1841,7 @@ mod tests {
         let installed: Vec<&str> = include_str!("../tests/fixtures/zfs/install-2.4.5.txt")
             .lines()
             .collect();
-        let mut environment = Rootfs::new();
+        let mut environment = Rootfs::payload();
         for path in &installed {
             environment
                 .write(&format!("/{path}"), b"installed", 0o644)

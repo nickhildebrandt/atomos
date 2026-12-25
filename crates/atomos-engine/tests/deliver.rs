@@ -406,6 +406,10 @@ fn a_virtual_machine_keeps_its_console_on_the_serial_line() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     // Decision 0039: the init is linked against the base's C library, so
     // the initramfs carries what the loader loads for it, at the paths the
@@ -417,9 +421,16 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     let program = std::fs::read(std::env::current_exe().expect("this test")).expect("readable");
     let named = atomos_elf::read(&program).expect("a program");
     let mut image = with_the_share_s_drivers();
+    // `/lib` a link, as base-files lays it.
     image
-        .link("/lib64", "usr/lib64")
-        .and_then(|()| image.link("/lib", "usr/lib"))
+        .undergo(
+            &[],
+            vec![(
+                "lib".to_owned(),
+                atomos_modulekit::rootfs::Entry::symlink("usr/lib"),
+            )],
+        )
+        .and_then(|()| image.link("/lib64", "usr/lib64"))
         .and_then(|()| {
             image.link(
                 "/usr/lib64/ld-linux-x86-64.so.2",
@@ -1314,17 +1325,27 @@ fn uki_around(image: &Rootfs, init: &[u8], rescued: bool) -> Result<Vec<u8>, del
 /// [`with_the_share_s_drivers`] with two units of atomos's: one whose own
 /// settings give it a mount namespace, `atomos-guarded`, and one whose do
 /// not, `atomos-bare`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn with_a_guarded_and_a_bare_unit() -> Rootfs {
     let mut image = with_the_share_s_drivers();
     for (name, sandbox) in [
         ("atomos-guarded", "ProtectSystem=strict\n"),
         ("atomos-bare", ""),
     ] {
+        // Laid as a package lays its units.
         image
-            .write(
-                &format!("/usr/lib/systemd/system/{name}.service"),
-                format!("[Service]\nExecStart=/usr/bin/true\n{sandbox}").as_bytes(),
-                0o644,
+            .undergo(
+                &[],
+                vec![(
+                    format!("usr/lib/systemd/system/{name}.service"),
+                    atomos_modulekit::rootfs::Entry::file(
+                        format!("[Service]\nExecStart=/usr/bin/true\n{sandbox}"),
+                        0o644,
+                    ),
+                )],
             )
             .expect("a unit");
     }

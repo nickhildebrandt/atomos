@@ -251,6 +251,10 @@ fn second_name(file: &str) -> Entry {
 }
 
 /// A tree of `listed`, held to what a tree is, with what it holds.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn tree(listed: &[(&str, Entry)]) -> (Rootfs, BTreeMap<String, Entry>) {
     let entries: BTreeMap<String, Entry> = listed
         .iter()
@@ -661,6 +665,10 @@ proptest! {
         entries in a_tree(),
         paths in proptest::collection::vec(a_path(), 1..12),
     ) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         let tree = Rootfs::seeded(entries.clone()).expect("a tree");
         let laid = Laid::of(&entries);
         for path in &paths {

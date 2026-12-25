@@ -33,9 +33,14 @@ const PLACES: [&str; 6] = [
     "/etc/group",
 ];
 
-/// The tree the input's files make.
+/// The tree the input's files make: a finished image's, its units and
+/// drop-ins laid as the package manager lays a package's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a fuzz target lays a tree as the package manager does, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn tree(data: &[u8]) -> Rootfs {
-    let mut tree = Rootfs::new();
+    let mut tree = Rootfs::payload();
     for (place, contents) in PLACES.iter().zip(data.split(|byte| *byte == 0)) {
         if tree.write(place, contents, 0o644).is_err() {
             return tree;

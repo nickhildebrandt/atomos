@@ -75,9 +75,15 @@ const LEFT: &[(&str, &str)] = &[
 const VENDOR: &str = "usr/lib/systemd/system";
 const LINKS: &str = "etc/systemd/system";
 
-/// The tree of `preset` and the links `left`, as an image.
+/// The tree of `preset` and the links `left`, as an image: open to
+/// systemd's directories, as a package's tree is, since what it lays there
+/// is the packages' and their scripts'.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays a tree as a package's, systemd's directories open to it (ci/owners.tsv)"
+)]
 fn image(preset: &str, left: &[(&str, &str)]) -> Rootfs {
-    let mut image = Rootfs::new();
+    let mut image = Rootfs::payload();
     for (unit, install) in UNITS {
         image
             .write(
@@ -179,7 +185,7 @@ fn both(image: Rootfs) -> (BTreeMap<String, String>, BTreeMap<String, String>) {
     let mut ours = image;
     let units: BTreeSet<String> = UNITS.iter().map(|(unit, _)| (*unit).to_owned()).collect();
     let presets = Presets::of_image(&ours).expect("read");
-    preset::apply(&mut ours, &presets, &units).expect("applied");
+    preset::apply(&mut ours, &presets, &units, common::granted()).expect("applied");
     (theirs, links_of(&ours))
 }
 

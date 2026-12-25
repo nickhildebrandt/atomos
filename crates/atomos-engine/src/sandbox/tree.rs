@@ -416,6 +416,10 @@ pub(super) fn read_output(output: &Path) -> Result<Rootfs, io::Error> {
 }
 
 /// [`read_upper`], over the layer `lower` lies under, or a directory alone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox's read-back -- an overlay's upper layer, or a recipe's output directory -- holds what the programs left as a tree of its own, which goes into the image only through the tree's read-back door (ci/owners.tsv)"
+)]
 fn read_layer(upper: &Path, lower: Option<&Path>) -> Result<Changes, io::Error> {
     // Every path first, and then read in path order -- the order the image
     // keeps them in -- so that of two names for one inode the file is the one

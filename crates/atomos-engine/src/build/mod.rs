@@ -2082,6 +2082,10 @@ mod tests {
 
     /// Verifies: REQ-BOOT-215. Technique: partition. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_unit_whose_ceiling_is_below_its_start_is_refused() {
         // A machine of the recommended configuration: a tree whose unit's
         // start fits builds; at a ceiling of one, the start that also holds
@@ -2089,15 +2093,19 @@ mod tests {
         // and the finding.
         let config =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        // The unit laid as its package lays it.
         let tree = |ceiling: u32| {
             let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
             rootfs
-                .put(
-                    "/usr/lib/systemd/system/bluetooth.service",
-                    atomos_modulekit::rootfs::Entry::file(
-                        format!("[Service]\nStateDirectory=bluetooth\nTasksMax={ceiling}\n"),
-                        0o644,
-                    ),
+                .undergo(
+                    &[],
+                    vec![(
+                        "usr/lib/systemd/system/bluetooth.service".to_owned(),
+                        atomos_modulekit::rootfs::Entry::file(
+                            format!("[Service]\nStateDirectory=bluetooth\nTasksMax={ceiling}\n"),
+                            0o644,
+                        ),
+                    )],
                 )
                 .expect("a unit's path");
             rootfs
@@ -2259,6 +2267,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
     fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
         let mut config =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
@@ -2300,9 +2312,17 @@ mod tests {
             atomos_error::said(&refused)
         );
         // A root that cannot take the file: said, the build stopped.
+        // A file where `/usr/lib` is, as no module could write one: laid as
+        // a package would lay it.
         let mut blocked = atomos_modulekit::rootfs::Rootfs::new();
         blocked
-            .write("/usr/lib", b"a file", 0o644)
+            .undergo(
+                &[],
+                vec![(
+                    "usr/lib".to_owned(),
+                    atomos_modulekit::rootfs::Entry::file(b"a file".to_vec(), 0o644),
+                )],
+            )
             .expect("written");
         let refused = super::stamped(
             &config,
@@ -2919,6 +2939,10 @@ mod tests {
         }
 
         #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+        )]
         fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
             use atomos_modulekit::rootfs::{Entry, Rootfs};
             let accounts =

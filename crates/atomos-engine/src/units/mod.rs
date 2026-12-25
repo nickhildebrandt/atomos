@@ -586,6 +586,17 @@ mod tests {
 
     use super::{Loaded, Section, workload_tasking};
 
+    /// Lay `entry` at `path` of `image` as a package lays its units.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
+    fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
+        image
+            .undergo(&[], vec![(path.trim_start_matches('/').to_owned(), entry)])
+            .expect("a unit's path");
+    }
+
     /// A service of `settings`, each `key=value`, in order.
     fn service(settings: &[&str]) -> Loaded {
         Loaded {
@@ -817,17 +828,14 @@ mod tests {
                 "[Service]\nSlice=workloads.slice\nTasksMax=8\n",
             ),
         ] {
-            image
-                .put(&path, Entry::file(contents, 0o644))
-                .expect("a unit's path");
+            packaged(&mut image, &path, Entry::file(contents, 0o644));
         }
         for instance in ["two@mdns.service", "two@ssdp.service"] {
-            image
-                .link(
-                    &format!("{written}/multi-user.target.wants/{instance}"),
-                    &format!("{systemd}/two@.service"),
-                )
-                .expect("a link");
+            packaged(
+                &mut image,
+                &format!("{written}/multi-user.target.wants/{instance}"),
+                Entry::symlink(format!("{systemd}/two@.service")),
+            );
         }
         let unit = |unit: &str, most: Option<u64>| Tasking {
             unit: unit.to_owned(),
@@ -895,9 +903,7 @@ mod tests {
                 "[Service]\nStateDirectory=open\nTasksMax=infinity\n",
             ),
         ] {
-            image
-                .put(&path, Entry::file(contents, 0o644))
-                .expect("a unit's path");
+            packaged(&mut image, &path, Entry::file(contents, 0o644));
         }
         let starting = |unit: &str, most: u64, start: u64| Starting {
             unit: unit.to_owned(),
