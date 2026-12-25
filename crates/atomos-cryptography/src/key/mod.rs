@@ -30,13 +30,14 @@ use atomos_openssl::ec::EcGroup;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{HasPublic, Id, PKey, PKeyRef, Private, Public};
+use atomos_openssl::pkey_ctx::PkeyCtx;
 use atomos_openssl::rsa::Padding;
 use atomos_openssl::sign::{Signer, Verifier};
 use atomos_secret::Zeroize as _;
 use atomos_secret::{SecretBox, SecretString};
 
 use crate::Refused;
-use crate::digest::{Revoking, Sha2};
+use crate::digest::{Digested, Revoking, Sha2, SignatureDigest, message_digest};
 use crate::policy::keys::{Algorithm, KeyKind};
 
 pub use passphrase::Unopened;
@@ -426,19 +427,17 @@ impl PublicKey {
         .unwrap_or(false)
     }
 
-    /// Whether `signature` is this RSA key's, PKCS #1 v1.5 over `digest` of
-    /// `message`, of any size and exponent: OpenPGP's signature packets,
-    /// which name their digest (EX-5). False for a key of any other kind.
+    /// Whether `signature` is this RSA key's, PKCS #1 v1.5 over `digest`,
+    /// of any size and exponent: OpenPGP's signature packets, which name
+    /// their digest (EX-5), the digest computed piece by piece over what
+    /// they sign. False for a key of any other kind.
     #[must_use]
-    pub fn verify_rsa_with(&self, digest: Sha2, message: &[u8], signature: &[u8]) -> bool {
-        self.key.id() == Id::RSA
-            && self
-                .verified(digest.message_digest(), message, signature)
-                .unwrap_or(false)
+    pub fn verify_rsa_with(&self, digest: &Digested<Sha2>, signature: &[u8]) -> bool {
+        self.verified_digest(digest, signature)
     }
 
-    /// Whether `signature` is this RSA key's, PKCS #1 v1.5 over `digest` of
-    /// `message`, where `message` is an OpenPGP revocation of a key or a
+    /// Whether `signature` is this RSA key's, PKCS #1 v1.5 over `digest`,
+    /// where what it digests is an OpenPGP revocation of a key or a
     /// subkey: the one signature honoured over SHA-1 or SHA-224
     /// ([decision 0024], *Later*). It may only ever end trust -- a caller
     /// that finds it true refuses a key, and admits nothing by it -- which
@@ -447,15 +446,21 @@ impl PublicKey {
     ///
     /// [decision 0024]: ../../../../docs/decisions/0024-a-verifier-of-our-own.md
     #[must_use]
-    pub fn verify_rsa_revocation(
-        &self,
-        digest: Revoking,
-        message: &[u8],
-        signature: &[u8],
-    ) -> bool {
+    pub fn verify_rsa_revocation(&self, digest: &Digested<Revoking>, signature: &[u8]) -> bool {
+        self.verified_digest(digest, signature)
+    }
+
+    /// Whether `signature` is this RSA key's, PKCS #1 v1.5 over the
+    /// digest `digest` -- its `DigestInfo` naming the digest's algorithm --
+    /// checked by OpenSSL over the digest itself.
+    fn verified_digest<D: SignatureDigest>(&self, digest: &Digested<D>, signature: &[u8]) -> bool {
         self.key.id() == Id::RSA
-            && self
-                .verified(digest.message_digest(), message, signature)
+            && PkeyCtx::new(&self.key)
+                .and_then(|mut context| {
+                    context.verify_init()?;
+                    context.set_signature_md(message_digest(digest.algorithm()))?;
+                    context.verify(digest.as_bytes(), signature)
+                })
                 .unwrap_or(false)
     }
 
@@ -524,7 +529,7 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use super::{Kind, PrivateKey, PublicKey, RsaBits, x25519_public};
-    use crate::digest::{Revoking, Sha2};
+    use crate::digest::{Digested, Digesting, Revoking, Sha2, SignatureDigest};
 
     /// Every kind the policy names.
     const KINDS: [Kind; 5] = [
@@ -825,6 +830,13 @@ pub(crate) mod tests {
         }
     }
 
+    /// The digest of `bytes` under `algorithm`, as a verifier computes it.
+    fn digested<D: SignatureDigest>(algorithm: D, bytes: &[u8]) -> Digested<D> {
+        let mut digest = Digesting::new(algorithm).expect("a digest");
+        digest.update(bytes).expect("fed");
+        digest.finish().expect("finished")
+    }
+
     #[test]
     fn rsa_over_a_digest_a_format_names_verifies_with_that_digest_alone() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -863,21 +875,21 @@ pub(crate) mod tests {
         ] {
             let signature = signed(word);
             assert!(
-                public.verify_rsa_with(digest, b"a packet", &signature),
+                public.verify_rsa_with(&digested(digest, b"a packet"), &signature),
                 "{word}"
             );
             assert!(
-                !public.verify_rsa_with(digest, b"another", &signature),
+                !public.verify_rsa_with(&digested(digest, b"another"), &signature),
                 "{word}"
             );
-            assert!(!ed25519.verify_rsa_with(digest, b"a packet", &signature));
+            assert!(!ed25519.verify_rsa_with(&digested(digest, b"a packet"), &signature));
             let other = if digest == Sha2::Sha512 {
                 Sha2::Sha256
             } else {
                 Sha2::Sha512
             };
             assert!(
-                !public.verify_rsa_with(other, b"a packet", &signature),
+                !public.verify_rsa_with(&digested(other, b"a packet"), &signature),
                 "{word}"
             );
         }
@@ -887,14 +899,14 @@ pub(crate) mod tests {
         ] {
             let signature = signed(word);
             assert!(
-                public.verify_rsa_revocation(digest, b"a packet", &signature),
+                public.verify_rsa_revocation(&digested(digest, b"a packet"), &signature),
                 "{word}"
             );
             assert!(
-                !public.verify_rsa_revocation(other, b"a packet", &signature),
+                !public.verify_rsa_revocation(&digested(other, b"a packet"), &signature),
                 "{word}"
             );
-            assert!(!ed25519.verify_rsa_revocation(digest, b"a packet", &signature));
+            assert!(!ed25519.verify_rsa_revocation(&digested(digest, b"a packet"), &signature));
             // Never as a signature of the key's kind.
             assert!(!public.verify(b"a packet", &signature), "{word}");
         }

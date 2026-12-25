@@ -11,7 +11,7 @@
 use std::ffi::c_int;
 
 use atomos_openssl::base64::{decode_block, encode_block};
-use atomos_openssl::hash::{MessageDigest, hash};
+use atomos_openssl::hash::{Hasher, MessageDigest, hash};
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::sha::{Sha256, sha1, sha224, sha256, sha384, sha512};
 use atomos_openssl::symm::Cipher;
@@ -56,13 +56,30 @@ proptest! {
         // The same bytes in parts, cut where the cuts fall.
         let mut cuts: Vec<usize> = cuts.iter().map(|cut| cut % (bytes.len() + 1)).collect();
         cuts.sort_unstable();
+        let mut ends = cuts;
+        ends.push(bytes.len());
         let mut parts = Sha256::new();
         let mut start = 0;
-        for cut in cuts.into_iter().chain([bytes.len()]) {
+        for &cut in &ends {
             parts.update(&bytes[start..cut]);
             start = cut;
         }
         prop_assert_eq!(parts.finish(), sha256(&bytes));
+        for algorithm in [
+            MessageDigest::sha1(),
+            MessageDigest::sha224(),
+            MessageDigest::sha256(),
+            MessageDigest::sha384(),
+            MessageDigest::sha512(),
+        ] {
+            let mut hasher = Hasher::new(algorithm).expect("a hasher");
+            let mut start = 0;
+            for &cut in &ends {
+                hasher.update(&bytes[start..cut]).expect("fed");
+                start = cut;
+            }
+            prop_assert_eq!(hasher.finish().expect("finished").to_vec(), by_hash(algorithm));
+        }
     }
 }
 
