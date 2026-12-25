@@ -20,14 +20,21 @@
 //! is below its partner by all but the last 64 bits of the precision is a
 //! residue of rounding, and is written as zero (13 #12: `e^(i\u{3c0})` is
 //! `\u{2212}1`).
+//!
+//! A result is shown ([`Serialiser::show`]) in one of the [`Form`]s it
+//! offers -- the decimal, or for an exact rational that is no integer the
+//! improper fraction and the mixed number -- and marked approximate where
+//! the text, read back as the literal reader reads it, is not the value:
+//! the owner's decision Q-601, which upstream had no counterpart of.
 
 use std::cmp::Ordering;
 
-use atomos_multiprecision::{Float, Integer};
+use atomos_multiprecision::{Float, Integer, Rational};
 
 use crate::budget::Budget;
 use crate::error::{Error, Kind};
-use crate::number::Number;
+use crate::form::{FRACTION_SLASH, Form, Shown, WHOLE_SEPARATOR};
+use crate::number::{EXACT_BITS, Number, literal};
 use crate::text::{self, Text};
 
 /// The bits of the precision a residue of rounding may hold.
@@ -196,6 +203,163 @@ impl Serialiser {
                 }
             }
         }
+    }
+
+    /// The forms a number is shown in, the decimal first: the fractions too
+    /// for an exact rational that is no integer, where it is written in
+    /// decimal -- the bases of the Programming view are a machine word's,
+    /// whose fractions no notation writes -- and where the budget allows
+    /// its digits; the mixed number only beyond one, where it is not the
+    /// improper fraction.
+    #[must_use]
+    pub fn forms(&self, number: &Number, budget: &Budget) -> Vec<Form> {
+        let fraction = number
+            .exact()
+            .filter(|exact| *exact.denominator() != 1)
+            .filter(|_| self.base == 10 && self.representation_base == 10)
+            .filter(|exact| budget.check_output_digits(fraction_digits(exact)).is_ok());
+        match fraction {
+            None => vec![Form::Decimal],
+            Some(exact) if exact.numerator().clone().absolute() < *exact.denominator() => {
+                vec![Form::Decimal, Form::ImproperFraction]
+            }
+            Some(_) => Form::ALL.to_vec(),
+        }
+    }
+
+    /// Shows a number in a form (Q-601): in `form` where the number offers
+    /// it ([`Serialiser::forms`]) -- a mixed number of a proper fraction is
+    /// the fraction -- else as a decimal, and marked approximate where its
+    /// text is not its value: the decimal's text read back as a rational
+    /// ([`Serialiser::read_back`]) and compared with the exact rational,
+    /// and every value without one, whose float may be a rounding however
+    /// short its digits; a fraction is exact by construction, and an
+    /// infinity or NaN held as its bits is named, not approximated.
+    ///
+    /// # Errors
+    ///
+    /// As [`Serialiser::write`]; the budget ran out.
+    pub fn show(&self, number: &Number, form: Form, budget: &mut Budget) -> Result<Shown, Error> {
+        let offered = self.forms(number, budget);
+        let form = match form {
+            Form::MixedNumber if !offered.contains(&form) => Form::ImproperFraction,
+            _ => form,
+        };
+        match number.exact().filter(|_| offered.contains(&form)) {
+            Some(exact) if form.is_fraction() => {
+                budget.check()?;
+                Ok(Shown {
+                    text: self.fraction(exact, form == Form::MixedNumber),
+                    form,
+                    approximate: false,
+                })
+            }
+            _ => {
+                let text = self.write(number, budget)?;
+                let approximate = number.is_finite()
+                    && number.exact().is_none_or(|exact| {
+                        self.read_back(&text, number.precision()).as_ref() != Some(exact)
+                    });
+                Ok(Shown {
+                    text,
+                    form: Form::Decimal,
+                    approximate,
+                })
+            }
+        }
+    }
+
+    /// A fraction written (Q-601): the sign once in front, then the
+    /// numerator, U+2044 and the denominator -- for a mixed number the
+    /// whole part and U+2009 before them, where there is one -- each run of
+    /// digits grouped as the integer digits of a decimal are; but a mixed
+    /// number's not where the groups are set apart by a space, so that the
+    /// one space a mixed number has is the one after its whole part.
+    fn fraction(&self, exact: &Rational, mixed: bool) -> String {
+        let numerator = exact.numerator().clone().absolute();
+        let denominator = exact.denominator();
+        let spaced = self.group_separator().is_whitespace();
+        let digits = |integer: &Integer| {
+            let digits = integer.to_string_radix(10);
+            if mixed && spaced {
+                digits
+            } else {
+                self.grouped(&digits)
+            }
+        };
+        let mut text = String::new();
+        if exact.numerator().is_negative() {
+            text.push(MINUS);
+        }
+        let whole = &numerator / denominator;
+        let proper = if mixed && !whole.is_zero() {
+            text.push_str(&digits(&whole));
+            text.push(WHOLE_SEPARATOR);
+            &numerator % denominator
+        } else {
+            numerator
+        };
+        text.push_str(&digits(&proper));
+        text.push(FRACTION_SLASH);
+        text.push_str(&digits(denominator));
+        text
+    }
+
+    /// The value a decimal this serialiser wrote stands for, read back as
+    /// the literal reader reads a number ([`literal::read`]): the digits
+    /// without their group separators, the radix as `.`, a subscript base,
+    /// and times a power of the base where an exponent follows; nothing for
+    /// a text that is none such -- a complex value, a name.
+    ///
+    /// An exponent whose power of the base would be longer than
+    /// [`EXACT_BITS`] -- its places times the bits of one digit of the base,
+    /// `\u{2308}log\u{2082} base\u{2309}` -- is not taken to its power: no
+    /// exact rational is that long, so the text cannot be one's value, and
+    /// the power is never built.
+    #[must_use]
+    pub fn read_back(&self, text: &str, precision: u32) -> Option<Rational> {
+        let separator = self.group_separator();
+        let (mantissa, exponent) = text.split_once("\u{d7}10").unwrap_or((text, ""));
+        let literal: String = mantissa
+            .chars()
+            .filter(|character| *character != separator)
+            .map(|character| {
+                if character == self.radix {
+                    '.'
+                } else {
+                    character
+                }
+            })
+            .collect();
+        let read = literal::read(&literal, self.base, precision).ok()?;
+        let value = read.exact().cloned()?;
+        let (negative, digits) = match exponent.strip_prefix('\u{207b}') {
+            Some(digits) => (true, digits),
+            None => (false, exponent),
+        };
+        let digit_bits = u64::from(self.base.saturating_sub(1).bit_width());
+        let mut places: u64 = 0;
+        for digit in digits.chars() {
+            let value = SUPERSCRIPT_DIGITS
+                .iter()
+                .position(|superscript| *superscript == digit)
+                .and_then(|value| u64::try_from(value).ok())
+                .filter(|value| *value < u64::from(self.base))?;
+            places = places
+                .checked_mul(u64::from(self.base))?
+                .checked_add(value)
+                .filter(|places| places.saturating_mul(digit_bits) <= u64::from(EXACT_BITS))?;
+        }
+        // Bounded above by `EXACT_BITS`, far below what `natural_power` refuses.
+        let power = u32::try_from(places)
+            .ok()
+            .and_then(|places| Integer::natural_power(self.base, places))
+            .map(Rational::from)?;
+        Some(if negative {
+            value / power
+        } else {
+            value * power
+        })
     }
 
     /// Writes an angle in degrees as degrees, minutes and seconds
@@ -539,6 +703,19 @@ fn append_imaginary(text: &mut String, part: &str) {
             text.push('i');
         }
     }
+}
+
+/// The decimal digits of a fraction's numerator and denominator together
+/// at most, `\u{230a}bits \u{b7} log\u{2081}\u{2080} 2\u{230b} + 1` each: the
+/// bound its text is held to, which a mixed number's whole part and
+/// remainder keep within one digit.
+fn fraction_digits(exact: &Rational) -> usize {
+    let digits = |integer: &Integer| {
+        usize::try_from(integer.significant_bits().saturating_mul(30_103) / 100_000)
+            .unwrap_or(usize::MAX)
+            .saturating_add(1)
+    };
+    digits(exact.numerator()).saturating_add(digits(exact.denominator()))
 }
 
 /// An infinity or NaN held as its bits.
