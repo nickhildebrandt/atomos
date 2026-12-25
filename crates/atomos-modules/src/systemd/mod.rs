@@ -86,7 +86,7 @@ pub use commands::Command;
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
     PLACED, Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change, condition,
-    harden, made_a_boot_check, place, upheld, upholding,
+    harden, keeping, kept_on, made_a_boot_check, place, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
@@ -2823,5 +2823,49 @@ mod tests {
         claimed.sort_unstable();
         written_sorted.sort_unstable();
         assert_eq!(claimed, written_sorted);
+    }
+
+    /// Verifies: REQ-FIREWALL-196, REQ-FIREWALL-197. Technique: partition,
+    /// a package's unit, a mount's escaped name and no unit's name. Oracle:
+    /// specification.
+    #[test]
+    fn a_unit_kept_on_is_given_its_own_drop_in_and_a_name_that_is_none_is_refused() {
+        // The drop-in that keeps a unit on is its own, beside the unit and
+        // any other drop-in of it, where the step says it writes.
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        for unit in ["nftables.service", "run-atomos\\x2dingress-bpf.mount"] {
+            super::kept_on(&mut rootfs, unit).expect("kept on");
+            let place = super::keeping(unit);
+            assert_eq!(
+                place,
+                super::Place::path(format!(
+                    "{}/{unit}.d/10-atomos-kept-on.conf",
+                    super::DIRECTORY
+                ))
+            );
+            let text = rootfs
+                .read(&format!(
+                    "{}/{unit}.d/10-atomos-kept-on.conf",
+                    super::DIRECTORY
+                ))
+                .expect("the drop-in");
+            let text = String::from_utf8_lossy(text);
+            assert!(text.ends_with(super::drop_ins::KEPT_ON_LINES), "{unit}");
+            // Its documentation the drop-in itself, wherever the unit's own
+            // directory is, by the name systemd gives the unit.
+            assert!(
+                text.contains(&format!(
+                    "\nDocumentation=file://{}/%n.d/10-atomos-kept-on.conf\n",
+                    super::DIRECTORY
+                )),
+                "{text}"
+            );
+        }
+        let refused = super::kept_on(&mut rootfs, "nftables service").expect_err("refused");
+        assert!(
+            atomos_error::said(&refused).contains("\"nftables service\""),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 }

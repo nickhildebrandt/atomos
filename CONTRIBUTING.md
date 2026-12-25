@@ -8207,6 +8207,33 @@ visible, reviewable and attributable to the line that asked for it. A mode is a
 decision somebody made once, for reasons nobody wrote down, about things they
 did not enumerate.
 
+### A protection stays on while the machine runs
+
+Nobody switches a protection off on a running machine, not to look for a
+fault either (the owner, D-20261224-1421; [decision
+0086](docs/decisions/0086-xdp-and-the-dhcp-limit.md#kept-on-while-the-machine-runs-2026-12-24)):
+a protection is changed in the project, tested, then rolled out. A unit
+whose stop takes a protection away from the running machine is derived in
+`atomos_config::protection::held`, by the configuration and the module that
+runs it -- never a list of names -- and that module keeps it on with
+`systemd::kept_on` where it installs or enables it: a stop by hand refused,
+root's too, and an isolation leaving it running. There is no flag, debugging
+mode or confirmation that lets a stop through. Each such unit is claimed
+twice, `<area>:kept_on/<unit>` and `<area>:kept_through_isolation/<unit>`,
+`<unit>` the unit's name or, for a mount, its path, since a claim's id
+carries no backslash. A claim reads that the protection is kept on
+(`CanStop=no`) and never takes it away to see whether it may: no claim an
+image carries stops, restarts or flushes anything, which a test of
+atomos-config holds every example's claims to. The real stop is a QEMU
+test's, asked by the machine file's own tests. A new protective unit is a
+new case of `held`: its claims follow from it, and the module that runs it
+keeps it on with `systemd::kept_on` -- the pairwise test of atomos-modules
+fails every variant whose image keeps on other units than `held` names.
+systemd refuses such a unit a restart by hand as it does a stop: what the
+machine must do again on a running unit -- a network attached again as a
+card comes back -- is the unit's reload, and a test that must start it
+again lifts the refusal for that restart alone.
+
 ### Forbidden, or warned
 
 The owner's line (Q-220, 2026-10-18). **Forbidden** is what atomos can always

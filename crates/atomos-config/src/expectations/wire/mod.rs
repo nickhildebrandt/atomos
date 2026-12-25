@@ -816,11 +816,6 @@ fn check(check: &Check) -> Vec<String> {
             &vlan.to_string(),
         ),
         Check::IngressServed { interface } => vec!["xdp-served".to_owned(), interface.clone()],
-        Check::DhcpHeldBack {
-            interface,
-            holding,
-            releasing,
-        } => three("dhcp-held-back", interface, holding, releasing),
         Check::DhcpRestarted {
             interface,
             taking_down,
@@ -850,6 +845,9 @@ fn check(check: &Check) -> Vec<String> {
             interface,
             remaking,
         } => two("xdp-vlan-remade", interface, remaking),
+        Check::IngressBondCard { interface } => {
+            vec!["xdp-bond-card".to_owned(), interface.clone()]
+        }
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
         Check::MemoryPeak { unit, most } => two("memory-peak", unit, &most.to_string()),
@@ -2247,6 +2245,16 @@ mod tests {
     }
 
     #[test]
+    fn a_bond_s_card_plugged_in_again_is_asked_of_its_network_s_interface() {
+        assert!(
+            write(&[claim(Check::IngressBondCard {
+                interface: "private".to_owned(),
+            })])
+            .ends_with("\txdp-bond-card\tprivate\n")
+        );
+    }
+
+    #[test]
     fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         let port = crate::schema::firewall::Port::tcp(443);
         let line = |check: Check| write(&[claim(check)]);
@@ -2340,19 +2348,11 @@ mod tests {
     }
 
     #[test]
-    fn a_kea_held_back_or_restarted_is_its_interface_and_then_its_commands_escaped() {
-        // Technique: equivalence partitioning -- one command per claim holds
-        // a character the wire escapes, so each field is seen escaped; the
+    fn a_kea_restarted_is_its_interface_and_then_its_commands_escaped() {
+        // Technique: equivalence partitioning -- two commands hold a
+        // character the wire escapes, so such a field is seen escaped; the
         // restart's network beside after its own, in the order testd reads.
         let line = |check: Check| write(&[claim(check)]);
-        assert!(
-            line(Check::DhcpHeldBack {
-                interface: "guests".to_owned(),
-                holding: "hold\nback".to_owned(),
-                releasing: "release".to_owned(),
-            })
-            .ends_with("\tdhcp-held-back\tguests\thold\\nback\trelease\n")
-        );
         assert!(
             line(Check::DhcpRestarted {
                 interface: "guests".to_owned(),
@@ -2647,11 +2647,6 @@ mod tests {
             Check::IngressServed {
                 interface: String::new(),
             },
-            Check::DhcpHeldBack {
-                interface: String::new(),
-                holding: String::new(),
-                releasing: String::new(),
-            },
             Check::DhcpRestarted {
                 interface: String::new(),
                 taking_down: String::new(),
@@ -2672,6 +2667,9 @@ mod tests {
             Check::IngressVlanRemade {
                 interface: String::new(),
                 remaking: String::new(),
+            },
+            Check::IngressBondCard {
+                interface: String::new(),
             },
             Check::IngressJudged {
                 interface: String::new(),
