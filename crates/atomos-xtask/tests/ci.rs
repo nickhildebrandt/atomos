@@ -1586,15 +1586,22 @@ fn the_plan_is_said_and_nothing_started() {
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     // The memory is the machine's that runs the test: said, and left out
-    // of the golden file. The planner's own tests hold the sizes on 8 and
-    // 64 cores (crates/atomos-ci/tests/plan.rs).
+    // of the golden file, in the first line and in a job that takes the
+    // whole machine. The planner's own tests hold the sizes on 8 and 64
+    // cores (crates/atomos-ci/tests/plan.rs).
     let mut lines: Vec<String> = said.output.lines().map(str::to_owned).collect();
-    assert!(
-        lines[1].starts_with("on 8 cores and ") && lines[1].ends_with(" kept for the machine"),
-        "{}",
-        lines[1]
-    );
+    let memory = lines[1]
+        .strip_prefix("on 8 cores and ")
+        .and_then(|rest| rest.split_once(" of memory, "))
+        .filter(|(_, kept)| kept.ends_with(" kept for the machine"))
+        .map(|(memory, _)| format!("8 cores, {memory},"));
+    let Some(memory) = memory else {
+        panic!("{}", lines[1]);
+    };
     lines[1] = "on 8 cores and the machine's memory".to_owned();
+    for line in &mut lines[2..] {
+        *line = line.replace(&memory, "8 cores, the machine's memory,");
+    }
     let said = lines.join("\n") + "\n";
     let path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/plan/feature-strict.txt");

@@ -118,6 +118,9 @@ fn failure_line(line: &str) -> Option<(&str, &str)> {
 fn result_line(line: &str) -> Option<(&str, Came)> {
     let rest = line.strip_prefix("test ")?;
     let (name, result) = rest.rsplit_once(" ... ")?;
+    // libtest pads a name to the longest of its program's where it runs
+    // its tests on one thread: the padding is no part of it.
+    let name = name.trim_end();
     let came = if result == "ok" {
         Came::Passed
     } else if result == "FAILED" {
@@ -144,6 +147,71 @@ fn panic_site(line: &str) -> Option<&str> {
     (!site.is_empty()).then_some(site)
 }
 
+/// The test a line `test <name> ... ` opens whose result comes on a line of
+/// its own after what the test printed -- the atomos Desktop's harness
+/// writes every test so, and libtest a test it runs on one thread before
+/// its result: the test's name.
+fn opened(line: &str) -> Option<&str> {
+    let name = line.strip_prefix("test ")?.strip_suffix(" ... ")?.trim();
+    let name = name.strip_suffix(" - should panic").unwrap_or(name).trim();
+    (!name.is_empty() && !name.contains(' ')).then_some(name)
+}
+
+/// A result on a line of its own, after a test [`opened`].
+fn result_alone(line: &str) -> Option<Came> {
+    match line {
+        "ok" => Some(Came::Passed),
+        "FAILED" => Some(Came::Failed {
+            site: None,
+            message: None,
+        }),
+        "ignored" => Some(Came::Ignored),
+        _ => None,
+    }
+}
+
+/// The test a program was still running when it was cut off, as its
+/// output `text` says it: the last test it opened and gave no result --
+/// or, where libtest ran threads and names a test only once it ends, the
+/// last it said was running a minute on.
+#[must_use]
+pub fn cut_off(text: &str) -> Option<String> {
+    let mut order: Vec<String> = Vec::new();
+    let mut results: BTreeMap<String, bool> = BTreeMap::new();
+    let mut open: Option<String> = None;
+    for line in text.lines() {
+        if let Some(name) = opened(line) {
+            order.retain(|seen| seen != name);
+            order.push(name.to_owned());
+            results.entry(name.to_owned()).or_insert(false);
+            open = Some(name.to_owned());
+        } else if let Some((name, _)) = result_line(line) {
+            let name = name.strip_suffix(" - should panic").unwrap_or(name).trim();
+            if !results.contains_key(name) {
+                order.push(name.to_owned());
+            }
+            results.insert(name.to_owned(), true);
+            open = None;
+        } else if result_alone(line).is_some() {
+            if let Some(name) = open.take() {
+                results.insert(name, true);
+            }
+        } else if let Some(name) = line
+            .strip_prefix("test ")
+            .and_then(|rest| rest.split_once(" has been running for over "))
+            .map(|(name, _)| name)
+        {
+            order.retain(|seen| seen != name);
+            order.push(name.to_owned());
+            results.entry(name.to_owned()).or_insert(false);
+        }
+    }
+    order
+        .into_iter()
+        .rev()
+        .find(|name| results.get(name) == Some(&false))
+}
+
 /// The log `text` read.
 #[must_use]
 pub fn read(text: &str) -> Read {
@@ -151,10 +219,19 @@ pub fn read(text: &str) -> Read {
     let mut reading = Reading::default();
     let mut index = 0;
     let mut failed_since = false;
+    // The test whose result comes on a line of its own, after what it
+    // printed.
+    let mut open: Option<String> = None;
     while index < lines.len() {
         let line = lines[index];
         let shown = plain(line);
-        if shown.starts_with("  FAIL  ") {
+        if let Some(name) = opened(line) {
+            open = Some(name.to_owned());
+        } else if let Some(came) = result_alone(line)
+            && let Some(name) = open.take()
+        {
+            reading.ran(&name, came, true);
+        } else if shown.starts_with("  FAIL  ") {
             reading.read.findings.push(failed_since);
             failed_since = false;
         } else if let Some(count) = counted_line(&shown) {
@@ -590,6 +667,89 @@ error: test failed: /w/debug/deps/aborts-00ff00ff00ff00ff of atomos-c ended with
             super::read("(not started: the run was ended first)\n  x finding(s) in stage a\n");
         assert!(unstarted.cut_short);
         assert_eq!(unstarted.counted, None);
+    }
+
+    /// Verifies: REQ-CI-447, REQ-CI-602. Technique: equivalence
+    /// partitioning over the harnesses' line forms, the cases the shell
+    /// era's reader held. Oracle: the failed tests each harness's
+    /// documented lines name, and none for a test that passed or a word
+    /// that is no result.
+    #[test]
+    fn a_result_on_a_line_of_its_own_is_its_test_s() {
+        let failed = |text: &str| {
+            let read = read(&format!(
+                "     Running /w/deps/window-0123456789abcdef\n{text}"
+            ));
+            read.tests
+                .into_iter()
+                .filter(|test| matches!(test.came, Came::Failed { .. }))
+                .map(|test| test.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(failed("test a::b ... ok\ntest a::c ... FAILED\n"), ["a::c"]);
+        // libtest's names padded on one thread.
+        assert_eq!(
+            failed("test a::b          ... ok\ntest a::padded     ... FAILED\n"),
+            ["a::padded"]
+        );
+        assert_eq!(failed("---- a::c stdout ----\nthread panicked\n"), ["a::c"]);
+        // The Desktop's harness: the result on a line after the test's own.
+        assert_eq!(
+            failed(
+                "test one_window            ... \nthread 'main' panicked\nFAILED\ntest two ... ok\n"
+            ),
+            ["one_window"]
+        );
+        // One that passed, and a FAILED of a program's own after it.
+        assert_eq!(failed("test one ... \nok\nFAILED\n"), Vec::<String>::new());
+        assert_eq!(failed("test one ... ok\nFAILED\n"), Vec::<String>::new());
+        // A test whose name says FAILED, and passed.
+        assert_eq!(failed("test says_FAILED ... ok\n"), Vec::<String>::new());
+        assert_eq!(
+            failed("FAILED: what goes in is what the program sees\n"),
+            ["what goes in is what the program sees"]
+        );
+        let ignored = read("     Running /w/deps/window-0123456789abcdef\ntest a ... \nignored\n");
+        assert_eq!(ignored.tests[0].came, Came::Ignored);
+    }
+
+    /// Verifies: REQ-CI-448. Technique: equivalence partitioning over the
+    /// ways a program is cut off, the cases the shell era's reader held.
+    /// Oracle: the test still running is the last opened without a result,
+    /// or the last libtest said ran a minute on; none where every test
+    /// ended.
+    #[test]
+    fn the_test_a_program_was_cut_off_in_is_named() {
+        assert_eq!(
+            super::cut_off("test a ... ok\ntest b ... \n").as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            super::cut_off("test a           ... \nok\ntest b           ... \n").as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            super::cut_off("test a ... ok\ntest b - should panic ... \n").as_deref(),
+            Some("b")
+        );
+        assert_eq!(
+            super::cut_off(
+                "test a ... ok\ntest b has been running for over 60 seconds\n\
+                 test c has been running for over 60 seconds\ntest c ... ok\n"
+            )
+            .as_deref(),
+            Some("b")
+        );
+        assert_eq!(super::cut_off("test a ... ok\ntest b ... FAILED\n"), None);
+        // A result with no test opened before it, and a line that is none
+        // of libtest's, name nothing.
+        assert_eq!(
+            super::cut_off("running 2 tests\nok\ntest b ... \n").as_deref(),
+            Some("b")
+        );
+        assert_eq!(super::cut_off("running 1 test\nok\n"), None);
+        assert_eq!(super::cut_off("test a - should panic ... ok\n"), None);
+        assert_eq!(super::cut_off(""), None);
     }
 
     proptest! {

@@ -191,8 +191,8 @@ impl Stage {
                 &[Tier::Feature, Tier::Release]
             }
             Self::Affected => &[Tier::Feature],
+            Self::Flakes => &[Tier::Feature, Tier::Release],
             Self::Mechanism
-            | Self::Flakes
             | Self::Effect
             | Self::Package
             | Self::Readme
@@ -310,13 +310,14 @@ mod tests {
             in_tier(Tier::Feature),
             [
                 "commit", "format", "lint", "unsafe", "deps", "secrets", "docs", "contract",
-                "clippy", "docbuild", "replay", "affected", "coverage"
+                "clippy", "docbuild", "replay", "affected", "coverage", "flakes"
             ]
         );
         assert_eq!(in_tier(Tier::Release).len(), 20);
         // The corpora are replayed in stages 2 and 3, and fuzzed in none.
         assert_eq!(Stage::Replay.tiers(), [Tier::Feature, Tier::Release]);
-        assert!(Stage::Flakes.runs_in(Tier::Release) && !Stage::Flakes.runs_in(Tier::Feature));
+        // A change's tests repeated in stage 2, every test in stage 3.
+        assert_eq!(Stage::Flakes.tiers(), [Tier::Feature, Tier::Release]);
         // The measurements ask the world outside the host: stage 3's alone,
         // and never a lower tier's gate (§5d rule 33).
         assert_eq!(Stage::Measurements.tiers(), [Tier::Release]);

@@ -31,9 +31,7 @@ use atomos_event_loop::{EventLoop, EventSource, Generic, PostAction, TimeoutActi
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::fs::{self, OFlags};
-use atomos_syscall::net::{
-    self, AddressFamily, RecvFlags, SocketAddrAny, SocketType, netdevice, sockopt,
-};
+use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketAddrAny, SocketType, sockopt};
 use atomos_syscall_process::Errno;
 
 use crate::limit::{self, Limiter, Refusal};
@@ -277,7 +275,8 @@ impl Reflecting {
         let mut cards = HashMap::new();
         let mut absent = Vec::new();
         for network in &table.networks {
-            let Ok(index) = netdevice::name_to_index(&probe, &network.name) else {
+            let Ok(index) = atomos_syscall_process::netdevice::name_to_index(&probe, &network.name)
+            else {
                 say(
                     journal,
                     Priority::Warning,
@@ -616,9 +615,9 @@ impl State {
         if self.ticks.is_multiple_of(CARDS_EVERY) {
             let probe = net::socket(AddressFamily::INET, SocketType::DGRAM, None).ok();
             self.look_at_cards(|name| {
-                probe
-                    .as_ref()
-                    .and_then(|probe| netdevice::name_to_index(probe, name).ok())
+                probe.as_ref().and_then(|probe| {
+                    atomos_syscall_process::netdevice::name_to_index(probe, name).ok()
+                })
             });
         }
         if self.ticks.is_multiple_of(COUNTS_EVERY) {

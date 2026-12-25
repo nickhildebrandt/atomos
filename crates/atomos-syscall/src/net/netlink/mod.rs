@@ -180,7 +180,7 @@ pub(crate) mod tests {
                 return false;
             };
             let index = |name: &str| {
-                crate::net::netdevice::name_to_index(&probe, name)
+                atomos_syscall_process::netdevice::name_to_index(&probe, name)
                     .ok()
                     .and_then(|index| i32::try_from(index).ok())
             };
@@ -210,9 +210,9 @@ pub(crate) mod tests {
             let deadline =
                 std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
             let running = |name: &str| loop {
-                let flags = crate::net::netdevice::interface_flags(&probe, name);
+                let flags = atomos_syscall_process::netdevice::interface_flags(&probe, name);
                 if flags.is_ok_and(|flags| {
-                    flags.contains(crate::net::netdevice::InterfaceFlags::RUNNING)
+                    flags.contains(atomos_syscall_process::netdevice::InterfaceFlags::RUNNING)
                 }) {
                     return true;
                 }

@@ -314,10 +314,11 @@ pub fn environment(left: &[Left]) -> [(String, String); 2] {
     ]
 }
 
-/// The stages of the shell script whose steps hand every test program
-/// they run the words of [`VARIABLE`]: those that run cargo's test steps
-/// (the README's, the manual's and the transcripts' in `contract` and
-/// `docbuild`), the coverage's measurement, and the flakes' plan. The doc
+/// The stages whose steps hand every test program they run the words of
+/// [`VARIABLE`]: the shell script's that run cargo's test steps (the
+/// README's, the manual's and the transcripts' in `contract` and
+/// `docbuild`) and the coverage's measurement, and the driver's flakes
+/// rounds (`flakes::rounds::words`). The doc
 /// tests are rustdoc's, which no row names; `effect` runs claims, which no
 /// row leaves out.
 pub const LEAVING: [Stage; 6] = [
@@ -330,12 +331,14 @@ pub const LEAVING: [Stage; 6] = [
 ];
 
 /// The jobs of `plan` that leave out what a run leaves out: the script's
-/// stages of [`LEAVING`].
+/// stages of [`LEAVING`], and the driver's flakes rounds.
 #[must_use]
 pub fn leaving(plan: &Plan) -> Vec<&Job> {
     plan.jobs
         .iter()
-        .filter(|job| matches!(job.work, Work::Legacy { .. }) && LEAVING.contains(&job.stage))
+        .filter(|job| {
+            matches!(job.work, Work::Legacy { .. } | Work::Flakes) && LEAVING.contains(&job.stage)
+        })
         .collect()
 }
 
@@ -804,7 +807,7 @@ mod tests {
                 "docbuild/legacy",
                 "mechanism/legacy",
                 "coverage/legacy",
-                "flakes/legacy"
+                "flakes/rounds"
             ]
         );
         assert_eq!(leaving(&commit), Vec::<&crate::plan::Job>::new());
