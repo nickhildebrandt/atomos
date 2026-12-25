@@ -29,12 +29,18 @@ the period it does it by:
 | Systemd timers atomos leaves on | the units | daily and more | each as the timer says, in virtual time |
 
 What is shortened is said in one place and written into the test image
-alone: the test fitting puts `systemd.setenv=ATOMOS_PERIODS=short` on the
-command line of a machine under test on the virtual clock, systemd gives
-every unit the variable, and what keeps a period reads it. Nothing in an
-image as built says it. **Built for the keyring**: its intermediate ends an
-hour after it is issued, renewed five minutes before, looked at every minute
-([`atomos-keyring`](../boot/atomos-keyring.md)).
+alone: the test fitting's one switch for a machine under test on the
+virtual clock (`TestFitting::short_periods`, atomos-test-image), which writes the configuration of each
+program that keeps a period, by that program's own writer, into the test's
+layer. Nothing in an image as built says it: one build, the difference made
+by configuration alone ([decision
+0318](../decisions/0318-one-build-for-every-image.md)), and each program
+says at its start which periods it keeps. **Built for the keyring**:
+`/etc/atomos/keyring.yaml` says `periods: short`, and its intermediate ends
+an hour after it is issued, renewed five minutes before, looked at every
+minute ([`atomos-keyring`](../boot/atomos-keyring.md)). Not a word on the
+kernel's command line: a variable systemd hands every unit is a switch no
+program says it read.
 
 ## What is claimed after
 
