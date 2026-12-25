@@ -23,6 +23,7 @@ use atomos_keyring::early::{self, Giving};
 use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
+use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, Place};
 use atomos_secret::SecretBox;
 use atomos_syscall_process::Errno;
@@ -824,7 +825,13 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
              give\tsigner.service\tservers.key\tca_servers_key\n",
         )
         .expect("a table");
-    let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
+    let issued = issue::issued(
+        &table,
+        &vault,
+        std::time::SystemTime::now(),
+        Periods::Shipped,
+    )
+    .expect("issued");
 
     let temporary = directory("issued");
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
@@ -885,7 +892,13 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
             "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com\n",
         )
         .expect("a table");
-    let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
+    let issued = issue::issued(
+        &table,
+        &vault,
+        std::time::SystemTime::now(),
+        Periods::Shipped,
+    )
+    .expect("issued");
 
     let temporary = directory("server");
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
@@ -964,7 +977,7 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
             ),
         )
         .expect("a table");
-    let issued = issue::issued(&table, &vault, now).expect("issued");
+    let issued = issue::issued(&table, &vault, now, Periods::Shipped).expect("issued");
     // The project's root is not asked for: the vault holds none.
     assert!(vault.get(ENTRY).is_err());
     assert!(issued.validity().is_some());
@@ -1054,20 +1067,20 @@ fn what_is_issued_from_two_authorities_is_valid_within_both() {
              pair_gw\tgw-a.lan.office.example.com\n",
         )
         .expect("a table");
-    let lasts = 86_400;
-    let validity = issue::issued_lasting(&table, &vault, now, lasts)
-        .expect("issued")
-        .validity()
-        .expect("valid");
+    let valid = |periods: Periods| {
+        issue::issued(&table, &vault, now, periods)
+            .expect("issued")
+            .validity()
+            .expect("valid")
+    };
     // The sooner root's end, not the project's alone, and each
-    // intermediate's own lifetime.
-    assert_eq!(validity.root_ends, pair);
-    assert_eq!(validity.ends - validity.begins, lasts);
-    let longer = issue::issued_lasting(&table, &vault, now, lasts * 2)
-        .expect("issued")
-        .validity()
-        .expect("valid");
-    assert!(validity.ends < longer.ends);
+    // intermediate's own lifetime, as each periods say.
+    for periods in Periods::ALL {
+        let validity = valid(periods);
+        assert_eq!(validity.root_ends, pair);
+        assert_eq!(validity.ends - validity.begins, periods.lasts());
+    }
+    assert!(valid(Periods::Short).ends < valid(Periods::Shipped).ends);
 }
 
 #[test]
@@ -1083,9 +1096,14 @@ fn a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not
              pair_gw\tgw-a.lan.office.example.com\n",
         )
         .expect("a table");
-    let why = issue::issued(&table, &vault, std::time::SystemTime::now())
-        .expect_err("no authority to issue from")
-        .to_string();
+    let why = issue::issued(
+        &table,
+        &vault,
+        std::time::SystemTime::now(),
+        Periods::Shipped,
+    )
+    .expect_err("no authority to issue from")
+    .to_string();
     assert!(why.contains("pair_gw"), "{why}");
     assert!(
         why.contains("the build of a machine that needs one makes it"),
@@ -1099,9 +1117,14 @@ fn a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not
             &SecretBox::new(Box::new(b"no authority".to_vec())),
         )
         .expect("put");
-    let why = issue::issued(&table, &vault, std::time::SystemTime::now())
-        .expect_err("no authority in it")
-        .to_string();
+    let why = issue::issued(
+        &table,
+        &vault,
+        std::time::SystemTime::now(),
+        Periods::Shipped,
+    )
+    .expect_err("no authority in it")
+    .to_string();
     assert!(why.contains("reading the root from the vault"), "{why}");
 }
 
@@ -1112,9 +1135,14 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     // A table that gives none of the CA's names: no key made.
     let vault = a_vault();
     assert!(
-        issue::issued(&table(), &vault, std::time::SystemTime::now())
-            .expect("nothing to issue")
-            .is_empty()
+        issue::issued(
+            &table(),
+            &vault,
+            std::time::SystemTime::now(),
+            Periods::Shipped
+        )
+        .expect("nothing to issue")
+        .is_empty()
     );
     // One that does, and a vault with no root: said, with what to do.
     let mut asking = Table::default();
@@ -1124,9 +1152,14 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
             &format!("give\tsigner.service\tservers.key\t{SERVERS_KEY}\n"),
         )
         .expect("a table");
-    let why = issue::issued(&asking, &vault, std::time::SystemTime::now())
-        .expect_err("no root to issue from")
-        .to_string();
+    let why = issue::issued(
+        &asking,
+        &vault,
+        std::time::SystemTime::now(),
+        Periods::Shipped,
+    )
+    .expect_err("no root to issue from")
+    .to_string();
     assert!(
         why.contains("the build of a machine that needs one makes it"),
         "{why}"
@@ -1147,7 +1180,7 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
         )
         .expect("put");
     let before = std::time::SystemTime::UNIX_EPOCH - std::time::Duration::from_secs(1);
-    let why = issue::issued(&asking, &rooted, before)
+    let why = issue::issued(&asking, &rooted, before, Periods::Shipped)
         .expect_err("no time to issue at")
         .to_string();
     assert!(why.contains("before 1970"), "{why}");
@@ -1431,7 +1464,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     // Issued, and kept as it is: nothing to say but that the internal CA's
     // was issued.
     let mut kept = open(&vault);
-    let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
+    let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(
         said,
         [(
@@ -1464,7 +1497,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     // given, as critical, and the internal CA's issued all the same.
     assert!(vault.remove("pair_gw"));
     let mut kept = open(&vault);
-    let (second, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
+    let (second, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     let said = loud(said);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Critical);
@@ -1515,7 +1548,7 @@ fn what_is_issued_names_the_root_that_ends_first() {
                 .put(entry, &root.entry().expect("written"))
                 .expect("put");
         }
-        let issued = issue::issued_lasting(&table, &vault, now, 86_400).expect("issued");
+        let issued = issue::issued(&table, &vault, now, Periods::Short).expect("issued");
         assert_eq!(issued.ending_root(), Some(ending));
     }
     let mut pair_only = Table::default();
@@ -1531,7 +1564,7 @@ fn what_is_issued_names_the_root_that_ends_first() {
     vault
         .put("pair_gw", &pair.entry().expect("written"))
         .expect("put");
-    let issued = issue::issued_lasting(&pair_only, &vault, now, 86_400).expect("issued");
+    let issued = issue::issued(&pair_only, &vault, now, Periods::Short).expect("issued");
     assert_eq!(issued.ending_root(), Some("pair_gw"));
     assert!(issue::Issued::default().ending_root().is_none());
 }
@@ -1574,7 +1607,7 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
         None,
     )
     .expect("made");
-    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut fresh, now, 86_400);
+    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut fresh, now, Periods::Short);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Error);
     assert!(said[0].1.contains(ENTRY), "{said:?}");
@@ -1620,7 +1653,7 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     )
     .expect("made");
     std::fs::remove_dir_all(&pool).expect("gone");
-    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
+    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
     assert!(
@@ -1672,7 +1705,7 @@ fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
         None,
     )
     .expect("made");
-    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut nothing, now, 86_400);
+    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut nothing, now, Periods::Short);
     let critical: Vec<&String> = said
         .iter()
         .filter(|(priority, _)| *priority == Priority::Critical)

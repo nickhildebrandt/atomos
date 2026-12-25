@@ -28,6 +28,7 @@ use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, ROOT_CERTIFICATE, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
 
 use crate::credentials::{Peer, Table};
+use crate::periods::Periods;
 use crate::runtime::Kept;
 
 /// What was issued, by the name a table gives it under, and when it is
@@ -146,28 +147,20 @@ pub enum Error {
 }
 
 /// What `table` asks the keyring to issue, issued from the root in `vault`,
-/// at `now`: nothing where it asks for nothing.
+/// at `now`, for as long as `periods` say (Q-266): nothing where it asks
+/// for nothing.
 ///
 /// # Errors
 ///
 /// [`Error`], in words for the journal: the vault holds no root, or one
 /// that cannot be read or issue.
-pub fn issued(table: &Table, vault: &Vault, now: SystemTime) -> Result<Issued, Error> {
-    issued_lasting(table, vault, now, crate::periods::Periods::SHIPPED.lasts)
-}
-
-/// [`issued`], the servers' intermediate lasting `lasts` seconds: the
-/// periods the keyring keeps (Q-266).
-///
-/// # Errors
-///
-/// As [`issued`].
-pub fn issued_lasting(
+pub fn issued(
     table: &Table,
     vault: &Vault,
     now: SystemTime,
-    lasts: i64,
+    periods: Periods,
 ) -> Result<Issued, Error> {
+    let lasts = periods.lasts();
     let mut issued = Issued::default();
     rooted(table, vault, now, lasts, &mut issued)?;
     for peer in table.peers() {
@@ -176,19 +169,20 @@ pub fn issued_lasting(
     Ok(issued)
 }
 
-/// [`issued_lasting`], each part on its own (decision 0128, F11): the
-/// internal CA's, where it does not issue, given to nobody while each pair
-/// member's certificate is issued all the same -- and kept in `kept` once
-/// it is, or, where it is not, the one kept the last time given in its
-/// place. What there is to say, each line for the journal with its
-/// priority: critical where a member is given a kept certificate or none.
+/// [`issued`], each part on its own (decision 0128, F11): the internal
+/// CA's, where it does not issue, given to nobody while each pair member's
+/// certificate is issued all the same -- and kept in `kept` once it is, or,
+/// where it is not, the one kept the last time given in its place. What
+/// there is to say, each line for the journal with its priority: critical
+/// where a member is given a kept certificate or none.
 pub fn issued_or_kept(
     table: &Table,
     vault: &Vault,
     kept: &mut Kept,
     now: SystemTime,
-    lasts: i64,
+    periods: Periods,
 ) -> (Issued, Vec<(Priority, String)>) {
+    let lasts = periods.lasts();
     let mut issued = Issued::default();
     let mut said = Vec::new();
     match rooted(table, vault, now, lasts, &mut issued) {

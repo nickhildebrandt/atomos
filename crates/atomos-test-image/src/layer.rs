@@ -181,7 +181,8 @@ impl std::fmt::Debug for Entry {
 /// Every entry of the test's layer for `fitting`, of an image that says
 /// `said` of itself in its sections, its test line `line` -- in the order the archive holds
 /// them: the daemon and its parts, the tunnels' profiles with the test's
-/// devices, the world's trust, the updater's words, the vault, the radios,
+/// devices, the world's trust, the keyring's short periods, the updater's
+/// words, the vault, the radios,
 /// the stand-in for Setup, the files a test stands in with, the fixtures,
 /// and the test's command line last.
 ///
@@ -223,19 +224,8 @@ pub fn entries(
             Content::File(content.into_bytes()),
         );
     }
-    if fitting.updates_said {
-        for path in updates_said() {
-            lay(
-                Fitting::UpdatesSaid,
-                &path,
-                0o644,
-                Content::File(
-                    b"# Written by atomos for a test: what the updater says, on the console too.\n\
-                      [Service]\nStandardError=journal+console\n"
-                        .to_vec(),
-                ),
-            );
-        }
+    for (of, path, content) in told(fitting) {
+        lay(of, &path, 0o644, Content::File(content));
     }
     if let Some((path, content)) = vault_opened_late(said.claims) {
         lay(
@@ -554,6 +544,36 @@ fn the_tests_profiles(world: &str) -> Result<Vec<atomos_settings::File>, crate::
         ));
     }
     Ok(out)
+}
+
+/// What the test tells the image's programs in their own configuration:
+/// the long run's periods (Q-266) in the keyring's, written by the
+/// keyring's own writer -- nothing else says them -- and the updater's
+/// words on the console ([`updates_said`]), each where its fitting asks.
+fn told(fitting: &TestFitting<'_>) -> Vec<(Fitting, String, Vec<u8>)> {
+    let mut told = Vec::new();
+    if fitting.short_periods {
+        let keyring = atomos_keyring::configuration::Configuration {
+            periods: atomos_keyring::periods::Periods::Short,
+        };
+        told.push((
+            Fitting::ShortPeriods,
+            atomos_keyring::configuration::FILE.to_owned(),
+            keyring.written().into_bytes(),
+        ));
+    }
+    if fitting.updates_said {
+        for path in updates_said() {
+            told.push((
+                Fitting::UpdatesSaid,
+                path,
+                b"# Written by atomos for a test: what the updater says, on the console too.\n\
+                  [Service]\nStandardError=journal+console\n"
+                    .to_vec(),
+            ));
+        }
+    }
+    told
 }
 
 /// Where each slot's writer of a machine an administrator pushes versions
