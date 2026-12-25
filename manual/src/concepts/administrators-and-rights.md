@@ -106,6 +106,17 @@ already there with no administrator listed to open it is refused. In a
 project that has administrators, your entry asks to be admitted: commit it,
 and an owner admits you with `atomos admin add`.
 
+A project checked out as its files alone -- one of atomos's examples among
+them -- lists no administrator yet and has no vault, and `atomos vault
+init` refuses it: `atomos admin init <project> <your name> --mail
+<address>` admits you as its first and makes the vault, which is what every
+command that lacks the vault names. A machine whose image carries a vault
+of its own, made from the project's, is then built only once the project is
+founded so: its first administrator admitted, the choices `atomos
+validate` names written and its secrets put in with `atomos vault set`;
+the build asks the passphrase of your administrator key before its first
+step, and without the vault it is refused, naming the step that makes it.
+
 With `--sign-commits`, `atomos admin init` also sets up the project's Git
 repository to sign every commit and tag with your key: it writes
 `gpg.format ssh`, `user.signingKey`, `commit.gpgSign` and `tag.gpgSign`
