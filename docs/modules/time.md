@@ -176,20 +176,22 @@ status record `/run/atomos-time/status`, read again at most once a second
 where its file changed, before): what a server says of its clock by RFC
 5905 section 7.3 -- the stratum it answers with (one more than its
 source's, sixteen while the clock is not synchronised), the reference ID
-of the source followed, the root delay and the root dispersion, the
-moment of the update and the leap second announced, said again at each
-round of the synchronising process. `serve` adds to the root dispersion
-the dispersion since the update, at PHI, 15 parts per million; the root
-dispersion said holds the offset still to be slewed, so a clock found far
-off after it was set reads as far off as it is. While it holds no
-synchronisation -- none said yet, the service stopped with its socket, or
-no answer within the client's bound -- and where the one it holds says
-the clock is not synchronised, puts the root distance past RFC 5905's
-MAXDIST of 1 second, was taken more than 2048 seconds ago -- twice the
-longest the synchroniser waits between two rounds, so that a live one is
-never taken for a dead one -- or more than a second ahead of the clock, as
-one taken before the clock was set back is, which would otherwise never
-grow old, it answers with the alarm: leap indicator
+of the source followed, the root delay and the root dispersion -- a
+bound, five of the estimate's standard deviations, as a client of
+`atomos-time` reads a server's (decision 0153) -- the moment of the update
+and the leap second announced, said again at each round of the
+synchronising process. `serve` adds to the root dispersion the dispersion
+since the update, at PHI, 15 parts per million; the root dispersion said
+holds the offset still to be slewed, so a clock found far off after it was
+set reads as far off as it is. While it holds no synchronisation -- none
+said yet, the service stopped with its socket, or no answer within the
+client's bound -- and where the one it holds says the clock is not
+synchronised, puts the root distance past RFC 5905's MAXDIST of 1 second,
+was taken more than 2048 seconds ago -- twice the longest the synchroniser
+waits between two rounds, so that a live one is never taken for a dead
+one -- or more than a second ahead of the clock, as one taken before the
+clock was set back is, which would otherwise never grow old, it answers
+with the alarm: leap indicator
 3, stratum 0 on the wire and the kiss code `INIT` (section 7.4), which no
 client takes the time from. A router never serves a clock it does not know
 set.
