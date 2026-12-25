@@ -377,6 +377,117 @@ profile "atomos-feeds-sets" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
 }
+== /etc/apparmor.d/atomos-hotplug
+# Written by atomos: the AppArmor profile of the atomos-hotplug service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-hotplug service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-hotplug" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-hotplug mr,
+  # RuntimeDirectory=atomos-hotplug
+  /run/atomos-hotplug/ rwkl,
+  /run/atomos-hotplug/** rwkl,
+  # ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe
+  /sys/devices rwkl,
+  /sys/devices/ rwkl,
+  /sys/devices/** rwkl,
+  /sys/bus/usb/drivers_probe rwkl,
+  /sys/bus/usb/drivers_probe/ rwkl,
+  /sys/bus/usb/drivers_probe/** rwkl,
+  # ReadOnlyPaths=/sys/bus/usb/devices /usr/lib/modules
+  /sys/bus/usb/devices r,
+  /sys/bus/usb/devices/ r,
+  /sys/bus/usb/devices/** r,
+  /usr/lib/modules r,
+  /usr/lib/modules/ r,
+  /usr/lib/modules/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_NETLINK
+  network unix seqpacket,
+  network netlink dgram,
+  network netlink raw,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-hotplug",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-hotplug-open
+# Written by atomos: the AppArmor profile of the atomos-hotplug-open service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-hotplug-open service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-hotplug-open" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-hotplug mr,
+  # ReadWritePaths=/sys/devices /sys/bus/usb/drivers_probe /sys/module/usbcore/parameters/authorized_default
+  /sys/devices rwkl,
+  /sys/devices/ rwkl,
+  /sys/devices/** rwkl,
+  /sys/bus/usb/drivers_probe rwkl,
+  /sys/bus/usb/drivers_probe/ rwkl,
+  /sys/bus/usb/drivers_probe/** rwkl,
+  /sys/module/usbcore/parameters/authorized_default rwkl,
+  /sys/module/usbcore/parameters/authorized_default/ rwkl,
+  /sys/module/usbcore/parameters/authorized_default/** rwkl,
+  # ReadOnlyPaths=/sys/bus/usb/devices
+  /sys/bus/usb/devices r,
+  /sys/bus/usb/devices/ r,
+  /sys/bus/usb/devices/** r,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-hotplug
+  /run/atomos-hotplug r,
+  /run/atomos-hotplug/ r,
+  /run/atomos-hotplug/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-hotplug-open",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/apparmor.d/atomos-ingress
 # Written by atomos: the AppArmor profile of the atomos-ingress service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.

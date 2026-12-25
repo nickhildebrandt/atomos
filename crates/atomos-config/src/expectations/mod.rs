@@ -107,7 +107,7 @@ pub use hardening::{
     VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, graphics_device_rules,
     holding, kernel_command_line, parser_on, pattern_matches, profiles_loader_unit, researched,
     resolver_unit_file, stopped_with_the_machine, udisks_declared, udisks_mount_options,
-    under_its_ceiling, undriven_graphics_rules, unprofiled_on,
+    under_its_ceiling, undriven_graphics_rules, unprofiled_on, usb_admission,
 };
 pub use hardware::{FIRMWARE_RECORD, firmware_laid};
 pub use health::{CRASH_STORE, SMARTD_WATCHES};

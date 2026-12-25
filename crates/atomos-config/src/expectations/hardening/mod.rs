@@ -34,6 +34,7 @@ mod helpers;
 mod io_uring;
 mod media;
 mod unbound_control;
+pub mod usb_admission;
 
 use atomos_ingress_definition::attachment::Protection;
 use atomos_ingress_definition::units;
@@ -56,6 +57,7 @@ use enforced::enforced_profiles;
 use helpers::{confined_helpers, helper_layers};
 use io_uring::io_uring_refused;
 use unbound_control::unbound_control_not_shipped;
+use usb_admission::{ADMISSION_SERVICE, ADMISSION_UNIT, OPENING_SERVICE, OPENING_UNIT, admission};
 
 pub use consoles::{
     CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
@@ -284,10 +286,13 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// founding's answers on a cluster's member, which came after the same
 /// rule, the unit that puts a desktop's consoles back on its screen as a
 /// failure halts it (decision 0269 point 3), with which a shutdown waits
-/// for the loader (decision 0152 point 2 as amended 2026-12-30), and the
+/// for the loader (decision 0152 point 2 as amended 2026-12-30), the
 /// resolver's front of DNS over TLS, which reads what strangers send on
 /// port 853, where the machine serves it (Q-634; its profile built before
-/// D-20270101-0213, which keeps it): each runs under its profile,
+/// D-20270101-0213, which keeps it), and the USB admission service and its
+/// opening, on every machine (decision 0310; D-20261230-0038-3: a new unit
+/// brings its own profile, never a row of [`UNPROFILED`]): each runs under
+/// its profile,
 /// loaded into the kernel before it starts by the one loader of every
 /// enforced profile of the machine ([`profiles_loader_unit`]) and attached
 /// by `AppArmorProfile=` without `-`, so that it never runs unconfined. A
@@ -316,22 +321,26 @@ pub const ENFORCED: &[&str] = &[
     crate::schema::telemetry::SECURITY_UNIT,
     crate::schema::dns::SERVED_UNIT,
     crate::schema::telemetry::STATUS_UNIT,
+    ADMISSION_SERVICE,
+    OPENING_SERVICE,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the holder of the way to sleep,
-/// the status agent every machine runs, the shipper of the security
-/// events, the observer of overlaps, the watch of the pods' tasks, what
-/// owns the links, the consoles' unit of a halting desktop, the resolver's
-/// front over TLS, the units that give the kernel a parameter and the
-/// restart's wait -- and not the whole list, which every machine's claims
-/// and its hardening module's packages ask this of. On a cluster's member,
-/// also the unit of the founding's answers, started by a connection k3s's
-/// unit makes, which no daemon's claim asks.
+/// unit comes from -- the USB admission service and its opening, the
+/// device vault's, the holder of the way to sleep, the status agent every
+/// machine runs, the shipper of the security events, the observer of
+/// overlaps, the watch of the pods' tasks, what owns the links, the
+/// consoles' unit of a halting desktop, the resolver's front over TLS, the
+/// units that give the kernel a parameter and the restart's wait -- and
+/// not the whole list, which every machine's claims and its hardening
+/// module's packages ask this of. On a cluster's member, also the unit of
+/// the founding's answers, started by a connection k3s's unit makes, which
+/// no daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
-    let mut units = device_vault(config);
+    let mut units = admission().to_vec();
+    units.extend(device_vault(config));
     units.extend(resident(config));
     units.push(crate::schema::telemetry::STATUS_UNIT.to_owned());
     units.extend(shippers(config).into_iter().map(str::to_owned));
@@ -1896,9 +1905,12 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
         // login screen and its compositor are laid, and started only by
         // the boot to the login screen, which is the wiring's (M22.16);
         // the sound stack of a person runs while the person is logged in,
-        // which the media stack's QEMU test asks; and the consoles' unit a
+        // which the media stack's QEMU test asks; the consoles' unit a
         // halting unit's failure starts runs only as such a failure halts
-        // the machine, so no running claim of it exists.
+        // the machine, so no running claim of it exists; and the USB
+        // admission service runs only where the kernel holds new devices,
+        // which no shipped image's does yet (decision 0310, item 8), and its
+        // opening only once the service failed for good.
         if unit == super::health::UNIT
             || unit == BLUETOOTH
             || unit == REALTIME_UNIT
@@ -1908,6 +1920,8 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
             || unit == GREETER_UNIT
             || logged_in.iter().any(|sound| sound == unit)
             || unit == CONSOLES_HALTED_UNIT
+            || unit.strip_suffix(".service") == Some(ADMISSION_UNIT)
+            || unit.strip_suffix(".service") == Some(OPENING_UNIT)
         {
             continue;
         }
@@ -2131,9 +2145,10 @@ fn shippers(config: &Config) -> Vec<&'static str> {
 
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine --
-/// the time service's units ([`timekeeping`]) --, the disks' watch and the
-/// power service on every machine too, the network backend where there are
-/// networks, the resolver where one is served.
+/// the time service's units ([`timekeeping`]) --, the disks' watch, the
+/// power service and the USB admission service with its opening
+/// ([`admission`]) on every machine too, the network backend where there
+/// are networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<String> {
     let mut daemons = confined_daemons(config);
     // And the one loader of the enforced profiles, which runs to its end
@@ -2153,6 +2168,9 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     // The power service, on every machine as the sleep module lays it
     // (Q-631, roadmap M12.104).
     daemons.push(POWER_UNIT.to_owned());
+    // The USB admission service and its opening, on every machine
+    // (decision 0310).
+    daemons.extend(admission());
     // The keyring runs where it opens the vault at boot.
     if config.vault_opened_at_boot().is_some() {
         daemons.push(KEYRING.to_owned());

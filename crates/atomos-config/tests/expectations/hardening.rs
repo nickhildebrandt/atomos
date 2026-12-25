@@ -6,16 +6,16 @@ use std::collections::BTreeSet;
 
 use atomos_config::error::Location;
 use atomos_config::expectations::{
-    Breaker, Check, GRAPHICS_DEVICE_RULES, Level, Origin, PTRACE_SCOPE, PtraceScope,
-    UDF_SIGNATURES, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
+    Breaker, Check, GRAPHICS_DEVICE_RULES, Level, Origin, PtraceScope, UDF_SIGNATURES,
+    UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
     kernel_command_line, udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
 use atomos_test_world::answer::Outcome;
 use indoc::indoc;
-use proptest::prelude::*;
 
 use super::common::claims::{claim, claims, claims_on};
 use super::common::projects::alone;
+use super::ptrace::{Part, a_configuration_of};
 use super::resolver_front::a_router_serving_dns_over_tls;
 
 #[test]
@@ -1971,8 +1971,9 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
 /// the one loader of the enforced profiles and the unit started again; and
 /// the unit is claimed ordered after that loader, broken by a copy of the
 /// unit without that order laid above the image's. The loader is held
-/// under its ceiling, and a machine without a pool claims the status
-/// agent's alone, the one enforced unit every machine runs.
+/// under its ceiling, and a machine without a pool claims those of the
+/// enforced units every machine runs alone: the status agent's and the
+/// USB admission's two (decision 0310).
 #[test]
 fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     use atomos_config::expectations::{
@@ -2043,12 +2044,15 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     }
     let config =
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    // Beside the status agent every machine runs (decision 0302) and the
+    // Beside the units every machine runs -- the USB admission's two
+    // (decision 0310) and the status agent (decision 0302) -- and the
     // holder of the way to sleep, as the machine provides nothing and may
     // sleep (decision 0400).
     assert_eq!(
         enforced_on(&config),
         [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             "atomos-resident.service",
             "atomos-node-status.service",
             "atomos-zfs-arc.service",
@@ -2060,8 +2064,9 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
         UnitHolding::Claimed
     );
     debt_rows_name_no_enforced_unit_and_the_one_loader();
-    // A machine without a pool that never sleeps runs one enforced unit,
-    // the status agent every machine runs (decision 0302), and claims it
+    // A machine without a pool that never sleeps runs the enforced units
+    // every machine runs -- the status agent (decision 0302) and the USB
+    // admission service and its opening (decision 0310) -- and claims them
     // alone.
     assert_eq!(
         profile_claims("sleep: never\n"),
@@ -2069,6 +2074,10 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
             [
                 "hardening:apparmor/enforced/atomos-node-status",
                 "hardening:apparmor/loaded_before/atomos-node-status.service",
+                "hardening:apparmor/enforced/atomos-hotplug",
+                "hardening:apparmor/loaded_before/atomos-hotplug.service",
+                "hardening:apparmor/enforced/atomos-hotplug-open",
+                "hardening:apparmor/loaded_before/atomos-hotplug-open.service",
                 PARSER_RUN_BY_THE_LOADER_ALONE,
             ]
             .map(str::to_owned)
@@ -2148,6 +2157,8 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
     assert_eq!(
         enforced_on(&config),
         [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             "atomos-device-vault-kept.service",
             "atomos-device-vault-record.service",
             "atomos-pcrphase-pools.service",
@@ -2222,17 +2233,24 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
 ///
 /// Where the way to sleep and back is held in memory, its holder is
 /// enforced, claimed with its loader; a virtual machine holds no way, and
-/// enforces only the status agent every machine runs.
+/// enforces only the units every machine runs: the status agent and the
+/// USB admission's two.
 #[test]
 fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
     use atomos_config::expectations::{UnitHolding, enforced_on, holding};
     let sleeps = "sleep: allowed\n";
     let config =
         alone(sleeps).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    // Beside the status agent every machine runs (decision 0302).
+    // Beside the units every machine runs: the USB admission's two
+    // (decision 0310) and the status agent (decision 0302).
     assert_eq!(
         enforced_on(&config),
-        ["atomos-resident.service", "atomos-node-status.service"]
+        [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
+            "atomos-resident.service",
+            "atomos-node-status.service"
+        ]
     );
     let expectations = claims(sleeps);
     claim(&expectations, "hardening:apparmor/enforced/atomos-resident");
@@ -2248,7 +2266,11 @@ fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     assert_eq!(
         enforced_on(&virtual_machine),
-        ["atomos-node-status.service"]
+        [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
+            "atomos-node-status.service"
+        ]
     );
 }
 
@@ -2262,8 +2284,8 @@ fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
 /// enforced -- claimed loaded and enforcing, the unit claimed after its
 /// loader, the one loader held, the parser claimed run by it alone --
 /// and it is no debt; where NetworkManager owns them, the same router
-/// enforces the resolver's front of DNS over TLS alone, which it serves on
-/// `lan` either way
+/// enforces the resolver's front of DNS over TLS alone beside the units
+/// every machine runs, which it serves on `lan` either way
 /// ([`super::resolver_front::the_resolver_s_front_runs_under_its_profile_enforced_where_dns_over_tls_is_served`]).
 #[test]
 fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_links() {
@@ -2276,6 +2298,8 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
     assert_eq!(
         enforced_on(&previewed),
         [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             atomos_config::schema::telemetry::STATUS_UNIT,
             NETWORK_MANAGER_UNIT,
             SERVED_UNIT
@@ -2314,11 +2338,17 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         "{NETWORK_MANAGER_UNIT} is enforced and a debt row"
     );
     // NetworkManager owning the same router's links: its front and the
-    // status agent every machine runs are enforced.
+    // units every machine runs -- the USB admission's two and the status
+    // agent -- are enforced.
     let shipped = a_router_serving_dns_over_tls(Subsystem::NetworkManager);
     assert_eq!(
         enforced_on(&shipped),
-        [atomos_config::schema::telemetry::STATUS_UNIT, SERVED_UNIT]
+        [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
+            atomos_config::schema::telemetry::STATUS_UNIT,
+            SERVED_UNIT
+        ]
     );
 }
 
@@ -2386,8 +2416,8 @@ fn the_watch_of_a_member_s_pods_tasks_is_enforced_and_claimed_with_its_loader() 
 /// the `Wants=` taken, the profile in complain mode), and none starting,
 /// stopping or restarting the wait. It is held under its ceiling by a
 /// claim of its own, never claimed running, and it is no debt; where no
-/// administrator signs versions, nothing but the status agent every
-/// machine runs is enforced.
+/// administrator signs versions, nothing but the units every machine runs
+/// -- the USB admission's two and the status agent -- is enforced.
 #[test]
 fn the_restart_s_wait_runs_under_its_profile_enforced_where_versions_are_signed() {
     use atomos_config::expectations::{
@@ -2399,10 +2429,12 @@ fn the_restart_s_wait_runs_under_its_profile_enforced_where_versions_are_signed(
     // machine runs is enforced on both sides (decision 0302).
     let unsigned = alone("sleep: never\n")
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(
-        enforced_on(&unsigned),
-        [atomos_config::schema::telemetry::STATUS_UNIT]
-    );
+    let every = [
+        "atomos-hotplug.service",
+        "atomos-hotplug-open.service",
+        atomos_config::schema::telemetry::STATUS_UNIT,
+    ];
+    assert_eq!(enforced_on(&unsigned), every);
     let mut signed = unsigned;
     signed.published = Some(atomos_config::schema::update::Published {
         project: "office".to_owned(),
@@ -2411,10 +2443,7 @@ fn the_restart_s_wait_runs_under_its_profile_enforced_where_versions_are_signed(
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
     });
-    assert_eq!(
-        enforced_on(&signed),
-        [atomos_config::schema::telemetry::STATUS_UNIT, RESTARTER]
-    );
+    assert_eq!(enforced_on(&signed), [&every[..], &[RESTARTER]].concat());
     let expectations = atomos_config::expectations::derive(&signed);
     // Each part's script, and the breaker that names what it takes away.
     let part = |id: &str, said: &[&str], breaks: &str| {
@@ -2564,8 +2593,9 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
         alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     let neither = alone("sleep: never\n")
         .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    // The status agent every machine runs is enforced (decision 0302), so
-    // a machine with neither a pool nor a cluster has the parser too.
+    // The status agent and the USB admission's two units every machine
+    // runs are enforced (decisions 0302, 0310), so a machine with neither
+    // a pool nor a cluster has the parser too.
     for (config, on) in [
         (&member, true),
         (&pooled, true),
@@ -2585,6 +2615,8 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     assert_eq!(
         enforced_on(&pooled),
         [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
             "atomos-resident.service",
             "atomos-node-status.service",
             "atomos-zfs-arc.service",
@@ -2593,239 +2625,86 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     );
     assert_eq!(
         enforced_on(&sleeping),
-        ["atomos-resident.service", "atomos-node-status.service"]
+        [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
+            "atomos-resident.service",
+            "atomos-node-status.service"
+        ]
     );
-    assert_eq!(enforced_on(&neither), ["atomos-node-status.service"]);
+    assert_eq!(
+        enforced_on(&neither),
+        [
+            "atomos-hotplug.service",
+            "atomos-hotplug-open.service",
+            "atomos-node-status.service"
+        ]
+    );
 }
 
-// --- the ptrace scope, from what the image contains (Q-577) ------------
-
-/// A part a configuration may contain, as the lines it writes and the
-/// account it needs: what [`a_configuration_of`] puts together.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Part {
-    /// A desktop session for `ada`, a person.
-    DesktopSession,
-    /// A kiosk's one page, shown as the service account `kiosk`.
-    Kiosk,
-    /// Debian packages of a developer's, installed into the image.
-    DeveloperPackages,
-    /// A person's account with a login shell and no desktop session.
-    Login,
-}
-
-/// The configuration of `parts`, each account it needs declared once.
-fn a_configuration_of(parts: &[Part]) -> String {
-    let mut users = String::new();
-    let mut rest = String::new();
-    for part in parts {
-        match part {
-            Part::DesktopSession => {
-                users.push_str("  - name: ada\n    service: false\n    shell: /bin/bash\n");
-                rest.push_str("desktop:\n  users: [ada]\n");
-            }
-            Part::Kiosk => {
-                users.push_str("  - name: kiosk\n    service: true\n");
-                rest.push_str("kiosk:\n  user: kiosk\n  url: \"https://example.com/lobby\"\n");
-            }
-            Part::DeveloperPackages => rest.push_str("packages: [gdb, strace]\n"),
-            Part::Login => {
-                users.push_str("  - name: bob\n    service: false\n    shell: /bin/bash\n");
-            }
-        }
-    }
-    if users.is_empty() {
-        rest
-    } else {
-        format!("users:\n{users}{rest}")
-    }
-}
-
-/// The ptrace claim of the configuration `source`: the value it asks
-/// `sysctl` for, and its breaker.
-fn ptrace_claim(source: &str) -> (String, Breaker) {
-    let claims = claims(source);
-    let ptrace = claim(&claims, "hardening:ptrace");
-    let Check::KernelSetting {
-        name,
-        value,
-        held: true,
-    } = &ptrace.check
-    else {
-        panic!("a kernel setting's claim: {:?}", ptrace.check);
+/// Verifies: REQ-PERIPHERAL-20, M4.9, decision 0310 ("The unit"). Technique:
+/// partition -- every machine the acceptance tests build, each carrying the
+/// two units. Oracle: specification (D-20261230-0038-3: a new unit brings
+/// its own confinement profile, never a row of the list of unprofiled
+/// units; coretech-r95 A-2b).
+///
+/// The USB admission service, `atomos-hotplug`, and the unit that opens
+/// every gate once it failed for good, `atomos-hotplug-open`, each run
+/// under a profile of their own, enforced: each claimed loaded and
+/// enforcing and its unit after the one loader of the machine's enforced
+/// profiles (D-20261230-1133), which is held under its ceiling, neither a
+/// debt row. The opening, which no start runs, is mended by the loader
+/// alone: a mend that started it would open every gate. A machine without
+/// a pool claims them beside the status agent's
+/// ([`an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader`]).
+#[test]
+fn the_usb_admission_service_and_its_opening_are_enforced_each_after_the_one_loader() {
+    use atomos_config::expectations::usb_admission::{ADMISSION_UNIT, OPENING_UNIT};
+    use atomos_config::expectations::{
+        ENFORCED, UNPROFILED, UnitHolding, derive, enforced_on, holding, unprofiled_on,
     };
-    assert_eq!(name, PTRACE_SCOPE);
-    (value.clone(), ptrace.breaker.clone())
-}
-
-/// Verifies: REQ-SEC-131, REQ-SEC-132. Technique: partition. Oracle:
-/// specification (Q-577 as amended on 2026-12-23).
-#[test]
-fn a_desktop_session_traces_what_it_starts_and_every_other_image_nothing() {
-    // Partition over the image's contents: with a desktop session, scope
-    // 1, where a debugger started from its terminal traces what it starts;
-    // a kiosk's one page, which has no person and no terminal, scope 2; a
-    // developer's packages without a session, scope 2; a person's login
-    // without a session, scope 2 (Q-577 names the desktop session, not a
-    // person at the console); nothing at all, scope 2.
-    for (parts, scope, value) in [
-        (&[Part::DesktopSession][..], PtraceScope::Descendants, "1"),
-        (
-            &[Part::DesktopSession, Part::DeveloperPackages][..],
-            PtraceScope::Descendants,
-            "1",
-        ),
-        (&[Part::Kiosk][..], PtraceScope::Administrators, "2"),
-        (
-            &[Part::DeveloperPackages][..],
-            PtraceScope::Administrators,
-            "2",
-        ),
-        (&[Part::Login][..], PtraceScope::Administrators, "2"),
-        (&[][..], PtraceScope::Administrators, "2"),
-    ] {
-        let source = a_configuration_of(parts);
-        let config =
-            alone(&source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(PtraceScope::of(&config), scope, "{parts:?}");
-        assert_eq!(ptrace_claim(&source).0, value, "{parts:?}");
-        // Claimed once: the one row of the one table.
-        assert_eq!(
-            claims(&source)
-                .iter()
-                .filter(|claim| claim.id == "hardening:ptrace")
-                .count(),
-            1,
-            "{parts:?}"
-        );
-    }
-}
-
-/// Verifies: REQ-SEC-131. Technique: partition. Oracle: specification
-/// (CONTRIBUTING §6, a claim names the line that decided it).
-#[test]
-fn the_ptrace_claims_name_the_desktop_block_that_decided_them_and_break_by_another_value() {
-    // Where a desktop session decides the scope, a failed claim points at
-    // the block that asked for it -- a block is placed where its first
-    // entry begins, line 6 below `desktop:` -- and so does the claim of the
-    // forced writes, whose word the scope chose; elsewhere both are the
-    // default nobody wrote. Either way the scope is broken as its kind is
-    // (Q-230): the test daemon writes another value -- one less -- and the
-    // one it held back; Yama lets root lower and raise a scope below 3.
-    let source = a_configuration_of(&[Part::DesktopSession]);
-    let desktop = claims(&source);
-    for id in ["hardening:ptrace", "hardening:kernel/proc_mem"] {
-        let origin = &claim(&desktop, id).origin;
-        assert_eq!(
-            (origin.field(), origin.line()),
-            ("desktop", Some(6)),
-            "{id}: {source}"
-        );
-    }
-    assert_eq!(ptrace_claim(&source).1, Breaker::OfItsKind);
-
-    let nothing = claims("");
-    for id in ["hardening:ptrace", "hardening:kernel/proc_mem"] {
-        let origin = &claim(&nothing, id).origin;
-        assert_eq!((origin.field(), origin.line()), ("hardening", None), "{id}");
-    }
-    assert_eq!(ptrace_claim("").1, Breaker::OfItsKind);
-}
-
-/// Verifies: REQ-SEC-131, REQ-SEC-227. Technique: partition. Oracle: the
-/// kernel's `proc_mem.force_override` in
-/// `Documentation/admin-guide/kernel-parameters.txt`.
-#[test]
-fn a_desktop_session_s_tracer_writes_its_breakpoints_and_nobody_else_anywhere() {
-    // Partition over the image's contents (Q-575, Q-577; measurement
-    // 0063's amendment of 2026-12-30): with a desktop session the kernel
-    // lets a process's own tracer write through /proc/<pid>/mem to what
-    // it mapped read-only -- a debugger's breakpoints -- and nobody else
-    // (`ptrace`); without one, nobody at all (`never`). Every other word
-    // is every image's, in the same order, and the scope's word is the
-    // last. Either way the claim asks what both words refuse alike: a
-    // write forced by a process that traces nothing.
-    let every_image = kernel_command_line(PtraceScope::Administrators);
-    let every_image = &every_image[..every_image.len() - 1];
-    for (parts, word) in [
-        (
-            &[Part::DesktopSession][..],
-            "proc_mem.force_override=ptrace",
-        ),
-        (&[Part::Kiosk][..], "proc_mem.force_override=never"),
-        (&[Part::Login][..], "proc_mem.force_override=never"),
-        (&[][..], "proc_mem.force_override=never"),
-    ] {
-        let config = alone(&a_configuration_of(parts))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let words = kernel_command_line(PtraceScope::of(&config));
-        assert_eq!(words.last(), Some(&word), "{parts:?}");
-        assert_eq!(words[..words.len() - 1], *every_image, "{parts:?}");
-        let expectations = claims(&a_configuration_of(parts));
-        let Check::CommandOutputContains { needle, .. } =
-            &claim(&expectations, "hardening:kernel/proc_mem").check
-        else {
-            panic!("an output claim");
-        };
-        assert_eq!(needle, "Input/output error");
-    }
-    // No word of every image's names the parameter the scope decides: the
-    // scope's word is the only one of its name, and so the last of it.
-    assert!(
-        every_image
-            .iter()
-            .all(|word| !word.starts_with("proc_mem.force_override")),
-        "{every_image:?}"
-    );
-}
-
-proptest! {
-    #![proptest_config(atomos_testkit::properties::configuration())]
-
-    /// Verifies: REQ-SEC-131, REQ-SEC-132. Technique: property,
-    /// combinatorial. Oracle: invariant (Q-577; measurement 0063's
-    /// amendment of 2026-12-30).
-    ///
-    /// Over every combination of the parts a configuration may contain:
-    /// an image without a desktop session never runs below scope 2, one
-    /// with a session runs at 1, whatever else it carries beside it -- and
-    /// the word of the command line the claims hold the kernel to is
-    /// always the one of the scope the claims hold Yama to.
-    #[test]
-    fn no_image_without_a_desktop_session_runs_below_scope_2(
-        parts in proptest::sample::subsequence(
-            vec![Part::DesktopSession, Part::Kiosk, Part::DeveloperPackages, Part::Login],
-            0..=4,
-        ),
-    ) {
-        let source = a_configuration_of(&parts);
-        // A combination the schema refuses (a kiosk beside a session) is
-        // no image at all.
-        let Ok(config) = alone(&source) else {
-            prop_assert!(parts.contains(&Part::DesktopSession) && parts.contains(&Part::Kiosk));
-            return Ok(());
-        };
-        let value: u8 = ptrace_claim(&source).0.parse().expect("a number");
-        if parts.contains(&Part::DesktopSession) {
-            prop_assert_eq!(value, 1);
-        } else {
-            prop_assert!(value >= 2, "{source}");
+    for (name, config) in super::common::configurations() {
+        let expectations = derive(&config);
+        for profile in [ADMISSION_UNIT, OPENING_UNIT] {
+            let unit = format!("{profile}.service");
+            assert!(ENFORCED.contains(&unit.as_str()), "{unit}");
+            assert!(enforced_on(&config).contains(&unit), "{name}: {unit}");
+            let enforced = claim(
+                &expectations,
+                &format!("hardening:apparmor/enforced/{profile}"),
+            );
+            let Breaker::Commands { mends, .. } = &enforced.breaker else {
+                panic!("broken by commands: {:?}", enforced.breaker);
+            };
+            assert_eq!(
+                mends.contains(&format!("restart {unit}")),
+                profile == ADMISSION_UNIT,
+                "{name}: {mends}"
+            );
+            let ordered = claim(
+                &expectations,
+                &format!("hardening:apparmor/loaded_before/{unit}"),
+            );
+            assert!(
+                matches!(&ordered.check, Check::CommandOutputContains { needle, .. }
+                    if needle == "atomos-apparmor-profiles.service"),
+                "{name}: {:?}",
+                ordered.check
+            );
+            assert_eq!(
+                holding(&config, "atomos-apparmor-profiles.service"),
+                UnitHolding::Claimed,
+                "{name}"
+            );
+            assert!(UNPROFILED.iter().all(|row| row.unit != unit), "{unit}");
+            assert!(
+                unprofiled_on(&config)
+                    .iter()
+                    .all(|(pattern, _)| !pattern.contains(profile)),
+                "{name}: {:?}",
+                unprofiled_on(&config)
+            );
         }
-        let scope = PtraceScope::of_value(&value.to_string()).expect("a scope atomos sets");
-        prop_assert_eq!(scope, PtraceScope::of(&config));
-        let expectations = claims(&source);
-        let Check::CommandSucceeds { argv } =
-            &claim(&expectations, "hardening:kernel/command_line").check
-        else {
-            panic!("a command's answer");
-        };
-        prop_assert!(argv.iter().any(|word| word == scope.forced_writes()), "{argv:?}");
-        prop_assert_eq!(
-            argv.iter()
-                .filter(|word| word.starts_with("proc_mem.force_override="))
-                .count(),
-            1
-        );
     }
 }
 

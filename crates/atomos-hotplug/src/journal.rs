@@ -8,7 +8,9 @@ use std::fmt::Display;
 
 use atomos_journal::entry::Entry;
 use atomos_journal::field::{Field, Technical};
-use atomos_journal::message::hotplug::{USB_ANNOUNCEMENTS_UNHEARD, USB_MEMORY_NOT_KEPT};
+use atomos_journal::message::hotplug::{
+    USB_ANNOUNCEMENTS_UNHEARD, USB_MEMORY_NOT_KEPT, USB_SERVICE_UNCONFINED,
+};
 use atomos_journal::{Journal, Priority};
 
 use crate::service::USB_NAME;
@@ -18,6 +20,18 @@ use crate::service::USB_NAME;
 #[track_caller]
 pub fn announcements_unheard(journal: &mut dyn Journal, why: impl Display) {
     journal.say(Priority::Error, &USB_ANNOUNCEMENTS_UNHEARD, why);
+}
+
+/// Says that the service, or the unit that opens the gates, runs without
+/// the Landlock domain it lays on itself, for `why`: its writes are bounded
+/// by its unit alone.
+#[track_caller]
+pub fn unconfined(journal: &mut dyn Journal, why: impl Display) {
+    journal.say(
+        Priority::Error,
+        &USB_SERVICE_UNCONFINED,
+        format_args!("it runs unconfined, its writes bounded by its unit alone: {why}"),
+    );
 }
 
 /// Says that what the service remembers across a restart could not be

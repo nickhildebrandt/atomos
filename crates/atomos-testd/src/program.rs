@@ -16,13 +16,13 @@ use atomos_testd::command_line::{self, Hexadecimal, Parsed};
 
 use crate::answer::Asking;
 use crate::{
-    alone, answer, asked, attacks, breaking, claim, confinement, credentials, devices, dhcp, dns,
-    draft_writes, early, endurance, evidence, fill, fixtures, full, horizon, ingress, io_uring,
-    journal, manager, mapping, measured, memory, network_state, nts, opened_beneath, opening, page,
-    page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded, resident_pages,
-    resolver, rest_trace, scanners, service_manager, settling, signer, sockets, ssh, systemd,
-    taken, threads, tls, tracked, transcript, undumpable, units, unsynchronised, usurped, way,
-    woken, written,
+    admission, alone, answer, asked, attacks, breaking, claim, confinement, credentials, devices,
+    dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures, full, horizon, ingress,
+    io_uring, journal, manager, mapping, measured, memory, network_state, nts, opened_beneath,
+    opening, page, page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded,
+    resident_pages, resolver, rest_trace, scanners, service_manager, settling, signer, sockets,
+    ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units, unsynchronised,
+    usurped, way, woken, written,
 };
 
 /// Where the build puts the claims.
@@ -1011,6 +1011,16 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // lays them, and the attack named made under them (decision 0139
         // as amended 2026-12-30).
         confinement::WITHIN => exited(verb, confinement::within_asked(&rest)),
+        // What the USB admission service's unit and its Landlock domain
+        // refuse, tried from inside a copy of the unit (decision 0310).
+        "admission" => exited(
+            verb,
+            admission::asked(
+                &rest,
+                std::path::Path::new("/sys"),
+                std::path::Path::new("/run"),
+            ),
+        ),
         // Whether every unit of root's that may open a local socket is kept
         // from systemd's manager, asked from inside each (decision 0327),
         // and what it reaches, asked there.
@@ -2317,6 +2327,7 @@ pub(crate) mod tests {
             &["mapping"],
             &["opened-beneath"],
             &["confinement-within"],
+            &["admission"],
             &["set-kernel-setting"],
             &["draft-writes"],
             &["vxlan"],

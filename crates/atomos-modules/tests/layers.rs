@@ -118,10 +118,12 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // security events' shipping, the machine's health -- the grant of
     // realtime scheduling among it, whose canary guards the processors
     // against realtime threads --, its status (decision 0302), its updates,
-    // its backups, its domain, the feeds it fetches, atomos Setup's install
-    // program and the restart after it (roadmap M8.29), and the watch of a
-    // cluster member's pods' tasks, which says a pod at its bound while the
-    // workload holds every task (decision 0152 §4 as amended 2026-12-28).
+    // its backups, its domain, the feeds it fetches, the gate of new USB
+    // devices and the unit that opens every gate where it could not run
+    // (decision 0310), atomos Setup's install program and the restart after
+    // it (roadmap M8.29), and the watch of a cluster member's pods' tasks,
+    // which says a pod at its bound while the workload holds every task
+    // (decision 0152 §4 as amended 2026-12-28).
     ("ssh.service", true, Layer::Agent),
     ("atomos-desktop-console.service", true, Layer::Agent),
     ("atomos-kiosk-console.service", true, Layer::Agent),
@@ -139,6 +141,8 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-backup-", false, Layer::Agent),
     ("atomos-dyndns.service", true, Layer::Agent),
     ("atomos-feeds.service", true, Layer::Agent),
+    ("atomos-hotplug.service", true, Layer::Agent),
+    ("atomos-hotplug-open.service", true, Layer::Agent),
     ("atomos-setup", false, Layer::Agent),
     ("atomos-pod-tasks.service", true, Layer::Agent),
     // And what holds the way to sleep and back in memory (decision 0400),
@@ -294,7 +298,9 @@ fn assigned(unit: &str) -> Layer {
 /// and the login screen's below a person's apps (the coordinator's ruling
 /// of 2026-12-24), a cluster's agent between its pods and the base, so that
 /// containerd, started before its kubelet weighs k3s, stands there too (the
-/// coordinator's ruling of 2026-12-27).
+/// coordinator's ruling of 2026-12-27), and the USB admission service out
+/// of the killer's reach, whose end would open what it guards (decision
+/// 0310).
 /// Technique: exhaustive over every golden case's
 /// services. Oracle: the coordinator's ruling of 2026-12-27 and proc(5)'s
 /// `oom_score_adj`, -1000 immune: 500 for the workload's, -999 for every
@@ -334,6 +340,7 @@ fn every_service_weighs_to_the_kernel_s_killer_as_its_layer_is_killed() {
             "atomos-desktop.service 0",
             "atomos-greeter-session-console.service -1000",
             "atomos-greeter-session.service 0",
+            "atomos-hotplug.service -1000",
             "atomos-kiosk-console.service -1000",
             "k3s.service -998"
         ]

@@ -969,3 +969,61 @@ proptest::proptest! {
         }
     }
 }
+
+/// Verifies: REQ-PERIPHERAL-14, decision 0310 ("What opens the gates"). Technique:
+/// state-transition -- every gate from held to open by a confined process, and by one the kernel
+/// would not confine. Oracle: the decision: every device admitted, said as critical; a confinement
+/// refused said, the gates opened all the same.
+#[test]
+fn opening_confined_admits_every_device_and_unconfined_says_so_first() {
+    let machine = Machine::new();
+    machine.plug("1-2", STICK, false);
+    let (sys, runtime) = (machine.sys(), machine.runtime());
+    // No runtime directory: `open` only reads it, and confines itself all the same.
+    let (opened, journal) = std::thread::spawn(move || {
+        let mut journal = atomos_journal::Recording::default();
+        let opened = atomos_hotplug::opening::opened(&sys, &runtime, &mut journal);
+        (opened, journal)
+    })
+    .join()
+    .expect("the thread ended");
+    assert!(opened);
+    assert_eq!(
+        journal.said(),
+        [atomos_journal::message::hotplug::USB_GATES_OPENED.id],
+        "{journal:?}"
+    );
+    assert_eq!(
+        journal.entries[0].priority,
+        atomos_journal::Priority::Critical
+    );
+    assert_eq!(machine.switch("1-2", "1-2:1.0"), "1");
+    machine.unconfinable();
+    let (sys, runtime) = (machine.sys(), machine.runtime());
+    let journal = std::thread::spawn(move || {
+        let mut journal = atomos_journal::Recording::default();
+        atomos_hotplug::opening::opened(&sys, &runtime, &mut journal);
+        journal
+    })
+    .join()
+    .expect("the thread ended");
+    assert_eq!(
+        journal.said().first(),
+        Some(&atomos_journal::message::hotplug::USB_SERVICE_UNCONFINED.id),
+        "{journal:?}"
+    );
+    assert_eq!(journal.entries[0].priority, atomos_journal::Priority::Error);
+    assert!(
+        journal.entries[0]
+            .text
+            .starts_with("it runs unconfined, its writes bounded by its unit alone: "),
+        "{journal:?}"
+    );
+    assert!(
+        journal
+            .of(&atomos_journal::message::hotplug::USB_GATES_OPENED)
+            .len()
+            == 1,
+        "{journal:?}"
+    );
+}

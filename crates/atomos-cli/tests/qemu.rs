@@ -67,10 +67,8 @@ mod signer;
 // (roadmap M4.9).
 #[path = "qemu/apparmor.rs"]
 mod apparmor;
-// A system service's AppArmor profile enforced on a pooled machine, loaded
-// by the one loader of every enforced profile before it; a profile that
-// does not compile, a version on trial whose profile refuses its service,
-// and what the loading costs the start (roadmap M4.9).
+// A service's AppArmor profile enforced on a pooled machine, loaded by the one loader before it;
+// a profile that does not compile, a version on trial it refuses, and the cost (roadmap M4.9).
 #[path = "qemu/enforced.rs"]
 mod enforced;
 // A kernel that panics, read back at the next start, and not once pstore is off (decision 0250).
@@ -467,6 +465,8 @@ mod selinux_first;
 mod sssd;
 // What NetworkManager reads and writes of the kernel under its drop-in
 // (the brief procsubset, item 2).
+#[path = "qemu/admitted.rs"]
+mod admitted;
 #[path = "qemu/networks_read.rs"]
 mod networks_read;
 // A service's last words, said as systemd stops it, found under its unit

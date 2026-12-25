@@ -449,4 +449,32 @@ pub(super) mod tests {
         let mut bus = MonitorBus::serving(&directory.path().join("display.bus"));
         bus.told(3, &DENSE);
     }
+
+    /// A USB device plugged in as a person plugs one in, as a monitor is
+    /// while the machine runs ([`crate::qemu::Machine::plug_usb`], decision
+    /// 0310's QEMU world).
+    mod plugged {
+        use atomos_qemu::monitor;
+
+        use super::ended_before_its_line;
+
+        #[test]
+        fn a_usb_device_plugged_into_a_machine_whose_qemu_ended_is_said_to_fail() {
+            // Verifies: decision 0310's QEMU world. Technique: error guessing
+            // -- the machine's monitor gone. Oracle: QMP's socket refuses.
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            let machine = ended_before_its_line(temporary.path(), "");
+            let medium = temporary.path().join("stick.img");
+            assert!(
+                machine
+                    .plug_usb("kbd", monitor::UsbDevice::Keyboard)
+                    .is_err()
+            );
+            assert!(
+                machine
+                    .plug_usb("stick", monitor::UsbDevice::Storage { medium: &medium })
+                    .is_err()
+            );
+        }
+    }
 }

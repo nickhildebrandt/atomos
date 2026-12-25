@@ -75,6 +75,7 @@
 
 #![forbid(unsafe_code)]
 
+mod admission;
 mod alone;
 mod answer;
 mod arc;

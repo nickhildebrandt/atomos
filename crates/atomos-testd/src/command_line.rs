@@ -119,6 +119,7 @@ static ROOT: Command = Command {
         &MAPPING,
         &OPENED_BENEATH,
         &CONFINEMENT_WITHIN,
+        &ADMISSION,
         &SET_KERNEL_SETTING,
         &DRAFT_WRITES,
         &TRACE_REST,
@@ -1362,6 +1363,14 @@ pub static CONFINEMENT_WITHIN: Command = reading_itself(
      with nought, the error's number or the filter's signal: the child confinement asks.",
 );
 
+/// `admission WORD...`.
+pub static ADMISSION: Command = reading_itself(
+    "admission",
+    "Try what the USB admission service's unit refuses",
+    "Tries, from inside a copy of the USB admission service's unit, what its unit and its Landlock \
+     domain refuse, and says each answer on a line of its own.",
+);
+
 /// `set-kernel-setting WORD...`.
 pub static SET_KERNEL_SETTING: Command = reading_itself(
     "set-kernel-setting",
@@ -1783,6 +1792,7 @@ mod tests {
             &["opened-beneath", "/home/ada", "Documents"],
             &["opened-beneath"],
         ),
+        (&["admission", "/dev/vda"], &["admission"]),
         (
             &["confinement-within", "calls", "executable"],
             &["confinement-within"],

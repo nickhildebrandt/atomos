@@ -300,6 +300,21 @@ impl Walls<'_> {
                 ));
                 continue;
             }
+            if *directive == "ProtectKernelModules" && self.reads_the_module_tables() {
+                // systemd's ProtectKernelModules= makes /usr/lib/modules
+                // inaccessible, whose tables tell the USB admission service
+                // which driver's family would take an interface (decision
+                // 0310); what else it does holds without it:
+                // CAP_SYS_MODULE is outside the bounding set, the module
+                // calls outside @system-service, and /usr read-only
+                // (ProtectSystem=strict).
+                lines.push(Line::Comment(
+                    "ProtectKernelModules= left out: it reads the kernel's module tables, which \
+                     it would hide; loading a module stays closed to it."
+                        .to_owned(),
+                ));
+                continue;
+            }
             if *directive == "ProtectClock"
                 && let Some(why) = self.protect_clock_left_out()
             {
@@ -358,6 +373,7 @@ impl Walls<'_> {
     }
 
     /// What follows the baseline's `SystemCallFilter=`: the calls its case
+    /// -- its exception's, the clock's, its root case's ([`Root::calls`]) --
     /// makes beyond the set, `@mount` for one that mounts, `@sandbox` for one
     /// whose helpers confine themselves, and the groups it is refused.
     fn system_calls(self) -> Vec<Line> {
@@ -375,6 +391,11 @@ impl Walls<'_> {
         {
             // The clock's calls, which @system-service leaves out.
             lines.push(Line::directive("SystemCallFilter", "@clock"));
+        }
+        if let User::Root(case) = self.program.user
+            && !case.calls().is_empty()
+        {
+            lines.push(Line::directive("SystemCallFilter", case.calls().join(" ")));
         }
         if matches!(self.program.mounting, Mounting::OwnNamespace { .. }) {
             lines.push(Line::directive(
@@ -558,6 +579,12 @@ impl Walls<'_> {
         } else {
             None
         }
+    }
+
+    /// Whether it is one of root's cases that reads the kernel's module
+    /// tables ([`Root::reads_the_module_tables`]).
+    fn reads_the_module_tables(self) -> bool {
+        matches!(self.program.user, User::Root(case) if case.reads_the_module_tables())
     }
 
     /// Whether it runs among the machine's processes and reads them by

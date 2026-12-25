@@ -1053,12 +1053,13 @@ pub fn beside() -> Vec<&'static Program> {
 /// image (roadmap M8.29), the power service, whose module runs on every
 /// machine too: power managed by what the hardware has, never by a
 /// machine's role (Q-631, decision 0202, roadmap M12.104), the health
-/// watch, which watches every machine's hardware (roadmap M7.16), and the
+/// watch, which watches every machine's hardware (roadmap M7.16), the
 /// agent, which judges every machine and answers its status (decision 0302,
-/// roadmap M17.45).
+/// roadmap M17.45), and the hotplug guard, which the hardening module every
+/// machine has lays (decision 0310).
 #[must_use]
-pub fn every_image() -> [&'static Program; 6] {
-    [&INIT, &TIME, &SETUP, &POWER, &NODE_HEALTH, &NODE]
+pub fn every_image() -> [&'static Program; 7] {
+    [&INIT, &TIME, &SETUP, &POWER, &NODE_HEALTH, &NODE, &HOTPLUG]
 }
 
 /// The programs of atomos's own only a test's image carries: the test
@@ -1565,13 +1566,13 @@ mod tests {
 
     /// Requirement: every image carries the init, the time service
     /// (decision 0207), atomos Setup's install program (roadmap M8.29), the
-    /// power service (roadmap M12.104), the health watch (roadmap M7.16) and
-    /// the agent (decision 0302, roadmap M17.45), whatever its
-    /// configuration, each a program of the crate's own list that an image
-    /// carries. Technique: one case a program. Oracle: the six programs, by
-    /// name.
+    /// power service (roadmap M12.104), the health watch (roadmap M7.16),
+    /// the agent (decision 0302, roadmap M17.45) and the USB admission
+    /// service (decision 0310), whatever its configuration, each a program
+    /// of the crate's own list that an image carries. Technique: one case a
+    /// program. Oracle: the seven programs, by name.
     #[test]
-    fn every_image_carries_the_init_time_setup_power_health_and_agent_of_the_list() {
+    fn every_image_carries_the_init_time_setup_power_health_agent_and_hotplug_of_the_list() {
         let every = every_image();
         assert_eq!(
             every.map(|carried| carried.name),
@@ -1581,7 +1582,8 @@ mod tests {
                 "atomos-setup",
                 "atomos-power",
                 "atomos-node-health",
-                "atomos-node"
+                "atomos-node",
+                "atomos-hotplug"
             ]
         );
         for carried in every {

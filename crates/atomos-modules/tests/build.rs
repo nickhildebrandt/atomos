@@ -293,8 +293,8 @@ fn the_base_module_contributes_nothing_on_its_own() {
          version's boots counted, atomos Setup: its install program's libraries and its \
          target, the way to sleep and back held in memory, as a machine that provides \
          nothing may sleep, the machine's status: atomos-node's libraries and its agent, \
-         and the one loader of the enforced AppArmor profiles, the resident's and the status \
-         agent's among them"
+         and the one loader of the enforced AppArmor profiles, the resident's, the status \
+         agent's and the USB admission's among them"
     );
 }
 
