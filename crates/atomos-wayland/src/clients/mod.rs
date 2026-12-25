@@ -35,11 +35,12 @@
 //!   file and disconnects it ([`Dropped::Overran`]). A client that writes
 //!   in bursts, each short of that, with pauses between, is disconnected
 //!   once its dispatches used more than [`quota::DISPATCH_TIME`] within
-//!   [`quota::DISPATCH_WINDOW`] ([`Dropped::Hogged`]). Either is judged on
-//!   the client's own processor time: once a dispatch, or a client's
-//!   window, nears the budget, what the machine took of the thread's clock
-//!   -- memory stalls as far as the thread spent them in the kernel, and
-//!   the hypervisor's time where it can be read -- is measured
+//!   [`quota::DISPATCH_WINDOW`] ([`Dropped::Hogged`]), the window counted on
+//!   a [`clock::Clock`] -- the time that passes, or a test's own. Either is
+//!   judged on the client's own processor time: once a dispatch, or a
+//!   client's window, nears the budget, what the machine took of the
+//!   thread's clock -- memory stalls as far as the thread spent them in the
+//!   kernel, and the hypervisor's time where it can be read -- is measured
 //!   ([`machine`]) and left out, and the client is ended only once the last
 //!   [`quota::JUDGED_TIME`] of the budget was its own. A thrashing machine
 //!   ends no client that is not at fault, nor an overcommitted one where
@@ -64,6 +65,7 @@
 //! ([`Clients::room`]); a connection awaited makes
 //! [`Clients::room_waker`] readable once it has (`room`).
 
+pub mod clock;
 mod deadline;
 pub mod machine;
 mod room;
@@ -84,6 +86,7 @@ use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 use wayland_server::{Client, Display, DisplayHandle};
 
 use crate::quota;
+use clock::{Clock, Monotonic};
 use deadline::Deadline;
 use machine::{Machine, Observation, Sample};
 use room::Waker;
@@ -138,8 +141,10 @@ pub struct Clients {
     /// The clients forgotten since they were last taken: those whose
     /// connection ended, for whatever cause.
     ended: Vec<Ended>,
-    /// When they began to be served: what the spans of each client's
-    /// window are counted from.
+    /// The clock the spans of each client's window are counted on.
+    clock: Box<dyn Clock>,
+    /// When they began to be served, on that clock: what the spans are
+    /// counted from.
     began: Instant,
     /// What watches the connections awaited for room.
     waker: Waker,
@@ -341,17 +346,19 @@ impl Clients {
     ///
     /// When the thread cannot be started, or no epoll instance made.
     pub fn new() -> Result<Self, io::Error> {
-        Self::on(Machine::of_this_process())
+        Self::on(Machine::of_this_process(), Monotonic)
     }
 
     /// No clients yet, what the machine took of the dispatching thread's
-    /// clock read from `machine`; the deadline's thread started.
+    /// clock read from `machine`, and their windows counted on `clock`;
+    /// the deadline's thread started.
     ///
     /// # Errors
     ///
     /// When the thread cannot be started, or no epoll instance made.
-    pub fn on(machine: Machine) -> Result<Self, io::Error> {
+    pub fn on(machine: Machine, clock: impl Clock + 'static) -> Result<Self, io::Error> {
         let machine = Arc::new(machine);
+        let began = clock.now();
         Ok(Self {
             served: Vec::new(),
             deadline: Deadline::new(
@@ -362,7 +369,8 @@ impl Clients {
             machine,
             dropped: Vec::new(),
             ended: Vec::new(),
-            began: Instant::now(),
+            clock: Box::new(clock),
+            began,
             waker: Waker::new()?,
         })
     }
@@ -613,7 +621,8 @@ impl Clients {
     /// The span of the clients' windows the present lies in.
     fn span(&self) -> u64 {
         let length = quota::DISPATCH_WINDOW.as_nanos() / u128::from(spent::SPANS);
-        u64::try_from(self.began.elapsed().as_nanos() / length).unwrap_or(u64::MAX)
+        let since = self.clock.now().saturating_duration_since(self.began);
+        u64::try_from(since.as_nanos() / length).unwrap_or(u64::MAX)
     }
 
     /// Whether the client `id` is watched, its window past
