@@ -84,7 +84,9 @@ depends on needs no mirror, Q-337), a backup where it keeps data
 household, a handful of people or an enterprise short of large, one owner
 is appropriate and nothing is said), the Management Plane off the
 perimeter where a machine of the project stands off it
-(`plane-on-the-perimeter`). The hardware is
+(`plane-on-the-perimeter`), a test of its behaviour for each application
+of the project's own where the machine's risk is elevated (`medium`) or
+above (`application-without-tests`; decision 0277 §9). The hardware is
 judged by the places that know it alone -- the installer and `atomos
 doctor` -- never by a build.
 
@@ -198,6 +200,7 @@ Each held entry's own impact:
 | [`database-migrates-at-start`](database-migrates-at-start.md) | medium |
 | [`database-password`](database-password.md) | medium |
 | [`not-backed-up`](not-backed-up.md) | high |
+| [`application-without-tests`](application-without-tests.md) | medium |
 | [`account-id-displaced`](account-id-displaced.md) | medium |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
@@ -359,6 +362,7 @@ rather than left to answer nothing:
 | [`database-migrates-at-start`](database-migrates-at-start.md) | security | A workload migrates its database itself, as the database's owner | held until acknowledged | workload |
 | [`database-password`](database-password.md) | security | A database takes a password from an outside system | held until acknowledged | database |
 | [`not-backed-up`](not-backed-up.md) | reliability | An entry that keeps data is written out of the backup | held until acknowledged | entry |
+| [`application-without-tests`](application-without-tests.md) | reliability | An application of the project's own has no test of its behaviour | held until acknowledged | service |
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | held until acknowledged | account |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | held until acknowledged | account |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
