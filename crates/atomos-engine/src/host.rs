@@ -701,27 +701,30 @@ pub fn free(path: &Path) -> Option<u64> {
 }
 
 /// The memory available to a build on the machine whose root is `root`:
-/// what the kernel says is available (`MemAvailable`, proc(5)), or what
-/// this process's control group, or one it is in, may still take below its
-/// `memory.max` (cgroups(7), version 2), whichever is less -- read as a
-/// run's room is held to it ([`crate::sandbox::room::Free`]), without the
-/// swap. None where the kernel says nothing.
+/// what the kernel says is available (`MemAvailable`, proc(5), read by the
+/// one parser of `/proc/meminfo`), or what this process's control group,
+/// or one it is in, may still take below its `memory.max` (cgroups(7),
+/// version 2), whichever is less -- read as a run's room is held to it
+/// ([`crate::sandbox::room::Free`]), without the swap. None where the
+/// kernel says nothing.
 #[must_use]
 pub fn available_memory(root: &Path) -> Option<u64> {
     let read = |path: &str| std::fs::read_to_string(root.join(path)).ok();
     let meminfo = read("proc/meminfo")?;
+    // The kernel says it by `MemAvailable`, read by the one parser of the
+    // file (`atomos_syscall_process::meminfo`).
+    atomos_syscall_process::meminfo::read(meminfo.as_bytes())
+        .ok()?
+        .bytes("MemAvailable")?;
     let free = crate::sandbox::room::Free::of(
         &meminfo,
         &root.join("sys/fs/cgroup"),
         &read("proc/self/cgroup").unwrap_or_default(),
     );
-    meminfo
-        .lines()
-        .any(|line| line.starts_with("MemAvailable:"))
-        .then(|| {
-            free.group
-                .map_or(free.memory, |group| group.left.min(free.memory))
-        })
+    Some(
+        free.group
+            .map_or(free.memory, |group| group.left.min(free.memory)),
+    )
 }
 
 /// How KVM opens on the machine whose root is `root`: for reading and

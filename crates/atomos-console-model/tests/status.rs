@@ -47,27 +47,34 @@ fn a_process_is_read_from_what_the_kernel_says() {
     );
 }
 
+/// Technique: partition -- no `Uid:` line, one of too few IDs, one of
+/// IDs that are no numbers, a status too long. Oracle: `proc_pid_status(5)`:
+/// `Uid:` and four decimal user IDs, each after a tab; each refusal keeps
+/// the one reader's own cause (`atomos_peer::status::Error`).
 #[test]
 fn a_status_that_names_no_user_is_unreadable() {
+    use atomos_peer::status::Error;
     assert_eq!(
         Process::read(b"Name:\tbash\n", b"bash\0"),
-        Err(Unreadable::NoUser)
+        Err(Unreadable::NoUser(Error::Missing))
     );
     assert_eq!(
         Process::read(b"Uid:\t1000\t1000\n", b"bash\0"),
-        Err(Unreadable::NoUser)
+        Err(Unreadable::NoUser(Error::Malformed))
     );
     assert_eq!(
         Process::read(b"Uid:\ta\tb\tc\td\n", b"bash\0"),
-        Err(Unreadable::NoUser)
+        Err(Unreadable::NoUser(Error::Malformed))
     );
     assert_eq!(
         Process::read(&vec![b' '; MAX_STATUS + 1], b""),
         Err(Unreadable::TooLong)
     );
+    let missing = Unreadable::NoUser(Error::Missing);
+    assert_eq!(missing.to_string(), "the process's status names no user");
     assert_eq!(
-        Unreadable::NoUser.to_string(),
-        "the process's status names no user"
+        std::error::Error::source(&missing).map(ToString::to_string),
+        Some("the process's status has no Uid line".to_owned())
     );
 }
 

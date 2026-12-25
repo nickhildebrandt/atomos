@@ -466,29 +466,11 @@ pub(crate) const GREY_ALPHA: u8 = 4;
 /// RGBA.
 pub(crate) const RGBA: u8 = 6;
 
-/// CRC-32 of ISO 3309, bit by bit.
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = u32::MAX;
-    for &byte in bytes {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            crc = if crc & 1 == 1 {
-                (crc >> 1) ^ 0xedb8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
-}
-
-/// A PNG chunk of `kind` and `data`, appended to `png`.
+/// A PNG chunk of `kind` and `data`, appended to `png`: framed by the one
+/// writer of a PNG's framing, its CRC-32 atomos-crc's (decisions 0251 and
+/// 0234).
 pub(crate) fn chunk(png: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
-    png.extend(u32::try_from(data.len()).expect("a chunk").to_be_bytes());
-    let mut checked = kind.to_vec();
-    checked.extend_from_slice(data);
-    png.extend_from_slice(&checked);
-    png.extend(crc32(&checked).to_be_bytes());
+    png.extend(atomos_png::framed(kind, data).expect("a chunk of four letters and a short length"));
 }
 
 /// `data` as a zlib stream of stored deflate blocks.

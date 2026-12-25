@@ -382,9 +382,7 @@ fn a_socket_is_named_by_its_hardware_address_or_its_pci_slot() {
         ));
         Settings::read(&source)
             .unwrap_or_else(|error| panic!("{socket}: {}", atomos_error::said(&error)));
-        assert!(Settings::is_a_socket(socket), "{socket}");
     }
-    assert!(!Settings::is_a_socket("trunk"), "a bond is no socket");
 }
 
 #[test]

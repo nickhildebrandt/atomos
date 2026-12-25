@@ -266,7 +266,7 @@ fn updates_writes_the_brake_s_limits_and_the_recovery_key_where_there_is_one() {
     let built = built_assembled(config);
     // The velocity brake's limits, as the writer reads them (decision 0097).
     assert_eq!(
-        atomos_brake::limits::Limits::read(&built.text(atomos_brake::limits::IN_IMAGE))
+        atomos_brake::limits::Limits::read(built.text(atomos_brake::limits::IN_IMAGE).as_bytes())
             .expect("read"),
         atomos_brake::limits::Limits::default()
     );
@@ -393,7 +393,9 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
     let built = built_assembled(pushed_to());
     built.golden("updates", "updates/takes-updates");
     assert!(built.installs("tpm2-tools"));
-    let settings = atomos_update::settings::read(&built.text("/etc/atomos/update")).expect("read");
+    let settings =
+        atomos_update::settings::read(built.text(atomos_update::settings::FILE).as_bytes())
+            .expect("read");
     assert_eq!(
         (settings.project.as_str(), settings.machine.as_str()),
         ("office", "gw")
@@ -411,7 +413,7 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
         "{passwd}"
     );
     let given: Vec<String> = built
-        .text(atomos_config::schema::update::RECEIVER_TABLE)
+        .text(&atomos_config::schema::update::receiver_table())
         .lines()
         .filter(|line| !line.starts_with('#') && !line.is_empty())
         .map(str::to_owned)
@@ -502,7 +504,9 @@ fn updates_asks_a_server_s_cluster_before_it_restarts_as_an_account_of_its_own()
             .updates;
     assert!(member.receives_pushes());
     let built = built_assembled(member);
-    let settings = atomos_update::settings::read(&built.text("/etc/atomos/update")).expect("read");
+    let settings =
+        atomos_update::settings::read(built.text(atomos_update::settings::FILE).as_bytes())
+            .expect("read");
     assert_eq!(settings.cluster.as_deref(), Some("lab"));
     let account = |built: &common::Built| {
         built.text("/etc/passwd").lines().any(|line| {

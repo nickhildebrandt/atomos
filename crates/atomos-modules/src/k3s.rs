@@ -75,7 +75,7 @@ use atomos_config::project::{
 use atomos_config::requirements::K3S;
 use atomos_config::schema::networks::Role;
 use atomos_config::schema::telemetry::PROGRAM;
-use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE, cluster_entry};
+use atomos_config::schema::vault::{GIVE, cluster_entry};
 use atomos_config::schema::{Config, at};
 use atomos_config::workload::admission::{
     Applied, Identity, MANAGED_BY, MANAGER, NAMESPACE_SUBRESOURCES, POD_BOUND,
@@ -187,7 +187,7 @@ const RECOVERY: Recovery = Recovery {
 
 /// The keyring's table of the authorities' unit.
 fn table() -> String {
-    format!("{CREDENTIAL_TABLES}/k3s")
+    format!("{}/k3s", atomos_vault::CREDENTIAL_TABLES)
 }
 
 /// The inputs of the step, by name.
