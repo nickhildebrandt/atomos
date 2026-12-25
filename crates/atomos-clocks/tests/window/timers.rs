@@ -22,7 +22,7 @@ use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{State, Timer};
 use atomos_desktop_kit::empty_state::EmptyState;
 use atomos_desktop_testkit::harness::Test;
-use atomos_label_colour::Colour;
+use atomos_palette::Accent;
 
 use crate::stopwatch::pictured;
 use crate::{
@@ -189,7 +189,7 @@ fn quick_started() {
     bus_drained();
     let opened: TimerSetupDialog = dialog(&window);
     opened.name_entry().set_text(" Eggs ");
-    colour::choose(&opened.colour_row(), Some(Colour::Yellow));
+    colour::choose(&opened.colour_row(), Some(Accent::Yellow));
     act(
         &opened.setup(),
         "timer-setup.start-timer",
@@ -201,7 +201,7 @@ fn quick_started() {
     assert_eq!(held.state(), State::Running);
     assert_eq!(
         (held.name.as_str(), held.colour),
-        ("Eggs", Some(Colour::Yellow))
+        ("Eggs", Some(Accent::Yellow))
     );
     assert_eq!(timers[0].state(), State::Running);
     assert_eq!(timers[0].countdown(), countdown(1, 5, 0));
@@ -454,7 +454,7 @@ fn dialog_started() {
     assert!(!start.is_sensitive());
     opened.setup().set_fields(0, 2, 0);
     opened.name_entry().set_text("Pizza");
-    colour::choose(&opened.colour_row(), Some(Colour::Red));
+    colour::choose(&opened.colour_row(), Some(Accent::Red));
     bus_drained();
     assert!(start.is_sensitive());
     let described = opened.timer();
@@ -464,7 +464,7 @@ fn dialog_started() {
             described.name.as_str(),
             described.colour
         ),
-        (120, "Pizza", Some(Colour::Red))
+        (120, "Pizza", Some(Accent::Red))
     );
     pictured(&window, "timer-dialog");
     act(&opened, "timer-dialog.start", None);
@@ -515,14 +515,14 @@ fn timer_edited() {
     assert_eq!(colour::chosen(&opened.colour_row()), None);
     pictured(&window, "timer-edit");
     opened.name_entry().set_text("Green tea");
-    colour::choose(&opened.colour_row(), Some(Colour::Green));
+    colour::choose(&opened.colour_row(), Some(Accent::Green));
     act(&opened, "timer-dialog.start", None);
     bus_drained();
     assert!(window.visible_dialog().is_none());
     let held = held_timer(&item.identifier());
     assert_eq!(
         (held.name.as_str(), held.colour, held.state()),
-        ("Green tea", Some(Colour::Green), State::Running)
+        ("Green tea", Some(Accent::Green), State::Running)
     );
     let title: gtk::Label = part(&row_of_timer(&face, &item), "timer_name");
     assert_eq!(title.label(), "Green tea");
@@ -535,7 +535,7 @@ fn timer_edited() {
     assert_eq!(live.len(), 1, "{live:?}");
     assert_eq!(
         (live[0].id.as_str(), live[0].title.as_str(), live[0].colour),
-        (id.as_str(), "Green tea", Some(Colour::Green))
+        (id.as_str(), "Green tea", Some(Accent::Green))
     );
     // The colour taken away in the dialog leaves the shell's item without
     // one.
@@ -602,13 +602,13 @@ fn timers_held() {
     let item = started(&face, 90, "Pasta");
     item.reset();
     bus_drained();
-    item.edit("Rice", Some(Colour::Teal));
+    item.edit("Rice", Some(Accent::Teal));
     bus_drained();
     assert_eq!((item.name(), item.colour()), ("Rice".into(), "teal".into()));
     let kept = held_timer(&item.identifier());
     assert_eq!(
         (kept.duration, kept.name.as_str(), kept.colour),
-        (90, "Rice", Some(Colour::Teal))
+        (90, "Rice", Some(Accent::Teal))
     );
     // Another client's timer, started there.
     let engine = engine();
@@ -694,7 +694,7 @@ fn unattached_timer_face() {
     );
     assert!(face.edit(&item).is_none());
     item.start();
-    item.edit("Tea", Some(Colour::Blue));
+    item.edit("Tea", Some(Accent::Blue));
     assert_eq!(item.state(), State::Stopped);
     assert_eq!(item.name(), "", "nothing asked, nothing named");
 }
