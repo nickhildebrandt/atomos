@@ -8,16 +8,16 @@
 //! row must agree, so that one spike does not move it.
 
 /// The share, in percent of the machine, above which the period grows.
-pub const HIGH: f64 = 22.0;
+pub(crate) const HIGH: f64 = 22.0;
 
 /// The share below which it shrinks back.
-pub const LOW: f64 = 18.0;
+pub(crate) const LOW: f64 = 18.0;
 
 /// The shortest period, in milliseconds: upstream's `MIN_UPDATE_INTERVAL`.
-pub const SHORTEST: u32 = 1_000;
+pub(crate) const SHORTEST: u32 = 1_000;
 
 /// The longest: upstream's `MAX_UPDATE_INTERVAL`.
-pub const LONGEST: u32 = 100_000;
+pub(crate) const LONGEST: u32 = 100_000;
 
 /// The period of the table, as the System Monitor's own load moves it.
 #[derive(Debug, Clone, Copy, PartialEq)]

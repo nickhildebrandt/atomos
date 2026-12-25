@@ -21,11 +21,11 @@ use atomos_gettext::Message;
 use crate::text;
 
 /// The en space the underscore of a format becomes (U+2002).
-pub const EN_SPACE: char = '\u{2002}';
+pub(crate) const EN_SPACE: char = '\u{2002}';
 
 /// The ratio sign a colon becomes (U+2236), which sits on the digits'
 /// middle rather than on their baseline.
-pub const RATIO: char = '\u{2236}';
+pub(crate) const RATIO: char = '\u{2236}';
 
 /// What the clock shows: the desktop's four settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

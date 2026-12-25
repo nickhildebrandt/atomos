@@ -54,7 +54,7 @@ impl Text {
     /// `message` in the form `count` chooses, its one placeholder (`%d`)
     /// filled with the count.
     #[must_use]
-    pub fn counting(message: Message, count: u64) -> Self {
+    pub(crate) fn counting(message: Message, count: u64) -> Self {
         Self {
             message,
             count: Some(count),

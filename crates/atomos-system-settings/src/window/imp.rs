@@ -10,6 +10,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::sidebar::Sidebar;
 use atomos_system_settings_model::panel::Panel;
+use atomos_system_settings_model::power;
 
 use crate::page::Page;
 use crate::settings::keys;
@@ -91,7 +92,7 @@ impl ObjectSubclass for Window {
     fn class_init(class: &mut Self::Class) {
         Sidebar::ensure_type();
         class.bind_template();
-        class.install_property_action("win.power-profile", "power-profile");
+        class.install_property_action(power::PROFILE_ACTION, "power-profile");
         class.install_action(
             "win.show-panel",
             Some(glib::VariantTy::STRING),

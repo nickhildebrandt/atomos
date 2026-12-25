@@ -20,11 +20,11 @@
 //! which is what a test or a person without a catalogue reads.
 //!
 //! [`messages`] lists every message of the app's domain the crate can
-//! return, which the program's tests hold against its translation template;
-//! [`borrowed`] the messages it returns in libgweather's domain;
-//! [`untranslated`] the app's messages new in the port, which no upstream
-//! catalogue translates (`po/untranslated.tsv`); and [`note`] each message's
-//! comment for its translators.
+//! return, which the program's tests hold against its translation template,
+//! and [`note`] each message's comment for its translators. Which messages
+//! it borrows from libgweather's domain, and which of the app's are new in
+//! the port, the crate's unit tests read from the table every message is
+//! declared in, with where it comes from.
 //!
 //! The placeholders a message holds are its upstream's. Some of them carry
 //! a precision -- GNOME Weather's `Feels like %.0f°`, libgweather's
@@ -107,7 +107,7 @@ pub enum Text {
 
 /// What stands for a value MET did not give: an em dash, never a zero
 /// (gw#516, gw#451, gw#437).
-pub const MISSING: &str = "\u{2014}";
+pub(crate) const MISSING: &str = "\u{2014}";
 
 impl Text {
     /// A message of the app's domain with nothing to fill.
@@ -268,42 +268,43 @@ fn clock_time(format: &str, time: Time, am: &str, pm: &str) -> String {
 // The messages of GNOME Weather 50.0.
 
 /// The update time, less than a minute ago (`src/app/city.ts:289`).
-pub const UPDATED_JUST_NOW: Message = Message::new("Updated just now.");
+pub(crate) const UPDATED_JUST_NOW: Message = Message::new("Updated just now.");
 /// The update time in minutes (`src/app/city.ts:293-297`).
-pub const UPDATED_MINUTES: Message =
+pub(crate) const UPDATED_MINUTES: Message =
     Message::counted("Updated %d minute ago.", "Updated %d minutes ago.");
 /// The update time in hours (`src/app/city.ts:301-305`).
-pub const UPDATED_HOURS: Message =
+pub(crate) const UPDATED_HOURS: Message =
     Message::counted("Updated %d hour ago.", "Updated %d hours ago.");
 /// The update time in days (`src/app/city.ts:309-313`).
-pub const UPDATED_DAYS: Message = Message::counted("Updated %d day ago.", "Updated %d days ago.");
+pub(crate) const UPDATED_DAYS: Message =
+    Message::counted("Updated %d day ago.", "Updated %d days ago.");
 /// The update time in weeks (`src/app/city.ts:317-321`).
-pub const UPDATED_WEEKS: Message =
+pub(crate) const UPDATED_WEEKS: Message =
     Message::counted("Updated %d week ago.", "Updated %d weeks ago.");
 /// The update time in months (`src/app/city.ts:324-328`).
-pub const UPDATED_MONTHS: Message =
+pub(crate) const UPDATED_MONTHS: Message =
     Message::counted("Updated %d month ago.", "Updated %d months ago.");
 /// The apparent temperature, in whole degrees (`src/app/city.ts:259`).
-pub const FEELS_LIKE: Message = Message::new("Feels like %.0f\u{b0}");
+pub(crate) const FEELS_LIKE: Message = Message::new("Feels like %.0f\u{b0}");
 /// The first hour of the hourly view (`src/app/hourlyForecast.ts:139`).
-pub const NOW: Message = Message::new("Now");
+pub(crate) const NOW: Message = Message::new("Now");
 /// A time of day on a 12-hour clock, a format of GLib's
 /// `g_date_time_format` (`src/app/hourlyForecast.ts:146`).
 pub const TWELVE_HOUR_TIME: Message = Message::new("%l\u{2236}%M %p");
 /// The night's part of a day (`data/day-entry.ui:20`).
-pub const NIGHT: Message = Message::new("Night");
+pub(crate) const NIGHT: Message = Message::new("Night");
 /// The morning's part of a day (`data/day-entry.ui:33`).
-pub const MORNING: Message = Message::new("Morning");
+pub(crate) const MORNING: Message = Message::new("Morning");
 /// The afternoon's part of a day (`data/day-entry.ui:46`).
-pub const AFTERNOON: Message = Message::new("Afternoon");
+pub(crate) const AFTERNOON: Message = Message::new("Afternoon");
 /// The evening's part of a day (`data/day-entry.ui:59`).
-pub const EVENING: Message = Message::new("Evening");
+pub(crate) const EVENING: Message = Message::new("Evening");
 /// A search result's description: the conditions, then the temperature
 /// (`src/service/searchProvider.ts:214`).
-pub const SUMMARY: Message = Message::new("%s, %s");
+pub(crate) const SUMMARY: Message = Message::new("%s, %s");
 /// A day's lowest and highest temperature, each written with its unit
 /// (`src/misc/util.ts:107`).
-pub const RANGE: Message = Message::new("%s / %s");
+pub(crate) const RANGE: Message = Message::new("%s / %s");
 /// A day's date, a format of GLib's `g_date_time_format`, which the
 /// program writes (`src/app/dailyForecast.ts:335`).
 pub const DAY_AND_MONTH: Message = Message::new("%b %e");
@@ -312,178 +313,150 @@ pub const DAY_AND_MONTH: Message = Message::new("%b %e");
 // Weather shows, looked up in libgweather's own catalogue.
 
 /// The sky without a cloud (`sky_caps_str`).
-pub const CLEAR_SKY: Message = Message::new("Clear sky");
+pub(crate) const CLEAR_SKY: Message = Message::new("Clear sky");
 /// Light rain (`conditions_caps_str`, rain).
-pub const LIGHT_RAIN: Message = Message::new("Light rain");
+pub(crate) const LIGHT_RAIN: Message = Message::new("Light rain");
 /// Rain (`conditions_caps_str`, rain).
-pub const RAIN: Message = Message::new("Rain");
+pub(crate) const RAIN: Message = Message::new("Rain");
 /// Heavy rain (`conditions_caps_str`, rain).
-pub const HEAVY_RAIN: Message = Message::new("Heavy rain");
+pub(crate) const HEAVY_RAIN: Message = Message::new("Heavy rain");
 /// Rain showers (`conditions_caps_str`, rain).
-pub const RAIN_SHOWERS: Message = Message::new("Rain showers");
+pub(crate) const RAIN_SHOWERS: Message = Message::new("Rain showers");
 /// Light snow (`conditions_caps_str`, snow).
-pub const LIGHT_SNOW: Message = Message::new("Light snow");
+pub(crate) const LIGHT_SNOW: Message = Message::new("Light snow");
 /// Snow (`conditions_caps_str`, snow).
-pub const SNOW: Message = Message::new("Snow");
+pub(crate) const SNOW: Message = Message::new("Snow");
 /// Heavy snow (`conditions_caps_str`, snow).
-pub const HEAVY_SNOW: Message = Message::new("Heavy snow");
+pub(crate) const HEAVY_SNOW: Message = Message::new("Heavy snow");
 /// Snow showers (`conditions_caps_str`, snow).
-pub const SNOW_SHOWERS: Message = Message::new("Snow showers");
+pub(crate) const SNOW_SHOWERS: Message = Message::new("Snow showers");
 /// Fog (`conditions_caps_str`, fog).
-pub const FOG: Message = Message::new("Fog");
+pub(crate) const FOG: Message = Message::new("Fog");
 /// A sky libgweather cannot name (`gweather_info_get_sky`): here a symbol
 /// of a symbol's form that is none of MET's 41 conditions, one MET added.
-pub const UNKNOWN: Message = Message::in_context("sky conditions", "Unknown");
+pub(crate) const UNKNOWN: Message = Message::in_context("sky conditions", "Unknown");
 /// A temperature in whole degrees Celsius (`temperature_string`).
-pub const DEGREES_CELSIUS: Message = Message::new("%d\u{a0}\u{b0}C");
+pub(crate) const DEGREES_CELSIUS: Message = Message::new("%d\u{a0}\u{b0}C");
 /// A temperature in whole degrees Fahrenheit (`temperature_string`).
-pub const DEGREES_FAHRENHEIT: Message = Message::new("%d\u{a0}\u{b0}F");
+pub(crate) const DEGREES_FAHRENHEIT: Message = Message::new("%d\u{a0}\u{b0}F");
 /// A wind speed in kilometres per hour (`windspeed_string`).
 pub const KILOMETRES_PER_HOUR: Message = Message::new("%.1f km/h");
 /// A wind speed in miles per hour (`windspeed_string`).
-pub const MILES_PER_HOUR: Message = Message::new("%.1f mph");
+pub(crate) const MILES_PER_HOUR: Message = Message::new("%.1f mph");
 /// No wind (`gweather_info_get_wind`).
-pub const CALM: Message = Message::new("Calm");
+pub(crate) const CALM: Message = Message::new("Calm");
 /// A percentage, libgweather's humidity (`gweather_info_get_humidity`).
-pub const PERCENT: Message = Message::new("%.f%%");
+pub(crate) const PERCENT: Message = Message::new("%.f%%");
 /// A pressure in hectopascals (`gweather_info_get_pressure`).
-pub const HECTOPASCALS: Message = Message::new("%.2f hPa");
+pub(crate) const HECTOPASCALS: Message = Message::new("%.2f hPa");
 /// A pressure in inches of mercury (`gweather_info_get_pressure`).
-pub const INCHES_OF_MERCURY: Message = Message::new("%.2f inHg");
+pub(crate) const INCHES_OF_MERCURY: Message = Message::new("%.2f inHg");
 /// The wind from the north, inside a sentence (`wind_direction_str`).
-pub const NORTH_IN_SENTENCE: Message = Message::new("north");
+pub(crate) const NORTH_IN_SENTENCE: Message = Message::new("north");
 /// The wind from the north-northeast, inside a sentence.
-pub const NORTH_NORTHEAST_IN_SENTENCE: Message = Message::new("north \u{2014} northeast");
+pub(crate) const NORTH_NORTHEAST_IN_SENTENCE: Message = Message::new("north \u{2014} northeast");
 /// The wind from the northeast, inside a sentence.
-pub const NORTHEAST_IN_SENTENCE: Message = Message::new("northeast");
+pub(crate) const NORTHEAST_IN_SENTENCE: Message = Message::new("northeast");
 /// The wind from the east-northeast, inside a sentence.
-pub const EAST_NORTHEAST_IN_SENTENCE: Message = Message::new("east \u{2014} northeast");
+pub(crate) const EAST_NORTHEAST_IN_SENTENCE: Message = Message::new("east \u{2014} northeast");
 /// The wind from the east, inside a sentence.
 pub const EAST_IN_SENTENCE: Message = Message::new("east");
 /// The wind from the east-southeast, inside a sentence.
-pub const EAST_SOUTHEAST_IN_SENTENCE: Message = Message::new("east \u{2014} southeast");
+pub(crate) const EAST_SOUTHEAST_IN_SENTENCE: Message = Message::new("east \u{2014} southeast");
 /// The wind from the southeast, inside a sentence.
-pub const SOUTHEAST_IN_SENTENCE: Message = Message::new("southeast");
+pub(crate) const SOUTHEAST_IN_SENTENCE: Message = Message::new("southeast");
 /// The wind from the south-southeast, inside a sentence.
-pub const SOUTH_SOUTHEAST_IN_SENTENCE: Message = Message::new("south \u{2014} southeast");
+pub(crate) const SOUTH_SOUTHEAST_IN_SENTENCE: Message = Message::new("south \u{2014} southeast");
 /// The wind from the south, inside a sentence.
-pub const SOUTH_IN_SENTENCE: Message = Message::new("south");
+pub(crate) const SOUTH_IN_SENTENCE: Message = Message::new("south");
 /// The wind from the south-southwest, inside a sentence.
-pub const SOUTH_SOUTHWEST_IN_SENTENCE: Message = Message::new("south \u{2014} southwest");
+pub(crate) const SOUTH_SOUTHWEST_IN_SENTENCE: Message = Message::new("south \u{2014} southwest");
 /// The wind from the southwest, inside a sentence.
 pub const SOUTHWEST_IN_SENTENCE: Message = Message::new("southwest");
 /// The wind from the west-southwest, inside a sentence.
-pub const WEST_SOUTHWEST_IN_SENTENCE: Message = Message::new("west \u{2014} southwest");
+pub(crate) const WEST_SOUTHWEST_IN_SENTENCE: Message = Message::new("west \u{2014} southwest");
 /// The wind from the west, inside a sentence.
-pub const WEST_IN_SENTENCE: Message = Message::new("west");
+pub(crate) const WEST_IN_SENTENCE: Message = Message::new("west");
 /// The wind from the west-northwest, inside a sentence.
-pub const WEST_NORTHWEST_IN_SENTENCE: Message = Message::new("west \u{2014} northwest");
+pub(crate) const WEST_NORTHWEST_IN_SENTENCE: Message = Message::new("west \u{2014} northwest");
 /// The wind from the northwest, inside a sentence.
-pub const NORTHWEST_IN_SENTENCE: Message = Message::new("northwest");
+pub(crate) const NORTHWEST_IN_SENTENCE: Message = Message::new("northwest");
 /// The wind from the north-northwest, inside a sentence.
-pub const NORTH_NORTHWEST_IN_SENTENCE: Message = Message::new("north \u{2014} northwest");
-/// The wind from the north (`wind_direction_caps_str`).
-pub const NORTH: Message = Message::new("North");
-/// The wind from the north-northeast.
-pub const NORTH_NORTHEAST: Message = Message::new("North \u{2014} Northeast");
-/// The wind from the northeast.
-pub const NORTHEAST: Message = Message::new("Northeast");
-/// The wind from the east-northeast.
-pub const EAST_NORTHEAST: Message = Message::new("East \u{2014} Northeast");
-/// The wind from the east.
-pub const EAST: Message = Message::new("East");
-/// The wind from the east-southeast.
-pub const EAST_SOUTHEAST: Message = Message::new("East \u{2014} Southeast");
-/// The wind from the southeast.
-pub const SOUTHEAST: Message = Message::new("Southeast");
-/// The wind from the south-southeast.
-pub const SOUTH_SOUTHEAST: Message = Message::new("South \u{2014} Southeast");
-/// The wind from the south.
-pub const SOUTH: Message = Message::new("South");
-/// The wind from the south-southwest.
-pub const SOUTH_SOUTHWEST: Message = Message::new("South \u{2014} Southwest");
-/// The wind from the southwest.
-pub const SOUTHWEST: Message = Message::new("Southwest");
-/// The wind from the west-southwest.
-pub const WEST_SOUTHWEST: Message = Message::new("West \u{2014} Southwest");
-/// The wind from the west.
-pub const WEST: Message = Message::new("West");
-/// The wind from the west-northwest.
-pub const WEST_NORTHWEST: Message = Message::new("West \u{2014} Northwest");
-/// The wind from the northwest.
-pub const NORTHWEST: Message = Message::new("Northwest");
-/// The wind from the north-northwest.
-pub const NORTH_NORTHWEST: Message = Message::new("North \u{2014} Northwest");
+pub(crate) const NORTH_NORTHWEST_IN_SENTENCE: Message = Message::new("north \u{2014} northwest");
 
 // MET Norway's conditions that no libgweather message says exactly, new in
 // the port: MET's English legend (metno/weathericons, legend.csv).
 
 /// MET's `fair`: a few clouds.
-pub const FAIR: Message = Message::new("Fair");
+pub(crate) const FAIR: Message = Message::new("Fair");
 /// MET's `partlycloudy`.
-pub const PARTLY_CLOUDY: Message = Message::new("Partly cloudy");
+pub(crate) const PARTLY_CLOUDY: Message = Message::new("Partly cloudy");
 /// MET's `cloudy`.
-pub const CLOUDY: Message = Message::new("Cloudy");
+pub(crate) const CLOUDY: Message = Message::new("Cloudy");
 /// MET's `lightrainshowers`.
-pub const LIGHT_RAIN_SHOWERS: Message = Message::new("Light rain showers");
+pub(crate) const LIGHT_RAIN_SHOWERS: Message = Message::new("Light rain showers");
 /// MET's `heavyrainshowers`.
-pub const HEAVY_RAIN_SHOWERS: Message = Message::new("Heavy rain showers");
+pub(crate) const HEAVY_RAIN_SHOWERS: Message = Message::new("Heavy rain showers");
 /// MET's `lightrainshowersandthunder`.
-pub const LIGHT_RAIN_SHOWERS_AND_THUNDER: Message = Message::new("Light rain showers and thunder");
+pub(crate) const LIGHT_RAIN_SHOWERS_AND_THUNDER: Message =
+    Message::new("Light rain showers and thunder");
 /// MET's `rainshowersandthunder`.
-pub const RAIN_SHOWERS_AND_THUNDER: Message = Message::new("Rain showers and thunder");
+pub(crate) const RAIN_SHOWERS_AND_THUNDER: Message = Message::new("Rain showers and thunder");
 /// MET's `heavyrainshowersandthunder`.
-pub const HEAVY_RAIN_SHOWERS_AND_THUNDER: Message = Message::new("Heavy rain showers and thunder");
+pub(crate) const HEAVY_RAIN_SHOWERS_AND_THUNDER: Message =
+    Message::new("Heavy rain showers and thunder");
 /// MET's `lightsleetshowers`.
-pub const LIGHT_SLEET_SHOWERS: Message = Message::new("Light sleet showers");
+pub(crate) const LIGHT_SLEET_SHOWERS: Message = Message::new("Light sleet showers");
 /// MET's `sleetshowers`.
-pub const SLEET_SHOWERS: Message = Message::new("Sleet showers");
+pub(crate) const SLEET_SHOWERS: Message = Message::new("Sleet showers");
 /// MET's `heavysleetshowers`.
-pub const HEAVY_SLEET_SHOWERS: Message = Message::new("Heavy sleet showers");
+pub(crate) const HEAVY_SLEET_SHOWERS: Message = Message::new("Heavy sleet showers");
 /// MET's `lightssleetshowersandthunder`.
-pub const LIGHT_SLEET_SHOWERS_AND_THUNDER: Message =
+pub(crate) const LIGHT_SLEET_SHOWERS_AND_THUNDER: Message =
     Message::new("Light sleet showers and thunder");
 /// MET's `sleetshowersandthunder`.
-pub const SLEET_SHOWERS_AND_THUNDER: Message = Message::new("Sleet showers and thunder");
+pub(crate) const SLEET_SHOWERS_AND_THUNDER: Message = Message::new("Sleet showers and thunder");
 /// MET's `heavysleetshowersandthunder`.
-pub const HEAVY_SLEET_SHOWERS_AND_THUNDER: Message =
+pub(crate) const HEAVY_SLEET_SHOWERS_AND_THUNDER: Message =
     Message::new("Heavy sleet showers and thunder");
 /// MET's `lightsnowshowers`.
-pub const LIGHT_SNOW_SHOWERS: Message = Message::new("Light snow showers");
+pub(crate) const LIGHT_SNOW_SHOWERS: Message = Message::new("Light snow showers");
 /// MET's `heavysnowshowers`.
-pub const HEAVY_SNOW_SHOWERS: Message = Message::new("Heavy snow showers");
+pub(crate) const HEAVY_SNOW_SHOWERS: Message = Message::new("Heavy snow showers");
 /// MET's `lightssnowshowersandthunder`.
-pub const LIGHT_SNOW_SHOWERS_AND_THUNDER: Message = Message::new("Light snow showers and thunder");
+pub(crate) const LIGHT_SNOW_SHOWERS_AND_THUNDER: Message =
+    Message::new("Light snow showers and thunder");
 /// MET's `snowshowersandthunder`.
-pub const SNOW_SHOWERS_AND_THUNDER: Message = Message::new("Snow showers and thunder");
+pub(crate) const SNOW_SHOWERS_AND_THUNDER: Message = Message::new("Snow showers and thunder");
 /// MET's `heavysnowshowersandthunder`.
-pub const HEAVY_SNOW_SHOWERS_AND_THUNDER: Message = Message::new("Heavy snow showers and thunder");
+pub(crate) const HEAVY_SNOW_SHOWERS_AND_THUNDER: Message =
+    Message::new("Heavy snow showers and thunder");
 /// MET's `lightrainandthunder`.
-pub const LIGHT_RAIN_AND_THUNDER: Message = Message::new("Light rain and thunder");
+pub(crate) const LIGHT_RAIN_AND_THUNDER: Message = Message::new("Light rain and thunder");
 /// MET's `rainandthunder`.
-pub const RAIN_AND_THUNDER: Message = Message::new("Rain and thunder");
+pub(crate) const RAIN_AND_THUNDER: Message = Message::new("Rain and thunder");
 /// MET's `heavyrainandthunder`.
-pub const HEAVY_RAIN_AND_THUNDER: Message = Message::new("Heavy rain and thunder");
+pub(crate) const HEAVY_RAIN_AND_THUNDER: Message = Message::new("Heavy rain and thunder");
 /// MET's `lightsleet`: libgweather's "Light sleet" is ice pellets.
-pub const LIGHT_SLEET: Message = Message::new("Light sleet");
+pub(crate) const LIGHT_SLEET: Message = Message::new("Light sleet");
 /// MET's `sleet`, rain and snow together; libgweather's "Sleet" is ice
 /// pellets, translated so ("Eisregen").
-pub const SLEET: Message = Message::in_context("rain and snow falling together", "Sleet");
+pub(crate) const SLEET: Message = Message::in_context("rain and snow falling together", "Sleet");
 /// MET's `heavysleet`; libgweather's "Heavy sleet" is ice pellets.
-pub const HEAVY_SLEET: Message =
+pub(crate) const HEAVY_SLEET: Message =
     Message::in_context("rain and snow falling together", "Heavy sleet");
 /// MET's `lightsleetandthunder`.
-pub const LIGHT_SLEET_AND_THUNDER: Message = Message::new("Light sleet and thunder");
+pub(crate) const LIGHT_SLEET_AND_THUNDER: Message = Message::new("Light sleet and thunder");
 /// MET's `sleetandthunder`.
-pub const SLEET_AND_THUNDER: Message = Message::new("Sleet and thunder");
+pub(crate) const SLEET_AND_THUNDER: Message = Message::new("Sleet and thunder");
 /// MET's `heavysleetandthunder`.
-pub const HEAVY_SLEET_AND_THUNDER: Message = Message::new("Heavy sleet and thunder");
+pub(crate) const HEAVY_SLEET_AND_THUNDER: Message = Message::new("Heavy sleet and thunder");
 /// MET's `lightsnowandthunder`.
-pub const LIGHT_SNOW_AND_THUNDER: Message = Message::new("Light snow and thunder");
+pub(crate) const LIGHT_SNOW_AND_THUNDER: Message = Message::new("Light snow and thunder");
 /// MET's `snowandthunder`.
-pub const SNOW_AND_THUNDER: Message = Message::new("Snow and thunder");
+pub(crate) const SNOW_AND_THUNDER: Message = Message::new("Snow and thunder");
 /// MET's `heavysnowandthunder`.
-pub const HEAVY_SNOW_AND_THUNDER: Message = Message::new("Heavy snow and thunder");
+pub(crate) const HEAVY_SNOW_AND_THUNDER: Message = Message::new("Heavy snow and thunder");
 
 // The port's other new messages: precipitation's units and the trends.
 
@@ -494,31 +467,31 @@ pub const WIND_GUSTS: Message = Message::new("%1$s, gusts to %2$s");
 /// The wind's speed and the point it blows from.
 pub const WIND_FROM: Message = Message::new("%1$s, from the %2$s");
 /// An amount of precipitation in millimetres.
-pub const MILLIMETRES: Message = Message::new("%s mm");
+pub(crate) const MILLIMETRES: Message = Message::new("%s mm");
 /// An amount of precipitation in inches.
-pub const INCHES: Message = Message::new("%s in");
+pub(crate) const INCHES: Message = Message::new("%s in");
 /// Rain beginning at a time within the next 12 hours.
-pub const RAIN_FROM: Message = Message::new("Rain expected from %s");
+pub(crate) const RAIN_FROM: Message = Message::new("Rain expected from %s");
 /// Sleet beginning at a time within the next 12 hours.
-pub const SLEET_FROM: Message = Message::new("Sleet expected from %s");
+pub(crate) const SLEET_FROM: Message = Message::new("Sleet expected from %s");
 /// Snow beginning at a time within the next 12 hours.
-pub const SNOW_FROM: Message = Message::new("Snow expected from %s");
+pub(crate) const SNOW_FROM: Message = Message::new("Snow expected from %s");
 /// Rain ending at a time within the next 12 hours.
-pub const RAIN_UNTIL: Message = Message::new("Rain ending around %s");
+pub(crate) const RAIN_UNTIL: Message = Message::new("Rain ending around %s");
 /// Sleet ending at a time within the next 12 hours.
-pub const SLEET_UNTIL: Message = Message::new("Sleet ending around %s");
+pub(crate) const SLEET_UNTIL: Message = Message::new("Sleet ending around %s");
 /// Snow ending at a time within the next 12 hours.
-pub const SNOW_UNTIL: Message = Message::new("Snow ending around %s");
+pub(crate) const SNOW_UNTIL: Message = Message::new("Snow ending around %s");
 /// Frost in the coming night, down to a temperature.
-pub const FROST_TONIGHT: Message = Message::new("Frost tonight, down to %s");
+pub(crate) const FROST_TONIGHT: Message = Message::new("Frost tonight, down to %s");
 /// Tomorrow's high at least 3 degrees above today's.
-pub const WARMER_TOMORROW: Message = Message::new("Warmer tomorrow, with a high of %s");
+pub(crate) const WARMER_TOMORROW: Message = Message::new("Warmer tomorrow, with a high of %s");
 /// Tomorrow's high at least 3 degrees below today's.
-pub const COLDER_TOMORROW: Message = Message::new("Colder tomorrow, with a high of %s");
+pub(crate) const COLDER_TOMORROW: Message = Message::new("Colder tomorrow, with a high of %s");
 /// The coming days' highs rising.
-pub const HIGHS_RISING: Message = Message::new("Highs rising over the coming days");
+pub(crate) const HIGHS_RISING: Message = Message::new("Highs rising over the coming days");
 /// The coming days' highs falling.
-pub const HIGHS_FALLING: Message = Message::new("Highs falling over the coming days");
+pub(crate) const HIGHS_FALLING: Message = Message::new("Highs falling over the coming days");
 
 /// Where a message comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -654,22 +627,6 @@ const CATALOGUE: &[(Message, Origin, Option<&str>)] = &[
     (WEST_NORTHWEST_IN_SENTENCE, Origin::Libgweather, None),
     (NORTHWEST_IN_SENTENCE, Origin::Libgweather, None),
     (NORTH_NORTHWEST_IN_SENTENCE, Origin::Libgweather, None),
-    (NORTH, Origin::Libgweather, None),
-    (NORTH_NORTHEAST, Origin::Libgweather, None),
-    (NORTHEAST, Origin::Libgweather, None),
-    (EAST_NORTHEAST, Origin::Libgweather, None),
-    (EAST, Origin::Libgweather, None),
-    (EAST_SOUTHEAST, Origin::Libgweather, None),
-    (SOUTHEAST, Origin::Libgweather, None),
-    (SOUTH_SOUTHEAST, Origin::Libgweather, None),
-    (SOUTH, Origin::Libgweather, None),
-    (SOUTH_SOUTHWEST, Origin::Libgweather, None),
-    (SOUTHWEST, Origin::Libgweather, None),
-    (WEST_SOUTHWEST, Origin::Libgweather, None),
-    (WEST, Origin::Libgweather, None),
-    (WEST_NORTHWEST, Origin::Libgweather, None),
-    (NORTHWEST, Origin::Libgweather, None),
-    (NORTH_NORTHWEST, Origin::Libgweather, None),
     (FAIR, Origin::Port, Some(CONDITION_NOTE)),
     (PARTLY_CLOUDY, Origin::Port, Some(CONDITION_NOTE)),
     (CLOUDY, Origin::Port, Some(CONDITION_NOTE)),
@@ -816,15 +773,15 @@ pub fn messages() -> Vec<Message> {
 }
 
 /// Every message the crate returns in libgweather's domain, each once.
-#[must_use]
-pub fn borrowed() -> Vec<Message> {
+#[cfg(test)]
+pub(crate) fn borrowed() -> Vec<Message> {
     of(Origin::Libgweather)
 }
 
 /// The messages of the app's domain new in the port, which no upstream
 /// catalogue translates: `po/untranslated.tsv` lists them.
-#[must_use]
-pub fn untranslated() -> Vec<Message> {
+#[cfg(test)]
+pub(crate) fn untranslated() -> Vec<Message> {
     of(Origin::Port)
 }
 

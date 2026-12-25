@@ -19,7 +19,7 @@ use jiff::civil::{Date, Weekday};
 use crate::text;
 
 /// How many weeks the grid shows.
-pub const WEEKS: usize = 6;
+pub(crate) const WEEKS: usize = 6;
 
 /// The days off a translation of `06` in the context `calendar-no-work`
 /// names: each digit 0 (Sunday) to 6 one day; other characters are
@@ -86,16 +86,6 @@ pub fn month(shown: Date, start: Weekday, today: Date, days_off: &[Weekday]) -> 
     Month { first, days, weeks }
 }
 
-/// The weekdays in the grid's order, from `start`.
-#[must_use]
-pub fn weekdays(start: Weekday) -> [Weekday; 7] {
-    let mut days = [start; 7];
-    for (offset, day) in (0_i64..).zip(days.iter_mut()) {
-        *day = start.wrapping_add(offset);
-    }
-    days
-}
-
 /// The month after the one of `shown`, its first day; the same where none
 /// is after it.
 #[must_use]
@@ -134,7 +124,7 @@ pub const fn abbreviation(day: Weekday) -> atomos_gettext::Message {
 mod tests {
     use jiff::civil::{Date, Weekday, date};
 
-    use super::{abbreviation, days_off, heading, month, next, previous, weekdays};
+    use super::{abbreviation, days_off, heading, month, next, previous};
     use crate::text;
 
     #[test]
@@ -206,19 +196,7 @@ mod tests {
     }
 
     #[test]
-    fn the_weekdays_follow_the_week_s_start() {
-        assert_eq!(
-            weekdays(Weekday::Saturday),
-            [
-                Weekday::Saturday,
-                Weekday::Sunday,
-                Weekday::Monday,
-                Weekday::Tuesday,
-                Weekday::Wednesday,
-                Weekday::Thursday,
-                Weekday::Friday,
-            ]
-        );
+    fn a_weekday_s_abbreviation_is_the_grid_s_own() {
         assert_eq!(abbreviation(Weekday::Sunday), text::GRID_DAYS[0]);
         assert_eq!(
             abbreviation(Weekday::Saturday).context,
