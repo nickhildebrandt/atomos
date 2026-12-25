@@ -9,8 +9,8 @@ mod common;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{
-    Device, Kind, MESA_ENVIRONMENT, Network, PersonBus, PersonState, PersonsOwn, Pids,
-    ProgramManifest, RENDER_NODES, Recovery, Restart, Root, Screen, Session, Slice, User,
+    Device, Kind, MESA_ENVIRONMENT, Network, PersonBus, PersonsOwn, Pids, ProgramManifest,
+    RENDER_NODES, Recovery, Restart, Root, Screen, Session, Slice, User,
 };
 use atomos_programs::{HomeBase, HomePlace};
 
@@ -25,7 +25,6 @@ fn on_the_screen() -> ProgramManifest {
             pam: "atomos-kiosk".to_owned(),
             console: 1,
             screen: Screen::NodesFromLogind,
-            state: None,
         }),
         ..plain()
     }
@@ -39,7 +38,6 @@ fn a_program_that_draws_in_text_holds_its_console_itself() {
             pam: "atomos-kiosk".to_owned(),
             console: 1,
             screen: Screen::Text,
-            state: None,
         }),
         ..on_the_screen()
     })));
@@ -134,7 +132,6 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
                 pam: "atomos-desktop".to_owned(),
                 console: 1,
                 screen,
-                state: None,
             }),
             ..on_the_screen()
         }))
@@ -261,7 +258,6 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
             pam: "atomos-kiosk".to_owned(),
             console: 1,
             screen: Screen::Text,
-            state: None,
         }),
         ..on_the_screen()
     });
@@ -332,7 +328,6 @@ fn a_compositor_s_confinement_says_how_mesa_draws_in_it() {
                 pam: "atomos-kiosk".to_owned(),
                 console: 1,
                 screen,
-                state: None,
             }),
             environment: [("XDG_SESSION_TYPE".to_owned(), "wayland".to_owned())].into(),
             ..on_the_screen()
@@ -418,7 +413,6 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: "../login".to_owned(),
                     console: 1,
                     screen: Screen::NodesFromLogind,
-                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -430,7 +424,6 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: String::new(),
                     console: 1,
                     screen: Screen::NodesFromLogind,
-                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -442,7 +435,6 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: "kiosk".to_owned(),
                     console: 0,
                     screen: Screen::NodesFromLogind,
-                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -454,7 +446,6 @@ fn a_session_that_cannot_be_said_is_refused() {
                     pam: "kiosk".to_owned(),
                     console: 64,
                     screen: Screen::NodesFromLogind,
-                    state: None,
                 }),
                 ..on_the_screen()
             },
@@ -553,31 +544,6 @@ fn a_unit_shown_the_person_s_bus_has_its_socket_alone_of_the_runtime_directory()
     // A session with no bus binds none.
     let without = unit_of(&Service::declared(on_the_screen()));
     assert!(!without.contains("BindReadOnlyPaths="), "{without}");
-}
-
-#[test]
-fn a_session_with_the_person_s_state_has_that_directory_alone_of_the_home() {
-    let unit = unit_of(&Service::declared(ProgramManifest {
-        session: Some(Session {
-            pam: "atomos-desktop".to_owned(),
-            console: 1,
-            screen: Screen::Text,
-            state: Some(PersonState {
-                from: "/home/ada/.local/state/atomos-compositor".to_owned(),
-                at: "/run/atomos-desktop/state".to_owned(),
-            }),
-        }),
-        ..on_the_screen()
-    }));
-    // Writable, and left out where it is not there; the rest of the home
-    // stays hidden.
-    assert!(
-        unit.contains(
-            "BindPaths=-/home/ada/.local/state/atomos-compositor:/run/atomos-desktop/state\n"
-        ),
-        "{unit}"
-    );
-    assert_eq!(directives(&unit)["ProtectHome"], "yes");
 }
 
 #[test]
@@ -734,6 +700,7 @@ fn of_the_person_s_session() -> ProgramManifest {
             uid: 1000,
             home: "/home/ada".to_owned(),
             places: &PLACES,
+            runtime: true,
         }),
         ..plain()
     };
@@ -793,6 +760,47 @@ fn a_program_of_a_person_s_session_sees_their_runtime_and_settings_below_its_own
         1,
         "{unit}"
     );
+}
+
+/// Requirement: a program of a person's session that does not see the
+/// person's runtime directory -- the compositor, shown the person's bus
+/// alone -- is bound nothing of it and told none of its variables, and sees
+/// the places of the home it is given: the one it writes writable, below
+/// the base's word (decision 0361). Technique: the unit read back, against
+/// the same program seeing the runtime directory. Oracle: systemd.exec(5)'s
+/// binds and the XDG Base Directory Specification's `XDG_STATE_HOME`.
+#[test]
+fn a_program_that_does_not_see_the_person_s_runtime_is_bound_its_places_alone() {
+    const STATE: [HomePlace; 1] = [HomePlace {
+        base: HomeBase::State,
+        name: "thing",
+        writes: true,
+    }];
+    let mut program = of_the_person_s_session();
+    program.persons_own = Some(PersonsOwn {
+        uid: 1000,
+        home: "/home/ada".to_owned(),
+        places: &STATE,
+        runtime: false,
+    });
+    let unit = unit_of(&Service::declared(program));
+    for line in [
+        "BindPaths=-/home/ada/.local/state/thing:/run/thing/state/thing",
+        "Environment=XDG_STATE_HOME=/run/thing/state",
+        "ProtectHome=yes",
+    ] {
+        assert!(
+            unit.lines().any(|written| written == line),
+            "{line}: {unit}"
+        );
+    }
+    for left_out in [
+        "/run/user/1000",
+        "XDG_RUNTIME_DIR",
+        "DBUS_SESSION_BUS_ADDRESS",
+    ] {
+        assert!(!unit.contains(left_out), "{left_out}: {unit}");
+    }
 }
 
 /// Requirement: a program of a person's session is said one way only: as
